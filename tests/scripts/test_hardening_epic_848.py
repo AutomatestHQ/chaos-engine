@@ -40,12 +40,12 @@ class HardeningEpic848Tests(unittest.TestCase):
 
             (root / "harness/hooks/guard_parts").mkdir(parents=True)
             guard_py = root / "harness/hooks/guard.py"
-            guard_py.write_text("import dataclasses, sys\nsys.exit(0)\n", encoding="utf-8")
+            guard_py.write_text("import dataclasses, sys\nif __name__ == '__main__':\n    sys.exit(0)\n", encoding="utf-8")
             lazy_fail = pp._hook_lazy_and_standalone_failures(root, [])
             self.assertTrue(lazy_fail and lazy_fail[0].startswith("hook-lazy-import:"), lazy_fail)
 
             # Fix lazy allow path, break standalone guard_parts/01.py import.
-            guard_py.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+            guard_py.write_text("import sys\nif __name__ == '__main__':\n    sys.exit(0)\n", encoding="utf-8")
             (root / "harness/hooks/__init__.py").write_text("", encoding="utf-8")
             (root / "harness/hooks/guard_parts/__init__.py").write_text("", encoding="utf-8")
             (root / "harness/hooks/guard_parts/01.py").write_text("X = MISSING_NAME\n", encoding="utf-8")
@@ -154,7 +154,8 @@ class HardeningEpic848Tests(unittest.TestCase):
             self.assertFalse(guard._inline_python_is_readonly(bad_code or ""))
             self.assertIsNotNone(ok_code)
             self.assertTrue(guard._inline_python_is_readonly(ok_code or ""))
-            self.assertIsNone(guard._extract_inline_python_code('python -c ""open(1)', posix=False))
+            self.assertIsNone(guard._extract_inline_python_code('python -c "unclosed', posix=False))
+            self.assertFalse(guard._inline_python_is_readonly(guard._extract_inline_python_code('python -c ""open(1)', posix=False) or ""))
             self.assertFalse(guard._inline_python_is_readonly(guard._extract_inline_python_code(win_multi, posix=False) or ""))
 
     def test_slice4_quoted_cli_prompts_brain_scratch_and_review_cap_ux(self) -> None:
