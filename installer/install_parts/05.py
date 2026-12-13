@@ -1217,7 +1217,12 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
         # #7229: install refuses linked worktrees; give its exact fix instead of "reinstall failed".
         raise ValueError("policy-overlay drift in a " + refusal)
     commit = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-        ["git", "-C", str(project), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        ["git", "-C", str(project), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        stdin=subprocess.DEVNULL,
+        timeout=15,
     ).stdout.strip()
     snapshot = Path(tempfile.mkdtemp(prefix="chaos-engine-repair-")) / "chaos-engine"
     _shutil.copytree(source, snapshot, ignore=_shutil.ignore_patterns("__pycache__"))
@@ -1233,8 +1238,11 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
     # Reidentify against the staged pack. A recorded id must not force the other distribution.
     rematerialize = resolve_rematerialize_distribution(installed_id, snapshot, project)
     argv = [sys.executable, str(snapshot / "install.py"), "install", "--project", str(project),
-            "--source", str(snapshot), "--commit", commit, "--distribution", rematerialize]
-    completed = runner(argv, cwd=project, check=False)
+            "--source", str(snapshot), "--commit", commit, "--distribution", rematerialize, "--no-input"]
+    if runner is subprocess.run:
+        completed = runner(argv, cwd=project, check=False, stdin=subprocess.DEVNULL, timeout=600)
+    else:
+        completed = runner(argv, cwd=project, check=False)
     if getattr(completed, "returncode", 1) != 0:
         raise ValueError("policy-overlay reinstall failed: " + " ".join(argv[1:3]))
     left = match.policy_hash_mismatches(source, overlay)

@@ -26,7 +26,7 @@
 [K
   [+] Resolve source   00:02[K
   [+] Download source  00:02[K
-[J[?2026l[5F[J[?25h[ChaosEngine 1.20261211.5] ShaftHQ/chaosengine-harness@main (0123456789ab)
+[J[?2026l]9;4;0[5F[J[?25h[ChaosEngine 1.20261211.5] ShaftHQ/chaosengine-harness@main (0123456789ab)
 
   [+] Resolve source   00:02
   [+] Download source  00:02

@@ -165,6 +165,7 @@ def _run_optimize_existing(
     remaining=None,
     scope: str = "user",
     phase: str = "mcp",
+    complete: bool = True,
 ) -> None:
     """Step 7. heal runs with Activate (before verify); mcp runs after verify. Never fails the install."""
     label = "Optimize existing setup"
@@ -174,7 +175,8 @@ def _run_optimize_existing(
         reporter.start(label, remaining=rem)
         if skipped:
             reporter.detail = "skipped (--no-optimize)"
-            reporter.complete(label, remaining=rem)
+            if complete:
+                reporter.complete(label, remaining=rem)
             return
     if skipped:
         return
@@ -195,7 +197,7 @@ def _run_optimize_existing(
     except Exception as error:
         if reporter is not None:
             reporter.detail = f"skipped: {error}"
-    if reporter is not None and phase == "mcp":
+    if reporter is not None and phase == "mcp" and complete:
         reporter.complete(label, remaining=rem)
 
 
@@ -875,9 +877,11 @@ def _verify_and_activate(
 ) -> dict[str, object]:
     host_controller = installer.load_installed_controller(target, "hosts")
     try:
-        _run_optimize_existing(project, phase="heal", scope=scope)
         confirm("Activate clients")
         reporter.start("Activate clients", remaining=remaining("Activate clients"))
+        reporter.detail = "checking upgrade debris"
+        _run_optimize_existing(project, phase="heal", scope=scope)
+        reporter.detail = None
         clients = _activate_resolved_clients(
             installer, host_controller, project, completion_targets, confirm, interactive=interactive
         )
@@ -934,8 +938,9 @@ def _verify_and_activate(
             raise health_error
         reporter.complete("Verify installation", remaining=remaining("Verify installation"))
         _run_optimize_existing(
-            project, reporter=reporter, remaining=remaining, scope=scope, phase="mcp"
+            project, reporter=reporter, remaining=remaining, scope=scope, phase="mcp", complete=False
         )
+        reporter.detail = "verifying final doctor health"
         doctor = final_install_doctor(target, project, doctor)
         components = doctor.get("components") if isinstance(doctor, dict) else None
         if (
@@ -943,6 +948,7 @@ def _verify_and_activate(
             and isinstance(components.get("mempalace-config"), dict)
             and components["mempalace-config"].get("status") == "degraded"
         ):
+            reporter.detail = "repairing mempalace config"
             _one_shot_repair(project, installer, ["mempalace"])
             doctor = final_install_doctor(target, project, doctor)
             components = doctor.get("components") if isinstance(doctor, dict) else None
@@ -952,6 +958,7 @@ def _verify_and_activate(
             and components["graphify"].get("status") in {"sync-advisory", "degraded"}
             and "not current for this worktree" not in str(components["graphify"].get("detail") or "")
         ):
+            reporter.detail = "refreshing graphify index"
             _one_shot_repair(project, installer, ["graphify"])
             doctor = final_install_doctor(target, project, doctor)
         if _required_install_unhealthy(doctor):
@@ -960,11 +967,14 @@ def _verify_and_activate(
                 doctor if isinstance(doctor, dict) else {}
             )
             if "graphify" in final_names:
+                reporter.detail = "repairing graphify"
                 _one_shot_repair(project, installer, ["graphify"])
                 doctor = final_install_doctor(target, project, doctor)
             if "mempalace" in final_names or "mempalace-config" in final_names:
+                reporter.detail = "repairing mempalace"
                 _one_shot_repair(project, installer, ["mempalace"])
                 doctor = final_install_doctor(target, project, doctor)
+        reporter.complete("Optimize existing setup", remaining=remaining("Optimize existing setup"))
         if _required_install_unhealthy(doctor):
             if "Verify installation" in reporter.completed_operations:
                 reporter.completed_operations.remove("Verify installation")
@@ -1864,8 +1874,15 @@ def copy_install_prompt(text: str, *, mode: str, stream) -> bool:
     if not argv:
         return False
     try:
-        subprocess.run(argv, input=text.encode("utf-8"), check=False)  # nosec B603 - fixed argv
-    except (OSError, ValueError):
+        subprocess.run(
+            argv,
+            input=text.encode("utf-8"),
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )  # nosec B603 - fixed argv
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
     return True
 

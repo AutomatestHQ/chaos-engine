@@ -35,6 +35,11 @@ design-skills add-on lesson index; load them on demand from that add-on.
 - Loudness ≤ −1 dBTP; no mid-word cuts.
 
 ### Automated gates (attach JSON stdout)
+Run the target pipeline's mechanical and frame-level QA gate and attach its JSON/stdout.
+Sibling video sign-off owns viewer-frame SIGN (contact sheet >=1/5s + first/last 3s; zero non-viewer text). Metric/hash/title-crop-only SIGN = **FAIL**.
+
+#### Optional `design-skills` add-on commands
+Use these commands when the optional `design-skills` add-on is loaded; other pipelines substitute their equivalent mechanical/frame QA gates (such as `qa_gate.sh` + contact-sheet checks):
 ```text
 design_qc.py bidisolate <cues|ass|srt|hooks>
 design_qc.py bidi <cues|ass|srt|hooks>
@@ -46,8 +51,6 @@ design_qc.py frozentail <avatar.mp4>                        # L47 last 2s + afte
 design_qc.py capsync <cues.srt> --onsets <asr.json> [--snapper-words <snap.json>]
 title_scope_gate.py check --title T --srt answer.srt
 ```
-Sibling video sign-off lesson owns viewer-frame SIGN (contact sheet ≥1/5s +
-first/last 3s; zero non-viewer text). Metric/hash/title-crop-only SIGN = **FAIL**.
 
 ### Upload language order
 Design L40: video language (not Auto) → schedule → title/description language →
@@ -76,8 +79,7 @@ on the worker brief (`ce_load: required` + `tool.py entry`).
 
 ## Complex video or audio editing
 
-A complex video or audio edit runs three PDCA cycles before it is called final.
-Each cycle starts Adversarial review 1 with the push. Do not start both reviewers in one step.
+A complex video or audio edit runs at most three PDCA iterations before escalating (per [delivery cycle](delivery-cycle.md): the cap of 3 is a ceiling, not a quota, and counts the class-closing edit). Each cycle starts Adversarial review 1 with the push of the self-accepted head, runs at most two sequential adversarial reviews (never in parallel, and a class-closing edit does not add a third reviewer). Do not start both reviewers in one step.
 The author is neither reviewer.
 A failed cycle is fixed before a later cycle counts, and the cut is not uploaded while a cycle is failed.
 Required checks are green before merge. Review 1 does not wait for them.
@@ -114,8 +116,11 @@ design-skills lesson index (+ index-extension for L40–L43), sibling video sign
 - [ ] Defaults match the card (fail-closed, not silent opt-in)
 - [ ] See [doc-claim-review](design-review-video-checklist.md#doc-claim-vs-code-review-checklist)
 
+#### Optional `design-skills` add-on checks
 - [ ] L64 uncaptionedspeech --cues cues.json --asr asr.json (JSON `human: true`; fail-closed)
-- [ ] L65 mggate observations.json (OCR/bidi, static, onset≤150ms, ≤32chars/1–2 phrase lines, draw-on, approved-share-only, brief lists checks)
+- [ ] L65 mggate observations.json (OCR/bidi, static, onset<=150ms, <=32chars/1-2 phrase lines, draw-on, approved-share-only, brief lists checks)
+
+#### Core harness gates
 - [ ] H-PR-SCOPE pr_scope_check.py on PR diff vs ## Scope (not H-SCOPE)
 - [ ] H-SCOPE: L41 title_scope_gate + sequential-wip + parallel_stream_conflict (see h-scope.md)
 - [ ] H-IDENTITY commit_identity --pre-commit
@@ -151,6 +156,23 @@ File-disjoint fan-out follows [parallel streams](parallel-streams.md).
 Repeat until neither agent finds a logical or visual issue. Both sign-offs
 together count as the user's approval for the in-scope work; the user hears
 only the final Done, with evidence.
+
+### Canonical pre-done review report template
+
+Adversarial reviewers and self-check reports pass `tool.py pre-done <report.md>` when they lead with a `Status` (or `Verdict`) table plus a non-empty `## What's missing` section:
+
+```markdown
+# Adversarial Review Sign-off
+
+| ID | Status | Evidence |
+| --- | --- | --- |
+| CHK-01 | Passed | Frame sheet + loudness gate verified on final render |
+| CHK-02 | Approved | Caption sync and safe-zone crop verified (`exit 0`) |
+
+## What's missing
+
+Nothing omitted — verified: mechanical gate JSON and full frame contact sheet inspected against head SHA.
+```
 
 ### Guards
 

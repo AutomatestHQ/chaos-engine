@@ -998,23 +998,23 @@ if command -v curl >/dev/null 2>&1; then
     ca=$(download_ca)
     if [ -n "${CHAOS_ENGINE_FIXTURE_ORIGIN:-}" ]; then
       if [ -n "$proxy" ] && [ -n "$ca" ]; then
-        curl -fsSL --retry 3 --retry-delay 2 --proxy "$proxy" --cacert "$ca" -o "$dest" "$url"
+        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" --cacert "$ca" -o "$dest" "$url"
       elif [ -n "$proxy" ]; then
-        curl -fsSL --retry 3 --retry-delay 2 --proxy "$proxy" -o "$dest" "$url"
+        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" -o "$dest" "$url"
       elif [ -n "$ca" ]; then
-        curl -fsSL --retry 3 --retry-delay 2 --cacert "$ca" -o "$dest" "$url"
+        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --cacert "$ca" -o "$dest" "$url"
       else
-        curl -fsSL --retry 3 --retry-delay 2 -o "$dest" "$url"
+        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 -o "$dest" "$url"
       fi
     else
       if [ -n "$proxy" ] && [ -n "$ca" ]; then
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --proxy "$proxy" --cacert "$ca" -o "$dest" "$url"
+        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" --cacert "$ca" -o "$dest" "$url"
       elif [ -n "$proxy" ]; then
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --proxy "$proxy" -o "$dest" "$url"
+        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" -o "$dest" "$url"
       elif [ -n "$ca" ]; then
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --cacert "$ca" -o "$dest" "$url"
+        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --cacert "$ca" -o "$dest" "$url"
       else
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 -o "$dest" "$url"
+        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 -o "$dest" "$url"
       fi
     fi
   }
@@ -1025,13 +1025,13 @@ elif command -v wget >/dev/null 2>&1; then
     proxy=$(download_proxy)
     ca=$(download_ca)
     if [ -n "$proxy" ] && [ -n "$ca" ]; then
-      wget -q -e "https_proxy=$proxy" -e "http_proxy=$proxy" --ca-certificate="$ca" -O "$dest" "$url"
+      wget -q --timeout=30 --tries=3 -e "https_proxy=$proxy" -e "http_proxy=$proxy" --ca-certificate="$ca" -O "$dest" "$url"
     elif [ -n "$proxy" ]; then
-      wget -q -e "https_proxy=$proxy" -e "http_proxy=$proxy" -O "$dest" "$url"
+      wget -q --timeout=30 --tries=3 -e "https_proxy=$proxy" -e "http_proxy=$proxy" -O "$dest" "$url"
     elif [ -n "$ca" ]; then
-      wget -q --ca-certificate="$ca" -O "$dest" "$url"
+      wget -q --timeout=30 --tries=3 --ca-certificate="$ca" -O "$dest" "$url"
     else
-      wget -q -O "$dest" "$url"
+      wget -q --timeout=30 --tries=3 -O "$dest" "$url"
     fi
   }
 else
@@ -1317,7 +1317,7 @@ _ce_first_run_card() {
   # Part 1: detected hosts.
   _ce_hosts="${Hosts:-}"
   if [ -n "$_ce_hosts" ]; then
-    echo "  Hosts : $_ce_hosts" >&2
+    echo "  Hosts  : $_ce_hosts" >&2
   else
     _ce_detected="linux"
     case "$(uname -s)" in
@@ -1327,7 +1327,7 @@ _ce_first_run_card() {
     if [ -n "$ce_is_wsl" ]; then
       _ce_detected="WSL ($_ce_detected)"
     fi
-    echo "  Host  : $_ce_detected" >&2
+    echo "  Host   : $_ce_detected" >&2
   fi
 
   # Part 2: dry-run diff preview.
@@ -1341,23 +1341,23 @@ _ce_first_run_card() {
   case "$(uname -s)" in
     Linux)
       if [ -n "$python" ]; then
-        echo "  Next  : bootstrap download and Python dependency provisioning (~60s)." >&2
+        echo "  Next   : bootstrap download and Python dependency provisioning (~60s)." >&2
       else
-        echo "  Next  : downloading uv, installing Python 3.14, then bootstrap (~90s)." >&2
+        echo "  Next   : downloading uv, installing Python 3.14, then bootstrap (~90s)." >&2
       fi
       ;;
     Darwin)
       if [ -n "$python" ]; then
-        echo "  Next  : bootstrap download and Python dependency provisioning (~60s)." >&2
+        echo "  Next   : bootstrap download and Python dependency provisioning (~60s)." >&2
       else
-        echo "  Next  : downloading uv, installing Python 3.14, then bootstrap (~90s)." >&2
+        echo "  Next   : downloading uv, installing Python 3.14, then bootstrap (~90s)." >&2
       fi
       ;;
     MINGW*|MSYS*|CYGWIN*)
-      echo "  Next  : verifying Python, downloading bootstrap, and provisioning (~60s)." >&2
+      echo "  Next   : verifying Python, downloading bootstrap, and provisioning (~60s)." >&2
       ;;
     *)
-      echo "  Next  : bootstrap download and setup (~60s)." >&2
+      echo "  Next   : bootstrap download and setup (~60s)." >&2
       ;;
   esac
 

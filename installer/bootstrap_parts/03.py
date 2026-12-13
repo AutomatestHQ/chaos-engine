@@ -830,8 +830,10 @@ def _pinned_local_head() -> str | None:
             check=False,
             capture_output=True,
             text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=15,
         )
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return None
     commit = (completed.stdout or "").strip()
     if completed.returncode != 0 or COMMIT.fullmatch(commit) is None:

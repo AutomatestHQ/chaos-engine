@@ -987,8 +987,10 @@ def precompile_hook_bytecode(project: Path) -> str:
                 check=False,
                 capture_output=True,
                 text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=60,
             )
-        except OSError:
+        except (OSError, subprocess.TimeoutExpired):
             completed = subprocess.CompletedProcess(args=[], returncode=1)
         if completed.returncode != 0:
             (state / "hook-bytecode.json").write_text(
@@ -1004,8 +1006,10 @@ def precompile_hook_bytecode(project: Path) -> str:
                 check=False,
                 capture_output=True,
                 text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=15,
             )
-        except OSError:
+        except (OSError, subprocess.TimeoutExpired):
             probed = subprocess.CompletedProcess(args=[], returncode=1)
         if probed.returncode == 0 and probed.stdout.strip():
             tag = probed.stdout.strip()

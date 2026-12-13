@@ -29,6 +29,7 @@ class InstallReporter:
         self._thread: threading.Thread | None = None
         self._lines = 0
         self._cursor_hidden = False
+        self._progress_shown = False
         self._stderr_proxy: _StderrProxy | None = None
         self._in_note = False
         self._caps = detect_capabilities(self.stream, self._env, vt=self._enable_windows_vt)
@@ -56,6 +57,7 @@ class InstallReporter:
         self._verbose = verbose_enabled(self._env)
         self._frame = 0
         self._last_heartbeat: float | None = None
+        self._last_progress_at = self.started
         self.failed_operation: str | None = None
         self.failure_cause: str | None = None
         self.commit_label: str | None = None
@@ -90,6 +92,7 @@ class InstallReporter:
 
     def trace(self, message: str) -> None:
         with self._lock:
+            self._last_progress_at = self.clock()
             self.traces.append((self.clock() - self.started, message))
             self.trace_count += 1
             if self._env.get("CHAOS_ENGINE_QUIET") == "1":
@@ -182,6 +185,7 @@ class InstallReporter:
             if operation not in self._in_flight:
                 self._in_flight.append(operation)
             self._current_started = now
+            self._last_progress_at = now
             self.detail = detail
             _arm_live_reporter(self)
             if self._env.get("CHAOS_ENGINE_QUIET") == "1":
@@ -190,15 +194,20 @@ class InstallReporter:
                 self._emit_log_header()
             if self.cursor:
                 self._render_locked()
-                if self._thread is None:
-                    self._thread = threading.Thread(
-                        target=self._ticker, name="chaos-engine-installer", daemon=True
-                    )
-                    self._thread.start()
+            is_alive = getattr(self._thread, "is_alive", None)
+            if self.mode != "json" and (
+                self._thread is None or (callable(is_alive) and not is_alive())
+            ):
+                thread_name = "chaos-engine-installer" if self.cursor else "chaos-engine-heartbeat"
+                self._thread = threading.Thread(
+                    target=self._ticker, name=thread_name, daemon=True
+                )
+                self._thread.start()
 
     def complete(self, operation: str, *, remaining: tuple[str, ...] = ()) -> None:
         with self._lock:
             now = self.clock()
+            self._last_progress_at = now
             already = operation in self.completed_operations
             if self.current_operation == operation:
                 self._pause_current(now)
@@ -238,6 +247,7 @@ class InstallReporter:
         with self._lock:
             if cause:
                 self.failure_cause = " ".join(str(cause).split())
+            self._last_progress_at = self.clock()
             operation = self.current_operation or (self._in_flight[-1] if self._in_flight else None)
             if operation is None:
                 return
@@ -261,6 +271,7 @@ class InstallReporter:
     def begin_download(self, total: int | None, *, detail: str | None = None) -> None:
         with self._lock:
             now = self.clock()
+            self._last_progress_at = now
             self._download_total = total if isinstance(total, int) and total > 0 else None
             self._downloaded = 0
             self._download_samples.clear()
@@ -278,9 +289,15 @@ class InstallReporter:
                     self._truncate(f"  ... download {self._download_total} bytes") + "\n"
                 )
                 self.stream.flush()
-            if self._thread is None:
+            is_alive = getattr(self._thread, "is_alive", None)
+            if (
+                self.mode != "json"
+                and self._env.get("CHAOS_ENGINE_QUIET") != "1"
+                and (self._thread is None or (callable(is_alive) and not is_alive()))
+            ):
+                thread_name = "chaos-engine-installer" if self.cursor else "chaos-engine-heartbeat"
                 self._thread = threading.Thread(
-                    target=self._ticker, name="chaos-engine-installer", daemon=True
+                    target=self._ticker, name=thread_name, daemon=True
                 )
                 self._thread.start()
 
@@ -289,6 +306,7 @@ class InstallReporter:
             return
         with self._lock:
             now = self.clock()
+            self._last_progress_at = now
             self._downloaded += count
             self._download_samples.append((now, self._downloaded))
             while (
@@ -303,15 +321,26 @@ class InstallReporter:
         while not self._stop.wait(1.0):
             with self._lock:
                 self._frame += 1
-                if self.cursor:
-                    self._render_locked()
-                else:
-                    self._heartbeat_locked()
+                try:
+                    if self.cursor:
+                        self._render_locked()
+                    else:
+                        if self.current_operation is None and not self._in_flight and self._download_total is None:
+                            return
+                        self._heartbeat_locked()
+                except StopIteration:
+                    return
 
     def _heartbeat_locked(self) -> None:
         """Pipes/CI get one plain line per stall window, never ANSI redraw frames."""
+        if self._env.get("CHAOS_ENGINE_QUIET") == "1" or self.mode in {"quiet", "json"}:
+            return
         now = self.clock()
-        if not self._transfer_stalled(now):
+        if self._transfer_stalled(now):
+            reason = "waiting for data"
+        elif self.current_operation is not None and now - self._last_progress_at >= HEARTBEAT_SECONDS:
+            reason = "working"
+        else:
             return
         if self._last_heartbeat is not None and now - self._last_heartbeat < HEARTBEAT_SECONDS:
             return
@@ -319,7 +348,7 @@ class InstallReporter:
         operation = self.current_operation or "install"
         self.stream.write(
             self._truncate(
-                f"  ... waiting for data ({operation}, +{self._duration(now - self.started)})"
+                f"  ... {reason} ({operation}, +{self._duration(now - self.started)})"
             )
             + "\n"
         )
@@ -504,11 +533,17 @@ class InstallReporter:
         _arm_live_reporter(self)
 
     def _restore_cursor(self) -> None:
-        if not self._cursor_hidden:
+        clear_progress = self._progress_shown
+        restore_cursor = self._cursor_hidden
+        if not clear_progress and not restore_cursor:
             return
+        self._progress_shown = False
         self._cursor_hidden = False
         try:
-            self.stream.write("\x1b[?25h")
+            if clear_progress:
+                self.stream.write("\x1b]9;4;0\x07")
+            if restore_cursor:
+                self.stream.write("\x1b[?25h")
             self.stream.flush()
         except (OSError, ValueError):
             return
@@ -536,6 +571,7 @@ class InstallReporter:
         if not message:
             return
         with self._lock:
+            self._last_progress_at = self.clock()
             if not self.cursor or self._lines <= 0:
                 self.stream.write(message + "\n")
                 self.stream.flush()
@@ -586,6 +622,7 @@ class InstallReporter:
         self._hide_cursor()
         if self.cursor and self._env.get("TERM") != "dumb":
             self.stream.write("\x1b]9;4;1;50\x07")
+            self._progress_shown = True
             self.stream.write("\x1b[?2026h")
         if self.cursor and self._lines:
             self.stream.write(f"\x1b[{self._lines}F")
@@ -803,6 +840,13 @@ class InstallReporter:
                 self._checklist_row(item, name_width=name_width, active=active, check=check, empty=empty)
                 for item in operations
             )
+            budget = max(1, self._width() - 1)
+            block = [
+                line
+                if _commit_row_keeps_full_sha(line)
+                else fit_visible_cells(line, budget, unicode=self._unicode)
+                for line in block
+            ]
             if block:
                 self.stream.write("\n".join(block) + "\n")
         elif self.commit_label and not self._commit_logged:
@@ -842,6 +886,13 @@ class InstallReporter:
                     cause_line = self._cause_line()
                     if cause_line:
                         block.append(cause_line)
+            budget = max(1, self._width() - 1)
+            block = [
+                line
+                if _commit_row_keeps_full_sha(line)
+                else fit_visible_cells(line, budget, unicode=self._unicode)
+                for line in block
+            ]
             if block:
                 self.stream.write("\n".join(block) + "\n")
         self.stream.write(panel)
@@ -858,6 +909,12 @@ class InstallReporter:
             thread.join(timeout=1.5)
         self._thread = None
         with self._lock:
+            if self._progress_shown:
+                self._progress_shown = False
+                try:
+                    self.stream.write("\x1b]9;4;0\x07")
+                except (OSError, ValueError):
+                    pass
             if self.cursor and self._lines:
                 self.stream.write(f"\x1b[{self._lines}F\x1b[J")
                 self.stream.flush()
@@ -1138,6 +1195,11 @@ def summarize_install_hosts(
             actions.append(f"{label}: run /hooks once to trust .codex/hooks.json")
         elif grok_action:
             actions.append(f"{label}: run /hooks-trust, then reload hooks")
+    known_ids = {host_id for host_id, _command, _label in HOST_DETECT_COMMANDS}
+    for extra in sorted(activated_names):
+        if extra in known_ids or any(extra.startswith(f"{hid}-") for hid in known_ids):
+            continue
+        phrases.append(f"{extra} (active)")
     return phrases, actions
 
 
@@ -1369,19 +1431,6 @@ def format_install_report(
                 intensity=intensity,
             )
         )
-    if scope == "user" or (not phrases and not any(found for _h, _l, found in detected)):
-        lines.extend(
-            _summary_next_lines(
-                project,
-                clients if isinstance(clients, dict) else {},
-                color=color,
-                intensity=intensity,
-                detected=detected,
-                probes=probes,
-                scope=scope,
-                coexistence=coexistence,
-            )
-        )
     guide = installer_user_guide_url(repository)
     for action in actions:
         lines.append(_align_report("Action", action, color=color, intensity=intensity))
@@ -1391,10 +1440,18 @@ def format_install_report(
         lines.append("             " + shown)
     if extra_blocks:
         lines.append("")
+        handoff_roles = {
+            "Merge handoff": "accent",
+            "Heal handoff": "fail",
+            "Overlay handoff": "warn",
+        }
+        in_handoff = False
         for block in extra_blocks:
-            if block in {"Merge handoff", "Heal handoff"}:
-                role = "fail" if block == "Heal handoff" else "accent"
-                lines.append("  " + _report_style(block, role, enabled=color, intensity=intensity))
+            if block in handoff_roles:
+                in_handoff = True
+                lines.append("  " + _report_style(block, handoff_roles[block], enabled=color, intensity=intensity))
+            elif in_handoff and block and not block.startswith("  "):
+                lines.append("  " + block)
             else:
                 lines.append(block)
     trace_path = (
@@ -1411,11 +1468,10 @@ def format_install_report(
             lines.append(_align_report("Trace", shown, color=color, intensity=intensity))
         else:
             label = _align_report("Trace", "", color=color, intensity=intensity).rstrip()
-            if not color:
-                label = re.sub(r" +\x1b\[0m$", "\x1b[0m", label)
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
             lines.append(label)
             # A path stays whole. Wrapping it splits install-trace.json.
-            lines.append(_linked_or_plain(trace_path, trace_shown, hyperlinks=hyperlinks))
+            lines.append("  " + _linked_or_plain(trace_path, trace_shown, hyperlinks=hyperlinks))
     if hyperlinks:
         lines.append(
             _align_report("Guide", osc8(guide, link_label(guide)), color=color, intensity=intensity)
@@ -1426,12 +1482,9 @@ def format_install_report(
             lines.append(_align_report("Guide", guide, color=color, intensity=intensity))
         else:
             label = _align_report("Guide", "", color=color, intensity=intensity).rstrip()
-            if not color:
-                # An unpainted empty label was rstripped, so the pad goes too.
-                # Colour kept the pad inside the SGR, ahead of the reset.
-                label = re.sub(r" +\x1b\[0m$", "\x1b[0m", label)
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
             lines.append(label)
-            lines.extend(layout_lines(guide, width, hyperlinks=False))
+            lines.extend("  " + item for item in layout_lines(guide, max(10, width - 2), hyperlinks=False))
     if show_receipt_lines:
         # Stable machine-readable receipt lines (agents and tests parse these).
         receipt = []
@@ -1463,18 +1516,25 @@ def format_install_report(
             else (Path(project) / ".chaos-engine-state" / "install-receipt.json")
         )
         receipt_label = receipt_path.as_posix() if state_root is not None else ".chaos-engine-state/install-receipt.json"
-        lines.append(
-            _align_report(
-                "Receipt",
-                _linked_or_plain(
-                    receipt_path,
-                    receipt_label,
-                    hyperlinks=hyperlinks,
-                ),
-                color=color,
-                intensity=intensity,
+        plain_receipt = _align_report("Receipt", receipt_label, color=False)
+        if len(plain_receipt) <= width:
+            lines.append(
+                _align_report(
+                    "Receipt",
+                    _linked_or_plain(
+                        receipt_path,
+                        receipt_label,
+                        hyperlinks=hyperlinks,
+                    ),
+                    color=color,
+                    intensity=intensity,
+                )
             )
-        )
+        else:
+            label = _align_report("Receipt", "", color=color, intensity=intensity).rstrip()
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
+            lines.append(label)
+            lines.append("  " + _linked_or_plain(receipt_path, receipt_label, hyperlinks=hyperlinks))
     if verbose:
         lines.append("")
         started = format_first_session_brief(clients=clients).rstrip("\n")
@@ -1503,18 +1563,50 @@ def format_install_report(
             clients if isinstance(clients, dict) else {},
             color=color,
             intensity=intensity,
+            detected=detected,
             probes=probes,
+            scope=scope,
+            coexistence=coexistence,
         )
     )
     if width < 75:
         folded: list[str] = []
         for line in lines:
-            if len(line) <= width:
-                folded.append(line)
-            else:
-                folded.extend(layout_lines(line, width) or [line[:width]])
+            folded.extend(_wrap_report_line(line, width, unicode=unicode, hyperlinks=hyperlinks))
         lines = folded
     return "\n".join(lines) + "\n"
+
+
+def _wrap_report_line(
+    line: str, width: int, *, unicode: bool, hyperlinks: bool
+) -> list[str]:
+    """Wrap narrow report lines while keeping ANSI SGR prefixes and OSC 8 URLs intact."""
+    visible = strip_ansi_and_controls(line)
+    if len(visible) <= width or line_may_exceed_width(line):
+        return [line]
+    if "\x1b" not in line:
+        return layout_lines(line, width, hyperlinks=hyperlinks) or [line[:width]]
+    wrapped_plain = layout_lines(visible, width, hyperlinks=hyperlinks)
+    if not wrapped_plain:
+        return [fit_visible_cells(line, width, unicode=unicode)]
+    prefix_match = re.match(r"^(\s*(?:\x1b\[[0-9;]*m)+[^\x1b\n]+\x1b\[0m)\s+", line)
+    if prefix_match:
+        styled_prefix = prefix_match.group(1)
+        plain_prefix = strip_ansi_and_controls(styled_prefix)
+        if wrapped_plain[0].startswith(plain_prefix):
+            wrapped_plain[0] = styled_prefix + wrapped_plain[0][len(plain_prefix) :]
+        return wrapped_plain
+    full_sgr = re.match(r"^(\s*)((?:\x1b\[[0-9;]*m)+)([^\x1b]+)(\x1b\[0m)$", line)
+    if full_sgr:
+        indent, lead, _body, reset = full_sgr.groups()
+        out_lines: list[str] = []
+        for idx, part in enumerate(wrapped_plain):
+            if idx == 0 and indent and part.startswith(indent):
+                out_lines.append(f"{indent}{lead}{part[len(indent):]}{reset}")
+            else:
+                out_lines.append(f"{lead}{part}{reset}")
+        return out_lines
+    return [fit_visible_cells(line, width, unicode=unicode)]
 
 
 def confirm_operation(operation: str, *, input_stream, output) -> None:

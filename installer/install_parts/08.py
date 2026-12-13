@@ -177,11 +177,25 @@ def _run_install_command(args, requested, removed) -> object:
     if refusal:
         raise RuntimeError(refusal)
     project = Path(args.project)
-    for entry in project.rglob("*"):
-        if entry.is_symlink():
-            refusal = corners.refuse_escaped_symlink(str(project), str(entry))
-            if refusal:
-                raise RuntimeError("symlink escapes the project")
+    _prune_dirs = {".git", "node_modules", ".venv", "target", "__pycache__", ".tox", "dist", "build"}
+    for dirpath, dirnames, filenames in os.walk(project, followlinks=False):
+        kept_dirs: list[str] = []
+        for dname in dirnames:
+            candidate = Path(dirpath) / dname
+            if candidate.is_symlink():
+                refusal = corners.refuse_escaped_symlink(str(project), str(candidate))
+                if refusal:
+                    raise RuntimeError("symlink escapes the project")
+                continue
+            if dname not in _prune_dirs:
+                kept_dirs.append(dname)
+        dirnames[:] = kept_dirs
+        for fname in filenames:
+            entry = Path(dirpath) / fname
+            if entry.is_symlink():
+                refusal = corners.refuse_escaped_symlink(str(project), str(entry))
+                if refusal:
+                    raise RuntimeError("symlink escapes the project")
     project_path = Path(args.project)
     if project_path.is_dir():
         try:
@@ -191,6 +205,8 @@ def _run_install_command(args, requested, removed) -> object:
                 capture_output=True,
                 text=True,
                 check=False,
+                stdin=subprocess.DEVNULL,
+                timeout=15,
             )
             if result.stdout.strip():
                 print(f"dirty git tree: install will not stash or clean", file=sys.stderr)

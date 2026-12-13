@@ -1065,6 +1065,8 @@ def run_captured(argv, runner=None, *, trace=None, **kwargs):
     run = subprocess.run if runner is None else runner
     options = dict(kwargs)
     options.pop("capture_output", None)
+    if run is subprocess.run:
+        options.setdefault("stdin", subprocess.DEVNULL)
     options["stdout"] = subprocess.PIPE
     options["stderr"] = subprocess.PIPE
     options.setdefault("text", True)

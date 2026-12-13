@@ -906,6 +906,7 @@ def sync_grok_user_plugin(
     run = subprocess.run if runner is None else runner
     env = dict(os.environ)
     env["GROK_HOME"] = str(grok_user_home(home))
+    extra = {"stdin": subprocess.DEVNULL} if run is subprocess.run else {}
     try:
         completed = run(
             [command, "plugin", "install", str(plugin), "--trust"],
@@ -914,6 +915,7 @@ def sync_grok_user_plugin(
             timeout=60,
             check=False,
             env=env,
+            **extra,
         )
     except (OSError, subprocess.SubprocessError) as error:
         return {"status": "skipped", "detail": f"grok-plugin-install-failed: {error}"}
@@ -969,6 +971,7 @@ def grok_runtime_status(
     if not command:
         return {"status": "not-detected"}
     run = subprocess.run if runner is None else runner
+    extra = {"stdin": subprocess.DEVNULL} if run is subprocess.run else {}
     try:
         completed = run(
             [command, "inspect", "--json"],
@@ -977,6 +980,7 @@ def grok_runtime_status(
             text=True,
             timeout=30,
             check=False,
+            **extra,
         )
     except (OSError, subprocess.SubprocessError):
         return {

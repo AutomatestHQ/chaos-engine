@@ -620,8 +620,10 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
 
     with tempfile.TemporaryDirectory() as scratch:
         script = Path(scratch) / "upgrader.py"
-        urllib.request.urlretrieve(str(hook["upgrader"]), script)  # nosec B310 - add-on https URL.
-        done = runner([sys.executable, str(script), "--project", str(project)], check=False, timeout=3600)  # nosec B603
+        with urllib.request.urlopen(str(hook["upgrader"]), timeout=60) as resp:  # nosec B310 - add-on https URL.
+            script.write_bytes(resp.read())
+        extra = {"stdin": subprocess.DEVNULL} if runner is subprocess.run else {}
+        done = runner([sys.executable, str(script), "--project", str(project)], check=False, timeout=3600, **extra)  # nosec B603
     result["upgrade"] = "upgraded" if getattr(done, "returncode", 1) == 0 else "failed"
     return result
 

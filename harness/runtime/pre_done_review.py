@@ -47,8 +47,11 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
 GAP_STATUSES = ("blocked", "skipped")
 STATUS_WORDS = ("passed", "pass", "done", "failed", "fail", "blocked", "skipped", "wip", "todo",
                 "in progress", "pending", "mocked")
-# Short forms map to the table spelling; built with zip so no literal key looks like a secret.
-ALIASES = dict(zip(("pass", "fail"), ("passed", "failed")))
+# Short forms and review verdicts map to the table spelling; built with zip so no literal key looks like a secret.
+ALIASES = dict(zip(("pass", "fail", "approved", "fixed"), ("passed", "failed", "passed", "passed")))
+_NEGATED_PASS = re.compile(r"\b(?:not(?:\s+yet)?|never|no|without)\s+(?:passed|pass|done|approved|fixed)\b", re.I)
+_FAILURE_FIRST_WORDS = ("failed", "fail", "blocked", "skipped", "wip", "todo", "in progress", "pending")
+_ALL_STATUS_WORDS = STATUS_WORDS + ("approved", "fixed")
 ALTERNATIVE = re.compile(r"\balt:\s*\S.*\b(mock|fixture|stub|fake|simulat|record|emulat)", re.I)
 ALT_TEXT = re.compile(r"\balt:\s*(.*)", re.I)
 NEGATION = re.compile(r"\b(no|not|never|none|candidate|todo|tbd|pending|planned|later|missing|without)\b", re.I)
@@ -71,22 +74,28 @@ def _cells(line: str) -> list[str]:
 
 def norm(status: str) -> str:
     text = status.strip().lower().replace("-", " ").replace("_", " ")
-    for word in sorted(STATUS_WORDS, key=len, reverse=True):
+    if _NEGATED_PASS.search(text):
+        return "failed"
+    for word in sorted(_FAILURE_FIRST_WORDS, key=len, reverse=True):
+        if re.search(rf"\b{word}\b", text):
+            return ALIASES.get(word, word)
+    for word in sorted(_ALL_STATUS_WORDS, key=len, reverse=True):
         if re.search(rf"\b{word}\b", text):
             return ALIASES.get(word, word)
     return text
 
 
 def parse_table(text: str) -> list[dict]:
-    """First markdown table with a Status column; rows keep the raw line for rule/alt search."""
+    """First markdown table with a Status/Verdict/Result column; rows keep the raw line for rule/alt search."""
     lines = text.splitlines()
     for i, line in enumerate(lines[:-1]):
         if "|" not in line or not re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
             continue
         header = [cell.lower() for cell in _cells(line)]
-        if "status" not in header:
+        status_col = next((col for col in ("status", "verdict", "result") if col in header), None)
+        if status_col is None:
             continue
-        status_at = header.index("status")
+        status_at = header.index(status_col)
         rows = []
         for row_line in lines[i + 2:]:
             if "|" not in row_line:
@@ -625,6 +634,83 @@ def _working_tree_test_diff(root: Path) -> str:
     return "\n".join(part for part in parts if part.strip())
 
 
+_NON_GIT_PRUNE_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", ".tox", ".pytest_cache"})
+
+
+def _normalize_deliverable_roots(obs: dict, base_root: Path | None = None) -> tuple[list[Path], list[str]]:
+    """Validate declared deliverable_root / work_roots paths; fail closed when missing."""
+    raw_items: list[object] = []
+    has_key = False
+    for key in ("deliverable_root", "deliverable_roots", "work_roots"):
+        if key not in obs:
+            continue
+        has_key = True
+        val = obs.get(key)
+        if isinstance(val, (list, tuple)):
+            if not val:
+                return [], [f"deliverable-root: {key} must not be empty"]
+            raw_items.extend(val)
+        elif isinstance(val, (str, Path)):
+            raw_items.append(val)
+        else:
+            return [], [f"deliverable-root: {key} must be a non-empty path or list of paths"]
+    if not has_key:
+        return [], []
+    resolved: list[Path] = []
+    findings: list[str] = []
+    seen: set[Path] = set()
+    for raw in raw_items:
+        text = str(raw or "").strip() if isinstance(raw, (str, Path)) else ""
+        if not text:
+            findings.append("deliverable-root: path entry must not be blank")
+            continue
+        candidate = Path(text)
+        if not candidate.is_absolute() and base_root is not None and (base_root / candidate).exists():
+            candidate = base_root / candidate
+        if not candidate.is_dir():
+            findings.append(f"deliverable-root: path missing or not a directory: {text!r}")
+            continue
+        real = candidate.resolve()
+        if real not in seen:
+            seen.add(real)
+            resolved.append(real)
+    return resolved, findings
+
+
+def _directory_test_diff(root: Path) -> str:
+    """Test diff for git checkouts or synthetic diff for non-git deliverable workspaces."""
+    if not root.is_dir():
+        return ""
+    if (root / ".git").exists():
+        return _working_tree_test_diff(root)
+    module = _test_quality_module()
+    if module is None:
+        return ""
+    import os
+
+    parts: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _NON_GIT_PRUNE_DIRS)
+        for name in sorted(filenames):
+            target = Path(dirpath) / name
+            rel = target.relative_to(root).as_posix()
+            if not module.is_test_path(rel):
+                continue
+            try:
+                if not target.is_file() or target.stat().st_size > 1_000_000:
+                    continue
+                text = target.read_text(encoding="utf-8")
+            except (OSError, UnicodeError):
+                continue
+            body = "".join(f"+{line}\n" for line in text.splitlines())
+            line_count = max(text.count("\n") + (0 if text.endswith("\n") or not text else 1), 1)
+            parts.append(
+                f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n"
+                f"@@ -0,0 +1,{line_count} @@\n{body}"
+            )
+    return "\n".join(part for part in parts if part.strip())
+
+
 def apply_wired_rules(payload: object) -> list[str]:
     """Run wired rules/*.py functions when the gate payload names them."""
     if not isinstance(payload, dict) or not payload:
@@ -761,14 +847,26 @@ def mechanical_problems(obs: dict) -> list[str]:
             found.append("outbound unchecked claims")
     diff = obs.get("diff") or obs.get("diff_text") or ""
     root = obs.get("project_root") or obs.get("root")
-    if diff and root:
-        found.extend(check_replaced_literal_readers(str(diff), root))
+    root_path = Path(str(root)) if root else None
+    work_roots, work_root_findings = _normalize_deliverable_roots(obs, base_root=root_path)
+    found.extend(work_root_findings)
+    inspect_roots: list[Path] = []
+    seen_roots: set[Path] = set()
+    for candidate in ([root_path] if root_path is not None and root_path.is_dir() else []) + work_roots:
+        resolved_candidate = candidate.resolve()
+        if resolved_candidate not in seen_roots:
+            seen_roots.add(resolved_candidate)
+            inspect_roots.append(resolved_candidate)
+    if diff and inspect_roots:
+        for scan_root in inspect_roots:
+            found.extend(check_replaced_literal_readers(str(diff), scan_root))
     if isinstance(diff, str) and diff.strip():
         found.extend(_test_quality_findings(diff))
-    elif root:
-        root_path = Path(str(root))
-        if root_path.is_dir():
-            found.extend(_test_quality_findings(_working_tree_test_diff(root_path)))
+    elif inspect_roots:
+        for scan_root in inspect_roots:
+            dir_diff = _directory_test_diff(scan_root)
+            if dir_diff:
+                found.extend(_test_quality_findings(dir_diff))
     shell_files = obs.get("shell_files")
     shell_check = obs.get("shell_check")
     if root and (shell_check is True or shell_files is not None):
@@ -1162,7 +1260,7 @@ def _shell_check_main(root: Path) -> int:
     return 1 if found else 0
 
 
-def _gate_main(path: Path) -> int:
+def _gate_main(path: Path, deliverable_roots: Sequence[str] = ()) -> int:
     if not path.is_file():
         print(f"pre-done: {path} not found", file=sys.stderr)
         return 2
@@ -1174,6 +1272,16 @@ def _gate_main(path: Path) -> int:
     if not isinstance(obs, dict):
         print("pre-done: gate json is not an object", file=sys.stderr)
         return 2
+    if deliverable_roots:
+        if "work_roots" in obs:
+            existing = obs.get("work_roots")
+            if isinstance(existing, (list, tuple)) and existing:
+                obs["work_roots"] = [*existing, *deliverable_roots]
+            elif isinstance(existing, (str, Path)) and str(existing).strip():
+                obs["work_roots"] = [existing, *deliverable_roots]
+            # Preserve empty/invalid obs["work_roots"] so _normalize_deliverable_roots fails closed.
+        else:
+            obs["work_roots"] = list(deliverable_roots)
     found = mechanical_problems(obs)
     _print_test_summary(obs)
     root = obs.get("project_root") or obs.get("root")
@@ -1189,10 +1297,36 @@ def _gate_main(path: Path) -> int:
 
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--gate"]:
-        if len(argv) != 2:
-            print("usage: pre_done_review.py --gate OBS.json", file=sys.stderr)
+        gate_args = argv[1:]
+        deliverable_roots: list[str] = []
+        gate_pos: list[str] = []
+        idx = 0
+        while idx < len(gate_args):
+            arg = gate_args[idx]
+            if arg == "--deliverable-root":
+                if idx + 1 >= len(gate_args) or not gate_args[idx + 1].strip():
+                    print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
+                    return 2
+                deliverable_roots.append(gate_args[idx + 1])
+                idx += 2
+                continue
+            if arg.startswith("--deliverable-root="):
+                val = arg.split("=", 1)[1]
+                if not val.strip():
+                    print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
+                    return 2
+                deliverable_roots.append(val)
+                idx += 1
+                continue
+            if arg.startswith("--"):
+                print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
+                return 2
+            gate_pos.append(arg)
+            idx += 1
+        if len(gate_pos) != 1:
+            print("usage: pre_done_review.py --gate OBS.json [--deliverable-root PATH ...]", file=sys.stderr)
             return 2
-        return _gate_main(Path(argv[1]))
+        return _gate_main(Path(gate_pos[0]), deliverable_roots)
     if argv[:1] == ["--efficiency"]:
         flags = set(argv[1:])
         run_shards = "--run-affected-shards" in flags

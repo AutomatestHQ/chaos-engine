@@ -480,6 +480,7 @@ def client_command(
     timeout: int | None = None,
 ) -> subprocess.CompletedProcess[str]:
     effective_timeout = client_probe_timeout() if timeout is None else timeout
+    extra = {"stdin": subprocess.DEVNULL} if runner is subprocess.run else {}
     result = runner(  # nosec B603 - executable is resolved by shutil.which.
         [executable, *arguments],
         cwd=project,
@@ -489,6 +490,7 @@ def client_command(
         errors="replace",
         check=False,
         timeout=effective_timeout,
+        **extra,
     )
     # Windows can hand back stdout/stderr as None (#6975: json.loads(None)
     # failed "Activate clients"). Normalize so callers see text.

@@ -209,7 +209,7 @@ def _run_account_command(
         "timeout": timeout,
         "stdin": subprocess.DEVNULL if stdin is None else stdin,
     }
-    if runner is run_until_stalled:
+    if runner is run_until_stalled or getattr(runner, "inner", None) is run_until_stalled:
         run_kwargs["wall_clock_seconds"] = (
             timeout if timeout is not None else ACCOUNT_COMMAND_TIMEOUT_SECONDS
         )

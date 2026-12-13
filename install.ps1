@@ -259,7 +259,7 @@ function Invoke-ChaosEngineCurlDownload([string]$Url, [string]$Destination) {
     $proxy = Get-ChaosEngineProxy
     $ca = Get-ChaosEngineCaBundle
     if ([string]::IsNullOrWhiteSpace($proxy) -and [string]::IsNullOrWhiteSpace($ca)) { return $false }
-    $argv = @("-fsSL", "--retry", "3", "--retry-delay", "2")
+    $argv = @("-fsSL", "--connect-timeout", "15", "--max-time", "120", "--retry", "3", "--retry-delay", "2")
     if (-not [string]::IsNullOrWhiteSpace($proxy)) { $argv += @("--proxy", $proxy) }
     if (-not [string]::IsNullOrWhiteSpace($ca)) { $argv += @("--cacert", $ca) }
     if ([string]::IsNullOrWhiteSpace([string]$env:CHAOS_ENGINE_FIXTURE_ORIGIN)) {
@@ -504,7 +504,7 @@ function Install-ChaosEngineSignedPython {
     $wg = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
     if ($null -eq $wg) { $wg = Get-Command winget -ErrorAction SilentlyContinue }
     if ($null -ne $wg) {
-        & $wg.Source install --scope user --id Python.Python.3.14 --exact --source winget --accept-source-agreements --accept-package-agreements --silent
+        & $wg.Source install --scope user --id Python.Python.3.14 --exact --source winget --accept-source-agreements --accept-package-agreements --silent --disable-interactivity
         if ($LASTEXITCODE -eq 0) {
             Update-ChaosEngineProcessPath
             $s = Get-ChaosEngineSignedPython

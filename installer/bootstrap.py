@@ -1066,6 +1066,8 @@ def run_captured(argv, runner=None, *, trace=None, **kwargs):
     run = subprocess.run if runner is None else runner
     options = dict(kwargs)
     options.pop("capture_output", None)
+    if run is subprocess.run:
+        options.setdefault("stdin", subprocess.DEVNULL)
     options["stdout"] = subprocess.PIPE
     options["stderr"] = subprocess.PIPE
     options.setdefault("text", True)
@@ -2626,21 +2628,28 @@ class _StderrProxy:
         self._pending = ""
 
     def write(self, data) -> int:
-        if self._reporter._in_note:
-            return self._original.write(data)
         text = data if isinstance(data, str) else str(data)
-        self._pending += text
-        while "\n" in self._pending:
-            line, self._pending = self._pending.split("\n", 1)
-            if line.strip():
-                self._reporter.note(line)
+        lines: list[str] = []
+        with self._reporter._lock:
+            if self._reporter._in_note:
+                return self._original.write(data)
+            self._pending += text
+            while "\n" in self._pending:
+                line, self._pending = self._pending.split("\n", 1)
+                if line.strip():
+                    lines.append(line)
+        for line in lines:
+            self._reporter.note(line)
         return len(text)
 
     def flush(self) -> None:
-        if self._pending.strip() and not self._reporter._in_note:
-            line = self._pending
-            self._pending = ""
-            self._reporter.note(line)
+        pending_line: str | None = None
+        with self._reporter._lock:
+            if self._pending.strip() and not self._reporter._in_note:
+                pending_line = self._pending
+                self._pending = ""
+        if pending_line is not None:
+            self._reporter.note(pending_line)
         flush = getattr(self._original, "flush", None)
         if callable(flush):
             flush()
@@ -2694,6 +2703,7 @@ class InstallReporter:
         self._thread: threading.Thread | None = None
         self._lines = 0
         self._cursor_hidden = False
+        self._progress_shown = False
         self._stderr_proxy: _StderrProxy | None = None
         self._in_note = False
         self._caps = detect_capabilities(self.stream, self._env, vt=self._enable_windows_vt)
@@ -2721,6 +2731,7 @@ class InstallReporter:
         self._verbose = verbose_enabled(self._env)
         self._frame = 0
         self._last_heartbeat: float | None = None
+        self._last_progress_at = self.started
         self.failed_operation: str | None = None
         self.failure_cause: str | None = None
         self.commit_label: str | None = None
@@ -2755,6 +2766,7 @@ class InstallReporter:
 
     def trace(self, message: str) -> None:
         with self._lock:
+            self._last_progress_at = self.clock()
             self.traces.append((self.clock() - self.started, message))
             self.trace_count += 1
             if self._env.get("CHAOS_ENGINE_QUIET") == "1":
@@ -2847,6 +2859,7 @@ class InstallReporter:
             if operation not in self._in_flight:
                 self._in_flight.append(operation)
             self._current_started = now
+            self._last_progress_at = now
             self.detail = detail
             _arm_live_reporter(self)
             if self._env.get("CHAOS_ENGINE_QUIET") == "1":
@@ -2855,15 +2868,20 @@ class InstallReporter:
                 self._emit_log_header()
             if self.cursor:
                 self._render_locked()
-                if self._thread is None:
-                    self._thread = threading.Thread(
-                        target=self._ticker, name="chaos-engine-installer", daemon=True
-                    )
-                    self._thread.start()
+            is_alive = getattr(self._thread, "is_alive", None)
+            if self.mode != "json" and (
+                self._thread is None or (callable(is_alive) and not is_alive())
+            ):
+                thread_name = "chaos-engine-installer" if self.cursor else "chaos-engine-heartbeat"
+                self._thread = threading.Thread(
+                    target=self._ticker, name=thread_name, daemon=True
+                )
+                self._thread.start()
 
     def complete(self, operation: str, *, remaining: tuple[str, ...] = ()) -> None:
         with self._lock:
             now = self.clock()
+            self._last_progress_at = now
             already = operation in self.completed_operations
             if self.current_operation == operation:
                 self._pause_current(now)
@@ -2903,6 +2921,7 @@ class InstallReporter:
         with self._lock:
             if cause:
                 self.failure_cause = " ".join(str(cause).split())
+            self._last_progress_at = self.clock()
             operation = self.current_operation or (self._in_flight[-1] if self._in_flight else None)
             if operation is None:
                 return
@@ -2926,6 +2945,7 @@ class InstallReporter:
     def begin_download(self, total: int | None, *, detail: str | None = None) -> None:
         with self._lock:
             now = self.clock()
+            self._last_progress_at = now
             self._download_total = total if isinstance(total, int) and total > 0 else None
             self._downloaded = 0
             self._download_samples.clear()
@@ -2943,9 +2963,15 @@ class InstallReporter:
                     self._truncate(f"  ... download {self._download_total} bytes") + "\n"
                 )
                 self.stream.flush()
-            if self._thread is None:
+            is_alive = getattr(self._thread, "is_alive", None)
+            if (
+                self.mode != "json"
+                and self._env.get("CHAOS_ENGINE_QUIET") != "1"
+                and (self._thread is None or (callable(is_alive) and not is_alive()))
+            ):
+                thread_name = "chaos-engine-installer" if self.cursor else "chaos-engine-heartbeat"
                 self._thread = threading.Thread(
-                    target=self._ticker, name="chaos-engine-installer", daemon=True
+                    target=self._ticker, name=thread_name, daemon=True
                 )
                 self._thread.start()
 
@@ -2954,6 +2980,7 @@ class InstallReporter:
             return
         with self._lock:
             now = self.clock()
+            self._last_progress_at = now
             self._downloaded += count
             self._download_samples.append((now, self._downloaded))
             while (
@@ -2968,15 +2995,26 @@ class InstallReporter:
         while not self._stop.wait(1.0):
             with self._lock:
                 self._frame += 1
-                if self.cursor:
-                    self._render_locked()
-                else:
-                    self._heartbeat_locked()
+                try:
+                    if self.cursor:
+                        self._render_locked()
+                    else:
+                        if self.current_operation is None and not self._in_flight and self._download_total is None:
+                            return
+                        self._heartbeat_locked()
+                except StopIteration:
+                    return
 
     def _heartbeat_locked(self) -> None:
         """Pipes/CI get one plain line per stall window, never ANSI redraw frames."""
+        if self._env.get("CHAOS_ENGINE_QUIET") == "1" or self.mode in {"quiet", "json"}:
+            return
         now = self.clock()
-        if not self._transfer_stalled(now):
+        if self._transfer_stalled(now):
+            reason = "waiting for data"
+        elif self.current_operation is not None and now - self._last_progress_at >= HEARTBEAT_SECONDS:
+            reason = "working"
+        else:
             return
         if self._last_heartbeat is not None and now - self._last_heartbeat < HEARTBEAT_SECONDS:
             return
@@ -2984,7 +3022,7 @@ class InstallReporter:
         operation = self.current_operation or "install"
         self.stream.write(
             self._truncate(
-                f"  ... waiting for data ({operation}, +{self._duration(now - self.started)})"
+                f"  ... {reason} ({operation}, +{self._duration(now - self.started)})"
             )
             + "\n"
         )
@@ -3169,11 +3207,17 @@ class InstallReporter:
         _arm_live_reporter(self)
 
     def _restore_cursor(self) -> None:
-        if not self._cursor_hidden:
+        clear_progress = self._progress_shown
+        restore_cursor = self._cursor_hidden
+        if not clear_progress and not restore_cursor:
             return
+        self._progress_shown = False
         self._cursor_hidden = False
         try:
-            self.stream.write("\x1b[?25h")
+            if clear_progress:
+                self.stream.write("\x1b]9;4;0\x07")
+            if restore_cursor:
+                self.stream.write("\x1b[?25h")
             self.stream.flush()
         except (OSError, ValueError):
             return
@@ -3201,6 +3245,7 @@ class InstallReporter:
         if not message:
             return
         with self._lock:
+            self._last_progress_at = self.clock()
             if not self.cursor or self._lines <= 0:
                 self.stream.write(message + "\n")
                 self.stream.flush()
@@ -3251,6 +3296,7 @@ class InstallReporter:
         self._hide_cursor()
         if self.cursor and self._env.get("TERM") != "dumb":
             self.stream.write("\x1b]9;4;1;50\x07")
+            self._progress_shown = True
             self.stream.write("\x1b[?2026h")
         if self.cursor and self._lines:
             self.stream.write(f"\x1b[{self._lines}F")
@@ -3468,6 +3514,13 @@ class InstallReporter:
                 self._checklist_row(item, name_width=name_width, active=active, check=check, empty=empty)
                 for item in operations
             )
+            budget = max(1, self._width() - 1)
+            block = [
+                line
+                if _commit_row_keeps_full_sha(line)
+                else fit_visible_cells(line, budget, unicode=self._unicode)
+                for line in block
+            ]
             if block:
                 self.stream.write("\n".join(block) + "\n")
         elif self.commit_label and not self._commit_logged:
@@ -3507,6 +3560,13 @@ class InstallReporter:
                     cause_line = self._cause_line()
                     if cause_line:
                         block.append(cause_line)
+            budget = max(1, self._width() - 1)
+            block = [
+                line
+                if _commit_row_keeps_full_sha(line)
+                else fit_visible_cells(line, budget, unicode=self._unicode)
+                for line in block
+            ]
             if block:
                 self.stream.write("\n".join(block) + "\n")
         self.stream.write(panel)
@@ -3523,6 +3583,12 @@ class InstallReporter:
             thread.join(timeout=1.5)
         self._thread = None
         with self._lock:
+            if self._progress_shown:
+                self._progress_shown = False
+                try:
+                    self.stream.write("\x1b]9;4;0\x07")
+                except (OSError, ValueError):
+                    pass
             if self.cursor and self._lines:
                 self.stream.write(f"\x1b[{self._lines}F\x1b[J")
                 self.stream.flush()
@@ -3803,6 +3869,11 @@ def summarize_install_hosts(
             actions.append(f"{label}: run /hooks once to trust .codex/hooks.json")
         elif grok_action:
             actions.append(f"{label}: run /hooks-trust, then reload hooks")
+    known_ids = {host_id for host_id, _command, _label in HOST_DETECT_COMMANDS}
+    for extra in sorted(activated_names):
+        if extra in known_ids or any(extra.startswith(f"{hid}-") for hid in known_ids):
+            continue
+        phrases.append(f"{extra} (active)")
     return phrases, actions
 
 
@@ -4034,19 +4105,6 @@ def format_install_report(
                 intensity=intensity,
             )
         )
-    if scope == "user" or (not phrases and not any(found for _h, _l, found in detected)):
-        lines.extend(
-            _summary_next_lines(
-                project,
-                clients if isinstance(clients, dict) else {},
-                color=color,
-                intensity=intensity,
-                detected=detected,
-                probes=probes,
-                scope=scope,
-                coexistence=coexistence,
-            )
-        )
     guide = installer_user_guide_url(repository)
     for action in actions:
         lines.append(_align_report("Action", action, color=color, intensity=intensity))
@@ -4056,10 +4114,18 @@ def format_install_report(
         lines.append("             " + shown)
     if extra_blocks:
         lines.append("")
+        handoff_roles = {
+            "Merge handoff": "accent",
+            "Heal handoff": "fail",
+            "Overlay handoff": "warn",
+        }
+        in_handoff = False
         for block in extra_blocks:
-            if block in {"Merge handoff", "Heal handoff"}:
-                role = "fail" if block == "Heal handoff" else "accent"
-                lines.append("  " + _report_style(block, role, enabled=color, intensity=intensity))
+            if block in handoff_roles:
+                in_handoff = True
+                lines.append("  " + _report_style(block, handoff_roles[block], enabled=color, intensity=intensity))
+            elif in_handoff and block and not block.startswith("  "):
+                lines.append("  " + block)
             else:
                 lines.append(block)
     trace_path = (
@@ -4076,11 +4142,10 @@ def format_install_report(
             lines.append(_align_report("Trace", shown, color=color, intensity=intensity))
         else:
             label = _align_report("Trace", "", color=color, intensity=intensity).rstrip()
-            if not color:
-                label = re.sub(r" +\x1b\[0m$", "\x1b[0m", label)
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
             lines.append(label)
             # A path stays whole. Wrapping it splits install-trace.json.
-            lines.append(_linked_or_plain(trace_path, trace_shown, hyperlinks=hyperlinks))
+            lines.append("  " + _linked_or_plain(trace_path, trace_shown, hyperlinks=hyperlinks))
     if hyperlinks:
         lines.append(
             _align_report("Guide", osc8(guide, link_label(guide)), color=color, intensity=intensity)
@@ -4091,12 +4156,9 @@ def format_install_report(
             lines.append(_align_report("Guide", guide, color=color, intensity=intensity))
         else:
             label = _align_report("Guide", "", color=color, intensity=intensity).rstrip()
-            if not color:
-                # An unpainted empty label was rstripped, so the pad goes too.
-                # Colour kept the pad inside the SGR, ahead of the reset.
-                label = re.sub(r" +\x1b\[0m$", "\x1b[0m", label)
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
             lines.append(label)
-            lines.extend(layout_lines(guide, width, hyperlinks=False))
+            lines.extend("  " + item for item in layout_lines(guide, max(10, width - 2), hyperlinks=False))
     if show_receipt_lines:
         # Stable machine-readable receipt lines (agents and tests parse these).
         receipt = []
@@ -4128,18 +4190,25 @@ def format_install_report(
             else (Path(project) / ".chaos-engine-state" / "install-receipt.json")
         )
         receipt_label = receipt_path.as_posix() if state_root is not None else ".chaos-engine-state/install-receipt.json"
-        lines.append(
-            _align_report(
-                "Receipt",
-                _linked_or_plain(
-                    receipt_path,
-                    receipt_label,
-                    hyperlinks=hyperlinks,
-                ),
-                color=color,
-                intensity=intensity,
+        plain_receipt = _align_report("Receipt", receipt_label, color=False)
+        if len(plain_receipt) <= width:
+            lines.append(
+                _align_report(
+                    "Receipt",
+                    _linked_or_plain(
+                        receipt_path,
+                        receipt_label,
+                        hyperlinks=hyperlinks,
+                    ),
+                    color=color,
+                    intensity=intensity,
+                )
             )
-        )
+        else:
+            label = _align_report("Receipt", "", color=color, intensity=intensity).rstrip()
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
+            lines.append(label)
+            lines.append("  " + _linked_or_plain(receipt_path, receipt_label, hyperlinks=hyperlinks))
     if verbose:
         lines.append("")
         started = format_first_session_brief(clients=clients).rstrip("\n")
@@ -4168,18 +4237,50 @@ def format_install_report(
             clients if isinstance(clients, dict) else {},
             color=color,
             intensity=intensity,
+            detected=detected,
             probes=probes,
+            scope=scope,
+            coexistence=coexistence,
         )
     )
     if width < 75:
         folded: list[str] = []
         for line in lines:
-            if len(line) <= width:
-                folded.append(line)
-            else:
-                folded.extend(layout_lines(line, width) or [line[:width]])
+            folded.extend(_wrap_report_line(line, width, unicode=unicode, hyperlinks=hyperlinks))
         lines = folded
     return "\n".join(lines) + "\n"
+
+
+def _wrap_report_line(
+    line: str, width: int, *, unicode: bool, hyperlinks: bool
+) -> list[str]:
+    """Wrap narrow report lines while keeping ANSI SGR prefixes and OSC 8 URLs intact."""
+    visible = strip_ansi_and_controls(line)
+    if len(visible) <= width or line_may_exceed_width(line):
+        return [line]
+    if "\x1b" not in line:
+        return layout_lines(line, width, hyperlinks=hyperlinks) or [line[:width]]
+    wrapped_plain = layout_lines(visible, width, hyperlinks=hyperlinks)
+    if not wrapped_plain:
+        return [fit_visible_cells(line, width, unicode=unicode)]
+    prefix_match = re.match(r"^(\s*(?:\x1b\[[0-9;]*m)+[^\x1b\n]+\x1b\[0m)\s+", line)
+    if prefix_match:
+        styled_prefix = prefix_match.group(1)
+        plain_prefix = strip_ansi_and_controls(styled_prefix)
+        if wrapped_plain[0].startswith(plain_prefix):
+            wrapped_plain[0] = styled_prefix + wrapped_plain[0][len(plain_prefix) :]
+        return wrapped_plain
+    full_sgr = re.match(r"^(\s*)((?:\x1b\[[0-9;]*m)+)([^\x1b]+)(\x1b\[0m)$", line)
+    if full_sgr:
+        indent, lead, _body, reset = full_sgr.groups()
+        out_lines: list[str] = []
+        for idx, part in enumerate(wrapped_plain):
+            if idx == 0 and indent and part.startswith(indent):
+                out_lines.append(f"{indent}{lead}{part[len(indent):]}{reset}")
+            else:
+                out_lines.append(f"{lead}{part}{reset}")
+        return out_lines
+    return [fit_visible_cells(line, width, unicode=unicode)]
 
 
 def confirm_operation(operation: str, *, input_stream, output) -> None:
@@ -5118,8 +5219,10 @@ def _pinned_local_head() -> str | None:
             check=False,
             capture_output=True,
             text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=15,
         )
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return None
     commit = (completed.stdout or "").strip()
     if completed.returncode != 0 or COMMIT.fullmatch(commit) is None:
@@ -7572,6 +7675,7 @@ def _run_optimize_existing(
     remaining=None,
     scope: str = "user",
     phase: str = "mcp",
+    complete: bool = True,
 ) -> None:
     """Step 7. heal runs with Activate (before verify); mcp runs after verify. Never fails the install."""
     label = "Optimize existing setup"
@@ -7581,7 +7685,8 @@ def _run_optimize_existing(
         reporter.start(label, remaining=rem)
         if skipped:
             reporter.detail = "skipped (--no-optimize)"
-            reporter.complete(label, remaining=rem)
+            if complete:
+                reporter.complete(label, remaining=rem)
             return
     if skipped:
         return
@@ -7602,7 +7707,7 @@ def _run_optimize_existing(
     except Exception as error:
         if reporter is not None:
             reporter.detail = f"skipped: {error}"
-    if reporter is not None and phase == "mcp":
+    if reporter is not None and phase == "mcp" and complete:
         reporter.complete(label, remaining=rem)
 
 
@@ -8282,9 +8387,11 @@ def _verify_and_activate(
 ) -> dict[str, object]:
     host_controller = installer.load_installed_controller(target, "hosts")
     try:
-        _run_optimize_existing(project, phase="heal", scope=scope)
         confirm("Activate clients")
         reporter.start("Activate clients", remaining=remaining("Activate clients"))
+        reporter.detail = "checking upgrade debris"
+        _run_optimize_existing(project, phase="heal", scope=scope)
+        reporter.detail = None
         clients = _activate_resolved_clients(
             installer, host_controller, project, completion_targets, confirm, interactive=interactive
         )
@@ -8341,8 +8448,9 @@ def _verify_and_activate(
             raise health_error
         reporter.complete("Verify installation", remaining=remaining("Verify installation"))
         _run_optimize_existing(
-            project, reporter=reporter, remaining=remaining, scope=scope, phase="mcp"
+            project, reporter=reporter, remaining=remaining, scope=scope, phase="mcp", complete=False
         )
+        reporter.detail = "verifying final doctor health"
         doctor = final_install_doctor(target, project, doctor)
         components = doctor.get("components") if isinstance(doctor, dict) else None
         if (
@@ -8350,6 +8458,7 @@ def _verify_and_activate(
             and isinstance(components.get("mempalace-config"), dict)
             and components["mempalace-config"].get("status") == "degraded"
         ):
+            reporter.detail = "repairing mempalace config"
             _one_shot_repair(project, installer, ["mempalace"])
             doctor = final_install_doctor(target, project, doctor)
             components = doctor.get("components") if isinstance(doctor, dict) else None
@@ -8359,6 +8468,7 @@ def _verify_and_activate(
             and components["graphify"].get("status") in {"sync-advisory", "degraded"}
             and "not current for this worktree" not in str(components["graphify"].get("detail") or "")
         ):
+            reporter.detail = "refreshing graphify index"
             _one_shot_repair(project, installer, ["graphify"])
             doctor = final_install_doctor(target, project, doctor)
         if _required_install_unhealthy(doctor):
@@ -8367,11 +8477,14 @@ def _verify_and_activate(
                 doctor if isinstance(doctor, dict) else {}
             )
             if "graphify" in final_names:
+                reporter.detail = "repairing graphify"
                 _one_shot_repair(project, installer, ["graphify"])
                 doctor = final_install_doctor(target, project, doctor)
             if "mempalace" in final_names or "mempalace-config" in final_names:
+                reporter.detail = "repairing mempalace"
                 _one_shot_repair(project, installer, ["mempalace"])
                 doctor = final_install_doctor(target, project, doctor)
+        reporter.complete("Optimize existing setup", remaining=remaining("Optimize existing setup"))
         if _required_install_unhealthy(doctor):
             if "Verify installation" in reporter.completed_operations:
                 reporter.completed_operations.remove("Verify installation")
@@ -9271,8 +9384,15 @@ def copy_install_prompt(text: str, *, mode: str, stream) -> bool:
     if not argv:
         return False
     try:
-        subprocess.run(argv, input=text.encode("utf-8"), check=False)  # nosec B603 - fixed argv
-    except (OSError, ValueError):
+        subprocess.run(
+            argv,
+            input=text.encode("utf-8"),
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )  # nosec B603 - fixed argv
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return False
     return True
 
@@ -9638,14 +9758,21 @@ def _run_pack_command(
     verbose: bool,
 ):
     if runner is subprocess.run and capture:
-        completed = runner(  # nosec B603 - fixed interpreter, validated pack script and flag list.
-            argv,
-            cwd=cwd,
-            check=False,
-            capture_output=True,
-            text=True,
-            env=env,
-        )
+        try:
+            completed = runner(  # nosec B603 - fixed interpreter, validated pack script and flag list.
+                argv,
+                cwd=cwd,
+                check=False,
+                capture_output=True,
+                text=True,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                timeout=300,
+            )
+        except subprocess.TimeoutExpired:
+            completed = subprocess.CompletedProcess(
+                argv, returncode=124, stdout="", stderr="pack postInstall timed out after 300s"
+            )
         stdout = getattr(completed, "stdout", None)
         stderr = getattr(completed, "stderr", None)
         _write_pack_post_install_log(cwd, pack, stdout, stderr)
@@ -9661,6 +9788,19 @@ def _run_pack_command(
             if tail:
                 print(tail, file=sys.stderr)
         return completed
+    if runner is subprocess.run:
+        try:
+            return runner(  # nosec B603 - fixed interpreter, project script, validated flag list.
+                argv,
+                cwd=cwd,
+                check=False,
+                stdin=subprocess.DEVNULL,
+                timeout=300,
+            )
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(
+                argv, returncode=124, stdout="", stderr="pack postInstall timed out after 300s"
+            )
     return runner(  # nosec B603 - fixed interpreter, project script, validated flag list.
         argv,
         cwd=cwd,
@@ -9982,8 +10122,6 @@ def main() -> int:
             _format_migrate_to_user_hint(getattr(args, "repository", None) or "ShaftHQ/chaosengine-harness"),
             file=sys.stderr,
         )
-        if not getattr(args, "json", False) and not getattr(args, "quiet", False):
-            print("", file=sys.stderr)
     elif migrate:
         scope = "user"
         scope_source = "cli"
@@ -10003,8 +10141,6 @@ def main() -> int:
             "Replace mode keeps project scope; pass --scope user only for merge installs.",
             file=sys.stderr,
         )
-        if not getattr(args, "json", False) and not getattr(args, "quiet", False):
-            print("", file=sys.stderr)
     if mode == "replace" and scope == "user":
         print("CE_MODE_SCOPE_CONFLICT", file=sys.stderr)
         return 2
@@ -10095,7 +10231,7 @@ def main() -> int:
         if isinstance(error, KeyboardInterrupt):
             reporter.close()
             if stream_is_tty(sys.stderr):
-                sys.stderr.write("\r\x1b[2K\x1b[?25h")
+                sys.stderr.write("\x1b]9;4;0\x07\r\x1b[2K\x1b[?25h")
             sys.stderr.write("ChaosEngine: interrupted (exit 130). Last verified generation was kept.\n")
             sys.stderr.flush()
             return 130
