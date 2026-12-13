@@ -1679,8 +1679,16 @@ def _reflection_controller() -> Path:
     return Path(__file__).resolve().with_name("reflection.py")
 
 
+def _reflection_tool_controller() -> Path | None:
+    base = _reflection_controller().parent.parent
+    for candidate in (base / "tool.py", base.parent / "tool.py"):
+        if candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    return None
+
+
 def _loads_same_reflection_controller(path: Path) -> bool:
-    """True for the installed controller or an adapter that loads that file."""
+    """True for the installed controller, canonical tool.py, or an adapter that loads it."""
     try:
         resolved = path.resolve()
     except OSError:
@@ -1688,6 +1696,17 @@ def _loads_same_reflection_controller(path: Path) -> bool:
     controller = _reflection_controller()
     if resolved == controller:
         return True
+    if resolved.name == "tool.py":
+        tool_ctrl = _reflection_tool_controller()
+        if tool_ctrl is not None and resolved == tool_ctrl.resolve():
+            return True
+        try:
+            text = resolved.read_text(encoding="utf-8").replace("\\", "/")
+        except OSError:
+            return False
+        return (
+            '"reflection"' in text and "hooks/reflection.py" in text
+        ) or 'harness" / "tool.py"' in text or "harness/tool.py" in text
     if resolved.name != "reflection.py":
         return False
     try:
@@ -1790,10 +1809,15 @@ def _reflection_invocation(command: str, *, cwd: Path | None = None) -> tuple[Pa
     supplied = Path(raw_script)
     if not supplied.is_absolute() and not re.match(r"^[A-Za-z]:/", raw_script):
         supplied = base_dir / supplied
-    operation = remaining[script_index + 1]
-    tail = remaining[script_index + 2 :]
+    op_index = script_index + 1
+    if supplied.name == "tool.py":
+        if remaining[op_index].casefold() != "reflection" or op_index + 1 >= len(remaining):
+            return None
+        op_index += 1
+    operation = remaining[op_index]
+    tail = remaining[op_index + 1 :]
     has_session_id = any(arg == "--session-id" or arg.startswith("--session-id=") for arg in tail)
-    if operation not in {"receipt", "trigger", "non-attempt"} or not has_session_id:
+    if operation not in {"receipt", "trigger", "non-attempt", "research-preflight", "status"} or not has_session_id:
         return None
     return supplied, operation
 

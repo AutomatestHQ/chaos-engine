@@ -296,3 +296,18 @@ def test_rc06_inner_horizontal_padding_and_bright_cyan_border_contrast():
         for body_ln in plain_lines[1:-1]:
             # Every interior row at width >= 44 has 1-cell left and right breathing padding inside │ ... │.
             assert body_ln.startswith("│ ") and body_ln.endswith(" │"), f"missing inner padding: {body_ln!r}"
+
+
+def test_838_large_plan_binary_search_leading_done_within_budget():
+    steps = [plan_model.blank_step(f"s{i}", f"Completed task {i}", "done") for i in range(1, 89)]
+    steps.append(plan_model.blank_step("s89", "Active work item", "in_progress"))
+    steps.append(plan_model.blank_step("s90", "Next check", "pending"))
+    plan = plan_model.fresh_plan("big-plan", steps, goal="Large multi-step rollout", now=1.0)
+
+    caps = plan_render.fixed_caps(unicode=True, width=76, tty=True, color="ansi16")
+    out = plan_render.render_tui(plan, caps, max_rows=10, elapsed_seconds=30)
+    lines = out.splitlines()
+    assert len(lines) <= 10
+    plain = "\n".join(plan_render._strip_ansi(ln) for ln in lines)
+    assert "earlier step" in plain
+    assert "Active work item" in plain

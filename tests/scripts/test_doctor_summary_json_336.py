@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import ensure_import_path, installer_entry  # noqa: E402
+from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 INSTALLER = installer_entry(ROOT, "install.py")
 POLICY = "ab" * 32
@@ -119,6 +119,21 @@ class DoctorSummaryJsonAgreementTest(unittest.TestCase):
         self.assertTrue(summary.startswith("doctor: pass"), summary)
         self.assertEqual("healthy", str(document.get("status")))
         self.assertEqual(0, doctor_code)
+
+    def test_chaosengine_cli_advisory_absent_vs_broken_import(self):
+        prereq = load("ce_prereq_836", runtime_root(ROOT) / "prerequisites.py")
+        # Absent on overlay-only systems: returns None cleanly
+        self.assertIsNone(prereq.chaosengine_cli_advisory(which=lambda _cmd: None))
+        # Broken CLI on PATH: sync-advisory with CE_CLI_IMPORT_ERROR, never escalates overall doctor
+        broken = mock.MagicMock(returncode=1, stdout="", stderr="ModuleNotFoundError: No module named 'chaosengine_harness'")
+        advisory = prereq.chaosengine_cli_advisory(which=lambda _cmd: "/usr/local/bin/chaosengine-harness", runner=lambda *_a, **_kw: broken)
+        self.assertIsNotNone(advisory)
+        self.assertEqual("sync-advisory", advisory["status"])
+        self.assertEqual("advisory", advisory["taskImpact"])
+        self.assertEqual("CE_CLI_IMPORT_ERROR", advisory["code"])
+        self.assertFalse(self.install.component_escalates_overall(advisory))
+        healthy_cli = mock.MagicMock(returncode=0, stdout="usage: chaosengine-harness", stderr="")
+        self.assertIsNone(prereq.chaosengine_cli_advisory(which=lambda _cmd: "/usr/local/bin/chaosengine-harness", runner=lambda *_a, **_kw: healthy_cli))
 
 
 if __name__ == "__main__":

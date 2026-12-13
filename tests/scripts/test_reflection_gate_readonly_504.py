@@ -499,6 +499,55 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
         for flag in ("--session-id", "--assumption", "--alternative", "--change", "--proof", "--outcome"):
             self.assertIn(flag, head)
 
+    def test_836_tool_py_reflection_receipt_status_and_ledger_path(self) -> None:
+        self._trigger_third_fix()
+        ckpt = self.reflection.pending_checkpoint(self.sid)
+        tool_py = ROOT / "harness" / "tool.py"
+        reason = self.guard.checkpoint_reason(ckpt, self.sid)
+        self.assertIn("tool.py reflection receipt", reason[:240])
+        self.assertIn("Ledger:", reason)
+        self.assertIn(str(self.reflection.ledger_path(self.sid)), reason)
+
+        saved_cwd = os.getcwd()
+        os.chdir(ROOT)
+        try:
+            event = {"hook_event_name": "PreToolUse", "cwd": str(ROOT), "session_id": self.sid}
+            cmd = f"python3 {tool_py.relative_to(ROOT)} reflection receipt --session-id {self.sid} --assumption a --alternative b --change c --proof d --outcome e"
+            rcpt, _mut, guard_reason = self.guard._command_guard_state(event, "PreToolUse", (cmd,), "Bash", {"command": cmd}, "", "", self.sid)
+            self.assertTrue(rcpt)
+            self.assertEqual("", guard_reason)
+            # User-scope /payload/<sha>/tool.py reflection receipt must not trigger _anti_bypass_target_reason
+            with tempfile.TemporaryDirectory() as udir:
+                ptool = Path(udir) / "payload" / "0123456789abcdef" / "tool.py"
+                ptool.parent.mkdir(parents=True)
+                ptool.write_text((ROOT / "harness" / "tool.py").read_text(encoding="utf-8"), encoding="utf-8")
+                payload_cmd = f"python3 {ptool} reflection receipt --session-id {self.sid} --assumption a"
+                self.assertEqual("", self.guard._anti_bypass_target_reason("Bash", {"command": payload_cmd}, (payload_cmd,), ROOT))
+                status_cmd = f"python3 {ptool} reflection status --session-id {self.sid}"
+                self.assertEqual("", self.guard._anti_bypass_target_reason("Bash", {"command": status_cmd}, (status_cmd,), ROOT))
+                self.assertEqual("status", self.guard.reflection_recovery(status_cmd, cwd=ROOT))
+            # Direct hooks dir shell edit remains blocked
+            hook_edit = "echo hacked > .chaos-engine/hooks/reflection.py"
+            self.assertTrue(self.guard._anti_bypass_target_reason("Bash", {"command": hook_edit}, (hook_edit,), ROOT))
+        finally:
+            os.chdir(saved_cwd)
+
+        # CLI status + receipt JSON expose ledgerPath, ledgerDir, envSource via tool.py
+        status_proc = subprocess.run([sys.executable, str(tool_py), "reflection", "status", "--session-id", self.sid], capture_output=True, text=True, check=False)
+        self.assertEqual(0, status_proc.returncode, status_proc.stderr)
+        status_doc = json.loads(status_proc.stdout)
+        self.assertEqual(str(self.reflection.ledger_path(self.sid)), status_doc["ledgerPath"])
+        self.assertTrue(status_doc["envSource"])
+
+        rcpt_proc = subprocess.run(
+            [sys.executable, str(tool_py), "reflection", "receipt", "--session-id", self.sid, "--assumption", "a", "--alternative", "b", "--change", "c", "--proof", "d", "--outcome", "e"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(0, rcpt_proc.returncode, rcpt_proc.stderr)
+        rcpt_doc = json.loads(rcpt_proc.stdout)
+        self.assertEqual(str(self.reflection.ledger_path(self.sid)), rcpt_doc["ledgerPath"])
+        self.assertIsNone(self.reflection.pending_checkpoint(self.sid))
+
 
 if __name__ == "__main__":
     unittest.main()

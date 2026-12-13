@@ -181,6 +181,10 @@ def test_two_strike_locks_edits_until_replan(tmp_path: Path) -> None:
         assert "architect replan" in intake.write_block(tool, project, sid)
     receipt = "python3 hooks/reflection.py receipt --session-id e2e652 --assumption cause"
     assert intake.write_block("Bash", project, sid, commands=(receipt,)) == ""
+    tool_receipt = "python3 .chaos-engine/tool.py reflection receipt --session-id e2e652 --assumption cause"
+    assert intake.write_block("Bash", project, sid, commands=(tool_receipt,)) == ""
+    tool_sneak = "python3 .chaos-engine/tool.py reflection receipt --session-id e2e652\ngit commit -m fix"
+    assert "architect replan" in intake.write_block("Bash", project, sid, commands=(tool_sneak,))
     guard = (HOOKS / "guard_parts" / "03.py").read_text(encoding="utf-8")
     post = (HOOKS / "guard_parts" / "02.py").read_text(encoding="utf-8")
     assert "architect.write_block(" in guard

@@ -658,7 +658,10 @@ def _active_plan_in_progress(event: dict, session_id: str) -> bool:
         except Exception:
             return False
     try:
-        active = plan_mod.read_active_session(root=cwd, session_id=session_id)
+        _nr = plan_mod.normalize_project_root(cwd) if hasattr(plan_mod, "normalize_project_root") else None
+        plan_root = Path(_nr) if _nr else cwd
+        tkey = plan_mod.current_terminal_key(plan_root) if hasattr(plan_mod, "current_terminal_key") else ""
+        active = plan_mod.read_active_session(root=plan_root, session_id=session_id, terminal_key=tkey)
         if not isinstance(active, dict):
             return False
         bound_sid = str(active.get("sessionId") or "").strip()
@@ -668,6 +671,10 @@ def _active_plan_in_progress(event: dict, session_id: str) -> bool:
         if not task:
             return False
         plan = plan_mod.load(task)
+        if not isinstance(plan, dict) and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
+            local_loaded = plan_mod._load_from_dir(task, plan_mod._state_dir_for(plan_root) / "tasks")
+            if isinstance(local_loaded, dict):
+                plan = local_loaded
         if not isinstance(plan, dict):
             return False
         steps = [s for s in (plan.get("steps") or []) if isinstance(s, dict)]
@@ -1914,7 +1921,7 @@ def _research_before_mutation_reason(event_name: str, mutation: bool, session_id
     return (
         "Research receipt required before mutation "
         f"(triage={triage or 'unset'}; "
-        "record via hooks/reflection.py research-preflight "
+        "record via tool.py reflection research-preflight "
         "or phase_ledger.py record --phase research)."
     )
 

@@ -1945,6 +1945,32 @@
       "surfaces": [
         "harness/hooks/reflection.py"
       ]
+    },
+    {
+      "name": "CHAOS_ENGINE_PROBE_TTY",
+      "class": "maint",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "value",
+      "effect": "When 1, allows plan_pane terminal-key resolution to probe the live controlling TTY even when given an isolated mapping env.",
+      "read_at": [
+        "runtime/plan_pane.py:231"
+      ],
+      "since": "2026-12-13"
+    },
+    {
+      "name": "CHAOS_ENGINE_WT_WINDOW",
+      "class": "maint",
+      "type": "str",
+      "default": "0",
+      "values": "",
+      "optin": "value",
+      "effect": "Override Windows Terminal window target passed to `wt -w` when spawning a plan watch pane.",
+      "read_at": [
+        "runtime/plan_pane.py:690"
+      ],
+      "since": "2026-12-13"
     }
   ]
 }

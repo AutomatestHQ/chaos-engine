@@ -839,6 +839,8 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
     for cmd in raw_commands:
         low_cmd = cmd.casefold()
         if any(m in low_cmd for m in ("hooks.disabled", "user-receipt.json", "hooks.json", "chaos-engine-user.json", "chaos-engine.json", "identity-policy.json", "settings.json", "index.js", "guard.py", "launch.py", "launch.js", ".opencode/plugins", ".chaos-engine/hooks/", "/payload/")):
+            if "tool.py" in low_cmd and ".chaos-engine/hooks/" not in low_cmd and reflection_recovery(cmd, cwd=cwd):
+                continue
             if any(op in low_cmd for op in (">", "touch ", "rm ", "mv ", "cp ", "tee ", "sed ", "chmod ", "ln ", "echo ", "python", "node ", "perl ", "ruby ", "git checkout", "git restore", "pwsh", "powershell", "open(", "unlink", "truncate", "set-content", "add-content", "out-file", "new-item", "remove-item")):
                 return "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel; use chaosengine-harness CLI or edit outside the agent."
     return ""
@@ -1078,9 +1080,11 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
     proj = _architect_project(event)
     if isinstance(prompt, str):
         _apply_prompt_execution_directives(prompt, session_id, proj)
+        proj_root = _plan_repo_root(proj)
         if prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
-            with contextlib.suppress(Exception), _scoped_tasks_dir(proj):
-                autoseed.seed_prompt_plan(proj, session_id=session_id, prompt=prompt)
+            with contextlib.suppress(Exception), _scoped_tasks_dir(proj_root):
+                tkey = autoseed.plan_model.current_terminal_key(proj_root) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
+                autoseed.seed_prompt_plan(proj_root, session_id=session_id, prompt=prompt, terminal_key=tkey)
         _lifecycle.record_companion_opt_out(session_id, prompt)
         architect = _architect_intake()
         if architect is not None:
@@ -1121,7 +1125,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         reflection.record_session_start(session_id),
         ACTIVATION,
         session_id=session_id,
-        project=Path(str(event.get("cwd") or Path.cwd())),
+        project=_plan_repo_root(Path(str(event.get("cwd") or Path.cwd()))),
     )
     parts = [part for part in (intake, context, opencode_reminder) if part]
     print(json.dumps({"additionalContext": "\n".join(parts)}))
@@ -1326,7 +1330,10 @@ def _clear_stale_session_plan(cwd_path: Path, session_id: str) -> None:
     if marker.is_file():
         return
     autoseed = _plan_autoseed_api()
-    if autoseed is None or (hasattr(autoseed, "has_inflight_delegation") and autoseed.has_inflight_delegation(root)):
+    if autoseed is None:
+        return
+    tkey = autoseed.plan_model.current_terminal_key(root) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
+    if hasattr(autoseed, "has_inflight_delegation") and autoseed.has_inflight_delegation(root, session_id=session_id, terminal_key=tkey):
         return
     try:
         autoseed.plan_model.begin_session(session_id, root=root)
@@ -1350,7 +1357,8 @@ def _sync_plan_subagent_start(event: dict, cwd_path: Path) -> None:
     role = str(event.get("agent_type") or event.get("subagent_type") or event.get("agent_id") or "subagent").strip()
     target = str(event.get("description") or event.get("prompt") or event.get("name") or role).strip()[:80]
     root = _plan_repo_root(cwd_path)
-    sid = str(event.get("session_id") or event.get("sessionId") or "")
+    raw_sid = str(event.get("session_id") or event.get("sessionId") or "")
+    sid = autoseed.plan_model.unwrap_session_id(raw_sid) if hasattr(autoseed.plan_model, "unwrap_session_id") else raw_sid
     with contextlib.suppress(Exception), _scoped_tasks_dir(cwd_path):
         if hasattr(autoseed, "sync_subagent_start"):
             autoseed.sync_subagent_start(root, session_id=sid, role=role, target=target)
@@ -1363,11 +1371,15 @@ def _sync_plan_subagent_stop(event: dict, event_name: str) -> None:
         return
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     failed = bool(event.get("failed") or event.get("error") or event.get("is_error"))
+    sid = str(event.get("session_id") or event.get("sessionId") or "")
     with contextlib.suppress(Exception), _scoped_tasks_dir(cwd):
         try:
-            gate.note_subagent_stop(cwd, failed=failed, call_id=_tool_call_id(event))
+            gate.note_subagent_stop(cwd, failed=failed, call_id=_tool_call_id(event), session_id=sid)
         except TypeError:
-            gate.note_subagent_stop(cwd, failed=failed)
+            try:
+                gate.note_subagent_stop(cwd, failed=failed, call_id=_tool_call_id(event))
+            except TypeError:
+                gate.note_subagent_stop(cwd, failed=failed)
 
 
 def _sync_plan_post_tool(event: dict, tool_name: str, tool_input: object, commands: tuple) -> None:
@@ -1385,13 +1397,20 @@ def _sync_plan_post_tool(event: dict, tool_name: str, tool_input: object, comman
     if is_subagent and (gate := _delegation_module()) is not None and hasattr(gate, "_plan_step_path"):
         step_root = gate.project_root(cwd) if hasattr(gate, "project_root") else _plan_repo_root(cwd)
         cid = _tool_call_id(event)
-        has_open = gate.has_open_delegation_step(step_root, call_id=cid) if hasattr(gate, "has_open_delegation_step") else gate._plan_step_path(step_root).is_file()
+        sid = str(event.get("session_id") or event.get("sessionId") or "")
+        try:
+            has_open = gate.has_open_delegation_step(step_root, call_id=cid, session_id=sid) if hasattr(gate, "has_open_delegation_step") else gate._plan_step_path(step_root).is_file()
+        except TypeError:
+            has_open = gate.has_open_delegation_step(step_root, call_id=cid) if hasattr(gate, "has_open_delegation_step") else gate._plan_step_path(step_root).is_file()
         if has_open:
             with contextlib.suppress(Exception), _scoped_tasks_dir(cwd):
                 try:
-                    gate.note_subagent_stop(cwd, failed=False, call_id=cid)
+                    gate.note_subagent_stop(cwd, failed=False, call_id=cid, session_id=sid)
                 except TypeError:
-                    gate.note_subagent_stop(cwd, failed=False)
+                    try:
+                        gate.note_subagent_stop(cwd, failed=False, call_id=cid)
+                    except TypeError:
+                        gate.note_subagent_stop(cwd, failed=False)
             return
     autoseed = _plan_autoseed_api()
     if autoseed is None:
@@ -1403,7 +1422,9 @@ def _sync_plan_post_tool(event: dict, tool_name: str, tool_input: object, comman
         stdout = result
     root = _plan_repo_root(cwd)
     with contextlib.suppress(Exception), _scoped_tasks_dir(cwd):
-        task = autoseed.resolve_active_plan(root, session_id=str(event.get("session_id") or ""))
+        raw_sid = str(event.get("session_id") or event.get("sessionId") or "")
+        sid = autoseed.plan_model.unwrap_session_id(raw_sid) if hasattr(autoseed.plan_model, "unwrap_session_id") else raw_sid
+        task = autoseed.resolve_active_plan(root, session_id=sid)
         if autoseed.plan_model.load(task) is None:
             return
         query = ""
@@ -1438,6 +1459,7 @@ def _sync_plan_post_tool(event: dict, tool_name: str, tool_input: object, comman
                 to_status="done",
                 evidence=evidence,
                 note=evidence[0] if evidence else "",
+                root=root,
             )
 
 
@@ -1846,7 +1868,7 @@ def _session_start_output(event: dict, event_name: str, session_id: str, token) 
             token,
             ACTIVATION,
             session_id=session_id,
-            project=cwd_path,
+            project=_plan_repo_root(cwd_path),
             hook_event=hook_event_name,
         )
     finally:

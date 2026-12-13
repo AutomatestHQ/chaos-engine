@@ -227,7 +227,7 @@ _ESCALATION_SUBAGENT_TOOLS = frozenset(
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     r"^(?:\S*python(?:3(?:\.\d+)?)?\s+)?"
     r"\S*(?:tool\.py|architect_escalation\.py)\s+"
-    r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version)\b",
+    r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
     re.IGNORECASE,
 )
 _SHELL_COMPOSITION = _LazyPattern(
@@ -236,7 +236,7 @@ _SHELL_COMPOSITION = _LazyPattern(
 )
 _REFLECTION_RECEIPT = _LazyPattern(
     r"^(?:(?:cd(?:\s+/d)?|chdir|Set-Location(?:\s+-Path)?)\s+(?:\"[^\"\r\n;&|`$()]+\"|[^\s;&|<>`$()]+)\s*(?:&&|;)\s*)?"
-    r"(?:\S*(?:py(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\s+(?:-u|-B))*)\s+)?\S*reflection\.py\s+receipt(?:\s+[^;&|`$()\r\n<>]*)?$",
+    r"(?:\S*(?:py(?:\s+(?:-3|-u|-B))*|python(?:3(?:\.\d+)?)?(?:\s+(?:-u|-B))*)\s+)?\S*(?:reflection\.py|tool\.py\s+reflection)\s+(?:receipt|research-preflight)(?:\s+[^;&|`$()\r\n<>]*)?$",
     re.IGNORECASE,
 )
 _READ_ONLY_DIAGNOSTIC_CMD = _LazyPattern(

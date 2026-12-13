@@ -156,6 +156,9 @@ SESSION_ID_ENV_KEYS = (
     "CODEX_THREAD_ID",
     "OPENCODE_SESSION_ID",
     "ANTIGRAVITY_CONVERSATION_ID",
+    "CLAUDE_SESSION_ID",
+    "CURSOR_CONVERSATION_ID",
+    "GROK_SESSION_ID",
 )
 
 
@@ -168,6 +171,13 @@ def resolve_env_session_id(explicit: str | None = None) -> str:
         val = os.environ.get(key, "").strip()
         if val:
             return val
+    resolved = os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").strip()
+    if ":" in resolved:
+        tier, _, sid = resolved.partition(":")
+        if tier.strip().casefold() != "none" and sid.strip():
+            return sid.strip()
+    elif resolved and resolved.casefold() != "none":
+        return resolved
     return ""
 
 

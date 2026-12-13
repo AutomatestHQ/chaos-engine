@@ -71,6 +71,7 @@ def _save_atomic(plan: dict, *, root: Path | None = None) -> dict:
             path = local_candidate
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_io.atomic_write_json(path, canonical, indent=2, sort_keys=True)
+    plan_model._sticky_mod().write_plan_owner(path.parent, canonical["task"], root=root)
     plan_model.write_active_checklist_projection(canonical, root=root)
     return canonical
 
@@ -146,19 +147,25 @@ def _summarize_prompt(prompt: str) -> str:
     return ""
 
 
-def _session_or_watcher_active(root: Path, root_sid: str) -> bool:
+def _session_or_watcher_active(root: Path, root_sid: str, *, terminal_key: str = "") -> bool:
     if root_sid and plan_model.session_record_path(root_sid, root=root).is_file():
+        return True
+    tkey = str(terminal_key or "").strip() or plan_model.current_terminal_key(root)
+    if tkey and plan_model.terminal_record_path(tkey, root=root).is_file():
         return True
     state = plan_model._state_dir_for(root)
     if root_sid:
         safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", root_sid)[:80] or "session"
         if (state / "sessions" / f"{safe}.plan-cleared").is_file():
             return True
-    if (state / "plan-watch.json").is_file():
+    if (state / "plan-pane.json").is_file() or (state / "plan-watch.json").is_file():
         return True
+    panes_dir = state / "plan-panes"
     try:
+        if panes_dir.is_dir() and any(panes_dir.glob("*.json")):
+            return True
         if state.is_dir() and any(
-            entry.name.startswith("plan-watch-") and entry.name.endswith(".json")
+            entry.name.startswith(("plan-watch-", "plan-pane-")) and entry.name.endswith(".json")
             for entry in os.scandir(state)
         ):
             return True
@@ -172,6 +179,7 @@ def seed_prompt_plan(
     *,
     session_id: str,
     prompt: str,
+    terminal_key: str = "",
     force: bool = False,
     now: float | None = None,
 ) -> dict | None:
@@ -186,48 +194,65 @@ def seed_prompt_plan(
     root = plan_model._resolve_projection_base(project)
     if not plan_model._sticky_checklist_enabled(root):
         return None
-    if not force and not _session_or_watcher_active(root, root_sid):
+    tkey = str(terminal_key or "").strip() or plan_model.current_terminal_key(root)
+    if not force and not _session_or_watcher_active(root, root_sid, terminal_key=tkey):
         return None
-    task = resolve_active_plan(root, session_id=root_sid)
-    existing = plan_model.load(task)
-    if existing is None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
-        existing = plan_model._load_from_dir(task, plan_model._state_dir_for(root) / "tasks")
-    moment = _now(now)
-    if existing is not None:
-        steps = [s for s in (existing.get("steps") or []) if isinstance(s, dict)]
-        explicit_open = [
-            s for s in steps if not _is_delegation(s) and not is_autoseeded_step(s) and s.get("status") not in TERMINAL
-        ]
-        live_dlg = [s for s in steps if _is_delegation(s) and s.get("status") not in TERMINAL]
-        if explicit_open or live_dlg:
-            _bind_if_needed(task, root=root, session_id=root_sid, now=moment)
-            return existing
-        all_terminal = bool(steps) and all(s.get("status") in TERMINAL for s in steps)
-        if all_terminal:
-            plan_model.reset_plan(task, root=root, now=moment, session_id=root_sid)
-        else:
-            s1 = _find_step(existing, "s1")
-            if s1 is not None and is_autoseeded_step(s1):
-                s1["title"] = summary
-                s1["status"] = "in_progress"
-                s1["intent"] = AUTOSEED_INTENT
-                existing["goal"] = summary
-                saved = _save_atomic(existing, root=root)
-                plan_model._status_row(task, s1, now=moment)
-                _bind_if_needed(task, root=root, session_id=root_sid, force=True, now=moment)
-                return saved
-    step = plan_model.blank_step("s1", summary, "in_progress")
-    step["intent"] = AUTOSEED_INTENT
-    fresh = plan_model.fresh_plan(task, [step], goal=summary, now=moment)
-    saved = _save_atomic(fresh, root=root)
-    plan_model.seed_ledger(saved, now=moment)
-    _bind_if_needed(task, root=root, session_id=root_sid, force=True, now=moment)
-    return saved
+    task = resolve_active_plan(root, session_id=root_sid, terminal_key=tkey)
+    lock_path = plan_model.plan_path(task).with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_io.file_lock(lock_path):
+        existing = plan_model.load(task)
+        if existing is None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
+            existing = plan_model._load_from_dir(task, plan_model._state_dir_for(root) / "tasks")
+        moment = _now(now)
+        if existing is not None:
+            steps = [s for s in (existing.get("steps") or []) if isinstance(s, dict)]
+            explicit_open = [
+                s for s in steps if not _is_delegation(s) and not is_autoseeded_step(s) and s.get("status") not in TERMINAL
+            ]
+            live_dlg = [s for s in steps if _is_delegation(s) and s.get("status") not in TERMINAL]
+            if explicit_open or live_dlg:
+                _bind_if_needed(task, root=root, session_id=root_sid, terminal_key=tkey, now=moment)
+                return existing
+            all_terminal = bool(steps) and all(s.get("status") in TERMINAL for s in steps)
+            is_ephemeral_task = task == "session" or task.startswith(("session-", "win-"))
+            if all_terminal and is_ephemeral_task:
+                plan_model.reset_plan(task, root=root, now=moment, session_id=root_sid)
+            elif all_terminal:
+                _bind_if_needed(task, root=root, session_id=root_sid, terminal_key=tkey, now=moment)
+                return existing
+            else:
+                s1 = _find_step(existing, "s1")
+                if s1 is not None and is_autoseeded_step(s1):
+                    s1["title"] = summary
+                    s1["status"] = "in_progress"
+                    s1["intent"] = AUTOSEED_INTENT
+                    existing["goal"] = summary
+                    saved = _save_atomic(existing, root=root)
+                    plan_model._status_row(task, s1, now=moment)
+                    _bind_if_needed(task, root=root, session_id=root_sid, terminal_key=tkey, force=True, now=moment)
+                    return saved
+        step = plan_model.blank_step("s1", summary, "in_progress")
+        step["intent"] = AUTOSEED_INTENT
+        fresh = plan_model.fresh_plan(task, [step], goal=summary, now=moment)
+        saved = _save_atomic(fresh, root=root)
+        plan_model.seed_ledger(saved, now=moment)
+        _bind_if_needed(task, root=root, session_id=root_sid, terminal_key=tkey, force=True, now=moment)
+        return saved
 
 
-def has_inflight_delegation(root: Path, *, max_age_s: float = 1800.0, now: float | None = None) -> bool:
-    """True while a parent subagent/writer dispatch step is open in this workspace."""
+def has_inflight_delegation(
+    root: Path,
+    *,
+    max_age_s: float = 1800.0,
+    now: float | None = None,
+    session_id: str = "",
+    terminal_key: str = "",
+) -> bool:
+    """True while an active parent subagent/writer dispatch step is open for this owner/workspace."""
     cur = _now(now)
+    sid = plan_model.unwrap_session_id(session_id)
+    tkey = str(terminal_key or "").strip()
     state = plan_model._state_dir_for(root)
     candidates = [state / "delegation-plan-step.json", root / ".chaos-engine-state" / "delegation-plan-step.json"]
     steps_dir = state / "delegation-steps"
@@ -238,8 +263,20 @@ def has_inflight_delegation(root: Path, *, max_age_s: float = 1800.0, now: float
             pass
     for path in candidates:
         try:
-            if path.is_file() and (cur - path.stat().st_mtime) <= max_age_s:
-                return True
+            if not (path.is_file() and (cur - path.stat().st_mtime) <= max_age_s):
+                continue
+            if sid or tkey:
+                doc = plan_model._read_json_dict(path)
+                dsid = plan_model.unwrap_session_id(doc.get("sessionId") or "")
+                dtkey = str(doc.get("terminalKey") or "").strip()
+                same_physical_pane = bool(tkey and dtkey and tkey == dtkey and not tkey.startswith(("desktop:", "proc:")))
+                if tkey and dtkey and dtkey != tkey:
+                    continue
+                if sid and dsid and dsid != sid and not same_physical_pane:
+                    continue
+                if doc and (sid and not dsid) and (tkey and not dtkey):
+                    continue
+            return True
         except OSError:
             continue
     return False
@@ -258,22 +295,25 @@ def record_delegation_start(
     """Mark/create delegation step as in_progress. Atomic."""
     name = _task(task)
     root_sid = plan_model.unwrap_session_id(session_id)
-    plan = ensure_session_plan(name, session_id=root_sid, root=root, now=now)
-    raw = plan_model.read_raw(name)
-    plan = plan_model.project_status(name, raw) if raw is not None else plan
-    step = _ensure_step(plan, step_id, title)
-    if step.get("status") == "failed" or step.get("status") not in TERMINAL:
-        step["status"] = "in_progress"
-    if _is_delegation(step):
-        step["activeText"] = plan_model.collapse(title)
-    if note:
-        step["note"] = plan_model.collapse(note)
-    moment = _now(now)
-    plan = _save_atomic(plan, root=root)
-    plan_model._status_row(name, step, now=moment)
-    _bind_if_needed(name, root=root, session_id=root_sid, now=moment)
-    raw_after = plan_model.read_raw(name)
-    return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else plan))
+    lock_path = plan_model.plan_path(name).with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_io.file_lock(lock_path):
+        plan = ensure_session_plan(name, session_id=root_sid, root=root, now=now)
+        raw = plan_model.read_raw(name)
+        plan = plan_model.project_status(name, raw) if raw is not None else plan
+        step = _ensure_step(plan, step_id, title)
+        if step.get("status") == "failed" or step.get("status") not in TERMINAL:
+            step["status"] = "in_progress"
+        if _is_delegation(step):
+            step["activeText"] = plan_model.collapse(title)
+        if note:
+            step["note"] = plan_model.collapse(note)
+        moment = _now(now)
+        plan = _save_atomic(plan, root=root)
+        plan_model._status_row(name, step, now=moment)
+        _bind_if_needed(name, root=root, session_id=root_sid, now=moment)
+        raw_after = plan_model.read_raw(name)
+        return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else plan))
 
 
 def record_delegation_end(
@@ -290,33 +330,36 @@ def record_delegation_end(
     if status not in DELEGATION_STATUSES:
         raise plan_model.PlanError([f"unknown status: {status}"])
     name = _task(task)
-    plan = ensure_session_plan(name, root=root, now=now)
-    raw = plan_model.read_raw(name)
-    plan = plan_model.project_status(name, raw) if raw is not None else plan
-    step = _ensure_step(plan, step_id, step_id)
-    step["status"] = status
-    if note:
-        step["note"] = plan_model.collapse(note)
-    if evidence:
-        built = [plan_model.build_evidence(spec) for spec in evidence]
-        prior = step.get("evidence") or []
-        seen = {
-            (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
-            for e in prior
-            if isinstance(e, dict)
-        }
-        merged = list(prior)
-        for item in built:
-            key = (str(item.get("kind")), str(item.get("ref")), str(item.get("sha256") or ""))
-            if key not in seen:
-                seen.add(key)
-                merged.append(item)
-        step["evidence"] = merged
-    moment = _now(now)
-    plan = _save_atomic(plan, root=root)
-    plan_model._status_row(name, step, now=moment)
-    raw_after = plan_model.read_raw(name)
-    return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else plan))
+    lock_path = plan_model.plan_path(name).with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_io.file_lock(lock_path):
+        plan = ensure_session_plan(name, root=root, now=now)
+        raw = plan_model.read_raw(name)
+        plan = plan_model.project_status(name, raw) if raw is not None else plan
+        step = _ensure_step(plan, step_id, step_id)
+        step["status"] = status
+        if note:
+            step["note"] = plan_model.collapse(note)
+        if evidence:
+            built = [plan_model.build_evidence(spec) for spec in evidence]
+            prior = step.get("evidence") or []
+            seen = {
+                (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
+                for e in prior
+                if isinstance(e, dict)
+            }
+            merged = list(prior)
+            for item in built:
+                key = (str(item.get("kind")), str(item.get("ref")), str(item.get("sha256") or ""))
+                if key not in seen:
+                    seen.add(key)
+                    merged.append(item)
+            step["evidence"] = merged
+        moment = _now(now)
+        plan = _save_atomic(plan, root=root)
+        plan_model._status_row(name, step, now=moment)
+        raw_after = plan_model.read_raw(name)
+        return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else plan))
 
 
 def sync_subagent_start(
@@ -576,11 +619,8 @@ _QUERY_STOPWORDS = frozenset({
 })
 
 
-def _session_plan_name_from_id(session_id: str) -> str:
-    clean_sid = plan_model.unwrap_session_id(session_id)
-    raw = f"session-{clean_sid[:12]}" if clean_sid else "session"
-    cleaned = re.sub(r"[^A-Za-z0-9_.-]", "-", raw)[:96].strip(".-") or "session"
-    return cleaned if task_ledger.NAME_RE.match(cleaned) else "session"
+def _session_plan_name_from_id(session_id: str, *, terminal_key: str = "", root: Path | None = None) -> str:
+    return plan_model._sticky_mod().session_plan_slug(session_id, terminal_key=terminal_key, root=root)
 
 
 def _latest_open_plan_in(
@@ -588,20 +628,25 @@ def _latest_open_plan_in(
     *,
     exclude: set[str] | None = None,
     session_id: str = "",
+    terminal_key: str = "",
+    project_root: Path | None = None,
 ) -> str | None:
     """Return newest non-foreign plan under root that still has an open step."""
     if not root.is_dir():
         return None
     blocked = exclude or set()
     clean_sid = plan_model.unwrap_session_id(session_id)
-    own_sess = _session_plan_name_from_id(clean_sid) if clean_sid else ""
+    own_sess = _session_plan_name_from_id(clean_sid, terminal_key=terminal_key, root=project_root) if (clean_sid or terminal_key) else ""
+    sticky = plan_model._sticky_mod()
     paths = [path for path in root.glob("*.plan.json") if path.is_file()]
     paths.sort(key=lambda path: (path.stat().st_mtime, path.name), reverse=True)
     for path in paths:
         task = path.name[: -len(".plan.json")]
         if not task_ledger.NAME_RE.match(task) or task in blocked:
             continue
-        if clean_sid and task.startswith("session-") and task != own_sess:
+        if not sticky.plan_matches_root(root, task, project_root):
+            continue
+        if clean_sid and task.startswith(("session-", "win-")) and task != own_sess:
             continue
         try:
             loaded = plan_model._load_from_dir(task, root)
@@ -628,23 +673,29 @@ def resolve_active_plan(
     explicit_sid = plan_model.unwrap_session_id(session_id)
     explicit_tkey = str(terminal_key or "").strip()
     sid = explicit_sid or ("" if explicit_tkey else plan_model.unwrap_session_id(plan_model.user_paths.resolve_env_session_id()))
+    tkey = explicit_tkey or plan_model.current_terminal_key(project)
     active = plan_model.read_active_session(root=project, session_id=explicit_sid, terminal_key=explicit_tkey)
     if active is not None:
         bound = str(active.get("task") or "").strip()
         if bound and task_ledger.NAME_RE.match(bound):
-            return bound
-        return _session_plan_name_from_id(str(active.get("sessionId") or sid).strip())
+            sticky = plan_model._sticky_mod()
+            bpath = plan_model.plan_path(bound)
+            if not bpath.is_file() or sticky.plan_matches_root(bpath.parent, bound, project):
+                return bound
+        asid = str(active.get("sessionId") or sid).strip()
+        atkey = str(active.get("terminalKey") or tkey).strip()
+        return _session_plan_name_from_id(asid, terminal_key=atkey, root=project)
     foreign = plan_model.foreign_bound_tasks(root=project, session_id=explicit_sid, terminal_key=explicit_tkey)
-    candidate = _latest_open_plan_in(task_ledger.tasks_root(), exclude=foreign, session_id=sid)
+    candidate = _latest_open_plan_in(task_ledger.tasks_root(), exclude=foreign, session_id=sid, terminal_key=tkey, project_root=project)
     if candidate:
         return candidate
     if project is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR"):
         local_tasks = plan_model._state_dir_for(Path(project)) / "tasks"
         if local_tasks.is_dir():
-            candidate = _latest_open_plan_in(local_tasks, exclude=foreign, session_id=sid)
+            candidate = _latest_open_plan_in(local_tasks, exclude=foreign, session_id=sid, terminal_key=tkey, project_root=project)
             if candidate:
                 return candidate
-    return _session_plan_name_from_id(sid) if sid else "session"
+    return _session_plan_name_from_id(sid, terminal_key=tkey, root=project)
 
 
 def _meaningful_words(text: str) -> set[str]:
@@ -752,40 +803,43 @@ def advance_matching_step(
     if to_status not in DELEGATION_STATUSES:
         raise plan_model.PlanError([f"unknown status: {to_status}"])
     name = _task(task)
-    plan = plan_model.load(name)
-    if plan is None and root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
-        plan = plan_model._load_from_dir(name, plan_model._state_dir_for(Path(root)) / "tasks")
-    if plan is None:
-        return None
-    allowed = frozenset({"in_progress", "pending"})
-    target = match_step(plan, query, statuses=allowed, allow_sequential=allow_sequential)
-    if target is None:
-        return None
-    target["status"] = to_status
-    if active_text:
-        target["activeText"] = plan_model.collapse(active_text)
-    if note:
-        target["note"] = plan_model.collapse(note)
-    if evidence:
-        built = [plan_model.build_evidence(spec) for spec in evidence if str(spec).strip()]
-        prior = target.get("evidence") or []
-        seen = {
-            (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
-            for e in prior
-            if isinstance(e, dict)
-        }
-        merged = list(prior)
-        for item in built:
-            key = (str(item.get("kind")), str(item.get("ref")), str(item.get("sha256") or ""))
-            if key not in seen:
-                seen.add(key)
-                merged.append(item)
-        target["evidence"] = merged
-    moment = _now(now)
-    saved = _save_atomic(plan, root=root)
-    plan_model._status_row(name, target, now=moment)
-    raw_after = plan_model.read_raw(name)
-    return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else saved))
+    lock_path = plan_model.plan_path(name).with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_io.file_lock(lock_path):
+        plan = plan_model.load(name)
+        if plan is None and root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
+            plan = plan_model._load_from_dir(name, plan_model._state_dir_for(Path(root)) / "tasks")
+        if plan is None:
+            return None
+        allowed = frozenset({"in_progress", "pending"})
+        target = match_step(plan, query, statuses=allowed, allow_sequential=allow_sequential)
+        if target is None:
+            return None
+        target["status"] = to_status
+        if active_text:
+            target["activeText"] = plan_model.collapse(active_text)
+        if note:
+            target["note"] = plan_model.collapse(note)
+        if evidence:
+            built = [plan_model.build_evidence(spec) for spec in evidence if str(spec).strip()]
+            prior = target.get("evidence") or []
+            seen = {
+                (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
+                for e in prior
+                if isinstance(e, dict)
+            }
+            merged = list(prior)
+            for item in built:
+                key = (str(item.get("kind")), str(item.get("ref")), str(item.get("sha256") or ""))
+                if key not in seen:
+                    seen.add(key)
+                    merged.append(item)
+            target["evidence"] = merged
+        moment = _now(now)
+        saved = _save_atomic(plan, root=root)
+        plan_model._status_row(name, target, now=moment)
+        raw_after = plan_model.read_raw(name)
+        return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else saved))
 
 
 def reconcile_plan_milestones(

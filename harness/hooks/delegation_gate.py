@@ -2104,33 +2104,122 @@ def _call_step_path(root: Path, call_id: str) -> Path | None:
     return (_state_dir_dg(root) / "delegation-steps" / f"{clean}.json") if clean else None
 
 
-def has_open_delegation_step(root: Path, *, call_id: str = "") -> bool:
+def _delegation_scope_token(root: Path, session_id: str = "", terminal_key: str = "") -> str:
+    try:
+        pm = _plan_model()
+        sid = pm.unwrap_session_id(session_id) if session_id else ""
+        tkey = str(terminal_key or pm.current_terminal_key(root) or "").strip()
+    except Exception:
+        sid, tkey = str(session_id or "").strip(), str(terminal_key or "").strip()
+    if not sid and not tkey:
+        return ""
+    return hashlib.sha256(f"{sid}\n{tkey}".encode("utf-8")).hexdigest()[:12]
+
+
+def _scope_step_path(root: Path, session_id: str = "", terminal_key: str = "") -> Path | None:
+    tok = _delegation_scope_token(root, session_id=session_id, terminal_key=terminal_key)
+    return (_state_dir_dg(root) / "delegation-steps" / f"scope-{tok}.json") if tok else None
+
+
+def _delegation_doc_matches(path: Path, *, session_id: str = "", terminal_key: str = "") -> bool:
+    try:
+        sid = _plan_model().unwrap_session_id(session_id) if session_id else ""
+    except Exception:
+        sid = str(session_id or "").strip()
+    tkey = str(terminal_key or "").strip()
+    if not sid and not tkey:
+        return True
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(raw, dict):
+        return True
+    dsid = str(raw.get("sessionId") or "").strip()
+    dtkey = str(raw.get("terminalKey") or "").strip()
+    if sid and dsid and dsid != sid:
+        return False
+    if tkey and dtkey and dtkey != tkey:
+        return False
+    return not (sid and not dsid and tkey and not dtkey)
+
+
+def has_open_delegation_step(root: Path, *, call_id: str = "", session_id: str = "", terminal_key: str = "") -> bool:
     cpath = _call_step_path(root, call_id)
     if cpath is not None and cpath.is_file():
         return True
-    if _plan_step_path(root).is_file() or (root / _PLAN_STEP_NAME).is_file():
+    tkey = str(terminal_key or "").strip()
+    if not tkey:
+        try:
+            tkey = _plan_model().current_terminal_key(root)
+        except Exception:
+            tkey = ""
+    spath = _scope_step_path(root, session_id=session_id, terminal_key=tkey)
+    if spath is not None and spath.is_file():
         return True
+    for p in (_plan_step_path(root), root / _PLAN_STEP_NAME):
+        if p.is_file() and _delegation_doc_matches(p, session_id=session_id, terminal_key=tkey):
+            return True
     sdir = _state_dir_dg(root) / "delegation-steps"
-    return bool(sdir.is_dir() and any(sdir.glob("*.json")))
+    return bool(sdir.is_dir() and any(_delegation_doc_matches(p, session_id=session_id, terminal_key=tkey) for p in sdir.glob("*.json")))
 
 
-def _remember_step(root: Path, step_id: str, task: str, *, call_id: str = "") -> None:
-    body = json.dumps({"step": step_id, "task": task, "tasks": os.environ.get("CHAOS_ENGINE_TASKS_DIR", ""), "call_id": call_id}) + "\n"
-    for path in (_plan_step_path(root), _call_step_path(root, call_id)):
+def _remember_step(root: Path, step_id: str, task: str, *, call_id: str = "", session_id: str = "", terminal_key: str = "") -> None:
+    tkey = str(terminal_key or "").strip()
+    if not tkey:
+        try:
+            tkey = _plan_model().current_terminal_key(root)
+        except Exception:
+            tkey = ""
+    sid = ""
+    try:
+        sid = _plan_model().unwrap_session_id(session_id) if session_id else ""
+    except Exception:
+        sid = str(session_id or "").strip()
+    body = json.dumps({
+        "step": step_id,
+        "task": task,
+        "tasks": os.environ.get("CHAOS_ENGINE_TASKS_DIR", ""),
+        "call_id": call_id,
+        "sessionId": sid,
+        "terminalKey": tkey,
+    }) + "\n"
+    cpath = _call_step_path(root, call_id)
+    spath = _scope_step_path(root, session_id=sid, terminal_key=tkey) if cpath is None else None
+    targets = [cpath, spath]
+    primary = _plan_step_path(root)
+    if not primary.is_file() or _delegation_doc_matches(primary, session_id=sid, terminal_key=tkey):
+        targets.append(primary)
+    for path in targets:
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body, encoding="utf-8")
 
 
-def _close_delegation(cwd: Path, status: str, *, call_id: str = "") -> None:
+def _close_delegation(cwd: Path, status: str, *, call_id: str = "", session_id: str = "", terminal_key: str = "") -> None:
     root = project_root(cwd)
+    tkey = str(terminal_key or "").strip()
+    if not tkey:
+        try:
+            tkey = _plan_model().current_terminal_key(root)
+        except Exception:
+            tkey = ""
     cpath = _call_step_path(root, call_id)
+    spath = _scope_step_path(root, session_id=session_id, terminal_key=tkey)
     primary = _plan_step_path(root)
     legacy = root / _PLAN_STEP_NAME
-    chosen = cpath if (cpath is not None and cpath.is_file()) else (primary if primary.is_file() else (legacy if legacy.is_file() else None))
+    chosen = (
+        cpath if (cpath is not None and cpath.is_file())
+        else (spath if (spath is not None and spath.is_file())
+              else (primary if (primary.is_file() and _delegation_doc_matches(primary, session_id=session_id, terminal_key=tkey))
+                    else (legacy if (legacy.is_file() and _delegation_doc_matches(legacy, session_id=session_id, terminal_key=tkey)) else None)))
+    )
     if chosen is None:
         sdir = _state_dir_dg(root) / "delegation-steps"
-        cand = sorted(sdir.glob("*.json"), key=lambda p: p.stat().st_mtime) if sdir.is_dir() else []
+        cand = sorted(
+            (p for p in sdir.glob("*.json") if _delegation_doc_matches(p, session_id=session_id, terminal_key=tkey)),
+            key=lambda p: p.stat().st_mtime,
+        ) if sdir.is_dir() else []
         chosen = cand[0] if cand else None
     if chosen is None:
         return
@@ -2152,7 +2241,12 @@ def _close_delegation(cwd: Path, status: str, *, call_id: str = "") -> None:
                 os.environ.pop("CHAOS_ENGINE_TASKS_DIR", None)
             else:
                 os.environ["CHAOS_ENGINE_TASKS_DIR"] = previous
-    for p in (chosen, primary if primary == chosen or not call_id or _read_step_id(primary) == step_id else None, legacy if legacy != primary and _read_step_id(legacy) == step_id else None):
+    for p in (
+        chosen,
+        spath if spath is not None and spath.is_file() and _read_step_id(spath) == step_id else None,
+        primary if primary == chosen or (primary.is_file() and _read_step_id(primary) == step_id and _delegation_doc_matches(primary, session_id=session_id, terminal_key=tkey)) else None,
+        legacy if legacy != primary and legacy.is_file() and _read_step_id(legacy) == step_id and _delegation_doc_matches(legacy, session_id=session_id, terminal_key=tkey) else None,
+    ):
         if p is not None:
             try:
                 p.unlink(missing_ok=True)
@@ -2167,17 +2261,19 @@ def _read_step_id(path: Path) -> str:
         return ""
 
 
-def note_subagent_stop(cwd: Path, *, failed: bool = False, call_id: str = "") -> None:
+def note_subagent_stop(cwd: Path, *, failed: bool = False, call_id: str = "", session_id: str = "", terminal_key: str = "") -> None:
     """SubagentStop: mark the open delegation step done or failed."""
-    _close_delegation(cwd, "failed" if failed else "done", call_id=call_id)
+    _close_delegation(cwd, "failed" if failed else "done", call_id=call_id, session_id=session_id, terminal_key=terminal_key)
 
 
 def _open_named(root: Path, step_id: str, role: str, target: str, *, session_id: str = "", call_id: str = "") -> None:
     autoseed, model = _autoseed(), _plan_model()
-    task, active = _plan_task(root, session_id=session_id), f"{role}/{target}"
+    sid = model.unwrap_session_id(session_id) if hasattr(model, "unwrap_session_id") else session_id
+    tkey = model.current_terminal_key(root) if hasattr(model, "current_terminal_key") else ""
+    task, active = _plan_task(root, session_id=sid), f"{role}/{target}"
     previous, scoped = os.environ.get("CHAOS_ENGINE_TASKS_DIR"), False
     local_tasks = _state_dir_dg(root) / "tasks"
-    if not previous and ((local_tasks / f"{task}.plan.json").is_file() or (not session_id and model.load(task) is None)):
+    if not previous and ((local_tasks / f"{task}.plan.json").is_file() or (not sid and model.load(task) is None)):
         os.environ["CHAOS_ENGINE_TASKS_DIR"] = local_tasks.as_posix()
         scoped = True
     try:
@@ -2188,16 +2284,10 @@ def _open_named(root: Path, step_id: str, role: str, target: str, *, session_id:
         if matched is not None:
             matched_id = str(matched.get("id") or step_id)
             autoseed.advance_matching_step(task, matched_id, to_status="in_progress", active_text=active, note=active, root=root)
-            _remember_step(root, matched_id, task, call_id=call_id)
+            _remember_step(root, matched_id, task, call_id=call_id, session_id=sid, terminal_key=tkey)
             return
-        plan = autoseed.record_delegation_start(task, step_id, active, note=active, root=root, session_id=session_id)
-        for step in plan.get("steps") or []:
-            if step.get("id") == step_id:
-                step["activeText"] = model.collapse(active)
-                model._status_row(task, step)
-                break
-        autoseed._save_atomic(plan, root=root)
-        _remember_step(root, step_id, task, call_id=call_id)
+        autoseed.record_delegation_start(task, step_id, active, note=active, root=root, session_id=sid)
+        _remember_step(root, step_id, task, call_id=call_id, session_id=sid, terminal_key=tkey)
     finally:
         if scoped:
             os.environ.pop("CHAOS_ENGINE_TASKS_DIR", None)
@@ -2206,7 +2296,15 @@ def _open_named(root: Path, step_id: str, role: str, target: str, *, session_id:
 def _maybe_open_subagent_step(tool_input: object, cwd: Path, default_kind: str, *, session_id: str = "", call_id: str = "") -> None:
     root = project_root(cwd)
     st = _state_dir_dg(root)
-    if not (session_id or os.environ.get("CHAOS_ENGINE_TASKS_DIR") or os.environ.get("CHAOS_ENGINE_PLAN_TASK") or (st / "tasks").is_dir() or (st / "plan-watch.json").is_file()):
+    if not (
+        session_id
+        or os.environ.get("CHAOS_ENGINE_TASKS_DIR")
+        or os.environ.get("CHAOS_ENGINE_PLAN_TASK")
+        or (st / "tasks").is_dir()
+        or (st / "plan-watch.json").is_file()
+        or (st / "plan-pane.json").is_file()
+        or (st / "plan-panes").is_dir()
+    ):
         return
     try:
         role, target = _role_target(tool_input, None, default_kind)

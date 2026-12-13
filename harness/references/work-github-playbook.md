@@ -472,7 +472,7 @@ session ledger records a `research-preflight` entry. Record one with the
 zero-LLM CLI:
 
 ```text
-python3 .chaos-engine/hooks/reflection.py research-preflight --session-id "$SESSION"
+python3 .chaos-engine/tool.py reflection research-preflight --session-id "$SESSION"
 ```
 
 Hosts that honor exit-2 / native deny (`HostCapability.process_exit2_honored`)

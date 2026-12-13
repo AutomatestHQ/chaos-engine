@@ -388,3 +388,78 @@ def test_rc01_rc02_rc03_rc04_prompt_autoseed_consult_subagent_unwrapping_and_che
     assert plan_cli.latest_active_task(root=proj, terminal_key="tmux:%42") == "ckpt-step-only"
     st_plan = plan_model.load("ckpt-step-only")
     assert st_plan is not None and st_plan["steps"][0]["status"] == "in_progress" and st_plan["steps"][0]["activeText"] == "Run tests"
+
+
+def test_838_cross_repo_filtering_and_tab_delegation_isolation(tmp_path: Path, monkeypatch) -> None:
+    from harness.runtime import plan_cli
+
+    tasks = tmp_path / "global-tasks"
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+    monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
+
+    # Repo A creates an active plan and an in-flight delegation step on Tab A
+    monkeypatch.setenv("TMUX", "1")
+    monkeypatch.setenv("TMUX_PANE", "%101")
+    plan_model.begin_session("sid-tab-a", root=repo_a, terminal_key="tmux:%101")
+    plan_autoseed.seed_prompt_plan(repo_a, session_id="sid-tab-a", prompt="Fix repo A issue", terminal_key="tmux:%101")
+    task_a = plan_cli.latest_active_task(root=repo_a, session_id="sid-tab-a", terminal_key="tmux:%101")
+    assert task_a and task_a.startswith("session-sid-tab-a")
+    # Repo B querying latest_active_task (even in shared tasks dir) does NOT receive Repo A's plan!
+    assert plan_cli.latest_active_task(root=repo_b, session_id="sid-other", terminal_key="tmux:%202") is None
+
+    # Record delegation for Tab A with explicit sessionId/terminalKey
+    step_dir = repo_a / ".chaos-engine-state" / "delegation-steps"
+    step_dir.mkdir(parents=True, exist_ok=True)
+    (step_dir / "call-a.json").write_text(
+        '{"step":"dlg-a","task":"' + task_a + '","sessionId":"sid-tab-a","terminalKey":"tmux:%101"}\n',
+        encoding="utf-8",
+    )
+    assert plan_autoseed.has_inflight_delegation(repo_a, session_id="sid-tab-a", terminal_key="tmux:%101") is True
+    # Tab B in the SAME repo has its own SessionStart and must NOT be blocked by Tab A's delegation
+    assert plan_autoseed.has_inflight_delegation(repo_a, session_id="sid-tab-b", terminal_key="tmux:%102") is False
+
+
+def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, monkeypatch) -> None:
+    from harness.runtime import plan_cli
+
+    tasks = tmp_path / "tasks"
+    ws = tmp_path / "repo"
+    ws.mkdir()
+    monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
+    monkeypatch.setenv("TMUX", "1")
+    monkeypatch.setenv("TMUX_PANE", "%55")
+
+    done_step = plan_model.blank_step("s1", "Shipped feature", "done")
+    done_plan = plan_model.fresh_plan("named-shipped", [done_step], goal="Shipped", now=1.0)
+    plan_model.save(done_plan)
+    plan_model.bind_active_task("named-shipped", session_id="sid-named", terminal_key="tmux:%55", root=ws)
+
+    # All-terminal named plan must NOT be overwritten by prompt autoseed
+    res = plan_autoseed.seed_prompt_plan(ws, session_id="sid-named", prompt="Next question", terminal_key="tmux:%55")
+    assert res is not None and res["task"] == "named-shipped"
+    assert plan_model.load("named-shipped")["steps"][0]["title"] == "Shipped feature"
+    assert (tasks / ".owners" / "named-shipped.json").is_file()
+    # Strict schema compliance (no foreign top-level keys on .plan.json)
+    assert plan_model.normalize(plan_model.load("named-shipped"))["task"] == "named-shipped"
+    # Save must preserve sessionId/terminalKey/projectRoot in .owners without wiping
+    plan_model.save(plan_model.load("named-shipped"))
+    owner_doc = json.loads((tasks / ".owners" / "named-shipped.json").read_text(encoding="utf-8"))
+    assert owner_doc.get("sessionId") == "sid-named" and owner_doc.get("terminalKey") == "tmux:%55"
+    # Same terminalKey in a different repo must not inherit named-shipped or trigger foreign checklist blocking
+    other_repo = tmp_path / "other-repo"
+    other_repo.mkdir()
+    assert plan_cli.latest_active_task(root=other_repo, terminal_key="tmux:%55") is None
+    assert plan_model.read_active_session(root=other_repo, terminal_key="tmux:%55") is None
+    assert not plan_model.has_foreign_terminal_binding(root=other_repo, terminal_key="tmux:%99", session_id="other-sid")
+
+    # Shared desktop fallback key with different session_id must not block foreign session's SessionStart
+    dstep_dir = ws / ".chaos-engine-state" / "delegation-steps"
+    dstep_dir.mkdir(parents=True, exist_ok=True)
+    (dstep_dir / "desk.json").write_text(
+        '{"step":"dlg-d","task":"named-shipped","sessionId":"sid-a","terminalKey":"desktop::0:abc"}\n',
+        encoding="utf-8",
+    )
+    assert plan_autoseed.has_inflight_delegation(ws, session_id="sid-b", terminal_key="desktop::0:abc") is False

@@ -347,7 +347,7 @@ _SHELL_LIKE = frozenset(
 )
 _TOOL_PY_ENTRY_RE = re.compile(r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?entry(?:\b|$)""")
 _TOOL_PY_PROTECTED_RE = re.compile(
-    r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?(?:entry|retrieve|brain|graphify|memory|plan)(?:\b|$)"""
+    r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?(?:entry|retrieve|brain|graphify|memory|plan|reflection)(?:\b|$)"""
 )
 _SKILL_MD_RE = re.compile(r"""(?:^|[\s"'/\\])skill\.md(?:["'\s]|$)""")
 _CHAIN_SPLIT_RE = re.compile(r"(?:&&|\|\||;|\n)+")

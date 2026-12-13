@@ -652,7 +652,9 @@ def render_tui(
         overhead = len(head_lines) + len(footer_lines) + 1
         budget = max(1, max_rows - overhead)
         if len(step_rows) > budget and leading_done > 0:
-            for fold_n in range(1, leading_done + 1):
+            lo, hi, best, last_cand = 1, leading_done, None, step_rows
+            while lo <= hi:
+                mid = (lo + hi) // 2
                 candidate = _render_step_rows(
                     steps,
                     inner=content_w,
@@ -665,11 +667,31 @@ def render_tui(
                     now_ts=now_ts,
                     frame_row=frame_row,
                     clip=clip,
-                    folded_done=fold_n,
+                    folded_done=mid,
                 )
-                step_rows = candidate
-                if len(step_rows) <= budget:
-                    break
+                last_cand = candidate
+                if len(candidate) <= budget:
+                    best = candidate
+                    hi = mid - 1
+                else:
+                    lo = mid + 1
+            if best is not None:
+                step_rows = best
+            else:
+                step_rows = last_cand if len(last_cand) <= len(step_rows) else _render_step_rows(
+                    steps,
+                    inner=content_w,
+                    width=width,
+                    use_color=use_color,
+                    uni=uni,
+                    marks=marks,
+                    arrow=arrow,
+                    elapsed_seconds=elapsed_seconds,
+                    now_ts=now_ts,
+                    frame_row=frame_row,
+                    clip=clip,
+                    folded_done=leading_done,
+                )
         if len(step_rows) > budget:
             step_rows = step_rows[: max(1, budget - 1)]
             more = clip(f"{marks['pending']} ... more steps below (widen window or ce-plan)", content_w)
