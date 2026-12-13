@@ -29,12 +29,12 @@ Per-event host and enforce/guide mode live in the
 [hook trigger map](hook-trigger-map.md).
 
 Cursor, OpenCode, and Antigravity register the documented events through
-`runtime/hook_surfaces.py`. They are hook hosts. Grok Bot stays
+`runtime/hook_surfaces.py`. They are hook hosts. Grok Bot and OpenBot stay
 instruction-only. Skill bodies stay one source under `.chaos-engine/skills/`.
 
 ## Universal / Any AI Client
 
-Any AI client beyond the nine named hosts (Windsurf, Cline, Roo Code, Aider, Zed, JetBrains Junie, Kiro, Amazon Q, Continue, OpenHands, a generic CLI or chat agent, or a future client) picks a capability tier. Tiers are not vendor names. See [Host Parity Matrix](host-parity-matrix.md).
+Any AI client beyond the ten named hosts (Windsurf, Cline, Roo Code, Aider, Zed, JetBrains Junie, Kiro, Amazon Q, Continue, OpenHands, a generic CLI or chat agent, or a future client) picks a capability tier. Tiers are not vendor names. See [Host Parity Matrix](host-parity-matrix.md).
 
 | Tier | Capability | Do |
 | --- | --- | --- |

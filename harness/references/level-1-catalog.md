@@ -15,6 +15,7 @@ sorted. Each row is a name, ≤2-line Use-when, and a path — no workflow dumps
 | Appium driver npm recover | Appium npm null-package; uninstall then install --source=npm | [`appium-driver-npm-recover.md`](appium-driver-npm-recover.md) |
 | ArtCraft suite | Photo, RAW, video, motion, 2D animation, slide decks, vectors, layout, UI, PDF, office, CAD, 3D & audio CLI/MCP tools | repo-only `../addons/artcraft-suite/SKILL.md` |
 | Autonomous routines and automations | Prove twice first; five-part contract, crawl-walk-run, and Irreversible-5 guard | [`../skills/autonomous-routines-and-automations/SKILL.md`](../skills/autonomous-routines-and-automations/SKILL.md) |
+| Box durability | Recoverable host/workspace state and rollback guarantees | [`box-durability.md`](box-durability.md) |
 | Brain retrieval | Callers, blast radius, why a decision was made, or a symbol's live triples | [`../skills/brain-retrieval/SKILL.md`](../skills/brain-retrieval/SKILL.md) |
 | CE brief | Locator-only system brief for local-agency design turns | [`../runtime/ce_brief.py`](../runtime/ce_brief.py) |
 | CE brief eval fixtures | Unit/eval contracts for locator-only brief + byte caps | [`../evals/ce-brief-unit-fixtures.json`](../../evals/ce-brief-unit-fixtures.json) |
@@ -69,6 +70,7 @@ sorted. Each row is a name, ≤2-line Use-when, and a path — no workflow dumps
 | MCP CLI | Call one MCP tool through tool.py mcp. A lease is opt-in | [`../skills/mcp-cli/SKILL.md`](../skills/mcp-cli/SKILL.md) |
 | Memory provenance | Origin + trust on learned items; quarantine untrusted until verified | [`memory-provenance.md`](harness-learn.md#memory-provenance-trust-and-quarantine) |
 | Meta-optimize | Periodic offline review of shared logs; not continuous | [`meta-optimize.md`](meta-optimize.md) |
+| Micro-worker loop | Compact execution card for bounded micro-worker tasks | [`../companions/micro-worker.md`](../companions/micro-worker.md) |
 | Mobile testing | Android or iOS UI tests: probe the host, then locators, deep links, permissions, and reset | [`../skills/mobile-testing/SKILL.md`](../skills/mobile-testing/SKILL.md) |
 | Model routing | Configure user-owned tier routing profiles, cache-stable prefixes, and quota-aware fallback | [`model-routing.md`](model-routing.md) |
 | No proxy | A task would install or wrap a traffic proxy; never install one | [`no-proxy.md`](no-proxy.md) |
@@ -81,6 +83,7 @@ sorted. Each row is a name, ≤2-line Use-when, and a path — no workflow dumps
 | Owner consult | Read-only product decision when the owner asks for a consultant | [`../skills/owner-consult/SKILL.md`](../skills/owner-consult/SKILL.md) |
 | Pre-done self-review | Before Done, sign-off, or handoff: rules reconciled, gaps cite rule + alternative, views match the table | [`../skills/pre-done-self-review/SKILL.md`](../skills/pre-done-self-review/SKILL.md) |
 | Prefer CLI over MCP | CLI when both exist; `gh` when configured; no default GitHub MCP | [`prefer-cli-over-mcp.md`](prefer-cli-over-mcp.md) |
+| Preserved decisions | Non-negotiable architectural choices preserved across refactors | [`preserved-decisions.md`](preserved-decisions.md) |
 | Product discovery | Turn ambiguous asks into decision-ready specs, vertical slices, and measurable outcomes | [`../skills/product-discovery/SKILL.md`](../skills/product-discovery/SKILL.md) |
 | Profile slow installs | Install/upgrade times creep across dirs; profile_installs.py | [`profile-slow-installs.md`](installer-program.md#profile-slow-installs) |
 | Prompt evolution | Prompt or skill text accepted only after a passing harness eval report | [`prompt-evolution.md`](harness-learn.md#prompt-and-skill-evolution-eval-scored) |
@@ -88,6 +91,7 @@ sorted. Each row is a name, ≤2-line Use-when, and a path — no workflow dumps
 | Requirements intake | Pull Jira, Azure DevOps, GitHub, or GitLab issues into normalized specs and testable ACs | [`../skills/requirements-intake/SKILL.md`](../skills/requirements-intake/SKILL.md) |
 | Research receipt | Before implementation mutation; triage scales depth | [`research-receipt.md`](research-receipt.md) |
 | Retrieve-first | A store can shorten discovery; one bounded attempt | [`retrieve-first.md`](retrieve-first.md) |
+| Rules source | Single source of truth for portable vs host-adapted rules | [`rules-source.md`](rules-source.md) |
 | Script-first | Multi-hop mechanical transforms belong in a script, not a tool chain | [`script-first.md`](harness-learn.md#script-first) |
 | Secure-by-design | Zero-trust mTLS/OIDC pairing, sealed CI/CD, ANR-proof mobile resilience, agentic CLI turn detection, mobile terminal UX | repo-only `../addons/secure-by-design/SKILL.md` |
 | Security audit | Audit a repository we own; load the body on demand | [`../skills/security-audit/SKILL.md`](../skills/security-audit/SKILL.md) |
@@ -98,6 +102,7 @@ sorted. Each row is a name, ≤2-line Use-when, and a path — no workflow dumps
 | Silent verify | Check/Stop green must add zero context; fail with one line | [`silent-verify.md`](harness-learn.md#silent-on-success-errors-only-verify) |
 | Skill compress audit | Propose-only SKILL.md bloat audit; never auto-apply | [`skill-compress-audit.md`](harness-learn.md#skillopt-style-skillmd-compression-audit) |
 | SRE operations | Production readiness, progressive delivery, observability, and operational resilience | [`../skills/sre-operations/SKILL.md`](../skills/sre-operations/SKILL.md) |
+| Stage gates | Shift-left Swiss-cheese testing gates per delivery stage | [`stage-gates.md`](stage-gates.md) |
 | Static-analysis ACTION_REQUIRED gate | Any ≥medium static-analysis ACTION_REQUIRED (any category) == unit red; never arm auto-merge on it | [`static-analysis-gate.md`](execution-workflows.md#static-analysis-action_required-gate) |
 | Technical presentations | Plan, build, refactor, or review a technical talk or training deck; never remove slide content | [`../skills/technical-presentations/SKILL.md`](../skills/technical-presentations/SKILL.md) |
 | Test engineering | Test analysis, coverage evidence, flake triage, and ISO 29119 reports | [`../skills/test-engineering/SKILL.md`](../skills/test-engineering/SKILL.md) |
@@ -107,6 +112,7 @@ sorted. Each row is a name, ≤2-line Use-when, and a path — no workflow dumps
 | Token budget modes | Choose or override ultra-lean / balanced / deep context spend | [`token-budget-modes.md`](token-budget-modes.md) |
 | UI delivery | User-visible UI change: red-then-green e2e, measured geometry, viewport x theme matrix, CI coverage gap | [`ui-delivery.md`](ui-delivery.md) |
 | Unit and component testing | Isolated unit tests, mounted component tests, and in-process service checks | [`../skills/unit-and-component-testing/SKILL.md`](../skills/unit-and-component-testing/SKILL.md) |
+| Visual plans | Terminal, markdown, Mermaid, and HTML sticky plan rendering | [`visual-plans.md`](visual-plans.md) |
 | Web E2E automation | Web end-to-end tests: locators, network faults, Playwright, and Selenium BiDi | [`../skills/web-e2e-automation/SKILL.md`](../skills/web-e2e-automation/SKILL.md) |
 | Windows mobile start | Windows emulator and Appium start: bounded checks, fail-loud Linux tools, per-command MSYS2 path conversion | [`windows-mobile-start.md`](execution-workflows.md#windows-mobile-start) |
 | Workflow induction | Repeated successful step windows; skill publish behind the eval suite | [`workflow-induction.md`](harness-learn.md#workflow-induction) |

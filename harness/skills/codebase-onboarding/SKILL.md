@@ -24,6 +24,7 @@ permissions:
 
 ## Rules
 
+- Brain first: Graphify (`tool.py brain explain`) for topology/callers, MemPalace (`tool.py retrieve --store mempalace`) for architecture history, Native Memory (`tool.py memory query`) for invariants.
 - Read before edit. Never guess framework; check manifests.
 - Record unknowns explicitly; do not fabricate.
 - Output one `onboarding-map.md` with evidence paths.

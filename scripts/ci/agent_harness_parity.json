@@ -109,7 +109,7 @@
         "control:references/bot-entry.md: the bot entry card carries architect intake as prose"
       ],
       "antigravity": [
-        "harness/runtime/hosts_parts/05.py"
+        "harness/runtime/architect_intake.py"
       ]
     },
     {

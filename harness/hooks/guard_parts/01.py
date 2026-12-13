@@ -2019,6 +2019,7 @@ _INSTALL_HOST_IDS = frozenset({
     "antigravity",
     "agy",
     "grok-bot",
+    "openbot",
 })
 _STDOUT_REDIRECT_OPS = frozenset({">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"})
 _STDOUT_DUP = frozenset({"2>&1", "1>&2"})

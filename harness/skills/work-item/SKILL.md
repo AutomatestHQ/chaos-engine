@@ -24,6 +24,7 @@ Open or rewrite a work item without vendoring Spec Kit or `.specify/`. One GitHu
 
 ## Core gates
 
+- **Brain first:** check prior decisions/issues via `tool.py retrieve --store mempalace` and hard invariants via `tool.py memory query` before speccing.
 - **Session handoff:** finish what can land, then open one pickup ticket stating where the next session resumes (never a second pickup ticket).
 - **One item, one problem:** trackers list children; rewrites preserve acceptance and specialize `FR-*` / `SC-*`.
 - **Taxonomy:** one primary type, one lifecycle, >= 1 subsystem/module; `ready` needs proof plan; `blocked` needs >= 1 https dependency URL.

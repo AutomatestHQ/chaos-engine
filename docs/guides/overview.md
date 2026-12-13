@@ -86,7 +86,7 @@ mindmap
       Security Pyramid
       Read-Only Env Doctor
       SHAFT Pack
-    Nine AI Hosts and Parity Hooks
+    Ten AI Hosts and Parity Hooks
       Claude
       Codex
       Gemini
@@ -96,6 +96,7 @@ mindmap
       Cursor
       Antigravity
       Grok Bot
+      OpenBot
     Memory and Token Economy
       Memory
       MemPalace
@@ -105,11 +106,12 @@ mindmap
 
 ## Supported hosts
 
-The installer accepts nine host ids (`INSTALL_HOST_IDS` in
+The installer accepts ten host ids (`INSTALL_HOST_IDS` in
 [bootstrap.py](../../bootstrap.py)): `claude`, `codex`, `grok`, `gemini`,
-`copilot`, `opencode`, `cursor`, `antigravity` (alias `agy`), and `grok-bot`.
+`copilot`, `opencode`, `cursor`, `antigravity` (alias `agy`), `grok-bot`, and
+`openbot`.
 All eight hook-capable hosts have lifecycle hook adapters in
-[hooks/kernel.py](../../harness/hooks/kernel.py). Grok Bot stays instruction-only. Measured
+[hooks/kernel.py](../../harness/hooks/kernel.py). Grok Bot and OpenBot stay instruction-only. Measured
 gaps, including exit-2 fidelity, are in the
 [host parity matrix](../../harness/references/host-parity-matrix.md).
 Dated host outcome rows, where skipped and unknown are not pass, are in the
@@ -126,6 +128,7 @@ Dated host outcome rows, where skipped and unknown are not pass, are in the
 | `cursor` | Cursor | `.cursor/hooks.json` calls `hooks/launch.py`. `preToolUse` can deny. Exit 2 is not yet a proven process block. |
 | `antigravity` | Antigravity (`agy`) | Named hook `"chaos-engine"` in `.agents/hooks.json` calling `hooks/launch.py`. Matcher groups wrap `PreToolUse` and `PostToolUse`; the other four events are flat arrays. Deny and continuation are exit-0 JSON. |
 | `grok-bot` | Grok Bot | Instruction-only. Reads the [bot entry](../../harness/references/bot-entry.md) at task start. The installer writes no receipt shim. |
+| `openbot` | OpenBot | Instruction-only. Injects `AGENTS.md` (or `CLAUDE.md`, max 32,000 chars); uses the [bot entry](../../harness/references/bot-entry.md) and Grok child hooks when present. |
 
 A full install writes `.agents/hooks.json` for Antigravity (and `--hosts antigravity`
 or `--hosts agy` selects it explicitly; `--scope user` wires `~/.gemini/config/hooks.json`).

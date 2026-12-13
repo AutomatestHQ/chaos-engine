@@ -9,7 +9,7 @@ permissions:
 
 # Architect
 
-Principal Architect contract: [bigger-picture-first](../../references/work-github-playbook.md#bigger-picture-first) -> Problem Framing -> Trade-off Matrix -> ADR -> Blast Radius -> Verification. Load ONE card per turn. Retrieve first (`--store graphify` for structure, `--store mempalace` for prior decisions).
+Principal Architect contract: [bigger-picture-first](../../references/work-github-playbook.md#bigger-picture-first) -> Problem Framing -> Trade-off Matrix -> ADR -> Blast Radius -> Verification. Load ONE card per turn. Retrieve first (`--store graphify` for structure, `--store mempalace` for prior decisions, `tool.py memory query` for hard invariants).
 
 ## Tier routing
 

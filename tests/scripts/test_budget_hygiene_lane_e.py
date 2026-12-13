@@ -56,7 +56,8 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
         for host, globs in agb["host_skill_metadata_globs"].items():
             self.assertNotIn("skills/*/SKILL.md", globs, f"Dead glob in {host}")
             self.assertIn("harness/skills/*/SKILL.md", globs)
-        self.assertEqual(len(agb["host_skill_metadata_globs"]), 9)
+        self.assertEqual(len(agb["host_skill_metadata_globs"]), 10)
+        self.assertEqual(set(agb["host_skill_metadata_globs"]), set(agb["mandated_chain"]["hosts"]))
 
     def test_agent_harness_parity_paths_resolve_and_opencode_uses_launch_py(self) -> None:
         par = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))

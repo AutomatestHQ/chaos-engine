@@ -119,7 +119,7 @@ SKILLS = (
     ("git-cleanup", "portable", "skills/git-cleanup/SKILL.md", "Use when cleaning dirty worktrees or stray branches (ask first).", "delivery"),
     ("ci-cd", "portable", "skills/ci-cd/SKILL.md", "Use when auditing, designing, or speeding up CI/CD & PR waits.",
      "delivery"),
-    ("security-audit", "portable", "skills/security-audit/SKILL.md", "Use when auditing a repository we own or designing executable security tests; an independent second pass confirms findings.",
+    ("security-audit", "portable", "skills/security-audit/SKILL.md", "Use when auditing a repository we own or executable security tests; a 2nd pass confirms all findings.",
      "on-demand"),
     # On demand: testing skills stay in the level-1 catalog, not the always-loaded router.
     ("test-engineering", "portable", "skills/test-engineering/SKILL.md", "Use when you route test analysis, coverage evidence, flake triage, and an ISO 29119 report.",
@@ -233,7 +233,7 @@ _USER_OVERLAY_SECTION = (
     "<!-- USER-OVERLAY:START -->\n"
     "Promoted overlay skills are listed by path in `.chaos-engine-state/user-overlay-pointer.md`. "
     "The pointer is CE-owned. Deleting it does not change the user overlay. "
-    "Uninstall removes the pointer. Host fallback: [explore-hosts.md](../../../docs/guides/explore-hosts.md).\n"
+    "Uninstall removes the pointer. Host fallback (repo-only): `docs/guides/explore-hosts.md`.\n"
     "<!-- USER-OVERLAY:END -->\n"
 )
 
@@ -415,6 +415,8 @@ ROUTER_USE = {
     "incident-rca": "scientific debugging, bisect, postmortem",
     "sre-operations": "rollouts, observability, SLO, DR",
     "data-and-ai-systems": "pipelines, contracts, LLM/agent evals",
+    "explore": "refresh or query project knowledge base",
+    "brain-retrieval": "trace callers, impact, and prior decisions",
 }
 
 
@@ -427,6 +429,8 @@ ROUTED_ON_DEMAND = frozenset({
     "incident-rca",
     "sre-operations",
     "data-and-ai-systems",
+    "explore",
+    "brain-retrieval",
 })
 
 
@@ -474,6 +478,8 @@ def render_route_table(index: dict) -> str:
             "incident-rca": "Incident RCA",
             "sre-operations": "SRE operations",
             "data-and-ai-systems": "Data and AI systems",
+            "explore": "Explore",
+            "brain-retrieval": "Brain retrieval",
         }.get(entry["name"], entry["name"])
         lines.append(f"| {label} | {use} | [{filename}]({href}) |")
     return "\n".join(lines)

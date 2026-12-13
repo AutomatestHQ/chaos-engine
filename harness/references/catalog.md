@@ -36,7 +36,7 @@ routes are reached through `local-runtimes`; roles through their adapters.
 | docs-hygiene | Use for source-of-truth docs, status tables, and formula checks. | `skills/docs-hygiene/SKILL.md` | [portable](../skills/docs-hygiene/SKILL.md) |
 | git-cleanup | Use when cleaning dirty worktrees or stray branches (ask first). | `skills/git-cleanup/SKILL.md` | [portable](../skills/git-cleanup/SKILL.md) |
 | ci-cd | Use when auditing, designing, or speeding up CI/CD & PR waits. | `skills/ci-cd/SKILL.md` | [portable](../skills/ci-cd/SKILL.md) |
-| security-audit | Use when auditing a repository we own or designing executable security tests; an independent second pass confirms findings. | `skills/security-audit/SKILL.md` | [portable](../skills/security-audit/SKILL.md) |
+| security-audit | Use when auditing a repository we own or executable security tests; a 2nd pass confirms all findings. | `skills/security-audit/SKILL.md` | [portable](../skills/security-audit/SKILL.md) |
 | test-engineering | Use when you route test analysis, coverage evidence, flake triage, and an ISO 29119 report. | `skills/test-engineering/SKILL.md` | [portable](../skills/test-engineering/SKILL.md) |
 | web-e2e-automation | Use when writing web E2E tests: locators, network faults, Playwright, and Selenium BiDi; one ref per turn. | `skills/web-e2e-automation/SKILL.md` | [portable](../skills/web-e2e-automation/SKILL.md) |
 | api-integration-testing | Use for HTTP, event, or contract API tests; delegate pack syntax via route() and keep coverage, schema, review gates. | `skills/api-integration-testing/SKILL.md` | [portable](../skills/api-integration-testing/SKILL.md) |

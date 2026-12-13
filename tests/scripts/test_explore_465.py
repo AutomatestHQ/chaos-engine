@@ -439,7 +439,7 @@ def test_mining_and_graphify_do_not_exclude_the_overlay():
 
 def test_host_table_and_docs_name_the_overlay():
     hosts = (ROOT / "docs" / "guides" / "explore-hosts.md").read_text(encoding="utf-8")
-    for host in ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot"):
+    for host in ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", "openbot"):
         assert f"| {host} | no |" in hosts
     assert "tool.py explore" in hosts
     install = install_doc(ROOT).read_text(encoding="utf-8")

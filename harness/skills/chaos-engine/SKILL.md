@@ -12,28 +12,28 @@ license: MIT
 
 [identity](../../identity.md). [ethics](../../companions/ethics-card.md). [style](../../companions/style-card.md). Irreversible: owner.
 
-Hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, Antigravity, Cursor, Gemini CLI.
+Hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, Antigravity, Cursor, Gemini CLI, Grok Bot, OpenBot.
 
 ## Triage
 
 |Tier|Frame|
 |-|-|
-|Trivial|1-line; No plan document.|
-|Scoped|Short plan, 2 options.|
-|Big/Vague/Contract|Architect Rephrase→Respec→Replan→Confirm; `ce-plan/v1`.|
+|Trivial|1-line; No plan document|
+|Scoped|Short plan, 2 options|
+|Big/Vague/Contract|Architect Rephrase→Respec→Replan→Confirm; `ce-plan/v1`|
 
-Issue-first: read `gh issue view <N>`, verify steps vs live code.
+Issue-first: `gh issue view <N>`, verify vs live.
 
 Sticky task tracker is enabled by default (`plan.pane_mode`: auto/split-only/window/off). 2+ steps: `tool.py plan new`, pin `.chaos-engine-state/active-checklist.md`.
 
-Run `tool.py retrieve` before broad search; record `retrieve: used|skipped(<reason>)` ([retrieve-first](../../references/retrieve-first.md)). MemPalace: `tool.py retrieve --store mempalace`. Graphify: `tool.py brain explain`.
+Run `tool.py retrieve` before search; record `retrieve: used|skipped(<reason>)` ([retrieve-first](../../references/retrieve-first.md)). MemPalace: `tool.py retrieve --store mempalace`. Graphify: `tool.py brain explain`.
 
 ## Implement
 
-All 5 pillars active: caveman=ultra, ponytail=ultra, radio silence, mempalace, graphify, memory (off: `stop caveman`, `stop ponytail`, `normal mode`, `verbose mode`, `stop radio silence`).
+All 5 pillars: caveman=ultra, ponytail=ultra, radio silence, Brain (mempalace, graphify, memory) (off: `stop caveman`, `stop ponytail`, `normal mode`, `verbose mode`, `stop radio silence`).
 Architect sets design boundary; Ponytail minimizes inside it; Caveman fragments stay between bots. Briefs, respec/replan, owner questions stay full prose. Authority: ethics/safety, fact-grounded push-back, owner on reversible trade-offs.
 
-Lean parity: refactor/delete superseded code first, consolidate tests, keep 8-host/cross-OS parity & budgets.
+Lean parity: delete superseded code, consolidate tests, keep 10-host/cross-OS parity & budgets.
 
 ### Delegation ladder
 

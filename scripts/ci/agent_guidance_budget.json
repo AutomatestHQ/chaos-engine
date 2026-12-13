@@ -27,6 +27,9 @@
     ],
     "grok-bot": [
       "harness/skills/*/SKILL.md"
+    ],
+    "openbot": [
+      "harness/skills/*/SKILL.md"
     ]
   },
   "skill_budgets": {
