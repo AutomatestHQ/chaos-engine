@@ -118,18 +118,36 @@ def scope_session_id(session_id: str, agent_id: object = None) -> str:
     return f"{root}:agent:{digest}"
 
 
-def ledger_path(session_id: str) -> Path:
-    """Resolve the same external, session-hashed ledger used by guard.py."""
+def ledger_location(session_id: str) -> tuple[Path, str]:
+    """Resolve the external, session-hashed ledger path and its base-dir source."""
     key = hashlib.sha256(session_id.strip().encode("utf-8")).hexdigest()[:32]
-    base = os.environ.get("TMPDIR") or os.environ.get("TEMP") or os.environ.get("TMP")
-    if not base or not os.path.isabs(base):
+    base = ""
+    source = ""
+    for env_key in ("TMPDIR", "TEMP", "TMP"):
+        candidate = os.environ.get(env_key, "")
+        if candidate and os.path.isabs(candidate):
+            base = candidate
+            source = f"env:{env_key}"
+            break
+    if not base:
         if os.name == "nt":
             local = os.environ.get("LOCALAPPDATA", "").strip()
-            base = str(Path(local) / "Temp") if local else str(Path.cwd())
+            if local:
+                base = str(Path(local) / "Temp")
+                source = "env:LOCALAPPDATA"
+            else:
+                base = str(Path.cwd())
+                source = "cwd"
         else:
             # Avoid importing tempfile on hot hook allow path (#552: tempfile imports shutil).
             base = str(Path("/", "tmp"))
-    return Path(base, "agent-session-ledger", f"{key}.json")
+            source = "default:/tmp"
+    return Path(base, "agent-session-ledger", f"{key}.json"), source
+
+
+def ledger_path(session_id: str) -> Path:
+    """Resolve the same external, session-hashed ledger used by guard.py."""
+    return ledger_location(session_id)[0]
 
 
 def append_entry(session_id: str, entry: dict) -> bool:
@@ -1125,14 +1143,16 @@ def _compact_controller_path(controller: object) -> str:
 
 
 def recovery_command(controller: object, session_id: str, checkpoint: dict) -> str:
-    """Copy-pasteable receipt command for the pending checkpoint (#6978, #677)."""
+    """Copy-pasteable receipt command for the pending checkpoint (#6978, #677, #836)."""
     import shlex
 
+    compact = _compact_controller_path(controller)
+    sub = ["reflection", "receipt"] if Path(str(controller)).name == "tool.py" else ["receipt"]
     return " ".join(
         [
             "python3",
-            shlex.quote(_compact_controller_path(controller)),
-            "receipt",
+            shlex.quote(compact),
+            *sub,
             "--session-id",
             shlex.quote(session_id),
             "--assumption '<why>'",
@@ -1149,11 +1169,13 @@ def recovery_message(controller: object, session_id: str, checkpoint: dict) -> s
     cmd = recovery_command(controller, session_id, checkpoint)
     count = checkpoint.get("attemptCount", len(checkpoint["failureFingerprints"]))
     trigger = checkpoint.get("trigger", "unknown")
+    path, env_src = ledger_location(session_id)
     return (
         f"Reflection required ({checkpoint['depth']}, {trigger}, {count}): {cmd} ."
         f"{_counted_command_text(checkpoint)} "
         f"Sanitized fingerprints: {','.join(checkpoint['failureFingerprints'])}. "
-        f"The gate executed `{controller}`."
+        f"The gate executed `{controller}`. "
+        f"Ledger: {path} ({env_src})."
     )
 
 
@@ -1445,14 +1467,40 @@ def main(argv: list[str] | None = None) -> int:
     research.add_argument("--session-id", required=True)
     research.add_argument("--agent-id")
     research.add_argument("--note", default="research-receipt")
+    status_command = commands.add_parser(
+        "status",
+        help="inspect pending reflection checkpoint and resolved external ledger path (#836)",
+    )
+    status_command.add_argument("--session-id", required=True)
+    status_command.add_argument("--agent-id")
     source = sys.argv[1:] if argv is None else argv
     arguments = parser.parse_args(_bind_option_values(list(source), ("--session-token",)))
     session_id = scope_session_id(arguments.session_id, arguments.agent_id)
+    resolved_ledger, env_source = ledger_location(session_id)
+    ledger_meta = {
+        "ledgerPath": str(resolved_ledger),
+        "ledgerDir": str(resolved_ledger.parent),
+        "envSource": env_source,
+    }
+    if arguments.operation == "status":
+        print(
+            json.dumps(
+                {
+                    "sessionId": session_id,
+                    **ledger_meta,
+                    "pendingCheckpoint": pending_checkpoint(session_id),
+                    "hasResearchPreflight": has_research_preflight(session_id),
+                },
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+        )
+        return 0
     if arguments.operation == "research-preflight":
         recorded = record_research_preflight(session_id, arguments.note)
         print(
             json.dumps(
-                {"recorded": recorded, "kind": "research-preflight"},
+                {"recorded": recorded, "kind": "research-preflight", **ledger_meta},
                 separators=(",", ":"),
             )
         )
@@ -1462,14 +1510,14 @@ def main(argv: list[str] | None = None) -> int:
             recorded = record_trigger(session_id, arguments.trigger, arguments.fingerprint)
         except ValueError as error:
             parser.error(str(error))
-        print(json.dumps({"recorded": recorded, "trigger": arguments.trigger}, separators=(",", ":")))
+        print(json.dumps({"recorded": recorded, "trigger": arguments.trigger, **ledger_meta}, separators=(",", ":")))
         return 0
     if arguments.operation == "non-attempt":
         try:
             recorded = mark_non_attempt(session_id, arguments.failure_id, arguments.reason)
         except ValueError as error:
             parser.error(str(error))
-        print(json.dumps({"recorded": recorded, "failureId": arguments.failure_id}, separators=(",", ":")))
+        print(json.dumps({"recorded": recorded, "failureId": arguments.failure_id, **ledger_meta}, separators=(",", ":")))
         return 0
     quick = ("assumption", "alternative", "change", "proof", "outcome")
     try:
@@ -1489,7 +1537,9 @@ def main(argv: list[str] | None = None) -> int:
         recorded = record_receipt(session_id, payload, token)
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
         parser.error(str(error))
-    print(json.dumps(recorded, separators=(",", ":"), sort_keys=True))
+    out = dict(recorded) if isinstance(recorded, dict) else {"recorded": recorded}
+    out.update(ledger_meta)
+    print(json.dumps(out, separators=(",", ":"), sort_keys=True))
     return 0
 
 

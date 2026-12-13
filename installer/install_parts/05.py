@@ -594,6 +594,10 @@ def doctor_with_dependencies(
                     stale_entries = list(_pmod.stale_fuse_path_entries())
                 if stale_entries and hasattr(_pmod, "stale_fuse_path_fix_next"):
                     fix_next_msg = str(_pmod.stale_fuse_path_fix_next(stale_entries))
+                if hasattr(_pmod, "chaosengine_cli_advisory") and isinstance(components, dict):
+                    cli_advisory = _pmod.chaosengine_cli_advisory()
+                    if isinstance(cli_advisory, dict):
+                        components["chaosengine-cli"] = cli_advisory
         else:
             enotconn = getattr(_errno, "ENOTCONN", 107)
             for _seg in os.environ.get("PATH", "").split(os.pathsep):

@@ -270,6 +270,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_PLAN_TERMINAL_KEY` | maint | str | `unset` |  | value | Explicit terminal-tab or pane isolation key scoping active plan bindings and watch sentinels. | [owner](../../harness/runtime/plan_pane.py#L217) |
 | `CHAOS_ENGINE_PREREQ_DISK_PATH` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/runtime/task_ledger.py#L692) |
 | `CHAOS_ENGINE_PRIMARY` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/runtime/delete_guard.py#L4617) |
+| `CHAOS_ENGINE_PROBE_TTY` | maint | bool | `0` | 0\|1 | value | When 1, allows plan_pane terminal-key resolution to probe the live controlling TTY even when given an isolated mapping env. | [owner](../../harness/runtime/plan_pane.py#L231) |
 | `CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/packs/shaft/sync.py#L55) |
 | `CHAOS_ENGINE_SHIM_INTERPRETER` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../install.ps1#L508) |
 | `CHAOS_ENGINE_SPEC_DIR` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/runtime/task_ledger.py#L847) |
@@ -277,6 +278,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_TASKS_DIR` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/runtime/task_ledger.py#L116) |
 | `CHAOS_ENGINE_TOOL_PY` | maint | str | `unset` | path | value | Explicit user-scope tool.py CLI entrypoint path emitted by hooks and store hints (#748). | [owner](../../harness/runtime/user_paths.py#L304) |
 | `CHAOS_ENGINE_USER_OVERLAY` | maint | str | `unset` | path | value | Overrides the project-relative user-overlay directory in tests and isolated probes (#753). | [owner](../../harness/runtime/user_overlay.py#L53) |
+| `CHAOS_ENGINE_WT_WINDOW` | maint | str | `0` |  | value | Override Windows Terminal window target passed to `wt -w` when spawning a plan watch pane. | [owner](../../harness/runtime/plan_pane.py#L690) |
 | `CHAOS_PROGRESS_LOG` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/runtime/progress_log.py#L8) |
 | `CHAOS_YT_EXPECTED_AUTHORS` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/runtime/delete_guard.py#L121) |
 | `CHAOS_YT_VERIFIED_DELETE` | maint | str | `unset` |  | value | unknown — see read site | [owner](../../harness/runtime/delete_guard.py#L114) |

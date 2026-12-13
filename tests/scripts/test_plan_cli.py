@@ -861,3 +861,64 @@ def test_rc05_no_global_window_size_home_cursor_parking_and_multiclient_tmux_cla
     assert plan_pane.clamp_tmux_tty_width(1, 160, env_tmux) == 160
     monkeypatch.setattr(plan_pane.os, "ttyname", lambda _fd: "/dev/pts/fake99")
     assert plan_pane.clamp_tmux_tty_width(1, 160, env_tmux) == 76
+
+
+def test_838_sleep_watch_fd_none_sleeps_without_spin(monkeypatch) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr(plan_cli.time, "sleep", slept.append)
+
+    class _HeadlessWt:
+        fd = None
+
+        def wake(self, _timeout: float) -> bool:
+            return False
+
+    plan_cli._sleep_watch(0.25, current="x", latest=False, is_tty=True, sleep=plan_cli.time.sleep, wake=_HeadlessWt().wake)
+    assert slept and abs(sum(slept) - 0.25) < 1e-6
+
+
+def test_838_watch_signature_tracks_goal_revision_and_step_title(tmp_path: Path, monkeypatch) -> None:
+    import io
+
+    tasks = tmp_path / "tasks"
+    ws = tmp_path / "repo"
+    ws.mkdir()
+    monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
+    monkeypatch.setenv("CHAOS_ENGINE_SESSION_ID", "sig-watch-1")
+    monkeypatch.setattr(plan_cli.time, "sleep", lambda _s: None)
+
+    plan = plan_model.fresh_plan("sig-task", [plan_model.blank_step("s1", "Original step", "in_progress")], goal="Goal A", now=1.0)
+    plan_model.save(plan)
+    plan_model.bind_active_task("sig-task", session_id="sig-watch-1", terminal_key="tmux:%31", root=ws)
+
+    # First draw records initial signature; after loop 1, mutate goal + title + revision while keeping status same.
+    loop_count = 0
+
+    def mutate_on_wait() -> None:
+        nonlocal loop_count
+        loop_count += 1
+        if loop_count == 1:
+            cur = plan_model.load("sig-task")
+            cur["goal"] = "Goal B"
+            cur["revision"] = int(cur["revision"]) + 1
+            cur["steps"][0]["title"] = "Updated title"
+            plan_model.save(cur)
+
+    sink = io.StringIO()
+    caps = plan_render.fixed_caps(unicode=False, width=80, tty=False)
+    rc = plan_cli.watch_task(
+        "sig-task",
+        poll_s=0.01,
+        max_loops=2,
+        caps=caps,
+        out=sink,
+        project=ws,
+        on_wait=mutate_on_wait,
+        sentinel_key="tmux:%31",
+        session_id="sig-watch-1",
+    )
+    assert rc == 0
+    lines = [ln for ln in sink.getvalue().splitlines() if ln.strip()]
+    assert len(lines) == 2
+    assert lines[0] == "0/1 done"
+    assert lines[1] == "s1 in_progress 0/1 done"

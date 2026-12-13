@@ -578,3 +578,97 @@ def test_adversarial_headless_hook_concurrency_pid_recycling_and_shim_quoting(tm
     assert "O''Connor & Co" in ps1_txt
     esc_apple = plan_pane._apple_escape('bad"quote\\slash\r\ninject')
     assert "\n" not in esc_apple and "\r" not in esc_apple and '\"' in esc_apple
+
+
+def test_838_uuidv7_prefix_and_empty_sid_win_slug_isolation(tmp_path: Path, monkeypatch) -> None:
+    from runtime import plan_model, plan_sticky
+
+    tasks = tmp_path / "tasks"
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
+
+    sid_a = "0194abcdef12-7000-8000-0000-000000000001"
+    sid_b = "0194abcdef12-7000-8000-0000-000000000002"
+    slug_a = plan_sticky.session_plan_slug(sid_a, root=ws)
+    assert slug_a == "session-0194abcdef12"
+    plan_model.save(plan_model.fresh_plan(slug_a, [plan_model.blank_step("s1", "A", "in_progress")], now=1.0))
+    plan_model.bind_active_task(slug_a, session_id=sid_a, terminal_key="tmux:%1", root=ws)
+
+    # Second concurrent UUIDv7 sharing first 12 chars disambiguates automatically instead of colliding!
+    slug_b = plan_sticky.session_plan_slug(sid_b, root=ws)
+    assert slug_b != slug_a and slug_b.startswith("session-0194abcdef12-")
+    # First session keeps its original bound slug when calling session_plan_slug again
+    assert plan_sticky.session_plan_slug(sid_a, root=ws) == slug_a
+
+    # Existing <=12 char ID contract stays backward compatible
+    assert plan_sticky.session_plan_slug("short-id") == "session-short-id"
+
+    # Empty session_id isolates by terminal_key rather than colliding on shared fallback
+    win1 = plan_sticky.session_plan_slug("", terminal_key="tmux:%1")
+    win2 = plan_sticky.session_plan_slug("", terminal_key="tmux:%2")
+    assert win1.startswith("win-") and win2.startswith("win-") and win1 != win2
+    assert plan_sticky.session_plan_slug("", terminal_key="") == "session"
+    assert plan_sticky.normalize_project_root(tmp_path / "does-not-exist").endswith("/does-not-exist")
+
+
+def test_838_dead_pid_reap_headless_and_legacy_checklist_protection(tmp_path: Path, monkeypatch) -> None:
+    from runtime import plan_model
+
+    tasks = tmp_path / "tasks"
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
+    monkeypatch.chdir(ws)
+
+    plan_a = plan_model.fresh_plan("tab-a", [plan_model.blank_step("s1", "Alpha work", "in_progress")], now=1.0)
+    plan_b = plan_model.fresh_plan("tab-b", [plan_model.blank_step("s1", "Beta work", "in_progress")], now=1.0)
+    plan_model.save(plan_a)
+    plan_model.bind_active_task("tab-a", session_id="sid-a", terminal_key="tmux:%1", root=ws)
+    md_legacy = ws / ".chaos-engine-state" / "active-checklist.md"
+    assert "Alpha work" in md_legacy.read_text(encoding="utf-8")
+
+    # Single live foreign terminal triggers foreign_bound_tasks even headless (no terminal_key)
+    assert plan_model.foreign_bound_tasks(root=ws, session_id="sid-b", terminal_key="")
+
+    # Tab B saving its plan does NOT overwrite Tab A's active-checklist.md when Tab A holds a live foreign binding
+    monkeypatch.setenv("TMUX", "1")
+    monkeypatch.setenv("TMUX_PANE", "%2")
+    plan_model.save(plan_b)
+    assert "Alpha work" in md_legacy.read_text(encoding="utf-8")
+
+    # Dead PID records for Tab A's process are immediately considered dead and pruned (even with fresh timestamps)
+    tpath_a = plan_model.terminal_record_path("tmux:%1", root=ws)
+    spath_a = plan_model.session_record_path("sid-a", root=ws)
+    for fp in (tpath_a, spath_a):
+        doc = json.loads(fp.read_text(encoding="utf-8"))
+        doc["pid"] = 99999999
+        fp.write_text(json.dumps(doc), encoding="utf-8")
+    assert not plan_model.has_foreign_terminal_binding(root=ws, terminal_key="tmux:%2", session_id="sid-b")
+    assert not tpath_a.exists()
+    assert not spath_a.exists()
+
+
+def test_838_pane_run_nonzero_and_resolved_memoization(tmp_path: Path, monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **_kw):
+        calls.append(list(argv))
+        return type("R", (), {"returncode": 1, "stdout": "warning banner not a pane id", "stderr": "err"})()
+
+    monkeypatch.setattr(plan_pane.subprocess, "run", fake_run)
+    assert plan_pane._run(["tmux", "split-window"]) == "failed"
+    assert len(calls) == 1
+
+    # maybe_launch_watch_pane calls _resolved at most once per invocation
+    rcount = 0
+    orig_resolved = plan_pane._resolved
+
+    def counted_resolved(proj, env):
+        nonlocal rcount
+        rcount += 1
+        return orig_resolved(proj, env)
+
+    monkeypatch.setattr(plan_pane, "_resolved", counted_resolved)
+    res = plan_pane.maybe_launch_watch_pane(tmp_path, env={"PATH": "", "TERM": "xterm-256color"})
+    assert res in {"headless", "no-multiplexer"} and rcount <= 1

@@ -130,7 +130,13 @@ def _plan_modules():
     return importlib.import_module("plan_cli"), importlib.import_module("plan_model")
 
 
-def _session_task_name(session_id: str | None) -> str:
+def _session_task_name(session_id: str | None, *, terminal_key: str = "") -> str:
+    try:
+        plan_sticky = _load_runtime_mod("plan_sticky")
+        if plan_sticky is not None and hasattr(plan_sticky, "session_plan_slug"):
+            return str(plan_sticky.session_plan_slug(session_id or "", terminal_key=terminal_key))
+    except Exception:
+        pass
     raw = f"session-{(session_id or 'active')[:12]}"
     cleaned = re.sub(r"[^A-Za-z0-9_.-]", "-", raw)[:96].strip(".-") or "session-active"
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,96}", cleaned):
@@ -189,51 +195,84 @@ def mirror_todo_tool(
         import os as _os
 
         plan_cli, plan_model = _plan_modules()
+        norm_root = (
+            plan_model.normalize_project_root(Path(root))
+            if (root is not None and hasattr(plan_model, "normalize_project_root"))
+            else (Path(root) if root is not None else None)
+        )
         sid = plan_model.unwrap_session_id(session_id or "")
+        tkey = plan_model.current_terminal_key(norm_root) if hasattr(plan_model, "current_terminal_key") else ""
         explicit = _os.environ.get("CHAOS_ENGINE_PLAN_TASK", "").strip()
         if explicit and not plan_model.task_ledger.NAME_RE.match(explicit):
             explicit = ""
         chosen = task or explicit
+        prev_tasks_dir = _os.environ.get("CHAOS_ENGINE_TASKS_DIR")
+        scoped_tasks = False
+        local_tasks = (plan_model._state_dir_for(norm_root) / "tasks") if norm_root is not None else None
         if not chosen:
-            candidate = plan_cli.latest_active_task(root=root, session_id=sid)
+            candidate = plan_cli.latest_active_task(root=norm_root, session_id=sid, terminal_key=tkey)
             if candidate:
                 loaded = plan_model.load(candidate)
-                if loaded is None and root is not None and not _os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
-                    loaded = plan_model._load_from_dir(candidate, plan_model._state_dir_for(Path(root)) / "tasks")
+                if loaded is None and local_tasks is not None and not (prev_tasks_dir or "").strip():
+                    loaded = plan_model._load_from_dir(candidate, local_tasks)
+                    if loaded is not None:
+                        _os.environ["CHAOS_ENGINE_TASKS_DIR"] = local_tasks.as_posix()
+                        scoped_tasks = True
                 if loaded and any(
                     isinstance(step, dict) and step.get("status") not in plan_model.TERMINAL_STATUSES
                     for step in loaded.get("steps") or []
                 ):
                     chosen = candidate
-        if not chosen:
-            folded = plan_model.fold_tool_call(tool_name, tool_input, [])
-            if not folded:
-                return False
-            chosen = _session_task_name(sid or None)
-            if plan_model.load(chosen) is not None:
-                ok = bool(plan_model.apply_fold(chosen, tool_name, tool_input, session_id=sid))
-            else:
-                goal = plan_model.extract_payload_goal(tool_input) or "Active session checklist"
-                plan = plan_model.fresh_plan(chosen, folded, goal=goal)
-                plan_model.save(plan)
-                if root is not None:
-                    plan_model.write_active_checklist_projection(plan, root=root)
-                plan_model.seed_ledger(plan)
-                plan_model.emit_reflection_plan_epoch(chosen, session_id=sid, root=root)
-                ok = True
+        try:
+            if (
+                not scoped_tasks
+                and local_tasks is not None
+                and not (prev_tasks_dir or "").strip()
+                and chosen
+                and plan_model.load(chosen) is None
+                and plan_model._load_from_dir(chosen, local_tasks) is not None
+            ):
+                _os.environ["CHAOS_ENGINE_TASKS_DIR"] = local_tasks.as_posix()
+                scoped_tasks = True
+            if not chosen:
+                folded = plan_model.fold_tool_call(tool_name, tool_input, [])
+                if not folded:
+                    return False
+                chosen = _session_task_name(sid or None, terminal_key=tkey)
+                if local_tasks is not None and not (prev_tasks_dir or "").strip() and not scoped_tasks:
+                    if plan_model.load(chosen) is None and plan_model._load_from_dir(chosen, local_tasks) is not None:
+                        _os.environ["CHAOS_ENGINE_TASKS_DIR"] = local_tasks.as_posix()
+                        scoped_tasks = True
+                if plan_model.load(chosen) is not None:
+                    ok = bool(plan_model.apply_fold(chosen, tool_name, tool_input, session_id=sid))
+                else:
+                    goal = plan_model.extract_payload_goal(tool_input) or "Active session checklist"
+                    plan = plan_model.fresh_plan(chosen, folded, goal=goal)
+                    plan_model.save(plan)
+                    if norm_root is not None:
+                        plan_model.write_active_checklist_projection(plan, root=norm_root, terminal_key=tkey)
+                    plan_model.seed_ledger(plan)
+                    plan_model.emit_reflection_plan_epoch(chosen, session_id=sid, root=norm_root)
+                    ok = True
+                if ok:
+                    plan_model.bind_active_task(chosen, session_id=sid, terminal_key=tkey, root=norm_root)
+                return ok
+            ok = bool(plan_model.apply_fold(chosen, tool_name, tool_input, session_id=sid))
             if ok:
-                plan_model.bind_active_task(chosen, session_id=sid, root=root)
+                if norm_root is not None:
+                    updated = plan_model.load(chosen)
+                    if isinstance(updated, dict):
+                        plan_model.write_active_checklist_projection(updated, root=norm_root, terminal_key=tkey)
+                active = plan_model.read_active_session(root=norm_root, session_id=sid, terminal_key=tkey)
+                if active is None or not str(active.get("task") or "").strip():
+                    plan_model.bind_active_task(chosen, session_id=sid, terminal_key=tkey, root=norm_root)
             return ok
-        ok = bool(plan_model.apply_fold(chosen, tool_name, tool_input, session_id=sid))
-        if ok:
-            if root is not None:
-                updated = plan_model.load(chosen)
-                if isinstance(updated, dict):
-                    plan_model.write_active_checklist_projection(updated, root=root)
-            active = plan_model.read_active_session(root=root, session_id=sid)
-            if active is None or not str(active.get("task") or "").strip():
-                plan_model.bind_active_task(chosen, session_id=sid, root=root)
-        return ok
+        finally:
+            if scoped_tasks:
+                if prev_tasks_dir is None:
+                    _os.environ.pop("CHAOS_ENGINE_TASKS_DIR", None)
+                else:
+                    _os.environ["CHAOS_ENGINE_TASKS_DIR"] = prev_tasks_dir
     except Exception:
         # Observer only. A plan write must not fail the host tool.
         return False
@@ -271,11 +310,16 @@ def evaluate(
     identity_policy: str | None = None,
 ) -> EvaluationReport:
     weak_identity = _is_weak_event_identity(event)
-    if event.name == "PostToolUse" and not weak_identity:
+    ti_dict = dict(event.tool_input) if isinstance(event.tool_input, Mapping) else {}
+    is_todo_event = (
+        str(event.tool_name or "").strip().casefold() in _TODO_TOOLS_FOLDED
+        or _extract_plan_md_payload(event.tool_name, ti_dict) is not None
+    )
+    if event.name == "PostToolUse" and (not weak_identity or is_todo_event):
         ev_cwd = str(getattr(event, "cwd", "") or "").strip()
         mirror_todo_tool(
             event.tool_name,
-            dict(event.tool_input) if isinstance(event.tool_input, Mapping) else {},
+            ti_dict,
             session_id=event.session_id,
             root=Path(ev_cwd) if ev_cwd else None,
         )

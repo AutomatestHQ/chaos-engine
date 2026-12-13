@@ -724,7 +724,18 @@ def session_start_context(
                     gate.persist_latest_session(session_id, root=root)
     if effective_event == "SessionStart":
         with contextlib.suppress(Exception):
-            _launch_plan_pane(project if project is not None else Path.cwd())
+            prev_sid = os.environ.get("CHAOS_ENGINE_SESSION_ID")
+            set_sid = bool(session_id and not (prev_sid or "").strip())
+            if set_sid:
+                os.environ["CHAOS_ENGINE_SESSION_ID"] = str(session_id).strip()
+            try:
+                _launch_plan_pane(project if project is not None else Path.cwd())
+            finally:
+                if set_sid:
+                    if prev_sid is None:
+                        os.environ.pop("CHAOS_ENGINE_SESSION_ID", None)
+                    else:
+                        os.environ["CHAOS_ENGINE_SESSION_ID"] = prev_sid
     parts = [f"ChaosEngine: {activation}"]
     if update_note:
         parts.append(update_note)

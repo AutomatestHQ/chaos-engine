@@ -36,7 +36,7 @@ opening a host chat. Companion guidance: [script-first](harness-learn.md#script-
 | Secret guard hooks | [`git_hooks.py`](../runtime/git_hooks.py) installs [`secret_guard.py`](../runtime/secret_guard.py) as pre-commit / pre-push | Blocks secret files, known values, tokens and `.secret-guard-paths` reports |
 | Wake pack | [`wake_pack.py`](../runtime/wake_pack.py) + `.chaos-engine-state/wake-pack.md` | Owner-curated ≤~120 tokens; draft-only MemPalace |
 | Portable Learning Session | [`learning_session.py`](../runtime/learning_session.py) `finalize` | Issues-first; **no** auto draft PRs |
-| Research preflight marker | `python3 .chaos-engine/hooks/reflection.py research-preflight --session-id <id>` | Unblocks opt-in research-before-mutation gate |
+| Research preflight marker | `python3 .chaos-engine/tool.py reflection research-preflight --session-id <id>` | Unblocks opt-in research-before-mutation gate |
 | Eval / parity fixtures | `python3 scripts/ci/chaos_engine_eval_parity.py` | Cross-host CE policy fixture suite (repo-only) |
 | Harness eval suite | `python3 scripts/ci/chaos_engine_harness_eval_suite.py` (repo-only) · [harness-eval-suite](harness-learn.md#harness-eval-suite) | Capability + regression pass@k gate (issue 6519) |
 | Learning metrics | [`learning.py`](../runtime/learning.py) `metrics` + [`learning_counters.py`](../runtime/learning_counters.py) (+ `doctor --json.learningMetrics`) | Queued→submitted rates, SessionStart bytes, denials, digests |

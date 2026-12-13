@@ -626,6 +626,32 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
     return result
 
 
+def chaosengine_cli_advisory(
+    *, runner=subprocess.run, which=shutil.which
+) -> dict[str, object] | None:
+    """Advise when `chaosengine-harness` on PATH fails importability; ignore when absent (#836)."""
+    exe = which("chaosengine-harness")
+    if not exe:
+        return None
+    try:
+        completed = runner([exe, "--help"], capture_output=True, text=True, check=False, timeout=5)  # nosec B603
+    except (OSError, subprocess.SubprocessError) as error:
+        detail = f"chaosengine-harness --help probe failed: {type(error).__name__}"
+    else:
+        combined = f"{getattr(completed, 'stdout', '')}\n{getattr(completed, 'stderr', '')}".strip()
+        if getattr(completed, "returncode", 1) == 0 and "ModuleNotFoundError" not in combined:
+            return None
+        first_line = combined.splitlines()[-1].strip() if combined else f"exit {getattr(completed, 'returncode', 1)}"
+        detail = f"chaosengine-harness CLI on PATH failed import/help check ({first_line[:180]})"
+    return {
+        "status": "sync-advisory",
+        "taskImpact": "advisory",
+        "code": "CE_CLI_IMPORT_ERROR",
+        "detail": detail,
+        "fixNext": "Use python3 .chaos-engine/tool.py <command> directly, or reinstall chaosengine-harness cleanly.",
+    }
+
+
 def run(project: Path, *, install_ok: bool) -> dict[str, object]:
     """Entry point from install.py; never raises into the install transaction."""
     try:

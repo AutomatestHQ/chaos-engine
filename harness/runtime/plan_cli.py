@@ -187,12 +187,8 @@ def materialize_after_scope(
         path.unlink(missing_ok=True)
 
 
-def _own_session_task_name(sid: str) -> str:
-    clean_sid = plan_model.unwrap_session_id(sid)
-    if not clean_sid:
-        return ""
-    cleaned = re.sub(r"[^A-Za-z0-9_.-]", "-", f"session-{clean_sid[:12]}")[:96].strip(".-")
-    return cleaned if plan_model.task_ledger.NAME_RE.match(cleaned) else ""
+def _own_session_task_name(sid: str, *, terminal_key: str = "", root: Path | None = None) -> str:
+    return plan_model._sticky_mod().session_plan_slug(sid, terminal_key=terminal_key, root=root)
 
 
 def latest_active_task(
@@ -230,7 +226,8 @@ def latest_active_task(
     foreign = plan_model.foreign_bound_tasks(root=root, session_id=clean_sid, terminal_key=terminal_key)
     explicit_tkey = str(terminal_key or "").strip()
     sid = clean_sid or ("" if explicit_tkey else plan_model.unwrap_session_id(plan_model.user_paths.resolve_env_session_id()))
-    own_sess = _own_session_task_name(sid)
+    own_sess = _own_session_task_name(sid, terminal_key=explicit_tkey, root=root)
+    sticky = plan_model._sticky_mod()
     paths.sort(key=lambda path: (path.stat().st_mtime, path.name), reverse=True)
     fallback = None
     seen_tasks: set[str] = set()
@@ -239,9 +236,11 @@ def latest_active_task(
         if task in seen_tasks or not plan_model.task_ledger.NAME_RE.match(task):
             continue
         seen_tasks.add(task)
+        if not sticky.plan_matches_root(path.parent, task, root):
+            continue
         if task in foreign:
             continue
-        if sid and task.startswith("session-") and task != own_sess:
+        if sid and task.startswith(("session-", "win-")) and task != own_sess:
             continue
         if fallback is None:
             fallback = task
@@ -254,7 +253,14 @@ def latest_active_task(
     return fallback
 
 
-def _watch_mtimes(current: str, *, latest: bool, root: Path | None = None, terminal_key: str = "") -> tuple[int, int, int]:
+def _watch_mtimes(
+    current: str,
+    *,
+    latest: bool,
+    root: Path | None = None,
+    terminal_key: str = "",
+    session_id: str = "",
+) -> tuple[int, int, int]:
     """Snapshot plan file, tasks root, and active-session mtimes for fast tty watch redraws."""
     plan_ns = 0
     root_ns = 0
@@ -288,7 +294,7 @@ def _watch_mtimes(current: str, *, latest: bool, root: Path | None = None, termi
                     root_ns = ns
             except OSError:
                 continue
-        session_ns = plan_model.active_state_mtime_ns(root=root, terminal_key=terminal_key)
+        session_ns = plan_model.active_state_mtime_ns(root=root, session_id=session_id, terminal_key=terminal_key)
     return (plan_ns, root_ns, session_ns)
 
 
@@ -302,25 +308,29 @@ def _sleep_watch(
     root: Path | None = None,
     wake=None,
     terminal_key: str = "",
+    session_id: str = "",
 ) -> None:
     if is_tty and wake is not None and sleep is time.sleep:
-        base, rem = _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key), poll_s
-        while rem > 0 and not (
-            wake(st := min(rem, 0.1))
-            or _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key) != base
-        ):
+        base, rem = _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key, session_id=session_id), poll_s
+        while rem > 0:
+            st = min(rem, 0.1)
+            woke = wake(st)
+            if not woke and getattr(getattr(wake, "__self__", None), "fd", -1) is None:
+                time.sleep(st)
+            if woke or _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key, session_id=session_id) != base:
+                return
             rem -= st
         return
     if not is_tty or sleep is not time.sleep or poll_s <= 0.5:
         sleep(poll_s)
         return
-    baseline = _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key)
+    baseline = _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key, session_id=session_id)
     remaining = poll_s
     while remaining > 0:
         step = min(remaining, 0.5)
         sleep(step)
         remaining -= step
-        if _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key) != baseline:
+        if _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key, session_id=session_id) != baseline:
             return
 
 
@@ -401,6 +411,7 @@ def watch_task(
     caps=None,
     latest: bool = False,
     sentinel_key: str | None = None,
+    session_id: str = "",
     project: Path | None = None,
     alt_screen: bool = True,
     input_provider=None,
@@ -413,8 +424,11 @@ def watch_task(
     announced = False
     current = task
     root = plan_model._resolve_projection_base(project)
+    eff_sid = plan_model.unwrap_session_id(session_id)
     eff_key = (sentinel_key if sentinel_key is not None else plan_pane._window_key(os.environ, root)) or ""
     sentinel_token = eff_key or "local"
+    cached_key: tuple[str, tuple[int, int, int]] | None = None
+    cached_plan: dict | None = None
     owned = False
     started_at = time.monotonic()
     plan_started_mono = started_at
@@ -479,34 +493,47 @@ def watch_task(
         while True:
             if is_tty and loops > 0 and input_provider is None and wt.poll(10, input_dirty):
                 return 0
-            if latest:
-                found = latest_active_task(root=root, terminal_key=eff_key)
-                if found != current:
-                    previous = None
-                    announced = False
-                    plan_started_mono = time.monotonic()
-                current = found or ""
-            plan = None
-            if current:
-                try:
-                    plan = plan_model.load(current)
-                except (OSError, plan_model.PlanError):
-                    plan = None
-                if not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
-                    local_tasks = plan_model._state_dir_for(root) / "tasks"
-                    local_file = local_tasks / f"{current}.plan.json"
-                    global_file = plan_model.plan_path(current)
-                    use_local = plan is None and local_file.is_file()
-                    if not use_local and local_file.is_file() and global_file.is_file():
-                        try:
-                            use_local = local_file.stat().st_mtime_ns > global_file.stat().st_mtime_ns
-                        except OSError:
-                            use_local = False
-                    if use_local:
-                        try:
-                            plan = plan_model._load_from_dir(current, local_tasks)
-                        except (OSError, plan_model.PlanError):
-                            pass
+            cur_mtimes = _watch_mtimes(current, latest=latest, root=root, terminal_key=eff_key, session_id=eff_sid)
+            if cached_key == (current, cur_mtimes) and loops > 0 and max_loops is None:
+                plan = cached_plan
+            else:
+                if latest:
+                    found = latest_active_task(root=root, session_id=eff_sid, terminal_key=eff_key)
+                    if found != current:
+                        previous = None
+                        announced = False
+                        plan_started_mono = time.monotonic()
+                    current = found or ""
+                    cur_mtimes = _watch_mtimes(current, latest=latest, root=root, terminal_key=eff_key, session_id=eff_sid)
+                plan = None
+                if current:
+                    try:
+                        plan = plan_model.load(current)
+                    except (OSError, plan_model.PlanError):
+                        plan = None
+                    if not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
+                        local_tasks = plan_model._state_dir_for(root) / "tasks"
+                        local_file = local_tasks / f"{current}.plan.json"
+                        global_file = plan_model.plan_path(current)
+                        use_local = plan is None and local_file.is_file()
+                        if not use_local and local_file.is_file() and global_file.is_file():
+                            try:
+                                lmax = max(
+                                    local_file.stat().st_mtime_ns,
+                                    (local_tasks / f"{current}.jsonl").stat().st_mtime_ns if (local_tasks / f"{current}.jsonl").is_file() else 0,
+                                )
+                                gledger = plan_model.task_ledger.ledger(current)
+                                gmax = max(global_file.stat().st_mtime_ns, gledger.stat().st_mtime_ns if gledger.is_file() else 0)
+                                use_local = lmax > gmax
+                            except OSError:
+                                use_local = False
+                        if use_local:
+                            try:
+                                plan = plan_model._load_from_dir(current, local_tasks)
+                            except (OSError, plan_model.PlanError):
+                                pass
+                cached_key = (current, cur_mtimes)
+                cached_plan = plan
             now = time.monotonic()
             if owned and now - last_heartbeat >= 5.0:
                 try:
@@ -516,21 +543,19 @@ def watch_task(
                 last_heartbeat = now
 
             if is_tty:
+                lw, term_lines = plan_render.live_terminal_size(sink, (int(getattr(chosen, "width", 80) or 80), 24))
                 if not fixed_explicit_caps:
                     if loops == 0 or winch_fired[0]:
                         chosen = plan_render.caps_for(sink)
-                    else:
-                        lw, _ = plan_render.live_terminal_size(sink, (int(getattr(chosen, "width", 80) or 80), 24))
-                        if max(20, lw) != chosen.width:
-                            chosen = plan_render.ce_ui.Capabilities(
-                                tty=chosen.tty,
-                                cursor=chosen.cursor,
-                                color=chosen.color,
-                                unicode=chosen.unicode,
-                                hyperlinks=chosen.hyperlinks,
-                                width=max(20, lw),
-                            )
-                _, term_lines = plan_render.live_terminal_size(sink, (int(getattr(chosen, "width", 80) or 80), 24))
+                    elif max(20, lw) != chosen.width:
+                        chosen = plan_render.ce_ui.Capabilities(
+                            tty=chosen.tty,
+                            cursor=chosen.cursor,
+                            color=chosen.color,
+                            unicode=chosen.unicode,
+                            hyperlinks=chosen.hyperlinks,
+                            width=max(20, lw),
+                        )
                 max_rows = max(5, term_lines - 1) if term_lines >= 6 else max(4, term_lines)
                 cur_geom = (int(getattr(chosen, "width", 80) or 80), int(term_lines))
                 geom_changed = (last_geom != (0, 0) and cur_geom != last_geom) or winch_fired[0]
@@ -551,7 +576,7 @@ def watch_task(
                 tick = bool(is_tty and (force_resize or now - last_draw >= 5))
                 if is_tty:
                     if not announced or tick:
-                        active_sess = plan_model.read_active_session(root=root, terminal_key=eff_key) or {}
+                        active_sess = plan_model.read_active_session(root=root, session_id=eff_sid, terminal_key=eff_key) or {}
                         frame = plan_render.render_empty_tui(
                             chosen,
                             session_id=str(active_sess.get("sessionId") or ""),
@@ -567,9 +592,13 @@ def watch_task(
                     sink.flush()
                     announced = True
             else:
-                signature = tuple(
-                    (step["id"], step["status"], step.get("activeText") or "", step.get("note") or "")
-                    for step in plan["steps"]
+                signature = (
+                    str(plan.get("goal") or ""),
+                    int(plan.get("revision") or 1),
+                    tuple(
+                        (step["id"], step["title"], step["status"], step.get("activeText") or "", step.get("note") or "")
+                        for step in plan["steps"]
+                    ),
                 )
                 active = any(step["status"] == "in_progress" for step in plan["steps"])
                 tick = bool(is_tty and (force_resize or (active and now - last_draw >= 5)))
@@ -591,10 +620,10 @@ def watch_task(
                     elif previous is None:
                         sink.write(f"{done}/{total} done\n")
                     else:
-                        prior = {item[0]: item for item in previous}
-                        for item in signature:
+                        prior = {item[0]: item for item in previous[2]}
+                        for item in signature[2]:
                             if prior.get(item[0]) != item:
-                                sink.write(f"{item[0]} {item[1]} {done}/{total} done\n")
+                                sink.write(f"{item[0]} {item[2]} {done}/{total} done\n")
                     sink.flush()
                     previous = signature
                     last_draw = now
@@ -617,6 +646,7 @@ def watch_task(
                     root=root,
                     wake=wt.wake,
                     terminal_key=eff_key,
+                    session_id=eff_sid,
                 )
             except KeyboardInterrupt:
                 return 0
@@ -784,6 +814,7 @@ def _cmd_watch(ns: argparse.Namespace) -> int:
         ns.task or "",
         latest=bool(ns.latest),
         sentinel_key=ns.sentinel_key,
+        session_id=getattr(ns, "session_id", "") or "",
         project=proj_path,
         is_tty=tty,
         caps=None,
@@ -862,6 +893,7 @@ def _parser() -> argparse.ArgumentParser:
     watch.add_argument("task", nargs="?")
     watch.add_argument("--latest", action="store_true")
     watch.add_argument("--sentinel-key", default=None)
+    watch.add_argument("--session-id", default="")
     watch.add_argument("--project", default=None)
     watch.add_argument("--no-alt-screen", action="store_true")
     watch.set_defaults(func=_cmd_watch)
