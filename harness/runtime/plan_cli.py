@@ -205,11 +205,13 @@ def latest_active_task(
         if not bound:
             return None
         if plan_model.task_ledger.NAME_RE.match(bound):
-            if plan_model.plan_path(bound).is_file():
+            sticky = plan_model._sticky_mod()
+            pfile = plan_model.plan_path(bound)
+            if pfile.is_file() and sticky.plan_matches_root(pfile.parent, bound, root):
                 return bound
             if root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
                 local = plan_model._state_dir_for(Path(root)) / "tasks" / f"{bound}.plan.json"
-                if local.is_file():
+                if local.is_file() and sticky.plan_matches_root(local.parent, bound, root):
                     return bound
         return None
     scan_dirs = [plan_model.task_ledger.tasks_root()]

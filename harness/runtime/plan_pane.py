@@ -216,7 +216,7 @@ def _window_key(env: Mapping[str, str], project: _Path | None = None) -> str:
     if sys.platform == "darwin" and (env.get("ITERM_SESSION_ID") or env.get("TERM_PROGRAM") == "iTerm.app"):
         if iid := str(env.get("ITERM_SESSION_ID") or "").strip():
             return "iterm:" + iid
-        if env is os.environ and (live_tty := _discover_live_tty_key()):
+        if (env is os.environ or env.get("CHAOS_ENGINE_PROBE_TTY") == "1") and (live_tty := _discover_live_tty_key()):
             return live_tty
         return "iterm:current"
     for ek, pfx in (
@@ -1569,7 +1569,7 @@ def run_frozen_pane_dock(project: _Path, command: list[str] | None = None, *, po
     lp_cache: dict[str, object] = {"sig": None, "plan": None}
     def lplan() -> dict | None:
         nonlocal ctask, pstm
-        msig = plan_model.active_state_mtime_ns(root=Path(root), terminal_key=tkey)
+        msig = (plan_model.active_state_mtime_ns(root=Path(root), terminal_key=tkey), plan_cli._watch_mtimes("", latest=True, root=Path(root), terminal_key=tkey)[1:])
         fnd = ctask if (lp_cache["sig"] is not None and lp_cache["sig"][0] == msig) else (plan_cli.latest_active_task(root=root, terminal_key=tkey) or "")
         if fnd != ctask: ctask, pstm = fnd, time.monotonic()
         if not fnd:
@@ -1664,8 +1664,7 @@ def run_frozen_pane_dock(project: _Path, command: list[str] | None = None, *, po
             nm, clear_mv = time.monotonic(), False
             if nm - lctl >= 0.15:
                 lctl = nm
-                try: st = cf_scoped.stat(); c_cur = (st.st_mtime_ns, st.st_size)
-                except OSError: c_cur = (0, 0)
+                c_cur = tuple((p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else (0, 0) for p in (cf_scoped, cf_legacy))
                 if c_cur != cms:
                     cms = c_cur; ext = _read(cf_scoped) or (_leg if (_leg := _read(cf_legacy)).get("mux_id") == mid else {})
                     if int(ext.get("seq") or 0) > seq:

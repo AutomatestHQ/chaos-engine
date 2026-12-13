@@ -1672,9 +1672,7 @@ def _extract_shell_subcommand_body(text: str, subcmd: str) -> str | None:
 
 
 def checkpoint_reason(checkpoint: dict, session_id: str = "<session-id>") -> str:
-    return reflection.recovery_message(
-        _reflection_tool_controller() or _reflection_controller(), session_id, checkpoint
-    )
+    return reflection.recovery_message(_reflection_controller(), session_id, checkpoint)
 
 
 def _reflection_controller() -> Path:
@@ -1819,7 +1817,7 @@ def _reflection_invocation(command: str, *, cwd: Path | None = None) -> tuple[Pa
     operation = remaining[op_index]
     tail = remaining[op_index + 1 :]
     has_session_id = any(arg == "--session-id" or arg.startswith("--session-id=") for arg in tail)
-    if operation not in {"receipt", "trigger", "non-attempt", "research-preflight"} or not has_session_id:
+    if operation not in {"receipt", "trigger", "non-attempt", "research-preflight", "status"} or not has_session_id:
         return None
     return supplied, operation
 

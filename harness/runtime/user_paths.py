@@ -159,7 +159,6 @@ SESSION_ID_ENV_KEYS = (
     "CLAUDE_SESSION_ID",
     "CURSOR_CONVERSATION_ID",
     "GROK_SESSION_ID",
-    "CHAOS_ENGINE_RESOLVED_IDENTITY",
 )
 
 
@@ -172,6 +171,13 @@ def resolve_env_session_id(explicit: str | None = None) -> str:
         val = os.environ.get(key, "").strip()
         if val:
             return val
+    resolved = os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").strip()
+    if ":" in resolved:
+        tier, _, sid = resolved.partition(":")
+        if tier.strip().casefold() != "none" and sid.strip():
+            return sid.strip()
+    elif resolved and resolved.casefold() != "none":
+        return resolved
     return ""
 
 

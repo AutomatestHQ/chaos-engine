@@ -628,6 +628,7 @@ def _latest_open_plan_in(
     *,
     exclude: set[str] | None = None,
     session_id: str = "",
+    terminal_key: str = "",
     project_root: Path | None = None,
 ) -> str | None:
     """Return newest non-foreign plan under root that still has an open step."""
@@ -635,7 +636,7 @@ def _latest_open_plan_in(
         return None
     blocked = exclude or set()
     clean_sid = plan_model.unwrap_session_id(session_id)
-    own_sess = _session_plan_name_from_id(clean_sid) if clean_sid else ""
+    own_sess = _session_plan_name_from_id(clean_sid, terminal_key=terminal_key, root=project_root) if (clean_sid or terminal_key) else ""
     sticky = plan_model._sticky_mod()
     paths = [path for path in root.glob("*.plan.json") if path.is_file()]
     paths.sort(key=lambda path: (path.stat().st_mtime, path.name), reverse=True)
@@ -677,18 +678,21 @@ def resolve_active_plan(
     if active is not None:
         bound = str(active.get("task") or "").strip()
         if bound and task_ledger.NAME_RE.match(bound):
-            return bound
+            sticky = plan_model._sticky_mod()
+            bpath = plan_model.plan_path(bound)
+            if not bpath.is_file() or sticky.plan_matches_root(bpath.parent, bound, project):
+                return bound
         asid = str(active.get("sessionId") or sid).strip()
         atkey = str(active.get("terminalKey") or tkey).strip()
         return _session_plan_name_from_id(asid, terminal_key=atkey, root=project)
     foreign = plan_model.foreign_bound_tasks(root=project, session_id=explicit_sid, terminal_key=explicit_tkey)
-    candidate = _latest_open_plan_in(task_ledger.tasks_root(), exclude=foreign, session_id=sid, project_root=project)
+    candidate = _latest_open_plan_in(task_ledger.tasks_root(), exclude=foreign, session_id=sid, terminal_key=tkey, project_root=project)
     if candidate:
         return candidate
     if project is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR"):
         local_tasks = plan_model._state_dir_for(Path(project)) / "tasks"
         if local_tasks.is_dir():
-            candidate = _latest_open_plan_in(local_tasks, exclude=foreign, session_id=sid, project_root=project)
+            candidate = _latest_open_plan_in(local_tasks, exclude=foreign, session_id=sid, terminal_key=tkey, project_root=project)
             if candidate:
                 return candidate
     return _session_plan_name_from_id(sid, terminal_key=tkey, root=project)

@@ -423,6 +423,8 @@ def test_838_cross_repo_filtering_and_tab_delegation_isolation(tmp_path: Path, m
 
 
 def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, monkeypatch) -> None:
+    from harness.runtime import plan_cli
+
     tasks = tmp_path / "tasks"
     ws = tmp_path / "repo"
     ws.mkdir()
@@ -442,3 +444,12 @@ def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, mo
     assert (tasks / ".owners" / "named-shipped.json").is_file()
     # Strict schema compliance (no foreign top-level keys on .plan.json)
     assert plan_model.normalize(plan_model.load("named-shipped"))["task"] == "named-shipped"
+    # Save must preserve sessionId/terminalKey/projectRoot in .owners without wiping
+    plan_model.save(plan_model.load("named-shipped"))
+    owner_doc = json.loads((tasks / ".owners" / "named-shipped.json").read_text(encoding="utf-8"))
+    assert owner_doc.get("sessionId") == "sid-named" and owner_doc.get("terminalKey") == "tmux:%55"
+    # Same terminalKey in a different repo must not inherit named-shipped from repo A
+    other_repo = tmp_path / "other-repo"
+    other_repo.mkdir()
+    assert plan_cli.latest_active_task(root=other_repo, terminal_key="tmux:%55") is None
+    assert plan_model.read_active_session(root=other_repo, terminal_key="tmux:%55") is None

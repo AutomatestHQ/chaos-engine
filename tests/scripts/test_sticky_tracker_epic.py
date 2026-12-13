@@ -672,3 +672,34 @@ def test_838_pane_run_nonzero_and_resolved_memoization(tmp_path: Path, monkeypat
     monkeypatch.setattr(plan_pane, "_resolved", counted_resolved)
     res = plan_pane.maybe_launch_watch_pane(tmp_path, env={"PATH": "", "TERM": "xterm-256color"})
     assert res in {"headless", "no-multiplexer"} and rcount <= 1
+
+
+def test_838_ephemeral_cli_bind_survives_exit_and_resolved_identity_parses_tier(tmp_path: Path, monkeypatch) -> None:
+    import subprocess as sp
+    from runtime import plan_model, user_paths
+
+    # 1. CHAOS_ENGINE_RESOLVED_IDENTITY strips tier prefix and rejects none:
+    for k in user_paths.SESSION_ID_ENV_KEYS:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CHAOS_ENGINE_RESOLVED_IDENTITY", "T0:clean-sid-42")
+    assert user_paths.resolve_env_session_id() == "clean-sid-42"
+    monkeypatch.setenv("CHAOS_ENGINE_RESOLVED_IDENTITY", "none:")
+    assert user_paths.resolve_env_session_id() == ""
+
+    # 2. Ephemeral subprocess calling bind_active_task keeps binding alive after child exits
+    tasks = tmp_path / "tasks"
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    plan = plan_model.fresh_plan("cli-sub", [plan_model.blank_step("s1", "Step 1", "in_progress")], now=1.0)
+    env = {**os.environ, "CHAOS_ENGINE_TASKS_DIR": str(tasks)}
+    monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
+    plan_model.save(plan)
+    code = (
+        f"import sys; sys.path.insert(0, {str(runtime_root(ROOT))!r}); "
+        f"from pathlib import Path; import plan_model; "
+        f"plan_model.bind_active_task('cli-sub', session_id='sub-sid-1', terminal_key='tmux:%77', root=Path({str(ws)!r}))"
+    )
+    proc = sp.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+    active = plan_model.read_active_session(root=ws, session_id="sub-sid-1", terminal_key="tmux:%77")
+    assert active is not None and active.get("task") == "cli-sub"

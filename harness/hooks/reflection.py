@@ -1142,12 +1142,28 @@ def _compact_controller_path(controller: object) -> str:
     return raw
 
 
+def _tool_controller_for(controller: object) -> object:
+    cpath = Path(str(controller))
+    if cpath.name == "tool.py":
+        return controller
+    try:
+        resolved = cpath.resolve()
+    except OSError:
+        resolved = cpath
+    for base in (resolved.parent.parent, resolved.parent):
+        cand = base / "tool.py"
+        if cand.is_file() and not cand.is_symlink():
+            return cand
+    return controller
+
+
 def recovery_command(controller: object, session_id: str, checkpoint: dict) -> str:
     """Copy-pasteable receipt command for the pending checkpoint (#6978, #677, #836)."""
     import shlex
 
-    compact = _compact_controller_path(controller)
-    sub = ["reflection", "receipt"] if Path(str(controller)).name == "tool.py" else ["receipt"]
+    cmd_ctrl = _tool_controller_for(controller)
+    compact = _compact_controller_path(cmd_ctrl)
+    sub = ["reflection", "receipt"] if Path(str(cmd_ctrl)).name == "tool.py" else ["receipt"]
     return " ".join(
         [
             "python3",

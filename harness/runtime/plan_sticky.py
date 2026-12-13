@@ -13,18 +13,14 @@ import time
 from pathlib import Path
 
 _DIR = str(Path(__file__).resolve().parent)
-if _DIR not in sys.path:
-    sys.path.insert(0, _DIR)
+_HARNESS_DIR = str(Path(_DIR).parent)
+for _entry in (_DIR, _HARNESS_DIR):
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
 
 import atomic_io  # noqa: E402
-import content_scan_preflight  # noqa: E402
-import install_config  # noqa: E402
-import plan_render  # noqa: E402
 import proc_utils  # noqa: E402
-import secret_guard  # noqa: E402
-from client_name_scrub import load_denylist  # noqa: E402
 
-_SLICE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,95}$")
 OWNERS_DIR = ".owners"
 
 RATE_S = 60
@@ -55,6 +51,8 @@ def linked_number(plan: dict) -> str | None:
 
 
 def render_comment(plan: dict) -> str:
+    import plan_render
+
     task = str(plan.get("task") or "")
     markdown = plan_render.render(plan, "md").rstrip()
     chart = plan_render.render(plan, "mermaid").rstrip()
@@ -62,6 +60,9 @@ def render_comment(plan: dict) -> str:
 
 
 def scrub_text(text: str, denylist: tuple[str, ...]) -> str:
+    import content_scan_preflight
+    import secret_guard
+
     raw = secret_guard.ASSIGNMENT.sub(b"[redacted]", text.encode("utf-8"))
     raw = secret_guard.TOKEN.sub(b"[redacted]", raw)
     cleaned = raw.decode("utf-8", errors="replace")
@@ -72,6 +73,8 @@ def scrub_text(text: str, denylist: tuple[str, ...]) -> str:
 
 
 def sticky_enabled(root: Path) -> bool:
+    import install_config
+
     resolved = install_config.resolve_config(root, environ={})
     return bool(resolved.values.get("plan.sticky_comment"))
 
@@ -162,6 +165,8 @@ def publish(
             "status": "unlinked",
             "warning": "plan-sticky: skipped; the plan has no linked pull request or issue",
         }
+    from client_name_scrub import load_denylist
+
     names = load_denylist(root) if denylist is None else denylist
     body = scrub_text(render_comment(plan), tuple(names))
     run = runner or _default_runner
@@ -246,6 +251,9 @@ def normalize_project_root(project: Path | str | None) -> str:
         return str(project).replace("\\", "/")
 
 
+_NAME_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
+
+
 def _slug_owned_by_other(base_slug: str, session_id: str, *, root: Path | None = None) -> bool:
     """True when *base_slug* is already owned on disk by a different session ID."""
     dirs: list[Path] = []
@@ -297,19 +305,53 @@ def session_plan_slug(session_id: object, *, terminal_key: str = "", root: Path 
     if clean_sid:
         safe = re.sub(r"[^A-Za-z0-9_.-]", "-", clean_sid)
         prefix = safe[:12].strip(".-") or "s"
-        base = re.sub(r"[^A-Za-z0-9_.-]", "-", f"session-{prefix}")[:96].strip(".-").lower()
-        base_ok = base if _SLICE_NAME_RE.match(base) else "session"
+        base = re.sub(r"[^A-Za-z0-9_.-]", "-", f"session-{prefix}")[:96].strip(".-")
+        base_ok = base if _NAME_SLUG_RE.match(base) else "session"
         if len(clean_sid) <= 12 or not _slug_owned_by_other(base_ok, clean_sid, root=root):
             return base_ok
         digest = hashlib.sha256(clean_sid.encode("utf-8")).hexdigest()[:8]
-        candidate = f"session-{prefix}-{digest}"[:96].strip(".-").lower()
-        return candidate if _SLICE_NAME_RE.match(candidate) else "session"
+        candidate = f"session-{prefix}-{digest}"[:96].strip(".-")
+        return candidate if _NAME_SLUG_RE.match(candidate) else "session"
     tkey = str(terminal_key or "").strip()
     if tkey:
         r_tok = normalize_project_root(root)
         wh = hashlib.sha256(f"{r_tok}|{tkey}".encode("utf-8")).hexdigest()[:12]
         return f"win-{wh}"
     return "session"
+
+
+def _persistent_host_pid() -> int:
+    """Resolve a persistent ancestor host/shell PID so short-lived hook/CLI exits do not reap live bindings."""
+    ppid = os.getppid()
+    if ppid <= 1:
+        return 0
+    if not Path("/proc").is_dir():
+        return ppid
+    cur = ppid
+    seen: set[int] = set()
+    for _ in range(5):
+        if cur <= 1 or cur in seen:
+            break
+        seen.add(cur)
+        pdir = Path("/proc") / str(cur)
+        try:
+            comm = (pdir / "comm").read_text(encoding="utf-8", errors="ignore").strip().casefold()
+            stat_txt = (pdir / "stat").read_text(encoding="utf-8", errors="ignore")
+            cmdline = (pdir / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", errors="ignore")
+        except OSError:
+            return cur if cur > 1 else 0
+        rp = stat_txt.rfind(")")
+        fields = stat_txt[rp + 2 :].split() if rp >= 0 else []
+        parent = int(fields[1]) if len(fields) > 1 and fields[1].isdigit() else 0
+        is_wrapper = (
+            comm in {"sh", "dash", "env"}
+            or (comm in {"bash", "zsh", "fish", "pwsh"} and " -c " in f" {cmdline} ")
+            or (comm.startswith("python") and any(tok in cmdline for tok in ("guard.py", "tool.py", "launch.py", "reflection.py")))
+        )
+        if not is_wrapper or parent <= 1:
+            return cur
+        cur = parent
+    return cur if cur > 1 else 0
 
 
 def proc_start_ticks(pid: int | None = None) -> int:
@@ -332,9 +374,12 @@ def proc_start_ticks(pid: int | None = None) -> int:
 
 
 def binding_owner_meta(root: Path | None = None, *, pid: int | None = None) -> dict[str, object]:
-    """Host process + normalized project root metadata for `.sessions`/`.terminals` records."""
-    pid_val = os.getpid() if pid is None else int(pid)
-    meta: dict[str, object] = {"pid": pid_val, "procStart": proc_start_ticks(pid_val)}
+    """Persistent host/shell PID + normalized project root metadata for `.sessions`/`.terminals` records."""
+    pid_val = int(pid) if pid is not None else _persistent_host_pid()
+    meta: dict[str, object] = {}
+    if pid_val > 1:
+        meta["pid"] = pid_val
+        meta["procStart"] = proc_start_ticks(pid_val)
     r_str = normalize_project_root(root)
     if r_str:
         meta["projectRoot"] = r_str
@@ -376,19 +421,32 @@ def write_plan_owner(
     root: Path | None = None,
     session_id: str = "",
     terminal_key: str = "",
+    explicit_root: bool = False,
 ) -> None:
     clean_task = str(task or "").strip()
     if not clean_task or not tasks_dir:
         return
-    r_str = normalize_project_root(root)
-    if not (r_str or session_id or terminal_key):
-        return
     path = plan_owner_path(tasks_dir, clean_task)
+    prev: dict = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                prev = loaded
+        except (OSError, json.JSONDecodeError):
+            prev = {}
+    in_root = normalize_project_root(root)
+    prev_root = str(prev.get("projectRoot") or "").strip()
+    r_str = in_root if (explicit_root or not prev_root) else prev_root
+    sid = str(session_id or "").strip() or str(prev.get("sessionId") or "").strip()
+    tkey = str(terminal_key or "").strip() or str(prev.get("terminalKey") or "").strip()
+    if not (r_str or sid or tkey):
+        return
     payload = {
         "task": clean_task,
         "projectRoot": r_str,
-        "sessionId": str(session_id or "").strip(),
-        "terminalKey": str(terminal_key or "").strip(),
+        "sessionId": sid,
+        "terminalKey": tkey,
         "updatedAt": round(time.time(), 3),
     }
     try:

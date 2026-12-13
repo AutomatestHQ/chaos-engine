@@ -1371,11 +1371,15 @@ def _sync_plan_subagent_stop(event: dict, event_name: str) -> None:
         return
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     failed = bool(event.get("failed") or event.get("error") or event.get("is_error"))
+    sid = str(event.get("session_id") or event.get("sessionId") or "")
     with contextlib.suppress(Exception), _scoped_tasks_dir(cwd):
         try:
-            gate.note_subagent_stop(cwd, failed=failed, call_id=_tool_call_id(event))
+            gate.note_subagent_stop(cwd, failed=failed, call_id=_tool_call_id(event), session_id=sid)
         except TypeError:
-            gate.note_subagent_stop(cwd, failed=failed)
+            try:
+                gate.note_subagent_stop(cwd, failed=failed, call_id=_tool_call_id(event))
+            except TypeError:
+                gate.note_subagent_stop(cwd, failed=failed)
 
 
 def _sync_plan_post_tool(event: dict, tool_name: str, tool_input: object, commands: tuple) -> None:

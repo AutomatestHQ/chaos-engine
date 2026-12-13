@@ -797,34 +797,45 @@ def active_state_mtime_ns(*, root: Path | None = None, session_id: str = "", ter
     return best
 
 
+def _doc_matches_root(doc: dict, tdir: Path, root: Path | None) -> bool:
+    if root is None or not doc:
+        return True
+    sticky = _sticky_mod()
+    rec_root = str(doc.get("projectRoot") or "").strip()
+    if rec_root and rec_root != sticky.normalize_project_root(root):
+        return False
+    dtask = str(doc.get("task") or "").strip()
+    return not dtask or sticky.plan_matches_root(tdir, dtask, root)
+
+
 def read_active_session(*, root: Path | None = None, session_id: str = "", terminal_key: str = "") -> dict | None:
     """Return the active-session pointer dict scoped to *session_id* / *terminal_key*, or None."""
     _, explicit_tkey, sid, tkey = _scope_ids(session_id, terminal_key, root)
     for tdir in _candidate_tasks_dirs(root=root):
         if sid:
             sdoc = _read_json_dict(tdir / SESSIONS_DIR / f"{_safe_session_token(sid)}.json")
-            if sdoc and "sessionId" in sdoc and _record_fresh(sdoc):
+            if sdoc and "sessionId" in sdoc and _record_fresh(sdoc) and _doc_matches_root(sdoc, tdir, root):
                 if not sdoc.get("task"):
                     stkey = str(sdoc.get("terminalKey") or explicit_tkey).strip()
                     if stkey:
                         tdoc = _read_json_dict(tdir / TERMINALS_DIR / f"{_terminal_key_hash(stkey)}.json")
-                        if _record_fresh(tdoc) and tdoc.get("sessionId") == sid and tdoc.get("task"):
+                        if _record_fresh(tdoc) and _doc_matches_root(tdoc, tdir, root) and tdoc.get("sessionId") == sid and tdoc.get("task"):
                             sdoc = {**sdoc, "task": tdoc["task"]}
                 return sdoc
         if tkey:
             tdoc = _read_json_dict(tdir / TERMINALS_DIR / f"{_terminal_key_hash(tkey)}.json")
-            if tdoc and ("sessionId" in tdoc or "terminalKey" in tdoc) and _record_fresh(tdoc):
+            if tdoc and ("sessionId" in tdoc or "terminalKey" in tdoc) and _record_fresh(tdoc) and _doc_matches_root(tdoc, tdir, root):
                 tsid = str(tdoc.get("sessionId") or "").strip()
                 if not (sid and tsid and tsid != sid):
                     if tsid:
                         sdoc = _read_json_dict(tdir / SESSIONS_DIR / f"{_safe_session_token(tsid)}.json")
-                        if _record_fresh(sdoc) and sdoc.get("sessionId") == tsid and float(sdoc.get("updatedAt") or 0) >= float(tdoc.get("updatedAt") or 0):
+                        if _record_fresh(sdoc) and _doc_matches_root(sdoc, tdir, root) and sdoc.get("sessionId") == tsid and float(sdoc.get("updatedAt") or 0) >= float(tdoc.get("updatedAt") or 0):
                             tdoc = {**tdoc, "task": sdoc.get("task", tdoc.get("task", ""))}
                     if "sessionId" not in tdoc:
                         tdoc = {**tdoc, "sessionId": tsid}
                     return tdoc
         adoc = _read_json_dict(tdir / ACTIVE_SESSION_FILE)
-        if adoc and "sessionId" in adoc and _record_fresh(adoc):
+        if adoc and "sessionId" in adoc and _record_fresh(adoc) and _doc_matches_root(adoc, tdir, root):
             asid = str(adoc.get("sessionId") or "").strip()
             atkey = str(adoc.get("terminalKey") or "").strip()
             live_tdocs = _live_terminal_docs(tdir)
@@ -920,7 +931,7 @@ def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "",
     prev_tkey = str(prior_adoc.get("terminalKey") or "").strip()
     foreign_open = has_foreign_terminal_binding(root=root, terminal_key=tkey, session_id=sid)
     if clean_task:
-        _sticky_mod().write_plan_owner(_active_tasks_dir(root=root), clean_task, root=root, session_id=sid, terminal_key=tkey)
+        _sticky_mod().write_plan_owner(_active_tasks_dir(root=root), clean_task, root=root, session_id=sid, terminal_key=tkey, explicit_root=bool(root is not None))
         headless_clobber = bool(
             not tkey and prev_task and prev_tkey and prev_task != clean_task
             and _record_fresh(prior_adoc, now=ts) and _plan_has_open_steps(prev_task, root=root)
@@ -937,7 +948,7 @@ def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "",
             except (OSError, PlanError):
                 bound_plan = None
         if isinstance(bound_plan, dict):
-            write_active_checklist_projection(bound_plan, root=root, terminal_key=tkey)
+            write_active_checklist_projection(bound_plan, root=root, terminal_key=tkey, session_id=sid)
     else:
         if not (
             prev_task
@@ -969,7 +980,7 @@ def write_empty_checklist_projection(*, root: Path | None = None, terminal_key: 
         _emit_checklist(base, terminal_key, session_id, "# Plan: Waiting for task (0/0)\n", "[Plan: Ready | 0/0]\n")
 
 
-def write_active_checklist_projection(plan: dict, *, root: Path | None = None, terminal_key: str = "") -> None:
+def write_active_checklist_projection(plan: dict, *, root: Path | None = None, terminal_key: str = "", session_id: str = "") -> None:
     """Write the live checklist for hosts without a native sticky widget."""
     base = _resolve_projection_base(root)
     if not _sticky_checklist_enabled(base):
@@ -979,24 +990,16 @@ def write_active_checklist_projection(plan: dict, *, root: Path | None = None, t
     total = len(steps)
     title = collapse(plan.get("goal") or plan.get("task") or "plan", cap=80)
     complete = bool(steps) and all(step.get("status") in TERMINAL_STATUSES for step in steps)
-    header = f"Plan: {title} ({done}/{total})"
-    if complete:
-        header = f"[COMPLETE] {header}"
-    lines = [f"# {header}", ""]
-    for step in steps:
-        mark = "x" if step.get("status") == "done" else " "
-        lines.append(f"- [{mark}] {collapse(step.get('title') or step.get('id') or '')}")
-    current = next((step for step in steps if step.get("status") == "in_progress"), None)
-    if current is None and not complete:
-        current = next((step for step in steps if step.get("status") not in TERMINAL_STATUSES), None)
-    cursor = ""
-    if current is not None:
-        cursor = " | > " + collapse(current.get("title") or current.get("id") or "", cap=60)
-    label = f"[COMPLETE] Plan: {title}" if complete else f"Plan: {title}"
+    header = f"[{'COMPLETE] ' if complete else ''}Plan: {title} ({done}/{total})"
+    lines = [f"# {header}", ""] + [f"- [{'x' if s.get('status') == 'done' else ' '}] {collapse(s.get('title') or s.get('id') or '')}" for s in steps]
+    current = next((s for s in steps if s.get("status") == "in_progress"), None) or (None if complete else next((s for s in steps if s.get("status") not in TERMINAL_STATUSES), None))
+    cursor = (" | > " + collapse(current.get("title") or current.get("id") or "", cap=60)) if current is not None else ""
+    label = f"{'[COMPLETE] ' if complete else ''}Plan: {title}"
     compact = f"[{label} | {done}/{total} done{cursor}]"
     if len(compact) > 160:
         compact = compact[:159] + "]"
-    _emit_checklist(base, terminal_key, "", "\n".join(lines) + "\n", compact + "\n")
+    sid = unwrap_session_id(session_id) or unwrap_session_id(user_paths.resolve_env_session_id())
+    _emit_checklist(base, terminal_key, sid, "\n".join(lines) + "\n", compact + "\n")
 
 
 def save(plan: dict) -> Path:

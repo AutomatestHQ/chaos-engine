@@ -195,11 +195,12 @@ def mirror_todo_tool(
         import os as _os
 
         plan_cli, plan_model = _plan_modules()
-        norm_root = (
+        norm_raw = (
             plan_model.normalize_project_root(Path(root))
             if (root is not None and hasattr(plan_model, "normalize_project_root"))
-            else (Path(root) if root is not None else None)
+            else root
         )
+        norm_root = Path(norm_raw) if norm_raw else (Path(root) if root is not None else None)
         sid = plan_model.unwrap_session_id(session_id or "")
         tkey = plan_model.current_terminal_key(norm_root) if hasattr(plan_model, "current_terminal_key") else ""
         explicit = _os.environ.get("CHAOS_ENGINE_PLAN_TASK", "").strip()
@@ -250,7 +251,7 @@ def mirror_todo_tool(
                     plan = plan_model.fresh_plan(chosen, folded, goal=goal)
                     plan_model.save(plan)
                     if norm_root is not None:
-                        plan_model.write_active_checklist_projection(plan, root=norm_root, terminal_key=tkey)
+                        plan_model.write_active_checklist_projection(plan, root=norm_root, terminal_key=tkey, session_id=sid)
                     plan_model.seed_ledger(plan)
                     plan_model.emit_reflection_plan_epoch(chosen, session_id=sid, root=norm_root)
                     ok = True
@@ -262,7 +263,7 @@ def mirror_todo_tool(
                 if norm_root is not None:
                     updated = plan_model.load(chosen)
                     if isinstance(updated, dict):
-                        plan_model.write_active_checklist_projection(updated, root=norm_root, terminal_key=tkey)
+                        plan_model.write_active_checklist_projection(updated, root=norm_root, terminal_key=tkey, session_id=sid)
                 active = plan_model.read_active_session(root=norm_root, session_id=sid, terminal_key=tkey)
                 if active is None or not str(active.get("task") or "").strip():
                     plan_model.bind_active_task(chosen, session_id=sid, terminal_key=tkey, root=norm_root)

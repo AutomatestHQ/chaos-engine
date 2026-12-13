@@ -523,6 +523,9 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
                 ptool.write_text((ROOT / "harness" / "tool.py").read_text(encoding="utf-8"), encoding="utf-8")
                 payload_cmd = f"python3 {ptool} reflection receipt --session-id {self.sid} --assumption a"
                 self.assertEqual("", self.guard._anti_bypass_target_reason("Bash", {"command": payload_cmd}, (payload_cmd,), ROOT))
+                status_cmd = f"python3 {ptool} reflection status --session-id {self.sid}"
+                self.assertEqual("", self.guard._anti_bypass_target_reason("Bash", {"command": status_cmd}, (status_cmd,), ROOT))
+                self.assertEqual("status", self.guard.reflection_recovery(status_cmd, cwd=ROOT))
             # Direct hooks dir shell edit remains blocked
             hook_edit = "echo hacked > .chaos-engine/hooks/reflection.py"
             self.assertTrue(self.guard._anti_bypass_target_reason("Bash", {"command": hook_edit}, (hook_edit,), ROOT))
