@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
-_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
-_BACKTICK_TOOL_RE = re.compile(r"`([^`\n]*?\btool\.py\s+[^`\n]+)`")
+_INLINE_CODE_RE = re.compile(r"(?<!`)(`+)([^`\n]+?)\1(?!`)")
+_TOOL_INVOCATION_RE = re.compile(r"\btool\.py\s+\S")
 _TOKEN_RE = re.compile(r"^[\w.<>|{}/:-]+$")
 
 
@@ -58,9 +58,11 @@ def _parse_top_level_commands(root: Path) -> set[str]:
 
 
 def _parse_brain_subcommands(root: Path) -> set[str]:
-    src = _read(root / "harness" / "runtime" / "brain_bridge.py")
-    found = set(re.findall(r'command\s*==\s*"([a-z0-9-]+)"', src))
-    return found or {"map", "kg-query", "kg-add", "tunnel", "explain"}
+    bridge_src = _read(root / "harness" / "runtime" / "brain_bridge.py")
+    cli_src = _read(root / "harness" / "runtime" / "brain_cli.py")
+    found = set(re.findall(r'command\s*==\s*"([a-z0-9-]+)"', bridge_src))
+    found.update(re.findall(r'\[\s*"([a-z0-9-]+)"\s*\]', cli_src))
+    return found or {"map", "kg-query", "kg-add", "tunnel", "explain", "status"}
 
 
 def _parse_graphify_subcommands(root: Path) -> set[str]:
@@ -76,7 +78,7 @@ def _parse_graphify_subcommands(root: Path) -> set[str]:
 def _parse_add_parsers(path: Path) -> set[str]:
     src = _read(path)
     found = set(re.findall(r'\.add_parser\(\s*"([a-z0-9_-]+)"', src))
-    found.update(re.findall(r'args\.(?:cmd|command)\s*==\s*"([a-z0-9_-]+)"', src))
+    found.update(re.findall(r'args\.(?:cmd|command|action)\s*==\s*"([a-z0-9_-]+)"', src))
     found.update(re.findall(r'\ba\.cmd\s*==\s*"([a-z0-9_-]+)"', src))
     return found
 
@@ -95,7 +97,7 @@ def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str
         "vault": _parse_add_parsers(rt / "domain_vault.py") | {"status", "scan-raw", "rebuild-index", "lint"},
         "kb": {"build-kb", "impact", "lint"},
         "job": _parse_add_parsers(rt / "jobs.py") | {"status", "stop", "resume"},
-        "hooks": _parse_add_parsers(hk / "hooks_cli.py") | {"status", "disable", "enable"},
+        "hooks": _parse_add_parsers(rt / "hooks_cli.py") | {"status", "disable", "enable"},
         "stage-gates": _parse_add_parsers(rt / "stage_gates.py"),
         "learning-session": _parse_add_parsers(rt / "learning_session.py") | {"finalize", "finalize-runtime", "consent", "record-round"},
         "reflection": _parse_add_parsers(hk / "reflection.py") | {"status", "research-preflight", "receipt", "trigger", "non-attempt"},
@@ -149,8 +151,10 @@ def citation_findings(root: Path = _REPO) -> list[str]:
                 continue
             if in_fence:
                 continue
-            for match in _BACKTICK_TOOL_RE.finditer(line):
-                expr = match.group(1)
+            for match in _INLINE_CODE_RE.finditer(line):
+                expr = match.group(2)
+                if not _TOOL_INVOCATION_RE.search(expr):
+                    continue
                 after = expr.split("tool.py", 1)[1].strip()
                 tokens = after.split()
                 if not tokens:

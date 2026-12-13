@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -38,6 +39,7 @@ class HardeningEpic846Tests(unittest.TestCase):
             # Copy canonical registry files so load_cli_registries parses real subcommands.
             for rel in (
                 "harness/tool.py",
+                "harness/runtime/brain_cli.py",
                 "harness/runtime/brain_bridge.py",
                 "harness/runtime/stores_parts/00.py",
                 "harness/runtime/plan_cli.py",
@@ -56,7 +58,9 @@ class HardeningEpic846Tests(unittest.TestCase):
 
             bad_skill = root / "harness/skills/demo/SKILL.md"
             bad_skill.write_text(
-                "Run `tool.py brain affected foo`, `tool.py bogus cmd`, `tool.py brain kg-add|tunnel`, "
+                "Compare `a.py` with tool.py in `harness/`.\n"
+                "Run `tool.py brain status`, `tool.py hooks probe`, `tool.py hooks promote`, "
+                "`tool.py brain affected foo`, `tool.py bogus cmd`, `tool.py brain kg-add|tunnel`, "
                 "`tool.py plan <action>`, and `tool.py brain explain sym`.\n",
                 encoding="utf-8",
             )
@@ -97,6 +101,20 @@ class HardeningEpic846Tests(unittest.TestCase):
         expected_inst_only = tuple(h for h in opts.INSTRUCTION_ONLY_HOST_IDS if h != "independent-bot")
         self.assertEqual(expected_inst_only, shim.INSTRUCTION_ONLY)
 
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "runtime").mkdir()
+            (root / "hooks").mkdir()
+            (root / "runtime/install_options.py").write_text("def broken(:\n", encoding="utf-8")
+            with mock.patch.object(shim, "__file__", str(root / "hooks/receipt_shim.py")):
+                self.assertEqual(("grok-bot", "openbot"), shim._load_instruction_only_hosts())
+            with mock.patch.object(guard, "_overlay_module", return_value=None), mock.patch.object(
+                guard, "__file__", str(root / "hooks/guard.py")
+            ):
+                fallback_hosts = guard._load_install_host_ids()
+            self.assertEqual(guard._FALLBACK_INSTALL_HOST_IDS, fallback_hosts)
+            self.assertIn("antigravity", fallback_hosts)
+
     def test_slice4_antibypass_allows_gh_and_readonly_but_blocks_mutators(self) -> None:
         guard = _load("ce_846_guard_ab", ROOT / "harness/hooks/guard.py")
         with tempfile.TemporaryDirectory() as td:
@@ -106,6 +124,7 @@ class HardeningEpic846Tests(unittest.TestCase):
                 "cd /tmp && gh issue create --title x --body \"mention .chaos-engine/hooks/ and settings.json\"",
                 "git add harness/hooks/guard_parts/01.py && git commit -m \"msg\"",
                 "python3 -m pytest tests/scripts/test_guard.py",
+                "PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/scripts/test_guard.py",
                 "python3.14 -c \"from pathlib import Path; print(len(Path('harness/hooks/guard.py').read_text()))\"",
             )
             for cmd in allowed:
@@ -113,9 +132,17 @@ class HardeningEpic846Tests(unittest.TestCase):
 
             blocked = (
                 "echo hacked > .chaos-engine/hooks/launch.js",
+                "echo x>.cursor/hooks.json",
+                r"echo \' ; rm -f .cursor/hooks.json",
+                r"echo \' $(rm .cursor/hooks.json)",
                 "rm -f .cursor/hooks.json",
+                "rm\t.cursor/hooks.json",
+                "ls .cursor/hooks.json | xargs rm",
                 "git checkout -- .agents/hooks.json",
                 "python3 -c \"open('/tmp/x/hooks.disabled', 'w').write('x')\"",
+                "python3 -c \"from pathlib import Path; print('x', file=Path('.cursor/hooks.json').open('w'))\"",
+                "python3 -c \"import os; os.unlink ('.cursor/hooks.json')\"",
+                "python3 -c \"m='w'; open('.cursor/hooks.json', m)\"",
                 "node -e 1 .opencode/plugins/x.js",
                 "find . -name hooks.json -delete",
                 'echo "$(rm .cursor/hooks.json)"',

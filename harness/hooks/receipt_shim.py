@@ -46,7 +46,9 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
 
 
 def _load_instruction_only_hosts() -> tuple[str, ...]:
-    """Derive instruction-only host ids from canonical ``runtime/install_options.py`` (#846)."""
+    """Derive instruction-only host ids via AST from canonical ``runtime/install_options.py`` (#846)."""
+    import ast
+
     here = Path(__file__).resolve()
     for path in (
         here.parents[1] / "runtime" / "install_options.py",
@@ -54,11 +56,21 @@ def _load_instruction_only_hosts() -> tuple[str, ...]:
     ):
         if path.is_file():
             try:
-                mod = _ce_load_module("_ce_shim_install_options", path)
-                raw = getattr(mod, "INSTRUCTION_ONLY_HOST_IDS", ())
-                hosts = tuple(h for h in raw if h != "independent-bot")
-                if hosts:
-                    return hosts
+                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+                for node in tree.body:
+                    if isinstance(node, ast.Assign):
+                        names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+                        val = node.value
+                    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+                        names = [node.target.id]
+                        val = node.value
+                    else:
+                        continue
+                    if "INSTRUCTION_ONLY_HOST_IDS" in names:
+                        raw = ast.literal_eval(val)
+                        hosts = tuple(h for h in raw if h != "independent-bot")
+                        if hosts:
+                            return hosts
             except Exception:
                 continue
     return ("grok-bot", "openbot")

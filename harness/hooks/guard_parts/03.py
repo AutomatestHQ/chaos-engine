@@ -812,9 +812,17 @@ def _degraded_required_gate_name(event_name: str, tool_name: str, tool_input: ob
     return ""
 
 
-_UNQUOTED_REDIRECT_RE = re.compile(r"(?:^|[\s0-9&])>>?(?!&)")
+_UNQUOTED_REDIRECT_RE = re.compile(r">>(?!&)|>(?!&)")
+_ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
 _PY_OPEN_MUTATE_RE = re.compile(
-    r"""open\s*\([^)\n]*,\s*(?:mode\s*=\s*)?['"][^'"]*[wax+]""",
+    r"""(?:\.\s*open\s*\(|\bopen\s*\([^)\n]*,)(?!\s*(?:mode\s*=\s*)?(?:\)|['"][rtb]*['"]\s*[,)]))""",
+    re.IGNORECASE,
+)
+_SHELL_MUTATOR_RE = re.compile(
+    r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs|echo"
+    r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
+    r"|set-content|add-content|out-file|new-item|remove-item)(?![a-z0-9_-])"
+    r"|-delete\b|-exec\b|git\s+(?:checkout|restore|apply)|open\s*\()",
     re.IGNORECASE,
 )
 _INLINE_PY_MUTATORS = (
@@ -825,7 +833,7 @@ _INLINE_PY_MUTATORS = (
     ".touch(", "exec(", "eval(", "__import__", ".chmod(", ".rename(", ".replace(", ".rmdir(",
 )
 _READONLY_CMD_RE = re.compile(
-    r"^(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|echo\s+[^>]*"
+    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|echo\s+[^>]*"
     r"|git\s+(?:status|diff|log|show|rev-parse|branch|ls-files|add|commit|push)"
     r"|gh\s+(?:issue|pr|run|api|repo|workflow|cache)"
     r"|pytest|py\.test"
@@ -833,7 +841,7 @@ _READONLY_CMD_RE = re.compile(
     re.IGNORECASE,
 )
 _INLINE_PY_EXEC_RE = re.compile(
-    r"^(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-c\b",
+    rf"^{_ENV_PREFIX}(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-c\b",
     re.IGNORECASE,
 )
 
@@ -860,6 +868,9 @@ def _has_command_substitution(cmd: str) -> bool:
                 i += 1
                 continue
         else:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
             if ch == "'":
                 in_single = True
                 i += 1
@@ -890,6 +901,10 @@ def _strip_shell_quotes(cmd: str) -> str:
                 quote = ""
             i += 1
             continue
+        if ch == "\\" and i + 1 < n:
+            out.append(" ")
+            i += 2
+            continue
         if ch in {"'", '"'}:
             quote = ch
             out.append(" ")
@@ -905,10 +920,10 @@ def _split_unquoted_segments(unquoted: str) -> list[str]:
 
 
 def _has_python_mutation_primitive(cmd: str) -> bool:
-    low = cmd.casefold()
+    compact = re.sub(r"\s*\(", "(", cmd.casefold())
     if _PY_OPEN_MUTATE_RE.search(cmd):
         return True
-    return any(tok in low for tok in _INLINE_PY_MUTATORS)
+    return any(tok in compact for tok in _INLINE_PY_MUTATORS)
 
 
 def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...]) -> bool:
@@ -968,13 +983,6 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
         "chaos-engine.json", "identity-policy.json", "settings.json", "index.js",
         "guard.py", "launch.py", "launch.js", ".opencode/plugins", ".chaos-engine/hooks/", "/payload/",
     )
-    shell_mutators = (
-        ">", "touch ", "rm ", "rmdir ", "mv ", "cp ", "tee ", "sed ", "chmod ", "ln ",
-        "-delete", "-exec",
-        "echo ", "python", "node ", "perl ", "ruby ", "git checkout", "git restore",
-        "pwsh", "powershell", "open(", "unlink", "truncate", "set-content",
-        "add-content", "out-file", "new-item", "remove-item",
-    )
     for cmd in raw_commands:
         low_cmd = cmd.casefold()
         matched_marker = next((m for m in shell_markers if m in low_cmd), "")
@@ -983,11 +991,11 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                 continue
             if _is_safe_inspection_or_gh_command(cmd, shell_markers):
                 continue
-            matched_op = next((op for op in shell_mutators if op in low_cmd), "")
-            if matched_op:
+            matched_op_m = _SHELL_MUTATOR_RE.search(cmd)
+            if matched_op_m:
                 return (
                     "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel "
-                    f"(matched: {matched_marker}, op: {matched_op.strip()}); "
+                    f"(matched: {matched_marker}, op: {matched_op_m.group(0).strip()}); "
                     "use read-only inspection without write ops/redirects, run chaosengine-harness CLI, or edit outside the agent."
                 )
     return ""

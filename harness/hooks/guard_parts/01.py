@@ -2022,7 +2022,10 @@ _FALLBACK_INSTALL_HOST_IDS = frozenset({
 
 
 def _load_install_host_ids() -> frozenset[str]:
-    """Derive host ids dynamically from canonical ``runtime/install_options.py`` (#846)."""
+    """Derive host ids dynamically via AST from canonical ``runtime/install_options.py`` (#846)."""
+    import ast
+    from pathlib import Path
+
     candidates = []
     resolver = globals().get("_overlay_module")
     if callable(resolver):
@@ -2032,19 +2035,24 @@ def _load_install_host_ids() -> frozenset[str]:
         here.parents[1] / "runtime" / "install_options.py",
         here.parents[2] / "runtime" / "install_options.py",
     ])
-    loader = globals().get("_ce_load_module")
-    if not callable(loader):
-        try:
-            from hooks import _part_loader
-            loader = _part_loader.load_module
-        except ImportError:
-            loader = None
     for path in candidates:
-        if path and path.is_file() and callable(loader):
+        if path and path.is_file():
             try:
-                mod = loader("_ce_guard_install_options", path)
-                host_ids = set(getattr(mod, "HOST_IDS", ()))
-                host_ids.update(getattr(mod, "HOST_ALIASES", {}).keys())
+                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+                host_ids: set[str] = set()
+                for node in tree.body:
+                    if isinstance(node, ast.Assign):
+                        names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+                        val = node.value
+                    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+                        names = [node.target.id]
+                        val = node.value
+                    else:
+                        continue
+                    if "HOST_IDS" in names:
+                        host_ids.update(ast.literal_eval(val))
+                    elif "HOST_ALIASES" in names:
+                        host_ids.update(ast.literal_eval(val).keys())
                 if host_ids:
                     return frozenset(host_ids)
             except Exception:
