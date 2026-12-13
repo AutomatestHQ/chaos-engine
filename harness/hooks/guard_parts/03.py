@@ -812,6 +812,221 @@ def _degraded_required_gate_name(event_name: str, tool_name: str, tool_input: ob
     return ""
 
 
+_UNQUOTED_REDIRECT_RE = re.compile(r">>(?!&)|>(?!&)")
+_ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
+_OPEN_CALL_RE = re.compile(r"(\.\s*)?\bopen\s*\(", re.IGNORECASE)
+_READ_MODE_LIT_RE = re.compile(r"""^['"][rtb]+['"]$""", re.IGNORECASE)
+_SAFE_OPEN_KWARG_RE = re.compile(r"^(?:encoding|errors|newline|buffering|closefd)\s*=", re.IGNORECASE)
+_SHELL_MUTATOR_RE = re.compile(
+    r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs|echo"
+    r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
+    r"|set-content|add-content|out-file|new-item|remove-item)(?![a-z0-9_-])"
+    r"|(?:^|[\s;|&/])py(?:\s+-3(?:\.\d+)?)?(?=\s|$)"
+    r"|-delete\b|-exec\b|git\s+(?:checkout|restore|apply)|open\s*\()",
+    re.IGNORECASE,
+)
+_INLINE_PY_MUTATORS = (
+    "write_text(", "write_bytes(", ".write(", "writelines(",
+    "unlink(", "rmtree(", "os.remove(", "os.rename(", "os.replace(",
+    "os.chmod(", "os.truncate(", "shutil.", ".mkdir(",
+    "subprocess", "os.system", "os.popen", "os.open(", "os.exec", "os.spawn",
+    ".touch(", "exec(", "eval(", "__import__", ".chmod(", ".rename(", ".replace(", ".rmdir(",
+)
+_READONLY_CMD_RE = re.compile(
+    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|echo\s+[^>]*"
+    r"|git\s+(?:status|diff|log|show|rev-parse|branch|ls-files|add|commit|push)"
+    r"|gh\s+(?:issue|pr|run|api|repo|workflow|cache)"
+    r"|pytest|py\.test"
+    r"|(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-m\s+(?:pytest|unittest))\b",
+    re.IGNORECASE,
+)
+_INLINE_PY_EXEC_RE = re.compile(
+    rf"^{_ENV_PREFIX}(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-c\b",
+    re.IGNORECASE,
+)
+
+
+def _has_command_substitution(cmd: str) -> bool:
+    """True when command contains unquoted or double-quoted $(...) or backticks."""
+    in_single = False
+    in_double = False
+    i = 0
+    n = len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if in_single:
+            if ch == "'":
+                in_single = False
+            i += 1
+            continue
+        if in_double:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == '"':
+                in_double = False
+                i += 1
+                continue
+        else:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "'":
+                in_single = True
+                i += 1
+                continue
+            if ch == '"':
+                in_double = True
+                i += 1
+                continue
+        if ch == "`" or (ch == "$" and i + 1 < n and cmd[i + 1] == "("):
+            return True
+        i += 1
+    return False
+
+
+def _strip_shell_quotes(cmd: str) -> str:
+    """Replace single- and double-quoted spans with spaces, preserving unquoted shell structure."""
+    out: list[str] = []
+    quote = ""
+    i = 0
+    n = len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            out.append(" ")
+            i += 2
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            out.append(" ")
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _split_unquoted_segments(unquoted: str) -> list[str]:
+    return [seg.strip() for seg in re.split(r"\s*(?:&&|\|\||[;\n|])\s*", unquoted) if seg.strip()]
+
+
+def _split_top_level_call_args(cmd: str, open_paren_idx: int) -> tuple[list[str], bool]:
+    """Return (top_level_args, closed) starting just after '(' at open_paren_idx."""
+    args: list[str] = []
+    cur: list[str] = []
+    depth = 1
+    quote = ""
+    i = open_paren_idx + 1
+    n = len(cmd)
+    while i < n and depth > 0:
+        ch = cmd[i]
+        if quote:
+            cur.append(ch)
+            if ch == "\\" and i + 1 < n:
+                cur.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            cur.append(ch)
+            i += 1
+            continue
+        if ch in "([{":
+            depth += 1
+            cur.append(ch)
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                tail = "".join(cur).strip()
+                if tail:
+                    args.append(tail)
+                return args, True
+            cur.append(ch)
+        elif ch == "," and depth == 1:
+            args.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    return args, False
+
+
+def _has_unsafe_open_call(cmd: str) -> bool:
+    """True when any open(...) or .open(...) call may open for writing."""
+    for match in _OPEN_CALL_RE.finditer(cmd):
+        is_method = bool(match.group(1))
+        args, closed = _split_top_level_call_args(cmd, match.end() - 1)
+        if not closed:
+            return True
+        rest = args if is_method else args[1:]
+        mode_seen = False
+        for idx, arg in enumerate(rest):
+            if arg.startswith("*"):
+                return True
+            if "=" in arg and not arg.startswith(("'", '"')):
+                key, val = arg.split("=", 1)
+                if key.strip().casefold() == "mode":
+                    mode_seen = True
+                    if not _READ_MODE_LIT_RE.match(val.strip()):
+                        return True
+                    continue
+                if _SAFE_OPEN_KWARG_RE.match(arg):
+                    continue
+                return True
+            if idx == 0 and not mode_seen:
+                mode_seen = True
+                if not _READ_MODE_LIT_RE.match(arg):
+                    return True
+                continue
+    return False
+
+
+def _has_python_mutation_primitive(cmd: str) -> bool:
+    compact = re.sub(r"\s*\(", "(", cmd.casefold())
+    if _has_unsafe_open_call(cmd):
+        return True
+    return any(tok in compact for tok in _INLINE_PY_MUTATORS)
+
+
+def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...]) -> bool:
+    """True when shell command is purely read-only / gh metadata / non-mutating python -c."""
+    if _has_command_substitution(cmd):
+        return False
+    unquoted = _strip_shell_quotes(cmd)
+    if _UNQUOTED_REDIRECT_RE.search(unquoted):
+        return False
+    segments = _split_unquoted_segments(unquoted)
+    if not segments:
+        return False
+    low_unquoted = unquoted.casefold()
+    unquoted_has_marker = any(m in low_unquoted for m in markers)
+    for seg in segments:
+        if _READONLY_CMD_RE.match(seg):
+            seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
+            if seg_cmd.startswith("gh ") and unquoted_has_marker:
+                return False
+            continue
+        if _INLINE_PY_EXEC_RE.match(seg):
+            if unquoted_has_marker or _has_python_mutation_primitive(cmd):
+                return False
+            continue
+        return False
+    return True
+
+
 def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
     if _is_exempt_shell(tool_name, tool_input):
         return ""
@@ -833,16 +1048,32 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                 p = Path(os.path.expanduser(raw_p))
                 abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").casefold()
                 if abs_p == data_dir or abs_p.startswith(data_dir + "/") or (state_dir and abs_p == f"{state_dir}/identity-policy.json") or any(m in abs_p for m in protected_markers):
-                    return "Refusing agent write to ChaosEngine hook config, data folder, or sentinel; use chaosengine-harness CLI or edit outside the agent."
+                    return (
+                        f"Refusing agent write to ChaosEngine hook config, data folder, or sentinel (path: {raw_p}); "
+                        "use chaosengine-harness CLI or edit outside the agent."
+                    )
         except Exception:
             pass
+    shell_markers = (
+        "hooks.disabled", "user-receipt.json", "hooks.json", "chaos-engine-user.json",
+        "chaos-engine.json", "identity-policy.json", "settings.json", "index.js",
+        "guard.py", "launch.py", "launch.js", ".opencode/plugins", ".chaos-engine/hooks/", "/payload/",
+    )
     for cmd in raw_commands:
         low_cmd = cmd.casefold()
-        if any(m in low_cmd for m in ("hooks.disabled", "user-receipt.json", "hooks.json", "chaos-engine-user.json", "chaos-engine.json", "identity-policy.json", "settings.json", "index.js", "guard.py", "launch.py", "launch.js", ".opencode/plugins", ".chaos-engine/hooks/", "/payload/")):
+        matched_marker = next((m for m in shell_markers if m in low_cmd), "")
+        if matched_marker:
             if "tool.py" in low_cmd and ".chaos-engine/hooks/" not in low_cmd and reflection_recovery(cmd, cwd=cwd):
                 continue
-            if any(op in low_cmd for op in (">", "touch ", "rm ", "mv ", "cp ", "tee ", "sed ", "chmod ", "ln ", "echo ", "python", "node ", "perl ", "ruby ", "git checkout", "git restore", "pwsh", "powershell", "open(", "unlink", "truncate", "set-content", "add-content", "out-file", "new-item", "remove-item")):
-                return "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel; use chaosengine-harness CLI or edit outside the agent."
+            if _is_safe_inspection_or_gh_command(cmd, shell_markers):
+                continue
+            matched_op_m = _SHELL_MUTATOR_RE.search(cmd)
+            if matched_op_m:
+                return (
+                    "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel "
+                    f"(matched: {matched_marker}, op: {matched_op_m.group(0).strip()}); "
+                    "use read-only inspection without write ops/redirects, run chaosengine-harness CLI, or edit outside the agent."
+                )
     return ""
 
 

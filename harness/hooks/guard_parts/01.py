@@ -2006,9 +2006,7 @@ def _installer_url(url: str) -> tuple[str, str] | None:
     return owner, repo
 
 
-# Same ids as bootstrap.INSTALL_HOST_IDS. Closed set so a host token cannot
-# hide a substitution. Fail closed if the installer list grows.
-_INSTALL_HOST_IDS = frozenset({
+_FALLBACK_INSTALL_HOST_IDS = frozenset({
     "claude",
     "codex",
     "grok",
@@ -2021,6 +2019,50 @@ _INSTALL_HOST_IDS = frozenset({
     "grok-bot",
     "openbot",
 })
+
+
+def _load_install_host_ids() -> frozenset[str]:
+    """Derive host ids dynamically via AST from canonical ``runtime/install_options.py`` (#846)."""
+    import ast
+    from pathlib import Path
+
+    candidates = []
+    resolver = globals().get("_overlay_module")
+    if callable(resolver):
+        candidates.append(resolver("install_options.py"))
+    here = Path(__file__).resolve()
+    candidates.extend([
+        here.parents[1] / "runtime" / "install_options.py",
+        here.parents[2] / "runtime" / "install_options.py",
+    ])
+    for path in candidates:
+        if path and path.is_file():
+            try:
+                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+                host_ids: set[str] = set()
+                for node in tree.body:
+                    if isinstance(node, ast.Assign):
+                        names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+                        val = node.value
+                    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+                        names = [node.target.id]
+                        val = node.value
+                    else:
+                        continue
+                    if "HOST_IDS" in names:
+                        host_ids.update(ast.literal_eval(val))
+                    elif "HOST_ALIASES" in names:
+                        host_ids.update(ast.literal_eval(val).keys())
+                if host_ids:
+                    return frozenset(host_ids)
+            except Exception:
+                continue
+    return _FALLBACK_INSTALL_HOST_IDS
+
+
+# Derived from canonical runtime/install_options.py (closed set so a host token cannot
+# hide a substitution).
+_INSTALL_HOST_IDS = _load_install_host_ids()
 _STDOUT_REDIRECT_OPS = frozenset({">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"})
 _STDOUT_DUP = frozenset({"2>&1", "1>&2"})
 _ATTACHED_STDOUT = _LazyPattern(r"(?:&>>?|[12]?>>?)[^$`<>()|&;\s]+\Z")

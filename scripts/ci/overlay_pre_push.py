@@ -699,6 +699,53 @@ def _generated_bundle_failures(root: Path, paths: list[str]) -> list[str]:
     return []
 
 
+def _powershell_bom_failures(root: Path, paths: list[str]) -> list[str]:
+    """Fail when ``install.ps1`` or a touched ``.ps1`` file starts with a UTF-8 BOM."""
+    candidates: list[Path] = []
+    seen: set[Path] = set()
+    root_ps1 = root / "install.ps1"
+    if root_ps1.is_file():
+        candidates.append(root_ps1)
+        seen.add(root_ps1)
+    for rel in paths:
+        if rel.lower().endswith(".ps1"):
+            cand = root / rel
+            if cand.is_file() and cand not in seen:
+                candidates.append(cand)
+                seen.add(cand)
+    failures: list[str] = []
+    for path in candidates:
+        try:
+            head = path.read_bytes()[:3]
+        except OSError:
+            continue
+        if head == b"\xef\xbb\xbf":
+            rel = path.relative_to(root).as_posix()
+            failures.append(f"powershell-bom: {rel} starts with UTF-8 BOM (strip leading 0xEF 0xBB 0xBF)")
+    return failures
+
+
+def _portable_installer_neutrality_failures(root: Path, paths: list[str]) -> list[str]:
+    """Fail when portable ``installer/install_parts/`` names the repository profile."""
+    parts_dir = root / "installer" / "install_parts"
+    if not parts_dir.is_dir():
+        return []
+    if paths and not any(item.startswith(("installer/install_parts/", "installer/install.py")) for item in paths):
+        return []
+    failures: list[str] = []
+    for py_file in sorted(parts_dir.glob("*.py")):
+        try:
+            text = py_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "shaft" in text.casefold():
+            rel = py_file.relative_to(root).as_posix()
+            failures.append(
+                f"installer-neutrality: {rel} contains repository-specific token 'shaft'; split or parameterize it"
+            )
+    return failures
+
+
 def overlay_pre_push_failures(
     root: Path,
     paths: list[str] | None = None,
@@ -712,6 +759,8 @@ def overlay_pre_push_failures(
     failures.extend(_file_cap_failures(root, file_count, file_cap))
     failures.extend(client_name_scrub_failures(root))
     normalized = _normalized_paths(paths)
+    failures.extend(_powershell_bom_failures(root, normalized))
+    failures.extend(_portable_installer_neutrality_failures(root, normalized))
     if _skill_doc_paths(normalized):
         failures.extend(skill_doc_contract_failures(root))
     failures.extend(ce_version_bump_failures(root, normalized))
@@ -903,6 +952,47 @@ def _skill_frontmatter_failures(root: Path, index_path: Path) -> list[str]:
             description = entry.get("description") or ""
             if description and description in body:
                 failures.append("skill-doc: chaos-engine router body repeats its description")
+        name = entry.get("name") or ""
+        if name == "web-e2e-automation":
+            raw_desc = match.group(1)
+            prose = " ".join(
+                ln.strip() for ln in raw_desc.splitlines() if ln[:1] in {" ", "\t"}
+            )
+            if not (100 <= len(prose) <= 160):
+                failures.append(f"skill-doc: web-e2e-automation folded YAML description length {len(prose)} outside [100, 160]")
+        elif name == "api-integration-testing":
+            if not (100 <= len(folded) <= 160) or "route()" not in folded:
+                failures.append(f"skill-doc: api-integration-testing description contract violated (len={len(folded)})")
+        elif name == "security-audit":
+            if not (100 <= len(folded) <= 160) or "repository we own" not in folded or "executable security" not in folded:
+                failures.append(f"skill-doc: security-audit description contract violated (len={len(folded)})")
+        elif name == "test-engineering":
+            if not (90 <= len(folded) <= 145):
+                failures.append(f"skill-doc: test-engineering description length {len(folded)} outside [90, 145]")
+        elif name in {"test-env-setup", "mobile-testing"}:
+            if not (90 <= len(folded) <= 150):
+                failures.append(f"skill-doc: {name} description length {len(folded)} outside [90, 150]")
+        elif name != "chaos-engine":
+            if not (60 <= len(folded) <= 65):
+                failures.append(f"skill-doc: {name} description length {len(folded)} outside [60, 65]")
+        if name == "self-improve":
+            size = skill.stat().st_size
+            if size > 3200:
+                failures.append(f"skill-doc: self-improve/SKILL.md size {size} exceeds 3200 bytes")
+            retro = (
+                "Write the learning retrospective only after the merge SHA exists "
+                "and after subagents and monitors have exited. A non-required check "
+                "must not start the note and must not be the only reason the note waits."
+            )
+            if retro not in " ".join(text.split()):
+                failures.append("skill-doc: self-improve/SKILL.md missing required retrospective waiting sentence")
+    cit_script = root / "scripts" / "ci" / "validate_skill_cli_citations.py"
+    if cit_script.is_file():
+        c_spec = importlib.util.spec_from_file_location("ce_cli_citations_pre_push", cit_script)
+        if c_spec is not None and c_spec.loader is not None:
+            c_mod = importlib.util.module_from_spec(c_spec)
+            c_spec.loader.exec_module(c_mod)
+            failures.extend(c_mod.citation_findings(root))
     return failures
 
 
