@@ -1057,6 +1057,7 @@ def run_command(command: list[str], environment: dict[str, str]) -> subprocess.C
         capture_output=True,
         text=True,
         env=merged,
+        stdin=subprocess.DEVNULL,
         timeout=tool_install_timeout(),
     )
 
@@ -1070,6 +1071,7 @@ def invoke_tool_runner(runner, command: list[str], environment: dict[str, str]):
             raise
         merged = os.environ.copy()
         merged.update(environment)
+        extra = {"stdin": subprocess.DEVNULL} if runner is subprocess.run else {}
         return runner(  # nosec B603
             command,
             check=True,
@@ -1077,6 +1079,7 @@ def invoke_tool_runner(runner, command: list[str], environment: dict[str, str]):
             text=True,
             env=merged,
             timeout=tool_install_timeout(),
+            **extra,
         )
 
 

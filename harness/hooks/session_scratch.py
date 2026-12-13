@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Sequence
 
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
@@ -806,3 +807,76 @@ def retrospective(project: Path, session_id: str, elapsed: float | None, *, run=
     _publish_latest_prevention(project, prevention_section(notes, prevention_tracked))
     _seal_done(done)
     return report
+
+
+PDCA_VERDICTS = frozenset({"approved", "changes_requested", "fixed", "pass", "passed", "fail", "failed", "blocked"})
+
+
+def pdca_rounds_path(project: Path, session_id: str) -> Path:
+    """Return the JSONL log path for delegated multi-agent PDCA rounds."""
+    return folder(project, session_id) / "pdca-rounds.jsonl"
+
+
+def record_pdca_round(
+    project: Path,
+    session_id: str,
+    *,
+    round_id: str,
+    role: str,
+    verdict: str,
+    agent_id: str = "",
+    findings: Sequence[str] = (),
+    head_sha: str = "",
+    deliverable_root: str = "",
+) -> Path:
+    """Append one structured PDCA round handoff record for session-end learning aggregation."""
+    sid = str(session_id or "").strip()
+    rid = str(round_id or "").strip()
+    role_clean = str(role or "").strip()
+    verdict_clean = str(verdict or "").strip().casefold().replace("-", "_")
+    if not sid:
+        raise ValueError("session_id must not be blank")
+    if not rid:
+        raise ValueError("round_id must not be blank")
+    if not role_clean:
+        raise ValueError("role must not be blank")
+    if verdict_clean not in PDCA_VERDICTS:
+        raise ValueError(f"unsupported verdict {verdict!r}; expected one of {sorted(PDCA_VERDICTS)}")
+    clean_findings = [str(item).strip() for item in findings if str(item or "").strip()]
+    entry = {
+        "roundId": rid,
+        "role": role_clean,
+        "verdict": verdict_clean,
+        "agentId": str(agent_id or "").strip(),
+        "findings": clean_findings,
+        "headSha": str(head_sha or "").strip(),
+        "deliverableRoot": str(deliverable_root or "").strip(),
+        "recordedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    path = pdca_rounds_path(project, sid)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+    return path
+
+
+def read_pdca_rounds(project: Path, session_id: str) -> list[dict]:
+    """Read structured PDCA round handoff records written during the session."""
+    sid = str(session_id or "").strip()
+    if not sid:
+        return []
+    path = pdca_rounds_path(project, sid)
+    if not path.is_file():
+        return []
+    rounds: list[dict] = []
+    for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(item, dict) and item.get("roundId") and item.get("role"):
+            rounds.append(item)
+    return rounds

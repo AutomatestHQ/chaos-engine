@@ -68,11 +68,11 @@
   [31m[✗][0m Download source  [31mfailed[0m[K
       └─ Command failed: download timed out[K
 [2m  [·] Install core[0m[K
-[J[?2026l[15F[J[?25h      ▄▄▄▄ █     
+[J[?2026l]9;4;0[15F[J[?25h      ▄▄▄▄ █     
     ▄█████ █ ▄▄▄ 
   ▄███▀▀   █ ▀███
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261211.5
-  ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-unic…
+  ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…
   ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main
   ▀███▄▄   █  ███
     ▀█████ █ ██▀ 

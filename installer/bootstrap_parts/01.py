@@ -1126,21 +1126,28 @@ class _StderrProxy:
         self._pending = ""
 
     def write(self, data) -> int:
-        if self._reporter._in_note:
-            return self._original.write(data)
         text = data if isinstance(data, str) else str(data)
-        self._pending += text
-        while "\n" in self._pending:
-            line, self._pending = self._pending.split("\n", 1)
-            if line.strip():
-                self._reporter.note(line)
+        lines: list[str] = []
+        with self._reporter._lock:
+            if self._reporter._in_note:
+                return self._original.write(data)
+            self._pending += text
+            while "\n" in self._pending:
+                line, self._pending = self._pending.split("\n", 1)
+                if line.strip():
+                    lines.append(line)
+        for line in lines:
+            self._reporter.note(line)
         return len(text)
 
     def flush(self) -> None:
-        if self._pending.strip() and not self._reporter._in_note:
-            line = self._pending
-            self._pending = ""
-            self._reporter.note(line)
+        pending_line: str | None = None
+        with self._reporter._lock:
+            if self._pending.strip() and not self._reporter._in_note:
+                pending_line = self._pending
+                self._pending = ""
+        if pending_line is not None:
+            self._reporter.note(pending_line)
         flush = getattr(self._original, "flush", None)
         if callable(flush):
             flush()

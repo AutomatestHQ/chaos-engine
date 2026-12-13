@@ -651,6 +651,71 @@ def finalize_session(state: Path, session_id: str) -> dict:
         return existing
     return attest_no_learning(state, session_id)
 
+def _load_session_scratch():
+    path = Path(__file__).resolve().parents[1] / "hooks" / "session_scratch.py"
+    if not path.is_file():
+        return None
+    return _ce_load_module("chaos_engine_session_scratch_ls", path)
+
+
+def aggregate_pdca_rounds(session_id: str, project: Path | None = None) -> dict:
+    """Aggregate delegated PDCA handoff rounds recorded in session scratch."""
+    sid = str(session_id or "").strip()
+    empty = {
+        "count": 0,
+        "roles": [],
+        "agents": [],
+        "verdicts": [],
+        "deliverableRoots": [],
+        "latestVerdict": None,
+        "openFindings": [],
+        "resolved": False,
+        "rounds": [],
+    }
+    if not sid:
+        return empty
+    mod = _load_session_scratch()
+    if mod is None or not hasattr(mod, "read_pdca_rounds"):
+        return empty
+    rounds = mod.read_pdca_rounds(project or Path.cwd(), sid)
+    if not rounds:
+        return empty
+    roles: list[str] = []
+    agents: list[str] = []
+    deliverable_roots: list[str] = []
+    verdicts: list[str] = []
+    open_findings: list[str] = []
+    for item in rounds:
+        role = str(item.get("role") or "").strip()
+        if role and role not in roles:
+            roles.append(role)
+        agent = str(item.get("agentId") or "").strip()
+        if agent and agent not in agents:
+            agents.append(agent)
+        droot = str(item.get("deliverableRoot") or "").strip()
+        if droot and droot not in deliverable_roots:
+            deliverable_roots.append(droot)
+        verdict = str(item.get("verdict") or "").strip()
+        if verdict:
+            verdicts.append(verdict)
+        if verdict in {"changes_requested", "fail", "failed", "blocked"}:
+            open_findings = [str(f).strip() for f in (item.get("findings") or []) if str(f or "").strip()]
+        elif verdict in {"approved", "fixed", "pass", "passed"}:
+            open_findings = []
+    latest = verdicts[-1] if verdicts else None
+    return {
+        "count": len(rounds),
+        "roles": roles,
+        "agents": agents,
+        "verdicts": verdicts,
+        "deliverableRoots": deliverable_roots,
+        "latestVerdict": latest,
+        "openFindings": open_findings,
+        "resolved": bool(verdicts and latest in {"approved", "pass", "passed", "fixed"} and not open_findings),
+        "rounds": rounds,
+    }
+
+
 def finalize(
     session_id: str,
     *,
@@ -724,6 +789,9 @@ def finalize(
         if dropped:
             receipt["significanceNotesDropped"] = dropped
     receipt["activityRetrospective"] = _activity_retrospective(session_id.strip())
+    pdca_summary = aggregate_pdca_rounds(session_id.strip(), Path.cwd())
+    if pdca_summary["count"] > 0:
+        receipt["pdcaRounds"] = pdca_summary
     plan = _upstream_plan(_recent_lessons(Path.cwd()), _read_consent(_consent_path()))
     receipt["upstreamTickets"] = plan["action"]
     if plan["question"]:
@@ -846,6 +914,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     consent = sub.add_parser("consent")
     consent.add_argument("decision", choices=("allow", "deny", "revoke", "status"))
+    rec_round = sub.add_parser("record-round", help="Record one delegated multi-agent PDCA handoff round.")
+    rec_round.add_argument("--session-id", required=True)
+    rec_round.add_argument("--round-id", required=True)
+    rec_round.add_argument("--role", required=True)
+    rec_round.add_argument("--verdict", required=True)
+    rec_round.add_argument("--agent-id", default="")
+    rec_round.add_argument("--finding", action="append", dest="findings", default=[])
+    rec_round.add_argument("--head-sha", default="")
+    rec_round.add_argument("--deliverable-root", default="")
+    rec_round.add_argument("--project", default=None)
     args = parser.parse_args(argv)
     if args.command == "consent":
         decision = "deny" if args.decision == "revoke" else args.decision
@@ -855,6 +933,28 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         _write_consent(path, decision)
         print(decision)
+        return 0
+    if args.command == "record-round":
+        scratch = _load_session_scratch()
+        if scratch is None:
+            print("session_scratch.py not found", file=sys.stderr)
+            return 2
+        try:
+            out_path = scratch.record_pdca_round(
+                Path(args.project) if args.project else Path.cwd(),
+                args.session_id,
+                round_id=args.round_id,
+                role=args.role,
+                verdict=args.verdict,
+                agent_id=args.agent_id,
+                findings=args.findings,
+                head_sha=args.head_sha,
+                deliverable_root=args.deliverable_root,
+            )
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        print(json.dumps({"recorded": True, "path": str(out_path)}, sort_keys=True))
         return 0
     try:
         allow_create = bool(getattr(args, "apply_upstream", False) and not getattr(args, "no_create", False))

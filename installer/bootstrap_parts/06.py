@@ -232,14 +232,21 @@ def _run_pack_command(
     verbose: bool,
 ):
     if runner is subprocess.run and capture:
-        completed = runner(  # nosec B603 - fixed interpreter, validated pack script and flag list.
-            argv,
-            cwd=cwd,
-            check=False,
-            capture_output=True,
-            text=True,
-            env=env,
-        )
+        try:
+            completed = runner(  # nosec B603 - fixed interpreter, validated pack script and flag list.
+                argv,
+                cwd=cwd,
+                check=False,
+                capture_output=True,
+                text=True,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                timeout=300,
+            )
+        except subprocess.TimeoutExpired:
+            completed = subprocess.CompletedProcess(
+                argv, returncode=124, stdout="", stderr="pack postInstall timed out after 300s"
+            )
         stdout = getattr(completed, "stdout", None)
         stderr = getattr(completed, "stderr", None)
         _write_pack_post_install_log(cwd, pack, stdout, stderr)
@@ -255,6 +262,19 @@ def _run_pack_command(
             if tail:
                 print(tail, file=sys.stderr)
         return completed
+    if runner is subprocess.run:
+        try:
+            return runner(  # nosec B603 - fixed interpreter, project script, validated flag list.
+                argv,
+                cwd=cwd,
+                check=False,
+                stdin=subprocess.DEVNULL,
+                timeout=300,
+            )
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(
+                argv, returncode=124, stdout="", stderr="pack postInstall timed out after 300s"
+            )
     return runner(  # nosec B603 - fixed interpreter, project script, validated flag list.
         argv,
         cwd=cwd,
@@ -576,8 +596,6 @@ def main() -> int:
             _format_migrate_to_user_hint(getattr(args, "repository", None) or "ShaftHQ/chaosengine-harness"),
             file=sys.stderr,
         )
-        if not getattr(args, "json", False) and not getattr(args, "quiet", False):
-            print("", file=sys.stderr)
     elif migrate:
         scope = "user"
         scope_source = "cli"
@@ -597,8 +615,6 @@ def main() -> int:
             "Replace mode keeps project scope; pass --scope user only for merge installs.",
             file=sys.stderr,
         )
-        if not getattr(args, "json", False) and not getattr(args, "quiet", False):
-            print("", file=sys.stderr)
     if mode == "replace" and scope == "user":
         print("CE_MODE_SCOPE_CONFLICT", file=sys.stderr)
         return 2
@@ -689,7 +705,7 @@ def main() -> int:
         if isinstance(error, KeyboardInterrupt):
             reporter.close()
             if stream_is_tty(sys.stderr):
-                sys.stderr.write("\r\x1b[2K\x1b[?25h")
+                sys.stderr.write("\x1b]9;4;0\x07\r\x1b[2K\x1b[?25h")
             sys.stderr.write("ChaosEngine: interrupted (exit 130). Last verified generation was kept.\n")
             sys.stderr.flush()
             return 130

@@ -66,7 +66,7 @@
 [K
   [32m[✓][0m Resolve source   00:02[K
   [32m[✓][0m Download source  00:02[K
-[J[?2026l[13F[J[?25h      ▄▄▄▄ █     
+[J[?2026l]9;4;0[13F[J[?25h      ▄▄▄▄ █     
     ▄█████ █ ▄▄▄ 
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261211.5
   ███▀     ▀█ ▄▄   [2mProject   [0m <project>

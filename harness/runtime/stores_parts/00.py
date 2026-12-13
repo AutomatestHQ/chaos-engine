@@ -73,13 +73,25 @@ def _git_executable() -> str:
 
 
 def _git(cwd: Path, *args: str) -> str:
-    completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
-        [_git_executable(), *args],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GCM_INTERACTIVE"] = "never"
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    timeout_s = 120 if args and args[0] in {"fetch", "pull", "push", "clone", "ls-remote", "submodule"} else 30
+    try:
+        completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
+            [_git_executable(), *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout_s,
+            env=env,
+        )
+    except subprocess.TimeoutExpired as error:
+        subcmd = args[0] if args else "command"
+        raise RuntimeError(f"git {subcmd} timed out after {timeout_s}s") from error
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout or "git failed").strip()
         raise RuntimeError(detail)

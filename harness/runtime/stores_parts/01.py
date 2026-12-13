@@ -1588,9 +1588,14 @@ def _ps_cpu_ticks(pid: int) -> int | None:
         return None
     try:
         listing = subprocess.run(  # nosec B603 - resolved ps, fixed argv, no shell.
-            [ps, "-A", "-o", "pid=,ppid=,time="], capture_output=True, text=True, check=False
+            [ps, "-A", "-o", "pid=,ppid=,time="],
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            timeout=5,
         ).stdout
-    except OSError:
+    except (OSError, subprocess.TimeoutExpired):
         return None
     parents: dict[int, list[int]] = {}
     ticks: dict[int, int] = {}
@@ -1660,11 +1665,19 @@ def _windows_cpu_ticks(pid: int) -> int | None:
 def stop_process_tree(process: subprocess.Popen) -> None:
     """Kill the child and its children. POSIX uses killpg; Windows uses taskkill /T."""
     if os.name == "nt":
-        subprocess.run(  # nosec B603 - fixed taskkill argv, no shell.
-            windows_stop_command(process.pid),
-            check=False,
-            capture_output=True,
-        )
+        try:
+            subprocess.run(  # nosec B603 - fixed taskkill argv, no shell.
+                windows_stop_command(process.pid),
+                check=False,
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                timeout=10,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                process.kill()
+            except OSError:
+                pass
         return
     try:
         import signal
@@ -1740,7 +1753,13 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
             for active, limit_s, ref in ((max_wall_clock_seconds is not None and float(max_wall_clock_seconds) > 0, float(max_wall_clock_seconds or 0), started), (wall is not None and float(wall) > 0 and not extend_wall_on_progress, float(wall or 0), started)):
                 if active and now - ref >= limit_s:
                     stop_process_tree(proc)
-                    proc.wait()
+                    try:
+                        proc.wait(timeout=10)
+                    except TypeError:
+                        proc.wait()
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=5)
                     raise subprocess.TimeoutExpired(args, limit_s)
             time.sleep(_POLL_SECONDS)
             now = time.monotonic()
@@ -1751,7 +1770,13 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
                 last_mark, last_prog = mark, now
             elif now - last_prog >= limit or (wall is not None and float(wall) > 0 and extend_wall_on_progress and now - last_prog >= float(wall)):
                 stop_process_tree(proc)
-                proc.wait()
+                try:
+                    proc.wait(timeout=10)
+                except TypeError:
+                    proc.wait()
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
                 raise subprocess.TimeoutExpired(args, win if now - last_prog >= limit else float(wall))
         out_f.seek(0)
         err_f.seek(0)

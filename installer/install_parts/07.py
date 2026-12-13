@@ -516,12 +516,17 @@ def _eol_doctor_lines(project: Path | None) -> list[str]:
         return []
     if "# CHAOSENGINE-EOL:START" not in text:
         return []
-    proc = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-        ["git", "-C", str(project), "config", "--get", "core.autocrlf"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
+            ["git", "-C", str(project), "config", "--get", "core.autocrlf"],
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
     if (proc.stdout or "").strip().lower() != "true":
         return []
     return ["core.autocrlf=true"]
@@ -531,12 +536,17 @@ def _harness_porcelain_dirty(project: Path | None) -> bool:
     """True when an untracked `.grok/rules/` file is still unclassified."""
     if project is None:
         return False
-    proc = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-        ["git", "-C", str(project), "status", "--porcelain", "--", ".grok/rules"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
+            ["git", "-C", str(project), "status", "--porcelain", "--", ".grok/rules"],
+            capture_output=True,
+            text=True,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
     if proc.returncode != 0:
         return False
     return any(line.startswith("??") for line in proc.stdout.splitlines())
@@ -1819,18 +1829,17 @@ def _migrate_project_to_user(inst,project):
 def _provision(inst,pay,source,data,opts,reporter,remaining):
  label="Provision dependencies"
  rem=_step(reporter,remaining,label)
- try:
-  spec=_dep_spec(pay,source)
-  ctl=_dep_ctl(inst,pay)
-  install=getattr(ctl,"install_account_dependencies",None)if ctl is not None else None
-  load=getattr(ctl,"load_specification",None)if ctl is not None else None
-  if spec is None or ctl is None or not callable(install)or not callable(load):
-   reporter.detail="skipped (no account dependency controller)"
-   return None
-  install(data,load(spec),disabled_components=_disabled_bundle_names(opts))
-  return ctl
- finally:
+ spec=_dep_spec(pay,source)
+ ctl=_dep_ctl(inst,pay)
+ install=getattr(ctl,"install_account_dependencies",None)if ctl is not None else None
+ load=getattr(ctl,"load_specification",None)if ctl is not None else None
+ if spec is None or ctl is None or not callable(install)or not callable(load):
+  reporter.detail="skipped (no account dependency controller)"
   reporter.complete(label,remaining=rem)
+  return None
+ install(data,load(spec),disabled_components=_disabled_bundle_names(opts))
+ reporter.complete(label,remaining=rem)
+ return ctl
 def _user_doctor_for_summary(project,pay,source,commit):
  import importlib.util
  for cand in (pay/"runtime"/"user_layer.py", source/"harness"/"runtime"/"user_layer.py", source/"runtime"/"user_layer.py"):
@@ -1898,7 +1907,7 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  if callable(getattr(reporter,"success",None)):
   doctor=_user_doctor_for_summary(project,pay,source,commit)
   activated=_user_activated_hosts(data)
-  reporter.success(project,doctor,activated,repository=repository or "owner/repo",scope="user",state_root=_state,coexistence=str(result.get("coexistence")or""))
+  reporter.success(project,doctor,activated,repository=repository or "ShaftHQ/chaosengine-harness",scope="user",state_root=_state,coexistence=str(result.get("coexistence")or""))
  else:
   reporter.close()
  return result

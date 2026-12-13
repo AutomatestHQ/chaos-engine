@@ -28,7 +28,7 @@
   [x] Download source  failed[K
       +- Command failed: download timed out[K
 [2m  [ ] Install core[0m[K
-[J[?2026l[7F[J[?25h[ChaosEngine 1.20261211.5] ShaftHQ/chaosengine-harness@main
+[J[?2026l]9;4;0[7F[J[?25h[ChaosEngine 1.20261211.5] ShaftHQ/chaosengine-harness@main
 
   [+] Resolve source   00:02
   [x] Download source  failed
