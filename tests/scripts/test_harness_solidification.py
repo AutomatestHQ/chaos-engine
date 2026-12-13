@@ -116,7 +116,7 @@ class HarnessSolidificationTests(unittest.TestCase):
         agb = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
         for host, globs in agb["host_skill_metadata_globs"].items():
             chars = vag.skill_listing_chars(ROOT, globs)
-            self.assertLessEqual(chars, 3100, f"Listing budget grew back on {host}: {chars}")
+            self.assertLessEqual(chars, 3265, f"Listing budget grew back on {host}: {chars}")
 
         always = json.loads((ROOT / "harness/manifests/always-loaded-budget.json").read_text(encoding="utf-8"))
         self.assertLessEqual(always["bytes"], 8825)

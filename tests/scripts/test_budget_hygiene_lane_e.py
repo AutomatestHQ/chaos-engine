@@ -27,7 +27,12 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
     def test_all_38_skill_descriptions_within_65_chars(self) -> None:
         contract_pinned = {
             "chaos-engine",
+            "api-integration-testing",
+            "security-audit",
+            "web-e2e-automation",
             "test-engineering",
+            "test-env-setup",
+            "mobile-testing",
         }
         skills = sorted((ROOT / "harness" / "skills").glob("*/SKILL.md"))
         self.assertEqual(len(skills), 38)

@@ -1,6 +1,6 @@
 ---
 name: api-integration-testing
-description: "Use for HTTP/event/contract API tests; route() syntax & gates."
+description: "Use for HTTP, event, or contract API tests; delegate pack syntax via route() and keep coverage, schema, review gates."
 license: MIT
 ---
 

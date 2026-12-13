@@ -128,6 +128,7 @@ Dated host outcome rows, where skipped and unknown are not pass, are in the
 | `cursor` | Cursor | `.cursor/hooks.json` calls `hooks/launch.py`. `preToolUse` can deny. Exit 2 is not yet a proven process block. |
 | `antigravity` | Antigravity (`agy`) | Named hook `"chaos-engine"` in `.agents/hooks.json` calling `hooks/launch.py`. Matcher groups wrap `PreToolUse` and `PostToolUse`; the other four events are flat arrays. Deny and continuation are exit-0 JSON. |
 | `grok-bot` | Grok Bot | Instruction-only. Reads the [bot entry](../../harness/references/bot-entry.md) at task start. The installer writes no receipt shim. |
+| `openbot` | OpenBot | Instruction-only. Injects `AGENTS.md` (or `CLAUDE.md`, max 32,000 chars); uses the [bot entry](../../harness/references/bot-entry.md) and Grok child hooks when present. |
 
 A full install writes `.agents/hooks.json` for Antigravity (and `--hosts antigravity`
 or `--hosts agy` selects it explicitly; `--scope user` wires `~/.gemini/config/hooks.json`).

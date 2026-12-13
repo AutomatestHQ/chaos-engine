@@ -1,6 +1,8 @@
 ---
 name: web-e2e-automation
-description: "Use for web E2E tests: locators, Playwright & Selenium BiDi."
+description: >-
+  Use when writing web E2E tests: locators, network faults, Playwright, and
+  Selenium BiDi; one ref per turn.
 license: MIT
 ---
 
