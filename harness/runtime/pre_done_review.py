@@ -46,9 +46,12 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
 
 GAP_STATUSES = ("blocked", "skipped")
 STATUS_WORDS = ("passed", "pass", "done", "failed", "fail", "blocked", "skipped", "wip", "todo",
-                "in progress", "pending", "mocked", "approved", "fixed")
-# Short forms map to the table spelling; built with zip so no literal key looks like a secret.
+                "in progress", "pending", "mocked")
+# Short forms and review verdicts map to the table spelling; built with zip so no literal key looks like a secret.
 ALIASES = dict(zip(("pass", "fail", "approved", "fixed"), ("passed", "failed", "passed", "passed")))
+_NEGATED_PASS = re.compile(r"\bnot\s+(passed|pass|done|approved|fixed)\b", re.I)
+_FAILURE_FIRST_WORDS = ("failed", "fail", "blocked", "skipped", "wip", "todo", "in progress", "pending")
+_ALL_STATUS_WORDS = STATUS_WORDS + ("approved", "fixed")
 ALTERNATIVE = re.compile(r"\balt:\s*\S.*\b(mock|fixture|stub|fake|simulat|record|emulat)", re.I)
 ALT_TEXT = re.compile(r"\balt:\s*(.*)", re.I)
 NEGATION = re.compile(r"\b(no|not|never|none|candidate|todo|tbd|pending|planned|later|missing|without)\b", re.I)
@@ -71,7 +74,12 @@ def _cells(line: str) -> list[str]:
 
 def norm(status: str) -> str:
     text = status.strip().lower().replace("-", " ").replace("_", " ")
-    for word in sorted(STATUS_WORDS, key=len, reverse=True):
+    if _NEGATED_PASS.search(text):
+        return "failed"
+    for word in sorted(_FAILURE_FIRST_WORDS, key=len, reverse=True):
+        if re.search(rf"\b{word}\b", text):
+            return ALIASES.get(word, word)
+    for word in sorted(_ALL_STATUS_WORDS, key=len, reverse=True):
         if re.search(rf"\b{word}\b", text):
             return ALIASES.get(word, word)
     return text
@@ -1265,10 +1273,15 @@ def _gate_main(path: Path, deliverable_roots: Sequence[str] = ()) -> int:
         print("pre-done: gate json is not an object", file=sys.stderr)
         return 2
     if deliverable_roots:
-        existing = obs.get("work_roots")
-        merged = list(existing) if isinstance(existing, (list, tuple)) else ([existing] if existing else [])
-        merged.extend(deliverable_roots)
-        obs["work_roots"] = merged
+        if "work_roots" in obs:
+            existing = obs.get("work_roots")
+            if isinstance(existing, (list, tuple)) and existing:
+                obs["work_roots"] = [*existing, *deliverable_roots]
+            elif isinstance(existing, (str, Path)) and str(existing).strip():
+                obs["work_roots"] = [existing, *deliverable_roots]
+            # Preserve empty/invalid obs["work_roots"] so _normalize_deliverable_roots fails closed.
+        else:
+            obs["work_roots"] = list(deliverable_roots)
     found = mechanical_problems(obs)
     _print_test_summary(obs)
     root = obs.get("project_root") or obs.get("root")

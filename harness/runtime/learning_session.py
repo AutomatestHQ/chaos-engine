@@ -699,8 +699,11 @@ def aggregate_pdca_rounds(session_id: str, project: Path | None = None) -> dict:
         if verdict:
             verdicts.append(verdict)
         if verdict in {"changes_requested", "fail", "failed", "blocked"}:
-            open_findings = [str(f).strip() for f in (item.get("findings") or []) if str(f or "").strip()]
-        elif verdict in {"approved", "fixed", "pass", "passed"}:
+            for finding in item.get("findings") or []:
+                cleaned = str(finding or "").strip()
+                if cleaned and cleaned not in open_findings:
+                    open_findings.append(cleaned)
+        elif verdict in {"approved", "pass", "passed"}:
             open_findings = []
     latest = verdicts[-1] if verdicts else None
     return {
@@ -711,7 +714,7 @@ def aggregate_pdca_rounds(session_id: str, project: Path | None = None) -> dict:
         "deliverableRoots": deliverable_roots,
         "latestVerdict": latest,
         "openFindings": open_findings,
-        "resolved": bool(verdicts and latest in {"approved", "pass", "passed", "fixed"} and not open_findings),
+        "resolved": bool(verdicts and latest in {"approved", "pass", "passed"} and not open_findings),
         "rounds": rounds,
     }
 

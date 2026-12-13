@@ -2963,9 +2963,15 @@ class InstallReporter:
                     self._truncate(f"  ... download {self._download_total} bytes") + "\n"
                 )
                 self.stream.flush()
-            if self._thread is None:
+            is_alive = getattr(self._thread, "is_alive", None)
+            if (
+                self.mode != "json"
+                and self._env.get("CHAOS_ENGINE_QUIET") != "1"
+                and (self._thread is None or (callable(is_alive) and not is_alive()))
+            ):
+                thread_name = "chaos-engine-installer" if self.cursor else "chaos-engine-heartbeat"
                 self._thread = threading.Thread(
-                    target=self._ticker, name="chaos-engine-installer", daemon=True
+                    target=self._ticker, name=thread_name, daemon=True
                 )
                 self._thread.start()
 
@@ -4136,8 +4142,7 @@ def format_install_report(
             lines.append(_align_report("Trace", shown, color=color, intensity=intensity))
         else:
             label = _align_report("Trace", "", color=color, intensity=intensity).rstrip()
-            if not color:
-                label = re.sub(r" +\x1b\[0m$", "\x1b[0m", label)
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
             lines.append(label)
             # A path stays whole. Wrapping it splits install-trace.json.
             lines.append("  " + _linked_or_plain(trace_path, trace_shown, hyperlinks=hyperlinks))
@@ -4151,10 +4156,7 @@ def format_install_report(
             lines.append(_align_report("Guide", guide, color=color, intensity=intensity))
         else:
             label = _align_report("Guide", "", color=color, intensity=intensity).rstrip()
-            if not color:
-                # An unpainted empty label was rstripped, so the pad goes too.
-                # Colour kept the pad inside the SGR, ahead of the reset.
-                label = re.sub(r" +\x1b\[0m$", "\x1b[0m", label)
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
             lines.append(label)
             lines.extend("  " + item for item in layout_lines(guide, max(10, width - 2), hyperlinks=False))
     if show_receipt_lines:
@@ -4204,8 +4206,7 @@ def format_install_report(
             )
         else:
             label = _align_report("Receipt", "", color=color, intensity=intensity).rstrip()
-            if not color:
-                label = re.sub(r" +\x1b\[0m$", "\x1b[0m", label)
+            label = re.sub(r" +(\x1b\[0m)?$", r"\1", label)
             lines.append(label)
             lines.append("  " + _linked_or_plain(receipt_path, receipt_label, hyperlinks=hyperlinks))
     if verbose:
@@ -4245,16 +4246,35 @@ def format_install_report(
     if width < 75:
         folded: list[str] = []
         for line in lines:
-            visible = strip_ansi_and_controls(line)
-            if len(visible) <= width or line_may_exceed_width(line):
-                folded.append(line)
-            elif "\x1b" in line:
-                folded.append(fit_visible_cells(line, width, unicode=unicode))
-            else:
-                wrapped = layout_lines(line, width, hyperlinks=hyperlinks)
-                folded.extend(wrapped or [line[:width]])
+            folded.extend(_wrap_report_line(line, width, unicode=unicode, hyperlinks=hyperlinks))
         lines = folded
     return "\n".join(lines) + "\n"
+
+
+def _wrap_report_line(
+    line: str, width: int, *, unicode: bool, hyperlinks: bool
+) -> list[str]:
+    """Wrap narrow report lines while keeping ANSI SGR prefixes and OSC 8 URLs intact."""
+    visible = strip_ansi_and_controls(line)
+    if len(visible) <= width or line_may_exceed_width(line):
+        return [line]
+    if "\x1b" not in line:
+        return layout_lines(line, width, hyperlinks=hyperlinks) or [line[:width]]
+    wrapped_plain = layout_lines(visible, width, hyperlinks=hyperlinks)
+    if not wrapped_plain:
+        return [fit_visible_cells(line, width, unicode=unicode)]
+    prefix_match = re.match(r"^(\s*(?:\x1b\[[0-9;]*m)+[^\x1b\n]+\x1b\[0m)\s+", line)
+    if prefix_match:
+        styled_prefix = prefix_match.group(1)
+        plain_prefix = strip_ansi_and_controls(styled_prefix)
+        if wrapped_plain[0].startswith(plain_prefix):
+            wrapped_plain[0] = styled_prefix + wrapped_plain[0][len(plain_prefix) :]
+        return wrapped_plain
+    full_sgr = re.match(r"^((?:\x1b\[[0-9;]*m)+)([^\x1b]+)(\x1b\[0m)$", line)
+    if full_sgr:
+        lead, _body, reset = full_sgr.groups()
+        return [f"{lead}{part}{reset}" for part in wrapped_plain]
+    return [fit_visible_cells(line, width, unicode=unicode)]
 
 
 def confirm_operation(operation: str, *, input_stream, output) -> None:

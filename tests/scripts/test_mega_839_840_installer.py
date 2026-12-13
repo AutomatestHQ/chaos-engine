@@ -77,6 +77,24 @@ class Issue839PreDoneChecklistTests(unittest.TestCase):
         bare_nothing = "| ID | Verdict |\n| --- | --- |\n| R1 | PASS |\n\n## What's missing\n\nNothing.\n"
         self.assertTrue(any("unverified adversarial pass" in item for item in pre_done_review.review(bare_nothing)))
 
+    def test_negated_and_mixed_verdicts_and_gap_enforcement(self) -> None:
+        for raw in ("NOT FIXED", "NOT APPROVED", "FIXED / FAIL", "APPROVED / FAILED"):
+            self.assertEqual("failed", pre_done_review.norm(raw), raw)
+        verdict_with_prose = (
+            "| ID | Verdict | Notes |\n"
+            "| --- | --- | --- |\n"
+            "| R1 | APPROVED | ok |\n"
+            "| R2 | FIXED | ok |\n\n"
+            "Approved: 1. Fixed: 1.\n\n"
+            "## What's missing\n\n"
+            "Nothing omitted — verified: checked.\n"
+        )
+        self.assertEqual([], pre_done_review.review(verdict_with_prose, [ROOT]))
+        verdict_blocked = "| ID | Result |\n| --- | --- |\n| R1 | BLOCKED |\n\n## What's missing\n\nverified: gap\n"
+        findings = pre_done_review.review(verdict_blocked, [ROOT])
+        self.assertTrue(any("uncited gap" in item for item in findings))
+        self.assertTrue(any("no alternative" in item for item in findings))
+
 
 class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
     """#840: --deliverable-root / work_roots and delegated multi-agent PDCA tracking."""
@@ -137,6 +155,15 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             obs_file = base / "obs.json"
             obs_file.write_text(json.dumps({"project_root": str(primary)}), encoding="utf-8")
             self.assertEqual(2, pre_done_review.main(["--gate", str(obs_file), "--deliverable-root", "   "]))
+
+            valid_deliv = base / "valid-deliv"
+            valid_deliv.mkdir()
+            bad_combo = base / "bad-combo.json"
+            bad_combo.write_text(
+                json.dumps({"project_root": str(primary), "proofs": [{"id": "u", "ran": True}], "work_roots": []}),
+                encoding="utf-8",
+            )
+            self.assertEqual(1, pre_done_review.main(["--gate", str(bad_combo), "--deliverable-root", str(valid_deliv)]))
 
     def test_pdca_round_recording_and_learning_session_aggregation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -207,6 +234,20 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             self.assertEqual(3, receipt["pdcaRounds"]["count"])
             self.assertTrue(receipt["pdcaRounds"]["resolved"])
 
+            sid_open = "pdca-session-840-open"
+            session_scratch.record_pdca_round(
+                project, sid_open, round_id="R1", role="reviewer", verdict="changes_requested", findings=["fix A"]
+            )
+            session_scratch.record_pdca_round(
+                project, sid_open, round_id="R1b", role="reviewer-2", verdict="changes_requested", findings=["fix B"]
+            )
+            session_scratch.record_pdca_round(
+                project, sid_open, round_id="R2", role="implementer", verdict="fixed"
+            )
+            unresolved = learning_session.aggregate_pdca_rounds(sid_open, project)
+            self.assertFalse(unresolved["resolved"])
+            self.assertEqual(["fix A", "fix B"], unresolved["openFindings"])
+
     def test_pdca_round_invalid_partitions_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -253,6 +294,11 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         self.assertEqual("0", kw["env"]["GIT_TERMINAL_PROMPT"])
         self.assertEqual("never", kw["env"]["GCM_INTERACTIVE"])
         self.assertIn("BatchMode=yes", kw["env"]["GIT_SSH_COMMAND"])
+
+        with unittest.mock.patch.object(git_sub, "run", side_effect=fake_run):
+            stores._git(ROOT, "rev-parse", "HEAD")
+        self.assertEqual(subprocess.DEVNULL, seen["kwargs"]["stdin"])
+        self.assertNotIn("timeout", seen["kwargs"])
 
         with unittest.mock.patch.object(
             git_sub, "run", side_effect=subprocess.TimeoutExpired(["git"], 120)
@@ -355,14 +401,18 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         fake_proc = unittest.mock.Mock()
         fake_proc.pid = 424242
         fake_proc.poll.return_value = None
-        fake_proc.wait.side_effect = [subprocess.TimeoutExpired(["cmd"], 10), 0]
+        fake_proc.wait.side_effect = [
+            subprocess.TimeoutExpired(["cmd"], 10),
+            subprocess.TimeoutExpired(["cmd"], 5),
+        ]
         ns = stores.run_until_stalled.__globals__
         mock_stop = unittest.mock.Mock()
         with unittest.mock.patch.object(ns["subprocess"], "Popen", return_value=fake_proc), \
                 unittest.mock.patch.dict(ns, {"stop_process_tree": mock_stop}), \
                 unittest.mock.patch.object(ns["time"], "monotonic", side_effect=[0.0, 10.0]):
-            with self.assertRaises(subprocess.TimeoutExpired):
-                stores.run_until_stalled(["slow"], max_wall_clock_seconds=5.0, capture_output=True)
+            with self.assertRaises(subprocess.TimeoutExpired) as ctx:
+                stores.run_until_stalled(["slow"], max_wall_clock_seconds=4.0, capture_output=True)
+        self.assertEqual(4.0, ctx.exception.timeout)
         mock_stop.assert_called_once_with(fake_proc)
         fake_proc.kill.assert_called_once()
 
@@ -472,12 +522,63 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
 
     def test_shell_scripts_include_timeouts_and_aligned_card_colons(self) -> None:
         sh_text = (ROOT / "install.sh").read_text(encoding="utf-8")
-        ps1_text = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        ps1_raw = (ROOT / "install.ps1").read_bytes()
+        ps1_text = ps1_raw.decode("utf-8")
+        self.assertFalse(ps1_raw.startswith(b"\xef\xbb\xbf"), "install.ps1 must not have UTF-8 BOM")
         self.assertIn("--connect-timeout 15 --max-time 120", sh_text)
         self.assertIn("--timeout=30 --tries=3", sh_text)
         self.assertIn('  Hosts  : $_ce_hosts', sh_text)
         self.assertIn('  Host   : $_ce_detected', sh_text)
         self.assertIn('  Preview: ', sh_text)
-        self.assertIn('  Next   : ', sh_text)
+        self.assertEqual(6, sh_text.count('  Next   : '))
+        self.assertNotIn('  Next  :', sh_text)
         self.assertIn('"--connect-timeout", "15", "--max-time", "120"', ps1_text)
         self.assertIn("--disable-interactivity", ps1_text)
+
+    def test_narrow_color_report_wraps_scope_and_action_without_truncating_or_trailing_spaces(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_root = Path(tmp) / "very-long-user-state-root-path" / "nested" / "chaos"
+            state_root.mkdir(parents=True)
+            with unittest.mock.patch.object(
+                BOOTSTRAP,
+                "detect_install_hosts",
+                return_value=[("codex", "Codex", True)],
+            ):
+                narrow = BOOTSTRAP.format_install_report(
+                    project=Path(tmp),
+                    doctor_status="healthy",
+                    healthy=2,
+                    total=2,
+                    commit="c" * 40,
+                    clients={"codex": {"status": "healthy"}},
+                    repository="ShaftHQ/chaosengine-harness",
+                    source_label="ShaftHQ/chaosengine-harness@main",
+                    elapsed="00:02",
+                    color=True,
+                    intensity=True,
+                    unicode=True,
+                    width=50,
+                    probes={"codex": {"status": "configured"}},
+                    hyperlinks=False,
+                    show_receipt_lines=False,
+                    scope="user",
+                    state_root=state_root,
+                )
+        self.assertIn(".codex/hooks.json", " ".join(narrow.split()))
+        self.assertIn("active in every folder", " ".join(narrow.split()))
+        self.assertNotIn(" \x1b[0m\n", narrow)
+        for line in narrow.splitlines():
+            visible = BOOTSTRAP.strip_ansi_and_controls(line)
+            if not BOOTSTRAP.line_may_exceed_width(line):
+                self.assertLessEqual(len(visible), 50, line)
+
+    def test_begin_download_restarts_finished_heartbeat_thread(self) -> None:
+        pipe = io.StringIO()
+        rep = BOOTSTRAP.InstallReporter(stream=pipe, clock=lambda: 1.0, environ={"TERM": "xterm"})
+        dead = unittest.mock.Mock()
+        dead.is_alive.return_value = False
+        rep._thread = dead
+        with unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start"):
+            rep.begin_download(1024, detail="fetching")
+        self.assertIsNot(dead, rep._thread)
+        rep.close()

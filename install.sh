@@ -1354,10 +1354,10 @@ _ce_first_run_card() {
       fi
       ;;
     MINGW*|MSYS*|CYGWIN*)
-      echo "  Next  : verifying Python, downloading bootstrap, and provisioning (~60s)." >&2
+      echo "  Next   : verifying Python, downloading bootstrap, and provisioning (~60s)." >&2
       ;;
     *)
-      echo "  Next  : bootstrap download and setup (~60s)." >&2
+      echo "  Next   : bootstrap download and setup (~60s)." >&2
       ;;
   esac
 

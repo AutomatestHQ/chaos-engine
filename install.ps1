@@ -1,4 +1,4 @@
-﻿# Install or upgrade ChaosEngine into the current directory.
+# Install or upgrade ChaosEngine into the current directory.
 # Run this from the target project folder:
 #   irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1" | iex
 [CmdletBinding(PositionalBinding = $false)]
