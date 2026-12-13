@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, skills_root  # noqa: E402
-HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity", "grok-bot", )
+HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity", "grok-bot", "openbot")
 
 
 def _load(name: str, path: Path):

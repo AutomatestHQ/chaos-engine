@@ -23,6 +23,7 @@ Ambiguous asks -> decision-ready specs. Load ONE card.
 
 ## Rules
 
+- Brain first: check Native Memory (`tool.py memory query`) for hard constraints and MemPalace (`tool.py retrieve --store mempalace`) for prior product decisions.
 - No solution before problem statement.
 - Every spec has measurable acceptance and non-goals.
 - Prefer vertical slices that ship value.

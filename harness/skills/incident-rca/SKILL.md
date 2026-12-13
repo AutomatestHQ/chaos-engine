@@ -23,6 +23,7 @@ Scientific debugging loop. Load ONE card.
 
 ## Rules
 
-- Root cause before fix. 3 failed fixes -> rethink.
+- Brain first: MemPalace (`tool.py retrieve --store mempalace`) for prior incidents, Graphify (`tool.py graphify affected|path`) for blast radius, Native Memory (`tool.py memory query`) for known failure constraints.
+- Root cause before fix. Two-Strike: 2 failed hotfixes lock edits until Architect RCA + `tool.py architect replan`.
 - Minimal repro first; bisect for regressions.
 - Regression test mandatory.

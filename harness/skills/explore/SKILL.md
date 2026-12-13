@@ -25,4 +25,4 @@ Commands:
 
 `overlay.commit` defaults to false. `overlay.vault_mode` defaults to true. `freshness.maxAgeDays` defaults to 30. There is no live model call.
 
-Guide: [explore.md](../../../docs/guides/explore.md). Hosts: [explore-hosts.md](../../../docs/guides/explore-hosts.md).
+Guides (repo-only): `docs/guides/explore.md`, `docs/guides/explore-hosts.md`.

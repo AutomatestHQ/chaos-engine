@@ -28,6 +28,7 @@ Construction standards, language-agnostic. Load ONE card.
 
 ## Rules
 
+- Brain first: run Graphify (`tool.py brain explain|affected`) before refactoring boundaries and `tool.py memory query` for module invariants.
 - Clarity over cleverness. Minimal public surface.
 - Invariants explicit in types/tests, not comments.
 - No speculative abstraction (rule of three).

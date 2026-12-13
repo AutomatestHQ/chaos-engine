@@ -15,5 +15,6 @@ Promoted overlay skills stay inside the user-owned overlay (`.chaos-engine-user/
 | cursor | no | `tool.py entry` lists promoted skill paths; fallback: `tool.py explore`. |
 | antigravity | no | `tool.py entry` lists promoted skill paths; fallback: `tool.py explore`. |
 | grok-bot | no | `tool.py entry` lists promoted skill paths; fallback: `tool.py explore`. |
+| openbot | no | `tool.py entry` lists promoted skill paths; fallback: `tool.py explore`. |
 
 Skill contract: [explore.md](explore.md). Related: [start-developer.md](start-developer.md).

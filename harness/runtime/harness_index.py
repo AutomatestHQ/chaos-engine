@@ -119,18 +119,18 @@ SKILLS = (
     ("git-cleanup", "portable", "skills/git-cleanup/SKILL.md", "Use when cleaning dirty worktrees or stray branches (ask first).", "delivery"),
     ("ci-cd", "portable", "skills/ci-cd/SKILL.md", "Use when auditing, designing, or speeding up CI/CD & PR waits.",
      "delivery"),
-    ("security-audit", "portable", "skills/security-audit/SKILL.md", "Use when auditing a repository we own or designing executable security tests; an independent second pass confirms findings.",
+    ("security-audit", "portable", "skills/security-audit/SKILL.md", "Use to audit owned repos or executable security tests; 2nd pass.",
      "on-demand"),
     # On demand: testing skills stay in the level-1 catalog, not the always-loaded router.
     ("test-engineering", "portable", "skills/test-engineering/SKILL.md", "Use when you route test analysis, coverage evidence, flake triage, and an ISO 29119 report.",
      "on-demand"),
-    ("web-e2e-automation", "portable", "skills/web-e2e-automation/SKILL.md", "Use when writing web E2E tests: locators, network faults, Playwright, and Selenium BiDi; one ref per turn.",
+    ("web-e2e-automation", "portable", "skills/web-e2e-automation/SKILL.md", "Use for web E2E tests: locators, Playwright & Selenium BiDi.",
      "on-demand"),
-    ("api-integration-testing", "portable", "skills/api-integration-testing/SKILL.md", "Use for HTTP, event, or contract API tests; delegate pack syntax via route() and keep coverage, schema, review gates.",
+    ("api-integration-testing", "portable", "skills/api-integration-testing/SKILL.md", "Use for HTTP/event/contract API tests; route() syntax & gates.",
      "on-demand"),
-    ("test-env-setup", "portable", "skills/test-env-setup/SKILL.md", "Use when a web, grid, mobile, or API host needs setup: read-only doctor first; ask before install.",
+    ("test-env-setup", "portable", "skills/test-env-setup/SKILL.md", "Use for web/grid/mobile/API setup: doctor first; ask install.",
      "on-demand"),
-    ("mobile-testing", "portable", "skills/mobile-testing/SKILL.md", "Use when authoring Android/iOS UI tests: probe host, then locators, deep links, permissions, reset.",
+    ("mobile-testing", "portable", "skills/mobile-testing/SKILL.md", "Use for Android/iOS UI tests: probe host, locators and reset.",
      "on-demand"),
     ("database-testing", "portable", "skills/database-testing/SKILL.md", "Use for schema, migrations, ACID, concurrency, and query plans.",
      "on-demand"),
@@ -233,7 +233,7 @@ _USER_OVERLAY_SECTION = (
     "<!-- USER-OVERLAY:START -->\n"
     "Promoted overlay skills are listed by path in `.chaos-engine-state/user-overlay-pointer.md`. "
     "The pointer is CE-owned. Deleting it does not change the user overlay. "
-    "Uninstall removes the pointer. Host fallback: [explore-hosts.md](../../../docs/guides/explore-hosts.md).\n"
+    "Uninstall removes the pointer. Host fallback (repo-only): `docs/guides/explore-hosts.md`.\n"
     "<!-- USER-OVERLAY:END -->\n"
 )
 
@@ -415,6 +415,8 @@ ROUTER_USE = {
     "incident-rca": "scientific debugging, bisect, postmortem",
     "sre-operations": "rollouts, observability, SLO, DR",
     "data-and-ai-systems": "pipelines, contracts, LLM/agent evals",
+    "explore": "refresh or query project knowledge base",
+    "brain-retrieval": "trace callers, impact, and prior decisions",
 }
 
 
@@ -427,6 +429,8 @@ ROUTED_ON_DEMAND = frozenset({
     "incident-rca",
     "sre-operations",
     "data-and-ai-systems",
+    "explore",
+    "brain-retrieval",
 })
 
 
@@ -474,6 +478,8 @@ def render_route_table(index: dict) -> str:
             "incident-rca": "Incident RCA",
             "sre-operations": "SRE operations",
             "data-and-ai-systems": "Data and AI systems",
+            "explore": "Explore",
+            "brain-retrieval": "Brain retrieval",
         }.get(entry["name"], entry["name"])
         lines.append(f"| {label} | {use} | [{filename}]({href}) |")
     return "\n".join(lines)

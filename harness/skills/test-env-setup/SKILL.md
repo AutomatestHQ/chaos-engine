@@ -1,6 +1,6 @@
 ---
 name: test-env-setup
-description: "Use when a web, grid, mobile, or API host needs setup: read-only doctor first; ask before install."
+description: "Use for web/grid/mobile/API setup: doctor first; ask install."
 license: MIT
 ---
 
