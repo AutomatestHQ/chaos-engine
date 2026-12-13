@@ -762,7 +762,7 @@ _DERIVED_ARTIFACTS = (
 
 _HOOK_LAZY_PROBE = r"""
 import io, json, os, re, runpy, sys
-root = os.environ["CE_HOOK_CHECK_ROOT"]
+root, raw_payload = sys.argv[1], sys.argv[2]
 harness = os.path.join(root, "harness")
 if harness not in sys.path:
     sys.path.insert(0, harness)
@@ -773,7 +773,7 @@ def _wrapped_compile(pat, flags=0):
         patterns.append(pat)
     return orig_compile(pat, flags)
 re.compile = _wrapped_compile
-sys.stdin = io.StringIO(os.environ["CE_HOOK_CHECK_PAYLOAD"])
+sys.stdin = io.StringIO(raw_payload)
 os.chdir(root)
 sys.argv = ["guard.py"]
 code = 0
@@ -789,10 +789,10 @@ sys.stdout.write("\n" + json.dumps({"code": code, "present": present, "delete_gr
 
 _HOOK_IMPORT_PROBE = r"""
 import importlib, os, pathlib, sys
-root = os.environ["CE_HOOK_CHECK_ROOT"]
+root = sys.argv[1]
 harness = os.path.join(root, "harness")
 hooks_dir = pathlib.Path(harness) / "hooks"
-for entry in (root, harness):
+for entry in (root, harness, str(hooks_dir)):
     if entry not in sys.path:
         sys.path.insert(0, entry)
 facades = (
@@ -868,7 +868,6 @@ def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str
     with tempfile.TemporaryDirectory(prefix="ce-hook-probe-") as iso:
         iso_root = Path(iso)
         base_env = os.environ.copy()
-        base_env["CE_HOOK_CHECK_ROOT"] = str(root)
         base_env["PYTHONPATH"] = str(root / "harness")
         base_env["HOME"] = str(iso_root / "h")
         base_env["USERPROFILE"] = str(iso_root / "h")
@@ -894,13 +893,11 @@ def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str
             ("Bash", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "prepush-bash", "cwd": str(root), "tool_input": {"command": "git status"}}),
         )
         for label, payload in payloads:
-            env = dict(base_env)
-            env["CE_HOOK_CHECK_PAYLOAD"] = json.dumps(payload)
             try:
                 proc = subprocess.run(
-                    [sys.executable, "-c", _HOOK_LAZY_PROBE],
+                    [sys.executable, "-c", _HOOK_LAZY_PROBE, str(root), json.dumps(payload)],
                     cwd=root,
-                    env=env,
+                    env=base_env,
                     capture_output=True,
                     text=True,
                     check=False,
@@ -925,7 +922,7 @@ def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str
                 )
         try:
             imp_proc = subprocess.run(
-                [sys.executable, "-c", _HOOK_IMPORT_PROBE],
+                [sys.executable, "-c", _HOOK_IMPORT_PROBE, str(root)],
                 cwd=root,
                 env=base_env,
                 capture_output=True,

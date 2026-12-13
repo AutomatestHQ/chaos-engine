@@ -406,9 +406,12 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
             bases.append(Path(env_val))
     import tempfile
     bases.append(Path(tempfile.gettempdir()))
-    home = Path.home()
-    for rel_brain in ((".gemini", "antigravity-cli", "brain"), (".gemini", "antigravity", "brain")):
-        bases.append(home.joinpath(*rel_brain))
+    try:
+        home = Path.home()
+        for rel_brain in ((".gemini", "antigravity-cli", "brain"), (".gemini", "antigravity", "brain")):
+            bases.append(home.joinpath(*rel_brain))
+    except (OSError, RuntimeError):
+        pass
     try:
         root = Path(project).resolve()
     except OSError:

@@ -113,7 +113,7 @@ class HardeningEpic848Tests(unittest.TestCase):
                 "python3 -c \"import sys; sys.modules['os'].remove('.cursor/hooks.json')\"",
                 "python3 -c \"from pathlib import Path; print(1, file=open(Path('.cursor/hooks.json'), 'w'))\"",
                 "python3 -c \"import os; os.open('.cursor/hooks.json', 1)\"",
-                "python3 -c \"import os; os.fdopen(3, 'w')\"",
+                "python3 -c \"import os; os.fdopen(3, 'w') # .cursor/hooks.json\"",
                 "python3 -c \"import shutil; shutil.copy('/tmp/a', '.cursor/hooks.json')\"",
                 "python3 -c \"import tempfile; tempfile.NamedTemporaryFile(dir='.chaos-engine/hooks/')\"",
                 "python3 -c \"import fileinput; list(fileinput.input('.cursor/hooks.json', inplace=True))\"",

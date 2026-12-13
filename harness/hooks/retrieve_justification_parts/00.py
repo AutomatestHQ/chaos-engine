@@ -274,8 +274,6 @@ def project_root(start: Path | None = None) -> Path:
 
 def _repo_root_for_target(path: Path) -> Path | None:
     """Return enclosing ChaosEngine or git repo root if *path* lies inside one."""
-    import tempfile
-
     try:
         cur = path.resolve()
     except OSError:
@@ -286,10 +284,20 @@ def _repo_root_for_target(path: Path) -> Path | None:
     except OSError:
         cur = cur.parent
     non_project_roots: set[Path] = set()
-    for special in (Path.home(), Path(tempfile.gettempdir())):
+    raw_specials: list[Path] = []
+    try:
+        raw_specials.append(Path.home())
+    except (OSError, RuntimeError):
+        pass
+    for env_key in ("TMPDIR", "TEMP", "TMP"):
+        env_val = os.environ.get(env_key, "").strip()
+        if env_val:
+            raw_specials.append(Path(env_val))
+    raw_specials.extend([Path("/tmp"), Path("/var/tmp"), Path("/dev/shm")])
+    for special in raw_specials:
         try:
             non_project_roots.add(special.resolve())
-        except OSError:
+        except (OSError, RuntimeError):
             pass
     for candidate in (cur, *cur.parents):
         try:
