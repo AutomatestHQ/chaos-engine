@@ -1001,11 +1001,11 @@ def _unwrap_nonposix_code(raw_code: str, shlex_mod) -> str | None:
     return parts[0] if len(parts) == 1 else None
 
 
-def _extract_inline_python_code(raw_seg: str) -> str | None:
+def _extract_inline_python_code(raw_seg: str, *, posix: bool | None = None) -> str | None:
     """Extract inline ``-c`` Python snippet from *raw_seg* via lazy ``shlex``."""
     import shlex
 
-    posix_mode = os.name != "nt"
+    posix_mode = (os.name != "nt") if posix is None else posix
     try:
         tokens = shlex.split(raw_seg, posix=posix_mode)
     except ValueError:

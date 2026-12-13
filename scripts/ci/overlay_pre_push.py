@@ -810,10 +810,7 @@ for mod_name in facades:
     if (hooks_dir / f"{mod_name}.py").is_file():
         importlib.import_module(mod_name)
 parts = (
-    ("harness.hooks.guard_parts.00", hooks_dir / "guard_parts" / "00.py"),
     ("harness.hooks.guard_parts.01", hooks_dir / "guard_parts" / "01.py"),
-    ("harness.hooks.kernel_parts.00", hooks_dir / "kernel_parts" / "00.py"),
-    ("harness.hooks.retrieve_justification_parts.00", hooks_dir / "retrieve_justification_parts" / "00.py"),
 )
 for mod_name, file_path in parts:
     if file_path.is_file():

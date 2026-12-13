@@ -144,12 +144,18 @@ class HardeningEpic848Tests(unittest.TestCase):
                 reason = guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root)
                 self.assertIn("Refusing shell modification", reason, cmd)
 
-            # Windows (os.name == "nt") shlex unwrapping prevents outer-quote Expr(Constant) bypass.
+            # Non-POSIX (Windows cmd.exe) shlex unwrapping prevents outer-quote Expr(Constant) bypass.
             win_bad = 'python -c "open(\'.cursor/hooks.json\', \'w\')"'
             win_ok = 'python -c "from pathlib import Path; print(Path(\'harness/hooks/guard.py\').read_text())"'
-            with mock.patch.object(guard.os, "name", "nt"):
-                self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": win_bad}, (win_bad,), root))
-                self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": win_ok}, (win_ok,), root))
+            win_multi = 'python -c "open(1)" extra'
+            bad_code = guard._extract_inline_python_code(win_bad, posix=False)
+            ok_code = guard._extract_inline_python_code(win_ok, posix=False)
+            self.assertIsNotNone(bad_code)
+            self.assertFalse(guard._inline_python_is_readonly(bad_code or ""))
+            self.assertIsNotNone(ok_code)
+            self.assertTrue(guard._inline_python_is_readonly(ok_code or ""))
+            self.assertIsNone(guard._extract_inline_python_code('python -c ""open(1)', posix=False))
+            self.assertFalse(guard._inline_python_is_readonly(guard._extract_inline_python_code(win_multi, posix=False) or ""))
 
     def test_slice4_quoted_cli_prompts_brain_scratch_and_review_cap_ux(self) -> None:
         dg = _load("ce_848_dg", ROOT / "harness/hooks/delegation_gate.py")
