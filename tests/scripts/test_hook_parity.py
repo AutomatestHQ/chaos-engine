@@ -1594,6 +1594,23 @@ class HookPathIssueTests(unittest.TestCase):
         )
         self.assertEqual(0, completed.returncode, completed.stderr)
 
+    def test_latency_floor_shift_and_p50_retry(self):
+        hl = load(ROOT / "scripts" / "ci" / "hook_latency.py", "ce_hook_latency_835")
+        report = {
+            name: {"p50": 1.0, "p95": 1.0}
+            for name in hl.LINUX_BUDGETS
+        }
+        # Exact PR #832 shard 1 jitter observation: pre_unmatched p50=45.231 with floor_ms=13.266
+        report["pre_unmatched"] = {"p50": 45.231, "p95": 49.211}
+        self.assertTrue(hl.linux_failures(report))
+        self.assertEqual([], hl.linux_failures(report, floor_ms_val=13.266))
+        # Capped floor shift cannot mask a genuine regression
+        report["pre_unmatched"] = {"p50": 60.0, "p95": 65.0}
+        self.assertTrue(hl.linux_failures(report, floor_ms_val=100.0))
+        # measure() retries once on p50 overrun (not just p95 overrun)
+        src = (ROOT / "scripts" / "ci" / "hook_latency.py").read_text(encoding="utf-8")
+        self.assertIn('row["p50"] > budget["p50"] or row["p95"] > budget["p95"]', src)
+
 
 if __name__ == "__main__":
     unittest.main()

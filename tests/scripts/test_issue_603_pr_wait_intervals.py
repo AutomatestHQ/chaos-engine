@@ -204,6 +204,54 @@ class WaitPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             WPC.main(["--pr", "1", "--rerun-grace-seconds", "-1"])
 
+    def test_terminal_failures_classify_red_and_fail_fast_or_settled_red_exit(self):
+        for state in ("FAILURE", "TIMED_OUT", "ERROR", "ACTION_REQUIRED", "STALE", "CANCELLED"):
+            with self.subTest(state=state):
+                self.assertEqual(
+                    ("RED",),
+                    WPC.classify_checks([{"name": "ci", "state": state, "bucket": "fail"}]),
+                )
+        # registration_grace=True only keeps CANCELLED pending (#6196); FAILURE is still RED
+        self.assertEqual(("RED",), WPC.classify_checks([{"name": "ci", "state": "FAILURE", "bucket": "fail"}], registration_grace=True))
+
+        # --fail-fast exits 1 on poll 1 without sleeping even while another check is IN_PROGRESS
+        slept_ff: list[int] = []
+        def fake_ff(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "pr", "view"]:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha1"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(
+                    returncode=0,
+                    stdout='[{"name": "shard1", "state": "FAILURE", "bucket": "fail"}, {"name": "macos", "state": "IN_PROGRESS", "bucket": "pending"}]',
+                    stderr="",
+                )
+            return mock.MagicMock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_ff):
+            code = WPC.main(["--pr", "832", "--fail-fast"], _sleep=slept_ff.append, _max_polls=10)
+        self.assertEqual(1, code)
+        self.assertEqual([], slept_ff)
+
+        # Default (no --fail-fast): settled RED across 2 consecutive polls on the same head_sha exits 1 instead of idling 45m
+        slept_settled: list[int] = []
+        def fake_settled(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "pr", "view"]:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha1"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(
+                    returncode=0,
+                    stdout='[{"name": "shard1", "state": "FAILURE", "bucket": "fail"}, {"name": "shard2", "state": "SUCCESS", "bucket": "pass"}]',
+                    stderr="",
+                )
+            if cmd[:3] == ["gh", "run", "list"]:
+                return mock.MagicMock(returncode=0, stdout="[]", stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_settled):
+            code2 = WPC.main(["--pr", "832", "--adaptive"], _sleep=slept_settled.append, _max_polls=20)
+        self.assertEqual(1, code2)
+        self.assertEqual([60], slept_settled)
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())
