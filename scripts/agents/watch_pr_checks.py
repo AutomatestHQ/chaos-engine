@@ -193,6 +193,7 @@ def _evaluate_rerun_gate(
     rerun_seen_active: dict[str, bool],
     waited_seconds: int,
     grace_seconds: int,
+    head_sha: str | None = None,
 ) -> tuple[bool, str | None, bool]:
     """Check whether any watched rerun is still propagating, active, or failed.
 
@@ -204,9 +205,13 @@ def _evaluate_rerun_gate(
     for rid in rerun_ids:
         info = _fetch_run_state(rid)
         if info is None:
-            if waited_seconds < grace_seconds or not rerun_seen_active.get(rid):
+            if waited_seconds < grace_seconds:
                 still_waiting = True
                 phase_override = phase_override or "queued"
+            continue
+        run_head = str(info.get("headSha") or "").strip()
+        if run_head and head_sha and run_head != head_sha:
+            # Rerun belongs to an older commit; do not block the new head on it.
             continue
         status = str(info.get("status") or "").strip().casefold()
         conclusion = str(info.get("conclusion") or "").strip().casefold()
@@ -220,7 +225,7 @@ def _evaluate_rerun_gate(
         elif not rerun_seen_active.get(rid) and waited_seconds < grace_seconds:
             still_waiting = True
             phase_override = phase_override or "queued"
-        elif rerun_seen_active.get(rid) and conclusion in _FAILED_RUN_CONCLUSIONS:
+        elif conclusion in _FAILED_RUN_CONCLUSIONS:
             rerun_failed = True
     return still_waiting, phase_override, rerun_failed
 
@@ -316,17 +321,28 @@ def main(
                 rerun_seen_active,
                 waited_after_rerun_seconds,
                 args.rerun_grace_seconds,
+                head_sha=head_sha,
             )
-            if rerun_failed or rerun_waiting:
+            if rerun_failed:
+                print(
+                    f"RED head={head_sha} pr={pr_number} rerun_failed=true",
+                    file=sys.stderr,
+                )
+                return 1
+            if rerun_waiting:
                 is_green = False
                 if rerun_phase == "in_progress" or phase == "idle":
                     phase = rerun_phase or phase
-        elif is_green:
-            active_runs = _fetch_active_runs_for_sha(head_sha)
-            if active_runs:
+        if is_green:
+            if head_sha is None:
                 is_green = False
-                statuses = {str(r.get("status") or "").strip().casefold() for r in active_runs}
-                phase = "in_progress" if "in_progress" in statuses else "queued"
+                phase = "queued"
+            else:
+                active_runs = _fetch_active_runs_for_sha(head_sha)
+                if active_runs:
+                    is_green = False
+                    statuses = {str(r.get("status") or "").strip().casefold() for r in active_runs}
+                    phase = "in_progress" if "in_progress" in statuses else "queued"
 
         token = wake_file_token(wake_path)
         wake_ready = token is not None and token != seen_wake

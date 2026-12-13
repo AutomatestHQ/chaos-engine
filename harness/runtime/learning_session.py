@@ -660,8 +660,9 @@ def finalize(
     apply_upstream: bool = False,
     note: str | None = None,
     upstream_runner=None,
+    allow_upstream_create: bool | None = None,
 ) -> dict[str, object]:
-    """Record a portable completion receipt. Never auto-opens draft PRs."""
+    """Record a portable completion receipt. Never auto-opens draft PRs or creates issues unconsented."""
     if not isinstance(session_id, str) or not session_id.strip():
         raise ValueError("session id required")
     if disposition not in {"issues-first", "no-durable", "blocked"}:
@@ -671,11 +672,26 @@ def finalize(
     if isinstance(note, str) and note.strip():
         checker = _load_sibling("enhancement_disposition.py")
         if checker.abstractable_harness_items(note):
-            harness_upstream = file_abstractable_upstream(
-                note,
-                runner=upstream_runner if upstream_runner is not None else _default_gh,
+            can_create = (
+                allow_upstream_create
+                if allow_upstream_create is not None
+                else (
+                    upstream_runner is not None
+                    or (apply_upstream and _read_consent(_consent_path()) == "allow")
+                )
             )
-            filed_note = cite_harness_upstream(note, harness_upstream)
+            if can_create:
+                harness_upstream = file_abstractable_upstream(
+                    note,
+                    runner=upstream_runner if upstream_runner is not None else _default_gh,
+                )
+                filed_note = cite_harness_upstream(note, harness_upstream)
+            else:
+                harness_upstream = {
+                    "action": "awaiting-approval",
+                    "issues": [],
+                    "implemented": False,
+                }
     tracked = _enhancement_tracking(filed_note, disposition)
     learning = _load_learning()
     receipt = {
@@ -794,6 +810,18 @@ def main(argv: list[str] | None = None) -> int:
         "--host", default=None, help="host id; instruction-only hosts get a retrieve receipt check"
     )
     final.add_argument("--note", default=None, help="terminal note; Enhancements block is checked")
+    final.add_argument(
+        "--apply-upstream",
+        action="store_true",
+        default=False,
+        help="File approved upstream issues only when machine consent is allow.",
+    )
+    final.add_argument(
+        "--no-create",
+        action="store_true",
+        default=False,
+        help="Never run gh issue create during finalization (keep drafts awaiting approval).",
+    )
     runtime = sub.add_parser("finalize-runtime")
     runtime.add_argument("--session-id", required=True)
     runtime.add_argument(
@@ -804,6 +832,18 @@ def main(argv: list[str] | None = None) -> int:
     runtime.add_argument("--silent", action="store_true")
     runtime.add_argument("--no-heuristics", action="store_true")
     runtime.add_argument("--host", default=None)
+    runtime.add_argument(
+        "--apply-upstream",
+        action="store_true",
+        default=False,
+        help="File approved upstream issues only when machine consent is allow.",
+    )
+    runtime.add_argument(
+        "--no-create",
+        action="store_true",
+        default=False,
+        help="Never run gh issue create during finalization (keep drafts awaiting approval).",
+    )
     consent = sub.add_parser("consent")
     consent.add_argument("decision", choices=("allow", "deny", "revoke", "status"))
     args = parser.parse_args(argv)
@@ -817,13 +857,15 @@ def main(argv: list[str] | None = None) -> int:
         print(decision)
         return 0
     try:
+        allow_create = bool(getattr(args, "apply_upstream", False) and not getattr(args, "no_create", False))
         result = finalize(
             args.session_id,
             disposition=args.disposition,
             extract_heuristics=not args.no_heuristics,
             host=args.host,
-            apply_upstream=True,
+            apply_upstream=allow_create,
             note=getattr(args, "note", None),
+            allow_upstream_create=allow_create and _read_consent(_consent_path()) == "allow",
         )
     except (OSError, RuntimeError, ValueError) as error:
         if getattr(args, "silent", False):

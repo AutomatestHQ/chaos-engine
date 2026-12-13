@@ -79,8 +79,8 @@ GEMINI_EVENTS = {
     "PreToolUse": "BeforeTool",
     "PostToolUse": "AfterTool",
     "SubagentStart": "BeforeAgent",
-    "SubagentStop": "AfterAgent",
     "Stop": "AfterAgent",
+    "SubagentStop": "AfterAgent",
 }
 _PAYLOAD_PATHS = (
     "hooks",
