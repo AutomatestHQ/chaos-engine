@@ -147,7 +147,7 @@ class HardeningEpic848Tests(unittest.TestCase):
             # Non-POSIX (Windows cmd.exe) shlex unwrapping prevents outer-quote Expr(Constant) bypass.
             win_bad = 'python -c "open(\'.cursor/hooks.json\', \'w\')"'
             win_ok = 'python -c "from pathlib import Path; print(Path(\'harness/hooks/guard.py\').read_text())"'
-            win_multi = 'python -c "open(1)" extra'
+            win_multi = 'python -c "open(\'f\', \'w\')" extra'
             bad_code = guard._extract_inline_python_code(win_bad, posix=False)
             ok_code = guard._extract_inline_python_code(win_ok, posix=False)
             self.assertIsNotNone(bad_code)
