@@ -125,7 +125,9 @@ class HardeningEpic846Tests(unittest.TestCase):
                 "git add harness/hooks/guard_parts/01.py && git commit -m \"msg\"",
                 "python3 -m pytest tests/scripts/test_guard.py",
                 "PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests/scripts/test_guard.py",
+                "GH_TOKEN=x gh issue create --title x --body \"mention .chaos-engine/hooks/ and settings.json\"",
                 "python3.14 -c \"from pathlib import Path; print(len(Path('harness/hooks/guard.py').read_text()))\"",
+                "python3 -c \"print(len(open('harness/hooks/guard.py', encoding='utf-8').read()))\"",
             )
             for cmd in allowed:
                 self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
@@ -140,9 +142,14 @@ class HardeningEpic846Tests(unittest.TestCase):
                 "ls .cursor/hooks.json | xargs rm",
                 "git checkout -- .agents/hooks.json",
                 "python3 -c \"open('/tmp/x/hooks.disabled', 'w').write('x')\"",
+                "python3 -c \"from pathlib import Path; print(1, file=open(Path('.cursor/hooks.json'), 'w'))\"",
+                "python3 -c \"print(1, file=open(str('.cursor/hooks.json'), 'w'))\"",
+                "python3 -c \"print(1, file=open(\n'.cursor/hooks.json',\n'w'\n))\"",
                 "python3 -c \"from pathlib import Path; print('x', file=Path('.cursor/hooks.json').open('w'))\"",
                 "python3 -c \"import os; os.unlink ('.cursor/hooks.json')\"",
                 "python3 -c \"m='w'; open('.cursor/hooks.json', m)\"",
+                "py -3 -c \"from pathlib import Path; Path('.cursor/hooks.json').write_text('x')\"",
+                "py -3 -c \"import os; os.remove('.cursor/hooks.json')\"",
                 "node -e 1 .opencode/plugins/x.js",
                 "find . -name hooks.json -delete",
                 'echo "$(rm .cursor/hooks.json)"',

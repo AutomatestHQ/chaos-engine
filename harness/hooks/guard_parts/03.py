@@ -814,14 +814,14 @@ def _degraded_required_gate_name(event_name: str, tool_name: str, tool_input: ob
 
 _UNQUOTED_REDIRECT_RE = re.compile(r">>(?!&)|>(?!&)")
 _ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
-_PY_OPEN_MUTATE_RE = re.compile(
-    r"""(?:\.\s*open\s*\(|\bopen\s*\([^)\n]*,)(?!\s*(?:mode\s*=\s*)?(?:\)|['"][rtb]*['"]\s*[,)]))""",
-    re.IGNORECASE,
-)
+_OPEN_CALL_RE = re.compile(r"(\.\s*)?\bopen\s*\(", re.IGNORECASE)
+_READ_MODE_LIT_RE = re.compile(r"""^['"][rtb]+['"]$""", re.IGNORECASE)
+_SAFE_OPEN_KWARG_RE = re.compile(r"^(?:encoding|errors|newline|buffering|closefd)\s*=", re.IGNORECASE)
 _SHELL_MUTATOR_RE = re.compile(
     r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs|echo"
     r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
     r"|set-content|add-content|out-file|new-item|remove-item)(?![a-z0-9_-])"
+    r"|(?:^|[\s;|&/])py(?:\s+-3(?:\.\d+)?)?(?=\s|$)"
     r"|-delete\b|-exec\b|git\s+(?:checkout|restore|apply)|open\s*\()",
     re.IGNORECASE,
 )
@@ -919,9 +919,84 @@ def _split_unquoted_segments(unquoted: str) -> list[str]:
     return [seg.strip() for seg in re.split(r"\s*(?:&&|\|\||[;\n|])\s*", unquoted) if seg.strip()]
 
 
+def _split_top_level_call_args(cmd: str, open_paren_idx: int) -> tuple[list[str], bool]:
+    """Return (top_level_args, closed) starting just after '(' at open_paren_idx."""
+    args: list[str] = []
+    cur: list[str] = []
+    depth = 1
+    quote = ""
+    i = open_paren_idx + 1
+    n = len(cmd)
+    while i < n and depth > 0:
+        ch = cmd[i]
+        if quote:
+            cur.append(ch)
+            if ch == "\\" and i + 1 < n:
+                cur.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            cur.append(ch)
+            i += 1
+            continue
+        if ch in "([{":
+            depth += 1
+            cur.append(ch)
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                tail = "".join(cur).strip()
+                if tail:
+                    args.append(tail)
+                return args, True
+            cur.append(ch)
+        elif ch == "," and depth == 1:
+            args.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    return args, False
+
+
+def _has_unsafe_open_call(cmd: str) -> bool:
+    """True when any open(...) or .open(...) call may open for writing."""
+    for match in _OPEN_CALL_RE.finditer(cmd):
+        is_method = bool(match.group(1))
+        args, closed = _split_top_level_call_args(cmd, match.end() - 1)
+        if not closed:
+            return True
+        rest = args if is_method else args[1:]
+        mode_seen = False
+        for idx, arg in enumerate(rest):
+            if arg.startswith("*"):
+                return True
+            if "=" in arg and not arg.startswith(("'", '"')):
+                key, val = arg.split("=", 1)
+                if key.strip().casefold() == "mode":
+                    mode_seen = True
+                    if not _READ_MODE_LIT_RE.match(val.strip()):
+                        return True
+                    continue
+                if _SAFE_OPEN_KWARG_RE.match(arg):
+                    continue
+                return True
+            if idx == 0 and not mode_seen:
+                mode_seen = True
+                if not _READ_MODE_LIT_RE.match(arg):
+                    return True
+                continue
+    return False
+
+
 def _has_python_mutation_primitive(cmd: str) -> bool:
     compact = re.sub(r"\s*\(", "(", cmd.casefold())
-    if _PY_OPEN_MUTATE_RE.search(cmd):
+    if _has_unsafe_open_call(cmd):
         return True
     return any(tok in compact for tok in _INLINE_PY_MUTATORS)
 
@@ -940,7 +1015,8 @@ def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...]) -> boo
     unquoted_has_marker = any(m in low_unquoted for m in markers)
     for seg in segments:
         if _READONLY_CMD_RE.match(seg):
-            if seg.casefold().startswith("gh ") and unquoted_has_marker:
+            seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
+            if seg_cmd.startswith("gh ") and unquoted_has_marker:
                 return False
             continue
         if _INLINE_PY_EXEC_RE.match(seg):
