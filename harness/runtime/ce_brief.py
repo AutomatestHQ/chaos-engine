@@ -42,11 +42,19 @@ def build_brief(project: Path | None = None, max_bytes: int = DEFAULT_MAX_BYTES)
     skipped: list[str] = []
     lines = list(CORE_LOCATORS)
 
-    identity_candidates = (
-        (root / ".chaos-engine" / "identity.md", ".chaos-engine/identity.md"),
-        (root / "harness" / "identity.md", "harness/identity.md"),
-        (root / "chaos-engine" / "identity.md", "chaos-engine/identity.md"),
-    )
+    is_source_checkout = (root / "harness" / "identity.md").is_file() and (root / "harness" / "tool.py").is_file()
+    if is_source_checkout:
+        identity_candidates = (
+            (root / "harness" / "identity.md", "harness/identity.md"),
+            (root / ".chaos-engine" / "identity.md", ".chaos-engine/identity.md"),
+            (root / "chaos-engine" / "identity.md", "chaos-engine/identity.md"),
+        )
+    else:
+        identity_candidates = (
+            (root / ".chaos-engine" / "identity.md", ".chaos-engine/identity.md"),
+            (root / "harness" / "identity.md", "harness/identity.md"),
+            (root / "chaos-engine" / "identity.md", "chaos-engine/identity.md"),
+        )
     identity_added = False
     for path, locator in identity_candidates:
         if path.is_file():

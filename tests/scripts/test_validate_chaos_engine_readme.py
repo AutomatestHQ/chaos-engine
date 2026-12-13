@@ -28,6 +28,10 @@ def _ignore_repo_copy(directory, contents):
     ignored = set(shutil.ignore_patterns(".git", "__pycache__", ".chaos-engine", ".chaos-engine-state")(directory, contents))
     if Path(directory).resolve() == ROOT.resolve():
         ignored.update(name for name in contents if name.startswith("tmp"))
+        ignored.update(
+            name for name in (".grok", "plugins", ".chaos-engine.lock", ".chaos-engine-runtime.lock", ".graphifyignore")
+            if name in contents
+        )
     folder = Path(directory)
     ignored.update(name for name in contents if (folder / name).is_symlink() and not (folder / name).exists())
     return ignored

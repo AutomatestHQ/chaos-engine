@@ -2006,9 +2006,7 @@ def _installer_url(url: str) -> tuple[str, str] | None:
     return owner, repo
 
 
-# Same ids as bootstrap.INSTALL_HOST_IDS. Closed set so a host token cannot
-# hide a substitution. Fail closed if the installer list grows.
-_INSTALL_HOST_IDS = frozenset({
+_FALLBACK_INSTALL_HOST_IDS = frozenset({
     "claude",
     "codex",
     "grok",
@@ -2021,6 +2019,42 @@ _INSTALL_HOST_IDS = frozenset({
     "grok-bot",
     "openbot",
 })
+
+
+def _load_install_host_ids() -> frozenset[str]:
+    """Derive host ids dynamically from canonical ``runtime/install_options.py`` (#846)."""
+    candidates = []
+    resolver = globals().get("_overlay_module")
+    if callable(resolver):
+        candidates.append(resolver("install_options.py"))
+    here = Path(__file__).resolve()
+    candidates.extend([
+        here.parents[1] / "runtime" / "install_options.py",
+        here.parents[2] / "runtime" / "install_options.py",
+    ])
+    loader = globals().get("_ce_load_module")
+    if not callable(loader):
+        try:
+            from hooks import _part_loader
+            loader = _part_loader.load_module
+        except ImportError:
+            loader = None
+    for path in candidates:
+        if path and path.is_file() and callable(loader):
+            try:
+                mod = loader("_ce_guard_install_options", path)
+                host_ids = set(getattr(mod, "HOST_IDS", ()))
+                host_ids.update(getattr(mod, "HOST_ALIASES", {}).keys())
+                if host_ids:
+                    return frozenset(host_ids)
+            except Exception:
+                continue
+    return _FALLBACK_INSTALL_HOST_IDS
+
+
+# Derived from canonical runtime/install_options.py (closed set so a host token cannot
+# hide a substitution).
+_INSTALL_HOST_IDS = _load_install_host_ids()
 _STDOUT_REDIRECT_OPS = frozenset({">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>>"})
 _STDOUT_DUP = frozenset({"2>&1", "1>&2"})
 _ATTACHED_STDOUT = _LazyPattern(r"(?:&>>?|[12]?>>?)[^$`<>()|&;\s]+\Z")

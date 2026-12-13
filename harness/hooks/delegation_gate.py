@@ -137,7 +137,7 @@ _NEGATED_EDIT = re.compile(
 _CONSULT_TYPE = re.compile(r"research|owner[-_\s]?consult|consultant|explore", re.IGNORECASE)
 _READ_ONLY_TEXT = re.compile(r"\bread[-\s]?only\b|\bowner[-\s]?consult\b", re.IGNORECASE)
 _EDIT_VERB = re.compile(
-    r"\b(?:implement|edit|fix|change|write|update|add|modify|refactor|create)\b",
+    r"(?<![A-Za-z0-9_-])(?:implement|edit|fix|change|write|update|add|modify|refactor|create)(?![A-Za-z0-9_-])",
     re.IGNORECASE,
 )
 _CLAUSE_END = frozenset(".!?\n;:")

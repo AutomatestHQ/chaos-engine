@@ -59,7 +59,9 @@ DIRECTIVE = (
 DENY = (
     "Architect intake: Rephrase → Respec → Replan → Confirm. "
     "Load codebase-onboarding, architect, and product-discovery before edits. "
-    "Write is denied until a ce-plan/v1 plan for this session has approval.state approved."
+    "Write is denied until a ce-plan/v1 plan for this session has approval.state approved "
+    "(run `tool.py plan new <task>` + `tool.py plan approve <task> --ref <session_id>`, "
+    "or have the owner reply with `skip plan` / `--fast-track`)."
 )
 BIG_OR_VAGUE = 5
 _BYPASS = ("skip plan", "just patch", "--fast-track")
@@ -252,7 +254,7 @@ _SUBAGENT_READONLY_ROLE = _LazyPattern(
     re.IGNORECASE,
 )
 _SUBAGENT_WRITER_HINT = _LazyPattern(
-    r"\b(?:worker|implementer|coder|fixer|implement|fix|edit|write|patch|modify|refactor|create)\b",
+    r"(?<![A-Za-z0-9_-])(?:worker|implementer|coder|fixer|implement|fix|edit|write|patch|modify|refactor|create)(?![A-Za-z0-9_-])",
     re.IGNORECASE,
 )
 ESCALATION_DENY = (

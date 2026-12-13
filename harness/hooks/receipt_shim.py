@@ -45,11 +45,30 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
 
+def _load_instruction_only_hosts() -> tuple[str, ...]:
+    """Derive instruction-only host ids from canonical ``runtime/install_options.py`` (#846)."""
+    here = Path(__file__).resolve()
+    for path in (
+        here.parents[1] / "runtime" / "install_options.py",
+        here.parents[2] / "runtime" / "install_options.py",
+    ):
+        if path.is_file():
+            try:
+                mod = _ce_load_module("_ce_shim_install_options", path)
+                raw = getattr(mod, "INSTRUCTION_ONLY_HOST_IDS", ())
+                hosts = tuple(h for h in raw if h != "independent-bot")
+                if hosts:
+                    return hosts
+            except Exception:
+                continue
+    return ("grok-bot", "openbot")
+
+
 SINK = ".chaos-engine-state/research-receipt.md"
 SHIM_HOSTS = ("cursor", "opencode", "antigravity")
 # Copilot cloud has no project hook file; its setup-steps job runs `ensure` (#6218).
 SETUP_STEP_HOSTS = ("copilot-cloud",)
-INSTRUCTION_ONLY = ("grok-bot", "openbot")
+INSTRUCTION_ONLY = _load_instruction_only_hosts()
 CURSOR_HOOKS = ".cursor/hooks.json"
 CURSOR_EVENTS = ("beforeReadFile", "beforeShellExecution")
 SHIM_RELATIVE = ".chaos-engine/hooks/receipt_shim.py"
