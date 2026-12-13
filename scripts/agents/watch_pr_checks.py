@@ -17,8 +17,11 @@ STATIC_DEFAULT_SECONDS = 30
 ADAPTIVE_IN_PROGRESS_SECONDS = 15
 ADAPTIVE_QUEUED_SECONDS = 30
 ADAPTIVE_BACKOFF_SECONDS = 60
+DEFAULT_RERUN_GRACE_SECONDS = 30
 
 _SETTLED = {"SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "CANCELLED", "TIMED_OUT", "ERROR", "ACTION_REQUIRED"}
+_ACTIVE_RUN_STATES = {"queued", "in_progress", "waiting", "pending", "requested", "expected"}
+_FAILED_RUN_CONCLUSIONS = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
 
 STRUCTURED_FAILURE = {
     "event": "full-scope-failure",
@@ -161,6 +164,67 @@ def _is_merged(pr_number: str) -> bool:
     return bool(data.get("isMerged"))
 
 
+def _fetch_run_state(run_id: str) -> dict | None:
+    """Return ``{status, conclusion, headSha}`` for a workflow run ID, or None on error."""
+    data, err = _gh_json(["run", "view", str(run_id), "--json", "status,conclusion,headSha"])
+    if not isinstance(data, dict) or err:
+        return None
+    return data
+
+
+def _fetch_active_runs_for_sha(head_sha: str | None) -> list[dict]:
+    """Return active workflow runs matching ``head_sha`` (empty list if unavailable)."""
+    if not head_sha:
+        return []
+    data, err = _gh_json(
+        ["run", "list", "--commit", str(head_sha), "--json", "databaseId,status,conclusion"],
+    )
+    if not isinstance(data, list) or err:
+        return []
+    return [
+        item for item in data
+        if isinstance(item, dict)
+        and str(item.get("status") or "").strip().casefold() in _ACTIVE_RUN_STATES
+    ]
+
+
+def _evaluate_rerun_gate(
+    rerun_ids: list[str],
+    rerun_seen_active: dict[str, bool],
+    waited_seconds: int,
+    grace_seconds: int,
+) -> tuple[bool, str | None, bool]:
+    """Check whether any watched rerun is still propagating, active, or failed.
+
+    Returns ``(still_waiting, phase_override, rerun_failed)``.
+    """
+    still_waiting = False
+    phase_override: str | None = None
+    rerun_failed = False
+    for rid in rerun_ids:
+        info = _fetch_run_state(rid)
+        if info is None:
+            if waited_seconds < grace_seconds or not rerun_seen_active.get(rid):
+                still_waiting = True
+                phase_override = phase_override or "queued"
+            continue
+        status = str(info.get("status") or "").strip().casefold()
+        conclusion = str(info.get("conclusion") or "").strip().casefold()
+        if status in _ACTIVE_RUN_STATES:
+            rerun_seen_active[rid] = True
+            still_waiting = True
+            if status == "in_progress":
+                phase_override = "in_progress"
+            elif phase_override is None:
+                phase_override = "queued"
+        elif not rerun_seen_active.get(rid) and waited_seconds < grace_seconds:
+            still_waiting = True
+            phase_override = phase_override or "queued"
+        elif rerun_seen_active.get(rid) and conclusion in _FAILED_RUN_CONCLUSIONS:
+            rerun_failed = True
+    return still_waiting, phase_override, rerun_failed
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -191,10 +255,26 @@ def main(
         "--wake-file", default="",
         help="Path a hook updates on check_suite/check_run. A change skips the poll sleep.",
     )
+    parser.add_argument(
+        "--after-rerun", action="append", default=[],
+        help=(
+            "Workflow run ID just triggered by `gh run rerun`; wait past GitHub's "
+            "propagation window until the rerun enters queued/in_progress and settles before GREEN."
+        ),
+    )
+    parser.add_argument(
+        "--rerun-grace-seconds", type=int, default=DEFAULT_RERUN_GRACE_SECONDS,
+        help=(
+            "Propagation wait window (seconds) for --after-rerun before assuming a "
+            f"completed run already settled (default: {DEFAULT_RERUN_GRACE_SECONDS})."
+        ),
+    )
     args = parser.parse_args(argv)
 
     if args.interval <= 0:
         raise ValueError("interval must be positive")
+    if args.rerun_grace_seconds < 0:
+        raise ValueError("rerun-grace-seconds must be non-negative")
 
     max_polls = _max_polls if _max_polls is not None else default_max_polls(args.interval)
     pr_number = str(args.pr)
@@ -204,6 +284,9 @@ def main(
     wake_path = Path(args.wake_file) if args.wake_file else None
     seen_wake = wake_file_token(wake_path)
     mode = "adaptive" if args.adaptive else "static"
+    rerun_ids = [str(rid).strip() for rid in (args.after_rerun or []) if str(rid).strip()]
+    rerun_seen_active: dict[str, bool] = {rid: False for rid in rerun_ids}
+    waited_after_rerun_seconds = 0
 
     for _poll in range(1, max_polls + 1):
         # Check merge status first when --until-merged is set
@@ -226,6 +309,25 @@ def main(
         seen_sha = head_sha
 
         phase = check_phase(checks)
+        rerun_waiting = False
+        if rerun_ids:
+            rerun_waiting, rerun_phase, rerun_failed = _evaluate_rerun_gate(
+                rerun_ids,
+                rerun_seen_active,
+                waited_after_rerun_seconds,
+                args.rerun_grace_seconds,
+            )
+            if rerun_failed or rerun_waiting:
+                is_green = False
+                if rerun_phase == "in_progress" or phase == "idle":
+                    phase = rerun_phase or phase
+        elif is_green:
+            active_runs = _fetch_active_runs_for_sha(head_sha)
+            if active_runs:
+                is_green = False
+                statuses = {str(r.get("status") or "").strip().casefold() for r in active_runs}
+                phase = "in_progress" if "in_progress" in statuses else "queued"
+
         token = wake_file_token(wake_path)
         wake_ready = token is not None and token != seen_wake
         seen_wake = token
@@ -250,6 +352,8 @@ def main(
             was_green = False
 
         sleep_fn(seconds)
+        if rerun_waiting:
+            waited_after_rerun_seconds += seconds
 
     # Exhausted polls without going green
     if args.until_merged:
