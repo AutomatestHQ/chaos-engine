@@ -242,11 +242,11 @@ def affected_shards(root: Path, changed_paths: list[str], total: int = 6) -> dic
         p = Path(rel)
         if rel.startswith("tests/") and p.name.startswith("test_") and p.suffix == ".py":
             direct_tests.add((root / rel).resolve())
-        elif rel.startswith(("harness/hooks/", "harness/runtime/", "installer/", "scripts/ci/")):
+        elif rel.startswith(("harness/hooks/", "harness/runtime/", "installer/", "scripts/ci/", "scripts/agents/")):
             stem = p.stem
             if stem and stem not in {"__init__", "00", "01", "02", "03", "04", "05", "06", "07", "08"}:
                 tokens.add(stem)
-            if p.parent.name in {"guard_parts", "kernel_parts", "stores_parts", "install_parts", "bootstrap_parts"}:
+            if p.parent.name in {"guard_parts", "kernel_parts", "stores_parts", "install_parts", "bootstrap_parts", "retrieve_justification_parts"}:
                 tokens.add(p.parent.name.removesuffix("_parts"))
     token_re = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in sorted(tokens)) + r")\b") if tokens else None
     matched: dict[int, list[Path]] = {}

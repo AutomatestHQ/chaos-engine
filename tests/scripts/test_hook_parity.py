@@ -899,7 +899,8 @@ class RetrieveGateTests(unittest.TestCase):
                         session_id=event_name,
                         tool_input={"file_path": "kept.txt"},
                     )
-                    self.assertEqual(justify.IMPACT_EDIT_BLOCK, blocked)
+                    self.assertTrue(blocked.startswith(justify.IMPACT_EDIT_BLOCK), blocked)
+                    self.assertIn("kept.txt", blocked)
             for event_name in ("PermissionRequest", "PostToolUse"):
                 with self.subTest(event_name=event_name, gate="read"):
                     self.assertIsNone(

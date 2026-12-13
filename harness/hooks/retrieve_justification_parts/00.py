@@ -283,13 +283,32 @@ def _repo_root_for_target(path: Path) -> Path | None:
             cur = cur.parent
     except OSError:
         cur = cur.parent
+    non_project_roots: set[Path] = set()
+    raw_specials: list[Path] = []
+    try:
+        raw_specials.append(Path.home())
+    except (OSError, RuntimeError):
+        pass
+    for env_key in ("TMPDIR", "TEMP", "TMP"):
+        env_val = os.environ.get(env_key, "").strip()
+        if env_val:
+            raw_specials.append(Path(env_val))
+    raw_specials.extend([Path("/tmp"), Path("/var/tmp"), Path("/dev/shm")])
+    for special in raw_specials:
+        try:
+            non_project_roots.add(special.resolve())
+        except (OSError, RuntimeError):
+            pass
     for candidate in (cur, *cur.parents):
         try:
-            if (
+            resolved = candidate.resolve()
+            has_repo_anchor = (
                 (candidate / ".chaos-engine" / "install.py").is_file()
                 or (candidate / "installer" / "install.py").is_file()
-                or (candidate / ".chaos-engine-state").is_dir()
                 or (candidate / ".git").exists()
+            )
+            if has_repo_anchor or (
+                resolved not in non_project_roots and (candidate / ".chaos-engine-state").is_dir()
             ):
                 return project_root(candidate)
         except OSError:

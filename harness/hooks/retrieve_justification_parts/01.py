@@ -395,16 +395,23 @@ def _outside_project_edit(project: Path, tool_input: dict | None) -> bool:
 
 
 def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
-    """True when every edited path is outside the repo and inside the scratch dir."""
+    """True when every edited path is outside the repo and inside a scratch or brain artifact dir."""
     paths = _input_paths(tool_input or {})
     if not paths:
         return False
-    scratch = os.environ.get("CHAOS_SESSION_WORKTREE", "").strip()
     bases: list[Path] = []
-    if scratch:
-        bases.append(Path(scratch))
+    for env_key in ("CHAOS_SESSION_WORKTREE", "CHAOS_ENGINE_SCRATCH_DIR"):
+        env_val = os.environ.get(env_key, "").strip()
+        if env_val:
+            bases.append(Path(env_val))
     import tempfile
     bases.append(Path(tempfile.gettempdir()))
+    try:
+        home = Path.home()
+        for rel_brain in ((".gemini", "antigravity-cli", "brain"), (".gemini", "antigravity", "brain")):
+            bases.append(home.joinpath(*rel_brain))
+    except (OSError, RuntimeError):
+        pass
     try:
         root = Path(project).resolve()
     except OSError:
@@ -425,7 +432,9 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
             return False
         if candidate == root or root in candidate.parents:
             return False
-        if not any(candidate == base or base in candidate.parents for base in resolved_bases):
+        parts_low = [part.casefold() for part in candidate.parts]
+        in_brain_dir = ".gemini" in parts_low and "brain" in parts_low
+        if not in_brain_dir and not any(candidate == base or base in candidate.parents for base in resolved_bases):
             return False
     return True
 
@@ -597,9 +606,11 @@ def impact_edit_block_reason(
     if not _explicit_stale(text) and edited and all(item in branch_delta_paths(project) for item in edited):
         _mark_session(project, session_id, retrieved=True)
         return None
+    targets = edited or [item for item in _input_paths(tool_input or {}) if item]
+    suffix = f" (target: {', '.join(targets[:3])})" if targets else ""
     if _needs_refresh(text, tool_input):
-        return _rewrite_cli_rj(STALE_EDIT_BLOCK, project)
-    return _rewrite_cli_rj(IMPACT_EDIT_BLOCK, project)
+        return _rewrite_cli_rj(STALE_EDIT_BLOCK, project) + suffix
+    return _rewrite_cli_rj(IMPACT_EDIT_BLOCK, project) + suffix
 
 
 def record_instruction_only_impact_line(project: Path, host: str, status: str = "used") -> str:

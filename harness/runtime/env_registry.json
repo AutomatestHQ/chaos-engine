@@ -1412,6 +1412,19 @@
       "since": "unknown"
     },
     {
+      "name": "CHAOS_ENGINE_SCRATCH_DIR",
+      "class": "internal",
+      "type": "str",
+      "default": "unset",
+      "values": "",
+      "optin": "value",
+      "effect": "Extra scratch directory outside the repo exempt from Graphify impact receipts.",
+      "read_at": [
+        "hooks/retrieve_justification_parts/01.py:403"
+      ],
+      "since": "unknown"
+    },
+    {
       "name": "CHAOS_ENGINE_SESSION_ID",
       "class": "internal",
       "type": "str",
