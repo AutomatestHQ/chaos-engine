@@ -784,7 +784,7 @@ except SystemExit as exc:
 banned = ("urllib.request", "ssl", "http.client", "email", "inspect", "shutil", "dataclasses")
 present = [m for m in banned if m in sys.modules]
 del_group = any("delete|cleanup" in p or "delete-check" in p for p in patterns)
-sys.stdout.write(json.dumps({"code": code, "present": present, "delete_group": del_group}))
+sys.stdout.write("\n" + json.dumps({"code": code, "present": present, "delete_group": del_group}))
 """
 
 _HOOK_IMPORT_PROBE = r"""
@@ -872,9 +872,15 @@ def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str
         base_env["PYTHONPATH"] = str(root / "harness")
         base_env["HOME"] = str(iso_root / "h")
         base_env["USERPROFILE"] = str(iso_root / "h")
+        base_env["LOCALAPPDATA"] = str(iso_root / "la")
+        base_env["APPDATA"] = str(iso_root / "ad")
         base_env["XDG_DATA_HOME"] = str(iso_root / "xd")
         base_env["XDG_STATE_HOME"] = str(iso_root / "xs")
         base_env["CHAOS_ENGINE_STATE_DIR"] = str(iso_root / "s")
+        base_env["CHAOS_ENGINE_USER_DIR"] = str(iso_root / "u")
+        base_env["CHAOS_ENGINE_PROJECT_DIR"] = str(root)
+        base_env.pop("HOOK_LAYER", None)
+        base_env.pop("EFFECTIVE_IDENTITY_POLICY", None)
         payloads = (
             ("Read", {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "prepush-read", "cwd": str(root), "tool_input": {"file_path": "harness/hooks/fast_path.py"}}),
             ("Bash", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "prepush-bash", "cwd": str(root), "tool_input": {"command": "git status"}}),

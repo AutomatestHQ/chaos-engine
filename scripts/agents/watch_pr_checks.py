@@ -307,6 +307,7 @@ def main(
     max_polls = _max_polls if _max_polls is not None else default_max_polls(args.interval)
     pr_number = str(args.pr)
     seen_sha: str | None = None
+    last_nonempty_sha: str | None = None
     was_green = False
     settled_red_polls = 0
     fetch_retry_elapsed = 0
@@ -327,6 +328,8 @@ def main(
         head_sha = _fetch_head_sha(pr_number)
         if head_sha != seen_sha:
             settled_red_polls = 0
+        if head_sha and head_sha != last_nonempty_sha:
+            last_nonempty_sha = head_sha
             fetch_retry_elapsed = 0
             fetch_retry_attempt = 0
         checks = _fetch_checks(pr_number)

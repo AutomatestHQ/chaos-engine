@@ -93,7 +93,7 @@ class HardeningEpic848Tests(unittest.TestCase):
                 "python3 -u -c \"print(len(open('harness/hooks/guard.py', encoding='utf-8').read()))\"",
                 "python3 -c \"open('harness/hooks/guard.py', 'rb').read()\"",
                 "py -3.14 -c \"import json; print(json.loads('{}'))\"",
-                "PYTHONDONTWRITEBYTECODE=1 python3 -c \"import os.path; print(os.path.basename('harness/hooks/guard.py'))\"",
+                "PYTHONDONTWRITEBYTECODE=1 python3 -c \"import hashlib; print(hashlib.sha256(b'guard.py').hexdigest())\"",
                 "python3 -c\"print(open('harness/hooks/guard.py').read())\"",
             )
             for cmd in allowed:
@@ -103,6 +103,9 @@ class HardeningEpic848Tests(unittest.TestCase):
                 "python3 -c \"import io; io.open('.cursor/hooks.json', 'w').write('x')\"",
                 "python3 -c \"import codecs; codecs.open('.cursor/hooks.json', 'w')\"",
                 "python3 -c \"from pathlib import Path; Path('.cursor/hooks.json').open('a')\"",
+                "python3 -c \"from pathlib import io; io.open('.cursor/hooks.json', 'w')\"",
+                "python3 -c \"import os.path; os.path.os.remove('.cursor/hooks.json')\"",
+                "python3 -c \"import sys; sys.modules['os'].remove('.cursor/hooks.json')\"",
                 "python3 -c \"from pathlib import Path; print(1, file=open(Path('.cursor/hooks.json'), 'w'))\"",
                 "python3 -c \"import os; os.open('.cursor/hooks.json', 1)\"",
                 "python3 -c \"import os; os.fdopen(3, 'w')\"",
@@ -127,10 +130,21 @@ class HardeningEpic848Tests(unittest.TestCase):
                 "python3 -c \"from pathlib import Path; Path('.cursor/hooks.json'); def broken(:\"",
                 "python3 -c 'unclosed .cursor/hooks.json",
                 "python3 - <<'PY'\nopen('.cursor/hooks.json','w')\nPY",
+                "echo hi & python3 -c \"open('.cursor/hooks.json', 'w')\"",
+                "ls & rm -f .cursor/hooks.json",
+                "echo hi\rrm -f .cursor/hooks.json",
+                "cat <(rm .cursor/hooks.json)",
             )
             for cmd in blocked:
                 reason = guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root)
                 self.assertIn("Refusing shell modification", reason, cmd)
+
+            # Windows (os.name == "nt") shlex unwrapping prevents outer-quote Expr(Constant) bypass.
+            win_bad = 'python -c "open(\'.cursor/hooks.json\', \'w\')"'
+            win_ok = 'python -c "from pathlib import Path; print(Path(\'harness/hooks/guard.py\').read_text())"'
+            with mock.patch.object(guard.os, "name", "nt"):
+                self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": win_bad}, (win_bad,), root))
+                self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": win_ok}, (win_ok,), root))
 
     def test_slice4_quoted_cli_prompts_brain_scratch_and_review_cap_ux(self) -> None:
         dg = _load("ce_848_dg", ROOT / "harness/hooks/delegation_gate.py")

@@ -562,10 +562,43 @@ _SUBAGENT_NEGATED_EDIT = _LazyPattern(
     r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create)\b",
     re.IGNORECASE,
 )
+_SUBAGENT_QUOTED_CLI_RE = _LazyPattern(
+    r"""(?:"[^"\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^"\n]*"|'[^'\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^'\n]*')""",
+    re.IGNORECASE,
+)
+_SUBAGENT_SKIP_META_KEYS = frozenset({
+    "subagent_type", "subagentType", "agent_type", "agentType",
+    "TypeName", "typeName", "Role", "role", "title", "explanation",
+})
+
+
+def _collect_prompt_strings(value: object, *, skip_meta: bool = False) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Mapping):
+        out: list[str] = []
+        skip = set(_SUBAGENT_SKIP_META_KEYS) if skip_meta else set()
+        if skip_meta and any(
+            isinstance(value.get(k), str) and str(value.get(k)).strip()
+            for k in ("prompt", "Prompt", "task", "instructions", "message", "query")
+        ):
+            skip.add("description")
+        for key, item in value.items():
+            if skip_meta and str(key) in skip:
+                continue
+            out.extend(_collect_prompt_strings(item))
+        return out
+    if isinstance(value, (list, tuple)):
+        out = []
+        for item in value:
+            out.extend(_collect_prompt_strings(item))
+        return out
+    return [str(value)] if value is not None else []
 
 
 def _is_writer_subagent_dispatch(tool_input: object, commands: tuple[str, ...]) -> bool:
     blob_parts = [item for item in commands if isinstance(item, str)]
+    prompt_parts = [item for item in commands if isinstance(item, str)]
     role = ""
     if isinstance(tool_input, Mapping):
         for key in ("subagent_type", "subagentType", "agent_type", "agentType"):
@@ -573,12 +606,17 @@ def _is_writer_subagent_dispatch(tool_input: object, commands: tuple[str, ...]) 
             if isinstance(val, str) and val.strip():
                 role = val.strip()
                 break
-        blob_parts.append(json.dumps(dict(tool_input), ensure_ascii=False))
+        blob_parts.extend(_collect_prompt_strings(tool_input, skip_meta=False))
+        prompt_parts.extend(_collect_prompt_strings(tool_input, skip_meta=True))
     elif tool_input is not None:
-        blob_parts.append(str(tool_input))
+        text = str(tool_input)
+        blob_parts.append(text)
+        prompt_parts.append(text)
     blob = "\n".join(blob_parts)
-    no_examples = re.sub(r"```.*?```", " ", blob, flags=re.DOTALL)
+    prompt_blob = "\n".join(prompt_parts)
+    no_examples = re.sub(r"```.*?```", " ", prompt_blob, flags=re.DOTALL)
     no_examples = re.sub(r"`[^`\n]+`", " ", no_examples)
+    no_examples = _SUBAGENT_QUOTED_CLI_RE.sub(" ", no_examples)
     cleaned = _SUBAGENT_NEGATED_EDIT.sub(" ", no_examples)
     if _SUBAGENT_READONLY_ROLE.search(role) and not _SUBAGENT_WRITER_HINT.search(cleaned):
         return False

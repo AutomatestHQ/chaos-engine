@@ -817,20 +817,38 @@ _ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
 _READ_MODE_LIT_RE = re.compile(r"^[rtb]+$", re.IGNORECASE)
 _SAFE_OPEN_KWARGS = frozenset({"mode", "encoding", "errors", "newline", "buffering", "closefd"})
 _PY_ALLOWED_IMPORTS = frozenset({
-    "pathlib", "json", "re", "sys", "os.path", "posixpath", "ntpath",
-    "hashlib", "tomllib", "collections", "itertools", "functools",
-    "math", "difflib", "ast", "datetime", "typing",
+    "pathlib", "json", "re", "hashlib", "tomllib", "collections",
+    "itertools", "functools", "math", "difflib", "ast", "datetime", "typing",
 })
+_PY_ALLOWED_FROM_EXPORTS = {
+    "pathlib": frozenset({"Path", "PurePath", "PurePosixPath", "PureWindowsPath"}),
+    "json": frozenset({"loads", "load", "dumps"}),
+    "re": frozenset({"compile", "search", "match", "fullmatch", "findall", "finditer", "sub", "split", "IGNORECASE", "MULTILINE", "DOTALL"}),
+    "collections": frozenset({"Counter", "defaultdict", "deque", "OrderedDict", "namedtuple"}),
+    "hashlib": frozenset({"sha256", "sha512", "sha1", "md5", "blake2b", "blake2s"}),
+    "tomllib": frozenset({"loads", "load"}),
+    "itertools": frozenset({"islice", "chain", "groupby"}),
+    "functools": frozenset({"partial", "reduce", "lru_cache"}),
+    "math": frozenset({"ceil", "floor", "sqrt", "log"}),
+    "difflib": frozenset({"unified_diff", "ndiff", "SequenceMatcher"}),
+    "ast": frozenset({"parse", "literal_eval", "walk"}),
+    "datetime": frozenset({"datetime", "date", "time", "timedelta", "timezone"}),
+    "typing": frozenset({"Any", "Optional", "Sequence", "Mapping"}),
+}
 _PY_BANNED_NAMES = frozenset({
     "eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr",
     "globals", "locals", "vars", "breakpoint", "input", "__builtins__",
-    "builtins", "__loader__", "__spec__",
+    "builtins", "__loader__", "__spec__", "FileIO", "os", "io", "sys",
+    "subprocess", "shutil", "importlib",
 })
 _PY_MUTATING_ATTRS = frozenset({
     "write", "writelines", "write_text", "write_bytes", "unlink", "rmdir",
-    "rename", "replace", "chmod", "chown", "touch", "mkdir", "makedirs",
-    "symlink_to", "hardlink_to", "truncate", "remove", "removedirs",
-    "popen", "system", "execv", "execl", "spawnv",
+    "rename", "renames", "replace", "chmod", "lchmod", "chown", "lchown",
+    "fchmod", "fchown", "touch", "mkdir", "makedirs", "symlink_to", "hardlink_to",
+    "truncate", "ftruncate", "remove", "removedirs", "popen", "system",
+    "execv", "execl", "execvp", "execlp", "execve", "spawnv", "spawnvp",
+    "posix_spawn", "link", "symlink", "utime", "mknod", "mkfifo",
+    "os", "io", "sys", "subprocess", "shutil", "importlib", "builtins", "FileIO",
 })
 _SHELL_MUTATOR_RE = re.compile(
     r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs|echo"
@@ -887,7 +905,7 @@ def _has_command_substitution(cmd: str) -> bool:
                 in_double = True
                 i += 1
                 continue
-        if ch == "`" or (ch == "$" and i + 1 < n and cmd[i + 1] == "("):
+        if ch == "`" or (ch == "$" and i + 1 < n and cmd[i + 1] == "(") or (not in_double and ch == "<" and i + 1 < n and cmd[i + 1] == "("):
             return True
         i += 1
     return False
@@ -923,10 +941,6 @@ def _strip_shell_quotes(cmd: str) -> str:
     return "".join(out)
 
 
-def _split_unquoted_segments(unquoted: str) -> list[str]:
-    return [seg.strip() for seg in re.split(r"\s*(?:&&|\|\||[;\n|])\s*", unquoted) if seg.strip()]
-
-
 def _split_raw_shell_segments(cmd: str) -> list[str]:
     """Split *cmd* on unquoted shell operators while preserving quotes inside segments."""
     segments: list[str] = []
@@ -956,7 +970,8 @@ def _split_raw_shell_segments(cmd: str) -> list[str]:
             buf.append(ch)
             i += 1
             continue
-        if ch in {";", "\n", "|"} or (ch == "&" and i + 1 < n and cmd[i + 1] == "&"):
+        is_amp_sep = ch == "&" and not (i > 0 and cmd[i - 1] == ">")
+        if ch in {";", "\n", "\r", "|"} or is_amp_sep:
             seg = "".join(buf).strip()
             if seg:
                 segments.append(seg)
@@ -971,12 +986,24 @@ def _split_raw_shell_segments(cmd: str) -> list[str]:
     return segments
 
 
+def _unwrap_nonposix_code(raw_code: str, shlex_mod) -> str | None:
+    """Strip outer cmd.exe quote delimiters when ``shlex.split(..., posix=False)`` ran."""
+    if raw_code[:1] not in {"'", '"'}:
+        return raw_code
+    try:
+        parts = shlex_mod.split(raw_code, posix=True)
+    except ValueError:
+        return None
+    return parts[0] if len(parts) == 1 else None
+
+
 def _extract_inline_python_code(raw_seg: str) -> str | None:
     """Extract inline ``-c`` Python snippet from *raw_seg* via lazy ``shlex``."""
     import shlex
 
+    posix_mode = os.name != "nt"
     try:
-        tokens = shlex.split(raw_seg, posix=(os.name != "nt"))
+        tokens = shlex.split(raw_seg, posix=posix_mode)
     except ValueError:
         return None
     idx = 0
@@ -1004,9 +1031,13 @@ def _extract_inline_python_code(raw_seg: str) -> str | None:
     while idx < len(tokens):
         tok = tokens[idx]
         if tok == "-c":
-            return tokens[idx + 1] if idx + 1 < len(tokens) else None
+            raw_code = tokens[idx + 1] if idx + 1 < len(tokens) else None
+            if raw_code is None:
+                return None
+            return raw_code if posix_mode else _unwrap_nonposix_code(raw_code, shlex)
         if tok.startswith("-c") and len(tok) > 2:
-            return tok[2:]
+            raw_code = tok[2:]
+            return raw_code if posix_mode else _unwrap_nonposix_code(raw_code, shlex)
         if tok.startswith("-") and tok not in {"-", "--"}:
             idx += 1
             continue
@@ -1062,14 +1093,16 @@ def _inline_python_is_readonly(code: str) -> bool:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 mod = str(alias.name or "")
-                top = mod.split(".", 1)[0]
-                if not (mod in _PY_ALLOWED_IMPORTS or (top in _PY_ALLOWED_IMPORTS and mod != "os")):
+                if mod not in _PY_ALLOWED_IMPORTS:
                     return False
         elif isinstance(node, ast.ImportFrom):
             mod = str(node.module or "")
-            top = mod.split(".", 1)[0]
-            if node.level != 0 or not (mod in _PY_ALLOWED_IMPORTS or top in _PY_ALLOWED_IMPORTS):
+            allowed_exports = _PY_ALLOWED_FROM_EXPORTS.get(mod)
+            if node.level != 0 or not allowed_exports:
                 return False
+            for alias in node.names:
+                if alias.name == "*" or alias.name not in allowed_exports:
+                    return False
         elif isinstance(node, ast.Name):
             if node.id in _PY_BANNED_NAMES:
                 return False
