@@ -19,7 +19,8 @@ ADAPTIVE_QUEUED_SECONDS = 30
 ADAPTIVE_BACKOFF_SECONDS = 60
 DEFAULT_RERUN_GRACE_SECONDS = 30
 
-_SETTLED = {"SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "CANCELLED", "TIMED_OUT", "ERROR", "ACTION_REQUIRED"}
+_SETTLED = {"SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "CANCELLED", "TIMED_OUT", "ERROR", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
+_TERMINAL_FAILURE_STATES = {"FAILURE", "TIMED_OUT", "ERROR", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 _ACTIVE_RUN_STATES = {"queued", "in_progress", "waiting", "pending", "requested", "expected"}
 _FAILED_RUN_CONCLUSIONS = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
 
@@ -94,8 +95,10 @@ def classify_checks(
     *,
     registration_grace: bool = False,
 ) -> tuple[str, ...]:
-    """PENDING while a required check is still registering; otherwise RED on cancel."""
+    """RED on terminal failure (or non-grace cancel); PENDING while registering; else GREEN."""
     states = [str(item.get("state") or "") for item in checks]
+    if any(state in _TERMINAL_FAILURE_STATES for state in states):
+        return ("RED",)
     if any(state == "CANCELLED" for state in states):
         if registration_grace:
             return ("PENDING",)
@@ -274,6 +277,10 @@ def main(
             f"completed run already settled (default: {DEFAULT_RERUN_GRACE_SECONDS})."
         ),
     )
+    parser.add_argument(
+        "--fail-fast", action="store_true", default=False,
+        help="Exit 1 immediately when any check reaches a terminal failure or non-grace cancelled state.",
+    )
     args = parser.parse_args(argv)
 
     if args.interval <= 0:
@@ -285,6 +292,7 @@ def main(
     pr_number = str(args.pr)
     seen_sha: str | None = None
     was_green = False
+    settled_red_polls = 0
     sleep_fn = _sleep or time.sleep
     wake_path = Path(args.wake_file) if args.wake_file else None
     seen_wake = wake_file_token(wake_path)
@@ -299,6 +307,8 @@ def main(
             return 0
 
         head_sha = _fetch_head_sha(pr_number)
+        if head_sha != seen_sha:
+            settled_red_polls = 0
         checks = _fetch_checks(pr_number)
 
         # Fetch failure (gh error or non-list payload) — never exit 0 on bad data.
@@ -309,6 +319,7 @@ def main(
         classification = classify_checks(checks)
 
         is_green = classification == ("GREEN",)
+        is_red = classification == ("RED",)
 
         # Adopt the head SHA from every poll and classify its checks.
         seen_sha = head_sha
@@ -334,6 +345,7 @@ def main(
                 if rerun_phase == "in_progress" or phase == "idle":
                     phase = rerun_phase or phase
         if is_green:
+            settled_red_polls = 0
             if head_sha is None:
                 is_green = False
                 phase = "queued"
@@ -343,6 +355,31 @@ def main(
                     is_green = False
                     statuses = {str(r.get("status") or "").strip().casefold() for r in active_runs}
                     phase = "in_progress" if "in_progress" in statuses else "queued"
+        elif is_red and not rerun_waiting and not args.until_merged:
+            if args.fail_fast:
+                print(
+                    f"RED head={head_sha} pr={pr_number} fail_fast=true",
+                    file=sys.stderr,
+                )
+                return 1
+            if phase == "idle" and head_sha is not None:
+                active_runs = _fetch_active_runs_for_sha(head_sha)
+                if active_runs:
+                    settled_red_polls = 0
+                    statuses = {str(r.get("status") or "").strip().casefold() for r in active_runs}
+                    phase = "in_progress" if "in_progress" in statuses else "queued"
+                else:
+                    settled_red_polls += 1
+                    if settled_red_polls >= 2:
+                        print(
+                            f"RED head={head_sha} pr={pr_number} settled=true",
+                            file=sys.stderr,
+                        )
+                        return 1
+            else:
+                settled_red_polls = 0
+        else:
+            settled_red_polls = 0
 
         token = wake_file_token(wake_path)
         wake_ready = token is not None and token != seen_wake

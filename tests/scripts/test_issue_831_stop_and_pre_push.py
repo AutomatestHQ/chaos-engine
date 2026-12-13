@@ -233,6 +233,42 @@ class Issue831Test(unittest.TestCase):
             self.assertEqual(0, self.git_hooks.main(["--adopter-pre-push", str(p)]))
             self.assertEqual("", self.guard._overlay_push_block(("git push origin feat",), p))
 
+    def test_adopter_pre_push_fails_closed_on_malformed_list_and_dict_schemas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            (p / ".chaos-engine").mkdir()
+            (p / "pr.md").write_text("Closes #1\n", encoding="utf-8")
+            (p / "cat.txt").write_text("OK\n", encoding="utf-8")
+
+            bad_cases = [
+                ("invalid-pre-push-config:token_checks", {"quality_preflight": {"enabled": True, "token_checks": 123}}),
+                ("invalid-pre-push-config:token_checks", {"quality_preflight": {"enabled": True, "token_checks": "cat.txt"}}),
+                ("invalid-pre-push-config:token_checks-entry", {"quality_preflight": {"enabled": True, "token_checks": ["not-a-dict"]}}),
+                (
+                    "invalid-pre-push-config:forbidden_tokens",
+                    {"quality_preflight": {"enabled": True, "token_checks": [{"path": "cat.txt", "forbidden_tokens": 99}]}},
+                ),
+                (
+                    "invalid-pre-push-config:required_tokens",
+                    {"quality_preflight": {"enabled": True, "token_checks": [{"path": "cat.txt", "required_tokens": "OK"}]}},
+                ),
+                (
+                    "invalid-pre-push-config:forbidden_issues",
+                    {"closing_keywords": {"enabled": True, "pr_body_file": "pr.md", "forbidden_issues": 10}},
+                ),
+                (
+                    "invalid-pre-push-config:required_sections",
+                    {"closing_keywords": {"enabled": True, "pr_body_file": "pr.md", "required_sections": "## Summary"}},
+                ),
+            ]
+            for expected_reason, payload in bad_cases:
+                with self.subTest(expected_reason=expected_reason, payload=payload):
+                    (p / ".chaos-engine" / "pre-push.json").write_text(json.dumps(payload), encoding="utf-8")
+                    res = self.git_hooks.evaluate_adopter_pre_push(p)
+                    self.assertFalse(res["ok"])
+                    self.assertIn(expected_reason, res["reasons"])
+                    self.assertEqual(1, self.git_hooks.main(["--adopter-pre-push", str(p)]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -74,8 +74,8 @@ old run. A pull request body must carry a receipt line
 `retrieve: used`, `retrieve: skipped(<reason>)`, or `retrieve: exempt(<reason>)`
 before `gh pr create`.
 
-The shared watcher is `scripts/agents/watch_pr_checks.py` (use `--after-rerun <run_id>` with `--rerun-grace-seconds` after `gh run rerun` so it waits past GitHub's propagation window and checks active `headSha` runs before reporting `GREEN`). It is a bounded
-`for` loop (never `while True`). It exits non-zero and wakes on a failed,
+The shared watcher is `scripts/agents/watch_pr_checks.py` (use `--after-rerun <run_id>` with `--rerun-grace-seconds` after `gh run rerun` so it waits past GitHub's propagation window and checks active `headSha` runs before reporting `GREEN`, and `--fail-fast` to exit `1` immediately when any terminal failure/cancelled check appears). It is a bounded
+`for` loop (never `while True`), classifying terminal failures (`FAILURE`, `TIMED_OUT`, `ERROR`, `ACTION_REQUIRED`, `STALE`, or non-grace `CANCELLED`) as `RED` and exiting non-zero once settled `RED` persists across consecutive same-SHA polls. It exits non-zero and wakes on a failed,
 cancelled, or timed-out check, on BLOCKED or DIRTY, on dequeue, on a stuck
 merge-queue head (no merge_group progress for 20 minutes), and on its own
 deadline. After enqueue it logs the queue position. `preflight_unbounded_loops`

@@ -475,24 +475,50 @@ def branch_aware_patch_coverage(report_path: Path) -> tuple[float | None, dict[s
     return pct, counts
 
 
+def _validate_str_list(raw: object, reason: str, reasons: list[str]) -> list[str]:
+    """Validate optional JSON string list config, failing closed on non-list or non-str items."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or any(not isinstance(item, str) for item in raw):
+        reasons.append(reason)
+        return []
+    return [item for item in raw if item]
+
+
 def validate_pr_closing_keywords(
     body_text: str,
     *,
     require_closing_keyword: bool = True,
-    forbidden_issues: tuple[int | str, ...] | list[int | str] = (),
-    required_sections: tuple[str, ...] | list[str] = (),
+    forbidden_issues: object = (),
+    required_sections: object = (),
 ) -> list[str]:
-    """Validate PR closing keywords, forbidden epic closers, and required sections (#831)."""
+    """Validate PR closing keywords, forbidden epic closers, and required sections (#831, #833)."""
     reasons: list[str] = []
     matches = _CLOSING_KEYWORD_RE.findall(body_text or "")
     matched_nums = {num for pair in matches for num in pair if num}
     if require_closing_keyword and not matched_nums:
         reasons.append("missing-closing-keyword")
-    forbidden = {str(x).lstrip("#").strip() for x in (forbidden_issues or ()) if str(x).strip()}
+    if forbidden_issues is None:
+        forbidden: set[str] = set()
+    elif not isinstance(forbidden_issues, (list, tuple, set, frozenset)) or any(
+        isinstance(x, bool) or not isinstance(x, (str, int)) for x in forbidden_issues
+    ):
+        reasons.append("invalid-pre-push-config:forbidden_issues")
+        forbidden = set()
+    else:
+        forbidden = {str(x).lstrip("#").strip() for x in forbidden_issues if str(x).strip()}
     for bad in sorted(matched_nums & forbidden):
         reasons.append(f"forbidden-closing-keyword:#{bad}")
-    for section in required_sections or ():
-        token = str(section or "").strip()
+    if required_sections is None:
+        sections: list[str] = []
+    elif not isinstance(required_sections, (list, tuple, set, frozenset)) or any(
+        not isinstance(x, str) for x in required_sections
+    ):
+        reasons.append("invalid-pre-push-config:required_sections")
+        sections = []
+    else:
+        sections = [str(section or "").strip() for section in required_sections]
+    for token in sections:
         if token and token not in (body_text or ""):
             reasons.append(f"missing-pr-section:{token}")
     return reasons
@@ -561,12 +587,26 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
             body_text = ck_cfg["pr_body"]
         else:
             reasons.append("pr-body-missing")
+        raw_forbidden = ck_cfg.get("forbidden_issues")
+        if raw_forbidden is not None and (
+            not isinstance(raw_forbidden, list)
+            or any(isinstance(x, bool) or not isinstance(x, (str, int)) for x in raw_forbidden)
+        ):
+            reasons.append("invalid-pre-push-config:forbidden_issues")
+            raw_forbidden = ()
+        raw_sections = ck_cfg.get("required_sections")
+        if raw_sections is not None and (
+            not isinstance(raw_sections, list)
+            or any(not isinstance(x, str) for x in raw_sections)
+        ):
+            reasons.append("invalid-pre-push-config:required_sections")
+            raw_sections = ()
         if "pr-body-missing" not in reasons:
             ck_reasons = validate_pr_closing_keywords(
                 body_text,
                 require_closing_keyword=bool(ck_cfg.get("require_closing_keyword", True)),
-                forbidden_issues=ck_cfg.get("forbidden_issues") or (),
-                required_sections=ck_cfg.get("required_sections") or (),
+                forbidden_issues=raw_forbidden or (),
+                required_sections=raw_sections or (),
             )
             details["closing_keywords"] = {"reasons": ck_reasons}
             reasons.extend(ck_reasons)
@@ -575,20 +615,39 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
     if qp_cfg is not None and not isinstance(qp_cfg, dict):
         reasons.append("invalid-pre-push-config:quality_preflight")
     elif isinstance(qp_cfg, dict) and qp_cfg.get("enabled", True):
-        for check in qp_cfg.get("token_checks") or ():
-            if not isinstance(check, dict):
-                continue
-            target = _resolve_within_project(root, str(check.get("path") or ""))
-            if target is None or not target.is_file():
-                reasons.append(f"token-check-missing:{check.get('path')}")
-                continue
-            content = target.read_text(encoding="utf-8", errors="replace")
-            for tok in check.get("forbidden_tokens") or ():
-                if str(tok) and str(tok) in content:
-                    reasons.append(f"forbidden-token:{check.get('path')}:{tok}")
-            for tok in check.get("required_tokens") or ():
-                if str(tok) and str(tok) not in content:
-                    reasons.append(f"missing-token:{check.get('path')}:{tok}")
+        raw_checks = qp_cfg.get("token_checks")
+        if raw_checks is not None and not isinstance(raw_checks, list):
+            reasons.append("invalid-pre-push-config:token_checks")
+        elif isinstance(raw_checks, list):
+            for check in raw_checks:
+                if not isinstance(check, dict):
+                    reasons.append("invalid-pre-push-config:token_checks-entry")
+                    continue
+                forbidden_tokens = _validate_str_list(
+                    check.get("forbidden_tokens"),
+                    "invalid-pre-push-config:forbidden_tokens",
+                    reasons,
+                )
+                required_tokens = _validate_str_list(
+                    check.get("required_tokens"),
+                    "invalid-pre-push-config:required_tokens",
+                    reasons,
+                )
+                raw_path = check.get("path")
+                if not isinstance(raw_path, str) or not raw_path.strip():
+                    reasons.append("invalid-pre-push-config:token-check-path")
+                    continue
+                target = _resolve_within_project(root, raw_path)
+                if target is None or not target.is_file():
+                    reasons.append(f"token-check-missing:{raw_path}")
+                    continue
+                content = target.read_text(encoding="utf-8", errors="replace")
+                for tok in forbidden_tokens:
+                    if tok in content:
+                        reasons.append(f"forbidden-token:{raw_path}:{tok}")
+                for tok in required_tokens:
+                    if tok not in content:
+                        reasons.append(f"missing-token:{raw_path}:{tok}")
 
     return {"configured": True, "ok": not reasons, "reasons": reasons, "details": details}
 

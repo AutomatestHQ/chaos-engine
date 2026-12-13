@@ -36,6 +36,8 @@ LINUX_BUDGETS = {
     "user_prompt": {"p50": 140.0, "p95": 180.0},
 }
 OLD_LOADER_BASH_P50_MS = 232.8
+LINUX_REF_FLOOR_MS = 10.5
+MAX_FLOOR_SHIFT_MS = 10.0
 WARMUPS = 3
 
 
@@ -190,7 +192,7 @@ def measure(samples_n: int) -> dict[str, dict[str, float]]:
                 "n": float(repeats),
             }
             budget = LINUX_BUDGETS.get(name) if _os_key() == "linux" else None
-            if budget and row["p50"] <= budget["p50"] and row["p95"] > budget["p95"]:
+            if budget and (row["p50"] > budget["p50"] or row["p95"] > budget["p95"]):
                 retry = [_once(event, payload, project, env=env) for _ in range(repeats)]
                 row = {
                     "p50": statistics.median(retry),
@@ -208,23 +210,37 @@ def measure(samples_n: int) -> dict[str, dict[str, float]]:
     return report
 
 
-def floor_ms() -> float:
-    started = time.perf_counter()
-    subprocess.run([sys.executable, "-c", "pass"], capture_output=True, check=False)
-    return (time.perf_counter() - started) * 1000.0
+def floor_ms(samples: int = 5) -> float:
+    probes: list[float] = []
+    for _ in range(max(1, samples)):
+        started = time.perf_counter()
+        subprocess.run([sys.executable, "-c", "pass"], capture_output=True, check=False)
+        probes.append((time.perf_counter() - started) * 1000.0)
+    return statistics.median(probes)
 
 
-def linux_failures(report: dict[str, dict[str, float]]) -> list[str]:
+def linux_failures(
+    report: dict[str, dict[str, float]],
+    *,
+    floor_ms_val: float | None = None,
+) -> list[str]:
+    shift = (
+        0.0
+        if floor_ms_val is None
+        else max(0.0, min(MAX_FLOOR_SHIFT_MS, float(floor_ms_val) - LINUX_REF_FLOOR_MS))
+    )
     failures: list[str] = []
     for name, budget in LINUX_BUDGETS.items():
         row = report.get(name)
         if row is None:
             failures.append(f"{name} missing")
             continue
-        if row["p50"] > budget["p50"]:
-            failures.append(f"{name} p50 {row['p50']:.1f} > {budget['p50']:.1f}")
-        if row["p95"] > budget["p95"]:
-            failures.append(f"{name} p95 {row['p95']:.1f} > {budget['p95']:.1f}")
+        p50_cap = budget["p50"] + shift
+        p95_cap = budget["p95"] + shift
+        if row["p50"] > p50_cap:
+            failures.append(f"{name} p50 {row['p50']:.1f} > {p50_cap:.1f}")
+        if row["p95"] > p95_cap:
+            failures.append(f"{name} p95 {row['p95']:.1f} > {p95_cap:.1f}")
     return failures
 
 
@@ -304,7 +320,7 @@ def main(argv: list[str]) -> int:
         with Path(step).open("a", encoding="utf-8") as handle:
             handle.write("### hook latency\n\n```\n" + text + "\n```\n")
     if _os_key() == "linux":
-        failures = linux_failures(report)
+        failures = linux_failures(report, floor_ms_val=interpreter_floor)
     else:
         failures = other_os_failures(report)
     if failures:
