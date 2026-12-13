@@ -18,6 +18,8 @@ ADAPTIVE_IN_PROGRESS_SECONDS = 15
 ADAPTIVE_QUEUED_SECONDS = 30
 ADAPTIVE_BACKOFF_SECONDS = 60
 DEFAULT_RERUN_GRACE_SECONDS = 30
+DEFAULT_FETCH_GRACE_SECONDS = 30
+FETCH_RETRY_BACKOFF_SECONDS = (3, 5, 5, 5, 6, 6)
 
 _SETTLED = {"SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "CANCELLED", "TIMED_OUT", "ERROR", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 _TERMINAL_FAILURE_STATES = {"FAILURE", "TIMED_OUT", "ERROR", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
@@ -95,7 +97,9 @@ def classify_checks(
     *,
     registration_grace: bool = False,
 ) -> tuple[str, ...]:
-    """RED on terminal failure (or non-grace cancel); PENDING while registering; else GREEN."""
+    """RED on terminal failure (or non-grace cancel); PENDING when empty or registering; else GREEN."""
+    if not checks:
+        return ("PENDING",)
     states = [str(item.get("state") or "") for item in checks]
     if any(state in _TERMINAL_FAILURE_STATES for state in states):
         return ("RED",)
@@ -118,10 +122,13 @@ def _gh_json(args: list[str], *, json_flag: bool = True) -> tuple[dict | None, s
         # Append --json only if the caller did not already include it.
         if "--json" not in args:
             args = list(args) + ["--json"]
-    result = subprocess.run(
-        ["gh"] + args,
-        capture_output=True, text=True, timeout=30,
-    )
+    try:
+        result = subprocess.run(
+            ["gh"] + args,
+            capture_output=True, text=True, timeout=30,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return None, str(exc)
     if result.returncode != 0:
         return None, result.stderr
     try:
@@ -278,6 +285,13 @@ def main(
         ),
     )
     parser.add_argument(
+        "--fetch-grace-seconds", type=int, default=DEFAULT_FETCH_GRACE_SECONDS,
+        help=(
+            "Bounded backoff window (seconds) to retry transient post-push FETCH_FAIL or "
+            f"empty check lists while GitHub registers check-runs (default: {DEFAULT_FETCH_GRACE_SECONDS})."
+        ),
+    )
+    parser.add_argument(
         "--fail-fast", action="store_true", default=False,
         help="Exit 1 immediately when any check reaches a terminal failure or non-grace cancelled state.",
     )
@@ -287,12 +301,16 @@ def main(
         raise ValueError("interval must be positive")
     if args.rerun_grace_seconds < 0:
         raise ValueError("rerun-grace-seconds must be non-negative")
+    if args.fetch_grace_seconds < 0:
+        raise ValueError("fetch-grace-seconds must be non-negative")
 
     max_polls = _max_polls if _max_polls is not None else default_max_polls(args.interval)
     pr_number = str(args.pr)
     seen_sha: str | None = None
     was_green = False
     settled_red_polls = 0
+    fetch_retry_elapsed = 0
+    fetch_retry_attempt = 0
     sleep_fn = _sleep or time.sleep
     wake_path = Path(args.wake_file) if args.wake_file else None
     seen_wake = wake_file_token(wake_path)
@@ -309,12 +327,34 @@ def main(
         head_sha = _fetch_head_sha(pr_number)
         if head_sha != seen_sha:
             settled_red_polls = 0
+            fetch_retry_elapsed = 0
+            fetch_retry_attempt = 0
         checks = _fetch_checks(pr_number)
 
-        # Fetch failure (gh error or non-list payload) — never exit 0 on bad data.
-        if checks is None:
-            print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
-            return 1
+        # Retry transient gh fetch errors/timeouts and initial empty check lists within grace.
+        if checks is None or checks == []:
+            reason_tag = "" if checks is None else " reason=empty_checks"
+            if _poll < max_polls and fetch_retry_elapsed < args.fetch_grace_seconds:
+                delay = min(
+                    FETCH_RETRY_BACKOFF_SECONDS[min(fetch_retry_attempt, len(FETCH_RETRY_BACKOFF_SECONDS) - 1)],
+                    args.fetch_grace_seconds - fetch_retry_elapsed,
+                )
+                fetch_retry_attempt += 1
+                fetch_retry_elapsed += delay
+                seen_sha = head_sha
+                print(
+                    f"FETCH_RETRY pr={pr_number} head={head_sha}{reason_tag} attempt={fetch_retry_attempt} wait={delay}s",
+                    file=sys.stderr,
+                )
+                sleep_fn(delay)
+                continue
+            if checks is None:
+                print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
+                return 1
+
+        if checks:
+            fetch_retry_elapsed = 0
+            fetch_retry_attempt = 0
 
         classification = classify_checks(checks)
 

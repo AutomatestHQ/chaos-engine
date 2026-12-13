@@ -746,6 +746,188 @@ def _portable_installer_neutrality_failures(root: Path, paths: list[str]) -> lis
     return failures
 
 
+_DERIVED_ARTIFACTS = (
+    "docs/source-inventory.md",
+    "harness/references/harness-map.md",
+    "harness/manifests/harness-index.json",
+    "harness/references/catalog.md",
+    "harness/manifests/always-loaded-budget.json",
+    "installer/bootstrap.py",
+    "harness/runtime/ce_ui.py",
+    "docs/reference/settings.md",
+    "docs/reference/keywords.md",
+    "docs/agents/reference.md",
+    "llms.txt",
+)
+
+_HOOK_LAZY_PROBE = r"""
+import io, json, os, re, runpy, sys
+root = os.environ["CE_HOOK_CHECK_ROOT"]
+harness = os.path.join(root, "harness")
+if harness not in sys.path:
+    sys.path.insert(0, harness)
+patterns = []
+orig_compile = re.compile
+def _wrapped_compile(pat, flags=0):
+    if isinstance(pat, str):
+        patterns.append(pat)
+    return orig_compile(pat, flags)
+re.compile = _wrapped_compile
+sys.stdin = io.StringIO(os.environ["CE_HOOK_CHECK_PAYLOAD"])
+os.chdir(root)
+sys.argv = ["guard.py"]
+code = 0
+try:
+    runpy.run_path(os.path.join(harness, "hooks", "guard.py"), run_name="__main__")
+except SystemExit as exc:
+    code = exc.code if isinstance(exc.code, int) else 0
+banned = ("urllib.request", "ssl", "http.client", "email", "inspect", "shutil", "dataclasses")
+present = [m for m in banned if m in sys.modules]
+del_group = any("delete|cleanup" in p or "delete-check" in p for p in patterns)
+sys.stdout.write(json.dumps({"code": code, "present": present, "delete_group": del_group}))
+"""
+
+_HOOK_IMPORT_PROBE = r"""
+import importlib, os, pathlib, sys
+root = os.environ["CE_HOOK_CHECK_ROOT"]
+harness = os.path.join(root, "harness")
+hooks_dir = pathlib.Path(harness) / "hooks"
+for entry in (root, harness):
+    if entry not in sys.path:
+        sys.path.insert(0, entry)
+facades = (
+    "guard",
+    "kernel",
+    "retrieve_justification",
+    "delegation_gate",
+    "lifecycle",
+    "fast_path",
+    "receipt_shim",
+    "entry_gate",
+    "continuation_gate",
+)
+for mod_name in facades:
+    if (hooks_dir / f"{mod_name}.py").is_file():
+        importlib.import_module(mod_name)
+parts = (
+    ("harness.hooks.guard_parts.00", hooks_dir / "guard_parts" / "00.py"),
+    ("harness.hooks.guard_parts.01", hooks_dir / "guard_parts" / "01.py"),
+    ("harness.hooks.kernel_parts.00", hooks_dir / "kernel_parts" / "00.py"),
+    ("harness.hooks.retrieve_justification_parts.00", hooks_dir / "retrieve_justification_parts" / "00.py"),
+)
+for mod_name, file_path in parts:
+    if file_path.is_file():
+        importlib.import_module(mod_name)
+"""
+
+
+def _dirty_generated_artifact_failures(root: Path) -> list[str]:
+    """Fail when CI-checked derived artifacts have uncommitted edits (uncached live check, #848)."""
+    if not (root / ".git").exists():
+        return []
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--", *_DERIVED_ARTIFACTS],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    dirty: list[str] = []
+    for raw_line in proc.stdout.splitlines():
+        if len(raw_line) < 4:
+            continue
+        item = raw_line[3:].strip()
+        if " -> " in item:
+            item = item.split(" -> ", 1)[1].strip()
+        item = item.strip('"')
+        if item and item not in dirty:
+            dirty.append(item)
+    if not dirty:
+        return []
+    return [
+        f"dirty-generated: uncommitted derived artifact(s) ({', '.join(dirty)}); "
+        f"stage and commit before pushing (git add -- {' '.join(dirty)} && git commit)"
+    ]
+
+
+def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str]:
+    """Verify hook allow-path lazy imports and standalone module imports when hooks change (#848)."""
+    import tempfile
+
+    if paths and not any(item.startswith(("harness/hooks/", "harness/runtime/install_options.py")) for item in paths):
+        return []
+    guard_py = root / "harness" / "hooks" / "guard.py"
+    if not guard_py.is_file():
+        return []
+    failures: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="ce-hook-probe-") as iso:
+        iso_root = Path(iso)
+        base_env = os.environ.copy()
+        base_env["CE_HOOK_CHECK_ROOT"] = str(root)
+        base_env["PYTHONPATH"] = str(root / "harness")
+        base_env["HOME"] = str(iso_root / "h")
+        base_env["USERPROFILE"] = str(iso_root / "h")
+        base_env["XDG_DATA_HOME"] = str(iso_root / "xd")
+        base_env["XDG_STATE_HOME"] = str(iso_root / "xs")
+        base_env["CHAOS_ENGINE_STATE_DIR"] = str(iso_root / "s")
+        payloads = (
+            ("Read", {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "prepush-read", "cwd": str(root), "tool_input": {"file_path": "harness/hooks/fast_path.py"}}),
+            ("Bash", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "prepush-bash", "cwd": str(root), "tool_input": {"command": "git status"}}),
+        )
+        for label, payload in payloads:
+            env = dict(base_env)
+            env["CE_HOOK_CHECK_PAYLOAD"] = json.dumps(payload)
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", _HOOK_LAZY_PROBE],
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=20,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                failures.append(f"hook-lazy-import: {label} probe error: {exc}")
+                continue
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or [""]
+                failures.append(f"hook-lazy-import: {label} probe failed: {detail[0]}")
+                continue
+            try:
+                report = json.loads((proc.stdout or "").strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                failures.append(f"hook-lazy-import: {label} probe returned unparsable output")
+                continue
+            if report.get("present") or report.get("delete_group") or report.get("code") != 0:
+                failures.append(
+                    f"hook-lazy-import: {label} allow path imported {report.get('present')} "
+                    f"(delete_group={report.get('delete_group')}, code={report.get('code')})"
+                )
+        try:
+            imp_proc = subprocess.run(
+                [sys.executable, "-c", _HOOK_IMPORT_PROBE],
+                cwd=root,
+                env=base_env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=20,
+            )
+            if imp_proc.returncode != 0:
+                err_lines = (imp_proc.stderr or imp_proc.stdout).strip().splitlines()
+                tail = err_lines[-1] if err_lines else "import error"
+                failures.append(f"hook-standalone-import: {tail}")
+        except (OSError, subprocess.SubprocessError) as exc:
+            failures.append(f"hook-standalone-import: {exc}")
+    return failures
+
+
 def overlay_pre_push_failures(
     root: Path,
     paths: list[str] | None = None,
@@ -761,6 +943,8 @@ def overlay_pre_push_failures(
     normalized = _normalized_paths(paths)
     failures.extend(_powershell_bom_failures(root, normalized))
     failures.extend(_portable_installer_neutrality_failures(root, normalized))
+    failures.extend(_dirty_generated_artifact_failures(root))
+    failures.extend(_hook_lazy_and_standalone_failures(root, normalized))
     if _skill_doc_paths(normalized):
         failures.extend(skill_doc_contract_failures(root))
     failures.extend(ce_version_bump_failures(root, normalized))

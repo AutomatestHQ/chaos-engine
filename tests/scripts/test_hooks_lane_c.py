@@ -383,11 +383,20 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
     def test_ultra_lean_session_start_smaller_than_deep(self) -> None:
         lc = _load("ce_lane_c_lifecycle_budget", HOOKS / "lifecycle.py")
         with tempfile.TemporaryDirectory() as iso:
-            iso_env = {"HOME": str(Path(iso) / "h"), "XDG_DATA_HOME": str(Path(iso) / "x")}
+            iso_root = Path(iso)
+            iso_proj = iso_root / "proj"
+            iso_proj.mkdir(parents=True, exist_ok=True)
+            iso_env = {
+                "HOME": str(iso_root / "h"),
+                "XDG_DATA_HOME": str(iso_root / "x"),
+                "XDG_STATE_HOME": str(iso_root / "xs"),
+                "CHAOS_ENGINE_STATE_DIR": str(iso_root / "s"),
+                "CHAOS_ENGINE_PROJECT_DIR": str(iso_proj),
+            }
             with mock.patch.dict(os.environ, {**iso_env, "CHAOS_ENGINE_TOKEN_BUDGET": "ultra-lean"}, clear=False):
-                lean_ctx = lc.session_start_context("tok", "active", project=ROOT)
+                lean_ctx = lc.session_start_context("tok", "active", project=iso_proj)
             with mock.patch.dict(os.environ, {**iso_env, "CHAOS_ENGINE_TOKEN_BUDGET": "deep"}, clear=False):
-                deep_ctx = lc.session_start_context("tok", "active", project=ROOT)
+                deep_ctx = lc.session_start_context("tok", "active", project=iso_proj)
         self.assertLess(len(lean_ctx.encode("utf-8")), len(deep_ctx.encode("utf-8")))
         self.assertIn("Speak unabridged truth", lean_ctx)
         self.assertNotIn("Lean engineer: measure thrice", lean_ctx)

@@ -575,9 +575,24 @@ def _prompt_only(tool_input: object, text: str) -> str:
     return "\n".join(parts)
 
 
+_FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
+_INLINE_BACKTICK_RE = re.compile(r"`[^`\n]+`")
+_QUOTED_CLI_EXAMPLE_RE = re.compile(
+    r"""(?:"[^"\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^"\n]*"|'[^'\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^'\n]*')""",
+    re.IGNORECASE,
+)
+
+
+def _strip_quoted_examples(text: str) -> str:
+    """Remove fenced/backticked snippets and quoted CLI command examples before verb checks (#848)."""
+    stripped = _FENCED_CODE_RE.sub(" ", text)
+    stripped = _INLINE_BACKTICK_RE.sub(" ", stripped)
+    return _QUOTED_CLI_EXAMPLE_RE.sub(" ", stripped)
+
+
 def _review_instruction(text: str) -> bool:
     """True when a reviewer prompt still contains a change instruction."""
-    cleaned = _NEGATED_EDIT.sub(" ", _strip_pillar_boilerplate(text))
+    cleaned = _NEGATED_EDIT.sub(" ", _strip_quoted_examples(_strip_pillar_boilerplate(text)))
     return any(_verb_is_instruction(cleaned, match) for match in _EDIT_VERB.finditer(cleaned))
 
 
@@ -699,9 +714,9 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
         # or a read-only research / owner-consult subagent when no change instruction remains.
         if reviewer and adversarial and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
-        if reviewer and not _editing(text):
+        if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
-        if adversarial and not _editing(text):
+        if adversarial and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
         if readonly_consult and not _review_instruction(_prompt_only(tool_input, text)):
             return None
@@ -1144,8 +1159,10 @@ def check_review_chain(
         count_label = "two" if cap == 2 else str(cap)
         return (
             "delegation ladder: subject "
-            f"{subject} used its {count_label} adversarial reviews. "
-            "Name review-subject for a different change. "
+            f"{subject} used its {count_label} adversarial reviews ({used}/{cap}). "
+            "Name review-subject for a different change by adding `review-subject: <branch-or-slug>` "
+            "to the prompt, inspect `.chaos-engine-state/review-rounds.json`, or lift with "
+            "`--review-cap N` / `CHAOS_ENGINE_REVIEW_CAP_LIFT=N`. "
             "Close the class in the edit and prove that class with the test. "
             "Do not open another reviewer for a further example."
         )

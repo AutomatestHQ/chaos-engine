@@ -210,6 +210,71 @@ PYTHON_314_UV_HINT = (
     "--with pytest --with pyyaml --with pytest-xdist "
     "python -m pytest -q -n auto tests"
 )
+PYTHON_314_UV_ONLINE_HINT = (
+    "uv run --no-project --python 3.14 "
+    "--with pytest --with pyyaml --with pytest-xdist "
+    "python -m pytest -q -n auto tests"
+)
+
+
+def _python_version_is_314_plus(exe: Path) -> bool:
+    """Fast check whether *exe* is an executable Python 3.14+ interpreter."""
+    import subprocess
+
+    try:
+        out = subprocess.check_output(
+            [str(exe), "-c", "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        ).strip()
+        major, minor = (int(part) for part in out.split(".", 1))
+        return (major, minor) >= (3, 14)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+
+
+def _detect_python_314_executable(root: Path) -> str | None:
+    """Locate an existing local Python 3.14+ interpreter for pytest guidance."""
+    candidates: list[Path] = [
+        root / ".venv314" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"),
+        root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"),
+    ]
+    which_py314 = shutil.which("python3.14")
+    if which_py314:
+        candidates.append(Path(which_py314))
+    uv_dir_env = os.environ.get("UV_PYTHON_INSTALL_DIR", "").strip()
+    uv_dirs = [Path(uv_dir_env)] if uv_dir_env else [Path.home() / ".local" / "share" / "uv" / "python"]
+    for uv_dir in uv_dirs:
+        if uv_dir.is_dir():
+            rel_exe = "python.exe" if os.name == "nt" else "bin/python3"
+            for entry in sorted(uv_dir.glob("cpython-3.14*"), reverse=True):
+                candidates.append(entry / rel_exe)
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key in seen or not candidate.is_file():
+            continue
+        seen.add(key)
+        if _python_version_is_314_plus(candidate):
+            return key
+    return None
+
+
+def _python_314_warning_message(found: str, root: Path) -> str:
+    """Return actionable Python 3.14+ warning preserving uv run contract and offline fallback."""
+    local_exe = _detect_python_314_executable(root)
+    if local_exe:
+        return (
+            f"ChaosEngine installer and hook suites require Python 3.14+ (running {found}). "
+            f"Run with detected 3.14 ({local_exe} -m pytest -q -n auto tests) or uv run: "
+            f"{PYTHON_314_UV_ONLINE_HINT} (or offline once cached: {PYTHON_314_UV_HINT})"
+        )
+    return (
+        f"ChaosEngine installer and hook suites require Python 3.14+ (running {found}). "
+        f"Run with uv-managed Python 3.14: {PYTHON_314_UV_ONLINE_HINT} "
+        f"(or --offline once cached: {PYTHON_314_UV_HINT})"
+    )
 
 def _real_user_home() -> Path:
     if os.name != "nt" and hasattr(os, "getuid"):
@@ -282,8 +347,7 @@ def pytest_configure(config):
 
             found = ".".join(str(part) for part in sys.version_info[:3])
             warnings.warn(
-                f"ChaosEngine installer and hook suites require Python 3.14+ (running {found}). "
-                f"Run with uv-managed Python 3.14: {PYTHON_314_UV_HINT}",
+                _python_314_warning_message(found, _ROOT),
                 UserWarning,
                 stacklevel=1,
             )

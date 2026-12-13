@@ -577,7 +577,9 @@ def _is_writer_subagent_dispatch(tool_input: object, commands: tuple[str, ...]) 
     elif tool_input is not None:
         blob_parts.append(str(tool_input))
     blob = "\n".join(blob_parts)
-    cleaned = _SUBAGENT_NEGATED_EDIT.sub(" ", blob)
+    no_examples = re.sub(r"```.*?```", " ", blob, flags=re.DOTALL)
+    no_examples = re.sub(r"`[^`\n]+`", " ", no_examples)
+    cleaned = _SUBAGENT_NEGATED_EDIT.sub(" ", no_examples)
     if _SUBAGENT_READONLY_ROLE.search(role) and not _SUBAGENT_WRITER_HINT.search(cleaned):
         return False
     if _SUBAGENT_READONLY_ROLE.search(blob) and not _SUBAGENT_WRITER_HINT.search(cleaned):

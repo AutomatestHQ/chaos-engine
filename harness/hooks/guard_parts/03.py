@@ -814,9 +814,24 @@ def _degraded_required_gate_name(event_name: str, tool_name: str, tool_input: ob
 
 _UNQUOTED_REDIRECT_RE = re.compile(r">>(?!&)|>(?!&)")
 _ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
-_OPEN_CALL_RE = re.compile(r"(\.\s*)?\bopen\s*\(", re.IGNORECASE)
-_READ_MODE_LIT_RE = re.compile(r"""^['"][rtb]+['"]$""", re.IGNORECASE)
-_SAFE_OPEN_KWARG_RE = re.compile(r"^(?:encoding|errors|newline|buffering|closefd)\s*=", re.IGNORECASE)
+_READ_MODE_LIT_RE = re.compile(r"^[rtb]+$", re.IGNORECASE)
+_SAFE_OPEN_KWARGS = frozenset({"mode", "encoding", "errors", "newline", "buffering", "closefd"})
+_PY_ALLOWED_IMPORTS = frozenset({
+    "pathlib", "json", "re", "sys", "os.path", "posixpath", "ntpath",
+    "hashlib", "tomllib", "collections", "itertools", "functools",
+    "math", "difflib", "ast", "datetime", "typing",
+})
+_PY_BANNED_NAMES = frozenset({
+    "eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr",
+    "globals", "locals", "vars", "breakpoint", "input", "__builtins__",
+    "builtins", "__loader__", "__spec__",
+})
+_PY_MUTATING_ATTRS = frozenset({
+    "write", "writelines", "write_text", "write_bytes", "unlink", "rmdir",
+    "rename", "replace", "chmod", "chown", "touch", "mkdir", "makedirs",
+    "symlink_to", "hardlink_to", "truncate", "remove", "removedirs",
+    "popen", "system", "execv", "execl", "spawnv",
+})
 _SHELL_MUTATOR_RE = re.compile(
     r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs|echo"
     r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
@@ -824,13 +839,6 @@ _SHELL_MUTATOR_RE = re.compile(
     r"|(?:^|[\s;|&/])py(?:\s+-3(?:\.\d+)?)?(?=\s|$)"
     r"|-delete\b|-exec\b|git\s+(?:checkout|restore|apply)|open\s*\()",
     re.IGNORECASE,
-)
-_INLINE_PY_MUTATORS = (
-    "write_text(", "write_bytes(", ".write(", "writelines(",
-    "unlink(", "rmtree(", "os.remove(", "os.rename(", "os.replace(",
-    "os.chmod(", "os.truncate(", "shutil.", ".mkdir(",
-    "subprocess", "os.system", "os.popen", "os.open(", "os.exec", "os.spawn",
-    ".touch(", "exec(", "eval(", "__import__", ".chmod(", ".rename(", ".replace(", ".rmdir(",
 )
 _READONLY_CMD_RE = re.compile(
     rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|echo\s+[^>]*"
@@ -841,7 +849,7 @@ _READONLY_CMD_RE = re.compile(
     re.IGNORECASE,
 )
 _INLINE_PY_EXEC_RE = re.compile(
-    rf"^{_ENV_PREFIX}(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-c\b",
+    rf"^{_ENV_PREFIX}(?:env\s+(?:{_ENV_PREFIX})?)?(?:[\w./\\-]*python(?:3(?:\.\d+)?)?|[\w./\\-]*\bpy)(?:\s+-[A-Za-z0-9.]+)*\s+-c\b",
     re.IGNORECASE,
 )
 
@@ -919,108 +927,196 @@ def _split_unquoted_segments(unquoted: str) -> list[str]:
     return [seg.strip() for seg in re.split(r"\s*(?:&&|\|\||[;\n|])\s*", unquoted) if seg.strip()]
 
 
-def _split_top_level_call_args(cmd: str, open_paren_idx: int) -> tuple[list[str], bool]:
-    """Return (top_level_args, closed) starting just after '(' at open_paren_idx."""
-    args: list[str] = []
-    cur: list[str] = []
-    depth = 1
+def _split_raw_shell_segments(cmd: str) -> list[str]:
+    """Split *cmd* on unquoted shell operators while preserving quotes inside segments."""
+    segments: list[str] = []
+    buf: list[str] = []
     quote = ""
-    i = open_paren_idx + 1
+    i = 0
     n = len(cmd)
-    while i < n and depth > 0:
+    while i < n:
         ch = cmd[i]
         if quote:
-            cur.append(ch)
-            if ch == "\\" and i + 1 < n:
-                cur.append(cmd[i + 1])
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                buf.append(cmd[i + 1])
                 i += 2
                 continue
             if ch == quote:
                 quote = ""
             i += 1
             continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(cmd[i + 1])
+            i += 2
+            continue
         if ch in {"'", '"'}:
             quote = ch
-            cur.append(ch)
+            buf.append(ch)
             i += 1
             continue
-        if ch in "([{":
-            depth += 1
-            cur.append(ch)
-        elif ch in ")]}":
-            depth -= 1
-            if depth == 0:
-                tail = "".join(cur).strip()
-                if tail:
-                    args.append(tail)
-                return args, True
-            cur.append(ch)
-        elif ch == "," and depth == 1:
-            args.append("".join(cur).strip())
-            cur = []
-        else:
-            cur.append(ch)
+        if ch in {";", "\n", "|"} or (ch == "&" and i + 1 < n and cmd[i + 1] == "&"):
+            seg = "".join(buf).strip()
+            if seg:
+                segments.append(seg)
+            buf = []
+            i += 2 if ch in {"|", "&"} and i + 1 < n and cmd[i + 1] == ch else 1
+            continue
+        buf.append(ch)
         i += 1
-    return args, False
+    tail = "".join(buf).strip()
+    if tail:
+        segments.append(tail)
+    return segments
 
 
-def _has_unsafe_open_call(cmd: str) -> bool:
-    """True when any open(...) or .open(...) call may open for writing."""
-    for match in _OPEN_CALL_RE.finditer(cmd):
-        is_method = bool(match.group(1))
-        args, closed = _split_top_level_call_args(cmd, match.end() - 1)
-        if not closed:
-            return True
-        rest = args if is_method else args[1:]
-        mode_seen = False
-        for idx, arg in enumerate(rest):
-            if arg.startswith("*"):
-                return True
-            if "=" in arg and not arg.startswith(("'", '"')):
-                key, val = arg.split("=", 1)
-                if key.strip().casefold() == "mode":
-                    mode_seen = True
-                    if not _READ_MODE_LIT_RE.match(val.strip()):
-                        return True
-                    continue
-                if _SAFE_OPEN_KWARG_RE.match(arg):
-                    continue
-                return True
-            if idx == 0 and not mode_seen:
-                mode_seen = True
-                if not _READ_MODE_LIT_RE.match(arg):
-                    return True
+def _extract_inline_python_code(raw_seg: str) -> str | None:
+    """Extract inline ``-c`` Python snippet from *raw_seg* via lazy ``shlex``."""
+    import shlex
+
+    try:
+        tokens = shlex.split(raw_seg, posix=(os.name != "nt"))
+    except ValueError:
+        return None
+    idx = 0
+    while idx < len(tokens) and "=" in tokens[idx] and not tokens[idx].startswith(("=", "-")):
+        name = tokens[idx].split("=", 1)[0]
+        if not name.replace("_", "").isalnum():
+            break
+        idx += 1
+    if idx < len(tokens) and Path(tokens[idx]).name.casefold() in {"env", "env.exe"}:
+        idx += 1
+        while idx < len(tokens):
+            tok = tokens[idx]
+            if tok.startswith("-") or ("=" in tok and tok.split("=", 1)[0].replace("_", "").isalnum()):
+                idx += 1
                 continue
-    return False
+            break
+    if idx >= len(tokens):
+        return None
+    exe = Path(tokens[idx]).name.casefold()
+    if exe.endswith(".exe"):
+        exe = exe[:-4]
+    if not (exe == "py" or exe.startswith("python")):
+        return None
+    idx += 1
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == "-c":
+            return tokens[idx + 1] if idx + 1 < len(tokens) else None
+        if tok.startswith("-c") and len(tok) > 2:
+            return tok[2:]
+        if tok.startswith("-") and tok not in {"-", "--"}:
+            idx += 1
+            continue
+        return None
+    return None
 
 
-def _has_python_mutation_primitive(cmd: str) -> bool:
-    compact = re.sub(r"\s*\(", "(", cmd.casefold())
-    if _has_unsafe_open_call(cmd):
-        return True
-    return any(tok in compact for tok in _INLINE_PY_MUTATORS)
+def _is_readonly_open_call(call: "ast.Call") -> bool:
+    """Verify an ``ast.Call`` to ``open`` or ``.open`` uses only read-only modes."""
+    is_method = isinstance(call.func, ast.Attribute)
+    mode_idx = 0 if is_method else 1
+    for arg in call.args:
+        if isinstance(arg, ast.Starred):
+            return False
+    if len(call.args) > mode_idx:
+        mode_node = call.args[mode_idx]
+        if not (
+            isinstance(mode_node, ast.Constant)
+            and isinstance(mode_node.value, str)
+            and _READ_MODE_LIT_RE.match(mode_node.value)
+        ):
+            return False
+    for kw in call.keywords:
+        if kw.arg is None or kw.arg not in _SAFE_OPEN_KWARGS:
+            return False
+        if kw.arg == "mode" and not (
+            isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, str)
+            and _READ_MODE_LIT_RE.match(kw.value.value)
+        ):
+            return False
+    return True
+
+
+def _inline_python_is_readonly(code: str) -> bool:
+    """Strict AST allowlist proving inline Python cannot mutate files or evade analysis (#848)."""
+    if not code or not code.strip():
+        return False
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, TypeError):
+        return False
+    open_callees = {
+        node.func
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and (
+            (isinstance(node.func, ast.Name) and node.func.id == "open")
+            or (isinstance(node.func, ast.Attribute) and node.func.attr == "open")
+        )
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                mod = str(alias.name or "")
+                top = mod.split(".", 1)[0]
+                if not (mod in _PY_ALLOWED_IMPORTS or (top in _PY_ALLOWED_IMPORTS and mod != "os")):
+                    return False
+        elif isinstance(node, ast.ImportFrom):
+            mod = str(node.module or "")
+            top = mod.split(".", 1)[0]
+            if node.level != 0 or not (mod in _PY_ALLOWED_IMPORTS or top in _PY_ALLOWED_IMPORTS):
+                return False
+        elif isinstance(node, ast.Name):
+            if node.id in _PY_BANNED_NAMES:
+                return False
+            if node.id == "open" and node not in open_callees:
+                return False
+        elif isinstance(node, ast.Attribute):
+            if node.attr.startswith("__") or node.attr in _PY_MUTATING_ATTRS:
+                return False
+            if node.attr == "open" and node not in open_callees:
+                return False
+        elif isinstance(node, ast.Call):
+            if not isinstance(node.func, (ast.Name, ast.Attribute)):
+                return False
+            if (
+                (isinstance(node.func, ast.Name) and node.func.id == "open")
+                or (isinstance(node.func, ast.Attribute) and node.func.attr == "open")
+            ) and not _is_readonly_open_call(node):
+                return False
+    return True
 
 
 def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...]) -> bool:
-    """True when shell command is purely read-only / gh metadata / non-mutating python -c."""
+    """True when shell command is purely read-only / gh metadata / AST-verified python -c."""
     if _has_command_substitution(cmd):
         return False
     unquoted = _strip_shell_quotes(cmd)
     if _UNQUOTED_REDIRECT_RE.search(unquoted):
         return False
-    segments = _split_unquoted_segments(unquoted)
-    if not segments:
+    raw_segments = _split_raw_shell_segments(cmd)
+    if not raw_segments:
         return False
     low_unquoted = unquoted.casefold()
     unquoted_has_marker = any(m in low_unquoted for m in markers)
-    for seg in segments:
+    for raw_seg in raw_segments:
+        seg = _strip_shell_quotes(raw_seg).strip()
+        if not seg:
+            return False
         if _READONLY_CMD_RE.match(seg):
             seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
             if seg_cmd.startswith("gh ") and unquoted_has_marker:
                 return False
             continue
         if _INLINE_PY_EXEC_RE.match(seg):
-            if unquoted_has_marker or _has_python_mutation_primitive(cmd):
+            if unquoted_has_marker:
+                return False
+            code = _extract_inline_python_code(raw_seg)
+            if code is None or not _inline_python_is_readonly(code):
                 return False
             continue
         return False
