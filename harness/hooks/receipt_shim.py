@@ -49,7 +49,7 @@ SINK = ".chaos-engine-state/research-receipt.md"
 SHIM_HOSTS = ("cursor", "opencode", "antigravity")
 # Copilot cloud has no project hook file; its setup-steps job runs `ensure` (#6218).
 SETUP_STEP_HOSTS = ("copilot-cloud",)
-INSTRUCTION_ONLY = ("grok-bot",)
+INSTRUCTION_ONLY = ("grok-bot", "openbot")
 CURSOR_HOOKS = ".cursor/hooks.json"
 CURSOR_EVENTS = ("beforeReadFile", "beforeShellExecution")
 SHIM_RELATIVE = ".chaos-engine/hooks/receipt_shim.py"

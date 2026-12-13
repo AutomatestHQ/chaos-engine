@@ -86,7 +86,7 @@ mindmap
       Security Pyramid
       Read-Only Env Doctor
       SHAFT Pack
-    Nine AI Hosts and Parity Hooks
+    Ten AI Hosts and Parity Hooks
       Claude
       Codex
       Gemini
@@ -96,6 +96,7 @@ mindmap
       Cursor
       Antigravity
       Grok Bot
+      OpenBot
     Memory and Token Economy
       Memory
       MemPalace
@@ -105,11 +106,12 @@ mindmap
 
 ## Supported hosts
 
-The installer accepts nine host ids (`INSTALL_HOST_IDS` in
+The installer accepts ten host ids (`INSTALL_HOST_IDS` in
 [bootstrap.py](../../bootstrap.py)): `claude`, `codex`, `grok`, `gemini`,
-`copilot`, `opencode`, `cursor`, `antigravity` (alias `agy`), and `grok-bot`.
+`copilot`, `opencode`, `cursor`, `antigravity` (alias `agy`), `grok-bot`, and
+`openbot`.
 All eight hook-capable hosts have lifecycle hook adapters in
-[hooks/kernel.py](../../harness/hooks/kernel.py). Grok Bot stays instruction-only. Measured
+[hooks/kernel.py](../../harness/hooks/kernel.py). Grok Bot and OpenBot stay instruction-only. Measured
 gaps, including exit-2 fidelity, are in the
 [host parity matrix](../../harness/references/host-parity-matrix.md).
 Dated host outcome rows, where skipped and unknown are not pass, are in the

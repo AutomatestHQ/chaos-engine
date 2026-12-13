@@ -61,7 +61,7 @@ Legend: P = parity (outcome available), A = adapter-shaped equivalent, G = gap (
 
 ## Universal / Any AI Client
 
-The nine named hosts are not the whole set. Any other AI client uses the same outcomes through a capability tier, not a vendor column. Examples: Windsurf, Cline, Roo Code, Aider, Zed, JetBrains Junie, Kiro, Amazon Q, Continue, OpenHands, a generic CLI or chat agent, and future clients.
+The ten named hosts are not the whole set. Any other AI client uses the same outcomes through a capability tier, not a vendor column. Examples: Windsurf, Cline, Roo Code, Aider, Zed, JetBrains Junie, Kiro, Amazon Q, Continue, OpenHands, a generic CLI or chat agent, and future clients.
 
 | Tier | Capability | Do |
 | --- | --- | --- |
