@@ -238,3 +238,11 @@ def test_838_reset_plan_clears_session_terminal_and_owners(tmp_path: Path, monke
     assert not owner_file.exists()
     active = plan_model.read_active_session(root=ws, session_id="reset-sid-123", terminal_key="tmux:%11")
     assert active is None or active.get("task") == ""
+
+    # Calling reset_plan with empty session_id resolves CHAOS_ENGINE_SESSION_ID even under non-empty terminal_key
+    plan_model.save(plan_model.fresh_plan("env-reset", [plan_model.blank_step("s1", "Env", "in_progress")], now=1.0))
+    plan_model.bind_active_task("env-reset", session_id="reset-sid-123", terminal_key="tmux:%11", root=ws)
+    plan_model.reset_plan("env-reset", root=ws)
+    sdoc = json.loads(plan_model.session_record_path("reset-sid-123", root=ws).read_text(encoding="utf-8"))
+    assert sdoc.get("task") == ""
+    assert (plan_model.read_active_session(root=ws, session_id="reset-sid-123", terminal_key="tmux:%11") or {}).get("task", "") == ""

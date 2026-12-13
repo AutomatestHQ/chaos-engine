@@ -658,7 +658,8 @@ def _active_plan_in_progress(event: dict, session_id: str) -> bool:
         except Exception:
             return False
     try:
-        plan_root = plan_mod.normalize_project_root(cwd) if hasattr(plan_mod, "normalize_project_root") else cwd
+        _nr = plan_mod.normalize_project_root(cwd) if hasattr(plan_mod, "normalize_project_root") else None
+        plan_root = Path(_nr) if _nr else cwd
         tkey = plan_mod.current_terminal_key(plan_root) if hasattr(plan_mod, "current_terminal_key") else ""
         active = plan_mod.read_active_session(root=plan_root, session_id=session_id, terminal_key=tkey)
         if not isinstance(active, dict):

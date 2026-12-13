@@ -841,8 +841,8 @@ def read_active_session(*, root: Path | None = None, session_id: str = "", termi
         if adoc and "sessionId" in adoc and _record_fresh(adoc) and _doc_matches_root(adoc, tdir, root):
             asid = str(adoc.get("sessionId") or "").strip()
             atkey = str(adoc.get("terminalKey") or "").strip()
-            live_tdocs = _live_terminal_docs(tdir)
-            has_registries = bool(live_tdocs) or ((sdir := tdir / SESSIONS_DIR).is_dir() and any(sdir.glob("*.json")))
+            live_tdocs = _live_terminal_docs(tdir, root=root)
+            has_registries = bool(live_tdocs) or ((sdir := tdir / SESSIONS_DIR).is_dir() and any(_record_fresh(sd) and _doc_matches_root(sd, tdir, root) for sf in sdir.glob("*.json") if (sd := _read_json_dict(sf))))
             if not sid and not tkey and live_tdocs:
                 continue
             if sid and asid != sid and (has_registries or atkey or not asid):
@@ -1046,10 +1046,9 @@ def reset_plan(task: str, *, root: Path | None = None, now: float | None = None,
     path.with_suffix(".json.tmp").unlink(missing_ok=True)
     _sticky_mod().unlink_plan_owner(path.parent, task)
     _append_row(task, {"t": round(time.time() if now is None else now), "kind": "plan-reset"})
-    emit_reflection_plan_epoch(task, session_id=session_id, root=root)
     base = _resolve_projection_base(root)
-    tkey = current_terminal_key(base)
-    _, _, sid, _ = _scope_ids(session_id, tkey, base)
+    _, _, sid, tkey = _scope_ids(session_id, "", base)
+    emit_reflection_plan_epoch(task, session_id=sid, root=root)
     for fp in ([session_record_path(sid, root=base)] if sid else []) + ([terminal_record_path(tkey, root=base)] if tkey else []):
         if (doc := _read_json_dict(fp)) and str(doc.get("task") or "") == task:
             atomic_io.atomic_write_json(fp, {**doc, "task": ""}, indent=2, sort_keys=True)
