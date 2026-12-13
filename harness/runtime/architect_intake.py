@@ -586,12 +586,12 @@ def _collect_prompt_strings(value: object, *, skip_meta: bool = False) -> list[s
         for key, item in value.items():
             if skip_meta and str(key) in skip:
                 continue
-            out.extend(_collect_prompt_strings(item))
+            out.extend(_collect_prompt_strings(item, skip_meta=skip_meta))
         return out
     if isinstance(value, (list, tuple)):
         out = []
         for item in value:
-            out.extend(_collect_prompt_strings(item))
+            out.extend(_collect_prompt_strings(item, skip_meta=skip_meta))
         return out
     return [str(value)] if value is not None else []
 

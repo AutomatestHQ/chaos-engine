@@ -878,9 +878,17 @@ def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str
         base_env["XDG_STATE_HOME"] = str(iso_root / "xs")
         base_env["CHAOS_ENGINE_STATE_DIR"] = str(iso_root / "s")
         base_env["CHAOS_ENGINE_USER_DIR"] = str(iso_root / "u")
+        base_env["CHAOS_ENGINE_USER_HOME"] = str(iso_root / "uh")
+        base_env["CHAOS_ENGINE_TASKS_DIR"] = str(iso_root / "tasks")
+        base_env["CHAOS_ENGINE_CONFIG_HOME"] = str(iso_root / "cfg")
+        base_env["CHAOS_ENGINE_CACHE_HOME"] = str(iso_root / "cache")
         base_env["CHAOS_ENGINE_PROJECT_DIR"] = str(root)
-        base_env.pop("HOOK_LAYER", None)
-        base_env.pop("EFFECTIVE_IDENTITY_POLICY", None)
+        for drop_key in (
+            "CHAOS_ENGINE_HOOK_LAYER",
+            "CHAOS_ENGINE_EFFECTIVE_IDENTITY_POLICY",
+            "CHAOS_ENGINE_RESOLVED_IDENTITY",
+        ):
+            base_env.pop(drop_key, None)
         payloads = (
             ("Read", {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "prepush-read", "cwd": str(root), "tool_input": {"file_path": "harness/hooks/fast_path.py"}}),
             ("Bash", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "prepush-bash", "cwd": str(root), "tool_input": {"command": "git status"}}),

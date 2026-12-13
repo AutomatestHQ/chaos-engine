@@ -848,6 +848,10 @@ _PY_MUTATING_ATTRS = frozenset({
     "truncate", "ftruncate", "remove", "removedirs", "popen", "system",
     "execv", "execl", "execvp", "execlp", "execve", "spawnv", "spawnvp",
     "posix_spawn", "link", "symlink", "utime", "mknod", "mkfifo",
+    "copy", "copy_into", "move", "move_into", "copyfile2", "copyfileobj",
+    "magic_open", "fdopen", "sendfile", "copy_file_range", "posixpath", "ntpath",
+    "codecs", "dump", "extract", "extractall", "extractfile", "urlretrieve",
+    "mkdtemp", "mkstemp",
     "os", "io", "sys", "subprocess", "shutil", "importlib", "builtins", "FileIO",
 })
 _SHELL_MUTATOR_RE = re.compile(
@@ -1109,7 +1113,7 @@ def _inline_python_is_readonly(code: str) -> bool:
             if node.id == "open" and node not in open_callees:
                 return False
         elif isinstance(node, ast.Attribute):
-            if node.attr.startswith("__") or node.attr in _PY_MUTATING_ATTRS:
+            if node.attr.startswith("_") or node.attr in _PY_MUTATING_ATTRS:
                 return False
             if node.attr == "open" and node not in open_callees:
                 return False
