@@ -14,13 +14,19 @@ Set ``CHAOS_ENGINE_SECRET_GUARD=0`` (or pass ``--no-secret-guard`` to install.py
 """
 from __future__ import annotations
 
+import argparse
+import json
 import os
+import re
 import shutil
 import stat
 import subprocess  # nosec B404 - runs git only, with a resolved path and no shell
+import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HOOKS_DIRECTORY = "chaos-engine-hooks"
+ADOPTER_PRE_PUSH_CONFIG_REL = ".chaos-engine/pre-push.json"
 CHAIN_KEY = "chaosengine.chainedHooksPath"
 GUARDED = ("pre-commit", "pre-push", "pre-rebase")
 # #7323: only git's own hook names get shims; helper files in a chained dir (a copied
@@ -90,6 +96,15 @@ fi
 """
 _PRE_PUSH = _PREAMBLE + _PY + """refs=$(cat)
 printf '%s\\n' "$refs" | "$PY" "$(dirname "$0")/secret_guard.py" --push || exit 1
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=
+if [ -n "$ROOT" ] && [ -f "$ROOT/.chaos-engine/pre-push.json" ]; then
+  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py"; do
+    if [ -f "$_ce_gh" ]; then
+      "$PY" "$_ce_gh" --adopter-pre-push "$ROOT" || exit 1
+      break
+    fi
+  done
+fi
 if [ -n "$chained" ]; then
   printf '%s\\n' "$refs" | run_chained "$chained/pre-push" "$@"
   exit $?
@@ -213,19 +228,22 @@ def install_backstop(project: Path, hosts: tuple[str, ...] | list[str] | set[str
 
 
 def doctor_line(project: Path) -> str:
-    """Doctor row for the opt-out backstop layer."""
+    """Doctor row for the opt-out backstop layer and optional adopter pre-push config."""
     current = _git(project, "config", "--get", "core.hooksPath", missing_ok=True)
+    cfg = Path(project) / ADOPTER_PRE_PUSH_CONFIG_REL
+    adopter_suffix = f" adopter-pre-push={'configured' if cfg.is_file() else 'off'}"
     if not current:
-        return "git-hooks: inactive"
+        return "git-hooks: inactive" + (adopter_suffix if cfg.is_file() else "")
     target = _absolute(project, current)
     if target.name != HOOKS_DIRECTORY:
-        return "git-hooks: inactive"
+        return "git-hooks: inactive" + (adopter_suffix if cfg.is_file() else "")
     commit = target / "pre-commit"
     try:
         active = commit.is_file() and "BLOCKED:" in commit.read_text(encoding="utf-8")
     except OSError:
         active = False
-    return "git-hooks: active" if active else "git-hooks: inactive"
+    base = "git-hooks: active" if active else "git-hooks: inactive"
+    return base + (adopter_suffix if cfg.is_file() else "")
 
 
 def lock_is_stale(age_seconds: float, limit: float | None = 30.0) -> bool:
@@ -375,3 +393,222 @@ def guard_health(project: Path) -> tuple[str, str]:
         if installed != expected:
             return "fail", "secret_guard.py differs from the canonical guard"
     return "pass", ""
+
+
+_CLOSING_KEYWORD_RE = re.compile(
+    r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*"
+    r"(?:(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#([1-9][0-9]*)|https://github\.com/[^\s)]+/issues/([1-9][0-9]*))"
+)
+
+
+def _resolve_within_project(project: Path, rel_or_abs: str) -> Path | None:
+    root = Path(project).resolve()
+    raw = Path(str(rel_or_abs or "").strip())
+    candidate = raw if raw.is_absolute() else root / raw
+    try:
+        resolved = candidate.resolve()
+    except OSError:
+        return None
+    if resolved != root and root not in resolved.parents:
+        return None
+    return resolved
+
+
+def branch_aware_patch_coverage(report_path: Path) -> tuple[float | None, dict[str, int]]:
+    """Compute strict branch-aware coverage ``hits / (hits + partials + misses) * 100`` (#831).
+
+    Supports JSON summaries (``hits``, ``partials``, ``misses``) and Cobertura XML
+    (per-line ``condition-coverage`` / ``hits`` attributes).
+    """
+    counts = {"hits": 0, "partials": 0, "misses": 0}
+    if not report_path.is_file():
+        return None, counts
+    suffix = report_path.suffix.casefold()
+    try:
+        text = report_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None, counts
+    if suffix == ".json":
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            return None, counts
+        if not isinstance(payload, dict):
+            return None, counts
+        for key in counts:
+            val = payload.get(key)
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                return None, counts
+            counts[key] = val
+    elif suffix == ".xml":
+        try:
+            root = ET.fromstring(text)  # nosec B314 - local coverage report
+        except ET.ParseError:
+            return None, counts
+        for line in root.iter("line"):
+            cond = str(line.attrib.get("condition-coverage") or "")
+            m = re.search(r"\((\d+)\s*/\s*(\d+)\)", cond)
+            if m:
+                covered_br = int(m.group(1))
+                total_br = int(m.group(2))
+                if total_br > 0 and covered_br == total_br:
+                    counts["hits"] += 1
+                elif covered_br > 0:
+                    counts["partials"] += 1
+                else:
+                    counts["misses"] += 1
+                continue
+            try:
+                hit_val = int(line.attrib.get("hits", "0"))
+            except ValueError:
+                hit_val = 0
+            if hit_val > 0:
+                counts["hits"] += 1
+            else:
+                counts["misses"] += 1
+    else:
+        return None, counts
+    denom = counts["hits"] + counts["partials"] + counts["misses"]
+    if denom <= 0:
+        return None, counts
+    pct = round(counts["hits"] * 100.0 / denom, 2)
+    return pct, counts
+
+
+def validate_pr_closing_keywords(
+    body_text: str,
+    *,
+    require_closing_keyword: bool = True,
+    forbidden_issues: tuple[int | str, ...] | list[int | str] = (),
+    required_sections: tuple[str, ...] | list[str] = (),
+) -> list[str]:
+    """Validate PR closing keywords, forbidden epic closers, and required sections (#831)."""
+    reasons: list[str] = []
+    matches = _CLOSING_KEYWORD_RE.findall(body_text or "")
+    matched_nums = {num for pair in matches for num in pair if num}
+    if require_closing_keyword and not matched_nums:
+        reasons.append("missing-closing-keyword")
+    forbidden = {str(x).lstrip("#").strip() for x in (forbidden_issues or ()) if str(x).strip()}
+    for bad in sorted(matched_nums & forbidden):
+        reasons.append(f"forbidden-closing-keyword:#{bad}")
+    for section in required_sections or ():
+        token = str(section or "").strip()
+        if token and token not in (body_text or ""):
+            reasons.append(f"missing-pr-section:{token}")
+    return reasons
+
+
+def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
+    """Evaluate optional ``.chaos-engine/pre-push.json`` adopter hygiene gates (#831)."""
+    root = Path(project).resolve()
+    cfg_path = root / ADOPTER_PRE_PUSH_CONFIG_REL
+    if not cfg_path.is_file():
+        return {"configured": False, "ok": True, "reasons": [], "details": {}}
+    try:
+        config = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return {"configured": True, "ok": False, "reasons": [f"invalid-pre-push-config:{type(exc).__name__}"], "details": {}}
+    if not isinstance(config, dict):
+        return {"configured": True, "ok": False, "reasons": ["invalid-pre-push-config:not-object"], "details": {}}
+
+    reasons: list[str] = []
+    details: dict[str, object] = {}
+
+    cov_cfg = config.get("coverage")
+    if cov_cfg is not None and not isinstance(cov_cfg, dict):
+        reasons.append("invalid-pre-push-config:coverage")
+    elif isinstance(cov_cfg, dict) and cov_cfg.get("enabled", True):
+        strict = bool(cov_cfg.get("strict", False))
+        floor = cov_cfg.get("min_patch_percent")
+        floor_pct: float | None = 90.0 if strict else 80.0
+        if "min_patch_percent" in cov_cfg and floor is not None:
+            if isinstance(floor, bool) or not isinstance(floor, (int, float)) or not (0.0 <= float(floor) <= 100.0):
+                reasons.append("invalid-pre-push-config:min_patch_percent")
+                floor_pct = None
+            else:
+                floor_pct = float(floor)
+        rel_report = str(cov_cfg.get("report") or "").strip()
+        report_path = _resolve_within_project(root, rel_report) if rel_report else None
+        if floor_pct is not None:
+            if report_path is None or not report_path.is_file():
+                reasons.append("coverage-report-missing")
+            else:
+                patch_pct, counts = branch_aware_patch_coverage(report_path)
+                details["coverage"] = {"patch_percent": patch_pct, "floor": floor_pct, **counts}
+                if patch_pct is None or patch_pct < floor_pct:
+                    reasons.append(f"patch-coverage:{patch_pct}<{floor_pct}")
+                if "base_percent" in cov_cfg and cov_cfg.get("base_percent") is not None:
+                    base_pct = cov_cfg.get("base_percent")
+                    if isinstance(base_pct, bool) or not isinstance(base_pct, (int, float)) or not (0.0 <= float(base_pct) <= 100.0):
+                        reasons.append("invalid-pre-push-config:base_percent")
+                    elif patch_pct is None or patch_pct < float(base_pct):
+                        reasons.append(f"coverage-ratchet:{patch_pct}<{float(base_pct)}")
+
+    ck_cfg = config.get("closing_keywords")
+    if ck_cfg is not None and not isinstance(ck_cfg, dict):
+        reasons.append("invalid-pre-push-config:closing_keywords")
+    elif isinstance(ck_cfg, dict) and ck_cfg.get("enabled", True):
+        body_text = ""
+        rel_body = str(ck_cfg.get("pr_body_file") or "").strip()
+        if rel_body:
+            body_path = _resolve_within_project(root, rel_body)
+            if body_path is None or not body_path.is_file():
+                reasons.append("pr-body-missing")
+                body_text = ""
+            else:
+                body_text = body_path.read_text(encoding="utf-8")
+        elif isinstance(ck_cfg.get("pr_body"), str):
+            body_text = ck_cfg["pr_body"]
+        else:
+            reasons.append("pr-body-missing")
+        if "pr-body-missing" not in reasons:
+            ck_reasons = validate_pr_closing_keywords(
+                body_text,
+                require_closing_keyword=bool(ck_cfg.get("require_closing_keyword", True)),
+                forbidden_issues=ck_cfg.get("forbidden_issues") or (),
+                required_sections=ck_cfg.get("required_sections") or (),
+            )
+            details["closing_keywords"] = {"reasons": ck_reasons}
+            reasons.extend(ck_reasons)
+
+    qp_cfg = config.get("quality_preflight")
+    if qp_cfg is not None and not isinstance(qp_cfg, dict):
+        reasons.append("invalid-pre-push-config:quality_preflight")
+    elif isinstance(qp_cfg, dict) and qp_cfg.get("enabled", True):
+        for check in qp_cfg.get("token_checks") or ():
+            if not isinstance(check, dict):
+                continue
+            target = _resolve_within_project(root, str(check.get("path") or ""))
+            if target is None or not target.is_file():
+                reasons.append(f"token-check-missing:{check.get('path')}")
+                continue
+            content = target.read_text(encoding="utf-8", errors="replace")
+            for tok in check.get("forbidden_tokens") or ():
+                if str(tok) and str(tok) in content:
+                    reasons.append(f"forbidden-token:{check.get('path')}:{tok}")
+            for tok in check.get("required_tokens") or ():
+                if str(tok) and str(tok) not in content:
+                    reasons.append(f"missing-token:{check.get('path')}:{tok}")
+
+    return {"configured": True, "ok": not reasons, "reasons": reasons, "details": details}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="ChaosEngine git hooks & adopter pre-push helper")
+    parser.add_argument("--adopter-pre-push", type=Path, default=None)
+    parser.add_argument("--doctor", type=Path, default=None)
+    args = parser.parse_args(argv)
+    if args.doctor is not None:
+        print(doctor_line(args.doctor))
+        return 0
+    if args.adopter_pre_push is not None:
+        result = evaluate_adopter_pre_push(args.adopter_pre_push)
+        if not result["ok"]:
+            print(json.dumps(result, sort_keys=True), file=sys.stderr)
+            return 1
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

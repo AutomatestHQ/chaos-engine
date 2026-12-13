@@ -328,58 +328,21 @@ def _safe_within_session(session_r: Path, rel: str) -> Path:
     return candidate
 
 
-def unadopt(session: Path, *, primary: Path | None = None) -> list[str]:
-    """Remove CE-adopted host files listed in adopted-paths.json only if unmodified.
-
-    Refuses fail-closed (naming the exact modified or unrecorded path) when any
-    adopted file was modified or an unrecorded untracked file was placed inside
-    an adopted host directory.
-    """
-    session_r = Path(session).resolve()
-    manifest_path = _adopted_manifest_path(session_r)
-    if manifest_path.is_symlink():
-        raise OverlayLocalEditError(f"unadopt refused: {ADOPTED_MANIFEST_REL} is a symlink")
-    if not manifest_path.is_file():
-        return []
-    entries = _load_adopted_manifest(session_r)
-    primary_r = Path(primary).resolve() if primary is not None else primary_checkout(session_r)
-    tracked_raw = _git(session_r, "ls-files")
-    tracked = (
-        {_normalize_owned_rel(line.strip()) for line in tracked_raw.splitlines() if line.strip()}
-        if tracked_raw
-        else set()
-    )
-    adopted_dirs: set[Path] = set()
-    verified_targets: list[tuple[str, Path]] = []
-    for rel, expected_sha in sorted(entries.items()):
-        target = _safe_within_session(session_r, rel)
-        adopted_dirs.add(target.parent)
-        if not target.exists():
-            continue
-        if not target.is_file():
-            raise OverlayLocalEditError(f"unadopt refused {rel}: expected regular file")
-        actual_sha = _file_sha256(target)
-        matches = actual_sha == expected_sha
-        if not matches and primary_r is not None:
-            src = primary_r / rel
-            if src.is_file() and not src.is_symlink() and actual_sha == _file_sha256(src):
-                matches = True
-        if not matches:
-            raise OverlayLocalEditError(f"unadopt refused {rel}: modified after adoption")
-        verified_targets.append((rel, target))
-
-    # Check for unrecorded untracked files inside any adopted directory tree.
-    recorded_set = {_normalize_owned_rel(k) for k in entries}
+def _untracked_adopted_host_items(
+    session_r: Path,
+    tracked: set[str],
+) -> tuple[list[tuple[str, Path]], set[Path]]:
+    """Collect all untracked files inside ``ADOPTED_HOST_PREFIXES`` (fail-closed on symlinks)."""
+    candidates: list[tuple[str, Path]] = []
+    dirs: set[Path] = set()
     checked_roots: set[Path] = set()
-    for rel in recorded_set:
-        parts = rel.split("/")
-        if len(parts) >= 2:
-            # Walk from the adopted top-level host subtree (e.g., .grok or .claude/skills)
-            top = session_r / parts[0]
-            if parts[0] in {".github"} and len(parts) >= 3:
-                top = session_r / parts[0] / parts[1]
-            if top.is_dir():
-                checked_roots.add(top)
+    for prefix in ADOPTED_HOST_PREFIXES:
+        top = session_r / prefix.rstrip("/")
+        if top.is_symlink():
+            rel_top = top.relative_to(session_r).as_posix()
+            raise OverlayLocalEditError(f"unadopt refused {rel_top}: symlink inside adopted directory")
+        if top.is_dir():
+            checked_roots.add(top)
     for root_dir in sorted(checked_roots):
         for item in sorted(root_dir.rglob("*")):
             if item.is_symlink():
@@ -387,10 +350,123 @@ def unadopt(session: Path, *, primary: Path | None = None) -> list[str]:
                 raise OverlayLocalEditError(f"unadopt refused {rel_item}: symlink inside adopted directory")
             if item.is_dir():
                 continue
-            rel_item = item.relative_to(session_r).as_posix()
-            if rel_item in recorded_set or rel_item in tracked:
+            rel_item = _normalize_owned_rel(item.relative_to(session_r).as_posix())
+            if rel_item in tracked or not _is_adopted_host_rel(rel_item):
                 continue
-            raise OverlayLocalEditError(f"unadopt refused {rel_item}: unrecorded file in adopted directory")
+            target = _safe_within_session(session_r, rel_item)
+            dirs.add(target.parent)
+            candidates.append((rel_item, target))
+    return candidates, dirs
+
+
+def _verify_adopted_against_primary(
+    candidates: list[tuple[str, Path]],
+    primary_r: Path | None,
+) -> list[tuple[str, Path]]:
+    """Verify every unrecorded adopted host file against primary SHA-256 (or generated pointer)."""
+    if not candidates:
+        return []
+    if primary_r is None:
+        first_rel = candidates[0][0]
+        raise OverlayLocalEditError(
+            f"unadopt refused {first_rel}: primary checkout required when {ADOPTED_MANIFEST_REL} is absent"
+        )
+    verified: list[tuple[str, Path]] = []
+    for rel, target in candidates:
+        if not target.is_file():
+            raise OverlayLocalEditError(f"unadopt refused {rel}: expected regular file")
+        src = primary_r / rel
+        if src.is_file() and not src.is_symlink():
+            if _file_sha256(target) != _file_sha256(src):
+                raise OverlayLocalEditError(f"unadopt refused {rel}: modified after adoption")
+            verified.append((rel, target))
+            continue
+        if rel in _HOST_SKILL_POINTERS and not src.exists() and not src.is_symlink():
+            if target.read_bytes() == _HOST_SKILL_POINTER:
+                verified.append((rel, target))
+                continue
+            raise OverlayLocalEditError(f"unadopt refused {rel}: modified after adoption")
+        raise OverlayLocalEditError(f"unadopt refused {rel}: unrecorded file in adopted directory")
+    return verified
+
+
+def unadopt(
+    session: Path,
+    *,
+    primary: Path | None = None,
+    verify_against_primary: bool = True,
+) -> list[str]:
+    """Remove CE-adopted host files only if unmodified.
+
+    Uses ``adopted-paths.json`` when present, or verifies files under
+    ``ADOPTED_HOST_PREFIXES`` against ``primary`` by SHA-256 when the manifest
+    is absent (unless ``verify_against_primary=False``). Refuses fail-closed on
+    any locally modified, symlinked, or unknown file.
+    """
+    session_r = Path(session).resolve()
+    manifest_path = _adopted_manifest_path(session_r)
+    if manifest_path.is_symlink():
+        raise OverlayLocalEditError(f"unadopt refused: {ADOPTED_MANIFEST_REL} is a symlink")
+    primary_r = Path(primary).resolve() if primary is not None else primary_checkout(session_r)
+    tracked_raw = _git(session_r, "ls-files")
+    if tracked_raw is None and (session_r / ".git").exists():
+        raise OverlayLocalEditError("unadopt refused: git ls-files failed; cannot verify tracked files")
+    tracked = (
+        {_normalize_owned_rel(line.strip()) for line in tracked_raw.splitlines() if line.strip()}
+        if tracked_raw
+        else set()
+    )
+    adopted_dirs: set[Path] = set()
+    verified_targets: list[tuple[str, Path]] = []
+    if not manifest_path.is_file():
+        if not verify_against_primary:
+            return []
+        candidates, adopted_dirs = _untracked_adopted_host_items(session_r, tracked)
+        verified_targets = _verify_adopted_against_primary(candidates, primary_r)
+        if not verified_targets:
+            return []
+    else:
+        entries = _load_adopted_manifest(session_r)
+        for rel, expected_sha in sorted(entries.items()):
+            target = _safe_within_session(session_r, rel)
+            adopted_dirs.add(target.parent)
+            if not target.exists():
+                continue
+            if not target.is_file():
+                raise OverlayLocalEditError(f"unadopt refused {rel}: expected regular file")
+            actual_sha = _file_sha256(target)
+            matches = actual_sha == expected_sha
+            if not matches and primary_r is not None:
+                src = primary_r / rel
+                if src.is_file() and not src.is_symlink() and actual_sha == _file_sha256(src):
+                    matches = True
+            if not matches:
+                raise OverlayLocalEditError(f"unadopt refused {rel}: modified after adoption")
+            verified_targets.append((rel, target))
+
+        # Check for unrecorded untracked files inside any adopted directory tree.
+        recorded_set = {_normalize_owned_rel(k) for k in entries}
+        checked_roots: set[Path] = set()
+        for rel in recorded_set:
+            parts = rel.split("/")
+            if len(parts) >= 2:
+                # Walk from the adopted top-level host subtree (e.g., .grok or .claude/skills)
+                top = session_r / parts[0]
+                if parts[0] in {".github"} and len(parts) >= 3:
+                    top = session_r / parts[0] / parts[1]
+                if top.is_dir():
+                    checked_roots.add(top)
+        for root_dir in sorted(checked_roots):
+            for item in sorted(root_dir.rglob("*")):
+                if item.is_symlink():
+                    rel_item = item.relative_to(session_r).as_posix()
+                    raise OverlayLocalEditError(f"unadopt refused {rel_item}: symlink inside adopted directory")
+                if item.is_dir():
+                    continue
+                rel_item = item.relative_to(session_r).as_posix()
+                if rel_item in recorded_set or rel_item in tracked:
+                    continue
+                raise OverlayLocalEditError(f"unadopt refused {rel_item}: unrecorded file in adopted directory")
 
     removed: list[str] = []
     for rel, target in verified_targets:
@@ -934,6 +1010,7 @@ def ensure_delegate_hooks(primary: Path, session: Path) -> list[str]:
             raise RuntimeError(f"delegate root module bytes do not match the primary: {name}")
     _host_skill_pointers(primary, session, manifest, copied, upgraded, unchanged)
     _save_manifest(session, manifest)
+    _record_adopted_from_manifest(session, manifest)
     return copied + upgraded
 
 
@@ -1696,12 +1773,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     unadopt_cmd.add_argument("--session", type=Path, default=Path.cwd())
     unadopt_cmd.add_argument("--primary", type=Path, default=None)
+    unadopt_cmd.add_argument(
+        "--verify-against-primary",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Verify unmodified host files against primary when adopted-paths.json is absent.",
+    )
     args = parser.parse_args(argv)
     if args.command == "adopt":
         return adopt_delegate_hooks(args.session)
     if args.command == "unadopt":
         try:
-            removed = unadopt(args.session, primary=args.primary)
+            removed = unadopt(
+                args.session,
+                primary=args.primary,
+                verify_against_primary=args.verify_against_primary,
+            )
         except OverlayLocalEditError as error:
             print(f"unadopt refused: {error}", file=sys.stderr)
             return 2

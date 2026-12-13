@@ -62,6 +62,7 @@ When a host blocks a shell line that publishes or merges, write the commands to 
 - VERSION bump recipe (#601), in order, before push: `python3 scripts/ci/ce_version.py sync`, `python3 scripts/ci/build_bootstrap.py`, `python3 scripts/docs/gen_reference.py --check`, `python3 scripts/ci/ce_version.py check`. (repo-only) The last command exits 1 when `VERSION` and `_EMBEDDED_VERSION` differ.
 - Run the cheap CI tests locally before every push: workflow README/inventory, timeout, path-filter and PR-body validators.
 - Check the PR body against the repo's required sections, and name a targeted test, before creating the PR.
+- Optional adopter pre-push (`.chaos-engine/pre-push.json`, #831): enforces strict branch-aware patch coverage (`hits / (hits + partials + misses)`), PR closing-keyword/section validation, and token preflight via `git_hooks.evaluate_adopter_pre_push` / `git_hooks.doctor_line`.
 - A body edit does not re-run a PR-body guard that reads the event payload. Push a commit instead.
 - Contract tests that CI runs with plain `unittest` must import only the standard library. A module installed on the dev box but not on the runner, such as PyYAML, passes locally and fails in CI.
 - Normalize paths with `removeprefix("./")`, never `lstrip("./")`. `lstrip` also strips the dot from `.github/`, so path-triggered pre-push checks silently stop running.

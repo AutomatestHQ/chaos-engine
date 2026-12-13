@@ -189,3 +189,68 @@ class WorktreeOverlayUnadoptTests(unittest.TestCase):
         self.assertEqual(2, wo.main(["unadopt", "--session", str(wt), "--primary", str(primary)]))
         companions.write_text("# companions\n", encoding="utf-8")
         self.assertEqual(0, wo.main(["unadopt", "--session", str(wt), "--primary", str(primary)]))
+
+    def test_unadopt_without_manifest_cleans_unmodified_and_refuses_modified_or_unknown(self) -> None:
+        primary, wt, wo = self._seed()
+        manifest_path = wt / ".chaos-engine-state" / "adopted-paths.json"
+        manifest_path.unlink()
+
+        # Without manifest, locally edited adopted file must fail-closed before deleting anything.
+        companions = wt / ".grok" / "rules" / "companions.md"
+        companions.write_text("# user edit without manifest\n", encoding="utf-8")
+        with self.assertRaises(wo.OverlayLocalEditError) as mod_ctx:
+            wo.unadopt(wt, primary=primary)
+        self.assertIn(".grok/rules/companions.md", str(mod_ctx.exception))
+        self.assertTrue((wt / ".claude/skills/chaos-engine/SKILL.md").is_file())
+
+        # Restore primary content; unknown file in adopted dir also refuses fail-closed.
+        companions.write_text("# companions\n", encoding="utf-8")
+        extra = wt / ".grok" / "user-extra.md"
+        extra.write_text("custom\n", encoding="utf-8")
+        with self.assertRaises(wo.OverlayLocalEditError) as unk_ctx:
+            wo.unadopt(wt, primary=primary)
+        self.assertIn(".grok/user-extra.md", str(unk_ctx.exception))
+        self.assertTrue(extra.is_file() and companions.is_file())
+
+        # With only primary-identical copies remaining and no manifest, unadopt cleans them.
+        extra.unlink()
+        removed = wo.unadopt(wt, primary=primary)
+        self.assertIn(".grok/rules/companions.md", removed)
+        self.assertIn(".claude/skills/chaos-engine/SKILL.md", removed)
+        self.assertFalse(companions.exists())
+
+    def test_ensure_delegate_hooks_records_adopted_manifest(self) -> None:
+        primary, wt, wo = self._seed()
+        manifest_path = wt / ".chaos-engine-state" / "adopted-paths.json"
+        manifest_path.unlink()
+        (primary / ".chaos-engine" / "hooks" / "launch.py").parent.mkdir(parents=True, exist_ok=True)
+        for name in wo._REQUIRED_DELEGATE_HOOKS:
+            src_hook = ROOT / "harness" / "hooks" / name
+            dst_hook = primary / ".chaos-engine" / "hooks" / name
+            if src_hook.is_file():
+                dst_hook.write_bytes(src_hook.read_bytes())
+            else:
+                dst_hook.write_text(f"# real hook {name}\n" * 400, encoding="utf-8")
+        for name in wo._REQUIRED_DELEGATE_ROOTS:
+            (primary / ".chaos-engine" / name).write_text(f"# root {name}\n", encoding="utf-8")
+        wo.ensure_delegate_hooks(primary, wt)
+        self.assertTrue(manifest_path.is_file())
+        recorded = json.loads(manifest_path.read_text(encoding="utf-8"))["files"]
+        self.assertIn(".grok/rules/companions.md", recorded)
+        self.assertIn(".claude/skills/chaos-engine/SKILL.md", recorded)
+
+    def test_unadopt_without_manifest_fails_closed_on_ls_files_error_and_keeps_editable(self) -> None:
+        from unittest import mock
+
+        primary, wt, wo = self._seed()
+        (wt / ".chaos-engine-state" / "adopted-paths.json").unlink()
+        # Consumer-editable file inside .agents/ must not be deleted even if matching primary.
+        for folder in (primary, wt):
+            p = folder / ".agents" / "skills" / "README.md"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("# consumer doc\n", encoding="utf-8")
+        with mock.patch.object(wo, "_git", return_value=None):
+            with self.assertRaises(wo.OverlayLocalEditError):
+                wo.unadopt(wt, primary=primary)
+        wo.unadopt(wt, primary=primary)
+        self.assertTrue((wt / ".agents" / "skills" / "README.md").is_file())

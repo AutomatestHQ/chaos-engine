@@ -86,6 +86,124 @@ class WaitPolicyTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual([15], slept)
 
+    def test_after_rerun_waits_past_stale_completed_snapshot_until_rerun_settles(self):
+        slept: list[int] = []
+        run_calls = 0
+
+        def fake_run(cmd, **_kwargs):
+            nonlocal run_calls
+            if cmd[:3] == ["gh", "pr", "view"] and "headRefOid" in cmd:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "abc123"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(returncode=0, stdout='[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]', stderr="")
+            if cmd[:3] == ["gh", "run", "view"]:
+                run_calls += 1
+                if run_calls == 1:
+                    return mock.MagicMock(returncode=0, stdout='{"status": "completed", "conclusion": "failure", "headSha": "abc123"}', stderr="")
+                if run_calls == 2:
+                    return mock.MagicMock(returncode=0, stdout='{"status": "queued", "conclusion": "", "headSha": "abc123"}', stderr="")
+                if run_calls == 3:
+                    return mock.MagicMock(returncode=0, stdout='{"status": "in_progress", "conclusion": "", "headSha": "abc123"}', stderr="")
+                return mock.MagicMock(returncode=0, stdout='{"status": "completed", "conclusion": "success", "headSha": "abc123"}', stderr="")
+            if cmd[:3] == ["gh", "run", "list"]:
+                return mock.MagicMock(returncode=0, stdout="[]", stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="x")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_run):
+            code = WPC.main(
+                ["--pr", "826", "--after-rerun", "49013160285", "--adaptive", "--digest"],
+                _sleep=slept.append,
+                _max_polls=6,
+            )
+        self.assertEqual(0, code)
+        self.assertEqual(4, run_calls)
+        self.assertEqual([30, 30, 15], slept)
+
+    def test_after_rerun_failure_grace_head_sha_and_other_active_runs(self):
+        # 1) Rerun transitions to failure -> immediately exits 1 even if pr checks is stale GREEN.
+        def fake_fail(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "pr", "view"]:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha1"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(returncode=0, stdout='[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]', stderr="")
+            if cmd[:3] == ["gh", "run", "view"]:
+                return mock.MagicMock(returncode=0, stdout='{"status": "completed", "conclusion": "failure", "headSha": "sha1"}', stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_fail):
+            self.assertEqual(1, WPC.main(["--pr", "826", "--after-rerun", "10", "--rerun-grace-seconds", "0"], _sleep=lambda _s: None, _max_polls=2))
+
+        # 2) Unavailable run_state respects grace window (does not spin forever).
+        slept_none: list[int] = []
+        def fake_none(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "pr", "view"]:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha1"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(returncode=0, stdout='[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]', stderr="")
+            if cmd[:3] == ["gh", "run", "list"]:
+                return mock.MagicMock(returncode=0, stdout="[]", stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="not found")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_none):
+            self.assertEqual(0, WPC.main(["--pr", "826", "--after-rerun", "999", "--rerun-grace-seconds", "30"], _sleep=slept_none.append, _max_polls=4))
+        self.assertEqual([30], slept_none)
+
+        # 3) Even after rerun settles, another active run on headSha blocks premature GREEN; head_sha None blocks GREEN.
+        list_calls = 0
+        def fake_other_active(cmd, **_kwargs):
+            nonlocal list_calls
+            if cmd[:3] == ["gh", "pr", "view"]:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha2"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(returncode=0, stdout='[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]', stderr="")
+            if cmd[:3] == ["gh", "run", "view"]:
+                # Mismatched headSha from prior commit -> ignored cleanly
+                return mock.MagicMock(returncode=0, stdout='{"status": "completed", "conclusion": "failure", "headSha": "oldsha"}', stderr="")
+            if cmd[:3] == ["gh", "run", "list"]:
+                list_calls += 1
+                st = "queued" if list_calls == 1 else "completed"
+                return mock.MagicMock(returncode=0, stdout=f'[{{"databaseId": 5, "status": "{st}", "conclusion": "success"}}]', stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_other_active):
+            self.assertEqual(0, WPC.main(["--pr", "826", "--after-rerun", "10", "--rerun-grace-seconds", "0"], _sleep=lambda _s: None, _max_polls=3))
+        self.assertEqual(2, list_calls)
+
+        def fake_no_sha(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(returncode=0, stdout='[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]', stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_no_sha):
+            self.assertEqual(1, WPC.main(["--pr", "826"], _sleep=lambda _s: None, _max_polls=1))
+
+    def test_active_head_run_blocks_premature_green_without_flag(self):
+        slept: list[int] = []
+        list_calls = 0
+
+        def fake_run(cmd, **_kwargs):
+            nonlocal list_calls
+            if cmd[:3] == ["gh", "pr", "view"] and "headRefOid" in cmd:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha999"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(returncode=0, stdout='[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]', stderr="")
+            if cmd[:3] == ["gh", "run", "list"]:
+                list_calls += 1
+                if list_calls == 1:
+                    return mock.MagicMock(returncode=0, stdout='[{"databaseId": 77, "status": "in_progress", "conclusion": ""}]', stderr="")
+                return mock.MagicMock(returncode=0, stdout='[{"databaseId": 77, "status": "completed", "conclusion": "success"}]', stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="x")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_run):
+            code = WPC.main(["--pr", "826", "--adaptive"], _sleep=slept.append, _max_polls=4)
+        self.assertEqual(0, code)
+        self.assertEqual(2, list_calls)
+        self.assertEqual([15], slept)
+
+    def test_negative_rerun_grace_rejected(self):
+        with self.assertRaises(ValueError):
+            WPC.main(["--pr", "1", "--rerun-grace-seconds", "-1"])
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())

@@ -2078,6 +2078,20 @@ def _overlay_one_push(
     import hashlib as _hashlib
 
     project = _pushed_repository(prefix, work_tree, cwd)
+    adopter_cfg = project / ".chaos-engine" / "pre-push.json"
+    if adopter_cfg.is_file():
+        gh_mod = _overlay_module("git_hooks.py")
+        if not gh_mod.is_file():
+            return "adopter pre-push contract failed: git_hooks.py missing"
+        try:
+            hook_helper = _ce_load_module("chaos_engine_git_hooks_pre_push", gh_mod)
+            adopter_res = hook_helper.evaluate_adopter_pre_push(project)
+            if not adopter_res.get("ok", True):
+                first = (adopter_res.get("reasons") or ["adopter pre-push check failed"])[0]
+                return f"adopter pre-push contract failed: {first}"
+        except Exception as error:
+            detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+            return f"adopter pre-push contract failed: {type(error).__name__}: {detail}"
     script = project / "scripts/ci/overlay_pre_push.py"
     if not script.is_file():
         return ""

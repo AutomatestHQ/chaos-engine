@@ -900,6 +900,8 @@ def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookE
         if "tool_input" not in normalized and isinstance(tool_call.get("args"), Mapping):
             normalized["tool_input"] = tool_call.get("args")
     name = _event_name(normalized.get("hook_event_name"), selected)
+    if selected == "antigravity" and name == "AfterAgent":
+        name = "Stop"
     tool_input = normalized.get("tool_input")
     if isinstance(tool_input, str):
         try:
@@ -955,8 +957,7 @@ def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookE
 
 
 
-def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 131_072) -> str:
-    """Extract latest assistant/model message text from JSONL/JSON transcript tail (#759)."""
+def _read_transcript_tail(path: Path, max_tail_bytes: int) -> str:
     try:
         if not path.is_file():
             return ""
@@ -964,9 +965,12 @@ def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 13
         with path.open("rb") as fh:
             if size > max_tail_bytes:
                 fh.seek(size - max_tail_bytes)
-            chunk = fh.read().decode("utf-8", errors="replace")
+            return fh.read().decode("utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def _extract_from_transcript_chunk(chunk: str) -> str:
     lines = [ln.strip() for ln in chunk.splitlines() if ln.strip().startswith("{")]
     for ln in reversed(lines):
         try:
@@ -976,10 +980,15 @@ def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 13
         if not isinstance(obj, Mapping):
             continue
         msg_obj = obj.get("message") if isinstance(obj.get("message"), Mapping) else obj
-        role = str(msg_obj.get("role") or obj.get("role") or obj.get("type") or obj.get("author") or "").strip().casefold()
-        if role not in {"assistant", "model", "agent", "bot"}:
+        entry_type = str(obj.get("type") or "").strip().casefold()
+        if entry_type in {"generic", "user_input", "system_message", "checkpoint"}:
             continue
-        content = msg_obj.get("content") if "content" in msg_obj else (obj.get("text") or obj.get("response"))
+        source = str(msg_obj.get("source") or obj.get("source") or "").strip().casefold()
+        role = str(msg_obj.get("role") or obj.get("role") or obj.get("type") or obj.get("author") or "").strip().casefold()
+        is_planner_model = entry_type == "planner_response" and source in {"assistant", "model", "agent", "bot"}
+        if not is_planner_model and role not in {"assistant", "model", "agent", "bot"}:
+            continue
+        content = msg_obj.get("content") if "content" in msg_obj else (obj.get("content") or obj.get("text") or obj.get("response"))
         if isinstance(content, str) and content.strip():
             return content.strip()
         if isinstance(content, list):
@@ -992,6 +1001,17 @@ def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 13
             if joined:
                 return joined
     return ""
+
+
+def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 524_288) -> str:
+    """Extract latest assistant/model message text from JSONL/JSON transcript tail (#759, #831)."""
+    if path.name.casefold() == "transcript.jsonl":
+        full_path = path.with_name("transcript_full.jsonl")
+        if full_path.is_file():
+            extracted = _extract_from_transcript_chunk(_read_transcript_tail(full_path, max_tail_bytes))
+            if extracted:
+                return extracted
+    return _extract_from_transcript_chunk(_read_transcript_tail(path, max_tail_bytes))
 
 def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
     """Compatibility projection for existing source callbacks."""
@@ -1026,7 +1046,10 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
             term = normalized.get("termination_reason")
         if isinstance(term, str) and term.strip():
             normalized["reason"] = term.strip().casefold()
-    if event.name in {"Stop", "SubagentStop"} and not str(normalized.get("last_assistant_message") or "").strip():
+    if (
+        event.name in {"Stop", "SubagentStop"}
+        and not str(normalized.get("last_assistant_message") or normalized.get("lastAssistantMessage") or "").strip()
+    ):
         tp = raw.get("transcriptPath") or raw.get("transcript_path")
         if isinstance(tp, str) and tp.strip():
             msg = _extract_last_assistant_from_transcript(Path(tp.strip()))
