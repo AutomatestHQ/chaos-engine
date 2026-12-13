@@ -654,14 +654,14 @@ def _plan_has_open_steps(task: str, *, root: Path | None = None) -> bool:
     return any(isinstance(s, dict) and s.get("status") not in TERMINAL_STATUSES for s in (loaded.get("steps") or []))
 
 
-def _live_terminal_docs(tdir: Path, *, now: float | None = None) -> list[dict]:
+def _live_terminal_docs(tdir: Path, *, now: float | None = None, root: Path | None = None) -> list[dict]:
     term_dir = tdir / TERMINALS_DIR
     if not term_dir.is_dir():
         return []
     out: list[dict] = []
     for tf in term_dir.glob("*.json"):
         doc = _read_json_dict(tf)
-        if doc and str(doc.get("terminalKey") or "").strip() and _record_fresh(doc, now=now):
+        if doc and str(doc.get("terminalKey") or "").strip() and _record_fresh(doc, now=now) and _doc_matches_root(doc, tdir, root):
             out.append(doc)
     return out
 
@@ -677,6 +677,8 @@ def _prune_stale_registries(tdir: Path, *, root: Path | None = None, now: float 
             if not doc:
                 continue
             dead_pid = isinstance(doc.get("pid"), int) and not isinstance(doc.get("pid"), bool) and doc["pid"] > 0 and not sticky.record_is_live(doc, now=now, fresh_fn=lambda *_a, **_k: True)
+            if not dead_pid and root is not None and not _doc_matches_root(doc, tdir, root):
+                continue
             if dead_pid or (not _record_fresh(doc, now=now) and (not (rtask := str(doc.get("task") or "").strip()) or not _plan_has_open_steps(rtask, root=root) or not _record_fresh(doc, now=now, ttl=STALE_BINDING_SECONDS * 4))):
                 try:
                     fp.unlink(missing_ok=True)
@@ -708,10 +710,12 @@ def has_foreign_terminal_binding(
     _, _, sid, tkey = _scope_ids(session_id, terminal_key, root)
     for tdir in _candidate_tasks_dirs(root=root):
         _prune_stale_registries(tdir, root=root)
-        docs = list(_live_terminal_docs(tdir))
+        docs = list(_live_terminal_docs(tdir, root=root))
         if (sdir := tdir / SESSIONS_DIR).is_dir():
-            docs.extend(d for sf in sdir.glob("*.json") if (d := _read_json_dict(sf)) and _record_fresh(d))
+            docs.extend(d for sf in sdir.glob("*.json") if (d := _read_json_dict(sf)) and _record_fresh(d) and _doc_matches_root(d, tdir, root))
         for doc in docs:
+            if not _doc_matches_root(doc, tdir, root):
+                continue
             rtkey = str(doc.get("terminalKey") or "").strip()
             rsid = str(doc.get("sessionId") or "").strip()
             rtask = str(doc.get("task") or "").strip()
@@ -739,13 +743,13 @@ def foreign_bound_tasks(
     foreign: set[str] = set()
     own: set[str] = set()
     for tdir in _candidate_tasks_dirs(root=root):
-        live_tdocs = _live_terminal_docs(tdir)
+        live_tdocs = _live_terminal_docs(tdir, root=root)
         ambiguous_headless = not sid and not tkey and len({str(d.get("terminalKey")).strip() for d in live_tdocs if str(d.get("terminalKey") or "").strip()}) >= 1
         sdir = tdir / SESSIONS_DIR
         if sdir.is_dir():
             for sf in sdir.glob("*.json"):
                 doc = _read_json_dict(sf)
-                if not _record_fresh(doc):
+                if not _record_fresh(doc) or not _doc_matches_root(doc, tdir, root):
                     continue
                 rsid = str(doc.get("sessionId") or "").strip()
                 rtkey = str(doc.get("terminalKey") or "").strip()
@@ -792,8 +796,7 @@ def active_state_mtime_ns(*, root: Path | None = None, session_id: str = "", ter
             ns = p.stat().st_mtime_ns
             if ns > best:
                 best = ns
-        except OSError:
-            continue
+        except OSError: continue
     return best
 
 
@@ -907,22 +910,8 @@ def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "",
     if not sid and prior_tdoc.get("sessionId"):
         sid = str(prior_tdoc["sessionId"]).strip()
         prior_sdoc = _read_json_dict(session_record_path(sid, root=root)) if sid else {}
-    started = next(
-        (
-            cand
-            for cand in (prior_sdoc.get("startedAt"), prior_tdoc.get("startedAt"), prior_adoc.get("startedAt"))
-            if isinstance(cand, (int, float)) and not isinstance(cand, bool)
-        ),
-        ts,
-    )
-    payload: dict = {
-        "sessionId": sid,
-        "task": clean_task,
-        "terminalKey": tkey,
-        "startedAt": started,
-        "updatedAt": ts,
-        **_sticky_mod().binding_owner_meta(root),
-    }
+    started = next((c for c in (prior_sdoc.get("startedAt"), prior_tdoc.get("startedAt"), prior_adoc.get("startedAt")) if isinstance(c, (int, float)) and not isinstance(c, bool)), ts)
+    payload: dict = {"sessionId": sid, "task": clean_task, "terminalKey": tkey, "startedAt": started, "updatedAt": ts, **_sticky_mod().binding_owner_meta(root)}
     if sid:
         atomic_io.atomic_write_json(session_record_path(sid, root=root), payload, indent=2, sort_keys=True)
     if tkey:
@@ -938,15 +927,14 @@ def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "",
         )
         if not headless_clobber and not foreign_open:
             atomic_io.atomic_write_json(legacy_path, payload, indent=2, sort_keys=True)
-        try:
-            bound_plan = _load_from_dir(clean_task)
-        except (OSError, PlanError):
-            bound_plan = None
-        if bound_plan is None and root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
+        bound_plan = None
+        for bdir in ([_active_tasks_dir(root=root)] + ([_state_dir_for(Path(root)) / "tasks"] if root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip() else [])):
             try:
-                bound_plan = _load_from_dir(clean_task, _state_dir_for(Path(root)) / "tasks")
+                bound_plan = _load_from_dir(clean_task, bdir)
             except (OSError, PlanError):
                 bound_plan = None
+            if bound_plan is not None:
+                break
         if isinstance(bound_plan, dict):
             write_active_checklist_projection(bound_plan, root=root, terminal_key=tkey, session_id=sid)
     else:
@@ -1065,7 +1053,7 @@ def reset_plan(task: str, *, root: Path | None = None, now: float | None = None,
     for fp in ([session_record_path(sid, root=base)] if sid else []) + ([terminal_record_path(tkey, root=base)] if tkey else []):
         if (doc := _read_json_dict(fp)) and str(doc.get("task") or "") == task:
             atomic_io.atomic_write_json(fp, {**doc, "task": ""}, indent=2, sort_keys=True)
-    _emit_checklist(base, tkey, session_id, "", "")
+    _emit_checklist(base, tkey, sid, "", "")
 
 
 def project_status(task: str, plan: dict | None = None) -> dict:

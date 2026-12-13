@@ -448,8 +448,18 @@ def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, mo
     plan_model.save(plan_model.load("named-shipped"))
     owner_doc = json.loads((tasks / ".owners" / "named-shipped.json").read_text(encoding="utf-8"))
     assert owner_doc.get("sessionId") == "sid-named" and owner_doc.get("terminalKey") == "tmux:%55"
-    # Same terminalKey in a different repo must not inherit named-shipped from repo A
+    # Same terminalKey in a different repo must not inherit named-shipped or trigger foreign checklist blocking
     other_repo = tmp_path / "other-repo"
     other_repo.mkdir()
     assert plan_cli.latest_active_task(root=other_repo, terminal_key="tmux:%55") is None
     assert plan_model.read_active_session(root=other_repo, terminal_key="tmux:%55") is None
+    assert not plan_model.has_foreign_terminal_binding(root=other_repo, terminal_key="tmux:%99", session_id="other-sid")
+
+    # Shared desktop fallback key with different session_id must not block foreign session's SessionStart
+    dstep_dir = ws / ".chaos-engine-state" / "delegation-steps"
+    dstep_dir.mkdir(parents=True, exist_ok=True)
+    (dstep_dir / "desk.json").write_text(
+        '{"step":"dlg-d","task":"named-shipped","sessionId":"sid-a","terminalKey":"desktop::0:abc"}\n',
+        encoding="utf-8",
+    )
+    assert plan_autoseed.has_inflight_delegation(ws, session_id="sid-b", terminal_key="desktop::0:abc") is False

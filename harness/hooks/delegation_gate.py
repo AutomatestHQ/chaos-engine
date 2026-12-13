@@ -2122,7 +2122,10 @@ def _scope_step_path(root: Path, session_id: str = "", terminal_key: str = "") -
 
 
 def _delegation_doc_matches(path: Path, *, session_id: str = "", terminal_key: str = "") -> bool:
-    sid = str(session_id or "").strip()
+    try:
+        sid = _plan_model().unwrap_session_id(session_id) if session_id else ""
+    except Exception:
+        sid = str(session_id or "").strip()
     tkey = str(terminal_key or "").strip()
     if not sid and not tkey:
         return True

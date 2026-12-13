@@ -345,7 +345,7 @@ def _persistent_host_pid() -> int:
         parent = int(fields[1]) if len(fields) > 1 and fields[1].isdigit() else 0
         is_wrapper = (
             comm in {"sh", "dash", "env"}
-            or (comm in {"bash", "zsh", "fish", "pwsh"} and " -c " in f" {cmdline} ")
+            or (comm in {"bash", "zsh", "fish", "pwsh"} and bool(re.search(r"(?:^|\s)-[A-Za-z]*c(?:\s|$)", cmdline)))
             or (comm.startswith("python") and any(tok in cmdline for tok in ("guard.py", "tool.py", "launch.py", "reflection.py")))
         )
         if not is_wrapper or parent <= 1:

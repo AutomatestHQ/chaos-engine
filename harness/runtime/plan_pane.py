@@ -1666,7 +1666,8 @@ def run_frozen_pane_dock(project: _Path, command: list[str] | None = None, *, po
                 lctl = nm
                 c_cur = tuple((p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else (0, 0) for p in (cf_scoped, cf_legacy))
                 if c_cur != cms:
-                    cms = c_cur; ext = _read(cf_scoped) or (_leg if (_leg := _read(cf_legacy)).get("mux_id") == mid else {})
+                    cms = c_cur; s_doc, l_doc = _read(cf_scoped), _read(cf_legacy)
+                    ext = max((s_doc, l_doc if l_doc.get("mux_id") == mid else {}), key=lambda d: int(d.get("seq") or 0))
                     if int(ext.get("seq") or 0) > seq:
                         seq, ep = int(ext["seq"]), str(ext.get("position") or pos)
                         apply(tc, tr, ep if ep in PANE_POSITIONS else pos, int(ext.get("size") or ext.get("rows") or pdim), bool(ext.get("collapsed", col))); need = clear_mv = True

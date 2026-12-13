@@ -130,11 +130,11 @@ def _plan_modules():
     return importlib.import_module("plan_cli"), importlib.import_module("plan_model")
 
 
-def _session_task_name(session_id: str | None, *, terminal_key: str = "") -> str:
+def _session_task_name(session_id: str | None, *, terminal_key: str = "", root: Path | None = None) -> str:
     try:
         plan_sticky = _load_runtime_mod("plan_sticky")
         if plan_sticky is not None and hasattr(plan_sticky, "session_plan_slug"):
-            return str(plan_sticky.session_plan_slug(session_id or "", terminal_key=terminal_key))
+            return str(plan_sticky.session_plan_slug(session_id or "", terminal_key=terminal_key, root=root))
     except Exception:
         pass
     raw = f"session-{(session_id or 'active')[:12]}"
@@ -239,7 +239,7 @@ def mirror_todo_tool(
                 folded = plan_model.fold_tool_call(tool_name, tool_input, [])
                 if not folded:
                     return False
-                chosen = _session_task_name(sid or None, terminal_key=tkey)
+                chosen = _session_task_name(sid or None, terminal_key=tkey, root=norm_root)
                 if local_tasks is not None and not (prev_tasks_dir or "").strip() and not scoped_tasks:
                     if plan_model.load(chosen) is None and plan_model._load_from_dir(chosen, local_tasks) is not None:
                         _os.environ["CHAOS_ENGINE_TASKS_DIR"] = local_tasks.as_posix()

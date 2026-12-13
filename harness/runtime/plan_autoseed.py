@@ -269,10 +269,10 @@ def has_inflight_delegation(
                 doc = plan_model._read_json_dict(path)
                 dsid = plan_model.unwrap_session_id(doc.get("sessionId") or "")
                 dtkey = str(doc.get("terminalKey") or "").strip()
-                if tkey and dtkey:
-                    if dtkey != tkey:
-                        continue
-                elif sid and dsid and dsid != sid:
+                same_physical_pane = bool(tkey and dtkey and tkey == dtkey and not tkey.startswith(("desktop:", "proc:")))
+                if tkey and dtkey and dtkey != tkey:
+                    continue
+                if sid and dsid and dsid != sid and not same_physical_pane:
                     continue
                 if doc and (sid and not dsid) and (tkey and not dtkey):
                     continue
