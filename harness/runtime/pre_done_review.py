@@ -49,7 +49,7 @@ STATUS_WORDS = ("passed", "pass", "done", "failed", "fail", "blocked", "skipped"
                 "in progress", "pending", "mocked")
 # Short forms and review verdicts map to the table spelling; built with zip so no literal key looks like a secret.
 ALIASES = dict(zip(("pass", "fail", "approved", "fixed"), ("passed", "failed", "passed", "passed")))
-_NEGATED_PASS = re.compile(r"\bnot\s+(passed|pass|done|approved|fixed)\b", re.I)
+_NEGATED_PASS = re.compile(r"\b(?:not(?:\s+yet)?|never|no|without)\s+(?:passed|pass|done|approved|fixed)\b", re.I)
 _FAILURE_FIRST_WORDS = ("failed", "fail", "blocked", "skipped", "wip", "todo", "in progress", "pending")
 _ALL_STATUS_WORDS = STATUS_WORDS + ("approved", "fixed")
 ALTERNATIVE = re.compile(r"\balt:\s*\S.*\b(mock|fixture|stub|fake|simulat|record|emulat)", re.I)

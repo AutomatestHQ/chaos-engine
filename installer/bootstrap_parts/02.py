@@ -1596,10 +1596,16 @@ def _wrap_report_line(
         if wrapped_plain[0].startswith(plain_prefix):
             wrapped_plain[0] = styled_prefix + wrapped_plain[0][len(plain_prefix) :]
         return wrapped_plain
-    full_sgr = re.match(r"^((?:\x1b\[[0-9;]*m)+)([^\x1b]+)(\x1b\[0m)$", line)
+    full_sgr = re.match(r"^(\s*)((?:\x1b\[[0-9;]*m)+)([^\x1b]+)(\x1b\[0m)$", line)
     if full_sgr:
-        lead, _body, reset = full_sgr.groups()
-        return [f"{lead}{part}{reset}" for part in wrapped_plain]
+        indent, lead, _body, reset = full_sgr.groups()
+        out_lines: list[str] = []
+        for idx, part in enumerate(wrapped_plain):
+            if idx == 0 and indent and part.startswith(indent):
+                out_lines.append(f"{indent}{lead}{part[len(indent):]}{reset}")
+            else:
+                out_lines.append(f"{lead}{part}{reset}")
+        return out_lines
     return [fit_visible_cells(line, width, unicode=unicode)]
 
 

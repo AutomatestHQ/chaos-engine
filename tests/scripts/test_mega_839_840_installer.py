@@ -78,7 +78,15 @@ class Issue839PreDoneChecklistTests(unittest.TestCase):
         self.assertTrue(any("unverified adversarial pass" in item for item in pre_done_review.review(bare_nothing)))
 
     def test_negated_and_mixed_verdicts_and_gap_enforcement(self) -> None:
-        for raw in ("NOT FIXED", "NOT APPROVED", "FIXED / FAIL", "APPROVED / FAILED"):
+        for raw in (
+            "NOT FIXED",
+            "NOT APPROVED",
+            "NOT YET FIXED",
+            "NOT YET APPROVED",
+            "NEVER FIXED",
+            "FIXED / FAIL",
+            "APPROVED / FAILED",
+        ):
             self.assertEqual("failed", pre_done_review.norm(raw), raw)
         verdict_with_prose = (
             "| ID | Verdict | Notes |\n"
@@ -247,6 +255,13 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             unresolved = learning_session.aggregate_pdca_rounds(sid_open, project)
             self.assertFalse(unresolved["resolved"])
             self.assertEqual(["fix A", "fix B"], unresolved["openFindings"])
+
+            session_scratch.record_pdca_round(
+                project, sid_open, round_id="R2b", role="implementer", verdict="approved"
+            )
+            self_approved = learning_session.aggregate_pdca_rounds(sid_open, project)
+            self.assertFalse(self_approved["resolved"])
+            self.assertEqual(["fix A", "fix B"], self_approved["openFindings"])
 
     def test_pdca_round_invalid_partitions_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -568,6 +583,30 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         self.assertIn("active in every folder", " ".join(narrow.split()))
         self.assertNotIn(" \x1b[0m\n", narrow)
         for line in narrow.splitlines():
+            visible = BOOTSTRAP.strip_ansi_and_controls(line)
+            if not BOOTSTRAP.line_may_exceed_width(line):
+                self.assertLessEqual(len(visible), 50, line)
+
+        log_narrow = BOOTSTRAP.format_install_report(
+            project=Path("/tmp/some/very/long/project/path/for/receipt"),
+            doctor_status="healthy",
+            healthy=5,
+            total=5,
+            commit="d" * 40,
+            clients={"claude": {"status": "healthy"}},
+            repository="ShaftHQ/chaosengine-harness",
+            source_label="ShaftHQ/chaosengine-harness@main",
+            elapsed="00:02",
+            color=True,
+            intensity=True,
+            unicode=True,
+            width=50,
+            show_receipt_lines=True,
+        )
+        plain_log_narrow = BOOTSTRAP.strip_ansi_and_controls(log_narrow)
+        self.assertIn("5/5 components healthy", " ".join(plain_log_narrow.split()))
+        self.assertIn("install-trace.json", "".join(plain_log_narrow.split()))
+        for line in log_narrow.splitlines():
             visible = BOOTSTRAP.strip_ansi_and_controls(line)
             if not BOOTSTRAP.line_may_exceed_width(line):
                 self.assertLessEqual(len(visible), 50, line)

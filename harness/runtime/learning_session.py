@@ -685,6 +685,7 @@ def aggregate_pdca_rounds(session_id: str, project: Path | None = None) -> dict:
     deliverable_roots: list[str] = []
     verdicts: list[str] = []
     open_findings: list[str] = []
+    latest_reviewer_approved = False
     for item in rounds:
         role = str(item.get("role") or "").strip()
         if role and role not in roles:
@@ -695,16 +696,21 @@ def aggregate_pdca_rounds(session_id: str, project: Path | None = None) -> dict:
         droot = str(item.get("deliverableRoot") or "").strip()
         if droot and droot not in deliverable_roots:
             deliverable_roots.append(droot)
-        verdict = str(item.get("verdict") or "").strip()
+        verdict = str(item.get("verdict") or "").strip().casefold().replace("-", "_")
         if verdict:
             verdicts.append(verdict)
+        is_non_reviewer = role.casefold() in {"implementer", "author", "writer", "coder", "builder"}
         if verdict in {"changes_requested", "fail", "failed", "blocked"}:
+            latest_reviewer_approved = False
             for finding in item.get("findings") or []:
                 cleaned = str(finding or "").strip()
                 if cleaned and cleaned not in open_findings:
                     open_findings.append(cleaned)
-        elif verdict in {"approved", "pass", "passed"}:
+        elif verdict in {"approved", "pass", "passed"} and not is_non_reviewer:
             open_findings = []
+            latest_reviewer_approved = True
+        elif not is_non_reviewer and verdict:
+            latest_reviewer_approved = False
     latest = verdicts[-1] if verdicts else None
     return {
         "count": len(rounds),
@@ -714,7 +720,7 @@ def aggregate_pdca_rounds(session_id: str, project: Path | None = None) -> dict:
         "deliverableRoots": deliverable_roots,
         "latestVerdict": latest,
         "openFindings": open_findings,
-        "resolved": bool(verdicts and latest in {"approved", "pass", "passed"} and not open_findings),
+        "resolved": bool(verdicts and latest_reviewer_approved and not open_findings),
         "rounds": rounds,
     }
 
