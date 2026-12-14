@@ -22,9 +22,7 @@ Hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, 
 |Scoped|Short plan, 2 options|
 |Big/Vague/Contract|Architect Rephrase→Respec→Replan→Confirm; `ce-plan/v1`|
 
-Issue-first: `gh issue view <N>`, verify vs live.
-
-Start (1x): `tool.py self-heal` (user-scope parity) & `tool.py update-check --once` (offer update if behind).
+Issue: `gh issue view <N>`. 1x: `tool.py self-heal`, `tool.py update-check --once`.
 
 Sticky task tracker is enabled by default (`plan.pane_mode`: auto/split-only/window/off). 2+ steps: `tool.py plan new`, pin `.chaos-engine-state/active-checklist.md`.
 
@@ -35,7 +33,7 @@ Run `tool.py retrieve` before search; record `retrieve: used|skipped(<reason>)` 
 All 5 pillars: caveman=ultra, ponytail=ultra, radio silence, Brain (mempalace, graphify, memory) (off: `stop caveman`, `stop ponytail`, `normal mode`, `verbose mode`, `stop radio silence`).
 Architect sets design boundary; Ponytail minimizes inside it; Caveman fragments stay between bots. Briefs, respec/replan, owner questions stay full prose. Authority: ethics/safety, fact-grounded push-back, owner on reversible trade-offs.
 
-Lean parity: delete superseded code, consolidate tests, keep 10-host/cross-OS parity & budgets.
+Lean: prune old code/tests; keep 10-host/OS parity.
 
 ### Delegation ladder
 
@@ -43,7 +41,7 @@ Default `single` (`--direct`|`--orchestrated`). Opt-in `orchestrated` ([cycle](.
 
 ## Check and deliver
 
-Flow: Plan -> Goal -> branch `origin/<base>` (or worktree) -> commit/push -> Draft PR (`Closes #N`) -> fresh adversarial review -> Ready (`unpushed`: local review). Run `tool.py pre-done`/checks/shards pre-push; red CI: inspect every red job. PDCA cap: 3 (not quota). Review 1 w/ self-accept push. Reversible: 1 fresh adversarial review; hard-to-reverse: 2 sequential (never both at once; 2nd fail ends chain). Non-product-diff review counts if delegate-log progresses. Pending != success; stop at `blocking: unverifiable`. Learning Session post-delivery. Never read `.chaos-engine/hooks/*.py` or `runtime/*.py` for gates; run gate cmd/`--explain`. Two-Strike: 2 failed hotfixes lock edits until Architect RCA + `tool.py architect replan`.
+Flow: Plan -> Goal -> branch `origin/<base>` (or worktree) -> commit/push -> Draft PR (`Closes #N`) -> fresh adversarial review -> Ready (`unpushed`: local review). Run `tool.py pre-done`/checks/shards pre-push; red CI: inspect every red job. PDCA cap is 3, not a quota. Do review 1 with the self-accept push. Reversible: one fresh-context adversarial review; hard-to-reverse: 2 sequential (Do not start both reviewers in one step). A second failed review ends the chain. The gate refuses another. Review with no product-file change is not a stall while delegate-log progress counts. A pending check is not success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Do not read `.chaos-engine/hooks/*.py` or `runtime/*.py` to satisfy a gate; run the gate command or `--explain`. Two-Strike: 2 failed hotfixes lock edits until Architect RCA + `tool.py architect replan`.
 
 ## Route
 

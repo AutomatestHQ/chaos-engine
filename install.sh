@@ -1197,12 +1197,20 @@ case "${1:-}" in
 esac
 
 _ce_effective_scope=${scope_arg:-${CHAOS_ENGINE_SCOPE:-}}
+_ce_explicit_user_scope=0
+if [ "${scope_arg:-}" = "user" ] || [ "${CHAOS_ENGINE_SCOPE:-}" = "user" ]; then
+  _ce_explicit_user_scope=1
+fi
 if [ -z "$_ce_effective_scope" ]; then
   case "${CHAOS_ENGINE_MIGRATE_TO_USER:-}" in
-    1|true|TRUE|yes|YES) _ce_effective_scope=user ;;
+    1|true|TRUE|yes|YES)
+      _ce_effective_scope=user
+      _ce_explicit_user_scope=1
+      ;;
     *)
       if [ -n "$migrate_flag" ]; then
         _ce_effective_scope=user
+        _ce_explicit_user_scope=1
       elif [ -d "${project}/.chaos-engine" ]; then
         _ce_effective_scope=project
       else
@@ -1210,6 +1218,12 @@ if [ -z "$_ce_effective_scope" ]; then
       fi
       ;;
   esac
+fi
+_ce_skip_project_snapshot=0
+if [ "$_ce_explicit_user_scope" = 1 ]; then
+  _ce_skip_project_snapshot=1
+elif [ "$_ce_effective_scope" = "user" ] && [ ! -e "${project}/.git" ]; then
+  _ce_skip_project_snapshot=1
 fi
 _ce_stage0_status() {
   [ -t 2 ] || return 0
@@ -1234,7 +1248,7 @@ elif command -v python3 >/dev/null 2>&1 && ! is_store_python "$(command -v pytho
 fi
 trap on_interrupt INT TERM
 trap cleanup_install EXIT
-if [ "$_ce_effective_scope" != "user" ] && [ -n "${ce_restore_python:-}" ]; then
+if [ "$_ce_skip_project_snapshot" != 1 ] && [ -n "${ce_restore_python:-}" ]; then
   snapshot_project_bytes
   snapshot_rollback_bytes
 fi
@@ -1305,7 +1319,7 @@ if [ -z "$python" ]; then
   run_or_stage0 ln -sfn "$interp" "$shim_dir/python3"
   run_or_stage0 ln -sfn "$interp" "$shim_dir/python"
   run_or_stage0 export PATH="$shim_dir:$PATH"
-  if [ "$_ce_effective_scope" != "user" ] && [ -z "${ce_restore_python:-}" ]; then
+  if [ "$_ce_skip_project_snapshot" != 1 ] && [ -z "${ce_restore_python:-}" ]; then
     ce_restore_python=$interp
     snapshot_project_bytes
     snapshot_rollback_bytes

@@ -1322,6 +1322,8 @@ try {
 
     Assert-ChaosEngineMavenToolsJdkPreflight -WithMavenTools:$WithMavenTools -MavenToolsMode $MavenToolsMode
     $effectiveScope = if (-not [string]::IsNullOrWhiteSpace($Scope)) { $Scope.Trim().ToLowerInvariant() } elseif (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_SCOPE)) { $env:CHAOS_ENGINE_SCOPE.Trim().ToLowerInvariant() } elseif ($MigrateToUser) { "user" } elseif (Test-Path -LiteralPath (Join-Path $project ".chaos-engine")) { "project" } else { "user" }
+    $explicitUserScope = ((-not [string]::IsNullOrWhiteSpace($Scope) -and $Scope.Trim().ToLowerInvariant() -eq "user") -or (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_SCOPE) -and $env:CHAOS_ENGINE_SCOPE.Trim().ToLowerInvariant() -eq "user") -or $MigrateToUser)
+    $skipProjectSnapshot = $explicitUserScope -or ($effectiveScope -eq "user" -and -not (Test-Path -LiteralPath (Join-Path $project ".git")))
     function Write-ChaosEngineImmediateStatus([string]$Message) {
         if ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1") { return }
         [Console]::Error.WriteLine($Message)
@@ -1333,7 +1335,7 @@ try {
     New-Item -ItemType Directory -Path $snap | Out-Null
     $rollback = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-rollback-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $rollback | Out-Null
-    if ($effectiveScope -ne "user") {
+    if (-not $skipProjectSnapshot) {
         Save-ChaosEngineProjectBytes -Project $project -Snap $snap
         $snapReady = $true
         Save-ChaosEngineRollbackBytes -Project $project -Snap $rollback
