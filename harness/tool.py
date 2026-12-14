@@ -997,7 +997,7 @@ def self_heal(installed_root: Path, arguments: list[str]) -> int:
     if check_only:
         health_status, reason = git_hooks["guard_health"](project)
         is_git = (project / ".git").exists()
-        status = "pass" if health_status == "pass" else ("skipped" if not is_git else "needs-heal")
+        status = "pass" if (health_status == "pass" and reason != "not installed") else ("skipped" if not is_git else "needs-heal")
         payload = {"status": status, "scope": scope, "project": str(project), "reason": reason}
         if json_out:
             print(json.dumps(payload, sort_keys=True))

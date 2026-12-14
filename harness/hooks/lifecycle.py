@@ -728,8 +728,8 @@ def session_start_context(
                 gh_path = _overlay_module("git_hooks.py")
                 if gh_path.is_file():
                     gh_mod = _ce_load_module("ce_git_hooks_ss", gh_path)
-                    health_status, _health_reason = gh_mod.guard_health(target_proj)
-                    if health_status != "pass":
+                    health_status, health_reason = gh_mod.guard_health(target_proj)
+                    if health_status != "pass" or health_reason == "not installed":
                         parity_note = "User-scope parity: run `tool.py self-heal` to wire git hooks into this project."
     with contextlib.suppress(Exception):
         stamp_cards_loaded(session_id, project=project)
