@@ -2172,7 +2172,124 @@ def documented_installer_for_project(command: str, project: Path) -> bool:
     return slug == _origin_slug(project).casefold()
 
 
+_DESTRUCTIVE_HEREDOC_OP = _LazyPattern(
+    r"<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
+)
+_SCRIPT_REDIRECT_EXTS = (".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd")
+_GIT_VALUE_FLAGS = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+)
+
+
+def _heredoc_opener_needs_body(opener_line: str) -> bool:
+    """True when heredoc executes as shell code or writes a script file (not Python/data heredocs)."""
+    before = opener_line.split("<<", 1)[0]
+    head_toks = tokens(before)
+    if not head_toks:
+        return True
+    head, _ = command_head(head_toks)
+    lang = head.removesuffix(".exe").casefold()
+    if not lang or lang in _SHELL_LANGS:
+        return True
+    # Piped heredoc (`cat <<EOF | bash`) or script target (`cat <<EOF > run.sh`) anywhere on opener line.
+    full_toks = tokens(opener_line) or opener_line.split()
+    for idx, tok in enumerate(full_toks):
+        if tok in {"|", "|&"} and idx + 1 < len(full_toks):
+            phead, _ = command_head(full_toks[idx + 1 :])
+            if phead.removesuffix(".exe").casefold() in _SHELL_LANGS:
+                return True
+        cand = tok.rsplit(">", 1)[-1] if ">" in tok else tok
+        if cand.casefold().startswith("of="):
+            cand = cand[3:]
+        if cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS):
+            return True
+    return False
+
+
+def _strip_heredoc_bodies_for_destructive(command: str) -> str:
+    """Strip non-shell/data heredoc bodies before segment destructive matching (#862)."""
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return command
+    lines = command.splitlines()
+    out: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        out.append(line)
+        match = _DESTRUCTIVE_HEREDOC_OP.search(line)
+        if match is None:
+            index += 1
+            continue
+        delim = match.group("delim")
+        unquoted = not match.group("quote")
+        keep_body = _heredoc_opener_needs_body(line)
+        index += 1
+        while index < len(lines):
+            body_line = lines[index]
+            if body_line.strip() == delim:
+                out.append(body_line)
+                index += 1
+                break
+            if keep_body or (unquoted and ("$(" in body_line or "`" in body_line)):
+                out.append(body_line)
+            index += 1
+    return "\n".join(out)
+
+
+def _has_git_reset_hard(command: str) -> bool:
+    """True only when a shell segment invokes git reset --hard as CLI tokens (#862)."""
+    cleaned = _strip_heredoc_bodies_for_destructive(command)
+    for segment in re.split(r"&&|\|\||;|\r?\n", cleaned):
+        head, arguments = command_head(tokens(segment))
+        if head.casefold() not in {"git", "git.exe"}:
+            continue
+        idx = 0
+        subcmd = ""
+        while idx < len(arguments):
+            arg = arguments[idx]
+            if arg == "--":
+                break
+            if arg in _GIT_VALUE_FLAGS:
+                idx += 2
+                continue
+            if arg.startswith("-"):
+                idx += 1
+                continue
+            subcmd = arg.casefold()
+            idx += 1
+            break
+        if subcmd != "reset":
+            continue
+        for rest in arguments[idx:]:
+            if rest == "--":
+                break
+            if rest == "--hard":
+                return True
+    return False
+
+
+def _has_broad_pwsh_remove(command: str) -> bool:
+    """True only when a shell segment invokes recursive PowerShell remove targeting root/home."""
+    cleaned = _strip_heredoc_bodies_for_destructive(command)
+    for segment in re.split(r"&&|\|\||;|\r?\n", cleaned):
+        parsed = tokens(segment) or (segment.split() if segment.strip() else [])
+        head, arguments = command_head(parsed)
+        if head.casefold() not in {"remove-item", "ri", "rm", "del", "rd", "rmdir"}:
+            continue
+        folded_args = [arg.casefold() for arg in arguments]
+        if not any(arg.startswith("-recurs") for arg in folded_args):
+            continue
+        if ROOT_DRIVE.search(segment) is not None:
+            return True
+        for arg in arguments:
+            low = arg.casefold()
+            if "$home" in low or "~" in arg:
+                return True
+    return False
+
+
 def catastrophic_posix(command: str) -> bool:
+    command = _strip_heredoc_bodies_for_destructive(command)
     if any(
         command_head(tokens(stage))[0] in DOWNLOADERS
         and any(command_head(tokens(later))[0] in SHELLS for later in pipeline[index + 1 :])

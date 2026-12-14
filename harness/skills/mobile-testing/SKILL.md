@@ -24,6 +24,6 @@ Obey these cards. Leave their rules where they are:
 
 Load [mobile automation patterns](references/mobile-automation-patterns.md) for locator order, page-source limits, deep links, permissions, state reset, W3C gestures, WebView, and the lifecycle. Load [Appium server & drivers](references/appium-server-drivers.md) for W3C caps & port isolation; [Android AVD & iOS simctl](references/mobile-devices-emulators.md) for emulator/simulator flows. Pick devices by product risk. OWASP MASVS: secure storage, TLS, no secrets in logs. Attack steps stay in `security-audit`.
 
-Load [Android CLI APK & Keystore resilience](references/android-cli-apk-and-keystore.md) for zero-Gradle DEX alignment, upgrade signing continuity, RFC 8252 PKCE redirects, One UI startup guards, and 3-tier StrongBox/TEE fallback.
+Load [Android CLI APK & Keystore resilience](references/android-cli-apk-and-keystore.md) for zero-Gradle DEX alignment, upgrade signing continuity, RFC 8252 PKCE redirects, One UI startup guards, and 3-tier StrongBox/TEE fallback, and [Appium resilience & locators](references/appium-resilience-and-locators.md) for `Locators.java` factories, HTTP 500 parity, and method-aware write shields.
 
 When the project uses an installed automation pack, defer driver and locator syntax to that pack's router.

@@ -225,6 +225,75 @@ def ensure_import_path(repo: Path) -> None:
             sys.path.insert(0, text)
 
 
+def extract_leading_project(argv: list[str] | None = None) -> tuple[Path | None, list[str]]:
+    """Extract optional leading ``--project <dir>`` / ``--project=<dir>`` before subcommand (#862)."""
+    args = list(argv or ())
+    explicit: str | None = None
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--project":
+            if index + 1 >= len(args) or not str(args[index + 1]).strip():
+                raise ValueError("usage: tool.py [--project DIR] <tool|retrieve> [args...]")
+            explicit = args[index + 1]
+            index += 2
+            continue
+        if arg.startswith("--project="):
+            raw = arg.split("=", 1)[1]
+            if not raw.strip():
+                raise ValueError("usage: tool.py [--project DIR] <tool|retrieve> [args...]")
+            explicit = raw
+            index += 1
+            continue
+        break
+    project = Path(explicit).expanduser().resolve() if explicit is not None else None
+    return project, args[index:]
+
+
+def run_with_leading_project(installed_root: Path, argv: list[str], help_flags, help_fn, dispatch_fn) -> int:
+    """Resolve leading ``--project <dir>``, switch cwd/env cleanly, and dispatch (#862)."""
+    import os
+    import sys
+
+    try:
+        leading_project, rem = extract_leading_project(argv)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 2
+    if leading_project is not None:
+        if not leading_project.is_dir():
+            print(f"tool.py: --project directory not found: {leading_project}", file=sys.stderr)
+            return 2
+        if not rem:
+            print("usage: tool.py [--project DIR] <tool|retrieve> [args...]", file=sys.stderr)
+            return 2
+    elif not rem:
+        print("usage: tool.py <tool|retrieve> [args...]\ntry: tool.py --help", file=sys.stderr)
+        return 2
+    if rem[0] in help_flags:
+        print(help_fn(), end="")
+        return 0
+    prev_cwd, prev_env = Path.cwd(), os.environ.get("CHAOS_ENGINE_PROJECT_DIR")
+    try:
+        if leading_project is not None:
+            os.chdir(leading_project)
+            os.environ["CHAOS_ENGINE_PROJECT_DIR"] = str(leading_project)
+        return int(dispatch_fn(installed_root, rem[0], rem[1:]))
+    except (OSError, RuntimeError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    finally:
+        if leading_project is not None:
+            try:
+                os.chdir(prev_cwd)
+            except OSError:
+                pass
+            if prev_env is None:
+                os.environ.pop("CHAOS_ENGINE_PROJECT_DIR", None)
+            else:
+                os.environ["CHAOS_ENGINE_PROJECT_DIR"] = prev_env
+
+
 def resolve_invocation_project(
     installed_root: Path, arguments: list[str] | None = None
 ) -> tuple[Path, list[str]]:
@@ -247,9 +316,6 @@ def resolve_invocation_project(
         idx += 1
     if explicit is not None and explicit.strip():
         return Path(explicit).expanduser().resolve(), remaining
-    resolved = Path(installed_root).resolve()
-    if resolved.name in {".chaos-engine", "harness"}:
-        return resolved.parent, remaining
     import os
 
     env_project = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
@@ -257,6 +323,9 @@ def resolve_invocation_project(
         candidate = Path(env_project).expanduser().resolve()
         if candidate.is_dir():
             return candidate, remaining
+    resolved = Path(installed_root).resolve()
+    if resolved.name in {".chaos-engine", "harness"}:
+        return resolved.parent, remaining
     cwd = Path.cwd().resolve()
     for candidate in (cwd, *cwd.parents):
         if (candidate / ".chaos-engine").is_dir() or (candidate / ".git").exists():

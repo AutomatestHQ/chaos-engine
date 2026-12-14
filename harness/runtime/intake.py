@@ -20,6 +20,7 @@ from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable
+import urllib.parse
 from urllib.parse import urlparse
 
 _RUNTIME_DIR = str(Path(__file__).resolve().parent)
@@ -497,20 +498,264 @@ def hydrate_work_item(
     }
 
 
+
+
+_GH_REPO_LIST_RE = re.compile(r"^/([^/]+)/([^/]+?)(?:/(issues|pulls|milestones(?:/\d+)?))?/?$")
+_GL_PROJ_LIST_RE = re.compile(r"^/(.+?)(?:/-/(issues|merge_requests))?/?$")
+_AZDO_PROJ_LIST_RE = re.compile(r"^/([^/]+)/([^/]+?)(?:/_(?:workitems|boards|backlogs).*)?/?$")
+
+
+def parse_backlog_ref(ref: str) -> dict[str, str]:
+    """Classify a multi-item backlog URL (GitHub repo, GitLab project, Jira project/JQL, Azure Boards) or local bundle path."""
+    text = str(ref or "").strip()
+    if not text:
+        raise ValueError("backlog URL, project key, or local bundle path required")
+    cand_path = Path(text)
+    if cand_path.is_file():
+        return {"provider": "local-bundle", "path": cand_path.resolve().as_posix(), "url": text}
+    if "://" not in text:
+        if re.fullmatch(r"[A-Z][A-Z0-9]{1,15}", text):
+            return {"provider": "jira", "project_key": text, "url": text, "base_url": os.environ.get("JIRA_BASE_URL", "")}
+        if m := re.fullmatch(r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", text):
+            return {"provider": "github", "owner": m.group(1), "repo": m.group(2), "url": f"https://github.com/{text}/issues"}
+        raise ValueError(f"unsupported backlog reference: {text}")
+    parsed = urlparse(text)
+    host = parsed.netloc.casefold()
+    path = parsed.path
+    if "github.com" in host:
+        m = _GH_REPO_LIST_RE.match(path)
+        if m and m.group(2) not in {"issues", "pull"}:
+            return {"provider": "github", "owner": m.group(1), "repo": m.group(2), "url": text}
+    if "dev.azure.com" in host or "visualstudio.com" in host:
+        m = _AZDO_PROJ_LIST_RE.match(path)
+        if m:
+            return {"provider": "azure-boards", "org": m.group(1), "project": m.group(2), "url": text, "base_url": f"{parsed.scheme}://{parsed.netloc}"}
+    if "jira" in host or "atlassian.net" in host or "/projects/" in path.casefold() or "jql=" in parsed.query.casefold():
+        pm = re.search(r"/projects/([A-Z][A-Z0-9]{1,15})", path, re.I)
+        return {"provider": "jira", "project_key": (pm.group(1).upper() if pm else ""), "query": parsed.query, "url": text, "base_url": f"{parsed.scheme}://{parsed.netloc}"}
+    if "gitlab" in host or "/-/issues" in path:
+        m = _GL_PROJ_LIST_RE.match(path)
+        if m:
+            return {"provider": "gitlab", "project_path": m.group(1).strip("/"), "host": parsed.netloc, "url": text}
+    raise ValueError(f"unsupported backlog URL: {text}")
+
+
+def _default_list_transport(parsed: dict[str, str], *, limit: int = 50, state: str = "all") -> dict[str, Any]:
+    provider = parsed["provider"]
+    if provider == "local-bundle":
+        p = Path(parsed["path"])
+        raw_txt = p.read_text(encoding="utf-8", errors="replace")
+        if p.suffix.casefold() == ".json":
+            doc = json.loads(raw_txt)
+            if isinstance(doc, dict) and "paths" in doc and ("openapi" in doc or "swagger" in doc):
+                items = []
+                for route, methods in (doc.get("paths") or {}).items():
+                    if isinstance(methods, dict):
+                        for verb, op in methods.items():
+                            if isinstance(op, dict):
+                                op_id = str(op.get("operationId") or f"{verb.upper()}-{route}")
+                                items.append({
+                                    "id": f"API-{op_id}",
+                                    "provider": "github",
+                                    "number": op_id,
+                                    "title": str(op.get("summary") or f"{verb.upper()} {route}"),
+                                    "state": "deprecated" if op.get("deprecated") else "open",
+                                    "labels": list(op.get("tags") or ["openapi"]),
+                                    "body": str(op.get("description") or f"Contract for {verb.upper()} {route}"),
+                                    "url": f"{p.name}#{op_id}",
+                                })
+                return {"status": "ok", "source": "local:openapi", "items": items[:limit]}
+            rows = doc.get("items") if isinstance(doc, dict) else (doc if isinstance(doc, list) else [])
+            return {"status": "ok", "source": "local:json", "items": list(rows)[:limit]}
+        items = []
+        for m in re.finditer(r"(?m)^##\s+([A-Z0-9_-]+):\s*(.+)$", raw_txt):
+            items.append({"number": m.group(1), "title": m.group(2).strip(), "state": "open", "labels": ["markdown-spec"], "body": m.group(2).strip(), "url": f"{p.name}#{m.group(1)}"})
+        if not items:
+            for idx, m in enumerate(re.finditer(r"(?m)^\s*-\s*\[([ xX])\]\s+(.+)$", raw_txt), start=1):
+                st = "closed" if m.group(1).strip().casefold() == "x" else "open"
+                items.append({"number": str(idx), "title": m.group(2).strip(), "state": st, "labels": ["checklist"], "body": m.group(2).strip(), "url": f"{p.name}#L{idx}"})
+        return {"status": "ok", "source": "local:markdown", "items": items[:limit]}
+
+    if provider == "github":
+        repo = f"{parsed['owner']}/{parsed['repo']}"
+        rc, out, _ = _run_cli(["gh", "issue", "list", "--repo", repo, "--state", state, "--limit", str(limit), "--json", "number,title,state,labels,body,comments,url,updatedAt"])
+        if rc == 0 and out.strip():
+            return {"status": "ok", "source": "cli:gh", "items": json.loads(out)}
+        token = os.environ.get("GITHUB_TOKEN", "").strip()
+        if token:
+            req = urllib.request.Request(
+                f"https://api.github.com/repos/{repo}/issues?state={state}&per_page={min(limit, 100)}",
+                headers={"Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=15) as resp:  # nosec B310
+                    rows = json.loads(resp.read().decode("utf-8", errors="replace"))
+                    if isinstance(rows, list):
+                        return {"status": "ok", "source": "rest:github", "items": [r for r in rows if isinstance(r, dict) and "pull_request" not in r][:limit]}
+            except (OSError, urllib.error.URLError, ValueError):
+                pass
+        return _needs_auth("github", parsed["url"])
+
+    if provider == "gitlab":
+        rc, out, _ = _run_cli(["glab", "issue", "list", "--repo", parsed["project_path"], "--per-page", str(min(limit, 100)), "-F", "json"])
+        if rc == 0 and out.strip():
+            return {"status": "ok", "source": "cli:glab", "items": json.loads(out)[:limit]}
+        return _needs_auth("gitlab", parsed["url"])
+
+    if provider == "jira":
+        pkey = parsed.get("project_key", "")
+        jql = f"project = {pkey} ORDER BY updated DESC" if pkey else "ORDER BY updated DESC"
+        token = os.environ.get("JIRA_API_TOKEN", "").strip()
+        email = os.environ.get("JIRA_EMAIL", "").strip()
+        base = parsed.get("base_url") or os.environ.get("JIRA_BASE_URL", "").strip()
+        if token and base:
+            headers = (
+                {"Authorization": "Basic " + base64.b64encode(f"{email}:{token}".encode("utf-8")).decode("ascii")}
+                if email
+                else {"Authorization": f"Bearer {token}"}
+            )
+            q_enc = urllib.parse.quote(jql)
+            data = _http_json(f"{base.rstrip('/')}/rest/api/3/search?jql={q_enc}&maxResults={min(limit, 100)}", headers)
+            if data and isinstance(data.get("issues"), list):
+                return {"status": "ok", "source": "rest:jira", "items": data["issues"][:limit]}
+        return _needs_auth("jira", parsed["url"])
+
+    if provider == "azure-boards":
+        wiql = f"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '{parsed['project']}' ORDER BY [System.ChangedDate] DESC"
+        rc, out, _ = _run_cli(["az", "boards", "query", "--wiql", wiql, "-o", "json"])
+        if rc == 0 and out.strip():
+            rows = json.loads(out)
+            items = []
+            for r in (rows or [])[:limit]:
+                wid = str(r.get("id") or "")
+                if wid:
+                    single = _default_transport({**parsed, "id": wid})
+                    if single.get("status") == "ok" and isinstance(single.get("payload"), dict):
+                        items.append(single["payload"])
+            return {"status": "ok", "source": "cli:az", "items": items}
+        return _needs_auth("azure-boards", parsed["url"])
+
+    return _needs_auth(provider, parsed["url"])
+
+
+def crawl_backlog(
+    project: Path,
+    ref: str,
+    *,
+    limit: int = 50,
+    state: str = "all",
+    list_transport: Callable[..., dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Batch-hydrate a project/board URL or local requirement bundle into raw/intake/ + wiki/requirements/."""
+    project = Path(project)
+    parsed = parse_backlog_ref(ref)
+    fetched = (list_transport or _default_list_transport)(parsed, limit=limit, state=state)
+    if not isinstance(fetched, dict) or fetched.get("status") == "needs-auth":
+        return fetched if isinstance(fetched, dict) else _needs_auth(parsed["provider"], parsed["url"])
+    raw_items = fetched.get("items")
+    if not isinstance(raw_items, list):
+        return _needs_auth(parsed["provider"], parsed["url"])
+
+    provider_for_norm = "github" if parsed["provider"] == "local-bundle" else parsed["provider"]
+    hydrated_ids: list[str] = []
+    for idx, payload in enumerate(raw_items[:limit], start=1):
+        if not isinstance(payload, dict):
+            continue
+        raw_id = str(payload.get("key") or payload.get("number") or payload.get("iid") or payload.get("id") or idx)
+        item_url = str(payload.get("url") or f"{parsed['url']}#{raw_id}")
+        item_parsed = {**parsed, "provider": provider_for_norm, "id": raw_id, "kind": "issues", "url": item_url}
+        norm = _normalize_payload(item_parsed, payload)
+        if parsed["provider"] == "local-bundle" and payload.get("id"):
+            norm["id"] = str(payload["id"])
+        overlay = user_overlay.project_overlay(project)
+        user_overlay.ensure_skeleton(overlay)
+        slug = re.sub(r"[^a-z0-9-]+", "-", f"{parsed['provider']}-{norm['id']}".casefold()).strip("-")
+        raw_path = overlay / "raw" / "intake" / f"{slug}.json"
+        raw_path.parent.mkdir(parents=True, exist_ok=True)
+        raw_doc = {
+            "schemaVersion": 1,
+            "hydratedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "source": fetched.get("source") or parsed["provider"],
+            "item": norm,
+            "raw": _scrub_value(payload),
+        }
+        raw_path.write_text(json.dumps(raw_doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        req_dir = overlay / "wiki" / "requirements"
+        req_dir.mkdir(parents=True, exist_ok=True)
+        today = date.today().isoformat()
+        ac_lines = "\n".join(f"- **{ac['id']}**: {ac['text']}" for ac in norm["acceptance_criteria"])
+        q_lines = "\n".join(f"- {q}" for q in norm["open_questions"]) or "- None detected."
+        safe_title = f"{norm['id']} {norm['title']}".replace(":", " -")
+        brief_md = (
+            "---\n"
+            f"title: {safe_title}\n"
+            "type: requirement\n"
+            f'tags: ["intake", "{parsed["provider"]}", "batch-crawl"]\n'
+            f'sources: ["raw/intake/{slug}.json", "{norm["url"]}"]\n'
+            f"updated_at: {today}\n"
+            "verified_by: intake-crawl\n"
+            f"status: {norm['status'] or 'active'}\n"
+            "---\n\n"
+            f"# {norm['id']}: {norm['title']}\n\n"
+            f"- **URL:** {norm['url']}\n"
+            f"- **Status:** {norm['status'] or 'unknown'}\n\n"
+            "## Acceptance Criteria\n\n"
+            f"{ac_lines}\n\n"
+            "## Ambiguities & Open Questions\n\n"
+            f"{q_lines}\n\n"
+            "## Links\n\n"
+            "[[index]] [[traceability-matrix]]\n"
+        )
+        (req_dir / f"{slug}.md").write_text(brief_md, encoding="utf-8")
+        hydrated_ids.append(norm["id"])
+
+    domain_vault.rebuild_index(project, sync=False)
+    ckpt = project / ".chaos-engine-state" / "intake-crawl-checkpoint.json"
+    ckpt.parent.mkdir(parents=True, exist_ok=True)
+    ckpt.write_text(
+        json.dumps(
+            {
+                "ref": ref,
+                "provider": parsed["provider"],
+                "crawledAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "count": len(hydrated_ids),
+                "items": hydrated_ids,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return {
+        "status": "ok",
+        "provider": parsed["provider"],
+        "count": len(hydrated_ids),
+        "items": hydrated_ids,
+        "checkpoint": ckpt.as_posix(),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py intake", description=__doc__)
-    parser.add_argument("ref", help="Jira, Azure Boards, GitHub, or GitLab work-item URL/key")
+    parser.add_argument("ref", help="Work-item URL/key, or project/board URL / local bundle with --crawl")
     parser.add_argument("--project", type=Path, default=Path("."))
+    parser.add_argument("--crawl", action="store_true", help="Batch-crawl a project/board backlog URL or local JSON/MD/OpenAPI bundle")
+    parser.add_argument("--limit", type=int, default=50)
+    parser.add_argument("--state", default="all")
     parser.add_argument("--seed-plan", action="store_true")
     parser.add_argument("--plan-task", default="")
     args = parser.parse_args(argv)
     try:
-        res = hydrate_work_item(
-            args.project,
-            args.ref,
-            seed_plan=args.seed_plan,
-            plan_task=args.plan_task,
-        )
+        if args.crawl:
+            res = crawl_backlog(args.project, args.ref, limit=args.limit, state=args.state)
+        else:
+            res = hydrate_work_item(
+                args.project,
+                args.ref,
+                seed_plan=args.seed_plan,
+                plan_task=args.plan_task,
+            )
     except ValueError as exc:
         print(json.dumps({"status": "error", "error": str(exc)}, sort_keys=True))
         return 2

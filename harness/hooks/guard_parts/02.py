@@ -221,13 +221,7 @@ def _command_is_destructive(command: str) -> bool:
         return False
     if command == _UNINSPECTED_PROCESS:
         return True
-    folded = command.casefold()
-    broad_remove = (
-        "remove-item" in folded
-        and "-recurse" in folded
-        and (ROOT_DRIVE.search(command) is not None or "$home" in folded or "~" in command)
-    )
-    return catastrophic_posix(command) or "git reset --hard" in folded or broad_remove
+    return catastrophic_posix(command) or _has_git_reset_hard(command) or _has_broad_pwsh_remove(command)
 
 
 STASH_READ_ONLY = frozenset({"list", "show"})
@@ -1142,7 +1136,7 @@ def _read_only_project_tool_command(command: str, cwd: Path) -> bool:
     A compound that is already catastrophic stays false so a denied ``rm``
     does not clear the retrieve debt.
     """
-    if catastrophic_posix(command) or "git reset --hard" in command.casefold():
+    if catastrophic_posix(command) or _has_git_reset_hard(command):
         return False
     parsed = tokens(command)
     if not parsed:

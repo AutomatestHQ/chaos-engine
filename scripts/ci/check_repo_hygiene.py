@@ -73,7 +73,10 @@ BUNDLE_CAP = 9500
 # (0 dead_modules, 0 consolidated redundant test files; tests appended to existing suites); +256 KiB
 # covers _prompt_and_ast.py, safe_home/entropy/diff-scoped Graphify, unified status/fast-loop/recovery docs,
 # and WS-6 JevEval research memo + prototype.
-SIZE_CAP = 15 * 1024 * 1024 + 2380 * 1024
+# 2026-12-14 mega PR (#862, #870-#872, #874-#877): Measured census 18215509 after pruning verification
+# (0 dead_modules, 0 consolidated redundant test files); +256 KiB covers Waves 1-3 Domain Studio,
+# ce-subagent-contract/v1, #862 tool/hook fixes, and L2 skill references.
+SIZE_CAP = 15 * 1024 * 1024 + 2636 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
@@ -1202,6 +1205,113 @@ def direct_session_env_reads(root: Path) -> list[str]:
     return flagged
 
 
+_MD_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*$")
+_MD_ANCHOR_TAG_RE = re.compile(r"""<a\b[^>]*\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.I)
+_MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
+_MD_LINE_FRAG_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
+
+
+def _github_heading_slug(heading: str) -> str:
+    text = re.sub(r"\s+#+\s*$", "", heading.strip()).casefold()
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    out: list[str] = []
+    for ch in text:
+        if ch.isalnum() or ch in ("_", "-", " "):
+            out.append("-" if ch == " " else ch)
+    return "".join(out)
+
+
+def _markdown_anchors_and_lines(path: Path) -> tuple[set[str], int]:
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+    lines = _read(path).splitlines()
+    in_fence = False
+    for line in lines:
+        if _MD_FENCE_RE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for tag in _MD_ANCHOR_TAG_RE.findall(line):
+            anchors.add(tag.casefold())
+        match = _MD_HEADING_RE.match(line)
+        if match:
+            base = _github_heading_slug(match.group(1))
+            if base:
+                idx = counts.get(base, 0)
+                counts[base] = idx + 1
+                anchors.add(base if idx == 0 else f"{base}-{idx}")
+    return anchors, len(lines)
+
+
+def markdown_fragment_failures(
+    root: Path, *, paths: tuple[Path, ...] | None = None
+) -> list[str]:
+    """Validate internal Markdown #anchor slugs and #L<n> line bounds offline (#871)."""
+    root = Path(root)
+    targets = list(paths) if paths is not None else [
+        root / rel for rel in _census_paths(root, include_untracked=True) if rel.endswith(".md") and (root / rel).is_file()
+    ]
+    cache: dict[Path, tuple[set[str], int]] = {}
+    failures: list[str] = []
+    for source in sorted(targets):
+        if not source.is_file():
+            continue
+        rel = _relative(root, source)
+        in_fence = False
+        for lineno, raw_line in enumerate(_read(source).splitlines(), 1):
+            if _MD_FENCE_RE.match(raw_line):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            cleaned_line = re.sub(r"`[^`]*`", "", raw_line)
+            for target_ref in _MD_LINK_RE.findall(cleaned_line):
+                if "://" in target_ref or target_ref.startswith(("mailto:", "tel:", "conversation:", "artifact:")):
+                    continue
+                file_part, sep, frag = target_ref.partition("#")
+                if not sep or not frag:
+                    continue
+                target_file = source if not file_part else (source.parent / file_part).resolve()
+                if target_file.suffix.casefold() != ".md" and file_part and not _MD_LINE_FRAG_RE.fullmatch(frag):
+                    continue
+                if not target_file.is_file():
+                    continue
+                info = cache.get(target_file)
+                if info is None:
+                    info = _markdown_anchors_and_lines(target_file)
+                    cache[target_file] = info
+                anchors, line_total = info
+                line_match = _MD_LINE_FRAG_RE.fullmatch(frag)
+                if line_match:
+                    start_ln = int(line_match.group(1))
+                    end_ln = int(line_match.group(2) or start_ln)
+                    if start_ln < 1 or end_ln > line_total or start_ln > end_ln:
+                        failures.append(f"{rel}:{lineno}:bad_line_ref:{target_ref} (lines=1..{line_total})")
+                elif frag.casefold() not in anchors:
+                    failures.append(f"{rel}:{lineno}:bad_anchor:{target_ref}")
+    return failures
+
+
+def gitignore_duplicate_failures(root: Path) -> list[str]:
+    """Flag duplicate non-comment ignore rules in .gitignore (#871)."""
+    gitignore = Path(root) / ".gitignore"
+    if not gitignore.is_file():
+        return []
+    seen: dict[str, int] = {}
+    failures: list[str] = []
+    for lineno, raw in enumerate(_read(gitignore).splitlines(), 1):
+        entry = raw.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        if entry in seen:
+            failures.append(f".gitignore:{lineno}:duplicate:{entry} (first line {seen[entry]})")
+        else:
+            seen[entry] = lineno
+    return failures
+
+
 def install_ps1_bom_failures(root: Path) -> list[str]:
     """Fail immediately when install.ps1 begins with a UTF-8 BOM (#868)."""
     ps1 = Path(root) / "install.ps1"
@@ -1257,6 +1367,7 @@ def main(argv: list[str] | None = None) -> int:
         ("hook_hot_path_hygiene", hook_hot_path_hygiene),
         ("direct_session_env_reads", direct_session_env_reads),
         ("install_ps1_bom", install_ps1_bom_failures),
+        ("gitignore_duplicates", gitignore_duplicate_failures),
     ):
         for failure in check(root):
             exit_code = 1
