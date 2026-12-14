@@ -18,3 +18,12 @@ The ready gate rejects items with named diagnostics: missing criteria (`missing-
 ```bash
 python3 -m unittest tests.scripts.test_sdlc_flows_8059
 ```
+
+## Built-In Product, Business & Executable DSL Layer Studio
+
+To build a full git-excluded `L0 -> L1 -> L2` Product Knowledge tree, 6-state Code-vs-Tracker Traceability Matrix, project-specific Business DSL (`wiki/dsl/spec.json` + Contextive YAML glossaries + AST drift ratchet), `ce-learning-syllabus/v1` Deep Research Scout packets, and Resident Product Owner / Domain Consultant skill:
+
+1. `python3 .chaos-engine/tool.py intake <project-or-board-url> --crawl`
+2. `python3 .chaos-engine/tool.py kb bootstrap-layers --seed-scouts`
+3. Dispatch isolated web Scouts from `.chaos-engine-user/raw/research-runs/<track_id>/scout-prompt.md` and pin verified reports via `python3 .chaos-engine/tool.py kb ingest-scout --track <track_id> --url <primary-url> --report-file <report.md>`.
+4. Verify comprehension & DSL conformance via `python3 .chaos-engine/tool.py kb eval`, and precede every BAU change with `python3 .chaos-engine/tool.py kb bau-delta` + `python3 .chaos-engine/tool.py kb brief "<target>"`.

@@ -176,10 +176,11 @@ def status(project: Path) -> dict[str, object]:
 
 
 def sync_bridges(project: Path) -> dict[str, object]:
-    """Fail-open sync of compiled vault pages into MemPalace overlay index and Graphify KG."""
+    """Fail-open sync of compiled vault pages & untracked L0-L2/DSL layers into Graphify and MemPalace."""
     project = Path(project)
     overlay_sync: dict[str, object] = {}
     kg_sync: dict[str, object] = {}
+    stores_sync: dict[str, object] = {}
     try:
         overlay_sync = explore.reindex(project)
     except Exception:
@@ -190,7 +191,13 @@ def sync_bridges(project: Path) -> dict[str, object]:
         kg_sync = brain_bridge.sync_vault_links(project)
     except Exception:
         kg_sync = {"ok": False}
-    return {"overlay": overlay_sync, "kg": kg_sync}
+    try:
+        from runtime import domain_layers
+
+        stores_sync = domain_layers.sync_untracked_overlay_to_stores(project)
+    except Exception:
+        stores_sync = {"ok": False}
+    return {"overlay": overlay_sync, "kg": kg_sync, "stores": stores_sync}
 
 
 def _match_test(rule: dict[str, str], tests: list[dict[str, str]]) -> dict[str, str] | None:
@@ -590,16 +597,54 @@ def lint(project: Path) -> list[dict[str, str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Obsidian-compatible raw/ + wiki/ domain vault & Business KB CLI (#635/#698).")
+    parser = argparse.ArgumentParser(description="Obsidian-compatible raw/ + wiki/ domain vault, DSL Studio & Layered KB CLI.")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("status", "scan-raw", "rebuild-index", "lint", "sync", "build-kb"):
+    for name in (
+        "status", "scan-raw", "rebuild-index", "lint", "sync", "build-kb",
+        "discover-contexts", "build-product-kb", "reconcile", "init-dsl",
+        "build-dsl", "lint-dsl", "syllabus", "build-business-kb",
+        "link-bidirectional", "generate-skill", "eval", "bootstrap-layers",
+    ):
         p = sub.add_parser(name)
         p.add_argument("--project", type=Path, default=Path("."))
         if name == "build-kb":
             p.add_argument("--dry-run", action="store_true")
+        if name == "init-dsl":
+            p.add_argument("--overwrite", action="store_true")
+        if name == "lint-dsl":
+            p.add_argument("--ratchet", action="store_true")
+        if name in {"syllabus", "bootstrap-layers"}:
+            p.add_argument("--seed-scouts", action="store_true")
+            p.add_argument("--breadth", type=int, default=4)
+        if name in {"generate-skill", "bootstrap-layers"}:
+            p.add_argument("--skill-name", default="")
     imp = sub.add_parser("impact")
     imp.add_argument("query")
     imp.add_argument("--project", type=Path, default=Path("."))
+    brf = sub.add_parser("brief")
+    brf.add_argument("query")
+    brf.add_argument("--project", type=Path, default=Path("."))
+    pin = sub.add_parser("pin-source")
+    pin.add_argument("--project", type=Path, default=Path("."))
+    pin.add_argument("--slug", required=True)
+    pin.add_argument("--url", required=True)
+    pin.add_argument("--domain", default="")
+    pin.add_argument("--content", default="")
+    pin.add_argument("--file", type=Path, default=None)
+    pin.add_argument("--verified-by", default="domain-research")
+    isc = sub.add_parser("ingest-scout")
+    isc.add_argument("--project", type=Path, default=Path("."))
+    isc.add_argument("--track", required=True)
+    isc.add_argument("--url", required=True)
+    isc.add_argument("--report-file", type=Path, default=None)
+    isc.add_argument("--content", default="")
+    bau = sub.add_parser("bau-delta")
+    bau.add_argument("title")
+    bau.add_argument("--project", type=Path, default=Path("."))
+    bau.add_argument("--context", default="")
+    bau.add_argument("--summary", default="")
+    bau.add_argument("--ticket", default="")
+    bau.add_argument("--archive", action="store_true")
     fb = sub.add_parser("file-back")
     fb.add_argument("--project", type=Path, default=Path("."))
     fb.add_argument("--title", required=True)
@@ -653,6 +698,61 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "ingest":
         print(json.dumps(ingest(args.project, name=args.name, content=args.content), sort_keys=True))
         return 0
+    from runtime import domain_layers
+
+    if args.cmd == "discover-contexts":
+        print(json.dumps(domain_layers.discover_contexts(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "build-product-kb":
+        print(json.dumps(domain_layers.build_product_kb(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "reconcile":
+        print(json.dumps(domain_layers.reconcile_truth(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "init-dsl":
+        print(json.dumps(domain_layers.init_dsl_spec(args.project, overwrite=args.overwrite), sort_keys=True))
+        return 0
+    if args.cmd == "build-dsl":
+        print(json.dumps(domain_layers.build_dsl(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "lint-dsl":
+        res = domain_layers.lint_dsl(args.project, update_ratchet=args.ratchet)
+        print(json.dumps(res, sort_keys=True))
+        return 0 if res["ok"] else 1
+    if args.cmd == "syllabus":
+        print(json.dumps(domain_layers.build_syllabus(args.project, seed_scouts=args.seed_scouts, breadth=args.breadth), sort_keys=True))
+        return 0
+    if args.cmd == "pin-source":
+        body = args.file.read_text(encoding="utf-8") if args.file else args.content
+        print(json.dumps(domain_layers.pin_domain_source(args.project, slug=args.slug, url=args.url, content=body, domain_id=args.domain, verified_by=args.verified_by), sort_keys=True))
+        return 0
+    if args.cmd == "ingest-scout":
+        body = args.report_file.read_text(encoding="utf-8") if args.report_file else args.content
+        print(json.dumps(domain_layers.ingest_scout_report(args.project, track_id=args.track, url=args.url, content=body), sort_keys=True))
+        return 0
+    if args.cmd == "build-business-kb":
+        print(json.dumps(domain_layers.build_business_kb(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "link-bidirectional":
+        print(json.dumps(domain_layers.link_bidirectional(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "generate-skill":
+        print(json.dumps(domain_layers.generate_resident_skill(args.project, skill_name=args.skill_name), sort_keys=True))
+        return 0
+    if args.cmd == "brief":
+        print(json.dumps(domain_layers.pre_code_brief(args.project, args.query), sort_keys=True))
+        return 0
+    if args.cmd == "bau-delta":
+        print(json.dumps(domain_layers.bau_delta(args.project, title=args.title, context_id=args.context, summary=args.summary, ticket_ref=args.ticket, archive=args.archive), sort_keys=True))
+        return 0
+    if args.cmd == "eval":
+        res = domain_layers.eval_comprehension(args.project)
+        print(json.dumps(res, sort_keys=True))
+        return 0 if res["ok"] else 1
+    if args.cmd == "bootstrap-layers":
+        res = domain_layers.bootstrap_layers(args.project, skill_name=args.skill_name, seed_scouts=args.seed_scouts)
+        print(json.dumps(res, sort_keys=True))
+        return 0 if res["ok"] else 1
     return 2
 
 

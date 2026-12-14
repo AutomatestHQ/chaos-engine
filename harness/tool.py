@@ -1664,29 +1664,32 @@ def _dispatch_process(installed_root: Path, tool: str, arguments: list[str]) -> 
 
 def _configure_utf8_streams() -> None:
     for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
+        if callable(getattr(stream, "reconfigure", None)):
             try:
-                reconfigure(encoding="utf-8", errors="replace")
+                stream.reconfigure(encoding="utf-8", errors="replace")
             except (AttributeError, OSError, ValueError):
                 pass
 
 
+def _dispatch_any(installed_root: Path, tool: str, arguments: list[str]) -> int:
+    local = _dispatch_core(installed_root, tool, arguments)
+    return local if local is not None else _dispatch_process(installed_root, tool, arguments)
+
+
 def main() -> int:
     _configure_utf8_streams()
+    installed_root = Path(__file__).resolve().parent
+    rl_path = installed_root / "runtime" / "repo_layout.py"
+    if rl_path.is_file():
+        return _runpy(rl_path, "_ce_repo_layout")["run_with_leading_project"](installed_root, sys.argv[1:], HELP_FLAGS, tool_help_text, _dispatch_any)
     if len(sys.argv) < 2:
-        print("usage: tool.py <tool|retrieve> [args...]", file=sys.stderr)
-        print("try: tool.py --help", file=sys.stderr)
+        print("usage: tool.py <tool|retrieve> [args...]\ntry: tool.py --help", file=sys.stderr)
         return 2
     if sys.argv[1] in HELP_FLAGS:
         print(tool_help_text(), end="")
         return 0
     try:
-        installed_root = Path(__file__).resolve().parent
-        local = _dispatch_core(installed_root, sys.argv[1], sys.argv[2:])
-        if local is not None:
-            return local
-        return _dispatch_process(installed_root, sys.argv[1], sys.argv[2:])
+        return _dispatch_any(installed_root, sys.argv[1], sys.argv[2:])
     except (OSError, RuntimeError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1

@@ -17,6 +17,7 @@ Load this when the owner asks for a consultant or a product owner, or a scope cu
 ## Rules
 
 - The consultant returns decisions. It does not write code.
+- When `.chaos-engine-state/user-overlay-pointer.md` lists a Resident Product Owner / Domain Consultant skill (`*-domain-po`), load it plus `python3 .chaos-engine/tool.py kb brief "<topic>"` before deciding ([domain-business-dsl-layers.md](../../references/domain-business-dsl-layers.md)).
 - No git writes. No GitHub posts. No pull request.
 - Radio silence means the consultant does not ask the owner. It decides and names the reason.
 - When the owner asks for the highest capability, use the strongest model the host lists. Do not hand the decision to a cheaper writer.

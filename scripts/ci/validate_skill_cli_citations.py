@@ -95,7 +95,7 @@ def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str
         "mcp": _parse_add_parsers(rt / "mcp_cli.py"),
         "explore": _parse_add_parsers(rt / "explore.py"),
         "vault": _parse_add_parsers(rt / "domain_vault.py") | {"status", "scan-raw", "rebuild-index", "lint"},
-        "kb": {"build-kb", "impact", "lint"},
+        "kb": _parse_add_parsers(rt / "domain_vault.py") | {"build-kb", "impact", "lint"},
         "job": _parse_add_parsers(rt / "jobs.py") | {"status", "stop", "resume"},
         "hooks": _parse_add_parsers(rt / "hooks_cli.py") | {"status", "disable", "enable"},
         "stage-gates": _parse_add_parsers(rt / "stage_gates.py"),
