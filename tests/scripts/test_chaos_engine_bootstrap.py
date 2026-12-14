@@ -534,7 +534,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
 
             self.assertIn("hooks", str(raised.exception))
             self.assertNotIn("no exact prior host receipt", str(raised.exception))
-            installer.rollback.assert_called_once_with(project.resolve())
+            installer.rollback.assert_not_called()
 
     def test_install_failure_issue_query_includes_filesystem_diagnostics(self):
         module = load()

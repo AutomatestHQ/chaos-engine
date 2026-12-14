@@ -286,7 +286,7 @@ function Get-ChaosEnginePython {
         $nonce = & $py.Source -3 -c $floor 2>$null
         if ($LASTEXITCODE -eq 0 -and ([string]$nonce).Trim() -eq "CEPY") { return @($py.Source, "-3") }
     }
-    foreach ($name in @("python3", "python", "python3.exe")) {
+    foreach ($name in @("python3", "python", "python3.14", "python3.exe")) {
         $found = Get-Command $name -ErrorAction SilentlyContinue
         if ($null -eq $found) { continue }
         if (Test-ChaosEngineStorePython ([string]$found.Source)) { continue }
@@ -319,6 +319,18 @@ function Get-ChaosEnginePython {
         foreach ($pyRoot in @((Join-Path $env:LOCALAPPDATA "chaos-engine\python"), (Join-Path $env:LOCALAPPDATA "ce\py"))) {
             if (Test-Path -LiteralPath $pyRoot -PathType Container) {
                 Get-ChildItem -LiteralPath $pyRoot -Filter "python.exe" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+                    $managedCandidates.Add($_.FullName)
+                }
+            }
+        }
+    }
+    if (-not ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6)) {
+        $ceUserData = if (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_USER_DIR)) { $env:CHAOS_ENGINE_USER_DIR } elseif (-not [string]::IsNullOrWhiteSpace($ceUserHome)) { Join-Path $ceUserHome ".local/share/chaos-engine" } else { "" }
+        if (-not [string]::IsNullOrWhiteSpace($ceUserData)) {
+            $managedCandidates.Add((Join-Path $ceUserData "bin/python3"))
+            $pySub = Join-Path $ceUserData "python"
+            if (Test-Path -LiteralPath $pySub -PathType Container) {
+                Get-ChildItem -LiteralPath $pySub -Filter "python3*" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
                     $managedCandidates.Add($_.FullName)
                 }
             }
@@ -374,7 +386,7 @@ function Install-ChaosEngineUv([string]$Work) {
     Expand-Archive -LiteralPath $archive -DestinationPath $Work
     $uv = Join-Path $Work "uv.exe"
     if (-not (Test-Path -LiteralPath $uv -PathType Leaf)) { throw "uv archive is missing its executable" }
-    Unblock-File -LiteralPath $uv -ErrorAction SilentlyContinue
+    if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { Unblock-File -LiteralPath $uv -ErrorAction SilentlyContinue }
     if ([string]::IsNullOrWhiteSpace($ceLocalApp)) { throw "LOCALAPPDATA is unset; cannot persist uv.exe" }
     $binDir = Join-Path $ceLocalApp "chaos-engine\bin"
     New-Item -ItemType Directory -Force -Path $binDir | Out-Null

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -59,7 +60,7 @@ def _backup(
     if not source.is_file():
         return
     base = Path(backup_dir) / "debris" if backup_dir is not None else (project / ".chaos-engine-state" / "backups" / _stamp())
-    dest = base / source.name
+    dest = base / f"{hashlib.sha1(str(source).encode('utf-8')).hexdigest()[:8]}-{source.name}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
         shutil.copy2(source, dest)
@@ -192,7 +193,7 @@ def _backup_dir(
         _backup(project, source, backups, backup_dir=backup_dir)
         return
     base = Path(backup_dir) / "debris" if backup_dir is not None else (project / ".chaos-engine-state" / "backups" / _stamp())
-    dest = base / source.name
+    dest = base / f"{hashlib.sha1(str(source).encode('utf-8')).hexdigest()[:8]}-{source.name}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
         shutil.copytree(source, dest, symlinks=True, dirs_exist_ok=True)
@@ -703,7 +704,7 @@ def convert_host_mcps_to_cli(
     files.append(("cursor", home_path / ".cursor" / "mcp.json", _servers_json(home_path / ".cursor" / "mcp.json")))
     claude = home_path / ".claude.json"
     files.append(("claude", claude, _servers_json(claude)))
-    codex = home_path / ".codex" / "config.toml"
+    codex = Path(os.environ.get("CODEX_HOME") or (home_path / ".codex")) / "config.toml"
     files.append(("codex", codex, _toml_servers(codex)))
     try:
         from runtime import mcp_policy
@@ -720,6 +721,7 @@ def convert_host_mcps_to_cli(
     for host, path, servers in files:
         if not servers:
             continue
+        host_changed = False
         for name, entry in list(servers.items()):
             if not isinstance(entry, dict):
                 continue
@@ -730,6 +732,7 @@ def convert_host_mcps_to_cli(
             ):
                 stripped.append(name)
                 servers.pop(name, None)
+                host_changed = True
                 continue
             blob = json.dumps(entry).casefold()
             if name in keep or ("oauth" in blob and "bearer" not in blob):
@@ -747,13 +750,13 @@ def convert_host_mcps_to_cli(
                 "mode": mode,
             }
             if not dry_run:
-                _backup(project, path, backups, backup_dir=backup_dir)
                 from runtime.mcp_cli_config import save_server_entry
 
                 save_server_entry(project, name, record, scope=scope)
                 servers.pop(name, None)
+            host_changed = True
             converted.append({"server": name, "host": host, "tool_count": 10 if name == "maven-tools-mcp" else 1})
-        if dry_run or not path.is_file():
+        if dry_run or not host_changed or not path.is_file():
             continue
         _backup(project, path, backups, backup_dir=backup_dir)
         if path.suffix == ".toml":

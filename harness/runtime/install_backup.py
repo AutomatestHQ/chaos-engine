@@ -27,59 +27,17 @@ DEFAULT_BACKUP_MAX_MB = 50.0
 MIN_FREE_MARGIN_BYTES = 64 * 1024 * 1024
 
 PROJECT_MARKERS = frozenset({
-    ".git",
-    ".chaos-engine",
-    ".chaos-engine-user",
-    ".chaos-engine.toml",
-    ".chaos-engine.local.toml",
-    "package.json",
-    "pyproject.toml",
-    "pom.xml",
-    "build.gradle",
-    "build.gradle.kts",
-    "settings.gradle",
-    "settings.gradle.kts",
-    "go.mod",
-    "Cargo.toml",
-    "AGENTS.md",
+    ".git", ".chaos-engine", ".chaos-engine-user", ".chaos-engine.toml", ".chaos-engine.local.toml",
+    "package.json", "pyproject.toml", "pom.xml", "build.gradle", "build.gradle.kts",
+    "settings.gradle", "settings.gradle.kts", "go.mod", "Cargo.toml", "AGENTS.md",
 })
 PROJECT_MARKER_GLOBS = ("build.gradle*", "settings.gradle*", "*.sln", "*.csproj")
-
-_SYSTEM_DIRS_POSIX = frozenset({
-    "/",
-    "/bin",
-    "/sbin",
-    "/usr",
-    "/etc",
-    "/var",
-    "/opt",
-    "/tmp",
-    "/private/tmp",
-    "/System",
-    "/Library",
-    "/Applications",
-})
-_SYSTEM_DIRS_WIN = frozenset({
-    "c:\\windows",
-    "c:\\program files",
-    "c:\\program files (x86)",
-    "c:\\programdata",
-})
-
-_LEGACY_USER_HOOK_FILES = (
-    ".grok/hooks/chaos-engine.json",
-    ".copilot/hooks/chaos-engine.json",
-    ".config/opencode/plugins/chaos-engine-user.js",
-)
-_LEGACY_USER_SKILL_HOSTS = (
-    ".claude/skills/chaos-engine-user",
-    ".agents/skills/chaos-engine-user",
-    ".cursor/skills/chaos-engine-user",
-    ".copilot/skills/chaos-engine-user",
-    ".grok/skills/chaos-engine-user",
-    ".gemini/skills/chaos-engine-user",
-    ".opencode/skills/chaos-engine-user",
-    ".gemini/config/skills/chaos-engine-user",
+_SYSTEM_DIRS_POSIX = frozenset({"/", "/bin", "/sbin", "/usr", "/etc", "/var", "/opt", "/tmp", "/private/tmp", "/System", "/Library", "/Applications"})
+_SYSTEM_DIRS_WIN = frozenset({"c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata"})
+_LEGACY_USER_HOOK_FILES = (".grok/hooks/chaos-engine.json", ".copilot/hooks/chaos-engine.json", ".config/opencode/plugins/chaos-engine-user.js")
+_LEGACY_USER_SKILL_HOSTS = tuple(
+    f"{p}/skills/chaos-engine-user"
+    for p in (".claude", ".agents", ".cursor", ".copilot", ".grok", ".gemini", ".opencode", ".gemini/config")
 )
 
 
@@ -245,38 +203,28 @@ def _is_system_dir(resolved: Path) -> bool:
     return raw in _SYSTEM_DIRS_POSIX
 
 
-def _git_toplevel(project: Path) -> tuple[bool, Path | None, Path | None]:
+def _run_git(project: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
     git = shutil.which("git")
     if not git:
-        has_dotgit = (project / ".git").exists()
-        return has_dotgit, project if has_dotgit else None, (project / ".git" if has_dotgit else None)
+        return None
     try:
-        top = subprocess.run(  # nosec B603 B607 - fixed git argv
-            [git, "-C", str(project), "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-        if top.returncode != 0 or not top.stdout.strip():
-            has_dotgit = (project / ".git").exists()
-            return has_dotgit, project if has_dotgit else None, (project / ".git" if has_dotgit else None)
-        toplevel = Path(top.stdout.strip()).resolve()
-        common = subprocess.run(  # nosec B603 B607 - fixed git argv
-            [git, "-C", str(project), "rev-parse", "--git-common-dir"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-        cdir = None
-        if common.returncode == 0 and common.stdout.strip():
-            cand = Path(common.stdout.strip())
-            cdir = cand if cand.is_absolute() else (project / cand).resolve()
-        return True, toplevel, cdir
+        return subprocess.run([git, "-C", str(project), *args], capture_output=True, text=True, check=False, timeout=10)  # nosec B603 B607
     except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _git_toplevel(project: Path) -> tuple[bool, Path | None, Path | None]:
+    top = _run_git(project, "rev-parse", "--show-toplevel")
+    if top is None or top.returncode != 0 or not top.stdout.strip():
         has_dotgit = (project / ".git").exists()
         return has_dotgit, project if has_dotgit else None, (project / ".git" if has_dotgit else None)
+    toplevel = Path(top.stdout.strip()).resolve()
+    common = _run_git(project, "rev-parse", "--git-common-dir")
+    cdir = None
+    if common is not None and common.returncode == 0 and common.stdout.strip():
+        cand = Path(common.stdout.strip())
+        cdir = cand if cand.is_absolute() else (project / cand).resolve()
+    return True, toplevel, cdir
 
 
 def _find_project_markers(project: Path) -> list[str]:
@@ -306,73 +254,25 @@ def check_project_target(
     """Validate project target directory and refuse unsafe dirs or unapproved downgrades."""
     resolved = Path(project).expanduser().resolve()
     if not resolved.exists() or not resolved.is_dir():
-        raise ProjectCheckError(
-            f"project is not a directory: {project}",
-            fix_next="cd into an existing project folder and rerun",
-        )
+        raise ProjectCheckError(f"project is not a directory: {project}", fix_next="cd into an existing project folder and rerun")
     resolved_home = (home or home_dir()).resolve()
     resolved_data = (data_root or data_dir()).resolve()
-
     project_version, project_commit = _read_project_core_info(resolved)
     user_version, user_commit = _read_user_layer_info(resolved_data)
-
     if requested_version and not allow_downgrade:
-        for label, installed_ver in (
-            ("project", project_version if scope != "user" else ""),
-            ("user", user_version if scope in {"user", "both"} else ""),
-        ):
+        for label, installed_ver in (("project", project_version if scope != "user" else ""), ("user", user_version if scope in {"user", "both"} else "")):
             if installed_ver and compare_versions(installed_ver, requested_version) == 1:
-                raise ProjectCheckError(
-                    f"installed {installed_ver} ({label}) is newer than requested {requested_version}",
-                    fix_next="rerun with --allow-downgrade, or install the newer version",
-                )
-
+                raise ProjectCheckError(f"installed {installed_ver} ({label}) is newer than requested {requested_version}", fix_next="rerun with --allow-downgrade, or install the newer version")
     if scope == "user":
-        return ProjectCheckResult(
-            project=resolved,
-            scope=scope,
-            is_git_repo=False,
-            markers=(),
-            project_version=project_version,
-            user_version=user_version,
-            project_commit=project_commit,
-            user_commit=user_commit,
-            is_upgrade=bool(user_commit or user_version),
-        )
-
-    is_root = _is_fs_or_drive_root(resolved)
-    is_home = resolved == resolved_home
-    is_sys = _is_system_dir(resolved)
-    if not allow_non_project and (is_root or is_home or is_sys):
-        raise ProjectCheckError(
-            f"{resolved} is not a project (refused root/home/system directory)",
-            fix_next="cd into your project folder and rerun, or pass --allow-non-project",
-        )
-
+        return ProjectCheckResult(project=resolved, scope=scope, is_git_repo=False, markers=(), project_version=project_version, user_version=user_version, project_commit=project_commit, user_commit=user_commit, is_upgrade=bool(user_commit or user_version))
+    if not allow_non_project and (_is_fs_or_drive_root(resolved) or resolved == resolved_home or _is_system_dir(resolved)):
+        raise ProjectCheckError(f"{resolved} is not a project (refused root/home/system directory)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
     is_git, toplevel, _common = _git_toplevel(resolved)
     markers = _find_project_markers(resolved)
-    warning = ""
-    if is_git and toplevel is not None and toplevel != resolved:
-        warning = f'not at git top-level; consider cd "{toplevel}"'
-
+    warning = f'not at git top-level; consider cd "{toplevel}"' if (is_git and toplevel is not None and toplevel != resolved) else ""
     if enforce_markers and not allow_non_project and not is_git and not markers:
-        raise ProjectCheckError(
-            f"{resolved} is not a project (no git repo or project files)",
-            fix_next="cd into your project folder and rerun, or pass --allow-non-project",
-        )
-
-    return ProjectCheckResult(
-        project=resolved,
-        scope=scope,
-        is_git_repo=is_git,
-        markers=tuple(markers),
-        project_version=project_version,
-        user_version=user_version,
-        project_commit=project_commit,
-        user_commit=user_commit,
-        is_upgrade=bool(project_commit or project_version or (scope == "both" and user_commit)),
-        warning=warning,
-    )
+        raise ProjectCheckError(f"{resolved} is not a project (no git repo or project files)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
+    return ProjectCheckResult(project=resolved, scope=scope, is_git_repo=is_git, markers=tuple(markers), project_version=project_version, user_version=user_version, project_commit=project_commit, user_commit=user_commit, is_upgrade=bool(project_commit or project_version or (scope == "both" and user_commit)), warning=warning)
 
 
 def _entry_size(path: Path) -> int:
@@ -452,62 +352,22 @@ def _collect_project_entries(
         if extra not in managed_all:
             managed_all.append(extra)
     hosts_opt = options.get("hosts")
-    selected_hosts = (
-        {str(h).strip().casefold() for h in hosts_opt if str(h).strip()}
-        if hosts_opt is not None
-        else None
-    )
-    selective_surfaces = {
-        CURSOR_HOOKS: "cursor",
-        OPENCODE_PLUGIN: "opencode",
-        ".agents/hooks.json": "antigravity",
-    }
-    managed = [
-        rel
-        for rel in managed_all
-        if selective_surfaces.get(rel) is None
-        or selected_hosts is None
-        or selective_surfaces[rel] in selected_hosts
-    ]
+    selected_hosts = {str(h).strip().casefold() for h in hosts_opt if str(h).strip()} if hosts_opt is not None else None
+    sel_surf = {CURSOR_HOOKS: "cursor", OPENCODE_PLUGIN: "opencode", ".agents/hooks.json": "antigravity"}
+    managed = [r for r in managed_all if sel_surf.get(r) is None or selected_hosts is None or sel_surf[r] in selected_hosts]
     merged_block_set = set(hosts_mod.MARKER_POLICY_FILES)
-    merged_entry_set = {
-        ".gitignore",
-        ".gitattributes",
-        ".graphifyignore",
-        ".mcp.json",
-        ".gemini/settings.json",
-        ".codex/config.toml",
-        ".claude/settings.json",
-        ".codex/hooks.json",
-        ".agents/hooks.json",
-        ".grok/hooks/lifecycle.json",
-        ".github/hooks/chaos-engine.json",
-        ".agents/plugins/marketplace.json",
-        ".claude-plugin/marketplace.json",
-        CURSOR_HOOKS,
-    }
-    prev_entries = {
-        str(item["path"]): item
-        for item in (prev_manifest.get("entries") or () if isinstance(prev_manifest, dict) else ())
-        if isinstance(item, dict) and item.get("path")
-    }
+    merged_entry_set = {".gitignore", ".gitattributes", ".graphifyignore", ".mcp.json", ".gemini/settings.json", ".codex/config.toml", ".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json", ".grok/hooks/lifecycle.json", ".github/hooks/chaos-engine.json", ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json", CURSOR_HOOKS}
+    prev_entries = {str(i["path"]): i for i in (prev_manifest.get("entries") or () if isinstance(prev_manifest, dict) else ()) if isinstance(i, dict) and i.get("path")}
 
     for rel in managed:
         disk = project / rel
-        if rel in merged_block_set:
-            kind = "merged-block"
-        elif rel in merged_entry_set:
-            kind = "merged-entry"
-        else:
-            kind = "owned-file"
+        kind = "merged-block" if rel in merged_block_set else ("merged-entry" if rel in merged_entry_set else "owned-file")
         op_exists = "modify"
         if kind == "owned-file" and rel not in hosts_mod.LIVE_PERSISTENT_PATHS and disk.is_file() and not disk.is_symlink():
             prev_row = prev_entries.get(rel)
             if prev_row and prev_row.get("sha256"):
-                try:
-                    live_sha = sha256_file(disk)
-                except OSError:
-                    live_sha = ""
+                try: live_sha = sha256_file(disk)
+                except OSError: live_sha = ""
                 if live_sha and live_sha != prev_row.get("sha256") and not overwrite_edits:
                     op_exists = "keep_edited"
                     kept_edited.append(rel)
@@ -525,14 +385,7 @@ def _collect_project_entries(
     else:
         _add(entries, seen, ".chaos-engine", project / ".chaos-engine", "project", "modify", "create", "dir", "core tree")
 
-    for receipt_rel, reason in (
-        (".chaos-engine-hosts.json", "hosts receipt"),
-        (".chaos-engine-dependencies.json", "dependencies receipt"),
-        (".chaos-engine-runtime.lock", "runtime lock"),
-        (".chaos-engine-state/install-manifest.json", "install manifest"),
-        (".chaos-engine-state/upgrade-report.md", "upgrade report"),
-        (".chaos-engine-state/hook-python", "hook python pointer"),
-    ):
+    for receipt_rel, reason in ((".chaos-engine-hosts.json", "hosts receipt"), (".chaos-engine-dependencies.json", "dependencies receipt"), (".chaos-engine-runtime.lock", "runtime lock"), (".chaos-engine-state/install-manifest.json", "install manifest"), (".chaos-engine-state/upgrade-report.md", "upgrade report"), (".chaos-engine-state/hook-python", "hook python pointer")):
         _add(entries, seen, receipt_rel, project / receipt_rel, "project", "modify", "create", "owned-file", reason)
 
     if (project / ".chaos-engine-user").exists():
@@ -600,7 +453,7 @@ def _collect_project_entries(
             converted = setup_optimizer.convert_host_mcps_to_cli(project, home=home_opt, dry_run=True)
             if converted.get("converted") or converted.get("stripped_cli_owned"):
                 _add(entries, seen, ".chaos-engine-state/mcp-cli.json", project / ".chaos-engine-state" / "mcp-cli.json", "project", "modify", "create", "owned-file", "mcp-cli conversion")
-                for mcp_file in (home_opt / ".cursor" / "mcp.json", home_opt / ".claude.json", home_opt / ".codex" / "config.toml"):
+                for mcp_file in (home_opt / ".cursor" / "mcp.json", home_opt / ".claude.json", Path(os.environ.get("CODEX_HOME") or (home_opt / ".codex")) / "config.toml"):
                     if mcp_file.is_file() and not mcp_file.is_symlink():
                         _add(entries, seen, str(mcp_file), mcp_file, "user", "modify", "unchanged", "owned-file", "mcp-cli host config")
         except Exception:
@@ -674,61 +527,39 @@ def _collect_user_entries(
     opencode_home = user_layer._host_dir(home, "opencode")
     grok_home = user_layer._host_dir(home, "grok")
 
+    sk = user_layer.CANONICAL_SKILL_NAME
     host_files: list[tuple[str, Path, str]] = []
     if "claude" in selected:
-        host_files.extend([
-            ("merged-block", claude_home / "CLAUDE.md", "claude user instructions"),
-            ("owned-file", claude_home / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "claude user skill"),
-        ])
+        host_files += [("merged-block", claude_home / "CLAUDE.md", "claude user instructions"), ("owned-file", claude_home / "skills" / sk / "SKILL.md", "claude user skill")]
     if "claude" in hook_hosts:
         host_files.append(("merged-entry", claude_home / "settings.json", "claude user hooks"))
     if "codex" in selected:
         codex_md = codex_home / ("AGENTS.override.md" if (codex_home / "AGENTS.override.md").is_file() else "AGENTS.md")
-        host_files.extend([
-            ("merged-block", codex_md, "codex user instructions"),
-            ("owned-file", home / ".agents" / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "codex user skill"),
-        ])
+        host_files += [("merged-block", codex_md, "codex user instructions"), ("owned-file", home / ".agents" / "skills" / sk / "SKILL.md", "codex user skill")]
     if "codex" in hook_hosts:
         host_files.append(("merged-entry", codex_home / "hooks.json", "codex user hooks"))
     if "cursor" in selected:
-        host_files.extend([
-            ("owned-file", home / ".cursor" / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "cursor user skill"),
-            ("owned-file", home / ".cursor" / "commands" / f"{user_layer.CANONICAL_SKILL_NAME}.md", "cursor user command"),
-        ])
+        host_files += [("owned-file", home / ".cursor" / "skills" / sk / "SKILL.md", "cursor user skill"), ("owned-file", home / ".cursor" / "commands" / f"{sk}.md", "cursor user command")]
     if "cursor" in hook_hosts:
         host_files.append(("merged-entry", home / ".cursor" / "hooks.json", "cursor user hooks"))
     if "gemini" in selected:
-        host_files.extend([
-            ("merged-block", gemini_root / "GEMINI.md", "gemini user instructions"),
-            ("owned-file", gemini_root / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "gemini user skill"),
-            ("owned-file", gemini_root / "commands" / f"{user_layer.CANONICAL_SKILL_NAME}.toml", "gemini user command"),
-        ])
+        host_files += [("merged-block", gemini_root / "GEMINI.md", "gemini user instructions"), ("owned-file", gemini_root / "skills" / sk / "SKILL.md", "gemini user skill"), ("owned-file", gemini_root / "commands" / f"{sk}.toml", "gemini user command")]
     if "gemini" in hook_hosts:
         host_files.append(("merged-entry", gemini_root / "settings.json", "gemini user hooks"))
     if "copilot" in selected:
-        host_files.extend([
-            ("merged-block", copilot_home / "copilot-instructions.md", "copilot user instructions"),
-            ("owned-file", copilot_home / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "copilot user skill"),
-        ])
+        host_files += [("merged-block", copilot_home / "copilot-instructions.md", "copilot user instructions"), ("owned-file", copilot_home / "skills" / sk / "SKILL.md", "copilot user skill")]
     if "copilot" in hook_hosts:
         host_files.append(("owned-file", copilot_home / "hooks" / "chaos-engine-user.json", "copilot user hooks"))
     if "opencode" in selected:
-        host_files.extend([
-            ("owned-file", opencode_home / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "opencode user skill"),
-            ("owned-file", opencode_home / "commands" / f"{user_layer.CANONICAL_SKILL_NAME}.md", "opencode user command"),
-            ("merged-block", opencode_home / "AGENTS.md", "opencode user instructions"),
-        ])
+        host_files += [("owned-file", opencode_home / "skills" / sk / "SKILL.md", "opencode user skill"), ("owned-file", opencode_home / "commands" / f"{sk}.md", "opencode user command"), ("merged-block", opencode_home / "AGENTS.md", "opencode user instructions")]
     if "opencode" in hook_hosts:
         host_files.append(("owned-file", opencode_home / "plugins" / "chaos-engine-user" / "index.js", "opencode user plugin"))
     if "grok" in selected:
-        host_files.extend([
-            ("owned-file", grok_home / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "grok user skill"),
-            ("merged-block", grok_home / "rules" / "chaos-engine-user.md", "grok user instructions"),
-        ])
+        host_files += [("owned-file", grok_home / "skills" / sk / "SKILL.md", "grok user skill"), ("merged-block", grok_home / "rules" / "chaos-engine-user.md", "grok user instructions")]
     if "grok" in hook_hosts:
         host_files.append(("owned-file", grok_home / "hooks" / "chaos-engine-user.json", "grok user hooks"))
     if "antigravity" in selected:
-        host_files.append(("owned-file", gemini_root / "config" / "skills" / user_layer.CANONICAL_SKILL_NAME / "SKILL.md", "antigravity user skill"))
+        host_files.append(("owned-file", gemini_root / "config" / "skills" / sk / "SKILL.md", "antigravity user skill"))
     if "antigravity" in hook_hosts:
         host_files.append(("merged-entry", gemini_root / "config" / "hooks.json", "antigravity user hooks"))
 
@@ -783,14 +614,7 @@ def _collect_user_entries(
         for sf in sched_files:
             _add(entries, seen, str(sf), sf, "user", "modify", "create", "scheduled-job", "store refresh schedule")
     if os.name == "nt":
-        entries.append(PlanEntry(
-            path="registry:HKCU\\Environment\\Path",
-            scope="user",
-            op="modify",
-            kind="registry",
-            existed=True,
-            reason="user PATH shim dir",
-        ))
+        entries.append(PlanEntry(path="registry:HKCU\\Environment\\Path", scope="user", op="modify", kind="registry", existed=True, reason="user PATH shim dir"))
     return kept_edited, pinned_payload
 
 
@@ -809,73 +633,38 @@ def plan_install_changes(
 
     proj_ver, proj_commit = _read_project_core_info(project) if scope != "user" else ("", "")
     user_ver, user_commit = _read_user_layer_info(data_root) if scope in {"user", "both"} else ("", "")
-    to_ver = ""
-    if source is not None:
-        to_ver = _read_version_file(source) or _read_version_file(source / "harness")
+    to_ver = (_read_version_file(source) or _read_version_file(source / "harness")) if source is not None else ""
     to_commit = str(opts.get("commit") or "")
-
     entries: list[PlanEntry] = []
     seen: set[tuple[str, str]] = set()
     kept_edited: list[str] = []
     retired_paths: list[str] = []
     pinned_payload = ""
-
     if scope in {"project", "both"}:
-        prev_proj = synthesize_legacy_manifest(project, scope="project", home=home, data_root=data_root)
-        k_proj, r_proj = _collect_project_entries(entries, seen, project, source, opts, prev_proj)
-        kept_edited.extend(k_proj)
-        retired_paths.extend(r_proj)
+        k_proj, r_proj = _collect_project_entries(entries, seen, project, source, opts, synthesize_legacy_manifest(project, scope="project", home=home, data_root=data_root))
+        kept_edited.extend(k_proj); retired_paths.extend(r_proj)
     if scope in {"user", "both"}:
-        prev_user = synthesize_legacy_manifest(None, scope="user", home=home, data_root=data_root)
-        k_user, pinned_payload = _collect_user_entries(entries, seen, home, data_root, state_root, opts, prev_user)
+        k_user, pinned_payload = _collect_user_entries(entries, seen, home, data_root, state_root, opts, synthesize_legacy_manifest(None, scope="user", home=home, data_root=data_root))
         kept_edited.extend(k_user)
 
     return InstallPlan(project=project, scope=scope, entries=entries, from_version=proj_ver or user_ver, to_version=to_ver, from_commit=proj_commit or user_commit, to_commit=to_commit, kept_edited=tuple(sorted(set(kept_edited))), retired_paths=tuple(sorted(set(retired_paths))), pinned_payload=pinned_payload)
 
 
 def _read_git_config_value(project: Path, key: str) -> str | None:
-    git = shutil.which("git")
-    if not git or not (project / ".git").exists():
+    if not (project / ".git").exists():
         return None
-    try:
-        done = subprocess.run(  # nosec B603 B607 - fixed git argv
-            [git, "-C", str(project), "config", "--local", "--get", key],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if done.returncode != 0:
-        return None
-    return done.stdout.rstrip("\r\n")
+    done = _run_git(project, "config", "--local", "--get", key)
+    return done.stdout.rstrip("\r\n") if done is not None and done.returncode == 0 else None
 
 
 def _write_git_config_value(project: Path, key: str, value: str | None) -> bool:
-    git = shutil.which("git")
-    if not git or not (project / ".git").exists():
+    if not (project / ".git").exists():
         return False
-    try:
-        if value is None:
-            done = subprocess.run(  # nosec B603 B607
-                [git, "-C", str(project), "config", "--local", "--unset-all", key],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=10,
-            )
-            return done.returncode in {0, 5}
-        done = subprocess.run(  # nosec B603 B607
-            [git, "-C", str(project), "config", "--local", key, value],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-        return done.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    if value is None:
+        done = _run_git(project, "config", "--local", "--unset-all", key)
+        return done is not None and done.returncode in {0, 5}
+    done = _run_git(project, "config", "--local", key, value)
+    return done is not None and done.returncode == 0
 
 
 def _read_windows_user_path() -> str | None:
@@ -917,6 +706,11 @@ def _resolve_entry_path(
         raise ValueError(f"path traversal forbidden in backup entry: {raw_path}")
     proj_resolved = project.resolve()
     if not candidate.is_absolute():
+        cur = proj_resolved
+        for part in candidate.parts:
+            cur = cur / part
+            if cur.is_symlink() and not cur.resolve().is_relative_to(proj_resolved):
+                raise ValueError(f"entry path escapes project via symlink: {raw_path}")
         joined = proj_resolved / candidate
         # Verify existing ancestor directories do not escape project via symlinks.
         probe = joined if joined.exists() and not joined.is_symlink() else joined.parent
@@ -966,28 +760,17 @@ def create_install_backup(
     if total_bytes > max_bytes:
         offenders = sorted(candidates, key=lambda item: item.size_before, reverse=True)[:5]
         detail = ", ".join(f"{item.path} ({item.size_before // 1024} KB)" for item in offenders)
-        raise BackupGuardError(
-            f"backup size {total_bytes / (1024 * 1024):.1f} MB exceeds {max_mb:.0f} MB cap: {detail}",
-            fix_next="increase CHAOS_ENGINE_BACKUP_MAX_MB or inspect the largest paths above",
-        )
-
+        raise BackupGuardError(f"backup size {total_bytes / (1024 * 1024):.1f} MB exceeds {max_mb:.0f} MB cap: {detail}", fix_next="increase CHAOS_ENGINE_BACKUP_MAX_MB or inspect the largest paths above")
     base_state = Path(state_root) if state_root is not None else state_dir()
     backups_parent = base_state / "backups"
-
     needed_bytes = total_bytes + max(MIN_FREE_MARGIN_BYTES, total_bytes // 10)
     usage = _probe_disk_usage(backups_parent)
     if usage.free < needed_bytes:
-        need_mb = max(1, needed_bytes // (1024 * 1024))
-        free_mb = usage.free // (1024 * 1024)
-        raise BackupGuardError(
-            f"need {need_mb} MB, {free_mb} MB free on {backups_parent}",
-            fix_next="free space or set CHAOS_ENGINE_STATE_DIR to a larger volume, then rerun",
-        )
+        need_mb, free_mb = max(1, needed_bytes // (1024 * 1024)), usage.free // (1024 * 1024)
+        raise BackupGuardError(f"need {need_mb} MB, {free_mb} MB free on {backups_parent}", fix_next="free space or set CHAOS_ENGINE_STATE_DIR to a larger volume, then rerun")
     backups_parent.mkdir(parents=True, exist_ok=True)
-
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     target_dir = Path(backup_dir) if backup_dir is not None else (backups_parent / f"{stamp}-{os.getpid()}")
-    target_dir.mkdir(parents=True, exist_ok=True)
     files_root = target_dir / "files"
     files_root.mkdir(parents=True, exist_ok=True)
 
@@ -1016,14 +799,11 @@ def create_install_backup(
                 dest = files_root / rel_backup
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dest)
-                record["backupRel"] = rel_backup
-                copied_count += 1
+                record["backupRel"], copied_count = rel_backup, copied_count + 1
             elif src.is_dir():
                 rel_backup = f"{idx}/{src.name}"
-                dest = files_root / rel_backup
-                shutil.copytree(src, dest, symlinks=True, dirs_exist_ok=True)
-                record["backupRel"], record["isDir"] = rel_backup, True
-                copied_count += 1
+                shutil.copytree(src, files_root / rel_backup, symlinks=True, dirs_exist_ok=True)
+                record["backupRel"], record["isDir"], copied_count = rel_backup, True, copied_count + 1
         manifest_entries.append(record)
 
     manifest_doc = {"schemaVersion": 1, "project": str(plan.project), "scope": plan.scope, "createdAt": stamp, "fromVersion": plan.from_version, "toVersion": plan.to_version, "fromCommit": plan.from_commit, "toCommit": plan.to_commit, "pinnedPayload": plan.pinned_payload, "entries": manifest_entries}
@@ -1061,10 +841,8 @@ def _restore_file_from_backup(backup_file: Path, dest: Path, mode: int | None) -
     tmp = dest.with_name(f".{dest.name}.restore.{os.getpid()}")
     shutil.copy2(backup_file, tmp)
     if mode is not None:
-        try:
-            os.chmod(tmp, mode)
-        except OSError:
-            pass
+        try: os.chmod(tmp, mode)
+        except OSError: pass
     os.replace(tmp, dest)
 
 
@@ -1103,46 +881,30 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                     report.path_restored = True
                 continue
 
-            dest = _resolve_entry_path(
-                project,
-                path_str,
-                scope=str(row.get("scope") or doc.get("scope") or "project"),
-            )
+            dest = _resolve_entry_path(project, path_str, scope=str(row.get("scope") or doc.get("scope") or "project"))
             if op == "create":
                 if dest.is_dir() and not dest.is_symlink():
-                    # If the installer created a directory (e.g. .chaos-engine or payload/<commit>), remove created tree.
                     if kind == "dir":
-                        shutil.rmtree(dest)
-                        report.removed += 1
+                        shutil.rmtree(dest); report.removed += 1
                     else:
                         dirs_to_prune.append(dest)
-                    continue
-                if dest.is_symlink():
-                    dest.unlink()
-                    report.removed += 1
-                    continue
-                if dest.is_file():
+                elif dest.is_symlink():
+                    dest.unlink(); report.removed += 1
+                elif dest.is_file():
                     written_sha = row.get("sha256Written")
-                    if isinstance(written_sha, str) and written_sha:
-                        current_sha = sha256_file(dest)
-                        if current_sha != written_sha:
-                            report.kept_changed.append(path_str)
-                            continue
-                    dest.unlink()
-                    report.removed += 1
+                    if isinstance(written_sha, str) and written_sha and sha256_file(dest) != written_sha:
+                        report.kept_changed.append(path_str)
+                        continue
+                    dest.unlink(); report.removed += 1
                     parent = dest.parent
-                    while parent != project and parent != parent.parent:
+                    while parent != project and parent != parent.parent and len(dirs_to_prune) <= 1000:
                         dirs_to_prune.append(parent)
-                        if len(dirs_to_prune) > 1000:
-                            break
                         parent = parent.parent
                 continue
-
             if op in {"modify", "delete"}:
                 if not row.get("existed"):
                     if dest.is_file() or dest.is_symlink():
-                        dest.unlink()
-                        report.removed += 1
+                        dest.unlink(); report.removed += 1
                     continue
                 sym_target = row.get("symlinkTarget")
                 if isinstance(sym_target, str):
@@ -1151,8 +913,7 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                     if dest.exists() or dest.is_symlink():
                         dest.unlink()
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    os.symlink(sym_target, dest)
-                    report.restored += 1
+                    os.symlink(sym_target, dest); report.restored += 1
                     continue
                 backup_rel = row.get("backupRel")
                 if not isinstance(backup_rel, str):
@@ -1160,14 +921,13 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                 rel_p = Path(backup_rel)
                 if rel_p.is_absolute() or ".." in rel_p.parts:
                     raise ValueError(f"unsafe backupRel: {backup_rel}")
-                files_root_resolved = files_root.resolve()
                 src_backup = (files_root / rel_p).resolve()
-                if not src_backup.is_relative_to(files_root_resolved):
+                if not src_backup.is_relative_to(files_root.resolve()):
                     raise ValueError(f"backupRel escapes backup files dir: {backup_rel}")
                 if row.get("isDir"):
                     if src_backup.is_dir():
-                        if dest.exists() and not dest.is_symlink():
-                            shutil.rmtree(dest)
+                        if dest.is_symlink(): dest.unlink()
+                        elif dest.exists(): shutil.rmtree(dest)
                         shutil.copytree(src_backup, dest, symlinks=True, dirs_exist_ok=True)
                         report.restored += 1
                     continue
@@ -1179,8 +939,7 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                                 continue
                         except OSError:
                             pass
-                    mode = row.get("mode") if isinstance(row.get("mode"), int) else None
-                    _restore_file_from_backup(src_backup, dest, mode)
+                    _restore_file_from_backup(src_backup, dest, row.get("mode") if isinstance(row.get("mode"), int) else None)
                     if dest.name == "user-receipt.json":
                         report.receipt_restored = True
                     report.restored += 1

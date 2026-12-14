@@ -338,3 +338,22 @@ def test_step_ux_16char_labels_substeps_and_header_dedup():
     rep.note_substep("Plan changes", "+3 ~1 -0")
     assert any("STEP Plan changes: +3 ~1 -0" in line for _t, line in rep.traces)
     assert "___" not in stream.getvalue()
+
+
+def test_default_scope_refuses_empty_dir_and_optimizer_no_rewrite_when_unchanged(tmp_path, monkeypatch):
+    import subprocess
+    paths = _iso_env(monkeypatch, tmp_path)
+    empty_proj = tmp_path / "empty-dir"
+    empty_proj.mkdir()
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    proc = subprocess.run([sys.executable, str(ROOT / "installer" / "install.py"), "install", "--project", str(empty_proj), "--source", str(ROOT), "--commit", head, "--scope", "project", "--hosts", "claude", "--skip-tools", "--json"], capture_output=True, text=True, check=False)
+    assert proc.returncode == 2
+    assert list(empty_proj.iterdir()) == []
+    mcp_cfg = paths["home"] / ".cursor" / "mcp.json"
+    mcp_cfg.parent.mkdir(parents=True, exist_ok=True)
+    raw = '{"mcpServers": {"custom-oauth": {"url": "https://example.com", "auth": "oauth"}}}\n'
+    mcp_cfg.write_text(raw, encoding="utf-8")
+    bak_opt = tmp_path / "opt-nochange"
+    res = setup_optimizer.convert_host_mcps_to_cli(empty_proj, home=paths["home"], scope="user", backup_dir=bak_opt)
+    assert not res["converted"] and not res["backups"]
+    assert mcp_cfg.read_text(encoding="utf-8") == raw

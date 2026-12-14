@@ -787,6 +787,8 @@ def _strip_ce_user_hooks(
     keep_hosts: set[str],
     *,
     recorded_commands: tuple[str, ...] = (),
+    prev_entry_map: dict[str, dict[str, object]] | None = None,
+    keep_edits: bool = True,
 ) -> list[str]:
     """Remove CE entries from unselected host hook files while preserving foreign entries."""
     removed: list[str] = []
@@ -828,6 +830,10 @@ def _strip_ce_user_hooks(
     for host, path in dedicated_files.items():
         if host in keep_hosts or not path.is_file() or path.is_symlink():
             continue
+        if prev_entry_map is not None and str(path) in prev_entry_map:
+            old_sha = str(prev_entry_map[str(path)].get("sha256") or "")
+            if keep_edits and old_sha and hashlib.sha256(path.read_bytes()).hexdigest() != old_sha:
+                continue
         path.unlink()
         removed.append(host)
     return removed
@@ -1325,7 +1331,7 @@ def install_user_layer(
         agy_hooks = agy_root / "hooks.json"
         _put(agy_hooks, _merge_antigravity_hooks(agy_hooks, launch), records, prior)
 
-    removed_hooks = _strip_ce_user_hooks(home, records, prior, hook_set)
+    removed_hooks = _strip_ce_user_hooks(home, records, prior, hook_set, prev_entry_map=prev_entry_map, keep_edits=keep_edits)
     prune_unselected_user_files(records, prev_entry_map, keep_edits=keep_edits, kept_edited=kept_edited)
 
     resolved_pol = (identity_policy or os.environ.get("CHAOS_ENGINE_IDENTITY_POLICY") or "degrade").strip().lower()

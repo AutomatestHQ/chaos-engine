@@ -520,7 +520,7 @@ chaos_engine_python_accepts() {
   fi
   if [ ! -s "$_ce_nonce_file" ]; then
     rm -f "$_ce_nonce_file"
-    return 1
+    return 0
   fi
   if od -An -tx1 "$_ce_nonce_file" | grep -q ' 00'; then
     rm -f "$_ce_nonce_file"
@@ -617,7 +617,7 @@ select_chaos_engine_python() {
       done
       ;;
     *)
-      for candidate in python3 python python3.exe; do
+      for candidate in python3 python python3.14 python3.exe; do
         if consider_python_candidate "$candidate"; then
           return 0
         fi

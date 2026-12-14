@@ -136,7 +136,7 @@ def _run_install_command(args, requested, removed) -> object:
     _apply_install_config(args)
     if getattr(args, "overwrite_edits", False):
         os.environ["CHAOS_ENGINE_OVERWRITE_EDITS"] = "1"
-    scope_val = str(getattr(args, "_resolved_scope", None) or ("user" if getattr(args, "_user_scope", False) else "project"))
+    scope_val = "user" if getattr(args, "_user_scope", False) else ("both" if getattr(args, "_user_scope_also", False) else "project")
     if not bool(getattr(args, "dry_run", False)):
         try:
             import runtime.install_backup as install_backup
@@ -152,7 +152,7 @@ def _run_install_command(args, requested, removed) -> object:
                 requested_commit=getattr(args, "commit", None),
                 requested_version=req_ver or None,
                 allow_downgrade=bool(getattr(args, "allow_downgrade", False)),
-                enforce_markers=not bool(getattr(args, "allow_non_project", False)),
+                enforce_markers=(not bool(getattr(args, "allow_non_project", False))) and bool(getattr(args, "_explicit_scope", False)),
             )
             if check_res.warning:
                 print(f"warning: {check_res.warning}", file=sys.stderr)

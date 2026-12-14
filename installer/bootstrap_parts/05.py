@@ -457,7 +457,10 @@ def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *
         user_install = getattr(installer, "_install_user_scope", None)
         if not callable(user_install):
             raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-        install_args._user_layer_result = user_install(install_args)
+        try:
+            install_args._user_layer_result = user_install(install_args, defer_cleanup=True)
+        except TypeError:
+            install_args._user_layer_result = user_install(install_args)
         return "user"
     return None
 
@@ -541,48 +544,27 @@ def _requested_source_version(source: Path) -> str:
     return ""
 
 
-def _pre_download_check_project(
-    project: Path,
-    *,
-    scope: str,
-    allow_non_project: bool,
-    enforce_markers: bool,
-) -> str:
+def _pre_download_check_project(project: Path, *, scope: str, allow_non_project: bool, enforce_markers: bool) -> str:
     if scope == "user" or allow_non_project:
         return ""
     resolved = Path(project).expanduser().resolve()
-    home_override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-    resolved_home = Path(home_override).expanduser().resolve() if home_override else Path.home().resolve()
+    home_ov = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+    r_home = Path(home_ov).expanduser().resolve() if home_ov else Path.home().resolve()
     sys_win = {"c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:\\programdata"}
-    sys_posix = {"/", "/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/var", "/System", "/Library", "/Applications"}
-    is_root = resolved == resolved.parent or os.path.ismount(resolved)
+    sys_posix = {"/", "/tmp", "/private/tmp", "/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/var", "/System", "/Library", "/Applications"}
     is_sys = str(resolved).rstrip("\\/").casefold() in sys_win if os.name == "nt" else str(resolved) in sys_posix
-    if is_root or resolved == resolved_home or is_sys:
-        raise _RefusedTargetError(
-            f"{resolved} is not a project (refused root/home/system directory)",
-            fix_next="cd into your project folder and rerun, or pass --allow-non-project",
-        )
-    has_git = any((parent / ".git").exists() for parent in (resolved, *resolved.parents))
-    markers = (
-        ".git", ".chaos-engine", ".chaos-engine-user", ".chaos-engine.toml", ".chaos-engine.local.toml",
-        "package.json", "pyproject.toml", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "go.mod", "Cargo.toml", "AGENTS.md",
-    )
-    has_marker = any((resolved / m).exists() for m in markers) or any(
-        list(resolved.glob(pat)) for pat in ("build.gradle*", "settings.gradle*", "*.csproj", "*.sln")
-    )
-    if enforce_markers and not has_git and not has_marker:
-        raise _RefusedTargetError(
-            f"{resolved} is not a project (no git repo or project files)",
-            fix_next="cd into your project folder and rerun, or pass --allow-non-project",
-        )
+    if resolved == resolved.parent or os.path.ismount(resolved) or resolved == r_home or is_sys:
+        raise _RefusedTargetError(f"{resolved} is not a project (refused root/home/system directory)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
+    has_git = any((p / ".git").exists() for p in (resolved, *resolved.parents))
+    markers = (".git", ".chaos-engine", ".chaos-engine-user", ".chaos-engine.toml", ".chaos-engine.local.toml", "package.json", "pyproject.toml", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "go.mod", "Cargo.toml", "AGENTS.md")
+    if enforce_markers and not has_git and not any((resolved / m).exists() for m in markers) and not any(list(resolved.glob(g)) for g in ("build.gradle*", "settings.gradle*", "*.csproj", "*.sln")):
+        raise _RefusedTargetError(f"{resolved} is not a project (no git repo or project files)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
     git = shutil.which("git")
     if git and has_git:
         try:
             top = subprocess.run([git, "-C", str(resolved), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False, timeout=10)
-            if top.returncode == 0 and top.stdout.strip():
-                top_path = Path(top.stdout.strip()).resolve()
-                if top_path != resolved:
-                    return f'not at git top-level; consider cd "{top_path}"'
+            if top.returncode == 0 and top.stdout.strip() and Path(top.stdout.strip()).resolve() != resolved:
+                return f'not at git top-level; consider cd "{Path(top.stdout.strip()).resolve()}"'
         except (OSError, subprocess.TimeoutExpired):
             pass
     return ""
@@ -615,6 +597,8 @@ def _run_install_rollback(
             reporter.start("Roll back", remaining=())
         except Exception:
             pass
+    if has_core_backup:
+        _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
     if backup is not None and backup_mod is not None:
         try:
             rb = backup_mod.restore_install_backup(backup.backup_dir)
@@ -622,8 +606,6 @@ def _run_install_rollback(
                 reporter.note_substep("Roll back", f"{rb.restored} restored, {rb.removed} removed")
         except Exception as rb_err:
             sys.stderr.write(f"Rollback warning: {rb_err} (backup kept at {backup.backup_dir})\n")
-    if has_core_backup:
-        _rollback_replaced_core(project, error, prior_install=prior_install, installer=installer, commit=commit)
     if reporter is not None:
         try:
             reporter.complete("Roll back", remaining=())
@@ -705,8 +687,13 @@ def _run_core_install(
     )
     root_layout = bool(getattr(download_source, "last_root_layout", False))
     user_scope = _install_args_user_scope(install_args)
-    resolved_scope = "user" if user_scope else ("both" if (install_args is not None and getattr(install_args, "_user_scope_also", False)) else "project")
-    reporter.user_scope = bool(user_scope)
+    effective_user = user_scope or (install_args is not None and getattr(install_args, "_resolved_scope", None) == "user")
+    resolved_scope = (
+        "user"
+        if effective_user
+        else ("both" if (install_args is not None and (getattr(install_args, "_user_scope_also", False) or getattr(install_args, "_resolved_scope", None) == "both")) else "project")
+    )
+    reporter.user_scope = bool(effective_user)
     source_url = source_tree_url(repository, commit, root_layout=root_layout)
     reporter.detail = source_url
     backup_mod = _load_install_backup_mod(source)
@@ -717,7 +704,7 @@ def _run_core_install(
     req_ver = _requested_source_version(source)
     if backup_mod is not None and (req_ver or check_project):
         backup_mod.check_project_target(project, scope=resolved_scope, allow_non_project=allow_non_project, requested_commit=commit, requested_version=req_ver or None, allow_downgrade=allow_downgrade, enforce_markers=check_project)
-    if not user_scope:
+    if not effective_user:
         _prepare_shaft_addons(project, source, opener, requested=addons_requested, removed=addons_removed)
     reporter.complete("Download source", remaining=remaining("Download source"))
     confirm("Plan changes")
@@ -745,19 +732,16 @@ def _run_core_install(
         if reason is not None:
             reporter.complete("Plan changes", remaining=remaining("Plan changes"))
             raise DryRunDone([], commit, missing_reason=reason)
-        planned = {str(row.get("path")) for row in actions}
+        planned = {str(r.get("path")) for r in actions}
         for row in dry_run_host_surface_actions(project, source, completion_targets):
             if str(row.get("path")) not in planned:
-                actions.append(row)
-                planned.add(str(row.get("path")))
+                actions.append(row); planned.add(str(row.get("path")))
         if plan is not None:
-            host_surface_paths = {rel for _h, rel, _u in _HOST_SURFACE_FILES} | {_OPENCODE_LEGACY_PLUGIN}
+            skip_surf = {rel for _h, rel, _u in _HOST_SURFACE_FILES} | {_OPENCODE_LEGACY_PLUGIN}
             for row in plan.dry_run_rows():
-                rpath = str(row.get("path") or "")
-                if not rpath or rpath in planned or rpath in host_surface_paths or rpath == ".chaos-engine" or rpath.startswith(".chaos-engine/"):
-                    continue
-                actions.append(row)
-                planned.add(rpath)
+                rp = str(row.get("path") or "")
+                if rp and rp not in planned and rp not in skip_surf and rp != ".chaos-engine" and not rp.startswith(".chaos-engine/"):
+                    actions.append(row); planned.add(rp)
         reporter.complete("Plan changes", remaining=remaining("Plan changes"))
         raise DryRunDone(actions, commit)
     reporter.complete("Plan changes", remaining=remaining("Plan changes"))
@@ -765,8 +749,7 @@ def _run_core_install(
     reporter.start("Back up", remaining=remaining("Back up"))
     if backup_mod is not None and plan is not None and os.environ.get("CHAOS_ENGINE_DRY_RUN") != "1":
         backup = backup_mod.create_install_backup(plan)
-        scratch["backup"] = backup
-        scratch["backup_dir"] = backup.backup_dir
+        scratch["backup"], scratch["backup_dir"] = backup, backup.backup_dir
         if install_args is not None:
             setattr(install_args, "_backup_dir", backup.backup_dir)
         reporter.note_substep("Back up", f"{backup.file_count} files")
@@ -813,19 +796,9 @@ def _run_core_install(
     distribution = resolve_distribution(installer, project, source, distribution)
     addon_options = {"addons": addons} if addons else {}
     if distribution == "portable":
-        provenance = {
-            "kind": "git-digest",
-            "repositorySha256": hashlib.sha256(repository.casefold().encode()).hexdigest(),
-            "branchSha256": hashlib.sha256(resolved_branch.encode()).hexdigest(),
-            "commit": commit,
-        }
+        provenance = {"kind": "git-digest", "repositorySha256": hashlib.sha256(repository.casefold().encode()).hexdigest(), "branchSha256": hashlib.sha256(resolved_branch.encode()).hexdigest(), "commit": commit}
     else:
-        provenance = {
-            "kind": "git",
-            "repository": repository,
-            "branch": resolved_branch,
-            "commit": commit,
-        }
+        provenance = {"kind": "git", "repository": repository, "branch": resolved_branch, "commit": commit}
     legacy_layout = getattr(installer, "legacy_profile_layout", None)
     legacy_packs = legacy_layout(project / ".chaos-engine") if callable(legacy_layout) else []
     pre_shaft_clients: tuple[str, ...] | None = completion_targets
@@ -865,33 +838,13 @@ def _run_core_install(
         confirm("Install tools")
         if with_maven_tools:
             confirm("Maven tools")
-        target = installer.install_with_dependencies(
-            project,
-            source,
-            commit,
-            provisioner=provisioner,
-            source_record=provenance,
-            distribution=distribution,
-            with_maven_tools=with_maven_tools,
-            maven_tools_mode=maven_tools_mode,
-            reporter=reporter,
-            confirmer=confirm,
-            bundle_options=bundle_options,
-            **addon_options,
-        )
+        target = installer.install_with_dependencies(project, source, commit, provisioner=provisioner, source_record=provenance, distribution=distribution, with_maven_tools=with_maven_tools, maven_tools_mode=maven_tools_mode, reporter=reporter, confirmer=confirm, bundle_options=bundle_options, **addon_options)
         _complete_dependency_steps(reporter, remaining, with_maven_tools=with_maven_tools)
     reporter.start("Git hooks", remaining=remaining("Git hooks"))
     _wire_post_install_side_effects(installer, project)
     reporter.complete("Git hooks", remaining=remaining("Git hooks"))
     reporter.start("Configure agents", remaining=remaining("Configure agents"))
-    _provision_shaft_agentic_tools(
-        project,
-        source,
-        opener,
-        skip_tools=skip_tools,
-        skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
-        clients=pre_shaft_clients,
-    )
+    _provision_shaft_agentic_tools(project, source, opener, skip_tools=skip_tools, skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)), clients=pre_shaft_clients)
     _finish_host_completion(installer, project, completion_targets, already_wired=not skip_tools)
     reporter.complete("Configure agents", remaining=remaining("Configure agents"))
     if scratch.get("backup") is not None and backup_mod is not None:
@@ -913,7 +866,10 @@ def _run_core_install(
         extra = getattr(installer, "_install_user_scope", None)
         if not callable(extra):
             raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-        extra(install_args)
+        try:
+            install_args._user_layer_result = extra(install_args, defer_cleanup=True)
+        except TypeError:
+            install_args._user_layer_result = extra(install_args)
     return target, commit, installer
 
 

@@ -703,12 +703,15 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
                         str(workspace),
                         "--commit",
                         _commit(workspace, 60),
+                        "--scope",
+                        args.scope,
                     ],
                     cwd=project,
                     capture_output=True,
                     text=True,
                     timeout=budget,
                     check=False,
+                    env=_child_env(),
                 )
                 if refused.returncode != 2:
                     raise SystemExit(

@@ -448,8 +448,8 @@ def _run_bundled_install(args) -> int:
     ):
         if getattr(args, attr, False):
             argv.append(flag)
-    if getattr(args, "scope", None):
-        argv.extend(["--scope", str(args.scope)])
+    if getattr(args, "scope", None) or getattr(args, "_explicit_scope", False):
+        argv.extend(["--scope", str(getattr(args, "scope", None) or getattr(args, "_resolved_scope", "project"))])
     old = sys.argv
     try:
         sys.argv = argv
@@ -623,6 +623,7 @@ def main() -> int:
         scope_source = "cli"
     args._resolved_mode = mode
     args._resolved_scope = scope
+    args._explicit_scope = scope_source != "default"
     args._user_scope = scope == "user" and (scope_source != "default" or migrate)
     args._user_scope_also = scope == "both" and scope_source != "default"
     if resolved.values.get("install.optimize") is False:

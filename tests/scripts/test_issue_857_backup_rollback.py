@@ -416,3 +416,8 @@ def test_backup_security_traversal_low_disk_scheduled_job_and_real_sigterm(tmp_p
         if proc.poll() is None:
             proc.kill()
             proc.wait(timeout=5)
+    # 5. Broken symlink traversal escaping project must be rejected
+    outside = tmp_path / "outside-target"
+    (sig_proj / "broken-esc").symlink_to(outside)
+    with pytest.raises(ValueError, match="symlink"):
+        install_backup._resolve_entry_path(sig_proj, "broken-esc/sub/file.txt", scope="project")

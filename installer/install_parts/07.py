@@ -1579,6 +1579,7 @@ def _apply_install_config(args) -> None:
         os.environ["CHAOS_ENGINE_INSTRUCTIONS_PLACEMENT"] = str(placement)
     scope = args._resolved_scope
     scope_source = resolved.sources.get("install.scope") or "default"
+    args._explicit_scope = scope_source != "default"
     mode = args._resolved_mode
     if mode == "replace" and scope == "user" and scope_source == "default":
         scope = "project"
@@ -1609,7 +1610,7 @@ def _user_layer_commit(args) -> str:
     raise ValueError("unable to determine 40-hex commit for user layer; pass --commit <40-hex>")
 
 
-def _install_user_scope(args) -> dict[str, object]:
+def _install_user_scope(args, *, defer_cleanup: bool = False) -> dict[str, object]:
     import runtime.user_layer as user_layer
 
     project = Path(args.project)
@@ -1631,7 +1632,7 @@ def _install_user_scope(args) -> dict[str, object]:
             identity_policy=getattr(args, "identity_policy", None),
             dry_run=bool(getattr(args, "dry_run", False)),
             keep_edits=keep_edits,
-            defer_cleanup=True,
+            defer_cleanup=defer_cleanup,
         )
     except user_layer.HookProbeError as error:
         print(str(error), file=sys.stderr)
@@ -1814,7 +1815,7 @@ def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining,backup_di
    _call(mod,"_stamp_user_hook_layer",home,dry_run=False)
    if migrate:
     _call(mod,"heal_upgrade_debris",Path(project),home=home,backup_dir=backup_dir,post_verify=True)
-    _call(mod,"convert_host_mcps_to_cli",Path(project),home=home,scope="user")
+    _call(mod,"convert_host_mcps_to_cli",Path(project),home=home,scope="user",backup_dir=backup_dir)
    reporter.detail="user layer"
  except Exception as error:
   reporter.detail=f"skipped: {error}"
