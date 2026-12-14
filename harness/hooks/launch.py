@@ -538,8 +538,20 @@ def _is_windows_store_python_stub(candidate: str) -> bool:
 
 
 def _safe_home() -> pathlib.Path | None:
-    home = _ce_loader_mod().safe_home()
-    return pathlib.Path(home) if home is not None else None
+    try:
+        home = _ce_loader_mod().safe_home()
+        return pathlib.Path(home) if home is not None else None
+    except ImportError:
+        for key in ("CHAOS_ENGINE_USER_HOME", "HOME", "USERPROFILE"):
+            val = os.environ.get(key, "").strip()
+            if val:
+                return pathlib.Path(val)
+        if os.name == "nt":
+            drive = os.environ.get("HOMEDRIVE", "").strip()
+            hpath = os.environ.get("HOMEPATH", "").strip()
+            if drive and hpath:
+                return pathlib.Path(drive + hpath)
+        return None
 
 
 def _python_pointer_paths(base: pathlib.Path | None) -> list[pathlib.Path]:

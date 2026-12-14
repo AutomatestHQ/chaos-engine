@@ -980,7 +980,10 @@ def overlay_pre_push_failures(
         failures.extend(skill_doc_contract_failures(root))
     failures.extend(ce_version_bump_failures(root, normalized))
     failures.extend(ce_version_embed_failures(root, normalized))
-    failures.extend(_docs_drift_failures(root, normalized if normalized else _upstream_changed_paths(root)))
+    if normalized:
+        failures.extend(_docs_drift_failures(root, normalized))
+    elif not (root / "scripts" / "ci" / "check_repo_hygiene.py").is_file():
+        failures.extend(_docs_drift_failures(root, _upstream_changed_paths(root)))
     if not normalized:
         return failures
     failures.extend(_generated_bundle_failures(root, normalized))

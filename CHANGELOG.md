@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## 1.20261214.0 - 2026-12-14
+
+- Epic #855 solidification (WS-1..WS-6): harden heredoc boundary scanning across `operation_boundary` and `delete_guard`, share lazy `_prompt_and_ast.py` CLI/AST helpers across delegation and write guards, replace bare `Path.home()` calls with `safe_home()` plus AST hot-path hygiene gates, add terminal fast-red CI watching, hoist diff-scoped docs-drift pre-push checks, add Shannon entropy + `.gitleaks.toml` allowlist support in `secret_guard`, add diff-scoped Graphify refreshes with dangling-edge pruning, unify status/2-tier fast-loop/gitleaks docs, and add the JevEval explicit-question prototype spike.
+
 ## 1.20261211.5 - 2026-12-11
 
 - Isolate `operation_boundary_pkg` and sibling helper module caches per resolved checkout path across `operation_boundary.py`, `operation_boundary_pkg/policy.py`, and `guard_parts/00.py` (`_overlay_one_push`), and resolve watcher preflight scripts against the pushed repo root.

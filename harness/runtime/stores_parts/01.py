@@ -243,13 +243,23 @@ def _merge_diff_graph(
     if not isinstance(base, dict):
         return
     edge_key = "links" if "links" in base and "edges" not in base else "edges"
-    base_nodes = [
-        n for n in (base.get("nodes") or [])
-        if not (isinstance(n, dict) and _item_matches_paths(n, touched_paths))
-    ]
+    removed_ids: set = set()
+    base_nodes: list = []
+    for n in base.get("nodes") or []:
+        if isinstance(n, dict) and _item_matches_paths(n, touched_paths):
+            if n.get("id") is not None:
+                removed_ids.add(n["id"])
+        else:
+            base_nodes.append(n)
     base_edges = [
         e for e in (base.get(edge_key) or [])
-        if not (isinstance(e, dict) and _item_matches_paths(e, touched_paths))
+        if not (
+            isinstance(e, dict)
+            and (
+                _item_matches_paths(e, touched_paths)
+                or (removed_ids and (e.get("source") in removed_ids or e.get("target") in removed_ids))
+            )
+        )
     ]
     seen_ids = {n.get("id") for n in base_nodes if isinstance(n, dict) and n.get("id") is not None}
     if delta_graph_path is not None and delta_graph_path.is_file():
@@ -421,9 +431,11 @@ def _refresh_graphify(
                 code = status[:1]
                 if code == "D":
                     deleted_paths.add(path_rel)
-                elif code in {"R", "C"}:
+                elif code == "R":
                     if old_rel:
                         deleted_paths.add(old_rel)
+                    changed_paths.add(path_rel)
+                elif code == "C":
                     changed_paths.add(path_rel)
                 else:
                     changed_paths.add(path_rel)

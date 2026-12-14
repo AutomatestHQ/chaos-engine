@@ -36,7 +36,7 @@ Fix the loop first, then the slowest leg. [Playbook](references/ci-cd-playbook.m
 - Never move/loosen a gate without its log.
 - **2-tier fast-loop:** Tier-1 `<30s` (targeted module + edited `test_*.py`; `-Djacoco.skip=true` on CLI, keep `@{argLine}` in `pom.xml`; no inner coverage/clean/upstream/serial matrix); Tier-2 runs `#600` splits or CI suites.
 - Skill/ref edit: `overlay_pre_push.py --skill-doc`; one command owner.
-- Topic split (#600): run `python -m pytest -q -p no:cacheprovider -n auto tests` or workflow-pin suite pre-push (record cmd + exit). Installer-contract != Harness; skip `watch_pr_checks.py` on mass-fail; offline: `blocking: unverifiable` + cmd.
+- Topic split (#600): run `python -m pytest -q -p no:cacheprovider -n auto tests` or workflow-pin suite pre-push (cmd + exit code). Installer-contract green != Harness; skip `watch_pr_checks.py` on mass-fail; offline: `blocking: unverifiable` + cmd.
 - One PR at a time; babysit to merged (`mergeQueueEntry`, not `autoMergeRequest`).
 - PR wait: event-wake (`watch_pr_checks.py --wake-file`), `--adaptive`, or `--interval` ≥15s; must not poll CI.
 - Required checks: concurrency group `github.run_id`, `cancel-in-progress: false`.

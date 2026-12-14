@@ -1580,7 +1580,13 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         self._assert_all_contain((
             f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {self.precious})\nEOF\n",
             f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {self.precious}`\nEOF\n",
+            f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {self.precious}\nEOF\n",
         ), "untracked", "precious.txt")
+        self._assert_all_contain((
+            f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {self.precious}; echo 'unclosed`\nEOF\n",
+            f"gh issue create --title 'unclosed --body-file - <<EOF\n`rm -rf {self.precious}`\nEOF\n",
+            f"gh issue create --title 'unclosed --body-file - <<EOF\n$(rm -rf {self.precious}\nEOF\n",
+        ), "unparsable delete")
 
 
 

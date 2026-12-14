@@ -1988,7 +1988,13 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
     target = st.resolve_graph_out(repo)
     target.mkdir(parents=True, exist_ok=True)
     (target / "graph.json").write_text(
-        json.dumps({"nodes": [{"id": "n0", "source_file": "f0.py"}, {"id": "n1", "source_file": "f1.py"}], "edges": []}) + "\n",
+        json.dumps(
+            {
+                "nodes": [{"id": "n0", "source_file": "f0.py"}, {"id": "n1", "source_file": "f1.py"}],
+                "edges": [{"source": "n1", "target": "n0"}, {"source": "n0", "target": "n2"}],
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     (target / "manifest.json").write_text(
@@ -2028,8 +2034,38 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
     st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr2", revision=rev2, invoke=fake_invoke)
     assert len(calls) == 1
     assert doc_calls == []
-    merged_ids = {n["id"] for n in json.loads((target / "graph.json").read_text(encoding="utf-8"))["nodes"]}
+    merged_graph = json.loads((target / "graph.json").read_text(encoding="utf-8"))
+    merged_ids = {n["id"] for n in merged_graph["nodes"]}
     assert merged_ids == {"n0", "n1_new"}
+    assert merged_graph["edges"] == [{"source": "n0", "target": "n2"}]
+
+    # 2b) Git copy (C) keeps old_rel nodes and manifest entry alive while indexing the new copy.
+    (repo / "f0_copy.py").write_text(files["f0.py"], encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "f0_copy.py"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "copy f0"], check=True)
+    rev_copy = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    orig_diff_status = st._graphify_git_diff_status
+    monkeypatch.setattr(st, "_graphify_git_diff_status", lambda *_a: [("C100", "f0_copy.py", "f0.py")])
+
+    def copy_invoke(cmd, _cwd):
+        calls.append(cmd)
+        src = Path(cmd[cmd.index("extract") + 1])
+        out = Path(cmd[cmd.index("--out") + 1]) / "graphify-out"
+        out.mkdir(parents=True, exist_ok=True)
+        assert (src / "f0_copy.py").is_file() and not (src / "f0.py").exists()
+        (out / "graph.json").write_text(
+            json.dumps({"nodes": [{"id": "n0_copy", "source_file": "f0_copy.py"}], "edges": []}) + "\n",
+            encoding="utf-8",
+        )
+        (out / "manifest.json").write_text('{"files": {"f0_copy.py": 1}}\n', encoding="utf-8")
+        return 0
+
+    st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr_copy", revision=rev_copy, invoke=copy_invoke)
+    monkeypatch.setattr(st, "_graphify_git_diff_status", orig_diff_status)
+    copy_graph = json.loads((target / "graph.json").read_text(encoding="utf-8"))
+    assert {n["id"] for n in copy_graph["nodes"]} == {"n0", "n1_new", "n0_copy"}
+    copy_manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))["files"]
+    assert "f0.py" in copy_manifest and "f0_copy.py" in copy_manifest
 
     # 3) .gitignore change forces full-snapshot extract.
     calls.clear()

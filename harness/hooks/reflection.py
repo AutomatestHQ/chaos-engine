@@ -780,7 +780,10 @@ def _user_data_dir() -> Path:
     if override:
         return Path(os.path.expanduser(override))
     home = _ce_loader_mod().safe_home()
-    fallback_home = home if home is not None else Path(os.environ.get("TMPDIR") or os.environ.get("TEMP") or "/tmp")
+    default_tmp = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Temp" if os.name == "nt" else Path("/tmp")
+    fallback_home = home if home is not None else Path(
+        os.environ.get("TMPDIR") or os.environ.get("TEMP") or os.environ.get("TMP") or str(default_tmp)
+    )
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA", "").strip()
         root = Path(os.path.expanduser(base)) if base else fallback_home / "AppData" / "Local"

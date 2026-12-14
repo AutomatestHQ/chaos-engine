@@ -325,8 +325,8 @@ def _scan_heredoc_cmd_subs_tagged(body: str) -> list[tuple[str, str]]:
             try:
                 end = _scan_balanced_paren(body, index + 1)
             except ValueError:
-                index += 2
-                continue
+                subs.append(("dollar", body[index + 2 :]))
+                break
             if _is_arithmetic_expansion(body, index, end):
                 arith: list[str] = []
                 _note_arith_cmd_subs(body, index, end, arith)
@@ -340,11 +340,11 @@ def _scan_heredoc_cmd_subs_tagged(body: str) -> list[tuple[str, str]]:
 
 
 def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
-    """Strip top-level heredoc bodies and return unquoted ``$(...)`` substitutions."""
+    """Strip top-level heredoc bodies and return unquoted substitutions."""
     text = command.replace("\r\n", "\n")
     lines = text.split("\n")
     kept_lines: list[str] = []
-    dollar_subs: list[str] = []
+    unquoted_subs: list[str] = []
     idx = 0
     n = len(lines)
     while idx < n:
@@ -403,40 +403,9 @@ def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
                 body_lines.append(cand if strip_tabs else body_line)
             if not hd_quoted and body_lines:
                 body = "\n".join(body_lines)
-                for kind, sub in _scan_heredoc_cmd_subs_tagged(body):
-                    if kind == "dollar":
-                        dollar_subs.append(sub)
-    return "\n".join(kept_lines), dollar_subs
-
-
-def _is_gh_command_words(words: list[str]) -> bool:
-    idx = 0
-    while idx < len(words) and "=" in words[idx] and not words[idx].startswith(("=", "-")):
-        name = words[idx].split("=", 1)[0]
-        if not name.replace("_", "").isalnum():
-            break
-        idx += 1
-    if idx >= len(words):
-        return False
-    exe = words[idx].replace("\\", "/").rsplit("/", 1)[-1].casefold()
-    if exe.endswith(".exe"):
-        exe = exe[:-4]
-    if exe != "gh":
-        return False
-    idx += 1
-    while idx < len(words):
-        tok = words[idx]
-        if tok == "--":
-            idx += 1
-            break
-        if tok in ("--repo", "--hostname", "-R", "-H"):
-            idx += 2 if idx + 1 < len(words) and words[idx + 1] not in ("issue", "pr") else 1
-            continue
-        if tok.startswith("-"):
-            idx += 1
-            continue
-        break
-    return idx + 1 < len(words) and words[idx] in ("issue", "pr") and words[idx + 1] in ("create", "comment", "edit", "close")
+                for _kind, sub in _scan_heredoc_cmd_subs_tagged(body):
+                    unquoted_subs.append(sub)
+    return "\n".join(kept_lines), unquoted_subs
 
 
 def _command_targets(
@@ -458,8 +427,8 @@ def _command_targets(
         events = _parse_shell(command)
     except ValueError as error:
         if _is_gh_body_command(command):
-            stripped_cmd, unquoted_dollar_subs = _strip_top_level_gh_heredocs(command)
-            for sub_cmd in unquoted_dollar_subs:
+            stripped_cmd, unquoted_subs = _strip_top_level_gh_heredocs(command)
+            for sub_cmd in unquoted_subs:
                 sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
                 found.extend(sub_found)
             if (
@@ -526,16 +495,10 @@ def _command_targets(
             found.extend(sub_found)
 
         # Unquoted heredoc bodies still expand $(...) and `...` in POSIX shells.
-        is_gh_body = _is_gh_command_words(cmd.words)
         for hd in cmd.heredocs:
             if not hd.quoted:
-                for kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
-                    try:
-                        sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
-                    except Unsure as error:
-                        if is_gh_body and kind == "backtick" and str(error).startswith("unparsable delete:"):
-                            continue
-                        raise
+                for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
+                    sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
                     found.extend(sub_found)
 
         head, rest = _head(cmd.words)
