@@ -281,7 +281,7 @@ def evaluate_task(
                 "passed": ok,
                 "seconds": elapsed,
                 "usage": usage,
-                "tail": "\n".join(output.splitlines()[-12:]),
+                "tail": "\n".join(output.splitlines()[-30:]),
             }
         )
     at_k = pass_at_k(successes)
@@ -412,6 +412,14 @@ def main(argv: list[str] | None = None) -> int:
             for row in report["results"]
         ]
         print(json.dumps(printable, indent=2, sort_keys=True))
+        for row in report.get("results", []):
+            if not row["passed"]:
+                for attempt in row["attempts"]:
+                    if attempt.get("tail"):
+                        print(
+                            f"[FAIL] {row['id']} attempt {attempt['attempt']}:\n{attempt['tail']}",
+                            file=sys.stderr,
+                        )
     else:
         if report["defects"]:
             print("manifest defects:")
