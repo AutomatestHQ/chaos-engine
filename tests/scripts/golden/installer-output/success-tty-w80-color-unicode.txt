@@ -2,7 +2,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.2[K
+  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
   ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
   ▀███▄▄   █  ███[K
@@ -13,7 +13,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.2[K
+  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
   ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
   ▀███▄▄   █  ███[K
@@ -28,7 +28,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.2[K
+  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
   ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
   ▀███▄▄   █  ███[K
@@ -42,7 +42,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.2[K
+  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
   ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
   ▀███▄▄   █  ███[K
@@ -57,7 +57,7 @@
       ▄▄▄▄ █     [K
     ▄█████ █ ▄▄▄ [K
   ▄███▀▀   █ ▀███[K
-  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.2[K
+  ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
   ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
   ▀███▄▄   █  ███[K
@@ -68,7 +68,7 @@
   [32m[✓][0m Download source  00:02[K
 [J[?2026l]9;4;0[13F[J[?25h      ▄▄▄▄ █     
     ▄█████ █ ▄▄▄ 
-  ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.2
+  ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   [2mProject   [0m <project>
   ███    [38;5;197m██[0m █ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main
   ███▄     ▄█ ▀▀   [2mCommit    [0m 0123456789ab
@@ -81,6 +81,7 @@
 
   [32m✓[0m [32mInstalled in 00:10 · Doctor healthy (1/1)[0m
   [2mHosts     [0m grok (active)
+  [2mScope     [0m Project-scoped (.chaos-engine in this workspace)
   [2mTrace     [0m .chaos-engine-state/install-trace.json
   [2mGuide     [0m https://shafthq.github.io/docs/agentic/chaos-engine
   [2mReceipt   [0m .chaos-engine-state/install-receipt.json

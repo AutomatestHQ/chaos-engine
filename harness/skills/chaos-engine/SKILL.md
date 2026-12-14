@@ -22,7 +22,7 @@ Hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, 
 |Scoped|Short plan, 2 options|
 |Big/Vague/Contract|Architect Rephrase→Respec→Replan→Confirm; `ce-plan/v1`|
 
-Issue-first: `gh issue view <N>`, verify vs live.
+Issue: `gh issue view <N>`. 1x: `tool.py self-heal`, `tool.py update-check --once`.
 
 Sticky task tracker is enabled by default (`plan.pane_mode`: auto/split-only/window/off). 2+ steps: `tool.py plan new`, pin `.chaos-engine-state/active-checklist.md`.
 
@@ -33,7 +33,7 @@ Run `tool.py retrieve` before search; record `retrieve: used|skipped(<reason>)` 
 All 5 pillars: caveman=ultra, ponytail=ultra, radio silence, Brain (mempalace, graphify, memory) (off: `stop caveman`, `stop ponytail`, `normal mode`, `verbose mode`, `stop radio silence`).
 Architect sets design boundary; Ponytail minimizes inside it; Caveman fragments stay between bots. Briefs, respec/replan, owner questions stay full prose. Authority: ethics/safety, fact-grounded push-back, owner on reversible trade-offs.
 
-Lean parity: delete superseded code, consolidate tests, keep 10-host/cross-OS parity & budgets.
+Lean: prune old code/tests; keep 10-host/OS parity.
 
 ### Delegation ladder
 

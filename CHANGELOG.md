@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## 1.20261214.4 - 2026-12-14
+
+- Installer UX and user-scope parity (#858): show immediate scope/download progress in `install.sh`/`install.ps1` and paint the ChaosEngine logo (`reporter.announce`) before network version lookups; skip project snapshotting on user-scoped runs; surface normalized `Scope` in header and completion reports; add `tool.py self-heal` for user-scope project git-hook/parity wiring (`commit_identity.py` + `secret_guard.py`) referenced in canonical and user-layer skills; add `tool.py update-check --once` and once-per-session `SessionStart` update offers (2s timeout, subagents skipped).
+
 ## 1.20261214.2 - 2026-12-14
 
 - Epic #855 solidification (WS-1..WS-6): harden heredoc boundary scanning across `operation_boundary` and `delete_guard`, share lazy `_prompt_and_ast.py` CLI/AST helpers across delegation and write guards, replace bare `Path.home()` calls with `safe_home()` plus AST hot-path hygiene gates, add terminal fast-red CI watching, hoist diff-scoped docs-drift pre-push checks, add Shannon entropy + `.gitleaks.toml` allowlist support in `secret_guard`, add diff-scoped Graphify refreshes with dangling-edge pruning, unify status/2-tier fast-loop/gitleaks docs, and add the JevEval explicit-question prototype spike.

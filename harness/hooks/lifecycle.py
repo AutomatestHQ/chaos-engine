@@ -614,12 +614,18 @@ def _pinned_release_fetcher():
     return fetcher
 
 
-def _note_session_start_update() -> str:
-    """Ask whether a newer release exists. Never block and never rewrite files.
+def _note_session_start_update(
+    session_id: str = "",
+    hook_event: str = "",
+    project: Path | None = None,
+) -> str:
+    """Ask once per session whether a newer release exists. Never block and never rewrite files.
 
     Pytest sets PYTEST_CURRENT_TEST. Skip the network then. A pin or feed
     still reports, so one call site covers both the session and the tests.
     """
+    if hook_event != "SessionStart":
+        return ""
     fetcher = _pinned_release_fetcher()
     if os.environ.get("PYTEST_CURRENT_TEST") and fetcher is None:
         return ""
@@ -627,19 +633,24 @@ def _note_session_start_update() -> str:
     if not path.is_file():
         return ""
     try:
-        import importlib.util
-
         module = _ce_load_module("ce_update_check", path)
         confirm = os.environ.get("CHAOS_ENGINE_APPLY_UPDATE", "").strip() == "1"
-        if fetcher is None:
+        sid = str(session_id or "").strip()
+        state_root = _workspace_state_lc(project if project is not None else _state_root())
+        if sid and hasattr(module, "session_update_check_once"):
+            if fetcher is None:
+                status = module.session_update_check_once(sid, state_root)
+            else:
+                status = module.session_update_check_once(sid, state_root, fetcher=fetcher, confirm=confirm)
+        elif fetcher is None:
             status = module.session_start_update_check()
         else:
             status = module.session_start_update_check(fetcher, confirm=confirm)
     except Exception:
         return ""
-    if isinstance(status, str) and (
-        status.startswith("update available:") or status.startswith("update confirmed:")
-    ):
+    if isinstance(status, str) and status.startswith("update available:"):
+        return f"ChaosEngine {status} (offer user to upgrade via tool.py upgrade; never auto-apply)"
+    if isinstance(status, str) and status.startswith("update confirmed:"):
         return "ChaosEngine " + status
     return ""
 
@@ -701,12 +712,27 @@ def session_start_context(
     bullets, or the path locator when the file is missing, unreadable, or the
     body would exceed the byte budget.
     """
-    update_note = _note_session_start_update()
-    with contextlib.suppress(Exception):
-        stamp_cards_loaded(session_id, project=project)
     effective_event = (
         hook_event if hook_event is not None else os.environ.get("CHAOS_ENGINE_HOOK_EVENT", "")
     ).strip()
+    update_note = _note_session_start_update(
+        session_id=session_id,
+        hook_event=effective_event,
+        project=project,
+    )
+    parity_note = ""
+    if _user_hook_layer() and effective_event == "SessionStart":
+        with contextlib.suppress(Exception):
+            target_proj = project if project is not None else _state_root()
+            if (target_proj / ".git").exists() and not (target_proj / ".chaos-engine").is_dir():
+                gh_path = _overlay_module("git_hooks.py")
+                if gh_path.is_file():
+                    gh_mod = _ce_load_module("ce_git_hooks_ss", gh_path)
+                    health_status, health_reason = gh_mod.guard_health(target_proj)
+                    if health_status != "pass" or health_reason == "not installed":
+                        parity_note = "User-scope parity: run `tool.py self-heal` to wire git hooks into this project."
+    with contextlib.suppress(Exception):
+        stamp_cards_loaded(session_id, project=project)
     if session_id and effective_event in {"SessionStart", "SubagentStart"}:
         with contextlib.suppress(Exception):
             gate = _entry_gate()
@@ -739,6 +765,8 @@ def session_start_context(
     parts = [f"ChaosEngine: {activation}"]
     if update_note:
         parts.append(update_note)
+    if parity_note:
+        parts.append(parity_note)
     if token:
         # Nonce already lives in the session token file. Do not copy it into the transcript.
         parts.append("Nonce: read-receipt in session state.")

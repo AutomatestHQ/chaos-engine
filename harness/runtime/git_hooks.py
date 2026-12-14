@@ -82,7 +82,7 @@ _PRE_COMMIT = _PREAMBLE + _PY + """"$PY" "$(dirname "$0")/secret_guard.py" --sta
 # H-IDENTITY: block ChaosEngine authorship outside the allowed-repo map.
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=
 if [ -n "$ROOT" ]; then
-  for cand in "$ROOT/.chaos-engine/runtime/commit_identity.py" "$ROOT/harness/runtime/commit_identity.py" "$ROOT/.chaos-engine/commit_identity.py" "$ROOT/chaos-engine/commit_identity.py"; do
+  for cand in "$ROOT/.chaos-engine/runtime/commit_identity.py" "$ROOT/harness/runtime/commit_identity.py" "$ROOT/.chaos-engine/commit_identity.py" "$ROOT/chaos-engine/commit_identity.py" "$(dirname "$0")/commit_identity.py"; do
     if [ -f "$cand" ]; then
       "$PY" "$cand" --pre-commit || exit 1
       break
@@ -98,7 +98,7 @@ _PRE_PUSH = _PREAMBLE + _PY + """refs=$(cat)
 printf '%s\\n' "$refs" | "$PY" "$(dirname "$0")/secret_guard.py" --push || exit 1
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=
 if [ -n "$ROOT" ] && [ -f "$ROOT/.chaos-engine/pre-push.json" ]; then
-  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py"; do
+  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do
     if [ -f "$_ce_gh" ]; then
       "$PY" "$_ce_gh" --adopter-pre-push "$ROOT" || exit 1
       break
@@ -349,6 +349,10 @@ def install_secret_guard(project: Path, guard_source: Path) -> dict[str, object]
         chained = str(default_hooks.resolve()) if _real_hooks(default_hooks) else ""
     target.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(guard_source, target / "secret_guard.py")
+    for sibling in ("commit_identity.py", "git_hooks.py"):
+        sibling_source = guard_source.parent / sibling
+        if sibling_source.is_file():
+            shutil.copyfile(sibling_source, target / sibling)
     for name in GUARDED:
         _write_executable(target / name, hook_text(name))
     shims = [
@@ -650,6 +654,47 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
                         reasons.append(f"missing-token:{raw_path}:{tok}")
 
     return {"configured": True, "ok": not reasons, "reasons": reasons, "details": details}
+
+
+def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> int:
+    """Wire ChaosEngine project parity (including git hooks) into the current workspace."""
+    if arguments and arguments[0] in {"--help", "-h", "help"}:
+        print("usage: tool.py self-heal [--project DIR] [--check] [--json]")
+        return 0
+    check_only = "--check" in arguments
+    json_out = "--json" in arguments
+    remaining = [a for a in arguments if a not in {"--check", "--json"}]
+    if remaining:
+        print("usage: tool.py self-heal [--project DIR] [--check] [--json]", file=sys.stderr)
+        return 2
+    scope = "project" if (project / ".chaos-engine").is_dir() else "user"
+    if not guard_source.is_file():
+        payload = {"status": "failed", "scope": scope, "project": str(project), "reason": "secret_guard.py missing"}
+        if json_out:
+            print(json.dumps(payload, sort_keys=True))
+        else:
+            print(f"self-heal ({scope}): failed ({payload['reason']})", file=sys.stderr)
+        return 1
+    if check_only:
+        health_status, reason = guard_health(project)
+        is_git = (project / ".git").exists()
+        status = "pass" if (health_status == "pass" and reason != "not installed") else ("skipped" if not is_git else "needs-heal")
+        payload = {"status": status, "scope": scope, "project": str(project), "reason": reason}
+        if json_out:
+            print(json.dumps(payload, sort_keys=True))
+        else:
+            print(f"self-heal ({scope}): git-hooks={status} project={project}")
+        return 0 if status in {"pass", "skipped"} else 1
+    result = dict(install_secret_guard(project, guard_source))
+    result.setdefault("scope", scope)
+    result.setdefault("project", str(project))
+    status = str(result.get("status") or "unknown")
+    if json_out:
+        print(json.dumps(result, sort_keys=True, default=str))
+    else:
+        detail = f" ({result['reason']})" if status in {"skipped", "failed"} and result.get("reason") else ""
+        print(f"self-heal ({scope}): git-hooks={status}{detail} project={project}")
+    return 1 if status == "failed" else 0
 
 
 def main(argv: list[str] | None = None) -> int:
