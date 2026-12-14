@@ -811,6 +811,7 @@ _REQUIRED_DELEGATE_HOOKS = (
     "lifecycle.py",
     "kernel.py",
     "_part_loader.py",
+    "_prompt_and_ast.py",
     "retrieve_justification.py",
     "reflection.py",
     "session_scratch.py",

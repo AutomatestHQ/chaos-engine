@@ -74,13 +74,12 @@ skip this file only for the `SOLO` one-change exception.
    before dispatch: tracker plus linked subtask issues.
 6. Create a delivery loop whose done condition is every in-scope ticket
    delivered or explicitly out of scope. Do not stop after a plan, a status
-   table, or one PR.
+   checklist, or one PR.
 7. Dispatch bounded specs: exact behavior, files, precedent, exclusions, and
    deferred consolidated proof command. Select the Most intelligent, Free, Paid,
    or Mechanical capability level using [delegation](../execution-workflows.md#delegation), never provider
-   identity. After every dispatch, update the live status table using the
-   [process-owner status report format](../process-owner-scrum-master.md#status-report-format)
-   (columns Task ID | Ticket(s) | PR | Scope | Status | Elapsed | ETA).
+   identity. After every dispatch, update the live status checklist + ETA using the
+   [process-owner status report format](../process-owner-scrum-master.md#status-report-format).
 8. Stay available for architecture and consult decisions; follow
    [orchestrator follow-through](../execution-workflows.md#orchestrator-follow-through).
 9. Review the actual diff and tests as [delegation](../execution-workflows.md#delegation) defines.
@@ -155,7 +154,7 @@ Writer dispatch follows the [delegation ladder](../../skills/chaos-engine/SKILL.
 Opening a PR does not complete follow-through. Continue until the in-scope
 delivery condition is met. Unattended watch is one blocking
 `python3 scripts/agents/watch_pr_checks.py --pr <n> --until-merged`: one line (repo-only)
-on GREEN, RED, or MERGED. No second poll, no heartbeat, no status table.
+on GREEN, RED, or MERGED. No second poll, no heartbeat, no status report.
 A host "you will be notified" line does not end the turn. Ending the turn,
 a completion summary, or a worker_completed record while that watch is pending
 is a failed delivery. If the host backgrounds the command, resume attaches to

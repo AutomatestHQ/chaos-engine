@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Pre-done self-review gate (#7325): fail a status report whose views drift or whose gaps lack a rule.
+Pre-done self-review gate (#7325): fail a repository artifact whose views drift or whose gaps lack a rule.
 
-Checks one markdown report (PR body, handoff note, status doc):
+Checks one markdown repository artifact (PR body, handoff note, status doc):
 1. Status table parity: every mermaid node that names a table ID must carry that row's status.
 2. Every Blocked/Skipped row cites a permitting rule (``rule:``) and an alternative tried (``alt:``
    naming a mock, fixture, stub, fake, simulator or recording) that points at an existing covering
@@ -165,7 +165,7 @@ def review(text: str, roots: list[Path] | None = None) -> list[str]:
     roots = roots or [Path.cwd()]
     rows = parse_table(text)
     if not rows:
-        return ["no status table: add a markdown table with ID and Status columns"]
+        return ["no status table: add a markdown artifact table with ID and Status columns"]
     findings = []
     by_id = {row["id"]: row for row in rows}
     for node, statuses in mermaid_statuses(text, set(by_id)).items():

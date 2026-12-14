@@ -538,14 +538,19 @@ def _is_windows_store_python_stub(candidate: str) -> bool:
 
 
 def _safe_home() -> pathlib.Path | None:
-    for key in ("CHAOS_ENGINE_USER_HOME", "HOME", "USERPROFILE"):
-        if val := os.environ.get(key, "").strip():
-            return pathlib.Path(os.path.expandvars(os.path.expanduser(val)))
-    if (d := os.environ.get("HOMEDRIVE", "").strip()) or os.environ.get("HOMEPATH", "").strip():
-        return pathlib.Path(f"{d}{os.environ.get('HOMEPATH', '').strip()}")
     try:
-        return pathlib.Path.home()
-    except RuntimeError:
+        home = _ce_loader_mod().safe_home()
+        return pathlib.Path(home) if home is not None else None
+    except ImportError:
+        for key in ("CHAOS_ENGINE_USER_HOME", "HOME", "USERPROFILE"):
+            val = os.environ.get(key, "").strip()
+            if val:
+                return pathlib.Path(val)
+        if os.name == "nt":
+            drive = os.environ.get("HOMEDRIVE", "").strip()
+            hpath = os.environ.get("HOMEPATH", "").strip()
+            if drive and hpath:
+                return pathlib.Path(drive + hpath)
         return None
 
 
@@ -1080,22 +1085,16 @@ def _foreign_user_host(adapter: str) -> bool:
 
 
 def _home_dir() -> pathlib.Path:
-    override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-    if override:
-        return pathlib.Path(override)
-    try:
-        return pathlib.Path.home()
-    except RuntimeError:
-        for key in ("HOME", "USERPROFILE"):
-            val = os.environ.get(key, "").strip()
-            if val:
-                return pathlib.Path(val)
-        drive = os.environ.get("HOMEDRIVE", "").strip()
-        path = os.environ.get("HOMEPATH", "").strip()
-        if drive or path:
-            return pathlib.Path(f"{drive}{path}")
-        import tempfile
-        return pathlib.Path(tempfile.gettempdir()) / "chaos-engine-home"
+    home = _safe_home()
+    if home is not None:
+        return home
+    temp_base = (
+        os.environ.get("TMPDIR")
+        or os.environ.get("TEMP")
+        or os.environ.get("TMP")
+        or ("C:\\Windows\\Temp" if os.name == "nt" else "/tmp")
+    )
+    return pathlib.Path(temp_base) / "chaos-engine-home"
 
 
 def _user_data_dir() -> pathlib.Path:

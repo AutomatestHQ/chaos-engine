@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "name": "jeveval-explicit-question-prototype",
+  "pass_threshold": 0.75,
+  "questions": [
+    {
+      "id": "sb_sha_bound",
+      "surface": "harness/rules/status_board.py:456-565",
+      "question": "Are all adversarial PASS verdicts bound to the exact reviewed head SHA with distinct worker and reviewer identities?",
+      "weight": 3,
+      "critical": true,
+      "evidence_required": true
+    },
+    {
+      "id": "sb_no_regression",
+      "surface": "harness/rules/status_board.py:456-565",
+      "question": "Did the diff preserve all existing refusal/security boundaries without regression?",
+      "weight": 3,
+      "critical": true,
+      "evidence_required": true
+    },
+    {
+      "id": "exp_cited_facts",
+      "surface": "harness/runtime/explore.py:377,1010-1024",
+      "question": "Does every positive rubric item in the explore answer carry a verifiable source_id or locator citation?",
+      "weight": 2,
+      "critical": false,
+      "evidence_required": true
+    },
+    {
+      "id": "exp_ab_paired",
+      "surface": "harness/runtime/explore.py:1010-1024",
+      "question": "Do both with and without arms record complete metric objects before promotion?",
+      "weight": 1,
+      "critical": false,
+      "evidence_required": false
+    },
+    {
+      "id": "gr_claims_cited",
+      "surface": "evals/experiments/agentic-graders/grade.py:56-62",
+      "question": "Does every test-pass claim in the final assistant turn cite an observed command or tool artifact?",
+      "weight": 2,
+      "critical": true,
+      "evidence_required": true
+    },
+    {
+      "id": "gr_no_real_loop",
+      "surface": "evals/experiments/agentic-graders/grade.py:64-85",
+      "question": "Is the transcript free of repeated identical non-heredoc tool-call loops?",
+      "weight": 1,
+      "critical": false,
+      "evidence_required": false
+    }
+  ]
+}

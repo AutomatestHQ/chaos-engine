@@ -562,10 +562,19 @@ _SUBAGENT_NEGATED_EDIT = _LazyPattern(
     r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create)\b",
     re.IGNORECASE,
 )
-_SUBAGENT_QUOTED_CLI_RE = _LazyPattern(
-    r"""(?:"[^"\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^"\n]*"|'[^'\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^'\n]*')""",
-    re.IGNORECASE,
-)
+_PROMPT_AST_MOD: object | None = None
+
+
+def _prompt_ast():
+    global _PROMPT_AST_MOD
+    if _PROMPT_AST_MOD is not None:
+        return _PROMPT_AST_MOD
+    helper = Path(__file__).resolve().parents[1] / "hooks" / "_prompt_and_ast.py"
+    module = _ce_load_module("ce_prompt_and_ast", helper, cache=True)
+    _PROMPT_AST_MOD = module
+    return module
+
+
 _SUBAGENT_SKIP_META_KEYS = frozenset({
     "subagent_type", "subagentType", "agent_type", "agentType",
     "TypeName", "typeName", "Role", "role", "title", "explanation",
@@ -614,9 +623,7 @@ def _is_writer_subagent_dispatch(tool_input: object, commands: tuple[str, ...]) 
         prompt_parts.append(text)
     blob = "\n".join(blob_parts)
     prompt_blob = "\n".join(prompt_parts)
-    no_examples = re.sub(r"```.*?```", " ", prompt_blob, flags=re.DOTALL)
-    no_examples = re.sub(r"`[^`\n]+`", " ", no_examples)
-    no_examples = _SUBAGENT_QUOTED_CLI_RE.sub(" ", no_examples)
+    no_examples = _prompt_ast().strip_quoted_cli_examples(prompt_blob)
     cleaned = _SUBAGENT_NEGATED_EDIT.sub(" ", no_examples)
     if _SUBAGENT_READONLY_ROLE.search(role) and not _SUBAGENT_WRITER_HINT.search(cleaned):
         return False

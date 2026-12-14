@@ -1571,6 +1571,23 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         self.assertFalse(gate._change_has_token(lines, list(lines.items()), tuple(f"missing-{i}:" for i in range(120))))
         self.assertLess(time.monotonic() - t0, 5.0)
 
+    def test_854_gh_heredoc_prose_and_unquoted_sub_boundaries(self):
+        self._assert_all_allowed((
+            "gh issue create --title 't' --body-file - <<'EOF'\nDon't delete `rm -rf precious.txt` or use 'unmatched.\nEOF\n",
+            "gh issue create --title 't' --body-file - <<EOF\nSee `don't delete` in prose\nEOF\n",
+            "gh issue close 123 --body-file - <<'EOF'\ndon't delete\nEOF\n",
+        ))
+        self._assert_all_contain((
+            f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {self.precious})\nEOF\n",
+            f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {self.precious}`\nEOF\n",
+            f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {self.precious}\nEOF\n",
+        ), "untracked", "precious.txt")
+        self._assert_all_contain((
+            f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {self.precious}; echo 'unclosed`\nEOF\n",
+            f"gh issue create --title 'unclosed --body-file - <<EOF\n`rm -rf {self.precious}`\nEOF\n",
+            f"gh issue create --title 'unclosed --body-file - <<EOF\n$(rm -rf {self.precious}\nEOF\n",
+        ), "unparsable delete")
+
 
 
 class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):

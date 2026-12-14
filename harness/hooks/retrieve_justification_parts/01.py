@@ -382,7 +382,7 @@ def _outside_project_edit(project: Path, tool_input: dict | None) -> bool:
     except OSError:
         return False
     for raw in paths:
-        candidate = Path(raw)
+        candidate = Path(raw).expanduser()
         if not candidate.is_absolute():
             candidate = root / candidate
         try:
@@ -400,18 +400,15 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
     if not paths:
         return False
     bases: list[Path] = []
-    for env_key in ("CHAOS_SESSION_WORKTREE", "CHAOS_ENGINE_SCRATCH_DIR"):
+    for env_key in ("CHAOS_SESSION_WORKTREE", "CHAOS_ENGINE_SCRATCH_DIR", "TMPDIR", "TEMP", "TMP"):
         env_val = os.environ.get(env_key, "").strip()
         if env_val:
             bases.append(Path(env_val))
-    import tempfile
-    bases.append(Path(tempfile.gettempdir()))
-    try:
-        home = Path.home()
+    bases.append(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Temp" if os.name == "nt" else Path("/tmp"))
+    home = _ce_safe_home()
+    if home is not None:
         for rel_brain in ((".gemini", "antigravity-cli", "brain"), (".gemini", "antigravity", "brain")):
             bases.append(home.joinpath(*rel_brain))
-    except (OSError, RuntimeError):
-        pass
     try:
         root = Path(project).resolve()
     except OSError:
@@ -423,7 +420,7 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
         except OSError:
             continue
     for raw in paths:
-        candidate = Path(raw)
+        candidate = Path(raw).expanduser()
         if not candidate.is_absolute():
             candidate = root / candidate
         try:

@@ -304,6 +304,110 @@ def _piped_stdin_bodies(
     return bodies, False
 
 
+def _scan_heredoc_cmd_subs_tagged(body: str) -> list[tuple[str, str]]:
+    """Like ``_scan_heredoc_cmd_subs`` but tags ``('backtick', inner)`` vs ``('dollar', inner)``."""
+    subs: list[tuple[str, str]] = []
+    index = 0
+    n = len(body)
+    while index < n:
+        ch = body[index]
+        if ch == "\\":
+            index += 2
+            continue
+        if ch == "`":
+            try:
+                inner, index = _scan_backtick(body, index, in_dquote=False)
+                subs.append(("backtick", inner))
+            except ValueError:
+                index += 1
+            continue
+        if ch == "$" and index + 1 < n and body[index + 1] == "(":
+            try:
+                end = _scan_balanced_paren(body, index + 1)
+            except ValueError:
+                subs.append(("dollar", body[index + 2 :]))
+                break
+            if _is_arithmetic_expansion(body, index, end):
+                arith: list[str] = []
+                _note_arith_cmd_subs(body, index, end, arith)
+                subs.extend(("dollar", item) for item in arith)
+            else:
+                subs.append(("dollar", body[index + 2 : end - 1]))
+            index = end
+            continue
+        index += 1
+    return subs
+
+
+def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
+    """Strip top-level heredoc bodies and return unquoted substitutions."""
+    text = command.replace("\r\n", "\n")
+    lines = text.split("\n")
+    kept_lines: list[str] = []
+    unquoted_subs: list[str] = []
+    idx = 0
+    n = len(lines)
+    while idx < n:
+        line = lines[idx]
+        kept_lines.append(line)
+        # Detect top-level heredoc redirects on lines outside quotes/$(...) heuristically:
+        # skip lines where `<<` is inside `"$(...)"` (e.g. `--body "$(cat <<'EOF'...)"`).
+        pending: list[tuple[str, bool, bool]] = []
+        quote = ""
+        paren_depth = 0
+        pos = 0
+        ln = len(line)
+        while pos < ln:
+            ch = line[pos]
+            if quote:
+                if ch == "\\" and quote == '"' and pos + 1 < ln:
+                    pos += 2
+                    continue
+                if ch == "$" and quote == '"' and pos + 1 < ln and line[pos + 1] == "(":
+                    paren_depth += 1
+                    pos += 2
+                    continue
+                if ch == quote and paren_depth == 0:
+                    quote = ""
+                elif ch == ")" and quote == '"' and paren_depth > 0:
+                    paren_depth -= 1
+                pos += 1
+                continue
+            if ch == "\\" and pos + 1 < ln:
+                pos += 2
+                continue
+            if ch in {"'", '"'}:
+                quote = ch
+                pos += 1
+                continue
+            if ch == "#" and (pos == 0 or line[pos - 1] in " \t"):
+                break
+            if line.startswith("<<", pos) and not line.startswith("<<<", pos):
+                strip_tabs = line.startswith("<<-", pos)
+                try:
+                    delim, hd_quoted, pos = _read_heredoc_delimiter(line, pos + (3 if strip_tabs else 2))
+                    pending.append((delim, strip_tabs, hd_quoted))
+                    continue
+                except ValueError:
+                    pass
+            pos += 1
+        idx += 1
+        for delim, strip_tabs, hd_quoted in pending:
+            body_lines: list[str] = []
+            while idx < n:
+                body_line = lines[idx]
+                idx += 1
+                cand = body_line.lstrip("\t") if strip_tabs else body_line
+                if cand == delim:
+                    break
+                body_lines.append(cand if strip_tabs else body_line)
+            if not hd_quoted and body_lines:
+                body = "\n".join(body_lines)
+                for _kind, sub in _scan_heredoc_cmd_subs_tagged(body):
+                    unquoted_subs.append(sub)
+    return "\n".join(kept_lines), unquoted_subs
+
+
 def _command_targets(
     command: str,
     cwd: Path,
@@ -322,6 +426,19 @@ def _command_targets(
     try:
         events = _parse_shell(command)
     except ValueError as error:
+        if _is_gh_body_command(command):
+            stripped_cmd, unquoted_subs = _strip_top_level_gh_heredocs(command)
+            for sub_cmd in unquoted_subs:
+                sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
+                found.extend(sub_found)
+            if (
+                DELETE_WORD.search(stripped_cmd)
+                or RMTREE.search(stripped_cmd)
+                or PATHLIB_DELETE.search(stripped_cmd)
+                or PY_DELETE_HINT.search(stripped_cmd)
+            ):
+                raise Unsure(f"unparsable delete: {error}") from error
+            return found, cwd
         if (
             DELETE_WORD.search(command)
             or RMTREE.search(command)
@@ -380,7 +497,7 @@ def _command_targets(
         # Unquoted heredoc bodies still expand $(...) and `...` in POSIX shells.
         for hd in cmd.heredocs:
             if not hd.quoted:
-                for sub_cmd in _scan_heredoc_cmd_subs(hd.body):
+                for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
                     sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
                     found.extend(sub_found)
 

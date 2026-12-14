@@ -375,6 +375,7 @@ HOOK_CONTROLLER_NAMES = (
     "hook_dedupe.py",
     "kernel.py",
     "_part_loader.py",
+    "_prompt_and_ast.py",
     "launch.js",
     "launch.py",
     "matchers.json",

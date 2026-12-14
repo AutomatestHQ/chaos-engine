@@ -1182,6 +1182,22 @@ class WatchPrChecksTests(unittest.TestCase):
         # sleep should have been called once after the non-green poll before loop ends
         self.assertEqual(poll_count[0], 1)
 
+    def test_overlay_pre_push_hoists_docs_drift_when_paths_omitted(self):
+        spec = importlib.util.spec_from_file_location("ce_opp_855", ROOT / "scripts/ci/overlay_pre_push.py")
+        opp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(opp)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            with unittest.mock.patch.object(opp, "_offline_cached", return_value=[]), unittest.mock.patch.object(
+                opp, "client_name_scrub_failures", return_value=[]
+            ), unittest.mock.patch.object(opp, "_upstream_changed_paths", return_value=["harness/runtime/foo.py"]) as up_mock, unittest.mock.patch.object(
+                opp, "_docs_drift_failures", return_value=["docs_drift: unregistered env"]
+            ) as drift_mock:
+                failures = opp.overlay_pre_push_failures(root, None)
+        up_mock.assert_called_once_with(root)
+        drift_mock.assert_called_once_with(root, ["harness/runtime/foo.py"])
+        self.assertEqual(["docs_drift: unregistered env"], failures)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@ def _load_parts() -> None:
     globals()["_ce_load_module"] = module.load_module
     globals()["_ce_load_optional"] = module.load_optional
     globals()["_ce_load_cached"] = module.load_cached
+    globals()["_ce_safe_home"] = module.safe_home
     module.load_parts(globals(), _PARTS, __name__)
 
 

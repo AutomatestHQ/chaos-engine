@@ -38,7 +38,7 @@ Assistant memory keeps only this pointer: "Follow the ChaosEngine core card
 | Writer dispatch follows the delegation ladder. A direct edit is only that ladder's one-change exception. A bounded read-only firewall stays [consult-first](work-github-playbook.md#consult) and [context firewall](context-firewall.md) | [delegation ladder](../skills/chaos-engine/SKILL.md#delegation-ladder) |
 | Default delivery is a small vertical slice (~90 changed lines or a named size_waiver). One grouped pull request is allowed when an epic or batch waiver names it | [kanban](../skills/kanban/SKILL.md) |
 | After each delivery run `tool.py maintain` (fast-forward keeping edits, reinstall, doctor, refresh, reload) | [kanban](../skills/kanban/SKILL.md) |
-| Status reports are tables | [kanban](../skills/kanban/SKILL.md) |
+| Status reports use emoji checklist + ETA | [process owner](process-owner-scrum-master.md#status-report-format), [kanban](../skills/kanban/SKILL.md) |
 | Each pull request carries exactly one release-note label and uses the merge rule above; static analysis blocks | [static-analysis gate](execution-workflows.md#static-analysis-action_required-gate) |
 | Work in the agent's own sandbox when cost is equal; the owner workstation only runs the final install and doctor | [task isolation](execution-workflows.md#task-isolation) |
 | Short messages; no duplicate verification; one cheap call per status check | [CI status economy](execution-workflows.md#ci-status-economy) |

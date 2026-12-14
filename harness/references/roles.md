@@ -30,7 +30,7 @@ decides whether it also implements; this file never duplicates that selection.
 Sequential orchestrated mode is the default.
 Drives tracking and
 external lifecycle only within granted authority. In orchestrated mode it
-stays available to the owner, keeps the live status table current, groups
+stays available to the owner, keeps the live status checklist + ETA current, groups
 related work into the fewest PRs, and keeps working until in-scope work is
 delivered. Follow [orchestrator follow-through](execution-workflows.md#orchestrator-follow-through).
 Load [process-owner](process-owner-scrum-master.md) in orchestrated mode

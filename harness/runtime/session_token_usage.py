@@ -909,7 +909,7 @@ def usage_json(directory: Path | None = None) -> str:
 
 
 def usage_table(directory: Path | None = None) -> str:
-    """Markdown table for status reports."""
+    """Markdown table for usage and repository artifact reports."""
     lines = [
         "| Task | Tokens in | Tokens out | Est. cost (USD) | Token waste | Context waste | Rework |",
         "|---|---|---|---|---|---|---|",

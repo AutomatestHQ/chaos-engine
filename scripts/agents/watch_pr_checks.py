@@ -92,6 +92,11 @@ def default_max_polls(interval: int) -> int:
     return max(1, (needed + interval - 1) // interval)
 
 
+def _has_terminal_failure(checks: list[dict[str, str]]) -> bool:
+    """True when at least one check has reached a non-CANCELLED terminal failure state."""
+    return any(str(item.get("state") or "") in _TERMINAL_FAILURE_STATES for item in checks)
+
+
 def classify_checks(
     checks: list[dict[str, str]],
     *,
@@ -295,6 +300,13 @@ def main(
         "--fail-fast", action="store_true", default=False,
         help="Exit 1 immediately when any check reaches a terminal failure or non-grace cancelled state.",
     )
+    parser.add_argument(
+        "--fast-red-polls", type=int, default=2,
+        help=(
+            "Consecutive terminal-failure polls before exiting 1 while slower jobs remain active "
+            "(default: 2; 0 disables)."
+        ),
+    )
     args = parser.parse_args(argv)
 
     if args.interval <= 0:
@@ -303,6 +315,8 @@ def main(
         raise ValueError("rerun-grace-seconds must be non-negative")
     if args.fetch_grace_seconds < 0:
         raise ValueError("fetch-grace-seconds must be non-negative")
+    if args.fast_red_polls < 0:
+        raise ValueError("fast-red-polls must be non-negative")
 
     max_polls = _max_polls if _max_polls is not None else default_max_polls(args.interval)
     pr_number = str(args.pr)
@@ -310,6 +324,7 @@ def main(
     last_nonempty_sha: str | None = None
     was_green = False
     settled_red_polls = 0
+    terminal_red_polls = 0
     fetch_retry_elapsed = 0
     fetch_retry_attempt = 0
     sleep_fn = _sleep or time.sleep
@@ -328,6 +343,7 @@ def main(
         head_sha = _fetch_head_sha(pr_number)
         if head_sha != seen_sha:
             settled_red_polls = 0
+            terminal_red_polls = 0
         if head_sha and head_sha != last_nonempty_sha:
             last_nonempty_sha = head_sha
             fetch_retry_elapsed = 0
@@ -389,6 +405,7 @@ def main(
                     phase = rerun_phase or phase
         if is_green:
             settled_red_polls = 0
+            terminal_red_polls = 0
             if head_sha is None:
                 is_green = False
                 phase = "queued"
@@ -405,10 +422,13 @@ def main(
                     file=sys.stderr,
                 )
                 return 1
+            terminal_failure = _has_terminal_failure(checks)
+            active_pending = phase != "idle"
             if phase == "idle" and head_sha is not None:
                 active_runs = _fetch_active_runs_for_sha(head_sha)
                 if active_runs:
                     settled_red_polls = 0
+                    active_pending = True
                     statuses = {str(r.get("status") or "").strip().casefold() for r in active_runs}
                     phase = "in_progress" if "in_progress" in statuses else "queued"
                 else:
@@ -421,8 +441,19 @@ def main(
                         return 1
             else:
                 settled_red_polls = 0
+            if args.fast_red_polls > 0 and head_sha is not None and terminal_failure and (active_pending or args.fast_red_polls == 1):
+                terminal_red_polls += 1
+                if terminal_red_polls >= args.fast_red_polls:
+                    print(
+                        f"RED head={head_sha} pr={pr_number} fast_red=true",
+                        file=sys.stderr,
+                    )
+                    return 1
+            else:
+                terminal_red_polls = 0
         else:
             settled_red_polls = 0
+            terminal_red_polls = 0
 
         token = wake_file_token(wake_path)
         wake_ready = token is not None and token != seen_wake

@@ -22,7 +22,7 @@ Each layer assumes the one above it. A gap at a lower layer is not a reason to s
 1. **Requirements.** Name the asset, the trust boundary, and the acceptance oracle before choosing a tool. Map the requirement to ASVS 5.0.0 and, for an API, to the 2023 API Top 10 item.
 2. **SAST.** Semgrep, CodeQL, Bandit, and SpotBugs with FindSecBugs on the owned repository. A match is unconfirmed until the second pass. Do not treat a rule id as proof of exploitability.
 3. **SCA and SBOM.** Trivy, OSV-Scanner, Grype, `pip-audit`, and `npm audit`. Produce a CycloneDX or SPDX SBOM for the build that was tested. Record the package, the version, and the advisory id.
-4. **Secrets and IaC.** `runtime/secret_guard.py` on commit and push. Gitleaks or TruffleHog for history. Checkov or Trivy config for infrastructure. A detected secret is rotated by the owner. Do not copy the secret into the finding.
+4. **Secrets and IaC.** `runtime/secret_guard.py` on commit and push (including generic-API-key Shannon-entropy checks and `.gitleaks.toml` `[allowlist]` paths/regexes). Gitleaks or TruffleHog for history. Checkov or Trivy config for infrastructure. A detected secret is rotated by the owner first; under `fetch-depth: 0` + gitleaks, remote branch cleanup / history-rewrite force-push requires explicit owner approval. Do not copy the secret into the finding.
 5. **Executable security tests.** In-repo negative tests at `design-only` posture. Assert the oracle and the expected status only:
    - Authorization matrix: each role and operation expects 200, 403, or 404. A missing credential expects 401.
    - JWT: `alg` none, expired, and bad signature each expect 401. Do not include a token value.

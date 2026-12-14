@@ -69,7 +69,11 @@ BUNDLE_CAP = 9500
 # 2026-12-13 (#829, #830, #831): Measured census 17655918 B after pruning verification
 # (0 dead_modules, 0 consolidated redundant test files); +256 KiB covers watch_pr_checks rerun
 # gate, worktree_overlay unadopt primary fallback, and Antigravity Stop/pre-push parity.
-SIZE_CAP = 15 * 1024 * 1024 + 2124 * 1024
+# 2026-12-14 (Epic #855 WS-1..WS-6): Measured census 17936659 B after pruning verification
+# (0 dead_modules, 0 consolidated redundant test files; tests appended to existing suites); +256 KiB
+# covers _prompt_and_ast.py, safe_home/entropy/diff-scoped Graphify, unified status/fast-loop/recovery docs,
+# and WS-6 JevEval research memo + prototype.
+SIZE_CAP = 15 * 1024 * 1024 + 2380 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
@@ -1092,6 +1096,90 @@ def bare_exec_module(root: Path) -> list[str]:
     return flagged
 
 
+_HOT_PATH_BANNED_IMPORTS = frozenset({"tempfile", "dataclasses", "inspect", "shutil"})
+_HOT_PATH_ALLOW_FUNCS = frozenset({
+    "_scratch_edit",
+    "_outside_project_edit",
+    "_safe_home",
+    "_home_dir",
+    "_is_safe_inspection_or_gh_command",
+    "is_exempt_tool_call",
+    "decide",
+    "main",
+})
+
+
+def _module_level_banned_imports(stmts: list[ast.stmt]) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    for stmt in stmts:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                mod = alias.name.split(".", 1)[0]
+                if mod in _HOT_PATH_BANNED_IMPORTS:
+                    found.append((stmt.lineno, mod))
+        elif isinstance(stmt, ast.ImportFrom):
+            mod = (stmt.module or "").split(".", 1)[0]
+            if mod in _HOT_PATH_BANNED_IMPORTS:
+                found.append((stmt.lineno, mod))
+        elif isinstance(stmt, (ast.If, ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.While)):
+            found.extend(_module_level_banned_imports(stmt.body))
+            found.extend(_module_level_banned_imports(getattr(stmt, "orelse", [])))
+        elif isinstance(stmt, ast.Try):
+            found.extend(_module_level_banned_imports(stmt.body))
+            found.extend(_module_level_banned_imports(stmt.orelse))
+            found.extend(_module_level_banned_imports(stmt.finalbody))
+            for handler in stmt.handlers:
+                found.extend(_module_level_banned_imports(handler.body))
+    return found
+
+
+def hook_hot_path_hygiene(root: Path) -> list[str]:
+    """AST check: ban bare Path.home() and module/allow-path heavy imports in harness/hooks/."""
+    root = Path(root)
+    hooks_dir = root / "harness" / "hooks"
+    if not hooks_dir.is_dir():
+        return []
+    flagged: list[str] = []
+    for path in sorted(hooks_dir.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        try:
+            tree = ast.parse(_read(path), filename=str(path))
+        except SyntaxError:
+            continue
+        rel = _relative(root, path)
+        for lineno, mod in _module_level_banned_imports(tree.body):
+            flagged.append(f"{rel}:{lineno}:module_import:{mod}")
+        allow_safe_home = rel == "harness/hooks/_part_loader.py"
+        safe_home_lines: set[int] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if allow_safe_home and node.name == "safe_home":
+                    for sub in ast.walk(node):
+                        if isinstance(sub, ast.Call):
+                            safe_home_lines.add(sub.lineno)
+                if node.name in _HOT_PATH_ALLOW_FUNCS or node.name.startswith("allow"):
+                    for sub in ast.walk(node):
+                        if isinstance(sub, ast.Import):
+                            for alias in sub.names:
+                                mod = alias.name.split(".", 1)[0]
+                                if mod in _HOT_PATH_BANNED_IMPORTS:
+                                    flagged.append(f"{rel}:{sub.lineno}:allow_path_import:{mod}")
+                        elif isinstance(sub, ast.ImportFrom):
+                            mod = (sub.module or "").split(".", 1)[0]
+                            if mod in _HOT_PATH_BANNED_IMPORTS:
+                                flagged.append(f"{rel}:{sub.lineno}:allow_path_import:{mod}")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "home":
+                val = node.func.value
+                is_path_home = (isinstance(val, ast.Name) and val.id == "Path") or (
+                    isinstance(val, ast.Attribute) and val.attr == "Path"
+                )
+                if is_path_home and node.lineno not in safe_home_lines:
+                    flagged.append(f"{rel}:{node.lineno}:bare_Path_home")
+    return flagged
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=None)
@@ -1134,6 +1222,7 @@ def main(argv: list[str] | None = None) -> int:
         ("prose_pin_files", prose_pin_files),
         ("unencoded_file_io", unencoded_file_io),
         ("bare_exec_module", bare_exec_module),
+        ("hook_hot_path_hygiene", hook_hot_path_hygiene),
     ):
         for failure in check(root):
             exit_code = 1

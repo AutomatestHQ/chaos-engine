@@ -31,7 +31,7 @@ class _LazyPattern:
 # A short option cluster that contains f counts only on that statement (#7901).
 # The cluster may end at a substitution closer or a redirect, not only at whitespace.
 _FORCE = _LazyPattern(
-    r"(--force\b|--force-with-lease\b|--force-if-includes\b"
+    r"""(--force(?=$|[\s;|&)<>\\"'`])|--force-with-lease(?=$|[\s;|&)<>\\"'`=])|--force-if-includes(?=$|[\s;|&)<>\\"'`])"""
     r"|(?:^|\s|\\_)-[A-Za-z]*f[A-Za-z]*(?=[\s)|`<>]|$|\\_)"
     r"|\s\+\S+)"
 )
@@ -46,7 +46,9 @@ _DELETE_CHECK_INVOCATION = _LazyPattern(
     r"(?:[^\s=]+/)*tool\.py\s+delete-check(?:\s|$)"
 )
 _PUSH = _LazyPattern(r"\bgit\s+push\b")
-_FORCE_WORD = _LazyPattern(r"--force(?:-with-lease|-if-includes)?\b")
+_FORCE_WORD = _LazyPattern(
+    r"""--force(?:-with-lease(?=$|[\s;|&)<>\\"'`=])|-if-includes(?=$|[\s;|&)<>\\"'`])|(?=$|[\s;|&)<>\\"'`]))"""
+)
 _ASSIGN = _LazyPattern(
     r"^(?:(?:builtin|command)(?:\s+(?:--|\-\S+))*\s+)*(?:set\s+--(?=\s|$)|"
     r"(?:(?:declare|export|local|readonly|typeset)(?:\s+(?:--|\-[A-Za-z]+))*\s+)?"

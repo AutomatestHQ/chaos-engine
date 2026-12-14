@@ -1961,3 +1961,128 @@ def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path:
         tool_input={"file_path": "base.py"},
     )
     assert blocked is not None and "refresh first." in blocked
+
+
+def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatch) -> None:
+    import importlib.util
+
+    st_path = Path(__file__).resolve().parents[2] / "harness" / "runtime" / "stores.py"
+    spec = importlib.util.spec_from_file_location("ce_stores_ws4", st_path)
+    assert spec is not None and spec.loader is not None
+    st = importlib.util.module_from_spec(spec)
+    sys.modules["ce_stores_ws4"] = st
+    spec.loader.exec_module(st)
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], check=True)
+    files = {f"f{i}.py": f"def f{i}(): return {i}\n" for i in range(6)}
+    for name, content in files.items():
+        (repo / name).write_text(content, encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
+    rev1 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+    target = st.resolve_graph_out(repo)
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "graph.json").write_text(
+        json.dumps(
+            {
+                "nodes": [{"id": "n0", "source_file": "f0.py"}, {"id": "n1", "source_file": "f1.py"}],
+                "edges": [{"source": "n1", "target": "n0"}, {"source": "n0", "target": "n2"}],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (target / "manifest.json").write_text(
+        json.dumps({"files": {name: 1 for name in files}}) + "\n",
+        encoding="utf-8",
+    )
+    (target / "documentation-pages.json").write_text('{"pages": []}\n', encoding="utf-8")
+    st.write_marker(target, rev1)
+
+    monkeypatch.setattr(st, "_store_tool", lambda name: name)
+    # 1) Empty diff fast-path skips extract.
+    calls: list[list[str]] = []
+    st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr", revision=rev1, invoke=lambda cmd, _cwd: calls.append(cmd) or 0)
+    assert calls == []
+
+    # 2) 1 changed file (1/6 <= 25%) uses diff-scoped extract, merges nodes, and skips doc index.
+    (repo / "f1.py").write_text("def f1(): return 99\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "f1.py"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "edit f1"], check=True)
+    rev2 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+    def fake_invoke(cmd, _cwd):
+        calls.append(cmd)
+        src = Path(cmd[cmd.index("extract") + 1])
+        out = Path(cmd[cmd.index("--out") + 1]) / "graphify-out"
+        out.mkdir(parents=True, exist_ok=True)
+        assert (src / "f1.py").is_file() and not (src / "f0.py").exists()
+        (out / "graph.json").write_text(
+            json.dumps({"nodes": [{"id": "n1_new", "source_file": "f1.py"}], "edges": []}) + "\n",
+            encoding="utf-8",
+        )
+        (out / "manifest.json").write_text('{"files": {"f1.py": 2}}\n', encoding="utf-8")
+        return 0
+
+    doc_calls: list[Path] = []
+    monkeypatch.setattr(st, "_apply_documentation_index", lambda *a: doc_calls.append(a[0]) or {"pages": []})
+    st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr2", revision=rev2, invoke=fake_invoke)
+    assert len(calls) == 1
+    assert doc_calls == []
+    merged_graph = json.loads((target / "graph.json").read_text(encoding="utf-8"))
+    merged_ids = {n["id"] for n in merged_graph["nodes"]}
+    assert merged_ids == {"n0", "n1_new"}
+    assert merged_graph["edges"] == [{"source": "n0", "target": "n2"}]
+
+    # 2b) Git copy (C) keeps old_rel nodes and manifest entry alive while indexing the new copy.
+    (repo / "f0_copy.py").write_text(files["f0.py"], encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "f0_copy.py"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "copy f0"], check=True)
+    rev_copy = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    orig_diff_status = st._graphify_git_diff_status
+    monkeypatch.setattr(st, "_graphify_git_diff_status", lambda *_a: [("C100", "f0_copy.py", "f0.py")])
+
+    def copy_invoke(cmd, _cwd):
+        calls.append(cmd)
+        src = Path(cmd[cmd.index("extract") + 1])
+        out = Path(cmd[cmd.index("--out") + 1]) / "graphify-out"
+        out.mkdir(parents=True, exist_ok=True)
+        assert (src / "f0_copy.py").is_file() and not (src / "f0.py").exists()
+        (out / "graph.json").write_text(
+            json.dumps({"nodes": [{"id": "n0_copy", "source_file": "f0_copy.py"}], "edges": []}) + "\n",
+            encoding="utf-8",
+        )
+        (out / "manifest.json").write_text('{"files": {"f0_copy.py": 1}}\n', encoding="utf-8")
+        return 0
+
+    st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr_copy", revision=rev_copy, invoke=copy_invoke)
+    monkeypatch.setattr(st, "_graphify_git_diff_status", orig_diff_status)
+    copy_graph = json.loads((target / "graph.json").read_text(encoding="utf-8"))
+    assert {n["id"] for n in copy_graph["nodes"]} == {"n0", "n1_new", "n0_copy"}
+    copy_manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))["files"]
+    assert "f0.py" in copy_manifest and "f0_copy.py" in copy_manifest
+
+    # 3) .gitignore change forces full-snapshot extract.
+    calls.clear()
+    (repo / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "ignore"], check=True)
+    rev3 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+    def full_invoke(cmd, _cwd):
+        calls.append(cmd)
+        src = Path(cmd[cmd.index("extract") + 1])
+        assert src == repo
+        out = Path(cmd[cmd.index("--out") + 1]) / "graphify-out"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "graph.json").write_text('{"nodes": [], "edges": []}\n', encoding="utf-8")
+        (out / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
+        return 0
+
+    st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr3", revision=rev3, invoke=full_invoke)
+    assert len(calls) == 1

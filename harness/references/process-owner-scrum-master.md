@@ -42,11 +42,10 @@ decisions and any paid spend. Do not invent Harbor or paid API requirements.
 ### Evidence-backed status reporting
 
 MUST publish Evidence-backed status using artifacts, exit codes, logs, or
-diff observations. Status tables and handoffs reject narrative-only progress.
+diff observations. Status reports and handoffs reject narrative-only progress.
 Assignment alone is not progress.
 
-Every RAG / status table that mentions FreeToken or OpenCode MUST distinguish
-:
+Every status report or RAG update that mentions FreeToken or OpenCode MUST distinguish:
 
 - **Work machine:** `ROG` | `box` | `mixed`
 - **FreeToken probe host:** `ROG` | `box` | `none` (where `:1919` was probed)
@@ -88,26 +87,17 @@ orchestrators live.
 
 While an unattended watch is armed for PR N there is exactly one status channel: that watch (`watch_pr_checks.py --until-merged --digest --status-lease`). Scheduled status routines call `python3 scripts/agents/status_lease.py routine --pr <n> --last-reported <state>` and stay silent while it prints nothing. The parent does not re-narrate CI unless the watch returned RED or MERGED or the owner asked. Status content comes from the digest, never a raw check list. See [CI status economy](execution-workflows.md#ci-status-economy). (repo-only)
 
-Static-analysis `ACTION_REQUIRED` (≥medium, any category) makes the RAG line `red` and the ticket row `Blocked` with the pattern id; it is never reported as pending ([gate](execution-workflows.md#static-analysis-action_required-gate)).
+Static-analysis `ACTION_REQUIRED` (≥medium, any category) makes the RAG line `red` and the ticket item `🚫 Blocked` with the pattern id; it is never reported as pending ([gate](execution-workflows.md#static-analysis-action_required-gate)).
 
 ### Status report format
 
-This format is the **default** whenever orchestrator mode is selected, or when
-the user asks the agent to act as process-owner, product owner, or
-Scrum-master. Keep each report to one screen and use this shape:
+This format is the **default** for status reports (orchestrator mode, process-owner, Scrum-master, and user-requested status reports). Keep each report to one screen and use this concise **emoji checklist + ETA** shape:
 
-1. **RAG line** — `green` / `amber` / `red`, program name, and time.
-2. **Where we are** — one paragraph on current position.
-3. **One status table** — columns: Task ID | Ticket(s) | PR | Scope | Status | Elapsed | ETA.
-   Status values: `Done` | `InProgress` | `ToDo` (optionally `Blocked`). Do **not**
-   add separate Done / In progress / To do checklist sections; Status lives in
-   the table only.
-4. **Risks and Decisions** — close with open risks and decisions needed.
+1. **Header line** — RAG (`green` / `amber` / `red`), stream/program name, time, and overall **ETA** (e.g., `AMBER | Epic #855 | 09:40 | ETA ~15m`).
+2. **Emoji checklist** — one bullet per tracked item (`✅` Done, `🔄` In progress, `⏳` Pending / To do, `🚫` Blocked, `⏭️` Skipped / out-of-scope), e.g. `- 🔄 WS-4: Graphify diff-scoped refresh (ETA ~8m)` or `- 🚫 #777: upstream PR open`.
+3. **Risks and Decisions** — close with open risks and owner decisions needed.
 
-**Delta-only status:** nothing changed means no message; a small change
-means a one-row status table (status is always tabular); the full format above is used only on a RAG change or when
-the owner asks. The [status lease](execution-workflows.md#ci-status-economy) replaces fixed
-schedules.
+**Delta-only status:** nothing changed means no message; a small change means only changed checklist items + updated ETA; the full checklist is used on a RAG change or when the owner asks. Structured Markdown evidence tables apply only to repository artifacts (`PR bodies`, `handoff docs`, `pre-done`, `docs-hygiene`), not chat status updates. The [status lease](execution-workflows.md#ci-status-economy) replaces fixed schedules.
 
 **Final completion report:** when the program or owned delivery closes, the
 note is one retrospective: what happened, why it happened, continue doing,

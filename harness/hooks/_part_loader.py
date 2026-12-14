@@ -16,6 +16,31 @@ _MTIME_CACHE: dict[str, tuple[Path, tuple[tuple[str, int, int, int, int], ...], 
 _LOADED_PATHS: set[Path] = set()
 
 
+def safe_home() -> Path | None:
+    """Return user home directory or None when unset/unresolvable."""
+    override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+    if override:
+        try:
+            return Path(os.path.expandvars(os.path.expanduser(override)))
+        except (OSError, RuntimeError):
+            pass
+    try:
+        return Path.home()
+    except (OSError, RuntimeError):
+        for key in ("HOME", "USERPROFILE"):
+            val = os.environ.get(key, "").strip()
+            if val:
+                try:
+                    return Path(os.path.expandvars(os.path.expanduser(val)))
+                except (OSError, RuntimeError):
+                    continue
+        drive = os.environ.get("HOMEDRIVE", "").strip()
+        hpath = os.environ.get("HOMEPATH", "").strip()
+        if drive or hpath:
+            return Path(f"{drive}{hpath}")
+        return None
+
+
 def _stat_sig(resolved: Path) -> tuple[tuple[str, int, int, int, int], ...]:
     st = resolved.stat()
     entries: list[tuple[str, int, int, int, int]] = [(resolved.name, st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)]
@@ -32,10 +57,8 @@ def _stat_sig(resolved: Path) -> tuple[tuple[str, int, int, int, int], ...]:
 
 def _redact_trace(text: str) -> str:
     single = " ".join(str(text).splitlines()).replace("\t", " ")
-    try:
-        home = str(Path.home())
-    except (OSError, RuntimeError):
-        home = ""
+    home_path = safe_home()
+    home = str(home_path) if home_path is not None else ""
     if home and home != "~":
         single = single.replace(home, "~")
     return single[:180]

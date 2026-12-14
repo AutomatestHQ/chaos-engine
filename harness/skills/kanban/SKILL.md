@@ -40,4 +40,4 @@ Ship each card as a small vertical slice (~90 changed lines or a named `size_wai
 
 ## Status
 
-In single-agent Kanban, every status report is a 5-column Markdown table, one row per card (`ID | Issue(s) | PR | Status | Proof or blocker`), then Risks (multi-agent orchestrated mode uses the 7-column format in [delegation](../../references/execution-workflows.md#delegation) and [orchestrator-bootstrap](../../references/execution-workflows.md#orchestrator-bootstrap)). Never prose or bullet lists; report only changed rows.
+Kanban status reports follow the canonical **emoji checklist + ETA** standard in [process-owner status report format](../../references/process-owner-scrum-master.md#status-report-format) (`✅` Done, `🔄` In progress, `⏳` Pending, `🚫` Blocked, `⏭️` Skipped/out-of-scope + ETA), reporting only changed items plus Risks.

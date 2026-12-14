@@ -61,6 +61,7 @@ if "_ce_load_module" not in globals():
             load_cached as _ce_load_cached,
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
+            safe_home as _ce_safe_home,
         )
     except ImportError:
         _ce_root = str(Path(__file__).resolve().parents[2])
@@ -70,6 +71,7 @@ if "_ce_load_module" not in globals():
             load_cached as _ce_load_cached,
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
+            safe_home as _ce_safe_home,
         )
 
 
@@ -285,10 +287,9 @@ def _repo_root_for_target(path: Path) -> Path | None:
         cur = cur.parent
     non_project_roots: set[Path] = set()
     raw_specials: list[Path] = []
-    try:
-        raw_specials.append(Path.home())
-    except (OSError, RuntimeError):
-        pass
+    home = _ce_safe_home()
+    if home is not None:
+        raw_specials.append(home)
     for env_key in ("TMPDIR", "TEMP", "TMP"):
         env_val = os.environ.get(env_key, "").strip()
         if env_val:

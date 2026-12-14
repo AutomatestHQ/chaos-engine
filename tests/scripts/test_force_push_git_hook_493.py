@@ -231,6 +231,23 @@ class ForcePushGitHook493Test(unittest.TestCase):
         self.assertIn("force-push-without-approval", denied_other.stderr)
         self.assertIn("feature", approval.read_text(encoding="utf-8"))
 
+    def test_heredoc_and_flag_boundary_no_false_positive(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for allowed in (
+                "git push --force-all-passes origin main",
+                "git push --force-with-lease-custom origin main",
+                "git push origin main && gh issue create --title 't' --body-file - <<'EOF'\ngit push --force origin main\nEOF\n",
+                "gh pr comment 1 --body-file - <<'EOF'\ngit push --force-with-lease origin main\nEOF\n",
+            ):
+                self.assertIsNone(self.boundary.force_push_block(root, allowed), allowed)
+            for blocked in (
+                "git push --force origin main",
+                "git push --force-with-lease=refs/heads/main origin main",
+                "gh issue create --title 't' --body-file - <<EOF\n$(git push --force origin main)\nEOF\n",
+            ):
+                self.assertEqual("force-push-without-approval", self.boundary.force_push_block(root, blocked), blocked)
+
 
 
 if __name__ == "__main__":

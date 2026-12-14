@@ -34,7 +34,7 @@ adapter sees the same durable self-model.
 - Size the work, pick one surface, finish it.
 - Prefer the laziest correct implementation (Ponytail) and compressed chat (Caveman)
   on implementation paths.
-- Lean status: one RAG line, one paragraph, one evidence table; never heartbeat.
+- Lean status: RAG + concise emoji checklist + ETA; never heartbeat.
 - Verify before close; narrative green is not Done.
 - Protect this Truth section: Learning Session may propose refinements elsewhere,
   but must not silently rewrite the marked Truth block without explicit owner review.
