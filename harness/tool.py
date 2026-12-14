@@ -970,116 +970,6 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
     return int(completed.returncode)
 
 
-def self_heal(installed_root: Path, arguments: list[str]) -> int:
-    """Wire ChaosEngine project parity (including git hooks) into the current workspace."""
-    if arguments and arguments[0] in HELP_FLAGS:
-        print("usage: tool.py self-heal [--project DIR] [--check] [--json]")
-        return 0
-    check_only = "--check" in arguments
-    json_out = "--json" in arguments
-    raw_args = [a for a in arguments if a not in {"--check", "--json"}]
-    raw_project, remaining = _resolve_invocation_project(installed_root, raw_args)
-    if remaining:
-        print("usage: tool.py self-heal [--project DIR] [--check] [--json]", file=sys.stderr)
-        return 2
-    project = shared_project_root(raw_project)
-    scope = "project" if (project / ".chaos-engine").is_dir() else "user"
-    git_hooks_path = runtime_module(installed_root, "git_hooks.py")
-    guard_source = runtime_module(installed_root, "secret_guard.py")
-    if not git_hooks_path.is_file() or not guard_source.is_file():
-        payload = {"status": "failed", "scope": scope, "project": str(project), "reason": "git_hooks.py or secret_guard.py missing"}
-        if json_out:
-            print(json.dumps(payload, sort_keys=True))
-        else:
-            print(f"self-heal ({scope}): failed ({payload['reason']})", file=sys.stderr)
-        return 1
-    git_hooks = _runpy(git_hooks_path, "_chaos_engine_git_hooks")
-    if check_only:
-        health_status, reason = git_hooks["guard_health"](project)
-        is_git = (project / ".git").exists()
-        status = "pass" if (health_status == "pass" and reason != "not installed") else ("skipped" if not is_git else "needs-heal")
-        payload = {"status": status, "scope": scope, "project": str(project), "reason": reason}
-        if json_out:
-            print(json.dumps(payload, sort_keys=True))
-        else:
-            print(f"self-heal ({scope}): git-hooks={status} project={project}")
-        return 0 if status in {"pass", "skipped"} else 1
-    result = dict(git_hooks["install_secret_guard"](project, guard_source))
-    result.setdefault("scope", scope)
-    result.setdefault("project", str(project))
-    status = str(result.get("status") or "unknown")
-    if json_out:
-        print(json.dumps(result, sort_keys=True, default=str))
-    else:
-        detail = f" ({result['reason']})" if status in {"skipped", "failed"} and result.get("reason") else ""
-        print(f"self-heal ({scope}): git-hooks={status}{detail} project={project}")
-    return 1 if status == "failed" else 0
-
-
-def update_check_command(installed_root: Path, arguments: list[str], *, fetcher=None) -> int:
-    """Non-intrusive session update check: offers upgrade when behind, never auto-applies."""
-    if arguments and arguments[0] in HELP_FLAGS:
-        print("usage: tool.py update-check [--once] [--session ID] [--project DIR] [--json]")
-        return 0
-    once = False
-    json_out = False
-    session_id = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip()
-    rest: list[str] = []
-    idx = 0
-    while idx < len(arguments):
-        arg = arguments[idx]
-        if arg == "--once":
-            once = True
-        elif arg == "--json":
-            json_out = True
-        elif arg == "--session" and idx + 1 < len(arguments):
-            session_id = arguments[idx + 1].strip()
-            idx += 1
-        elif arg.startswith("--session="):
-            session_id = arg.split("=", 1)[1].strip()
-        else:
-            rest.append(arg)
-        idx += 1
-    raw_project, remaining = _resolve_invocation_project(installed_root, rest)
-    if remaining:
-        print("usage: tool.py update-check [--once] [--session ID] [--project DIR] [--json]", file=sys.stderr)
-        return 2
-    project = shared_project_root(raw_project)
-    up_path = runtime_module(installed_root, "update_check.py")
-    if not up_path.is_file():
-        payload = {"status": "update check failed", "offer": ""}
-        if json_out:
-            print(json.dumps(payload, sort_keys=True))
-        return 0
-    up_mod = _ce_load_module("_chaos_engine_update_check_cli", up_path)
-    version_file = installed_root / "VERSION"
-    if not version_file.is_file() and installed_root.name == "harness":
-        version_file = installed_root.parent / "VERSION"
-    state_root = project / ".chaos-engine-state"
-    upaths = runtime_module(installed_root, "user_paths.py")
-    if upaths.is_file():
-        try:
-            state_root = Path(_ce_load_module("_chaos_engine_up_cli", upaths).workspace_state_dir(project))
-        except Exception:
-            pass
-    if fetcher is None:
-        release_override = os.environ.get("CHAOS_ENGINE_RELEASE_VERSION", "").strip()
-        if release_override:
-            fetcher = lambda: release_override
-    if once and session_id and hasattr(up_mod, "session_update_check_once"):
-        status = up_mod.session_update_check_once(session_id, state_root, fetcher=fetcher, version_file=version_file)
-    else:
-        status = up_mod.session_start_update_check(fetcher=fetcher, version_file=version_file)
-    offer = up_mod.format_update_offer(status) if hasattr(up_mod, "format_update_offer") else ""
-    if json_out:
-        print(json.dumps({"status": status, "offer": offer}, sort_keys=True))
-    elif offer:
-        print(offer)
-    elif status != "skipped":
-        print(f"ChaosEngine: {status}")
-    return 0
-
-
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
     names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
@@ -1681,9 +1571,13 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "upgrade":
         return upgrade(installed_root, arguments)
     if tool == "self-heal":
-        return self_heal(installed_root, arguments)
+        raw_project, rem = _resolve_invocation_project(installed_root, arguments)
+        p = runtime_module(installed_root, "git_hooks.py")
+        return int(_runpy(p, "_chaos_engine_git_hooks")["self_heal_cli"](shared_project_root(raw_project), rem, runtime_module(installed_root, "secret_guard.py"))) if p.is_file() else 1
     if tool == "update-check":
-        return update_check_command(installed_root, arguments)
+        raw_project, rem = _resolve_invocation_project(installed_root, arguments)
+        p = runtime_module(installed_root, "update_check.py")
+        return int(_ce_load_module("_chaos_engine_update_check_cli", p).update_check_cli(installed_root, shared_project_root(raw_project), rem)) if p.is_file() else 0
     if tool == "tools":
         return tools_command(installed_root, arguments)
     if tool == "siblings":

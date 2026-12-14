@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -205,3 +206,82 @@ def session_update_check_once(
         except OSError:
             pass
     return status
+
+
+def _default_state_root(installed_root: Path, project: Path) -> Path:
+    try:
+        from runtime.user_paths import workspace_state_dir
+
+        return Path(workspace_state_dir(project))
+    except Exception:
+        pass
+    try:
+        from runtime._loader import load_module
+    except Exception:
+        load_module = None
+    for cand in (
+        Path(__file__).resolve().with_name("user_paths.py"),
+        installed_root / "runtime" / "user_paths.py",
+        installed_root / "harness" / "runtime" / "user_paths.py",
+        installed_root / "user_paths.py",
+    ):
+        if cand.is_file() and load_module is not None:
+            try:
+                return Path(load_module("_chaos_engine_up_cli", cand).workspace_state_dir(project))
+            except Exception:
+                pass
+            break
+    return project / ".chaos-engine-state"
+
+
+def update_check_cli(
+    installed_root: Path,
+    project: Path,
+    arguments: list[str],
+    *,
+    state_root: Path | None = None,
+    fetcher: Callable[[], object] | None = None,
+) -> int:
+    """Non-intrusive session update check CLI: offers upgrade when behind, never auto-applies."""
+    if arguments and arguments[0] in {"--help", "-h", "help"}:
+        print("usage: tool.py update-check [--once] [--session ID] [--project DIR] [--json]")
+        return 0
+    once = False
+    json_out = False
+    session_id = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip()
+    idx = 0
+    while idx < len(arguments):
+        arg = arguments[idx]
+        if arg == "--once":
+            once = True
+        elif arg == "--json":
+            json_out = True
+        elif arg == "--session" and idx + 1 < len(arguments):
+            session_id = arguments[idx + 1].strip()
+            idx += 1
+        elif arg.startswith("--session="):
+            session_id = arg.split("=", 1)[1].strip()
+        else:
+            print("usage: tool.py update-check [--once] [--session ID] [--project DIR] [--json]", file=sys.stderr)
+            return 2
+        idx += 1
+    version_file = installed_root / "VERSION"
+    if not version_file.is_file() and installed_root.name == "harness":
+        version_file = installed_root.parent / "VERSION"
+    resolved_state = state_root if state_root is not None else _default_state_root(installed_root, project)
+    if fetcher is None:
+        release_override = os.environ.get("CHAOS_ENGINE_RELEASE_VERSION", "").strip()
+        if release_override:
+            fetcher = lambda: release_override
+    if once and session_id:
+        status = session_update_check_once(session_id, resolved_state, fetcher=fetcher, version_file=version_file)
+    else:
+        status = session_start_update_check(fetcher=fetcher, version_file=version_file)
+    offer = format_update_offer(status)
+    if json_out:
+        print(json.dumps({"status": status, "offer": offer}, sort_keys=True))
+    elif offer:
+        print(offer)
+    elif status != "skipped":
+        print(f"ChaosEngine: {status}")
+    return 0
