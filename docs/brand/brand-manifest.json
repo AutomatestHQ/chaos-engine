@@ -94,28 +94,28 @@
       "theme": "atlantic-evidence-v2",
       "assets": {
         "lockup_light": {
-          "path": "shaft-lockup-light.svg",
+          "path": "shaft/shaft-lockup-light.svg",
           "sha256": "73a82413d504f325a709f6987be32fc955f7dbd5eebcd4dbacc6e8c52d6a0525",
           "viewBox": "0 0 2400 1024",
           "surface_plate": "#FFFFFF",
           "min_clear_space": "0.5h"
         },
         "lockup_dark": {
-          "path": "shaft-lockup-dark.svg",
+          "path": "shaft/shaft-lockup-dark.svg",
           "sha256": "eba30fe7f1a0d7caa962fd4d0b82532a4c0d56497c699d413068536b2a50e49f",
           "viewBox": "0 0 2400 1024",
           "surface_plate": "#0B1220",
           "min_clear_space": "0.5h"
         },
         "symbol_light": {
-          "path": "shaft-symbol-light.svg",
+          "path": "shaft/shaft-symbol-light.svg",
           "sha256": "767ecceb355a18fdb8240443d5bee499d2fe5579cb16ef268deb2c06086a8fc2",
           "viewBox": "0 0 1024 1024",
           "surface_plate": "#FFFFFF",
           "min_clear_space": "0.25w"
         },
         "symbol_dark": {
-          "path": "shaft-symbol-dark.svg",
+          "path": "shaft/shaft-symbol-dark.svg",
           "sha256": "fa748674365a399b288435ea1f6220f44ee22a8234cbf71c1eb6443b4437f543",
           "viewBox": "0 0 1024 1024",
           "surface_plate": "#0B1220",

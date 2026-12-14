@@ -1098,7 +1098,12 @@ def _pr_create_branch(arguments: list[str], cwd: Path | None = None) -> str:
     head = _pr_head_argument(arguments)
     if head is not None and head.strip():
         return head.strip()
-    return _checkout_branch(cwd)
+    if cwd is None or cwd == Path.cwd():
+        return _checkout_branch()
+    try:
+        return _checkout_branch(cwd)
+    except TypeError:
+        return _checkout_branch()
 
 
 def _cd_destination(arguments: list[str], effective_cwd: Path) -> Path:
