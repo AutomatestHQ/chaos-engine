@@ -936,6 +936,29 @@ def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str
     return failures
 
 
+def _upstream_changed_paths(root: Path) -> list[str] | None:
+    """Return paths changed since @{u}, or None when upstream diff is unavailable."""
+    if not (root / ".git").exists():
+        return None
+    env = os.environ.copy()
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(key, None)
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "diff", "--name-only", "@{u}..HEAD"],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
 def overlay_pre_push_failures(
     root: Path,
     paths: list[str] | None = None,
@@ -957,6 +980,7 @@ def overlay_pre_push_failures(
         failures.extend(skill_doc_contract_failures(root))
     failures.extend(ce_version_bump_failures(root, normalized))
     failures.extend(ce_version_embed_failures(root, normalized))
+    failures.extend(_docs_drift_failures(root, normalized if normalized else _upstream_changed_paths(root)))
     if not normalized:
         return failures
     failures.extend(_generated_bundle_failures(root, normalized))
@@ -964,11 +988,10 @@ def overlay_pre_push_failures(
         failures.extend(ce_ui_sync_failures(root))
     if any(item in _RETRIEVE_PATHS for item in normalized):
         failures.extend(retrieve_router_sync_failures(root))
-    failures.extend(_docs_drift_failures(root, normalized))
     return failures
 
 
-def _docs_drift_failures(root: Path, paths: list[str]) -> list[str]:
+def _docs_drift_failures(root: Path, paths: list[str] | None) -> list[str]:
     """Run the docs-drift gate when the diff touches a scanned file."""
     path = root / "scripts" / "ci" / "docs_drift.py"
     if not path.is_file():

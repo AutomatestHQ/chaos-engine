@@ -10,7 +10,7 @@ Load when configuring `pom.xml` Surefire/Failsafe execution, JVM forks, `@{argLi
 | `maven-failsafe-plugin` | `integration-test` + `verify` | `*IT.java`, `IT*.java` | Live/container/E2E checks keeping `verify` exit codes |
 
 - Configure `forkCount=1C` + `reuseForks=true` for stateless suites (or `reuseForks=false` only when native/static isolation fails).
-- **Preserve `@{argLine}`!** When combining `jacoco-maven-plugin` (`prepare-agent`) and Allure AspectJ (`aspectjweaver`), always keep `<argLine>@{argLine} -javaagent:...</argLine>` so JaCoCo doesn't silently drop coverage or AspectJ weaving doesn't disappear.
+- **Preserve `@{argLine}`!** When combining `jacoco-maven-plugin` (`prepare-agent`) and Allure AspectJ (`aspectjweaver`), always keep `<argLine>@{argLine} -javaagent:...</argLine>` in `pom.xml` so JaCoCo doesn't silently drop coverage or AspectJ weaving doesn't disappear. For fast local Tier-1 loops (`<30s`), pass `-Djacoco.skip=true` on the CLI (`mvn test -Dtest=... -Djacoco.skip=true`) instead of editing `pom.xml`.
 
 ## 2. Suites, Filters & Retries
 

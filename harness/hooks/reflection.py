@@ -779,16 +779,16 @@ def _user_data_dir() -> Path:
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
     if override:
         return Path(os.path.expanduser(override))
+    home = _ce_loader_mod().safe_home()
+    fallback_home = home if home is not None else Path(os.environ.get("TMPDIR") or os.environ.get("TEMP") or "/tmp")
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA", "").strip()
-        root = Path(os.path.expanduser(base)) if base else Path.home() / "AppData" / "Local"
+        root = Path(os.path.expanduser(base)) if base else fallback_home / "AppData" / "Local"
         return root / "chaos-engine"
     if sys.platform == "darwin":
-        mac_home = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-        home = Path(os.path.expanduser(mac_home)) if mac_home else Path.home()
-        return home / "Library" / "Application Support" / "chaos-engine"
+        return fallback_home / "Library" / "Application Support" / "chaos-engine"
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
-    root = Path(os.path.expanduser(xdg)) if xdg else Path.home() / ".local" / "share"
+    root = Path(os.path.expanduser(xdg)) if xdg else fallback_home / ".local" / "share"
     return root / "chaos-engine"
 
 

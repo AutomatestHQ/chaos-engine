@@ -84,18 +84,18 @@ The only writer-selection rule is the [delegation ladder](../../skills/chaos-eng
 
 ### Orchestrator duties
 
-Same class of standing duties: stay available, keep the live status table
+Same class of standing duties: stay available, keep the live status checklist + ETA
 current after every dispatch and every finished agent, group related work into
 the fewest PRs that still keep one problem per issue (`Closes #N` per completed
 subtask), and keep working until every in-scope ticket is delivered. Do not
-treat planning, a status table, or one PR as session complete.
+treat planning, a status checklist, or one PR as session complete.
 
 After grouping, the done condition is: every in-scope ticket is merged or
 explicitly out of scope. After each chunk merges, destroy that writer: run
 [post-merge own cleanup](../parallel-streams.md#post-merge-own-cleanup) for that
 writer's ownership-manifest row (worktree, local branch, remote head if still
 present, prune), start the next from a fresh `ChaosEngine/*` branch off the
-fetched configured default branch, update the live status table, and continue.
+fetched configured default branch, update the live status checklist + ETA, and continue.
 Stop only when the in-scope set is empty, the owner narrows scope, or a real
 blocker needs the owner.
 
@@ -105,14 +105,14 @@ different categories. If a delegate omitted an actionable leftover, file the
 missing issue or Memory as an owner-command; do not implement the leftover work.
 
 After every dispatch and after every subagent finishes, post or update the
-**default live status table** from
+**default live status checklist + ETA** from
 [process-owner status report format](../process-owner-scrum-master.md#status-report-format)
-so the owner can read progress without reconstructing the session. Use columns
-`Task ID | Ticket(s) | PR | Scope | Status | Elapsed | ETA` with Status
-`Done` | `InProgress` | `ToDo` (optionally `Blocked`). Include out-of-scope rows
-explicitly in Scope/Status rather than dropping them. Enhance Details in Scope
-or adjacent prose with blocker notes, HEAD SHA, and root-learning handoff
-(`findings` / `nothing durable`) when needed. Do not put secrets in the table.
+so the owner can read progress without reconstructing the session. Include Task ID,
+Ticket(s), PR, Scope, and ETA using emoji statuses (`✅ Done`, `🔄 InProgress`,
+`⏳ ToDo`, `🚫 Blocked`), listing out-of-scope items explicitly in Scope/Status
+rather than dropping them. Enhance Details with blocker notes, HEAD SHA, and
+root-learning handoff (`findings` / `nothing durable`) when needed. Do not put
+secrets in the report.
 
 ### Independent adversarial review
 

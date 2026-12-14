@@ -771,15 +771,15 @@ def _harness_user_data_dir() -> Path:
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
     if override:
         return Path(os.path.expanduser(override))
-    home_override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-    home = Path(os.path.expanduser(home_override)) if home_override else Path.home()
+    home = _ce_safe_home()
+    fallback_home = home if home is not None else Path(os.environ.get("TMPDIR") or os.environ.get("TEMP") or "/tmp")
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA", "").strip()
-        return (Path(os.path.expanduser(base)) if base else home / "AppData" / "Local") / "chaos-engine"
+        return (Path(os.path.expanduser(base)) if base else fallback_home / "AppData" / "Local") / "chaos-engine"
     if sys.platform == "darwin":
-        return home / "Library" / "Application Support" / "chaos-engine"
+        return fallback_home / "Library" / "Application Support" / "chaos-engine"
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
-    return (Path(os.path.expanduser(xdg)) if xdg else home / ".local" / "share") / "chaos-engine"
+    return (Path(os.path.expanduser(xdg)) if xdg else fallback_home / ".local" / "share") / "chaos-engine"
 
 
 def _effective_guard_policy(host: str) -> str:
@@ -814,46 +814,20 @@ def _degraded_required_gate_name(event_name: str, tool_name: str, tool_input: ob
 
 _UNQUOTED_REDIRECT_RE = re.compile(r">>(?!&)|>(?!&)")
 _ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
-_READ_MODE_LIT_RE = re.compile(r"^[rtb]+$", re.IGNORECASE)
-_SAFE_OPEN_KWARGS = frozenset({"mode", "encoding", "errors", "newline", "buffering", "closefd"})
-_PY_ALLOWED_IMPORTS = frozenset({
-    "pathlib", "json", "re", "hashlib", "tomllib", "collections",
-    "itertools", "functools", "math", "difflib", "ast", "datetime", "typing",
-})
-_PY_ALLOWED_FROM_EXPORTS = {
-    "pathlib": frozenset({"Path", "PurePath", "PurePosixPath", "PureWindowsPath"}),
-    "json": frozenset({"loads", "load", "dumps"}),
-    "re": frozenset({"compile", "search", "match", "fullmatch", "findall", "finditer", "sub", "split", "IGNORECASE", "MULTILINE", "DOTALL"}),
-    "collections": frozenset({"Counter", "defaultdict", "deque", "OrderedDict", "namedtuple"}),
-    "hashlib": frozenset({"sha256", "sha512", "sha1", "md5", "blake2b", "blake2s"}),
-    "tomllib": frozenset({"loads", "load"}),
-    "itertools": frozenset({"islice", "chain", "groupby"}),
-    "functools": frozenset({"partial", "reduce", "lru_cache"}),
-    "math": frozenset({"ceil", "floor", "sqrt", "log"}),
-    "difflib": frozenset({"unified_diff", "ndiff", "SequenceMatcher"}),
-    "ast": frozenset({"parse", "literal_eval", "walk"}),
-    "datetime": frozenset({"datetime", "date", "time", "timedelta", "timezone"}),
-    "typing": frozenset({"Any", "Optional", "Sequence", "Mapping"}),
-}
-_PY_BANNED_NAMES = frozenset({
-    "eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr",
-    "globals", "locals", "vars", "breakpoint", "input", "__builtins__",
-    "builtins", "__loader__", "__spec__", "FileIO", "os", "io", "sys",
-    "subprocess", "shutil", "importlib",
-})
-_PY_MUTATING_ATTRS = frozenset({
-    "write", "writelines", "write_text", "write_bytes", "unlink", "rmdir",
-    "rename", "renames", "replace", "chmod", "lchmod", "chown", "lchown",
-    "fchmod", "fchown", "touch", "mkdir", "makedirs", "symlink_to", "hardlink_to",
-    "truncate", "ftruncate", "remove", "removedirs", "popen", "system",
-    "execv", "execl", "execvp", "execlp", "execve", "spawnv", "spawnvp",
-    "posix_spawn", "link", "symlink", "utime", "mknod", "mkfifo",
-    "copy", "copy_into", "move", "move_into", "copyfile2", "copyfileobj",
-    "magic_open", "fdopen", "sendfile", "copy_file_range", "posixpath", "ntpath",
-    "codecs", "dump", "extract", "extractall", "extractfile", "urlretrieve",
-    "mkdtemp", "mkstemp",
-    "os", "io", "sys", "subprocess", "shutil", "importlib", "builtins", "FileIO",
-})
+_PROMPT_AST_CACHE: object | None = None
+
+
+def _prompt_ast():
+    global _PROMPT_AST_CACHE
+    if _PROMPT_AST_CACHE is not None:
+        return _PROMPT_AST_CACHE
+    here = Path(__file__).resolve()
+    for cand in (here.parent / "_prompt_and_ast.py", here.parents[1] / "_prompt_and_ast.py"):
+        if cand.is_file():
+            mod = _ce_load_module("ce_prompt_and_ast", cand, cache=True)
+            _PROMPT_AST_CACHE = mod
+            return mod
+    raise ImportError("_prompt_and_ast.py not found")
 _SHELL_MUTATOR_RE = re.compile(
     r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs|echo"
     r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
@@ -990,142 +964,24 @@ def _split_raw_shell_segments(cmd: str) -> list[str]:
     return segments
 
 
-def _unwrap_nonposix_code(raw_code: str, shlex_mod) -> str | None:
+def _unwrap_nonposix_code(raw_code: str, shlex_mod=None) -> str | None:
     """Strip outer cmd.exe quote delimiters when ``shlex.split(..., posix=False)`` ran."""
-    if raw_code[:1] not in {"'", '"'}:
-        return raw_code
-    try:
-        parts = shlex_mod.split(raw_code, posix=True)
-    except ValueError:
-        return None
-    return parts[0] if len(parts) == 1 else None
+    return _prompt_ast().unwrap_nonposix_code(raw_code, shlex_mod)
 
 
 def _extract_inline_python_code(raw_seg: str, *, posix: bool | None = None) -> str | None:
     """Extract inline ``-c`` Python snippet from *raw_seg* via lazy ``shlex``."""
-    import shlex
-
-    posix_mode = (os.name != "nt") if posix is None else posix
-    try:
-        tokens = shlex.split(raw_seg, posix=posix_mode)
-    except ValueError:
-        return None
-    idx = 0
-    while idx < len(tokens) and "=" in tokens[idx] and not tokens[idx].startswith(("=", "-")):
-        name = tokens[idx].split("=", 1)[0]
-        if not name.replace("_", "").isalnum():
-            break
-        idx += 1
-    if idx < len(tokens) and Path(tokens[idx]).name.casefold() in {"env", "env.exe"}:
-        idx += 1
-        while idx < len(tokens):
-            tok = tokens[idx]
-            if tok.startswith("-") or ("=" in tok and tok.split("=", 1)[0].replace("_", "").isalnum()):
-                idx += 1
-                continue
-            break
-    if idx >= len(tokens):
-        return None
-    exe = Path(tokens[idx]).name.casefold()
-    if exe.endswith(".exe"):
-        exe = exe[:-4]
-    if not (exe == "py" or exe.startswith("python")):
-        return None
-    idx += 1
-    while idx < len(tokens):
-        tok = tokens[idx]
-        if tok == "-c":
-            raw_code = tokens[idx + 1] if idx + 1 < len(tokens) else None
-            if raw_code is None:
-                return None
-            return raw_code if posix_mode else _unwrap_nonposix_code(raw_code, shlex)
-        if tok.startswith("-c") and len(tok) > 2:
-            raw_code = tok[2:]
-            return raw_code if posix_mode else _unwrap_nonposix_code(raw_code, shlex)
-        if tok.startswith("-") and tok not in {"-", "--"}:
-            idx += 1
-            continue
-        return None
-    return None
+    return _prompt_ast().extract_inline_python_code(raw_seg, posix=posix)
 
 
 def _is_readonly_open_call(call: "ast.Call") -> bool:
     """Verify an ``ast.Call`` to ``open`` or ``.open`` uses only read-only modes."""
-    is_method = isinstance(call.func, ast.Attribute)
-    mode_idx = 0 if is_method else 1
-    for arg in call.args:
-        if isinstance(arg, ast.Starred):
-            return False
-    if len(call.args) > mode_idx:
-        mode_node = call.args[mode_idx]
-        if not (
-            isinstance(mode_node, ast.Constant)
-            and isinstance(mode_node.value, str)
-            and _READ_MODE_LIT_RE.match(mode_node.value)
-        ):
-            return False
-    for kw in call.keywords:
-        if kw.arg is None or kw.arg not in _SAFE_OPEN_KWARGS:
-            return False
-        if kw.arg == "mode" and not (
-            isinstance(kw.value, ast.Constant)
-            and isinstance(kw.value.value, str)
-            and _READ_MODE_LIT_RE.match(kw.value.value)
-        ):
-            return False
-    return True
+    return _prompt_ast().is_readonly_open_call(call)
 
 
 def _inline_python_is_readonly(code: str) -> bool:
     """Strict AST allowlist proving inline Python cannot mutate files or evade analysis (#848)."""
-    if not code or not code.strip():
-        return False
-    try:
-        tree = ast.parse(code)
-    except (SyntaxError, ValueError, TypeError):
-        return False
-    open_callees = {
-        node.func
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and (
-            (isinstance(node.func, ast.Name) and node.func.id == "open")
-            or (isinstance(node.func, ast.Attribute) and node.func.attr == "open")
-        )
-    }
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                mod = str(alias.name or "")
-                if mod not in _PY_ALLOWED_IMPORTS:
-                    return False
-        elif isinstance(node, ast.ImportFrom):
-            mod = str(node.module or "")
-            allowed_exports = _PY_ALLOWED_FROM_EXPORTS.get(mod)
-            if node.level != 0 or not allowed_exports:
-                return False
-            for alias in node.names:
-                if alias.name == "*" or alias.name not in allowed_exports:
-                    return False
-        elif isinstance(node, ast.Name):
-            if node.id in _PY_BANNED_NAMES:
-                return False
-            if node.id == "open" and node not in open_callees:
-                return False
-        elif isinstance(node, ast.Attribute):
-            if node.attr.startswith("_") or node.attr in _PY_MUTATING_ATTRS:
-                return False
-            if node.attr == "open" and node not in open_callees:
-                return False
-        elif isinstance(node, ast.Call):
-            if not isinstance(node.func, (ast.Name, ast.Attribute)):
-                return False
-            if (
-                (isinstance(node.func, ast.Name) and node.func.id == "open")
-                or (isinstance(node.func, ast.Attribute) and node.func.attr == "open")
-            ) and not _is_readonly_open_call(node):
-                return False
-    return True
+    return _prompt_ast().inline_python_is_readonly(code)
 
 
 def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...]) -> bool:
@@ -1653,14 +1509,8 @@ def _has_candidate_plan(cwd_path: Path) -> bool:
     else:
         base = os.environ.get("XDG_STATE_HOME")
         if not base:
-            home_raw = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-            if home_raw:
-                base = str(Path(home_raw) / ".local" / "state")
-            else:
-                try:
-                    base = str(Path.home() / ".local" / "state")
-                except (RuntimeError, OSError):
-                    base = ""
+            home = _ce_safe_home()
+            base = str(home / ".local" / "state") if home is not None else ""
         if base:
             dirs.append(Path(base) / "chaos-engine" / "tasks")
         elif os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip():

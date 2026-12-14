@@ -111,13 +111,21 @@ def _collapsed_force(command: str) -> bool:
     """
     if "\n" not in (command or "") and "\r" not in (command or "") and _is_approve_invocation(command):
         return False
-    segments = [part for part in _shell_statements(command or "") if _has_git_push(part)]
+    segments = [
+        cleaned
+        for part in _shell_statements(command or "")
+        for cleaned in (strip_non_shell_heredocs(part, keep_unquoted_substitutions=True),)
+        if _has_git_push(cleaned)
+    ]
     return any(_FORCE.search(part) for part in segments)
 
 
 def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
     text = _normalized(command)
-    pieces = _command_pieces(command or "")
+    pieces = [
+        strip_non_shell_heredocs(part, keep_unquoted_substitutions=True)
+        for part in _command_pieces(command or "")
+    ]
     segments = [
         part
         for part in pieces
@@ -133,7 +141,7 @@ def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> st
     )
     if (
         not any(_FORCE.search(part) for part in segments)
-        and not (segments and _FORCE_WORD.search(_unquoted_code(text)))
+        and not any(_FORCE_WORD.search(_unquoted_code(part)) for part in segments)
         and not borrowed
         and not _collapsed_force(command)
     ):

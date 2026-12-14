@@ -125,7 +125,8 @@ def test_f8_implementation_batch_is_not_interrupted_for_consolidated_check():
 
 def test_f9_status_table_points_at_kanban_and_the_broken_self_link_is_gone():
     rules = _read("references/permanent-rules.md")
-    status = next(line for line in rules.splitlines() if line.startswith("| Status reports are tables"))
+    status = next(line for line in rules.splitlines() if line.startswith("| Status reports use emoji checklist + ETA"))
+    assert "process-owner-scrum-master.md" in status
     assert "skills/kanban/SKILL.md" in status
     assert "chaos-engine/SKILL.md" not in status
     assert "404s every other coordinate" not in rules

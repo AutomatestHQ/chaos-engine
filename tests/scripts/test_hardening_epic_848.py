@@ -205,6 +205,15 @@ class HardeningEpic848Tests(unittest.TestCase):
                         tool_input={"file_path": str(brain_scratch), "content": "ok"},
                     )
                 )
+                self.assertIsNone(
+                    justify.impact_edit_block_reason(
+                        project=proj,
+                        event_name="PreToolUse",
+                        tool_name="write_file",
+                        session_id="s-brain-antigravity",
+                        tool_input={"file_path": "~/.gemini/antigravity-cli/brain/conv-1/scratch/pr.md", "content": "ok"},
+                    )
+                )
 
             # In-repo edit block & stale block include target path.
             deny = justify.impact_edit_block_reason(
@@ -333,6 +342,77 @@ class HardeningEpic848Tests(unittest.TestCase):
                 self.assertIn("Python 3.14+", msg_none)
                 self.assertIn("uv run", msg_none)
                 self.assertIn(ce_conf.PYTHON_314_UV_ONLINE_HINT, msg_none)
+
+    def test_ws1_prompt_and_ast_lazy_and_mutation_helper(self) -> None:
+        helper_path = ROOT / "harness" / "hooks" / "_prompt_and_ast.py"
+        probe = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import importlib.util, json, sys; "
+                    f"spec = importlib.util.spec_from_file_location('pa', {str(helper_path)!r}); "
+                    "m = importlib.util.module_from_spec(spec); sys.modules['pa'] = m; spec.loader.exec_module(m); "
+                    "print(json.dumps({'ast': 'ast' in sys.modules, 'shlex': 'shlex' in sys.modules}))"
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual({"ast": False, "shlex": False}, json.loads(probe.stdout.strip()))
+        pa = _load("ce_855_pa", helper_path)
+        self.assertFalse(pa.python_source_mutates_files("# Path('x').write_text('y')\nprint('hello'.replace('h', 'j'))\n"))
+        self.assertFalse(pa.python_source_mutates_files("open('x', 'r').read()\n"))
+        self.assertTrue(pa.python_source_mutates_files("from pathlib import Path\nPath('x').write_text('y')\n"))
+        self.assertTrue(pa.python_source_mutates_files("open('x', 'w')\n"))
+
+    def test_ws2_hook_hot_path_hygiene_and_safe_home(self) -> None:
+        hygiene = _load("ce_855_hygiene", ROOT / "scripts/ci/check_repo_hygiene.py")
+        self.assertEqual([], hygiene.hook_hot_path_hygiene(ROOT))
+        loader = _load("ce_855_loader", ROOT / "harness/hooks/_part_loader.py")
+        with mock.patch.object(loader.Path, "home", side_effect=RuntimeError("no home")), mock.patch.dict(
+            os.environ, {"CHAOS_ENGINE_USER_HOME": "", "HOME": "/tmp/ce-fallback-home"}, clear=False
+        ):
+            self.assertEqual(Path("/tmp/ce-fallback-home"), loader.safe_home())
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "harness/hooks").mkdir(parents=True)
+            (root / "harness/hooks/bad.py").write_text(
+                "import tempfile\nfrom pathlib import Path\ndef decide():\n    import shutil\n    return Path.home()\n",
+                encoding="utf-8",
+            )
+            hits = hygiene.hook_hot_path_hygiene(root)
+            self.assertTrue(any("module_import:tempfile" in h for h in hits), hits)
+            self.assertTrue(any("allow_path_import:shutil" in h for h in hits), hits)
+            self.assertTrue(any("bare_Path_home" in h for h in hits), hits)
+
+    def test_ws6_jeveval_prototype_scorer(self) -> None:
+        spec_path = ROOT / "evals/experiments/jeveval-prototype/spec.json"
+        scorer_path = ROOT / "evals/experiments/jeveval-prototype/scorer.py"
+        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        scorer = _load("ce_855_jeveval_scorer", scorer_path)
+
+        all_good = {
+            q["id"]: {"answer": True, "evidence": "verified-ref"}
+            for q in spec["questions"]
+        }
+        res_ok = scorer.score_answers(spec, all_good)
+        self.assertTrue(res_ok["passed"])
+        self.assertEqual(1.0, res_ok["score"])
+        self.assertEqual([], res_ok["critical_failures"])
+
+        # Missing required evidence counts as fail and trips critical gate.
+        no_ev = dict(all_good)
+        no_ev["sb_sha_bound"] = {"answer": True, "evidence": ""}
+        res_ev = scorer.score_answers(spec, no_ev)
+        self.assertFalse(res_ev["passed"])
+        self.assertEqual(["sb_sha_bound"], res_ev["critical_failures"])
+
+        # Invalid weight rejected.
+        bad_spec = {"pass_threshold": 0.75, "questions": [{"id": "q1", "weight": 0}]}
+        with self.assertRaises(ValueError):
+            scorer.score_answers(bad_spec, {"q1": True})
 
 
 if __name__ == "__main__":

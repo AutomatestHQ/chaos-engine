@@ -9,8 +9,8 @@ permissions:
 # Pre-done self-review
 
 Green tests are not Done. Before you say "Done", sign off as owner or
-reviewer, or write a handoff note, run this review on the status report (PR
-body, handoff note, or status doc). Run
+reviewer, or write a handoff note, run this review on the repository artifact
+(PR body, handoff note, or status doc; chat status updates use the emoji checklist + ETA format). Run
 `python3 .chaos-engine/tool.py retrieve --store graphify "<task> standing rules"` and
 `python3 .chaos-engine/tool.py retrieve --store mempalace "<task> standing rules"` first.
 
@@ -25,7 +25,7 @@ body, handoff note, or status doc). Run
    substitute (for example blocked-on-data needs mock coverage), build the
    substitute; it is not a gap you can report.
 3. **Derived views match the source.** Diagrams (mermaid), summaries, and
-   counts are views of the status table. Regenerate them, or edit them in
+   counts are views of the artifact status table. Regenerate them, or edit them in
    the same change as the table.
 4. **Adversarial pass.** Write a `## What's missing` section that answers
    the user's next question, "are we missing any?": items not tracked,
@@ -40,7 +40,7 @@ body, handoff note, or status doc). Run
 
 ## What the gate enforces
 
-- A status table exists (first markdown table with a `Status` column; the ID
+- An artifact status table exists (first markdown table with a `Status` column; the ID
   is in the first column).
 - Mermaid drift: a node `ID[status]` or `class ID status` that disagrees with
   the row's status fails.

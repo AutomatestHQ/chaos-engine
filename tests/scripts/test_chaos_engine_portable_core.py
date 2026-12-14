@@ -690,9 +690,9 @@ class OrchestratorModeContractTest(unittest.TestCase):
 
     def test_delegation_pins_status_table_serial_cap_and_learning_session_before_kill(self):
         delegation = self._delegation()
-        # #6216: current default live status table (process-owner format).
-        self.assertIn("`Task ID | Ticket(s) | PR | Scope | Status | Elapsed | ETA`", delegation)
-        for status in ("`Done`", "`InProgress`", "`ToDo`", "`Blocked`", "out-of-scope rows", ):
+        # #853: unified emoji checklist + ETA status format (process-owner format).
+        self.assertIn("live status checklist + ETA", delegation)
+        for status in ("`✅ Done`", "`🔄 InProgress`", "`⏳ ToDo`", "`🚫 Blocked`", "out-of-scope items", ):
             with self.subTest(status=status):
                 self.assertIn(status, delegation)
         self.assertIn("durable-learning candidates for the root session", delegation)
@@ -723,16 +723,16 @@ class OrchestratorModeContractTest(unittest.TestCase):
         delegation = self._delegation()
         for phrase in (
             "stay available",
-            "live status table",
+            "live status checklist + ETA",
             "fewest PRs that still keep one problem per issue",
             "keep working until every in-scope ticket is delivered",
-            "Do not treat planning, a status table, or one PR as session complete",
+            "Do not treat planning, a status checklist, or one PR as session complete",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, delegation)
         combined = self._combined()
         self.assertIn("stay available", combined)
-        self.assertIn("live status table", combined)
+        self.assertIn("live status checklist + ETA", combined)
 
 
 if __name__ == "__main__":

@@ -39,13 +39,16 @@ import base64
 import binascii
 import fnmatch
 import json
+import math
 import os
 import re
 import shutil
 import subprocess  # nosec B404 - runs git or explicit wrapper command with no shell
 import sys
 import time
+import tomllib
 import urllib.parse
+from collections import Counter
 from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
@@ -65,6 +68,11 @@ ASSIGNMENT = re.compile(
     rb"(?i)(client_?secret|access_?key|password|api_?key|session_?id)[\"']?\s*[:=]\s*[\"']?"
     rb"([A-Za-z0-9._~+/=-]{16,})(?!\s*\()"
 )
+GENERIC_API_KEY = re.compile(
+    rb"""(?i)\b(?:[A-Za-z0-9_.-]*(?:api_?key|access_?key|secret_?key|auth_?token|access_?token|api_?token|bearer_?token|client_?secret|private_?key|secret|token|password|credential)[A-Za-z0-9_.-]*)\b["']?\s*[:=]\s*["']?([A-Za-z0-9._~+/=-]{20,})["']?(?!\s*\()"""
+)
+MIN_ENTROPY_BITS = 3.5
+MIN_ENTROPY_LENGTH = 20
 _WEBDRIVER_SESSION_UUID_OR_HEX = re.compile(
     rb"^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32,40})$"
 )
@@ -189,8 +197,79 @@ def _is_benign_framework_session_id(path: str, data: bytes, match: re.Match[byte
     return _FRAMEWORK_TRACE_CONTEXT.search(line) is not None or "allure-results" in norm_path
 
 
+def _shannon_entropy(value: str) -> float:
+    """Return Shannon entropy in bits/char for *value*."""
+    if not value:
+        return 0.0
+    length = len(value)
+    counts = Counter(value)
+    return -sum((count / length) * math.log2(count / length) for count in counts.values())
+
+
+def _load_gitleaks_allowlist(root: Path) -> dict[str, list[re.Pattern[str]]]:
+    """Parse ``[allowlist]`` / ``[[allowlists]]`` paths and regexes from ``.gitleaks.toml``."""
+    cfg = root / ".gitleaks.toml"
+    empty: dict[str, list[re.Pattern[str]]] = {"paths": [], "regexes": []}
+    if not cfg.is_file():
+        return empty
+    try:
+        with cfg.open("rb") as handle:
+            doc = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return empty
+    if not isinstance(doc, dict):
+        return empty
+    tables: list[dict] = []
+    if isinstance(doc.get("allowlist"), dict):
+        tables.append(doc["allowlist"])
+    if isinstance(doc.get("allowlists"), list):
+        tables.extend(item for item in doc["allowlists"] if isinstance(item, dict))
+    for table in tables:
+        for key in ("paths", "regexes"):
+            raw_list = table.get(key)
+            if not isinstance(raw_list, list):
+                continue
+            for pat in raw_list:
+                if not isinstance(pat, str) or not pat.strip():
+                    continue
+                try:
+                    empty[key].append(re.compile(pat))
+                except re.error:
+                    continue
+    return empty
+
+
+def _has_high_entropy_generic_key(
+    data: bytes,
+    allow_regexes: Sequence[re.Pattern[str]] = (),
+) -> bool:
+    for match in GENERIC_API_KEY.finditer(data):
+        raw_val = match.group(1)
+        if len(raw_val) < MIN_ENTROPY_LENGTH:
+            continue
+        if _WEBDRIVER_SESSION_UUID_OR_HEX.fullmatch(raw_val) is not None:
+            continue
+        if not (re.search(rb"\d", raw_val) and re.search(rb"[A-Za-z]", raw_val)):
+            continue
+        val = raw_val.decode("utf-8", errors="ignore")
+        if val.startswith(("/", "./", "../", "http://", "https://")):
+            continue
+        if _shannon_entropy(val) < MIN_ENTROPY_BITS:
+            continue
+        if allow_regexes and any(pat.search(val) for pat in allow_regexes):
+            continue
+        return True
+    return False
+
+
 def findings(
-    path: str, data: bytes, values: set[bytes], allow: list[str], blocked: re.Pattern[str] = BLOCKED_PATH
+    path: str,
+    data: bytes,
+    values: set[bytes],
+    allow: list[str],
+    blocked: re.Pattern[str] = BLOCKED_PATH,
+    *,
+    gitleaks_allowlist: dict[str, list[re.Pattern[str]]] | None = None,
 ) -> list[str]:
     """Name what is wrong with one blob, without its content."""
     found = ["generated report or secret file"] if blocked.search(path) else []
@@ -199,15 +278,22 @@ def findings(
         found.append("known secret value")
     if any(fnmatch.fnmatch(path, pattern) for pattern in allow):
         return found
+    gl_paths = (gitleaks_allowlist or {}).get("paths") or ()
+    if any(pat.search(path) for pat in gl_paths):
+        return found
+    gl_regexes = (gitleaks_allowlist or {}).get("regexes") or ()
     if any(TOKEN.search(blob) for blob in blobs):
         found.append("JWT-like token")
     if any(
         re.search(rb"\d", match.group(2))
         and re.search(rb"[A-Za-z]", match.group(2))
         and not _is_benign_framework_session_id(path, data, match)
+        and not any(pat.search(match.group(2).decode("utf-8", errors="ignore")) for pat in gl_regexes)
         for match in ASSIGNMENT.finditer(data)
     ):
         found.append("secret assignment")
+    elif _has_high_entropy_generic_key(data, gl_regexes):
+        found.append("high-entropy generic API key")
     return found
 
 
@@ -1045,9 +1131,10 @@ def main(argv: list[str], stdin: str = "") -> int:
             items = staged()
         values = secret_values(root, os.environ.get("SECRET_GUARD_FILES", DEFAULT_GUARDED_FILES).split(","))
         allow = allowed_globs(root)
+        gitleaks_allow = _load_gitleaks_allowlist(root)
         paths = blocked_paths(root)
         blocked = [f"{path}: {', '.join(found)}" for path, data in items
-                   for found in [findings(path, data, values, allow, paths)] if found]
+                   for found in [findings(path, data, values, allow, paths, gitleaks_allowlist=gitleaks_allow)] if found]
     except PermissionError as refused:
         print(str(refused), file=sys.stderr)
         return 1

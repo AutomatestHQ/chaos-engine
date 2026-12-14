@@ -252,6 +252,41 @@ class WaitPolicyTests(unittest.TestCase):
         self.assertEqual(1, code2)
         self.assertEqual([60], slept_settled)
 
+    def test_fast_red_polls_exits_early_while_slower_jobs_active(self):
+        slept: list[int] = []
+
+        def fake_active_red(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "pr", "view"]:
+                return mock.MagicMock(returncode=0, stdout='{"headRefOid": "sha855"}', stderr="")
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return mock.MagicMock(
+                    returncode=0,
+                    stdout='[{"name": "unit", "state": "FAILURE", "bucket": "fail"}, {"name": "macos", "state": "IN_PROGRESS", "bucket": "pending"}]',
+                    stderr="",
+                )
+            return mock.MagicMock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_active_red), mock.patch.object(
+            sys, "stderr", new_callable=lambda: __import__("io").StringIO()
+        ) as err_buf:
+            code = WPC.main(["--pr", "855", "--adaptive"], _sleep=slept.append, _max_polls=10)
+        self.assertEqual(1, code)
+        self.assertEqual([15], slept)
+        self.assertIn("fast_red=true", err_buf.getvalue())
+
+        # --fast-red-polls 0 disables early exit while slower jobs stay active.
+        slept_disabled: list[int] = []
+        with mock.patch.object(WPC.subprocess, "run", side_effect=fake_active_red), mock.patch.object(
+            sys, "stderr", new_callable=lambda: __import__("io").StringIO()
+        ) as err_buf2:
+            code_disabled = WPC.main(["--pr", "855", "--fast-red-polls", "0"], _sleep=slept_disabled.append, _max_polls=3)
+        self.assertEqual(1, code_disabled)
+        self.assertEqual(3, len(slept_disabled))
+        self.assertNotIn("fast_red=true", err_buf2.getvalue())
+
+        with self.assertRaises(ValueError):
+            WPC.main(["--pr", "855", "--fast-red-polls", "-1"])
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())

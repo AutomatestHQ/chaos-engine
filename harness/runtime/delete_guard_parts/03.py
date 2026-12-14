@@ -959,7 +959,8 @@ def _is_gh_body_command(command: str) -> bool:
             tokens.append("".join(buf))
         return tokens
 
-    for seg in _segments(command):
+    stripped_command, _ = _strip_top_level_gh_heredocs(command)
+    for seg in _segments(stripped_command):
         tokens = _tokenize(seg)
         idx = 0
         while idx < len(tokens) and _is_env_assignment(tokens[idx]):
@@ -1017,7 +1018,7 @@ def _is_gh_body_command(command: str) -> bool:
             continue
         if fp_idx + 1 >= len(tokens):
             continue
-        if tokens[fp_idx + 1] in ("create", "comment", "edit"):
+        if tokens[fp_idx + 1] in ("create", "comment", "edit", "close"):
             return True
     return False
 

@@ -541,6 +541,24 @@ class HookInstallTest(SecretGuardTestCase):
         self.assertEqual(status, "fail")
         self.assertIn("secret_guard.py", reason)
 
+    def test_generic_api_key_entropy_and_gitleaks_allowlist(self):
+        high = b'auth_token = "x9KmP2qR7vL4nW8zB3cF6yT1"\n'
+        low = b'auth_token = "aaaaabbbbbcccccddddd12"\n'
+        self.assertEqual(["high-entropy generic API key"], self.guard.findings("src/cfg.py", high, set(), []))
+        self.assertEqual([], self.guard.findings("src/cfg.py", low, set(), []))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".gitleaks.toml").write_text(
+                '[allowlist]\npaths = ["tests/fixtures/.*"]\nregexes = ["^x9KmP2qR7vL4nW8zB3cF6yT1$"]\n',
+                encoding="utf-8",
+            )
+            gl = self.guard._load_gitleaks_allowlist(root)
+            self.assertEqual([], self.guard.findings("tests/fixtures/sample.py", high, set(), [], gitleaks_allowlist=gl))
+            self.assertEqual([], self.guard.findings("src/cfg.py", high, set(), [], gitleaks_allowlist=gl))
+            (root / ".gitleaks.toml").write_text("not = [valid toml\n", encoding="utf-8")
+            self.assertEqual({"paths": [], "regexes": []}, self.guard._load_gitleaks_allowlist(root))
+
 
 # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_shaft_template_ships_the_same_guard_and_hooks.
 

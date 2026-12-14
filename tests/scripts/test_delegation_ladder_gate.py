@@ -1249,3 +1249,11 @@ def test_adopter_install_without_tests_runs_delegation_gate_record_822(tmp_path:
         check=False,
     )
     assert fallback_proc.returncode == 0, fallback_proc.stderr + fallback_proc.stdout
+
+
+def test_script_product_paths_uses_ast_not_regex_on_comments() -> None:
+    comment_only = "# Path('harness/hooks/guard.py').write_text('x')\nprint('harness/hooks/guard.py')\n"
+    assert GATE._script_product_paths(comment_only, ROOT) == []
+    mutating = "from pathlib import Path\nPath('harness/hooks/guard.py').write_text('x')\n"
+    hits = GATE._script_product_paths(mutating, ROOT)
+    assert any(item.endswith("harness/hooks/guard.py") for item in hits), hits

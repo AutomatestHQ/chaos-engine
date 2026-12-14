@@ -166,10 +166,145 @@ def _seed_existing_graph(existing: Path, produced: Path) -> bool:
     produced.mkdir(parents=True, exist_ok=True)
     shutil.copy2(graph, produced / "graph.json")
     shutil.copy2(manifest, produced / "manifest.json")
+    for doc_name in ("documentation-pages.json", "documentation-filing.json"):
+        doc_file = existing / doc_name
+        if doc_file.is_file():
+            shutil.copy2(doc_file, produced / doc_name)
     cache = existing / "cache"
     if cache.is_dir():
         shutil.copytree(cache, produced / "cache", dirs_exist_ok=True)
     return True
+
+
+_IGNORE_RULE_FILES = frozenset({".gitignore", ".graphifyignore", ".ignore"})
+_DIFF_SCOPED_MAX_FILES = 200
+
+
+def _norm_graph_rel(raw: str, strip_prefix: str = "") -> str:
+    norm = str(raw or "").replace("\\", "/").strip()
+    if strip_prefix and norm.startswith(strip_prefix):
+        norm = norm[len(strip_prefix) :]
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return norm
+
+
+def _graphify_git_diff_status(
+    snapshot: Path,
+    previous: str,
+    revision: str,
+) -> list[tuple[str, str, str | None]] | None:
+    """Return ``(status, path, old_path)`` tuples between *previous* and *revision*, or None."""
+    try:
+        raw = _git(snapshot, "diff", "--name-status", f"{previous}..{revision}")
+    except (RuntimeError, OSError):
+        return None
+    entries: list[tuple[str, str, str | None]] = []
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        status = parts[0].strip()
+        if status.startswith(("R", "C")) and len(parts) >= 3:
+            entries.append((status, _norm_graph_rel(parts[2]), _norm_graph_rel(parts[1])))
+        elif len(parts) >= 2:
+            entries.append((status, _norm_graph_rel(parts[1]), None))
+    return entries
+
+
+def _manifest_file_count(manifest_path: Path) -> int:
+    try:
+        doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return 0
+    if isinstance(doc, dict):
+        files = doc.get("files")
+        if isinstance(files, (dict, list)):
+            return len(files)
+        return len(doc)
+    return 0
+
+
+def _item_matches_paths(item: dict, touched: set[str], strip_prefix: str = "") -> bool:
+    for key in ("source_file", "file", "path"):
+        val = item.get(key)
+        if isinstance(val, str) and _norm_graph_rel(val, strip_prefix) in touched:
+            return True
+    return False
+
+
+def _merge_diff_graph(
+    base_graph_path: Path,
+    delta_graph_path: Path | None,
+    touched_paths: set[str],
+    diff_snapshot: Path | None = None,
+) -> None:
+    base = json.loads(base_graph_path.read_text(encoding="utf-8"))
+    if not isinstance(base, dict):
+        return
+    edge_key = "links" if "links" in base and "edges" not in base else "edges"
+    base_nodes = [
+        n for n in (base.get("nodes") or [])
+        if not (isinstance(n, dict) and _item_matches_paths(n, touched_paths))
+    ]
+    base_edges = [
+        e for e in (base.get(edge_key) or [])
+        if not (isinstance(e, dict) and _item_matches_paths(e, touched_paths))
+    ]
+    seen_ids = {n.get("id") for n in base_nodes if isinstance(n, dict) and n.get("id") is not None}
+    if delta_graph_path is not None and delta_graph_path.is_file():
+        delta = json.loads(delta_graph_path.read_text(encoding="utf-8"))
+        strip_prefix = (diff_snapshot.as_posix().rstrip("/") + "/") if diff_snapshot is not None else ""
+        if isinstance(delta, dict):
+            for node in delta.get("nodes") or []:
+                if not isinstance(node, dict):
+                    continue
+                if strip_prefix:
+                    for key in ("source_file", "file", "path"):
+                        if isinstance(node.get(key), str):
+                            node[key] = _norm_graph_rel(node[key], strip_prefix)
+                nid = node.get("id")
+                if nid is not None and nid in seen_ids:
+                    continue
+                if nid is not None:
+                    seen_ids.add(nid)
+                base_nodes.append(node)
+            delta_edge_key = "links" if "links" in delta and "edges" not in delta else "edges"
+            for edge in delta.get(delta_edge_key) or []:
+                if not isinstance(edge, dict):
+                    continue
+                if strip_prefix:
+                    for key in ("source_file", "file", "path"):
+                        if isinstance(edge.get(key), str):
+                            edge[key] = _norm_graph_rel(edge[key], strip_prefix)
+                base_edges.append(edge)
+    base["nodes"] = base_nodes
+    base[edge_key] = base_edges
+    base_graph_path.write_text(json.dumps(base, indent=2) + "\n", encoding="utf-8")
+
+
+def _merge_diff_manifest(
+    base_manifest_path: Path,
+    delta_manifest_path: Path | None,
+    deleted_paths: set[str],
+    diff_snapshot: Path | None = None,
+) -> None:
+    base = json.loads(base_manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(base, dict):
+        return
+    strip_prefix = (diff_snapshot.as_posix().rstrip("/") + "/") if diff_snapshot is not None else ""
+    files_map = base.get("files") if isinstance(base.get("files"), dict) else base
+    for dead in deleted_paths:
+        files_map.pop(dead, None)
+    if delta_manifest_path is not None and delta_manifest_path.is_file():
+        delta = json.loads(delta_manifest_path.read_text(encoding="utf-8"))
+        if isinstance(delta, dict):
+            d_files = delta.get("files") if isinstance(delta.get("files"), dict) else delta
+            for key, value in d_files.items():
+                norm_k = _norm_graph_rel(key, strip_prefix)
+                if norm_k not in deleted_paths:
+                    files_map[norm_k] = value
+    base_manifest_path.write_text(json.dumps(base, indent=2) + "\n", encoding="utf-8")
 
 
 def _seed_incremental_graph(snapshot: Path, existing: Path, produced: Path, revision: str) -> bool:
@@ -251,20 +386,113 @@ def _refresh_graphify(
     staging.mkdir(parents=True, exist_ok=True)
     produced = staging / "graphify-out"
     try:
+        previous = _indexed_revision(target)
+        if (
+            previous
+            and previous == revision
+            and (target / "graph.json").is_file()
+            and (target / "graph.json").stat().st_size > 2
+            and (target / "manifest.json").is_file()
+        ):
+            _stderr_note("stores: graphify incremental extract (empty diff fast-path)", flush=True)
+            write_marker(target, store_revision(cwd))
+            try:
+                _write_brain_map(cwd, target, resolve_palace(cwd))
+            except (OSError, RuntimeError, ValueError):
+                pass
+            return
         incremental = _seed_incremental_graph(snapshot, target, produced, revision)
-        _stderr_note(
-            f"stores: graphify {'incremental' if incremental else 'full'} extract",
-            flush=True,
-        )
-        extract_args = ["extract", str(snapshot), "--code-only"]
-        if incremental or os.environ.get("CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER", "").strip() == "1":
-            extract_args.append("--no-cluster")
-        extract_args.extend(["--out", str(staging)])
-        _run(invoke, _store_argv(graphify, extract_args), snapshot, progress_paths=[produced, staging])
-        produced = staging / "graphify-out"
-        if not (produced / "graph.json").is_file() or not (produced / "manifest.json").is_file():
-            raise RuntimeError("graphify extract did not write graph.json and manifest.json")
-        _apply_documentation_index(snapshot, produced / "graph.json", produced)
+        diff_entries = _graphify_git_diff_status(snapshot, previous, revision) if incremental and previous else None
+        if incremental and diff_entries == []:
+            _stderr_note("stores: graphify incremental extract (empty diff fast-path)", flush=True)
+            write_marker(target, store_revision(cwd))
+            try:
+                _write_brain_map(cwd, target, resolve_palace(cwd))
+            except (OSError, RuntimeError, ValueError):
+                pass
+            return
+
+        changed_paths: set[str] = set()
+        deleted_paths: set[str] = set()
+        all_touched: set[str] = set()
+        diff_scoped_ok = False
+        if incremental and diff_entries is not None:
+            for status, path_rel, old_rel in diff_entries:
+                code = status[:1]
+                if code == "D":
+                    deleted_paths.add(path_rel)
+                elif code in {"R", "C"}:
+                    if old_rel:
+                        deleted_paths.add(old_rel)
+                    changed_paths.add(path_rel)
+                else:
+                    changed_paths.add(path_rel)
+            all_touched = changed_paths | deleted_paths
+            manifest_count = _manifest_file_count(produced / "manifest.json")
+            ignore_touched = any(Path(p).name in _IGNORE_RULE_FILES for p in all_touched)
+            if (
+                not ignore_touched
+                and manifest_count > 0
+                and len(all_touched) <= _DIFF_SCOPED_MAX_FILES
+                and len(all_touched) * 4 <= manifest_count
+            ):
+                diff_scoped_ok = True
+
+        ran_diff_scoped = False
+        if diff_scoped_ok:
+            if not changed_paths:
+                _stderr_note(
+                    f"stores: graphify incremental extract (diff-scoped, {len(deleted_paths)} deleted file(s))",
+                    flush=True,
+                )
+                _merge_diff_graph(produced / "graph.json", None, all_touched)
+                _merge_diff_manifest(produced / "manifest.json", None, deleted_paths)
+                ran_diff_scoped = True
+            else:
+                diff_snap = staging / "diff-snapshot"
+                diff_out_root = staging / "diff-out"
+                copied = 0
+                for rel in sorted(changed_paths):
+                    src_file = snapshot / rel
+                    if src_file.is_file() and not src_file.is_symlink():
+                        dest_file = diff_snap / rel
+                        dest_file.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src_file, dest_file)
+                        copied += 1
+                if copied == 0:
+                    _merge_diff_graph(produced / "graph.json", None, all_touched)
+                    _merge_diff_manifest(produced / "manifest.json", None, deleted_paths)
+                    ran_diff_scoped = True
+                else:
+                    _stderr_note(
+                        f"stores: graphify incremental extract (diff-scoped, {copied} changed file(s))",
+                        flush=True,
+                    )
+                    diff_args = ["extract", str(diff_snap), "--code-only", "--no-cluster", "--out", str(diff_out_root)]
+                    _run(invoke, _store_argv(graphify, diff_args), diff_snap, progress_paths=[diff_out_root, staging])
+                    delta_dir = diff_out_root / "graphify-out"
+                    if (delta_dir / "graph.json").is_file() and (delta_dir / "manifest.json").is_file():
+                        _merge_diff_graph(produced / "graph.json", delta_dir / "graph.json", all_touched, diff_snap)
+                        _merge_diff_manifest(produced / "manifest.json", delta_dir / "manifest.json", deleted_paths, diff_snap)
+                        ran_diff_scoped = True
+
+        if not ran_diff_scoped:
+            _stderr_note(
+                f"stores: graphify {'incremental' if incremental else 'full'} extract",
+                flush=True,
+            )
+            extract_args = ["extract", str(snapshot), "--code-only"]
+            if incremental or os.environ.get("CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER", "").strip() == "1":
+                extract_args.append("--no-cluster")
+            extract_args.extend(["--out", str(staging)])
+            _run(invoke, _store_argv(graphify, extract_args), snapshot, progress_paths=[produced, staging])
+            produced = staging / "graphify-out"
+            if not (produced / "graph.json").is_file() or not (produced / "manifest.json").is_file():
+                raise RuntimeError("graphify extract did not write graph.json and manifest.json")
+
+        docs_changed = (not incremental) or diff_entries is None or any(p.lower().endswith(".md") for p in all_touched)
+        if docs_changed or not (produced / "documentation-pages.json").is_file():
+            _apply_documentation_index(snapshot, produced / "graph.json", produced)
         target.parent.mkdir(parents=True, exist_ok=True)
         backup = target.with_name("." + target.name + ".replacing")
         harness = Path(__file__).resolve().parents[1]

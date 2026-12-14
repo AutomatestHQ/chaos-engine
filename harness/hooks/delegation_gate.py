@@ -575,19 +575,22 @@ def _prompt_only(tool_input: object, text: str) -> str:
     return "\n".join(parts)
 
 
-_FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
-_INLINE_BACKTICK_RE = re.compile(r"`[^`\n]+`")
-_QUOTED_CLI_EXAMPLE_RE = re.compile(
-    r"""(?:"[^"\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^"\n]*"|'[^'\n]*(?:--|\b(?:gh|git|tool\.py|pytest|python3?)\s+)[^'\n]*')""",
-    re.IGNORECASE,
-)
+_PROMPT_AST_MOD: object | None = None
+
+
+def _prompt_ast():
+    global _PROMPT_AST_MOD
+    if _PROMPT_AST_MOD is not None:
+        return _PROMPT_AST_MOD
+    helper = Path(__file__).resolve().with_name("_prompt_and_ast.py")
+    module = _ce_load_module("ce_prompt_and_ast", helper)
+    _PROMPT_AST_MOD = module
+    return module
 
 
 def _strip_quoted_examples(text: str) -> str:
     """Remove fenced/backticked snippets and quoted CLI command examples before verb checks (#848)."""
-    stripped = _FENCED_CODE_RE.sub(" ", text)
-    stripped = _INLINE_BACKTICK_RE.sub(" ", stripped)
-    return _QUOTED_CLI_EXAMPLE_RE.sub(" ", stripped)
+    return _prompt_ast().strip_quoted_cli_examples(text)
 
 
 def _review_instruction(text: str) -> bool:
@@ -1267,10 +1270,6 @@ def _small_product_reviewer_denial(tool_input: object, cwd: Path) -> str | None:
 
 _SCRIPT_READ_MAX = 262144
 _PY_BIN = re.compile(r"^python(?:3(?:\.\d+)?)?$")
-_SCRIPT_MUTATION = re.compile(
-    r"write_text|write_bytes|\bos\.remove\b|\bunlink\b|\brmtree\b|shutil\.move|"
-    r"""open\s*\([^)\n]{0,240}["'](?:a|w|ab|wb|a\+|w\+)"""
-)
 _QUOTED_PATH = re.compile(r"""(?P<q>['"])(?P<path>(?:\\.|(?!\1).){1,500})\1""")
 
 
@@ -1431,7 +1430,7 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
 
 
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
-    if _SCRIPT_MUTATION.search(source) is None:
+    if not _prompt_ast().python_source_mutates_files(source):
         return []
     found: list[str] = []
     for match in _QUOTED_PATH.finditer(source):

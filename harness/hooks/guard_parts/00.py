@@ -50,6 +50,7 @@ if "_ce_load_module" not in globals():
             load_cached as _ce_load_cached,
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
+            safe_home as _ce_safe_home,
         )
     except ImportError:
         _ce_root = str(Path(__file__).resolve().parents[2])
@@ -59,6 +60,7 @@ if "_ce_load_module" not in globals():
             load_cached as _ce_load_cached,
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
+            safe_home as _ce_safe_home,
         )
 
 
