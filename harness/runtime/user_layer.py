@@ -28,6 +28,7 @@ from runtime.upgrade_manifest import (
     strip_json_hooks_preserving_format,
     synthesize_legacy_manifest,
     user_manifest_path,
+    validate_json_files,
     write_if_changed,
 )
 from runtime.user_paths import data_dir, home_dir, state_dir
@@ -808,22 +809,19 @@ def _strip_ce_user_hooks(
             try:
                 raw_text = path.read_text(encoding="utf-8")
                 doc = json.loads(raw_text)
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                continue
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as err:
+                raise ValueError(f"invalid JSON in user host hook file: {path}") from err
             if isinstance(doc, dict) and USER_SKILL in doc:
                 indent = _detect_json_indent(raw_text)
                 del doc[USER_SKILL]
                 _put(path, (json.dumps(doc, indent=indent, sort_keys=False) + "\n").encode("utf-8"), records, prior)
                 removed.append(host)
             continue
-        try:
-            stripped_bytes, changed = strip_json_hooks_preserving_format(
-                path,
-                is_ce_command=_is_ce_user_command,
-                recorded_commands=recorded_commands,
-            )
-        except ValueError:
-            continue
+        stripped_bytes, changed = strip_json_hooks_preserving_format(
+            path,
+            is_ce_command=_is_ce_user_command,
+            recorded_commands=recorded_commands,
+        )
         if changed:
             _put(path, stripped_bytes, records, prior)
             removed.append(host)
@@ -1178,6 +1176,9 @@ def install_user_layer(
     if dry_run:
         return {"status": "dry-run", "scope": "user", "files": planned, "root": str(data)}
 
+    # Validate existing JSON hook targets before mutating live payload/current/host files.
+    gemini_base = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
+    validate_json_files((_host_dir(home, "claude") / "settings.json", _host_dir(home, "codex") / "hooks.json", home / ".cursor" / "hooks.json", gemini_base / "settings.json", gemini_base / "config" / "hooks.json"))
     _reap_stage_dirs(payload_root)
     _stop_user_hook_daemon(state_dir())
     hook_hosts = _selected_hook_hosts(
@@ -1281,12 +1282,7 @@ def install_user_layer(
         g_md = gemini / "GEMINI.md"
         _write_merge(g_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(g_md), kept_edited_out=kept_edited, healed_out=healed)
         _put(gemini / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
-        _put(
-            gemini / "commands" / f"{CANONICAL_SKILL_NAME}.toml",
-            gemini_command_toml(current_tool, data).encode("utf-8"),
-            records,
-            prior,
-        )
+        _put(gemini / "commands" / f"{CANONICAL_SKILL_NAME}.toml", gemini_command_toml(current_tool, data).encode("utf-8"), records, prior)
     if "gemini" in hook_set:
         gemini = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
         settings = gemini / "settings.json"
@@ -1358,24 +1354,9 @@ def install_user_layer(
 
     ver_file = payload / "VERSION"
     version_str = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else ""
-    record_user_manifest_and_report(
-        data_root=data,
-        project=Path(project),
-        state_root=state_dir(),
-        commit=commit,
-        previous_commit=previous_commit,
-        version_str=version_str,
-        records=records,
-        kept_edited=kept_edited,
-        healed=healed,
-    )
+    record_user_manifest_and_report(data_root=data, project=Path(project), state_root=state_dir(), commit=commit, previous_commit=previous_commit, version_str=version_str, records=records, kept_edited=kept_edited, healed=healed)
     if not defer_cleanup:
-        finalize_user_layer_upgrade(
-            home=home,
-            data_root=data,
-            commit=commit,
-            previous_commit=previous_commit,
-        )
+        finalize_user_layer_upgrade(home=home, data_root=data, commit=commit, previous_commit=previous_commit)
     return {
         "status": "installed",
         "scope": "user",

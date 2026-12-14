@@ -11,7 +11,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | --- | --- | --- | --- | --- | --- | --- |
 | `network.offline` | opt-in | `false` | --offline | `CHAOS_ENGINE_OFFLINE` | Use only the cache or --from-bundle. Also CHAOS_ENGINE_OFFLINE. | [owner](../../harness/runtime/install_options.py#L177) |
 | `network.use_gh_token` | opt-out | `true` |  | `CHAOS_ENGINE_GH_AUTH` | Read gh auth token for downloads. CHAOS_ENGINE_GH_AUTH=0 turns it off. | [owner](../../harness/runtime/install_options.py#L220) |
-| `install.optimize` | opt-out | `true` | --no-optimize |  | Run Optimize existing setup after activate. --no-optimize turns it off. | [owner](../../harness/runtime/install_options.py#L248) |
+| `install.optimize` | opt-out | `true` | --no-optimize |  | Run Optimize after activate. --no-optimize turns it off. | [owner](../../harness/runtime/install_options.py#L248) |
 | `install.migrate_to_user` | opt-in | `false` | --migrate-to-user | `CHAOS_ENGINE_MIGRATE_TO_USER` | Move an existing project install to user scope. Also CHAOS_ENGINE_MIGRATE_TO_USER=1. | [owner](../../harness/runtime/install_options.py#L261) |
 | `hosts.infer` | opt-out | `true` | --no-infer-hosts | `CHAOS_ENGINE_INFER_HOSTS` | Infer the host from the environment. --no-infer-hosts turns it off. | [owner](../../harness/runtime/install_options.py#L355) |
 | `hosts.grok.lean_skills` | opt-in | `false` | --lean-grok-skills | `CHAOS_ENGINE_LEAN_GROK_SKILLS` | Disable Grok bundled game-* and imagine skills. Also CHAOS_ENGINE_LEAN_GROK_SKILLS=1. | [owner](../../harness/runtime/install_options.py#L384) |
@@ -89,7 +89,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `network.ca_bundle` | path | `` |  | UL | --ca-bundle | CHAOS_ENGINE_CA_BUNDLE | PEM bundle for TLS interception. Also CHAOS_ENGINE_CA_BUNDLE. Exported as SSL_CERT_FILE. | [owner](../../harness/runtime/install_options.py#L206) |
 | `network.use_gh_token` | bool | `true` |  | U |  | CHAOS_ENGINE_GH_AUTH | Read gh auth token for downloads. CHAOS_ENGINE_GH_AUTH=0 turns it off. | [owner](../../harness/runtime/install_options.py#L220) |
 | `install.scope` | choice | `user` | project, user, both | U | --scope | CHAOS_ENGINE_SCOPE | Where to install. user: every folder on this machine (default). project: this folder, shared through git. both: project and user. | [owner](../../harness/runtime/install_options.py#L231) |
-| `install.optimize` | bool | `true` |  | U | --no-optimize |  | Run Optimize existing setup after activate. --no-optimize turns it off. | [owner](../../harness/runtime/install_options.py#L248) |
+| `install.optimize` | bool | `true` |  | U | --no-optimize |  | Run Optimize after activate. --no-optimize turns it off. | [owner](../../harness/runtime/install_options.py#L248) |
 | `install.migrate_to_user` | bool | `false` |  |  | --migrate-to-user | CHAOS_ENGINE_MIGRATE_TO_USER | Move an existing project install to user scope. Also CHAOS_ENGINE_MIGRATE_TO_USER=1. | [owner](../../harness/runtime/install_options.py#L261) |
 | `install.distribution` | str | `portable` |  | P | --distribution | CHAOS_ENGINE_DISTRIBUTION | Distribution id. Also CHAOS_ENGINE_DISTRIBUTION. | [owner](../../harness/runtime/install_options.py#L277) |
 | `install.git_visibility` | choice | `tracked` | tracked, excluded | UL | --consumer, --tracked | CHAOS_ENGINE_CONSUMER | tracked, or excluded (consumer mode, CHAOS_ENGINE_CONSUMER=1). | [owner](../../harness/runtime/install_options.py#L290) |

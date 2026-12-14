@@ -1488,7 +1488,7 @@ class InstallerUxTests(unittest.TestCase):
     def test_upgrade_verify_without_prior_receipt_keeps_core(self):
         installer = unittest.mock.Mock()
         self._upgrade_verify_failure(installer, probe=False)
-        installer.rollback.assert_called_once()
+        installer.rollback.assert_not_called()
 
     def test_upgrade_verify_inexact_rollback_keeps_original_error(self):
         installer = unittest.mock.Mock()

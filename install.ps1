@@ -149,7 +149,7 @@ function Get-ChaosEngineManagedJdkHome {
 function Assert-ChaosEngineMavenToolsJdkPreflight {
     # When JAVA_HOME is set but not a real JDK (Oracle javapath stub, JRE-only),
     # heal to a managed JDK for this process or fail closed with a clear message.
-    # Runs whenever JAVA_HOME is set — including tools auto-detected later in
+    # Runs whenever JAVA_HOME is set -- including tools auto-detected later in
     # Python (#7734). Unset JAVA_HOME still defers to Python provisioning.
     # Never assign $home / $HOME: PowerShell StrictMode treats $HOME as read-only.
     param(
@@ -834,7 +834,7 @@ function Read-ChaosEngineUrl([string]$Url) {
         $out = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-dl-" + [guid]::NewGuid().ToString("N"))
         if (Invoke-ChaosEngineCurlDownload $Url $out) {
             try {
-                return @{ Content = [System.IO.File]::ReadAllText($out) }
+                return @{ Content = [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8) }
             } finally {
                 Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
             }
@@ -988,18 +988,18 @@ function Get-ChaosEngineEffectiveScope([string]$Project) {
 }
 
 function Test-ChaosEngineProjectTarget([string]$Project, [string]$EffectiveScope) {
-    if ($EffectiveScope -eq "user" -or $AllowNonProject) { return }
+    if ($EffectiveScope -eq "user" -or $AllowNonProject -or $env:CHAOS_ENGINE_ALLOW_NON_PROJECT -eq "1") { return }
     $resolved = [System.IO.Path]::GetFullPath($Project).TrimEnd('\', '/')
     if ([string]::IsNullOrWhiteSpace($resolved)) { $resolved = [System.IO.Path]::GetFullPath($Project) }
     $root = [System.IO.Path]::GetPathRoot($resolved)
     $isRoot = -not [string]::IsNullOrWhiteSpace($root) -and ($resolved.TrimEnd('\', '/') -eq $root.TrimEnd('\', '/'))
-    $homeDir = [Environment]::GetFolderPath("UserProfile")
+    $homeDir = if (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_USER_HOME)) { $env:CHAOS_ENGINE_USER_HOME } else { [Environment]::GetFolderPath("UserProfile") }
     $resolvedHome = if (-not [string]::IsNullOrWhiteSpace($homeDir)) { [System.IO.Path]::GetFullPath($homeDir).TrimEnd('\', '/') } else { "" }
     $sysDirsWin = @("c:\windows", "c:\program files", "c:\program files (x86)", "c:\programdata")
     if (-not [string]::IsNullOrWhiteSpace($env:SystemRoot)) { $sysDirsWin += $env:SystemRoot.TrimEnd('\', '/').ToLowerInvariant() }
-    $sysDirsPosix = @("/", "/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/var", "/System", "/Library", "/Applications")
+    $sysDirsPosix = @("/", "/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/var", "/tmp", "/private/tmp", "/System", "/Library", "/Applications")
     if ($isRoot -or (-not [string]::IsNullOrWhiteSpace($resolvedHome) -and $resolved.Equals($resolvedHome, [System.StringComparison]::OrdinalIgnoreCase)) -or ($sysDirsWin -contains $resolved.ToLowerInvariant()) -or ($sysDirsPosix -contains $resolved)) {
-        [Console]::Error.WriteLine("ChaosEngine: refused — $resolved is not a project (refused root/home/system directory).")
+        [Console]::Error.WriteLine("ChaosEngine: refused - $resolved is not a project (refused root/home/system directory).")
         [Console]::Error.WriteLine("fix-next: cd into your project folder and rerun, or pass -AllowNonProject")
         exit 2
     }
@@ -1024,7 +1024,7 @@ function Test-ChaosEngineProjectTarget([string]$Project, [string]$EffectiveScope
         }
     }
     if (-not $hasGit -and -not $hasMarker) {
-        [Console]::Error.WriteLine("ChaosEngine: refused — $resolved is not a project (no git repo or project files).")
+        [Console]::Error.WriteLine("ChaosEngine: refused - $resolved is not a project (no git repo or project files).")
         [Console]::Error.WriteLine("fix-next: cd into your project folder and rerun, or pass -AllowNonProject")
         exit 2
     }
@@ -1035,7 +1035,7 @@ function Test-ChaosEngineProjectTarget([string]$Project, [string]$EffectiveScope
             if (-not [string]::IsNullOrWhiteSpace($top)) {
                 $topFull = [System.IO.Path]::GetFullPath($top).TrimEnd('\', '/')
                 if (-not $topFull.Equals($resolved, [System.StringComparison]::OrdinalIgnoreCase)) {
-                    Write-Warning "ChaosEngine: not at git top-level; consider cd `"$topFull`""
+                    [Console]::Error.WriteLine("ChaosEngine: warning - not at git top-level; consider cd `"$topFull`"")
                 }
             }
         } catch {
@@ -1280,7 +1280,7 @@ try {
         }
         return
     }
-    # LongPathsEnabled check — print one fix hint if missing or 0, then continue.
+    # LongPathsEnabled check -- print one fix hint if missing or 0, then continue.
     try {
         $lpVal = Get-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LongPathsEnabled -ErrorAction SilentlyContinue
         if ($null -eq $lpVal -or [int]$lpVal -eq 0) {
@@ -1293,11 +1293,11 @@ try {
         # Missing registry key must not crash the script.
     }
 
-    Assert-ChaosEngineMavenToolsJdkPreflight -WithMavenTools:$WithMavenTools -MavenToolsMode $MavenToolsMode
     $effectiveScope = Get-ChaosEngineEffectiveScope $project
     if ($effectiveScope -ne "user") {
         Test-ChaosEngineProjectTarget -Project $project -EffectiveScope $effectiveScope
     }
+    Assert-ChaosEngineMavenToolsJdkPreflight -WithMavenTools:$WithMavenTools -MavenToolsMode $MavenToolsMode
     function Write-ChaosEngineImmediateStatus([string]$Message) {
         if ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1") { return }
         [Console]::Error.WriteLine($Message)
@@ -1320,7 +1320,7 @@ try {
         Write-ChaosEngineImmediateStatus "  Set up Python   found 3.14+"
     }
     else {
-        Write-ChaosEngineImmediateStatus "  Set up Python   download uv · verify uv · install Python 3.14"
+        Write-ChaosEngineImmediateStatus "  Set up Python   download uv / verify uv / install Python 3.14"
         Write-ChaosEngineImmediateStatus "ChaosEngine: downloading Python 3.14 runtime..."
         if (Test-ChaosEngineSmartAppControl) {
             # #627: Smart App Control blocks unsigned uv-managed interpreters;
@@ -1374,7 +1374,7 @@ try {
     }
     # The root shim runpy-loads installer/bootstrap.py beside it. Fetch that
     # sibling into the same temp dir so the shim resolves before Python starts.
-    $shimBody = [System.IO.File]::ReadAllText($bootstrap)
+    $shimBody = [System.IO.File]::ReadAllText($bootstrap, [System.Text.Encoding]::UTF8)
     if ($shimBody.Contains("runpy") -and $shimBody.Contains("installer/bootstrap.py")) {
         $siblingUrl = [regex]::Replace($bootstrapUrl, '(?<!/installer)/bootstrap\.py$', '/installer/bootstrap.py')
         if ($siblingUrl -ne $bootstrapUrl) {
@@ -1444,7 +1444,7 @@ try {
         $trace = ($traceCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1)
         if ($trace) {
             try {
-                $payload = Get-Content -LiteralPath $trace -Raw | ConvertFrom-Json
+                $payload = Get-Content -LiteralPath $trace -Raw -Encoding UTF8 | ConvertFrom-Json
                 $cause = [string]$payload.result.cause
             }
             catch {

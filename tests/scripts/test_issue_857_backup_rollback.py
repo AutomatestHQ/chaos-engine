@@ -336,3 +336,83 @@ def test_ast_writer_inventory_covered_by_plan(tmp_path):
     (proj / ".chaos-engine" / "manifest.json").write_text("{}", encoding="utf-8")
     plan2 = install_backup.plan_install_changes(proj, ROOT, {"scope": "project", "commit": "a" * 40})
     assert ".chaos-engine" in {entry.path for entry in plan2.entries}
+    # --hosts filters selective host surface entries
+    claude_plan = install_backup.plan_install_changes(proj, ROOT, {"scope": "project", "commit": "a" * 40, "hosts": ("claude",)})
+    claude_paths = {entry.path for entry in claude_plan.entries}
+    assert ".cursor/hooks.json" not in claude_paths
+    assert ".opencode/plugins/chaos-engine/index.js" not in claude_paths
+
+
+def test_backup_security_traversal_low_disk_scheduled_job_and_real_sigterm(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "state"))
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "package.json").write_text("{}\n", encoding="utf-8")
+    (proj / "AGENTS.md").write_text("# orig\n", encoding="utf-8")
+
+    # 1. Path traversal & backupRel escape are rejected
+    with pytest.raises(ValueError, match="traversal"):
+        install_backup._resolve_entry_path(proj, "../outside.txt", scope="project")
+    outside = tmp_path / "outside-dir"
+    outside.mkdir()
+    sym = proj / "sym-escape"
+    sym.symlink_to(outside)
+    with pytest.raises(ValueError, match="symlink"):
+        install_backup._resolve_entry_path(proj, "sym-escape/secret.txt", scope="project")
+
+    bad_bak = tmp_path / "bad-bak"
+    (bad_bak / "files").mkdir(parents=True)
+    (bad_bak / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "project": str(proj), "scope": "project", "entries": [{"path": "AGENTS.md", "scope": "project", "op": "modify", "kind": "merged-block", "existed": True, "backupRel": "../../etc/passwd"}]}), encoding="utf-8")
+    rep_bad = install_backup.restore_install_backup(bad_bak)
+    assert rep_bad.failed and "unsafe backupRel" in rep_bad.failed[0]
+
+    fresh_state = tmp_path / "fresh-state"
+    fresh_state.mkdir()
+    plan_small = install_backup.InstallPlan(project=proj, scope="project", entries=[install_backup.PlanEntry(path="AGENTS.md", scope="project", op="modify", kind="merged-block", existed=True, size_before=7)])
+    with mock.patch("shutil.disk_usage", return_value=shutil.disk_usage(tmp_path)._replace(free=1024)):
+        with pytest.raises(install_backup.BackupGuardError):
+            install_backup.create_install_backup(plan_small, state_root=fresh_state)
+    assert not (fresh_state / "backups").exists()
+
+    # 3. scheduled-job entries are backed up & restored
+    sched = tmp_path / "home" / "sched.service"
+    sched.parent.mkdir(parents=True)
+    sched.write_text("old-service\n", encoding="utf-8")
+    sched_plan = install_backup.InstallPlan(
+        project=proj,
+        scope="user",
+        entries=[install_backup.PlanEntry(path=str(sched), scope="user", op="modify", kind="scheduled-job", existed=True, size_before=12)],
+    )
+    assert len(sched_plan.backup_candidates()) == 1
+    sched_bak = install_backup.create_install_backup(sched_plan, backup_dir=tmp_path / "sched-bak")
+    sched.write_text("mutated-service\n", encoding="utf-8")
+    sched_rep = install_backup.restore_install_backup(sched_bak.backup_dir)
+    assert not sched_rep.failed
+    assert sched.read_text(encoding="utf-8") == "old-service\n"
+
+    # 4. Real subprocess SIGTERM invokes _SigTermAbort rollback & exits 143
+    sig_proj = tmp_path / "sigterm-proj"
+    sig_proj.mkdir()
+    (sig_proj / "package.json").write_text("{}\n", encoding="utf-8")
+    (sig_proj / "AGENTS.md").write_text("# sig-orig\n", encoding="utf-8")
+    ready_flag, script = tmp_path / "sig-ready", tmp_path / "sig_driver.py"
+    script.write_text(f"import importlib.util,io,pathlib,sys,threading\nfrom unittest import mock\nsys.path.insert(0,{str(ROOT)!r})\nspec=importlib.util.spec_from_file_location('ce_boot_sig',{str(ROOT/'installer'/'bootstrap.py')!r})\nboot=importlib.util.module_from_spec(spec);spec.loader.exec_module(boot)\nproj=pathlib.Path({str(sig_proj)!r})\ninstaller=mock.Mock()\ndef slow_install(p,*_a,**_k):\n    (pathlib.Path(p)/'AGENTS.md').write_text('# mutated-sigterm\\n',encoding='utf-8')\n    pathlib.Path({str(ready_flag)!r}).write_text('1',encoding='utf-8')\n    threading.Event().wait(30)\ninstaller.install_with_dependencies.side_effect=slow_install\nargs=mock.Mock(_resolved_scope='project',allow_non_project=False,allow_downgrade=False,keep_backup=False,overwrite_edits=False,skip_pack_post_install=True,_resolved_hosts=('grok',),_user_scope=False)\nwith mock.patch.object(boot,'resolve_latest',return_value=('a'*40,'main')),mock.patch.object(boot,'download_source',return_value=pathlib.Path({str(ROOT)!r})),mock.patch.object(boot,'load_installer',return_value=installer),mock.patch.object(boot,'install_user_layer',create=True):\n    try: boot.install_latest(proj,repository='ShaftHQ/chaosengine-harness',branch='main',opener=mock.Mock(),reporter=boot.InstallReporter(stream=io.StringIO()),install_args=args,check_project=True)\n    except KeyboardInterrupt as exc: raise SystemExit(getattr(exc,'signal_exit_code',130))\n", encoding="utf-8")
+    proc = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        import threading
+        import time as _t
+        waiter = threading.Event()
+        deadline = _t.time() + 15
+        while _t.time() < deadline and not ready_flag.is_file():
+            if proc.poll() is not None:
+                break
+            waiter.wait(0.05)
+        assert ready_flag.is_file(), proc.communicate(timeout=5)
+        os.kill(proc.pid, signal.SIGTERM)
+        out, err = proc.communicate(timeout=15)
+        assert proc.returncode == 143, (out, err)
+        assert (sig_proj / "AGENTS.md").read_text(encoding="utf-8") == "# sig-orig\n"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)

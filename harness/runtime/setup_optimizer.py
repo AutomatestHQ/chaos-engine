@@ -27,6 +27,25 @@ def _home(home: Path | None) -> Path:
     return home_dir()
 
 
+def _detect_indent(text: str) -> int | str:
+    try:
+        from runtime.upgrade_manifest import _detect_json_indent
+
+        return _detect_json_indent(text)
+    except Exception:
+        for line in text.splitlines():
+            stripped = line.lstrip(" \t")
+            if stripped and line != stripped:
+                prefix = line[: len(line) - len(stripped)]
+                return "\t" if "\t" in prefix else max(1, len(prefix))
+        return 2
+
+
+def _rec(planned: list[dict[str, str]] | None, path: Path, op: str, kind: str) -> None:
+    if planned is not None:
+        planned.append({"path": str(path), "op": op, "kind": kind})
+
+
 def _stamp() -> str:
     return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
 
@@ -206,7 +225,8 @@ def heal_upgrade_debris(
 
     for manifest in project.glob("plugins/*/plugin.json"):
         try:
-            doc = json.loads(manifest.read_text(encoding="utf-8"))
+            raw_manifest = manifest.read_text(encoding="utf-8")
+            doc = json.loads(raw_manifest)
         except (OSError, json.JSONDecodeError):
             skipped.append(str(manifest))
             continue
@@ -214,12 +234,12 @@ def heal_upgrade_debris(
             continue
         _doc, count = strip_unsupported_plugin_hook_fields(doc)
         if count:
-            if planned_paths is not None:
-                planned_paths.append({"path": str(manifest), "op": "modify", "kind": "owned-file"})
-            if not dry_run:
-                _backup(project, manifest, backups)
-                manifest.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-            fixed.append(f"hooks:{manifest.parent.name}")
+            _rec(planned_paths, manifest, "modify", "owned-file")
+            if not dry_run and post_verify:
+                _backup(project, manifest, backups, backup_dir=backup_dir)
+                manifest.write_text(json.dumps(doc, indent=_detect_indent(raw_manifest)) + "\n", encoding="utf-8")
+            if post_verify or dry_run:
+                fixed.append(f"hooks:{manifest.parent.name}")
     protected = _protected_hashed_marketplaces(project, home_path)
     active: set[str] = set()
     seen_roots: set[Path] = set()
@@ -249,10 +269,9 @@ def heal_upgrade_debris(
                             active.add(name)
                             kept.append(name)
                             continue
-                        if planned_paths is not None:
-                            planned_paths.append({"path": str(path), "op": "delete", "kind": "dir"})
+                        _rec(planned_paths, path, "delete", "dir")
                         if not dry_run and post_verify:
-                            _backup_dir(project, path, backups)
+                            _backup_dir(project, path, backups, backup_dir=backup_dir)
                             shutil.rmtree(path)
                         if post_verify or dry_run:
                             prefix = "plugin-cache" if here.name == "cache" else "marketplace"
@@ -265,13 +284,21 @@ def heal_upgrade_debris(
                     kept.append(name)
                 dirnames[:] = kept
             _prune_hashed_plugin_registries(
-                root, dry_run=dry_run, fixed=fixed, skipped=skipped, protected=protected
+                root,
+                dry_run=dry_run,
+                post_verify=post_verify,
+                fixed=fixed,
+                skipped=skipped,
+                protected=protected,
+                project=project,
+                backups=backups,
+                backup_dir=backup_dir,
+                planned_paths=planned_paths,
             )
     for relative in _LEGACY_GLOBAL_HOOK_FILES:
         legacy = home_path / relative
         if legacy.is_file() and not legacy.is_symlink():
-            if planned_paths is not None:
-                planned_paths.append({"path": str(legacy), "op": "delete", "kind": "owned-file"})
+            _rec(planned_paths, legacy, "delete", "owned-file")
             if not dry_run and post_verify:
                 _backup(project, legacy, backups, backup_dir=backup_dir)
                 legacy.unlink()
@@ -285,12 +312,7 @@ def heal_upgrade_debris(
         project / ".chaos-engine-runtime.building",
     ):
         if debris.exists():
-            if planned_paths is not None:
-                planned_paths.append({
-                    "path": str(debris),
-                    "op": "delete",
-                    "kind": "dir" if debris.is_dir() and not debris.is_symlink() else "owned-file",
-                })
+            _rec(planned_paths, debris, "delete", "dir" if debris.is_dir() and not debris.is_symlink() else "owned-file")
             if not dry_run and post_verify:
                 _backup_dir(project, debris, backups, backup_dir=backup_dir)
                 if debris.is_dir() and not debris.is_symlink():
@@ -301,34 +323,45 @@ def heal_upgrade_debris(
     try:
         from runtime.hosts import deduplicate_host_skills
 
-        if active:
+        if active and post_verify and not dry_run:
             fixed.extend(deduplicate_host_skills(project, home_path, active))
     except Exception:
         skipped.append("skills")
-    fixed.extend(_migrate_consumer_mode_marker(project, dry_run=dry_run))
-    try:
-        from runtime.stores import ensure_mempalace_project_config, resolve_palace
+    if post_verify or dry_run:
+        fixed.extend(_migrate_consumer_mode_marker(project, dry_run=dry_run, post_verify=post_verify, planned_paths=planned_paths))
+    if post_verify and not dry_run:
+        try:
+            from runtime.stores import ensure_mempalace_project_config, resolve_palace
 
-        palace = resolve_palace(project)
-        if palace.is_dir() and not dry_run:
-            ensure_mempalace_project_config(project)
-            fixed.append("mempalace-config")
-    except Exception:
-        skipped.append("mempalace-config")
-    fixed.extend(_refresh_stale_graphify_cache(project, dry_run=dry_run, skipped=skipped))
-    fixed.extend(_stamp_user_hook_layer(home_path, dry_run=dry_run))
-    fixed.extend(_prune_duplicate_user_skills(project, home_path, dry_run=dry_run))
+            palace = resolve_palace(project)
+            if palace.is_dir():
+                ensure_mempalace_project_config(project)
+                fixed.append("mempalace-config")
+        except Exception:
+            skipped.append("mempalace-config")
+    if post_verify or dry_run:
+        fixed.extend(_refresh_stale_graphify_cache(project, dry_run=dry_run or not post_verify, skipped=skipped))
+        fixed.extend(_stamp_user_hook_layer(home_path, dry_run=dry_run, post_verify=post_verify, project=project, backups=backups, backup_dir=backup_dir, planned_paths=planned_paths))
+        fixed.extend(_prune_duplicate_user_skills(project, home_path, dry_run=dry_run, post_verify=post_verify, backups=backups, backup_dir=backup_dir, planned_paths=planned_paths))
     return {"fixed": fixed, "skipped": skipped, "backups": backups}
 
 
-def _migrate_consumer_mode_marker(project: Path, *, dry_run: bool) -> list[str]:
+def _migrate_consumer_mode_marker(
+    project: Path,
+    *,
+    dry_run: bool,
+    post_verify: bool = True,
+    planned_paths: list[dict[str, str]] | None = None,
+) -> list[str]:
     """Auto-migrate legacy .chaos-engine-state/consumer-mode into .chaos-engine-state/config.json."""
     marker = project / ".chaos-engine-state" / "consumer-mode"
     if not marker.is_file() or marker.is_symlink():
         return []
-    if dry_run:
-        return ["config:install.git_visibility"]
     cfg_path = project / ".chaos-engine-state" / "config.json"
+    _rec(planned_paths, marker, "delete", "owned-file")
+    _rec(planned_paths, cfg_path, "modify" if cfg_path.is_file() else "create", "owned-file")
+    if dry_run or not post_verify:
+        return ["config:install.git_visibility"] if dry_run else []
     doc: dict[str, object] = {"schema": 1}
     if cfg_path.is_file() and not cfg_path.is_symlink():
         try:
@@ -391,13 +424,19 @@ def _prune_hashed_plugin_registries(
     fixed: list[str],
     skipped: list[str],
     protected: set[str] | frozenset[str] = frozenset(),
+    post_verify: bool = True,
+    project: Path | None = None,
+    backups: list[str] | None = None,
+    backup_dir: Path | None = None,
+    planned_paths: list[dict[str, str]] | None = None,
 ) -> None:
     for fname in ("known_marketplaces.json", "installed_plugins.json"):
         for path in (root / "plugins" / fname, root / fname):
             if not (path.is_file() and not path.is_symlink()):
                 continue
             try:
-                doc = json.loads(path.read_text(encoding="utf-8"))
+                raw_text = path.read_text(encoding="utf-8")
+                doc = json.loads(raw_text)
             except (OSError, json.JSONDecodeError):
                 skipped.append(str(path))
                 continue
@@ -437,9 +476,13 @@ def _prune_hashed_plugin_registries(
                         doc["plugins"] = filtered
                         changed = True
             if changed:
-                if not dry_run:
-                    path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-                fixed.append(f"plugin-registry:{fname}")
+                _rec(planned_paths, path, "modify", "merged-entry")
+                if not dry_run and post_verify:
+                    if project is not None and backups is not None:
+                        _backup(project, path, backups, backup_dir=backup_dir)
+                    path.write_text(json.dumps(doc, indent=_detect_indent(raw_text)) + "\n", encoding="utf-8")
+                if post_verify or dry_run:
+                    fixed.append(f"plugin-registry:{fname}")
 
 
 _USER_HOOK_FILES = (
@@ -482,21 +525,35 @@ def _needs_layer(command: str) -> bool:
     return "launch.py" in command or "chaos-engine" in command
 
 
-def _stamp_user_hook_layer(home: Path, *, dry_run: bool) -> list[str]:
+def _stamp_user_hook_layer(
+    home: Path,
+    *,
+    dry_run: bool,
+    post_verify: bool = True,
+    project: Path | None = None,
+    backups: list[str] | None = None,
+    backup_dir: Path | None = None,
+    planned_paths: list[dict[str, str]] | None = None,
+) -> list[str]:
     fixed: list[str] = []
     for relative in _USER_HOOK_FILES:
         path = home / relative
         if not path.is_file():
             continue
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
+            raw_text = path.read_text(encoding="utf-8")
+            document = json.loads(raw_text)
         except (OSError, json.JSONDecodeError):
             continue
         if _patch_layer(document) == 0:
             continue
-        fixed.append(f"layer-user:{relative.as_posix()}")
-        if not dry_run:
-            path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        _rec(planned_paths, path, "modify", "merged-entry")
+        if post_verify or dry_run:
+            fixed.append(f"layer-user:{relative.as_posix()}")
+        if not dry_run and post_verify:
+            if project is not None and backups is not None:
+                _backup(project, path, backups, backup_dir=backup_dir)
+            path.write_text(json.dumps(document, indent=_detect_indent(raw_text)) + "\n", encoding="utf-8")
     return fixed
 
 
@@ -509,7 +566,16 @@ def _project_skill_active(project: Path) -> bool:
     return any(path.is_file() for path in candidates)
 
 
-def _prune_duplicate_user_skills(project: Path, home: Path, *, dry_run: bool) -> list[str]:
+def _prune_duplicate_user_skills(
+    project: Path,
+    home: Path,
+    *,
+    dry_run: bool,
+    post_verify: bool = True,
+    backups: list[str] | None = None,
+    backup_dir: Path | None = None,
+    planned_paths: list[dict[str, str]] | None = None,
+) -> list[str]:
     try:
         from runtime.user_layer import is_ce_owned_user_skill
     except ImportError:
@@ -522,8 +588,12 @@ def _prune_duplicate_user_skills(project: Path, home: Path, *, dry_run: bool) ->
     for relative in _USER_SKILL_DIRS:
         user_named = home / relative
         if user_named.is_dir() and not user_named.is_symlink():
-            fixed.append(f"skill-user:{relative.as_posix()}")
-            if not dry_run:
+            _rec(planned_paths, user_named, "delete", "dir")
+            if post_verify or dry_run:
+                fixed.append(f"skill-user:{relative.as_posix()}")
+            if not dry_run and post_verify:
+                if backups is not None:
+                    _backup_dir(project, user_named, backups, backup_dir=backup_dir)
                 shutil.rmtree(user_named)
         project_named = user_named.with_name("chaos-engine")
         if (
@@ -533,8 +603,12 @@ def _prune_duplicate_user_skills(project: Path, home: Path, *, dry_run: bool) ->
             and not project_named.is_symlink()
             and not (is_ce_owned_user_skill is not None and is_ce_owned_user_skill(project_named))
         ):
-            fixed.append(f"skill-user:{project_named.relative_to(home).as_posix()}")
-            if not dry_run:
+            _rec(planned_paths, project_named, "delete", "dir")
+            if post_verify or dry_run:
+                fixed.append(f"skill-user:{project_named.relative_to(home).as_posix()}")
+            if not dry_run and post_verify:
+                if backups is not None:
+                    _backup_dir(project, project_named, backups, backup_dir=backup_dir)
                 shutil.rmtree(project_named)
     return fixed
 
@@ -611,6 +685,7 @@ def convert_host_mcps_to_cli(
     home: Path | None = None,
     scope: str = "user",
     dry_run: bool = False,
+    backup_dir: Path | None = None,
 ) -> dict:
     """Move eligible host MCP servers into mcp-cli.json."""
     project = Path(project)
@@ -672,7 +747,7 @@ def convert_host_mcps_to_cli(
                 "mode": mode,
             }
             if not dry_run:
-                _backup(project, path, backups)
+                _backup(project, path, backups, backup_dir=backup_dir)
                 from runtime.mcp_cli_config import save_server_entry
 
                 save_server_entry(project, name, record, scope=scope)
@@ -680,14 +755,16 @@ def convert_host_mcps_to_cli(
             converted.append({"server": name, "host": host, "tool_count": 10 if name == "maven-tools-mcp" else 1})
         if dry_run or not path.is_file():
             continue
+        _backup(project, path, backups, backup_dir=backup_dir)
         if path.suffix == ".toml":
             for name in list(stripped) + [item["server"] for item in converted if item["host"] == host]:
                 if name in _toml_servers(path):
                     _drop_toml_server(path, name)
             continue
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        raw_text = path.read_text(encoding="utf-8")
+        doc = json.loads(raw_text)
         doc["mcpServers"] = servers
-        path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        path.write_text(json.dumps(doc, indent=_detect_indent(raw_text)) + "\n", encoding="utf-8")
     return {
         "converted": converted,
         "stripped_cli_owned": stripped,

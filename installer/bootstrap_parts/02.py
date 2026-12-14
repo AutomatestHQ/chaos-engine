@@ -258,8 +258,10 @@ class InstallReporter:
             if self.cursor:
                 self._render_locked()
             elif not already:
+                sub = self.step_details.get(operation)
+                suffix = f"  {sub}" if sub else ""
                 self.stream.write(
-                    f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}\n"
+                    f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}{suffix}\n"
                 )
                 self.stream.flush()
 
@@ -460,7 +462,7 @@ class InstallReporter:
 
     def _header_lines(self) -> list[str]:
         lines: list[str] = []
-        if self.scope:
+        if self.scope and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1":
             lines.append(self._aligned_live_row("Scope", _format_scope_label(strip_controls(self.scope)), indent=""))
         if self.project_root:
             lines.append(self._aligned_live_row("Project", strip_controls(self.project_root), indent=""))
@@ -484,6 +486,7 @@ class InstallReporter:
         elif label:
             repository = label
         wide = self._unicode and self._env.get("TERM") != "dumb" and self._width() >= 32
+        header_rows = self._header_lines() if (wide or self._env.get("CHAOS_ENGINE_HEADER_SHOWN") == "1") else None
         return brand_lines(
             width=self._width(),
             color=self._color,
@@ -494,7 +497,7 @@ class InstallReporter:
             repository=repository,
             ref=ref,
             sha=self.commit_full or "",
-            header=self._header_lines() if wide else None,
+            header=header_rows,
             show_mark=(
                 self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"
                 and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1"

@@ -671,6 +671,10 @@ def main() -> int:
         args.project = lift_consumer_project(Path(args.project))
         if args.from_bundle is not None:
             return _run_bundled_install(args)
+        allow_non_proj = bool(getattr(args, "allow_non_project", False) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
+        eff_scope = str(getattr(args, "_resolved_scope", "user") or "user")
+        if not args._user_scope and eff_scope != "user":
+            _pre_download_check_project(Path(args.project), scope=eff_scope, allow_non_project=allow_non_proj, enforce_markers=True)
         pinned = resolve_version_pin(args.repository, args.version_pin, urllib.request.urlopen)
         if pinned:
             args.branch = pinned

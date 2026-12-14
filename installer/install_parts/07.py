@@ -1618,7 +1618,7 @@ def _install_user_scope(args) -> dict[str, object]:
     raw_uhooks = getattr(args, "user_hooks", None)
     env_uhooks = os.environ.get("CHAOS_ENGINE_USER_HOOKS", "").strip()
     user_hooks_arg = raw_uhooks if raw_uhooks else ([env_uhooks] if env_uhooks else user_layer._UNSET)
-    keep_edits = not bool(getattr(args, "overwrite_edits", False))
+    keep_edits = not (bool(getattr(args, "overwrite_edits", False)) or os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") == "1")
     try:
         result = user_layer.install_user_layer(
             home=user_layer.user_home(),
@@ -1631,6 +1631,7 @@ def _install_user_scope(args) -> dict[str, object]:
             identity_policy=getattr(args, "identity_policy", None),
             dry_run=bool(getattr(args, "dry_run", False)),
             keep_edits=keep_edits,
+            defer_cleanup=True,
         )
     except user_layer.HookProbeError as error:
         print(str(error), file=sys.stderr)
@@ -1790,7 +1791,8 @@ def _optim(project,extra=()):
    pass
  return mod
 def _pick_step(rep,remaining,short_name,legacy_name):
- ops=tuple(getattr(rep,"remaining_operations",()) or ())
+ raw_ops=getattr(rep,"remaining_operations",())
+ ops=tuple(raw_ops)if isinstance(raw_ops,(list,tuple,set,frozenset))else()
  try:
   remaining(short_name)
   return short_name
@@ -1941,6 +1943,24 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
       break
    if ul_mod is not None and callable(getattr(ul_mod,"finalize_user_layer_upgrade",None)):
     ul_mod.finalize_user_layer_upgrade(home=home,data_root=data,commit=commit,previous_commit=str(layer.get("previousCommit")or""))
+  except Exception:
+   pass
+ bdir=getattr(install_args,"_backup_dir",None)if install_args is not None else None
+ if bdir is not None:
+  try:
+   import importlib.util as _ilu
+   for cand in(pay/"runtime"/"install_backup.py",source/"harness"/"runtime"/"install_backup.py"):
+    if cand.is_file():
+     spec=_ilu.spec_from_file_location("ce_ib_user_clean",cand)
+     if spec is not None and spec.loader is not None:
+      bmod=_ilu.module_from_spec(spec)
+      spec.loader.exec_module(bmod)
+      keep_b=bool(getattr(install_args,"keep_backup",False)or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP")=="1")
+      removed=bmod.cleanup_install_backup(Path(bdir),keep_backup=keep_b)
+      if callable(getattr(reporter,"note_substep",None)):
+       reporter.note_substep("Clean up","backup kept"if keep_b else("backup removed"if removed else""))
+      setattr(install_args,"_backup_cleaned",True)
+      break
   except Exception:
    pass
  reporter.complete("Clean up",remaining=clean_rem)

@@ -960,7 +960,13 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                     host_receipt_path = project / candidate_host_controller.RECEIPT_NAME
                     if host_receipt_path.exists() or is_link_or_reparse(host_receipt_path):
                         try:
-                            host_snapshot = candidate_host_controller.preflight(project)
+                            keep_edits = os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") != "1"
+                            try:
+                                host_snapshot = candidate_host_controller.preflight(
+                                    project, keep_edits=keep_edits
+                                )
+                            except TypeError:
+                                host_snapshot = candidate_host_controller.preflight(project)
                         except ValueError as error:
                             if not _is_healable_host_drift(error):
                                 raise ValueError(
@@ -1162,11 +1168,14 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
             try:
                 install_scope = str(os.environ.get("CHAOS_ENGINE_INSTALL_SCOPE") or "project")
                 host_bind["install_scope"] = install_scope
-                host_controller.install(
-                    project,
-                    **host_bind,
-                    **({"upgrade_snapshot": host_snapshot} if host_snapshot is not None else {}),
-                )
+                keep_edits = os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") != "1"
+                install_kwargs = dict(host_bind)
+                if host_snapshot is not None:
+                    install_kwargs["upgrade_snapshot"] = host_snapshot
+                try:
+                    host_controller.install(project, **install_kwargs, keep_edits=keep_edits)
+                except TypeError:
+                    host_controller.install(project, **install_kwargs)
                 receipt_path = project / ".chaos-engine-hosts.json"
                 if receipt_path.is_file():
                     try:
@@ -1186,7 +1195,10 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                 rebound = dict(host_bind)
                 if prior_snapshot is not None:
                     rebound["upgrade_snapshot"] = prior_snapshot
-                host_controller.install(project, **rebound)
+                try:
+                    host_controller.install(project, **rebound, keep_edits=keep_edits)
+                except TypeError:
+                    host_controller.install(project, **rebound)
             if account_rollback_journal is not None:
                 recover_account_rollback_journal(project)
                 if account_rollback_journal.exists():

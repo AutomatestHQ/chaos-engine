@@ -214,11 +214,18 @@ def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path
     assert upgrade_manifest.user_manifest_path(paths["data"]).is_file()
     r1_bytes = (paths["data"] / "user-receipt.json").read_bytes()
 
-    # Probe failure during upgrade leaves live receipt & current untouched
+    # Probe failure during upgrade leaves live receipt, host files & current/ shims untouched
+    claude_md = paths["home"] / ".claude" / "CLAUDE.md"
+    if claude_md.is_file():
+        claude_before = claude_md.read_bytes()
+    cur_tool_before = (paths["data"] / "current" / "tool.py").read_bytes()
     with mock.patch.object(user_layer, "probe_user_hooks", side_effect=RuntimeError("probe failed")):
         with pytest.raises(RuntimeError, match="probe failed"):
             user_layer.install_user_layer(home=paths["home"], project=proj, source=ROOT, commit="2" * 40, hosts=("grok",), defer_cleanup=True)
     assert (paths["data"] / "user-receipt.json").read_bytes() == r1_bytes
+    assert (paths["data"] / "current" / "tool.py").read_bytes() == cur_tool_before
+    if claude_md.is_file():
+        assert claude_md.read_bytes() == claude_before
 
     # Multi-project sharing + N-2 payload pruned on finalize (N-1 kept for rollback)
     proj2 = tmp_path / "proj2"
@@ -272,6 +279,46 @@ def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path, mo
     setup_optimizer.heal_upgrade_debris(proj, home=paths["home"], backup_dir=tmp_path / "opt-bak", post_verify=True)
     assert not debris.exists()
     assert (tmp_path / "opt-bak").is_dir()
+
+
+def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path, monkeypatch):
+    import importlib.util
+    import io
+
+    _iso_env(monkeypatch, tmp_path)
+    spec = importlib.util.spec_from_file_location("ce_boot_upg_857", ROOT / "installer" / "bootstrap.py")
+    assert spec is not None and spec.loader is not None
+    boot = importlib.util.module_from_spec(spec)
+    sys.modules["ce_boot_upg_857"] = boot
+    spec.loader.exec_module(boot)
+    proj = tmp_path / "proj-upg"
+    proj.mkdir()
+    (proj / "package.json").write_text("{}\n", encoding="utf-8")
+    _seed_core(proj, version="0.4.20261115.5")
+    hosts.install(proj, core_commit="1" * 40)
+
+    # Remove install-manifest.json to simulate a legacy pre-#857 install and customize a CE-owned file
+    manifest_p = upgrade_manifest.project_manifest_path(proj)
+    if manifest_p.is_file():
+        manifest_p.unlink()
+    owned_rel = next(rel for rel in hosts.managed_paths() if rel.endswith(".md") and rel not in set(hosts.MARKER_POLICY_FILES) and rel != ".agents/skills/README.md" and (proj / rel).is_file())
+    (proj / owned_rel).write_text("# developer custom edit\n", encoding="utf-8")
+
+    monkeypatch.delenv("CHAOS_ENGINE_OVERWRITE_EDITS", raising=False)
+    monkeypatch.setenv("CHAOS_ENGINE_SKIP_TOOLS", "1")
+    import types
+
+    args = types.SimpleNamespace(_resolved_scope="project", allow_non_project=False, allow_downgrade=False, keep_backup=False, overwrite_edits=False, skip_pack_post_install=True, _resolved_hosts=None, _user_scope=False, _user_scope_also=False)
+    with mock.patch.object(boot, "resolve_latest", return_value=("2" * 40, "main")), mock.patch.object(boot, "download_source", return_value=ROOT):
+        boot.install_latest(proj, repository="ShaftHQ/chaosengine-harness", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
+    assert "# developer custom edit" in (proj / owned_rel).read_text(encoding="utf-8")
+    assert (proj / ".chaos-engine-state" / "upgrade-report.md").is_file()
+
+    monkeypatch.setenv("CHAOS_ENGINE_OVERWRITE_EDITS", "1")
+    args.overwrite_edits = True
+    with mock.patch.object(boot, "resolve_latest", return_value=("3" * 40, "main")), mock.patch.object(boot, "download_source", return_value=ROOT):
+        boot.install_latest(proj, repository="ShaftHQ/chaosengine-harness", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
+    assert "# developer custom edit" not in (proj / owned_rel).read_text(encoding="utf-8")
 
 
 def test_step_ux_16char_labels_substeps_and_header_dedup():

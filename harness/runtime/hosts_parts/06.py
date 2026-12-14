@@ -576,7 +576,11 @@ def _install_with_existing_receipt(
     receipt, raw = read_receipt(project)
     if install_scope is not None:
         receipt["installScope"] = install_scope
-    effective_keep = (os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") != "1") if keep_edits is None else keep_edits
+    effective_keep = False if keep_edits is None else bool(keep_edits)
+    um = _upgrade_manifest_mod()
+    legacy_synth = None
+    if effective_keep and not um.project_manifest_path(project).is_file():
+        legacy_synth = um.synthesize_legacy_manifest(project, scope="project")
     before = decode_images(receipt["before"], nullable=True)
     after = decode_images(receipt["after"], nullable=True)
     if receipt["phase"] == "installed":
@@ -647,6 +651,11 @@ def _install_with_existing_receipt(
             and receipt.get("coreCommit") == core_commit
             and receipt.get("capabilityPolicySha256") == desired_capability_digest
         ):
+            apply_hook_receipt(receipt, after, receipt_after)
+            write_receipt(project, receipt, raw)
+            with contextlib.suppress(OSError):
+                write_hook_python_pointer(project, managed_python_for(dependency_runtime, account_commands))
+            write_merge_handoff(project, _handoff_doctor_command())
             _write_project_install_manifest(project, core_commit=core_commit, after=receipt_after, kept_edited=kept_edited)
             return receipt
         next_receipt = dict(receipt)
@@ -675,11 +684,28 @@ def _install_with_existing_receipt(
         )
         next_raw = write_receipt(project, next_receipt, raw)
         retired_removed: list[tuple[str, bytes]] = []
+        if isinstance(legacy_synth, dict) and effective_keep:
+            managed_now = set(managed_paths())
+            for item in legacy_synth.get("entries") or ():
+                if not isinstance(item, dict) or not item.get("path"):
+                    continue
+                rel = str(item["path"])
+                if rel.startswith(".chaos-engine/") or rel in managed_now or rel in kept_edited or rel in after:
+                    continue
+                target = project / rel
+                if target.is_file() and not is_link_or_reparse(target) and item.get("sha256"):
+                    try:
+                        if um.sha256_bytes(target.read_bytes()) != item.get("sha256"):
+                            kept_edited.append(rel)
+                    except OSError:
+                        pass
         try:
             prepare_created_directories(project, next_receipt)
             remove_retired_receipt_files(project, after, retired_removed, kept_edited=kept_edited)
             reconcile(project, wanted, (current, wanted))
             next_receipt["phase"] = "installed"
+            if kept_edited:
+                next_receipt["keptEdited"] = kept_edited
             write_receipt(project, next_receipt, next_raw)
             with contextlib.suppress(OSError):
                 write_hook_python_pointer(project, managed_python_for(dependency_runtime, account_commands))
@@ -692,8 +718,6 @@ def _install_with_existing_receipt(
                 kept_edited=kept_edited,
                 retired_removed=[rel for rel, _b in retired_removed],
             )
-            if kept_edited:
-                next_receipt["keptEdited"] = kept_edited
             return next_receipt
         except BaseException:
             restore_retired_receipt_files(project, retired_removed)
@@ -1508,6 +1532,11 @@ def _remove_uninstalled_receipt_blobs(project: Path, raw: bytes) -> None:
             path.unlink()
     backups = project / ".chaos-engine-state" / "backups"
     state = project / ".chaos-engine-state"
+    for name in ("install-manifest.json", "upgrade-report.md"):
+        mfile = state / name
+        if (mfile.is_file() or mfile.is_symlink()) and not is_link_or_reparse(mfile):
+            with contextlib.suppress(OSError):
+                mfile.unlink()
     if backups.is_dir() and not is_link_or_reparse(backups) and not any(backups.iterdir()):
         backups.rmdir()
     if state.is_dir() and not is_link_or_reparse(state) and not any(state.iterdir()):

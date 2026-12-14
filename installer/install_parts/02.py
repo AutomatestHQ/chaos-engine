@@ -1635,11 +1635,15 @@ def _planned_project_paths(project: Path) -> list[Path]:
                 continue
             target = project / entry.path if not Path(entry.path).is_absolute() else Path(entry.path)
             candidates.append(target)
+        for extra_rel in (".chaos-engine-runtime.lock", ".chaos-engine-install.lock", ".chaos-engine-state/install-manifest.json", ".chaos-engine-state/upgrade-report.md"):
+            extra_target = project / extra_rel
+            if extra_target not in candidates:
+                candidates.append(extra_target)
         return candidates
     except Exception:
         from runtime.hosts import managed_paths
 
-        return [project / rel for rel in (*managed_paths(), ".chaos-engine", ".chaos-engine-hosts.json", ".chaos-engine-dependencies.json")]
+        return [project / rel for rel in (*managed_paths(), ".chaos-engine", ".chaos-engine-hosts.json", ".chaos-engine-dependencies.json", ".chaos-engine-runtime.lock", ".chaos-engine-install.lock")]
 
 
 def _install_directories(project: Path) -> set[str]:

@@ -249,13 +249,13 @@ def build_catalog() -> tuple[InstallOption, ...]:
             default=True,
             kind="bool",
             levels="U",
-            help="Run Optimize existing setup after activate. --no-optimize turns it off.",
+            help="Run Optimize after activate. --no-optimize turns it off.",
             flags=("--no-optimize",),
             dest="no_optimize",
             action="store_true",
             flag_value=False,
             optin='opt-out',
-            effect='Run Optimize existing setup after activate. --no-optimize turns it off.',
+            effect='Run Optimize after activate. --no-optimize turns it off.',
         ),
         _opt(
             key="install.migrate_to_user",
@@ -988,26 +988,10 @@ def add_install_flags(parser: argparse.ArgumentParser, *, entry: str) -> None:
         action="store_true",
         help="Copy the failure prompt on a local TTY (CHAOS_ENGINE_COPY_PROMPT=1).",
     )
-    parser.add_argument(
-        "--allow-non-project",
-        action="store_true",
-        help="Allow project-scope install outside a git repo or recognized project directory.",
-    )
-    parser.add_argument(
-        "--allow-downgrade",
-        action="store_true",
-        help="Allow installing an older version over a newer installed version.",
-    )
-    parser.add_argument(
-        "--keep-backup",
-        action="store_true",
-        help="Keep the scoped pre-install backup directory after installation succeeds.",
-    )
-    parser.add_argument(
-        "--overwrite-edits",
-        action="store_true",
-        help="Overwrite user-edited ChaosEngine-owned files during upgrade (backed up first).",
-    )
+    parser.add_argument("--allow-non-project", action="store_true", help="Allow project-scope install without git/markers.")
+    parser.add_argument("--allow-downgrade", action="store_true", help="Allow installing older version over newer.")
+    parser.add_argument("--keep-backup", action="store_true", help="Keep backup directory after success.")
+    parser.add_argument("--overwrite-edits", action="store_true", help="Overwrite user-edited ChaosEngine files.")
 
 
 def _add_row(parser: argparse.ArgumentParser, row: InstallOption) -> None:

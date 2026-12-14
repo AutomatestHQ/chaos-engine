@@ -681,7 +681,48 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
             _upgrade(workspace, _commit(workspace, 60), project, budget, args.output, extra=extra)
             _assert_sentinel(project)
         else:
-            _install(workspace, _commit(workspace, 60), project, budget, args.output, extra=extra)
+            install_extra = list(extra)
+            if (
+                args.scope != "user"
+                and args.pre_existing == "none"
+                and args.context in {"empty", "non-maven"}
+            ):
+                snap_before = {
+                    p.relative_to(project).as_posix(): p.read_bytes()
+                    for p in sorted(project.rglob("*"))
+                    if p.is_file() and not p.is_symlink()
+                }
+                refused = subprocess.run(
+                    [
+                        sys.executable,
+                        str(workspace / "install.py"),
+                        "install",
+                        "--project",
+                        str(project),
+                        "--source",
+                        str(workspace),
+                        "--commit",
+                        _commit(workspace, 60),
+                    ],
+                    cwd=project,
+                    capture_output=True,
+                    text=True,
+                    timeout=budget,
+                    check=False,
+                )
+                if refused.returncode != 2:
+                    raise SystemExit(
+                        f"expected Stage-0 project guard exit 2 on {args.context}, got {refused.returncode}: {refused.stderr}"
+                    )
+                snap_after = {
+                    p.relative_to(project).as_posix(): p.read_bytes()
+                    for p in sorted(project.rglob("*"))
+                    if p.is_file() and not p.is_symlink()
+                }
+                if snap_after != snap_before:
+                    raise SystemExit(f"refused non-project install mutated {args.context}: {snap_after}")
+                install_extra.append("--allow-non-project")
+            _install(workspace, _commit(workspace, 60), project, budget, args.output, extra=install_extra)
         _assert_config(workspace, project, args.config_source, budget)
         if args.instructions_mode == "replace":
             _restore_round_trip(workspace, project, saved, budget)

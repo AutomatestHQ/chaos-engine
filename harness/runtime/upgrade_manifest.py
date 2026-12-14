@@ -155,6 +155,10 @@ def _detect_installed_version(root: Path) -> str:
     return ""
 
 
+def _m_entry(path: str, scope: str, kind: str, sha: str, version: str) -> dict[str, object]:
+    return {"path": path, "scope": scope, "kind": kind, "sha256": sha, "ownerVersion": version, "fragment": None}
+
+
 def synthesize_legacy_manifest(
     project: Path | None,
     *,
@@ -181,14 +185,7 @@ def synthesize_legacy_manifest(
                 if isinstance(files, dict):
                     for rel, digest in sorted(files.items()):
                         if isinstance(rel, str) and isinstance(digest, str):
-                            entries.append({
-                                "path": f".chaos-engine/{rel}",
-                                "scope": "project",
-                                "kind": "owned-file",
-                                "sha256": digest,
-                                "ownerVersion": version,
-                                "fragment": None,
-                            })
+                            entries.append(_m_entry(f".chaos-engine/{rel}", "project", "owned-file", digest, version))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 pass
         hosts_receipt = project / ".chaos-engine-hosts.json"
@@ -217,36 +214,15 @@ def synthesize_legacy_manifest(
                             or rel.endswith("lifecycle.json")
                         ):
                             kind = "merged-entry"
-                        entries.append({
-                            "path": rel,
-                            "scope": "project",
-                            "kind": kind,
-                            "sha256": sha256_bytes(raw),
-                            "ownerVersion": version,
-                            "fragment": None,
-                        })
+                        entries.append(_m_entry(rel, "project", kind, sha256_bytes(raw), version))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 pass
         legacy_opencode = project / ".opencode" / "plugins" / "chaos-engine-receipt.js"
         if legacy_opencode.is_file() and not legacy_opencode.is_symlink():
-            entries.append({
-                "path": ".opencode/plugins/chaos-engine-receipt.js",
-                "scope": "project",
-                "kind": "owned-file",
-                "sha256": sha256_file(legacy_opencode),
-                "ownerVersion": version,
-                "fragment": None,
-            })
+            entries.append(_m_entry(".opencode/plugins/chaos-engine-receipt.js", "project", "owned-file", sha256_file(legacy_opencode), version))
         if not entries and not (project / ".chaos-engine").is_dir():
             return None
-        return {
-            "schemaVersion": SCHEMA_VERSION,
-            "scope": "project",
-            "commit": commit,
-            "version": version,
-            "entries": entries,
-            "synthesized": True,
-        }
+        return {"schemaVersion": SCHEMA_VERSION, "scope": "project", "commit": commit, "version": version, "entries": entries, "synthesized": True}
 
     if scope == "user" and data_root is not None:
         existing = read_install_manifest(user_manifest_path(data_root))
@@ -282,38 +258,13 @@ def synthesize_legacy_manifest(
                         digest = sha256_file(p_obj)
                     except OSError:
                         digest = ""
-                entries.append({
-                    "path": p_str,
-                    "scope": "user",
-                    "kind": kind,
-                    "sha256": digest,
-                    "ownerVersion": version,
-                    "fragment": None,
-                })
+                entries.append(_m_entry(p_str, "user", kind, digest, version))
         if home is not None:
-            for legacy_rel in (
-                ".grok/hooks/chaos-engine.json",
-                ".copilot/hooks/chaos-engine.json",
-                ".config/opencode/plugins/chaos-engine-user.js",
-            ):
+            for legacy_rel in (".grok/hooks/chaos-engine.json", ".copilot/hooks/chaos-engine.json", ".config/opencode/plugins/chaos-engine-user.js"):
                 lp = home / legacy_rel
                 if lp.is_file() and not lp.is_symlink():
-                    entries.append({
-                        "path": str(lp),
-                        "scope": "user",
-                        "kind": "owned-file",
-                        "sha256": sha256_file(lp),
-                        "ownerVersion": version,
-                        "fragment": None,
-                    })
-        return {
-            "schemaVersion": SCHEMA_VERSION,
-            "scope": "user",
-            "commit": commit,
-            "version": version,
-            "entries": entries,
-            "synthesized": True,
-        }
+                    entries.append(_m_entry(str(lp), "user", "owned-file", sha256_file(lp), version))
+        return {"schemaVersion": SCHEMA_VERSION, "scope": "user", "commit": commit, "version": version, "entries": entries, "synthesized": True}
     return None
 
 
@@ -398,13 +349,7 @@ def diff_manifests(
                 continue
         removed.append(path_key)
 
-    return ManifestDiff(
-        added=tuple(sorted(added)),
-        changed=tuple(sorted(changed)),
-        removed=tuple(sorted(removed)),
-        kept_edited=tuple(sorted(kept_edited)),
-        unchanged=tuple(sorted(unchanged)),
-    )
+    return ManifestDiff(added=tuple(sorted(added)), changed=tuple(sorted(changed)), removed=tuple(sorted(removed)), kept_edited=tuple(sorted(kept_edited)), unchanged=tuple(sorted(unchanged)))
 
 
 def _find_marker_spans(text: str, start_marker: str, end_marker: str) -> list[tuple[int, int]] | None:
@@ -707,11 +652,7 @@ def merge_json_hooks_preserving_format(
             already_exact = False
         if not isinstance(current_list, list):
             continue
-        stripped, removed = _strip_ce_from_handler_list(
-            current_list,
-            recorded_commands=cmd_set,
-            is_ce_command=is_ce_command,
-        )
+        stripped, removed = _strip_ce_from_handler_list(current_list, recorded_commands=cmd_set, is_ce_command=is_ce_command)
         desired_tail = list(desired_entries)
         if removed == len(desired_tail) and len(current_list) == len(stripped) + len(desired_tail):
             existing_ce = [item for item in current_list if item not in stripped]
@@ -753,11 +694,7 @@ def strip_json_hooks_preserving_format(
     for event_name, entries in list(hooks.items()):
         if not isinstance(entries, list):
             continue
-        stripped, removed = _strip_ce_from_handler_list(
-            entries,
-            recorded_commands=cmd_set,
-            is_ce_command=is_ce_command,
-        )
+        stripped, removed = _strip_ce_from_handler_list(entries, recorded_commands=cmd_set, is_ce_command=is_ce_command)
         if removed:
             total_removed += removed
             hooks[event_name] = stripped
@@ -947,4 +884,19 @@ def restore_user_files_on_uninstall(
             atomic_write_bytes(path, base64.b64decode(str(item["pre_b64"])))
         elif path.is_file() and not path.is_symlink():
             path.unlink()
+
+
+def validate_json_files(paths: object) -> None:
+    """Fail loudly if any existing non-symlink JSON target is unreadable or invalid."""
+    for target in paths:
+        p = Path(target)
+        if not p.is_file() or p.is_symlink():
+            continue
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as err:
+            raise ValueError(f"invalid JSON in {p}: {err}") from err
+        if not isinstance(doc, dict):
+            raise ValueError(f"expected JSON object in {p}")
+
 

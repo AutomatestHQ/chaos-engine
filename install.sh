@@ -96,7 +96,11 @@ extract_tar() {
     tar -xf "$_tar_archive" -C "$_tar_dest" || _tar_status=$?
     return "$_tar_status"
   fi
-  "${ce_restore_python:-python3}" -m tarfile -e "$_tar_archive" "$_tar_dest"
+  if [ -n "${ce_restore_python:-}" ]; then
+    "$ce_restore_python" -m tarfile -e "$_tar_archive" "$_tar_dest"
+  else
+    python3 -m tarfile -e "$_tar_archive" "$_tar_dest"
+  fi
 }
 
 # xattr quarantine clear (#627): strip com.apple.quarantine from downloads.
@@ -516,7 +520,7 @@ chaos_engine_python_accepts() {
   fi
   if [ ! -s "$_ce_nonce_file" ]; then
     rm -f "$_ce_nonce_file"
-    return 0
+    return 1
   fi
   if od -An -tx1 "$_ce_nonce_file" | grep -q ' 00'; then
     rm -f "$_ce_nonce_file"
@@ -822,11 +826,13 @@ _ce_check_project_target() {
   _target=$1
   [ "$_ce_effective_scope" = "user" ] && return 0
   [ -n "${allow_non_project_flag:-}" ] && return 0
+  [ "${CHAOS_ENGINE_ALLOW_NON_PROJECT:-}" = "1" ] && return 0
   _resolved=$(CDPATH='' cd -- "$_target" 2>/dev/null && pwd -P || printf '%s' "$_target")
-  _home=$(CDPATH='' cd -- "${HOME:-}" 2>/dev/null && pwd -P || printf '%s' "${HOME:-}")
+  _home_raw=${CHAOS_ENGINE_USER_HOME:-${HOME:-}}
+  _home=$(CDPATH='' cd -- "$_home_raw" 2>/dev/null && pwd -P || printf '%s' "$_home_raw")
   case "$_resolved" in
-    /|/usr|/etc|/bin|/sbin|/lib|/lib64|/opt|/var|/System|/Library|/Applications)
-      echo "ChaosEngine: refused — ${_resolved} is not a project (refused root/home/system directory)." >&2
+    /|/usr|/etc|/bin|/sbin|/lib|/lib64|/opt|/var|/tmp|/private/tmp|/System|/Library|/Applications)
+      echo "ChaosEngine: refused - ${_resolved} is not a project (refused root/home/system directory)." >&2
       echo "fix-next: cd into your project folder and rerun, or pass --allow-non-project" >&2
       exit 2
       ;;
@@ -1092,7 +1098,6 @@ if [ "${CHAOS_ENGINE_ARGV_ONLY:-}" = 1 ]; then
 fi
 # Host probes stay after the resolve/argv exits so a Store python3 alias cannot
 # fail a dry flag check, and so JAVA_HOME is not required to print argv.
-assert_maven_tools_jdk_preflight "$maven_tools_mode" "$with_maven_tools"
 select_chaos_engine_python
 if [ "${CHAOS_ENGINE_PYTHON_PROBE_ONLY:-}" = 1 ]; then
   printf '%s\n' "$python"
@@ -1131,6 +1136,7 @@ esac
 
 _ce_resolve_effective_scope "$project"
 _ce_check_project_target "$project"
+assert_maven_tools_jdk_preflight "$maven_tools_mode" "$with_maven_tools"
 _ce_can_stage0_tty() {
   [ -t 2 ] || return 1
   [ -z "$quiet_flag" ] && [ -z "$json_flag" ] || return 1

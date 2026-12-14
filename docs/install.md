@@ -124,14 +124,14 @@ The catalog, the precedence, and the telemetry statement are in [docs/configurat
 
 ### Install steps & scoped backup
 
-The installer runs 14 ordered steps (`<= 16` chars each): `Check project` -> `Set up Python` (Stage-0) -> `Resolve source` -> `Download source` -> `Plan changes` -> `Back up` -> `Install core` -> `Install tools` -> `Configure agents` -> `Git hooks` -> `Activate clients` -> `Verify` -> `Optimize` -> `Clean up` (plus optional `Maven tools`, `Pack tools`, and failure-only `Roll back`).
+The Stage-1 installer runs 13 ordered steps (`<= 16` chars each; 11 with `--skip-tools`), after Stage-0 `Set up Python`: `Check project` -> `Resolve source` -> `Download source` -> `Plan changes` -> `Back up` -> `Install core` -> `Install tools` -> `Git hooks` -> `Configure agents` -> `Activate clients` -> `Verify` -> `Optimize` -> `Clean up` (plus optional `Maven tools`, `Pack tools`, and failure-only `Roll back`).
 
 - **Project guard (`Check project`)**: project-scoped runs refuse `/`, drive roots, `$HOME`, system directories, and folders with neither `.git` nor project markers before downloading or writing anything (override with `--allow-non-project`).
 - **Scoped backup (`Back up`)**: copies only files in `Plan changes` (`~/.local/state/chaos-engine/backups/<UTC>-<pid>/` on Linux/macOS or `%LOCALAPPDATA%\chaos-engine\state\backups\<UTC>-<pid>\` on Windows), gated by free space and `CHAOS_ENGINE_BACKUP_MAX_MB` (default `50`), then deletes the backup in `Clean up` unless `--keep-backup` is passed. On any failure or `SIGINT`/`SIGTERM`, `Roll back` restores changed/deleted files in reverse order without deleting foreign files.
 
 ## Install scope
 
-`--scope` defaults to `project`. The bare one-liner does not pass it.
+`--scope` defaults to `user` for the bare one-liner (`project` inside `install.py` or when `.chaos-engine/` already exists without `--migrate-to-user`).
 
 | Scope | What is written |
 | --- | --- |
