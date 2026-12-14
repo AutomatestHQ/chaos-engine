@@ -112,6 +112,7 @@ OWNER_FINISH_CONTINUE = (
 OWNER_FINISH_ENV = "CHAOS_ENGINE_OWNER_FINISH_GOAL"
 OWNER_FINISH_STATE = "owner-finish-goal.json"
 DONE = "done"
+TERMINAL_STEPS = frozenset({DONE, "dismissed", "archived"})
 # #8065: work roots a reboot wipes. Refused outright; other volatile roots only warn.
 REFUSED_VOLATILE_ROOTS = ("/tmp", "/dev/shm")
 VOLATILE_FS_TYPES = frozenset({"tmpfs", "ramfs"})
@@ -853,8 +854,8 @@ def brief(name: str) -> str | None:
     parts = [f"{name}: last step {merged['step']!r} at {when}", f"session {sessions}"]
     parts += [f"{key} {merged[key]}" for key in ("branch", "pr", "head", "workdir") if key in merged]
     text = "; ".join(parts)
-    if merged["step"] == DONE:
-        text += "\nstatus: done; nothing to resume"
+    if merged["step"] in TERMINAL_STEPS:
+        text += f"\nstatus: {merged['step']}; nothing to resume"
         text += "\n" + table if table else ""
         if pdca_diag:
             text += "\n" + "\n".join(pdca_diag)
@@ -1001,7 +1002,7 @@ def stop_cause(rows: list[dict], now: float | None = None) -> str:
     if not timed:
         return ""
     last = timed[-1]
-    if last.get("step") == DONE:
+    if last.get("step") in TERMINAL_STEPS:
         return ""
     stamp = time.strftime("%H:%M", time.localtime(last["t"]))
     step = next((row["step"] for row in reversed(timed) if "step" in row), "?")
@@ -1141,7 +1142,7 @@ def has_items_for_workdir(project: str | os.PathLike) -> bool:
     for path in sorted(root.glob("*.jsonl")):
         rows = entries(path.stem)
         stepped = [r for r in rows if "step" in r]
-        if stepped and stepped[-1].get("step") == DONE:
+        if stepped and stepped[-1].get("step") in TERMINAL_STEPS:
             continue
         wd = last_field(rows, "workdir") or ""
         if not wd:
@@ -1162,7 +1163,7 @@ def open_tasks() -> list[str]:
         if not all_rows:
             continue
         rows = [row for row in all_rows if "step" in row]
-        if rows and rows[-1].get("step") in {DONE, "dismissed", "archived"}:
+        if rows and rows[-1].get("step") in TERMINAL_STEPS:
             continue
         if rows or items(path.stem):
             names.append(path.stem)

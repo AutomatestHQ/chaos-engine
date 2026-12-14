@@ -91,10 +91,14 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
                 "## Riskiest assumption\nChecked by `tests/scripts/test_mega_backlog_hooks_and_ci.py`.\n"
             )
             cmd = f"cd {wt} && gh pr create --title 'feat: demo' --body '{valid_body}'"
+            (wt / "pr-body-good.md").write_text(valid_body, encoding="utf-8")
+            (wt / "pr-body-bad.md").write_text("No sections here.\n", encoding="utf-8")
             prev = Path.cwd()
             os.chdir(main_repo)
             try:
                 self.assertEqual("", GUARD._pr_body_block((cmd,)))
+                self.assertEqual("", GUARD._pr_body_block((f"cd {wt} && gh pr create --title 'feat: demo' --body-file pr-body-good.md",)))
+                self.assertNotEqual("", GUARD._pr_body_block((f"cd {wt} && gh pr create --title 'feat: demo' --body-file pr-body-bad.md",)))
             finally:
                 os.chdir(prev)
 
@@ -114,10 +118,13 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
                 LEDGER.record("stale-task", "pr", workdir=str(repo), head=old_head)
                 LEDGER.record_item("stale-task", "I1", status="todo", files=["a.py"], goal="g", check="pytest", workdir=str(repo))
                 self.assertEqual("stale_ledger", CG.evaluate_task_stop(LEDGER, repo, session_id="", task_name="stale-task", require_session_match=True, record_progress=False)["reason"])
+                self.assertTrue(LEDGER.has_items_for_workdir(repo))
 
                 rc = subprocess.run([sys.executable, str(HARNESS / "tool.py"), "checkpoint", "stale-task", "--dismiss"], env=env, capture_output=True, text=True, check=False)
                 self.assertEqual(0, rc.returncode, rc.stderr)
                 self.assertEqual([], LEDGER.unfinished(repo))
+                self.assertFalse(LEDGER.has_items_for_workdir(repo))
+                self.assertEqual("", LEDGER.stop_cause(LEDGER.entries("stale-task")))
 
     def test_865_867_868_shift_left_checks(self) -> None:
         self.assertEqual([], THIN.check_skill_router_pins(ROOT))

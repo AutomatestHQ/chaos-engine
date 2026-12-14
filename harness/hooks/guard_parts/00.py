@@ -975,9 +975,12 @@ def commit_identity_pre_commit_reason(cwd: Path, commands: tuple[str, ...]) -> s
 
 
 
-def _read_body_file(value: str) -> str | None:
+def _read_body_file(value: str, cwd: Path | None = None) -> str | None:
     try:
-        return Path(value).read_text(encoding="utf-8")
+        candidate = Path(value)
+        if not candidate.is_absolute() and cwd is not None:
+            candidate = cwd / candidate
+        return candidate.read_text(encoding="utf-8")
     except OSError:
         return None
 
@@ -1035,7 +1038,7 @@ def _shell_statements(command: str) -> list[str]:
     return [part.strip() for part in parts if part.strip()]
 
 
-def _pr_body_argument(arguments: list[str]) -> str | None:
+def _pr_body_argument(arguments: list[str], cwd: Path | None = None) -> str | None:
     """Body text of ``gh pr create|edit`` arguments; None when absent or unreadable."""
     body = None
     for index, item in enumerate(arguments):
@@ -1044,7 +1047,7 @@ def _pr_body_argument(arguments: list[str]) -> str | None:
         if value is None:
             continue
         if flag in {"--body-file", "-F"}:
-            body = _read_body_file(value)
+            body = _read_body_file(value, cwd=cwd)
         elif flag in {"--body", "-b"}:
             body = value
     return body
@@ -1168,7 +1171,7 @@ def _pr_body_block(commands: tuple[str, ...]) -> str:
             verb = _gh_pr_verb(arguments) if head == "gh" else None
             if verb not in {"create", "edit"}:
                 continue
-            body = _pr_body_argument(arguments)
+            body = _pr_body_argument(arguments, cwd=effective_cwd)
             branch = (
                 _pr_create_branch(arguments, cwd=effective_cwd)
                 if verb == "create" and body is not None
