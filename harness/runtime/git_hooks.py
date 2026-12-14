@@ -82,7 +82,7 @@ _PRE_COMMIT = _PREAMBLE + _PY + """"$PY" "$(dirname "$0")/secret_guard.py" --sta
 # H-IDENTITY: block ChaosEngine authorship outside the allowed-repo map.
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=
 if [ -n "$ROOT" ]; then
-  for cand in "$ROOT/.chaos-engine/runtime/commit_identity.py" "$ROOT/harness/runtime/commit_identity.py" "$ROOT/.chaos-engine/commit_identity.py" "$ROOT/chaos-engine/commit_identity.py"; do
+  for cand in "$ROOT/.chaos-engine/runtime/commit_identity.py" "$ROOT/harness/runtime/commit_identity.py" "$ROOT/.chaos-engine/commit_identity.py" "$ROOT/chaos-engine/commit_identity.py" "$(dirname "$0")/commit_identity.py"; do
     if [ -f "$cand" ]; then
       "$PY" "$cand" --pre-commit || exit 1
       break
@@ -98,7 +98,7 @@ _PRE_PUSH = _PREAMBLE + _PY + """refs=$(cat)
 printf '%s\\n' "$refs" | "$PY" "$(dirname "$0")/secret_guard.py" --push || exit 1
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=
 if [ -n "$ROOT" ] && [ -f "$ROOT/.chaos-engine/pre-push.json" ]; then
-  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py"; do
+  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do
     if [ -f "$_ce_gh" ]; then
       "$PY" "$_ce_gh" --adopter-pre-push "$ROOT" || exit 1
       break
@@ -349,6 +349,10 @@ def install_secret_guard(project: Path, guard_source: Path) -> dict[str, object]
         chained = str(default_hooks.resolve()) if _real_hooks(default_hooks) else ""
     target.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(guard_source, target / "secret_guard.py")
+    for sibling in ("commit_identity.py", "git_hooks.py"):
+        sibling_source = guard_source.parent / sibling
+        if sibling_source.is_file():
+            shutil.copyfile(sibling_source, target / sibling)
     for name in GUARDED:
         _write_executable(target / name, hook_text(name))
     shims = [

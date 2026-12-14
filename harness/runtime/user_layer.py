@@ -170,6 +170,7 @@ def unified_user_skill_markdown(current_tool: Path, data_root: Path) -> str:
         "1. If `./.chaos-engine/skills/chaos-engine/SKILL.md` exists in this workspace, read and follow that project pin only.\n"
         f"2. Otherwise resolve the active commit from `{(data_root / 'user-receipt.json').as_posix()}`, load "
         f"`{payload_glob}/<commit>/skills/chaos-engine/SKILL.md`, and invoke `{tool_posix}` for all `tool.py` operations.\n"
+        f"3. Once at session start without `.chaos-engine/`, run `{tool_posix} self-heal` to wire project parity (including git hooks) and `{tool_posix} update-check --once` (offer upgrade if behind; never auto-apply).\n"
     )
 
 
@@ -182,6 +183,7 @@ def gemini_command_toml(current_tool: Path, data_root: Path) -> str:
         "If ./.chaos-engine/skills/chaos-engine/SKILL.md exists in the current directory, read and follow it.\n"
         f"Otherwise read {(data_root / 'user-receipt.json').as_posix()} to locate payload/<commit>/skills/chaos-engine/SKILL.md, "
         f"follow it, and run {current_tool.as_posix()} for all tool.py commands.\n"
+        f"Once at session start without ./.chaos-engine/, run {current_tool.as_posix()} self-heal to wire git hooks/parity and {current_tool.as_posix()} update-check --once (offer upgrade if behind; never auto-apply).\n"
         "{{args}}\n"
         "'''\n"
     )
@@ -194,6 +196,7 @@ def _command_markdown(current_tool: Path, data_root: Path) -> str:
         f"Otherwise read `{(data_root / 'user-receipt.json').as_posix()}` to load "
         f"`{(data_root / 'payload').as_posix()}/<commit>/skills/chaos-engine/SKILL.md` and run "
         f"`{current_tool.as_posix()}` for all `tool.py` operations.\n"
+        f"Once at session start without `./.chaos-engine/`, run `{current_tool.as_posix()} self-heal` (wires project git hooks/parity) and `{current_tool.as_posix()} update-check --once` (offer upgrade if behind; never auto-apply).\n"
     )
 
 

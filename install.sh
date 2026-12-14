@@ -281,6 +281,10 @@ maven_tools_mode=native
 interactive=
 verbose=
 yes_flag=
+quiet_flag=
+json_flag=
+scope_arg=
+migrate_flag=
 forwarded_flags=
 _ce_quote_arg() {
   case "$1" in
@@ -326,6 +330,9 @@ for argument in "$@"; do
     continue
   fi
   if [ -n "$pending" ]; then
+    if [ "$pending" = "--scope" ]; then
+      scope_arg=$argument
+    fi
     _ce_append_flag "$pending" "$argument"
     pending=
     continue
@@ -334,7 +341,10 @@ for argument in "$@"; do
   [ "$argument" = "--maven-tools-mode=docker" ] && maven_tools_mode=docker
   [ "$argument" = "--interactive" ] && interactive=1
   [ "$argument" = "--verbose" ] && verbose=1
+  [ "$argument" = "--migrate-to-user" ] && migrate_flag=1
   [ "$argument" = "--yes" ] || [ "$argument" = "--no-input" ] && yes_flag=1
+  [ "$argument" = "-q" ] || [ "$argument" = "--quiet" ] && quiet_flag=1
+  [ "$argument" = "--json" ] && json_flag=1
   case "$argument" in
     --hosts)
       pending_hosts=1
@@ -355,7 +365,11 @@ for argument in "$@"; do
     --version|--shaft-skills-version|--color|--config|--mode|--scope|--instructions-placement|--user-hosts)
       pending=$argument
       ;;
-    --hosts=*|--version=*|--shaft-skills-version=*|--color=*|--config=*|--mode=*|--scope=*|--instructions-placement=*|--user-hosts=*)
+    --scope=*)
+      scope_arg=${argument#--scope=}
+      _ce_append_flag "$argument"
+      ;;
+    --hosts=*|--version=*|--shaft-skills-version=*|--color=*|--config=*|--mode=*|--instructions-placement=*|--user-hosts=*)
       _ce_append_flag "$argument"
       ;;
     -n|--dry-run|--yes|--no-input|-q|--quiet|--json|--no-color|--ascii|--no-hyperlinks|--copy-prompt|--no-modify-path|--keep-edits|--offline|--force|--no-auto-addons|--skip-pack-post-install|--verbose|--interactive|--include-local|--allow-dirty|--force-replace-source-tree|--no-user-hooks|--no-optimize|--migrate-to-user)
@@ -1182,6 +1196,29 @@ case "${1:-}" in
     ;;
 esac
 
+_ce_effective_scope=${scope_arg:-${CHAOS_ENGINE_SCOPE:-}}
+if [ -z "$_ce_effective_scope" ]; then
+  case "${CHAOS_ENGINE_MIGRATE_TO_USER:-}" in
+    1|true|TRUE|yes|YES) _ce_effective_scope=user ;;
+    *)
+      if [ -n "$migrate_flag" ]; then
+        _ce_effective_scope=user
+      elif [ -d "${project}/.chaos-engine" ]; then
+        _ce_effective_scope=project
+      else
+        _ce_effective_scope=user
+      fi
+      ;;
+  esac
+fi
+_ce_stage0_status() {
+  [ -t 2 ] || return 0
+  [ -z "$quiet_flag" ] && [ -z "$json_flag" ] || return 0
+  [ "${CHAOS_ENGINE_QUIET:-}" != "1" ] && [ "${CHAOS_ENGINE_JSON:-}" != "1" ] || return 0
+  printf '%s\n' "$1" >&2
+}
+_ce_stage0_status "ChaosEngine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/chaos-engine-bootstrap-XXXXXX")"
 ce_project_snap=$(mktemp -d "${TMPDIR:-/tmp}/ce-snap-XXXXXX")
 ce_rollback_snap="$work/ce-rollback"
@@ -1197,7 +1234,7 @@ elif command -v python3 >/dev/null 2>&1 && ! is_store_python "$(command -v pytho
 fi
 trap on_interrupt INT TERM
 trap cleanup_install EXIT
-if [ -n "${ce_restore_python:-}" ]; then
+if [ "$_ce_effective_scope" != "user" ] && [ -n "${ce_restore_python:-}" ]; then
   snapshot_project_bytes
   snapshot_rollback_bytes
 fi
@@ -1209,6 +1246,7 @@ fi
 # #7766: provision Python 3.14+ before the download/lifecycle prompt.
 managed_uv=
 if [ -z "$python" ]; then
+  _ce_stage0_status "ChaosEngine: downloading uv & Python 3.14 runtime..."
   system=$(uname -s) || {
     status=$?
     note_stage0
@@ -1267,7 +1305,7 @@ if [ -z "$python" ]; then
   run_or_stage0 ln -sfn "$interp" "$shim_dir/python3"
   run_or_stage0 ln -sfn "$interp" "$shim_dir/python"
   run_or_stage0 export PATH="$shim_dir:$PATH"
-  if [ -z "${ce_restore_python:-}" ]; then
+  if [ "$_ce_effective_scope" != "user" ] && [ -z "${ce_restore_python:-}" ]; then
     ce_restore_python=$interp
     snapshot_project_bytes
     snapshot_rollback_bytes
@@ -1386,15 +1424,18 @@ case "$script_path" in
       elif [ -f "$script_dir/bootstrap.py" ] && is_chaos_engine_source_tree "$script_dir"; then
         cp "$script_dir/bootstrap.py" "$bootstrap"
       else
+        _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
         fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
         fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
       fi
     else
+      _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
       fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
       fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
     fi
     ;;
   *)
+    _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
     fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
     fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
     ;;

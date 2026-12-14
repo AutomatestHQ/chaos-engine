@@ -24,6 +24,8 @@ Hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, 
 
 Issue-first: `gh issue view <N>`, verify vs live.
 
+Session start (once): run `tool.py self-heal` (wires user-scope git hooks/parity) and `tool.py update-check --once` (offer upgrade if behind; never auto-apply).
+
 Sticky task tracker is enabled by default (`plan.pane_mode`: auto/split-only/window/off). 2+ steps: `tool.py plan new`, pin `.chaos-engine-state/active-checklist.md`.
 
 Run `tool.py retrieve` before search; record `retrieve: used|skipped(<reason>)` ([retrieve-first](../../references/retrieve-first.md)). MemPalace: `tool.py retrieve --store mempalace`. Graphify: `tool.py brain explain`.

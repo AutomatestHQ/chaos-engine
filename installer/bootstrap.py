@@ -2672,6 +2672,14 @@ class _StderrProxy:
         raise OSError("stderr has no fileno")
 
 
+def _format_scope_label(scope: str) -> str:
+    return {
+        "user": "user-scoped (global)",
+        "project": "project-scoped",
+        "both": "project + user-scoped",
+    }.get(scope, scope)
+
+
 class InstallReporter:
     """Dependency-free installer status renderer; UX always goes to stderr."""
 
@@ -2739,6 +2747,7 @@ class InstallReporter:
         self._commit_logged = False
         self._log_header_sent = False
         self.user_scope: bool = False
+        self.scope: str | None = None
 
     def _stderr_is_tty(self) -> bool:
         if self._env.get("TERM") == "dumb":
@@ -3104,6 +3113,8 @@ class InstallReporter:
 
     def _header_lines(self) -> list[str]:
         lines: list[str] = []
+        if self.scope:
+            lines.append(self._aligned_live_row("Scope", _format_scope_label(strip_controls(self.scope)), indent=""))
         if self.project_root:
             lines.append(self._aligned_live_row("Project", strip_controls(self.project_root), indent=""))
         if self.source_label:
@@ -4101,6 +4112,24 @@ def format_install_report(
                 "Global (user — active in every folder)"
                 if unicode
                 else "Global (user - active in every folder)",
+                color=color,
+                intensity=intensity,
+            )
+        )
+    elif scope == "both":
+        lines.append(
+            _align_report(
+                "Scope",
+                "Project + user-scoped (overlay + global)",
+                color=color,
+                intensity=intensity,
+            )
+        )
+    else:
+        lines.append(
+            _align_report(
+                "Scope",
+                "Project-scoped (.chaos-engine in this workspace)",
                 color=color,
                 intensity=intensity,
             )
@@ -8573,8 +8602,17 @@ def install_latest(
         project, skip_tools=skip_tools, requested=with_maven_tools
     )
     reporter = reporter or InstallReporter()
-    _resolve_announced_version(repository, branch, opener, install_args)
+    resolved_scope = str(
+        getattr(install_args, "_resolved_scope", None)
+        or ("user" if _install_args_user_scope(install_args) else "project")
+    )
+    reporter.scope = resolved_scope
+    reporter.user_scope = resolved_scope == "user"
     reporter.announce(project, repository, branch or "default")
+    _resolve_announced_version(repository, branch, opener, install_args)
+    if reporter.cursor:
+        with reporter._lock:
+            reporter._render_locked()
     terminal_context, terminal_input = _open_install_terminal(interactive, terminal_factory)
     if terminal_input is not None:
         completion_targets = run_first_run_wizard(

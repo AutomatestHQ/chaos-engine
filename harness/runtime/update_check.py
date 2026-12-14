@@ -6,8 +6,11 @@ A failed fetch does not raise and does not change files.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -58,7 +61,7 @@ def _default_fetcher() -> str:
             "User-Agent": "chaosengine-update-check",
         },
     )
-    with urllib.request.urlopen(request, timeout=5) as response:  # nosec B310 - fixed GitHub releases URL
+    with urllib.request.urlopen(request, timeout=2) as response:  # nosec B310 - fixed GitHub releases URL
         payload = json.loads(response.read().decode("utf-8"))
     tag = payload.get("tag_name") if isinstance(payload, dict) else None
     if not isinstance(tag, str) or not tag.strip():
@@ -136,3 +139,69 @@ def session_start_update_check(
     except Exception:
         return "update check failed"
     return f"update confirmed: {remote}"
+
+
+_MAX_RECORDED_SESSIONS = 64
+
+
+def format_update_offer(status: str, installed: str = "") -> str:
+    """Return a non-intrusive update offer when behind latest, else empty string."""
+    if not isinstance(status, str) or not status.startswith("update available:"):
+        return ""
+    remote = status.split(":", 1)[1].strip()
+    current_note = f" (current {installed})" if installed else ""
+    return (
+        f"ChaosEngine update available: {remote}{current_note}. "
+        "Ask the user before running `tool.py upgrade` (never auto-apply)."
+    )
+
+
+def session_update_check_once(
+    session_id: str,
+    state_root: Path,
+    *,
+    fetcher: Callable[[], object] | None = None,
+    installed_version: str | None = None,
+    confirm: bool = False,
+    installed: str | None = None,
+    apply: Callable[[str], None] | None = None,
+    version_file: Path | None = None,
+) -> str:
+    """Run ``session_start_update_check`` at most once per ``session_id`` under ``state_root``."""
+    sid = str(session_id or "").strip()
+    marker_path = Path(state_root) / "update-check-sessions.json"
+    key = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:16] if sid else ""
+    recorded: dict[str, dict[str, object]] = {}
+    if key and marker_path.is_file():
+        try:
+            loaded = json.loads(marker_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                recorded = {str(k): v for k, v in loaded.items() if isinstance(v, dict)}
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            recorded = {}
+        if key in recorded:
+            return "skipped"
+    status = session_start_update_check(
+        fetcher=fetcher,
+        installed_version=installed_version,
+        confirm=confirm,
+        installed=installed,
+        apply=apply,
+        version_file=version_file,
+    )
+    if key:
+        try:
+            marker_path.parent.mkdir(parents=True, exist_ok=True)
+            recorded[key] = {"ts": round(time.time(), 3), "status": status}
+            if len(recorded) > _MAX_RECORDED_SESSIONS:
+                ordered = sorted(
+                    recorded.items(),
+                    key=lambda item: float(item[1].get("ts", 0.0)) if isinstance(item[1].get("ts"), (int, float)) else 0.0,
+                )
+                recorded = dict(ordered[-_MAX_RECORDED_SESSIONS:])
+            tmp_path = marker_path.with_name(f".{marker_path.name}.{os.getpid()}.tmp")
+            tmp_path.write_text(json.dumps(recorded, sort_keys=True) + "\n", encoding="utf-8")
+            os.replace(tmp_path, marker_path)
+        except OSError:
+            pass
+    return status

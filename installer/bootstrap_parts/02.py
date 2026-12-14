@@ -1,3 +1,11 @@
+def _format_scope_label(scope: str) -> str:
+    return {
+        "user": "user-scoped (global)",
+        "project": "project-scoped",
+        "both": "project + user-scoped",
+    }.get(scope, scope)
+
+
 class InstallReporter:
     """Dependency-free installer status renderer; UX always goes to stderr."""
 
@@ -65,6 +73,7 @@ class InstallReporter:
         self._commit_logged = False
         self._log_header_sent = False
         self.user_scope: bool = False
+        self.scope: str | None = None
 
     def _stderr_is_tty(self) -> bool:
         if self._env.get("TERM") == "dumb":
@@ -430,6 +439,8 @@ class InstallReporter:
 
     def _header_lines(self) -> list[str]:
         lines: list[str] = []
+        if self.scope:
+            lines.append(self._aligned_live_row("Scope", _format_scope_label(strip_controls(self.scope)), indent=""))
         if self.project_root:
             lines.append(self._aligned_live_row("Project", strip_controls(self.project_root), indent=""))
         if self.source_label:
@@ -1427,6 +1438,24 @@ def format_install_report(
                 "Global (user — active in every folder)"
                 if unicode
                 else "Global (user - active in every folder)",
+                color=color,
+                intensity=intensity,
+            )
+        )
+    elif scope == "both":
+        lines.append(
+            _align_report(
+                "Scope",
+                "Project + user-scoped (overlay + global)",
+                color=color,
+                intensity=intensity,
+            )
+        )
+    else:
+        lines.append(
+            _align_report(
+                "Scope",
+                "Project-scoped (.chaos-engine in this workspace)",
                 color=color,
                 intensity=intensity,
             )

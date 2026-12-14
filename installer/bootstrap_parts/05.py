@@ -1063,8 +1063,17 @@ def install_latest(
         project, skip_tools=skip_tools, requested=with_maven_tools
     )
     reporter = reporter or InstallReporter()
-    _resolve_announced_version(repository, branch, opener, install_args)
+    resolved_scope = str(
+        getattr(install_args, "_resolved_scope", None)
+        or ("user" if _install_args_user_scope(install_args) else "project")
+    )
+    reporter.scope = resolved_scope
+    reporter.user_scope = resolved_scope == "user"
     reporter.announce(project, repository, branch or "default")
+    _resolve_announced_version(repository, branch, opener, install_args)
+    if reporter.cursor:
+        with reporter._lock:
+            reporter._render_locked()
     terminal_context, terminal_input = _open_install_terminal(interactive, terminal_factory)
     if terminal_input is not None:
         completion_targets = run_first_run_wizard(

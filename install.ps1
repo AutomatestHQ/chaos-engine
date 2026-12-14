@@ -1321,16 +1321,24 @@ try {
     }
 
     Assert-ChaosEngineMavenToolsJdkPreflight -WithMavenTools:$WithMavenTools -MavenToolsMode $MavenToolsMode
+    $effectiveScope = if (-not [string]::IsNullOrWhiteSpace($Scope)) { $Scope.Trim().ToLowerInvariant() } elseif (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_SCOPE)) { $env:CHAOS_ENGINE_SCOPE.Trim().ToLowerInvariant() } elseif ($MigrateToUser) { "user" } elseif (Test-Path -LiteralPath (Join-Path $project ".chaos-engine")) { "project" } else { "user" }
+    function Write-ChaosEngineImmediateStatus([string]$Message) {
+        if ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1") { return }
+        [Console]::Error.WriteLine($Message)
+    }
+    Write-ChaosEngineImmediateStatus "ChaosEngine: starting ${effectiveScope}-scoped installation (${repository}@${branch})..."
     $work = Join-Path ([System.IO.Path]::GetTempPath()) ("chaos-engine-bootstrap-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $work | Out-Null
     $snap = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-snap-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $snap | Out-Null
-    Save-ChaosEngineProjectBytes -Project $project -Snap $snap
-    $snapReady = $true
     $rollback = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-rollback-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $rollback | Out-Null
-    Save-ChaosEngineRollbackBytes -Project $project -Snap $rollback
-    $rollbackReady = $true
+    if ($effectiveScope -ne "user") {
+        Save-ChaosEngineProjectBytes -Project $project -Snap $snap
+        $snapReady = $true
+        Save-ChaosEngineRollbackBytes -Project $project -Snap $rollback
+        $rollbackReady = $true
+    }
     $bootstrap = Join-Path $work "bootstrap.py"
     if ($PSBoundParameters.ContainsKey("Verbose")) {
         Write-ChaosEngineStage0Note
@@ -1338,6 +1346,7 @@ try {
     # #7766: locate or provision Python 3.14+ before the download/lifecycle prompt.
     $managedUv = $null
     if ($null -eq $python) {
+        Write-ChaosEngineImmediateStatus "ChaosEngine: downloading Python 3.14 runtime..."
         if (Test-ChaosEngineSmartAppControl) {
             # #627: Smart App Control blocks unsigned uv-managed interpreters;
             # SAC skips uv python install. Use signed system CPython or
@@ -1372,6 +1381,7 @@ try {
         Copy-Item -LiteralPath $localBootstrap -Destination $bootstrap
     }
     else {
+        Write-ChaosEngineImmediateStatus "ChaosEngine: downloading installer bootstrap..."
         $response = $null
         try {
             $response = Read-ChaosEngineUrl $bootstrapUrl
