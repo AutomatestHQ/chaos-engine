@@ -208,11 +208,11 @@ def session_update_check_once(
     return status
 
 
-def _default_state_root(installed_root: Path, project: Path) -> Path:
+def _load_user_paths(installed_root: Path):
     try:
-        from runtime.user_paths import workspace_state_dir
+        from runtime import user_paths
 
-        return Path(workspace_state_dir(project))
+        return user_paths
     except Exception:
         pass
     try:
@@ -227,11 +227,44 @@ def _default_state_root(installed_root: Path, project: Path) -> Path:
     ):
         if cand.is_file() and load_module is not None:
             try:
-                return Path(load_module("_chaos_engine_up_cli", cand).workspace_state_dir(project))
+                return load_module("_chaos_engine_up_cli", cand)
             except Exception:
                 pass
             break
+    return None
+
+
+def _default_state_root(installed_root: Path, project: Path) -> Path:
+    up = _load_user_paths(installed_root)
+    if up is not None and hasattr(up, "workspace_state_dir"):
+        try:
+            return Path(up.workspace_state_dir(project))
+        except Exception:
+            pass
     return project / ".chaos-engine-state"
+
+
+def _resolve_cli_session_id(installed_root: Path, resolved_state: Path, explicit: str) -> str:
+    sid = str(explicit or "").strip()
+    if sid:
+        return sid
+    up = _load_user_paths(installed_root)
+    if up is not None and hasattr(up, "resolve_env_session_id"):
+        try:
+            sid = str(up.resolve_env_session_id() or "").strip()
+        except Exception:
+            sid = ""
+        if sid:
+            return sid
+    latest_path = resolved_state / "sessions" / "latest"
+    if latest_path.is_file():
+        try:
+            sid = latest_path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            sid = ""
+        if sid:
+            return sid
+    return f"ppid:{os.getppid()}"
 
 
 def update_check_cli(
@@ -248,7 +281,7 @@ def update_check_cli(
         return 0
     once = False
     json_out = False
-    session_id = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip()
+    explicit_session = ""
     idx = 0
     while idx < len(arguments):
         arg = arguments[idx]
@@ -257,10 +290,10 @@ def update_check_cli(
         elif arg == "--json":
             json_out = True
         elif arg == "--session" and idx + 1 < len(arguments):
-            session_id = arguments[idx + 1].strip()
+            explicit_session = arguments[idx + 1].strip()
             idx += 1
         elif arg.startswith("--session="):
-            session_id = arg.split("=", 1)[1].strip()
+            explicit_session = arg.split("=", 1)[1].strip()
         else:
             print("usage: tool.py update-check [--once] [--session ID] [--project DIR] [--json]", file=sys.stderr)
             return 2
@@ -273,8 +306,9 @@ def update_check_cli(
         release_override = os.environ.get("CHAOS_ENGINE_RELEASE_VERSION", "").strip()
         if release_override:
             fetcher = lambda: release_override
-    if once and session_id:
-        status = session_update_check_once(session_id, resolved_state, fetcher=fetcher, version_file=version_file)
+    if once:
+        sid = _resolve_cli_session_id(installed_root, resolved_state, explicit_session)
+        status = session_update_check_once(sid, resolved_state, fetcher=fetcher, version_file=version_file)
     else:
         status = session_start_update_check(fetcher=fetcher, version_file=version_file)
     offer = format_update_offer(status)

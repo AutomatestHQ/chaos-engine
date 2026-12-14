@@ -624,7 +624,7 @@ def _note_session_start_update(
     Pytest sets PYTEST_CURRENT_TEST. Skip the network then. A pin or feed
     still reports, so one call site covers both the session and the tests.
     """
-    if hook_event == "SubagentStart":
+    if hook_event != "SessionStart":
         return ""
     fetcher = _pinned_release_fetcher()
     if os.environ.get("PYTEST_CURRENT_TEST") and fetcher is None:

@@ -289,24 +289,33 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
                 ctx1 = lc.session_start_context("tok", "Follow SKILL", session_id="sess-hook-1", project=repo, hook_event="SessionStart")
                 ctx2 = lc.session_start_context("tok", "Follow SKILL", session_id="sess-hook-1", project=repo, hook_event="SessionStart")
                 ctx_sub = lc.session_start_context("tok", "Follow SKILL", session_id="sess-hook-2", project=repo, hook_event="SubagentStart")
+            env_no_event = {k: v for k, v in env.items() if k != "CHAOS_ENGINE_HOOK_EVENT"}
+            with mock.patch.dict(os.environ, env_no_event, clear=True):
+                ctx_empty = lc.session_start_context("tok", "Follow SKILL", session_id="sess-hook-3", project=repo, hook_event="")
+                ctx_compact = lc.session_start_context("tok", "Follow SKILL", session_id="sess-hook-4", project=repo, hook_event="PreCompact")
             self.assertIn("9.9.9", ctx1)
             self.assertIn("upgrade", ctx1)
             self.assertIn("User-scope parity:", ctx1)
             self.assertIn("self-heal", ctx1)
-            self.assertNotIn("9.9.9", ctx2)
-            self.assertNotIn("9.9.9", ctx_sub)
-            self.assertNotIn("User-scope parity:", ctx_sub)
+            for muted in (ctx2, ctx_sub, ctx_empty, ctx_compact):
+                self.assertNotIn("9.9.9", muted)
+            for non_session_start in (ctx_sub, ctx_empty, ctx_compact):
+                self.assertNotIn("User-scope parity:", non_session_start)
+
+            upaths = _load("ce_up_858", HARNESS / "runtime" / "user_paths.py")
+            base_cli_env = {k: v for k, v in os.environ.items() if k not in (*upaths.SESSION_ID_ENV_KEYS, "CHAOS_ENGINE_RESOLVED_IDENTITY")}
+            base_cli_env["CHAOS_ENGINE_RELEASE_VERSION"] = "9.9.9"
 
             cli1 = subprocess.run(
                 [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--session", "cli-1", "--project", str(repo), "--json"],
-                env={**os.environ, "CHAOS_ENGINE_RELEASE_VERSION": "9.9.9"},
+                env=base_cli_env,
                 capture_output=True,
                 text=True,
                 check=False,
             )
             cli2 = subprocess.run(
                 [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--session", "cli-1", "--project", str(repo), "--json"],
-                env={**os.environ, "CHAOS_ENGINE_RELEASE_VERSION": "9.9.9"},
+                env=base_cli_env,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -316,6 +325,47 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             self.assertEqual("update available: 9.9.9", json.loads(cli1.stdout)["status"])
             self.assertIn("tool.py upgrade", json.loads(cli1.stdout)["offer"])
             self.assertEqual("skipped", json.loads(cli2.stdout)["status"])
+
+            codex_env = {**base_cli_env, "CODEX_THREAD_ID": "thread-858"}
+            codex1 = subprocess.run(
+                [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--project", str(repo), "--json"],
+                env=codex_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            codex2 = subprocess.run(
+                [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--project", str(repo), "--json"],
+                env=codex_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, codex1.returncode, codex1.stderr)
+            self.assertEqual(0, codex2.returncode, codex2.stderr)
+            self.assertEqual("update available: 9.9.9", json.loads(codex1.stdout)["status"])
+            self.assertEqual("skipped", json.loads(codex2.stdout)["status"])
+
+            with tempfile.TemporaryDirectory() as td2:
+                repo2 = self._clean_repo(td2)
+                plain1 = subprocess.run(
+                    [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--project", str(repo2), "--json"],
+                    env=base_cli_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                plain2 = subprocess.run(
+                    [sys.executable, str(HARNESS / "tool.py"), "update-check", "--once", "--project", str(repo2), "--json"],
+                    env=base_cli_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(0, plain1.returncode, plain1.stderr)
+                self.assertEqual(0, plain2.returncode, plain2.stderr)
+                self.assertEqual("update available: 9.9.9", json.loads(plain1.stdout)["status"])
+                self.assertEqual("skipped", json.loads(plain2.stdout)["status"])
 
 
 if __name__ == "__main__":
