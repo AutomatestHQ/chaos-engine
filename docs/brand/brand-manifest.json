@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "first_party": {
+    "chaosengine": {
+      "theme": "quantum-mandate-v4",
+      "assets": {
+        "symbol_primary": {
+          "path": "symbol-primary.svg",
+          "sha256": "13081f84f23c4138227802de457419677c41c48293820c1acd5004bdd964030e",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.25w"
+        },
+        "symbol_light": {
+          "path": "symbol-light.svg",
+          "sha256": "0d8dc294bf59cb315c7f7a9eb2443ca25268bbc79c9a580364fe86993b011fe9",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#FFFFFF",
+          "min_clear_space": "0.25w"
+        },
+        "symbol_dark": {
+          "path": "symbol-dark.svg",
+          "sha256": "78b78756507eba0e91c56a0f62fb58240bd8ed97c915b3cb627424861492cb9e",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.25w"
+        },
+        "symbol_monochrome_black": {
+          "path": "symbol-monochrome-black.svg",
+          "sha256": "653d5d524b18da7487ef6afbd252eb3f00a82c13143e3626f586bed050c45812",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#FFFFFF",
+          "min_clear_space": "0.25w"
+        },
+        "symbol_monochrome_white": {
+          "path": "symbol-monochrome-white.svg",
+          "sha256": "df45439f44574fe4aebb83968027339206c83ac855572d3ef1144d91ba0eb37d",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.25w"
+        },
+        "lockup_light": {
+          "path": "lockup-light.svg",
+          "sha256": "de42caa72466101d024dae7a7efae240fbff096e36f97d99b848f779ce427a05",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#FFFFFF",
+          "min_clear_space": "0.5h"
+        },
+        "lockup_dark": {
+          "path": "lockup-dark.svg",
+          "sha256": "fe1f4702986f9536354e05c13f7db47ed01ccc0655483a6d4636a75d9c5f141e",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.5h"
+        },
+        "favicon": {
+          "path": "favicon.svg",
+          "sha256": "cebafc4aae4f988e0ea1e884de7b13cbbc904f171c9a010ff7500cd8a9c63329",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#FFFFFF",
+          "min_clear_space": "0"
+        },
+        "favicon_dark": {
+          "path": "favicon-dark.svg",
+          "sha256": "69789204630ff9dae339da1355f8ce54e0e0d363ad480475a783c10da26002b2",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0"
+        },
+        "favicon_16": {
+          "path": "favicon-16.svg",
+          "sha256": "176d639b4433eb5a590a8733b174ae47b8f387a0d01f2008e0ef4eff4b4a07bd",
+          "viewBox": "0 0 16 16",
+          "surface_plate": "#FFFFFF",
+          "min_clear_space": "0"
+        },
+        "favicon_16_dark": {
+          "path": "favicon-16-dark.svg",
+          "sha256": "fe41ea16aa14add173c1afea056654e963f13fa70e84f867efce6e16bd85df2d",
+          "viewBox": "0 0 16 16",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0"
+        },
+        "specimen": {
+          "path": "specimen.svg",
+          "sha256": "901eae183b0ac89abe78cc5ee62accd2bf7ed92048519f9a504ef6214ce1cdbe",
+          "viewBox": "0 0 2048 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0"
+        }
+      }
+    },
+    "shaft_engine": {
+      "theme": "atlantic-evidence-v2",
+      "assets": {
+        "lockup_light": {
+          "path": "shaft/shaft-lockup-light.svg",
+          "sha256": "73a82413d504f325a709f6987be32fc955f7dbd5eebcd4dbacc6e8c52d6a0525",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#FFFFFF",
+          "min_clear_space": "0.5h"
+        },
+        "lockup_dark": {
+          "path": "shaft/shaft-lockup-dark.svg",
+          "sha256": "eba30fe7f1a0d7caa962fd4d0b82532a4c0d56497c699d413068536b2a50e49f",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#0B1220",
+          "min_clear_space": "0.5h"
+        },
+        "symbol_light": {
+          "path": "shaft/shaft-symbol-light.svg",
+          "sha256": "767ecceb355a18fdb8240443d5bee499d2fe5579cb16ef268deb2c06086a8fc2",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#FFFFFF",
+          "min_clear_space": "0.25w"
+        },
+        "symbol_dark": {
+          "path": "shaft/shaft-symbol-dark.svg",
+          "sha256": "fa748674365a399b288435ea1f6220f44ee22a8234cbf71c1eb6443b4437f543",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#0B1220",
+          "min_clear_space": "0.25w"
+        }
+      }
+    },
+    "automatest": {
+      "kind": "wordmark_plate_contract",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "1h"
+    }
+  },
+  "clients": {
+    "claude-code": {
+      "path": "clients/claude-code.svg",
+      "sha256": "11b969fec92d3c081e4bbd258086a7e957ca087cbd4b60cac2a9f376e0cd7b65",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "codex": {
+      "path": "clients/codex.svg",
+      "sha256": "be9375dd04fd15d91f06804dee9fb02bb90dab14d7a6be97c3f7a4b9b7c6263c",
+      "viewBox": "0 0 16 16",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "grok": {
+      "path": "clients/grok.svg",
+      "sha256": "19db62ae24605137c2d3f69ab5d09d5929e91f3ec6777707314c55294f619a1b",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "copilot-cli": {
+      "path": "clients/copilot-cli.svg",
+      "sha256": "bd6951b73b8f822d0fa873d3141ba8256613380395c38f30de371e12f35ba48d",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "opencode": {
+      "path": "clients/opencode.svg",
+      "sha256": "f86eed3c804a0bf1563cc0996db230b982af3ed40050c2409c11f527a1683b57",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "antigravity": {
+      "path": "clients/antigravity.svg",
+      "sha256": "fb507a2dfb378bb17ed17a3a393785cc1917574d5add28193e76616ea8d1acfb",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "cursor": {
+      "path": "clients/cursor.svg",
+      "sha256": "04ed9a91b3b3280c2c3ea175f1c7827072ab43f745ad4d20c707cacae508fc5f",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "gemini-cli": {
+      "path": "clients/gemini-cli.svg",
+      "sha256": "c524905193ebd45c67aeca9c318901e20a7f6b1ca79e2263442c501e05bac1f1",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "github": {
+      "path": "clients/github.svg",
+      "sha256": "7f24cc560086bf68962916065ca3fc652dd579442cce62d482bf384c1d4e814b",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    },
+    "osi-mit": {
+      "path": "clients/osi-mit.svg",
+      "sha256": "60001192bcbe7f9cba884758d362221ca087dce2e77569925d25573d7a148ee2",
+      "viewBox": "0 0 24 24",
+      "surface_plate": "#FFFFFF",
+      "min_clear_space": "0.25w"
+    }
+  }
+}

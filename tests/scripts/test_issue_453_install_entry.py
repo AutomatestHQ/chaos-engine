@@ -572,7 +572,7 @@ def test_interrupted_install_ps1_main_path_restores_pre_install_bytes(tmp_path: 
     (skill / "SKILL.md").write_text("skill\n", encoding="utf-8")
     (source / "bootstrap.py").write_bytes(_interrupt_bundle_payload())
     env = _base_env()
-    proc = subprocess.Popen([pwsh, "-NoProfile", "-File", str(script)], cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, )
+    proc = subprocess.Popen([pwsh, "-NoProfile", "-File", str(script), "-Scope", "project"], cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, )
     try:
         _wait_for_mutation(project, proc)
         os.killpg(proc.pid, signal.SIGINT)

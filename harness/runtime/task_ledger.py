@@ -1162,7 +1162,7 @@ def open_tasks() -> list[str]:
         if not all_rows:
             continue
         rows = [row for row in all_rows if "step" in row]
-        if rows and rows[-1].get("step") == DONE:
+        if rows and rows[-1].get("step") in {DONE, "dismissed", "archived"}:
             continue
         if rows or items(path.stem):
             names.append(path.stem)
@@ -1587,7 +1587,14 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                             help="parent item id when splitting after failed Checks (#495 REQ-2)")
         parser.add_argument("--triage", default="", help="triage mode e.g. multi-file (#495 REQ-2)")
         parser.add_argument("--session-id", default="", help="optional session scope for continuation (#495 REQ-5)")
+        parser.add_argument("--dismiss", action="store_true", help="retire a stale checkpoint without deleting history (#864)")
+        parser.add_argument("--archive", action="store_true", help="archive a stale checkpoint without deleting history (#864)")
         ns = parser.parse_args(args)
+        if ns.dismiss or ns.archive:
+            state_step = "archived" if ns.archive else "dismissed"
+            record(ns.task, state_step, next_action=ns.next_action or state_step, workdir=ns.workdir, session_id=ns.session_id)
+            print(f"{ns.task}: {state_step}")
+            return 0
         if ns.verify:
             finding = unchecked_push(ns.task, ns.workdir)
             if finding:

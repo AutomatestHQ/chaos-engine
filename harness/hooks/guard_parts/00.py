@@ -1068,9 +1068,10 @@ def _pr_head_argument(arguments: list[str]) -> str | None:
     return head
 
 
-def _checkout_branch() -> str:
-    """Current checkout branch. Empty when git cannot name it."""
-    cached = _read_cached_branch(Path.cwd())
+def _checkout_branch(cwd: Path | None = None) -> str:
+    """Current checkout branch for *cwd*. Empty when git cannot name it."""
+    target = cwd if cwd is not None else Path.cwd()
+    cached = _read_cached_branch(target)
     if cached is not None:
         return cached
     git = _which("git")
@@ -1078,7 +1079,7 @@ def _checkout_branch() -> str:
         return ""
     try:
         completed = subprocess.run(  # nosec B603 - absolute git from which, fixed argv.
-            [git, "rev-parse", "--abbrev-ref", "HEAD"],
+            [git, "-C", str(target), "rev-parse", "--abbrev-ref", "HEAD"],
             capture_output=True,
             text=True,
             check=False,
@@ -1088,16 +1089,42 @@ def _checkout_branch() -> str:
     if completed.returncode != 0:
         return ""
     name = completed.stdout.strip()
-    _write_cached_branch(Path.cwd(), name)
+    _write_cached_branch(target, name)
     return name
 
 
-def _pr_create_branch(arguments: list[str]) -> str:
+def _pr_create_branch(arguments: list[str], cwd: Path | None = None) -> str:
     """``--head`` when ``gh pr create`` passes it, otherwise the checkout branch."""
     head = _pr_head_argument(arguments)
     if head is not None and head.strip():
         return head.strip()
-    return _checkout_branch()
+    if cwd is None or cwd == Path.cwd():
+        return _checkout_branch()
+    try:
+        return _checkout_branch(cwd)
+    except TypeError:
+        return _checkout_branch()
+
+
+def _cd_destination(arguments: list[str], effective_cwd: Path) -> Path:
+    """Resolve destination directory for a ``cd`` shell statement."""
+    target = ""
+    for arg in arguments:
+        if arg in {"-L", "-P", "--"}:
+            continue
+        target = arg
+        break
+    if not target:
+        return Path(os.environ.get("HOME") or os.environ.get("USERPROFILE") or str(effective_cwd))
+    if target == "-":
+        return effective_cwd
+    candidate = Path(target).expanduser()
+    resolved = candidate if candidate.is_absolute() else (effective_cwd / candidate)
+    try:
+        resolved = resolved.resolve()
+    except OSError:
+        return effective_cwd
+    return resolved if resolved.is_dir() else effective_cwd
 
 
 def _assumption_errors(body: str, *, branch: str | None = None, require_scope: bool = False) -> list[str]:
@@ -1132,14 +1159,18 @@ def _pr_body_block(commands: tuple[str, ...]) -> str:
     when passed, otherwise the checkout branch. Edit cannot change the head.
     """
     for command in commands:
+        effective_cwd = Path.cwd()
         for statement in _shell_statements(command):
             head, arguments = command_head(shell_tokens(statement))
+            if head == "cd":
+                effective_cwd = _cd_destination(arguments, effective_cwd)
+                continue
             verb = _gh_pr_verb(arguments) if head == "gh" else None
             if verb not in {"create", "edit"}:
                 continue
             body = _pr_body_argument(arguments)
             branch = (
-                _pr_create_branch(arguments)
+                _pr_create_branch(arguments, cwd=effective_cwd)
                 if verb == "create" and body is not None
                 else None
             )

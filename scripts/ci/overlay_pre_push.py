@@ -302,6 +302,8 @@ def _hygiene_failures(root: Path) -> list[str]:
         ("purity_failures", module.purity_failures),
         ("dead_modules", module.dead_modules),
         ("prose_pin_files", module.prose_pin_files),
+        ("direct_session_env_reads", getattr(module, "direct_session_env_reads", lambda _r: [])),
+        ("install_ps1_bom", getattr(module, "install_ps1_bom_failures", lambda _r: [])),
     ):
         failures.extend(f"{name}: {item}" for item in check(root))
     failures.extend(
@@ -1050,6 +1052,10 @@ def skill_doc_contract_failures(root: Path) -> list[str]:
     failures: list[str] = []
     failures.extend(_agents_marker_failures(root, agents_path, hosts_path))
     failures.extend(_always_loaded_budget_failures(root, budget_path))
+    thin_router = root / "scripts" / "ci" / "check_thin_router.py"
+    if thin_router.is_file():
+        router_mod = _load_file(thin_router, "ce_thin_router_skill_doc")
+        failures.extend(getattr(router_mod, "check_skill_router_pins", lambda _r: [])(root))
     if index_path.is_file():
         failures.extend(_skill_frontmatter_failures(root, index_path))
     return failures
