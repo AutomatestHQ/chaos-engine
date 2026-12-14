@@ -394,6 +394,23 @@ def consecutive_fail_hash_count(rows: Sequence[Mapping[str, Any]], state_count: 
     return max(run, int(state_count))
 
 
+TERMINAL_STEPS = frozenset({"done", "dismissed", "archived"})
+
+
+def _git_head(workdir: Path) -> str:
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(workdir), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except OSError:
+        return ""
+
+
 def evaluate_task_stop(
     ledger_mod: Any,
     cwd: Path,
@@ -416,7 +433,7 @@ def evaluate_task_stop(
             return evaluate_continuation(ledger_active=False)
         rows = ledger_mod.entries(chosen)
         stepped = [r for r in rows if "step" in r]
-        if stepped and stepped[-1].get("step") == "done":
+        if stepped and stepped[-1].get("step") in TERMINAL_STEPS:
             return evaluate_continuation(ledger_active=False)
     else:
         for row in ledger_mod.unfinished(cwd):
@@ -442,6 +459,15 @@ def evaluate_task_stop(
         or (require_session_match and not recorded_sid)
     ):
         return {**evaluate_continuation(ledger_active=True, session_matches=False), "task": chosen}
+    if require_session_match and not session_id:
+        if recorded_sid:
+            return {**evaluate_continuation(ledger_active=True, session_matches=False), "task": chosen}
+        recorded_head = str(ledger_mod.last_field(rows, "head") or "").strip()
+        workdir = Path(str(ledger_mod.last_field(rows, "workdir") or cwd))
+        if recorded_head:
+            cur_head = _git_head(workdir)
+            if cur_head and cur_head != recorded_head:
+                return {"continue_loop": False, "exit_code": 0, "reason": "stale_ledger", "prompt": "", "task": chosen}
 
     open_items = [
         item for item in all_items.values()

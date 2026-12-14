@@ -149,10 +149,42 @@ def scan_tree(root: Path) -> list[str]:
     return findings
 
 
-def main() -> int:
-    findings = scan_tree(_REPO)
+SKILL_ROUTER_PINS: tuple[str, ...] = (
+    "review 1 with the self-accept push",
+    "one fresh-context adversarial review",
+    "PDCA cap is 3, not a quota.",
+    "The gate refuses another.",
+    "Review with no product-file change is not a stall while delegate-log progress counts.",
+    "Learning Session after every final delivery.",
+    "Do not read `.chaos-engine/hooks/*.py` or `runtime/*.py` to satisfy a gate; run the gate command or `--explain`.",
+    "No plan document",
+    "sticky task tracker is enabled by default",
+)
+
+
+def check_skill_router_pins(root: Path) -> list[str]:
+    """Mirror test-pinned SKILL.md substrings locally so pre-push catches edits early (#865)."""
+    skill = Path(root) / "harness" / "skills" / "chaos-engine" / "SKILL.md"
+    if not skill.is_file():
+        return []
+    text = skill.read_text(encoding="utf-8", errors="replace")
+    folded = text.casefold()
+    findings: list[str] = []
+    for phrase in SKILL_ROUTER_PINS:
+        if phrase == "sticky task tracker is enabled by default":
+            ok = phrase in folded
+        else:
+            ok = phrase in text
+        if not ok:
+            findings.append(f"SKILL.md missing pinned phrase: {phrase}")
+    return findings
+
+
+def main(root: Path | None = None) -> int:
+    target = Path(root) if root is not None else _REPO
+    findings = scan_tree(target) + check_skill_router_pins(target)
     if findings:
-        print("thin-router content pin: tests read_text a split router for prose")
+        print("thin-router content pin: router/prose pin failure")
         print("\n".join(findings))
         return 1
     print("thin-router content pins: ok")

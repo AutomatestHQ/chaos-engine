@@ -1180,6 +1180,38 @@ def hook_hot_path_hygiene(root: Path) -> list[str]:
     return flagged
 
 
+_DIRECT_SESSION_ENV_RE = re.compile(
+    r"""\bos\.environ(?:\.get\s*\(\s*|\[)\s*["']CHAOS_ENGINE_SESSION_ID["']"""
+)
+_SESSION_ENV_EXEMPT_NAMES = frozenset({"user_paths.py", "plan_pane.py"})
+
+
+def direct_session_env_reads(root: Path) -> list[str]:
+    """Flag runtime CLIs reading CHAOS_ENGINE_SESSION_ID directly instead of user_paths.resolve_env_session_id (#867)."""
+    runtime_dir = Path(root) / "harness" / "runtime"
+    if not runtime_dir.is_dir():
+        return []
+    flagged: list[str] = []
+    for path in sorted(runtime_dir.rglob("*.py")):
+        if path.name in _SESSION_ENV_EXEMPT_NAMES or not path.is_file():
+            continue
+        rel = _relative(Path(root), path)
+        for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if _DIRECT_SESSION_ENV_RE.search(line):
+                flagged.append(f"{rel}:{lineno}:direct_session_env_read")
+    return flagged
+
+
+def install_ps1_bom_failures(root: Path) -> list[str]:
+    """Fail immediately when install.ps1 begins with a UTF-8 BOM (#868)."""
+    ps1 = Path(root) / "install.ps1"
+    if not ps1.is_file():
+        return []
+    if ps1.read_bytes().startswith(b"\xef\xbb\xbf"):
+        return ["install.ps1: utf8-bom present; Windows PowerShell script must remain UTF-8 no BOM"]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=None)
@@ -1223,6 +1255,8 @@ def main(argv: list[str] | None = None) -> int:
         ("unencoded_file_io", unencoded_file_io),
         ("bare_exec_module", bare_exec_module),
         ("hook_hot_path_hygiene", hook_hot_path_hygiene),
+        ("direct_session_env_reads", direct_session_env_reads),
+        ("install_ps1_bom", install_ps1_bom_failures),
     ):
         for failure in check(root):
             exit_code = 1

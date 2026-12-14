@@ -154,7 +154,7 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertIsNone(allowed)
             editing = {"subagent_type": "chaos-engine-reviewer", "prompt": "This is an adversarial review. Implement the product file src/calc.py.", }
             denied = GATE.writer_block("spawn_subagent", editing, (), root, now=1_000.0) or ""
-            self.assertIn("python3 .chaos-engine/hooks/delegation_gate.py record", denied)
+            self.assertIn("python3 .chaos-engine/tool.py delegation record", denied)
             self.assertIn("Fields: rung, free, effort, brief, why", denied)
             self.assertIn("--rung paid", denied)
 

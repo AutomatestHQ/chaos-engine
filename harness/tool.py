@@ -972,7 +972,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
 
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
-    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
+    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
 
@@ -1578,6 +1578,9 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         raw_project, rem = _resolve_invocation_project(installed_root, arguments)
         p = runtime_module(installed_root, "update_check.py")
         return int(_ce_load_module("_chaos_engine_update_check_cli", p).update_check_cli(installed_root, shared_project_root(raw_project), rem)) if p.is_file() else 0
+    if tool == "delegation":
+        from runtime.delegation_cli import main as delegation_main
+        return delegation_main(arguments, installed_root=installed_root)
     if tool == "tools":
         return tools_command(installed_root, arguments)
     if tool == "siblings":

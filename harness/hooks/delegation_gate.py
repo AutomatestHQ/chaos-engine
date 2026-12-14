@@ -527,10 +527,29 @@ def _editing(text: str) -> bool:
     return _EDIT_VERB.search(_NEGATED_EDIT.sub(" ", _strip_pillar_boilerplate(text))) is not None
 
 
+_NOUN_AFTER = re.compile(
+    r"^\s+(?:details?|notes?|summary|summaries|hints?|options?|packs?|checks?)\b",
+    re.IGNORECASE,
+)
+_STRICT_SUBAGENT_TYPE_KEYS = ("subagent_type", "subagentType", "agent_type", "agentType", "TypeName", "typeName")
+
+
+def _explicit_subagent_type(tool_input: object) -> str:
+    if not isinstance(tool_input, dict):
+        return ""
+    for key in _STRICT_SUBAGENT_TYPE_KEYS:
+        val = tool_input.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
 def _verb_is_instruction(text: str, match: re.Match[str]) -> bool:
     """True when the verb tells the spawn to change something, not a title or noun."""
     # Keep the newline. rstrip() would glue the verb to the previous field.
     before = text[: match.start()].rstrip(" \t")
+    if before.endswith(("/", "\\")):
+        return False
     if not before or before[-1] in _CLAUSE_END or before[-1] in _CLAUSE_QUOTE:
         return True
     previous = _PREV_WORD.search(before)
@@ -540,7 +559,7 @@ def _verb_is_instruction(text: str, match: re.Match[str]) -> bool:
         return True
     if previous is not None and previous.group(1).casefold() in _IMPERATIVE_PREVIOUS:
         if previous.group(1).casefold() == "to":
-            prior_prefix = before[: previous.start()].rstrip(" 	")
+            prior_prefix = before[: previous.start()].rstrip(" \t")
             prior_word = _PREV_WORD.search(prior_prefix)
             if prior_word is not None and prior_word.group(1).casefold() in _INTERROGATIVE_TO_PREVIOUS:
                 return False
@@ -548,6 +567,8 @@ def _verb_is_instruction(text: str, match: re.Match[str]) -> bool:
     if previous is not None and previous.group(1).casefold() in _NOUN_MODIFIER_PREVIOUS:
         return False
     after = text[match.end() :]
+    if _NOUN_AFTER.match(after) is not None:
+        return False
     if _OBJECT_AFTER.match(after) is not None:
         return True
     if _COMMA_OBJECT.match(after) is not None:
@@ -705,6 +726,7 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
             return "free-writer"
     if _WRITER_TOOL.search(tool_name or ""):
         kind = _subagent_type(tool_input)
+        explicit_kind = _explicit_subagent_type(tool_input).casefold()
         kind_all = _subagent_type_blob(tool_input)
         text = _blob(tool_input)
         reviewer = _REVIEW_TYPE.search(kind_all) is not None
@@ -713,6 +735,8 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
         readonly_consult = not is_worker and (
             _CONSULT_TYPE.search(kind_all) is not None or _READ_ONLY_TEXT.search(text) is not None or _explicit_readonly_flag(tool_input)
         )
+        if explicit_kind == "research" and not is_worker:
+            return "review" if (reviewer or adversarial) else None
         # A title or a noun keeps an edit verb. Ignore that for an adversarial reviewer
         # or a read-only research / owner-consult subagent when no change instruction remains.
         if reviewer and adversarial and not _review_instruction(_prompt_only(tool_input, text)):
@@ -1228,7 +1252,7 @@ def _review_chain_block(
 _SMALL_REVIEWER_EDIT = (
     "delegation ladder: a reviewer prompt that changes product files needs a paid receipt. "
     "Fields: rung, free, effort, brief, why. "
-    "Command: python3 .chaos-engine/hooks/delegation_gate.py record "
+    "Command: python3 .chaos-engine/tool.py delegation record "
     "--rung paid --free too-complex --effort low --brief BRIEF.md "
     '--why "reviewer edits product files".'
 )
@@ -2502,7 +2526,7 @@ def writer_block(
     if receipt is None:
         if denied := _small_product_reviewer_denial(tool_input, cwd):
             return denied
-        return "delegation ladder: record a receipt before this writer (python3 .chaos-engine/hooks/delegation_gate.py record)."
+        return "delegation ladder: record a receipt before this writer (python3 .chaos-engine/tool.py delegation record)."
     if problem := validate(receipt):
         return f"delegation ladder: receipt is not valid ({problem})."
     if kind == "host-writer" and receipt.get("rung") != "paid":

@@ -128,8 +128,8 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
         text = raw.decode("utf-8")
         self.assertIn("Write-ChaosEngineImmediateStatus", text)
         self.assertIn("$effectiveScope", text)
-        self.assertIn("$skipProjectSnapshot", text)
-        self.assertIn("if (-not $skipProjectSnapshot)", text)
+        self.assertIn('if ($effectiveScope -ne "user")', text)
+        self.assertNotIn("$skipProjectSnapshot", text)
 
     def test_bootstrap_announces_logo_and_scope_before_version_resolution(self):
         boot = _load("ce_boot_ux_858", ROOT / "installer" / "bootstrap.py")

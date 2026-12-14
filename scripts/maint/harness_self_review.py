@@ -8,6 +8,7 @@ credits/attribution, installer self-heal, and portable privacy.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -222,8 +223,61 @@ def audit_map_and_l1_catalog_parity(root: Path) -> list[str]:
     return check_harness_map_and_l1_catalog_parity(root)
 
 
+def audit_brand_manifest(root: Path) -> list[str]:
+    """Verify docs/brand/brand-manifest.json SVG paths, SHA-256 digests, and viewBox (#860)."""
+    brand_dir = root / "docs" / "brand"
+    manifest_path = brand_dir / "brand-manifest.json"
+    if not manifest_path.is_file():
+        return ["missing docs/brand/brand-manifest.json"]
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        return [f"docs/brand/brand-manifest.json invalid JSON: {exc}"]
+    if not isinstance(manifest, dict):
+        return ["docs/brand/brand-manifest.json root must be an object"]
+    entries: list[tuple[str, dict[str, Any]]] = []
+    first_party = manifest.get("first_party")
+    if isinstance(first_party, dict):
+        for brand_key, brand_val in first_party.items():
+            if not isinstance(brand_val, dict):
+                continue
+            assets = brand_val.get("assets")
+            if isinstance(assets, dict):
+                for asset_key, asset_val in assets.items():
+                    if isinstance(asset_val, dict):
+                        entries.append((f"first_party.{brand_key}.{asset_key}", asset_val))
+    clients = manifest.get("clients")
+    if isinstance(clients, dict):
+        for client_key, client_val in clients.items():
+            if isinstance(client_val, dict):
+                entries.append((f"clients.{client_key}", client_val))
+    if not entries:
+        return ["docs/brand/brand-manifest.json contains no verifiable assets"]
+    findings: list[str] = []
+    for label, entry in entries:
+        rel = str(entry.get("path") or "").strip()
+        expected_sha = str(entry.get("sha256") or "").strip()
+        expected_vb = str(entry.get("viewBox") or "").strip()
+        if not rel or not expected_sha or not expected_vb:
+            findings.append(f"brand-manifest:{label}: missing path, sha256, or viewBox")
+            continue
+        asset_path = brand_dir / rel
+        if not asset_path.is_file():
+            findings.append(f"brand-manifest:{label}: missing file docs/brand/{rel}")
+            continue
+        raw = asset_path.read_bytes()
+        actual_sha = hashlib.sha256(raw).hexdigest()
+        if actual_sha != expected_sha:
+            findings.append(f"brand-manifest:{label}: sha256 mismatch for {rel}")
+        svg_text = raw.decode("utf-8", errors="replace")
+        vb_match = re.search(r"viewBox=[\"']([^\"']+)[\"']", svg_text)
+        if not vb_match or vb_match.group(1) != expected_vb:
+            findings.append(f"brand-manifest:{label}: viewBox mismatch for {rel}")
+    return findings
+
+
 def run_self_review(root: Path = ROOT) -> dict[str, Any]:
-    """Run all 12 deterministic repository self-review invariants."""
+    """Run all deterministic repository self-review invariants."""
     resolved = Path(root).resolve()
     checks = {
         "workflow_sha_pins": audit_workflow_sha_pins(resolved),
@@ -238,6 +292,7 @@ def run_self_review(root: Path = ROOT) -> dict[str, Any]:
         "sqlite_quick_check_bounds": audit_sqlite_quick_check_bounds(resolved),
         "migrate_to_user_routing": audit_migrate_to_user_routing(resolved),
         "grok_compat_dedup": audit_grok_compat_dedup(resolved),
+        "brand_manifest": audit_brand_manifest(resolved),
     }
     total = sum(len(items) for items in checks.values())
     return {
