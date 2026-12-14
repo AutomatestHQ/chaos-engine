@@ -1,34 +1,34 @@
 [?25l]9;4;1;50[?2026h[K
-[ChaosEngine 1.20261214.3] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
 [K
 [J[?2026l]9;4;1;50[?2026h[3F[K
-[ChaosEngine 1.20261214.3] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
 [K
   [-] Resolve source   running[K
       +- 0/3 | Elapsed 00:03[K
 [2m  [ ] Download source[0m[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[7F[K
-[ChaosEngine 1.20261214.3] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
 [K
   [+] Resolve source   00:02[K
 [2m  [ ] Download source[0m[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[6F[K
-[ChaosEngine 1.20261214.3] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
 [K
   [+] Resolve source   00:02[K
   [-] Download source  running[K
       +- 1/3 | Elapsed 00:07[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[7F[K
-[ChaosEngine 1.20261214.3] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
 [K
   [+] Resolve source   00:02[K
   [x] Download source  failed[K
       +- Command failed: download timed out[K
 [2m  [ ] Install core[0m[K
-[J[?2026l]9;4;0[7F[J[?25h[ChaosEngine 1.20261214.3] ShaftHQ/chaosengine-harness@main
+[J[?2026l]9;4;0[7F[J[?25h[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main
 
   [+] Resolve source   00:02
   [x] Download source  failed

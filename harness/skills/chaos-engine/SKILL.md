@@ -24,7 +24,7 @@ Hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, 
 
 Issue-first: `gh issue view <N>`, verify vs live.
 
-Session start (once): run `tool.py self-heal` (wires user-scope git hooks/parity) and `tool.py update-check --once` (offer upgrade if behind; never auto-apply).
+Start (1x): `tool.py self-heal` (user-scope parity) & `tool.py update-check --once` (offer update if behind).
 
 Sticky task tracker is enabled by default (`plan.pane_mode`: auto/split-only/window/off). 2+ steps: `tool.py plan new`, pin `.chaos-engine-state/active-checklist.md`.
 
@@ -43,7 +43,7 @@ Default `single` (`--direct`|`--orchestrated`). Opt-in `orchestrated` ([cycle](.
 
 ## Check and deliver
 
-Flow: Plan -> Goal -> branch `origin/<base>` (or worktree) -> commit/push -> Draft PR (`Closes #N`) -> fresh adversarial review -> Ready (`unpushed`: local review). Run `tool.py pre-done`/checks/shards pre-push; red CI: inspect every red job. PDCA cap is 3, not a quota. Do review 1 with the self-accept push. Reversible: one fresh-context adversarial review; hard-to-reverse: 2 sequential (Do not start both reviewers in one step). A second failed review ends the chain. The gate refuses another. Review with no product-file change is not a stall while delegate-log progress counts. A pending check is not success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Do not read `.chaos-engine/hooks/*.py` or `runtime/*.py` to satisfy a gate; run the gate command or `--explain`. Two-Strike: 2 failed hotfixes lock edits until Architect RCA + `tool.py architect replan`.
+Flow: Plan -> Goal -> branch `origin/<base>` (or worktree) -> commit/push -> Draft PR (`Closes #N`) -> fresh adversarial review -> Ready (`unpushed`: local review). Run `tool.py pre-done`/checks/shards pre-push; red CI: inspect every red job. PDCA cap: 3 (not quota). Review 1 w/ self-accept push. Reversible: 1 fresh adversarial review; hard-to-reverse: 2 sequential (never both at once; 2nd fail ends chain). Non-product-diff review counts if delegate-log progresses. Pending != success; stop at `blocking: unverifiable`. Learning Session post-delivery. Never read `.chaos-engine/hooks/*.py` or `runtime/*.py` for gates; run gate cmd/`--explain`. Two-Strike: 2 failed hotfixes lock edits until Architect RCA + `tool.py architect replan`.
 
 ## Route
 

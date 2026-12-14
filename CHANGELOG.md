@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## 1.20261214.3 - 2026-12-14
+## 1.20261214.4 - 2026-12-14
 
 - Installer UX and user-scope parity (#858): show immediate scope/download progress in `install.sh`/`install.ps1` and paint the ChaosEngine logo (`reporter.announce`) before network version lookups; skip project snapshotting on user-scoped runs; surface normalized `Scope` in header and completion reports; add `tool.py self-heal` for user-scope project git-hook/parity wiring (`commit_identity.py` + `secret_guard.py`) referenced in canonical and user-layer skills; add `tool.py update-check --once` and once-per-session `SessionStart` update offers (2s timeout, subagents skipped).
 
