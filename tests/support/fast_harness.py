@@ -352,6 +352,7 @@ def isolated_worker_env(
     strip_ambient_harness_env(worker_env)
     fast_env = select_fast_temp_and_pycache(create=False)
     worker_env["CHAOS_ENGINE_STORE_REFRESH"] = "0"
+    worker_env["CHAOS_ENGINE_SKIP_UPDATE_CHECK"] = "1"
     worker_env["PYTHONPYCACHEPREFIX"] = fast_env["PYTHONPYCACHEPREFIX"]
     worker_env.pop("PYTHONDONTWRITEBYTECODE", None)
     temp_dir = str(temp_root)

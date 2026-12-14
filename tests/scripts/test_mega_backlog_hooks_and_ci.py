@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
 import os
 import subprocess
 import sys
@@ -32,6 +35,7 @@ CG = _load("ce_cg_mega_test", HARNESS / "hooks" / "continuation_gate.py")
 LEDGER = _load("ce_ledger_mega_test", HARNESS / "runtime" / "task_ledger.py")
 THIN = _load("ce_thin_mega_test", ROOT / "scripts" / "ci" / "check_thin_router.py")
 HYG = _load("ce_hyg_mega_test", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")
+EVAL_SUITE = _load("ce_eval_suite_mega_test", ROOT / "scripts" / "ci" / "chaos_engine_harness_eval_suite.py")
 
 
 class MegaBacklogHooksAndCITests(unittest.TestCase):
@@ -91,10 +95,14 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
                 "## Riskiest assumption\nChecked by `tests/scripts/test_mega_backlog_hooks_and_ci.py`.\n"
             )
             cmd = f"cd {wt} && gh pr create --title 'feat: demo' --body '{valid_body}'"
+            (wt / "pr-body-good.md").write_text(valid_body, encoding="utf-8")
+            (wt / "pr-body-bad.md").write_text("No sections here.\n", encoding="utf-8")
             prev = Path.cwd()
             os.chdir(main_repo)
             try:
                 self.assertEqual("", GUARD._pr_body_block((cmd,)))
+                self.assertEqual("", GUARD._pr_body_block((f"cd {wt} && gh pr create --title 'feat: demo' --body-file pr-body-good.md",)))
+                self.assertNotEqual("", GUARD._pr_body_block((f"cd {wt} && gh pr create --title 'feat: demo' --body-file pr-body-bad.md",)))
             finally:
                 os.chdir(prev)
 
@@ -114,10 +122,13 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
                 LEDGER.record("stale-task", "pr", workdir=str(repo), head=old_head)
                 LEDGER.record_item("stale-task", "I1", status="todo", files=["a.py"], goal="g", check="pytest", workdir=str(repo))
                 self.assertEqual("stale_ledger", CG.evaluate_task_stop(LEDGER, repo, session_id="", task_name="stale-task", require_session_match=True, record_progress=False)["reason"])
+                self.assertTrue(LEDGER.has_items_for_workdir(repo))
 
                 rc = subprocess.run([sys.executable, str(HARNESS / "tool.py"), "checkpoint", "stale-task", "--dismiss"], env=env, capture_output=True, text=True, check=False)
                 self.assertEqual(0, rc.returncode, rc.stderr)
                 self.assertEqual([], LEDGER.unfinished(repo))
+                self.assertFalse(LEDGER.has_items_for_workdir(repo))
+                self.assertEqual("", LEDGER.stop_cause(LEDGER.entries("stale-task")))
 
     def test_865_867_868_shift_left_checks(self) -> None:
         self.assertEqual([], THIN.check_skill_router_pins(ROOT))
@@ -135,6 +146,60 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
 
             (fx / "install.ps1").write_bytes(b"\xef\xbb\xbfWrite-Host 'hi'\n")
             self.assertEqual(1, len(HYG.install_ps1_bom_failures(fx)))
+
+    def test_eval_suite_json_prints_failure_tails_to_stderr(self) -> None:
+        manifest = {
+            "schema_version": 1,
+            "package": "chaos-engine",
+            "thresholds": {
+                "pass_at_k": 1.0,
+                "default_k": 1,
+                "min_tasks": 1,
+                "min_capability": 1,
+                "min_regression": 0,
+            },
+            "tasks": [
+                {
+                    "id": "cap-fake",
+                    "set": "capability",
+                    "area": "hooks",
+                    "k": 1,
+                    "runner": "unittest",
+                    "module": "tests.scripts.fake_module",
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            manifest_path = Path(td) / "manifest.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.object(EVAL_SUITE, "_run_unittest", return_value=(False, "AssertionError: boom")),
+                contextlib.redirect_stdout(stdout),
+                contextlib.redirect_stderr(stderr),
+            ):
+                rc = EVAL_SUITE.main(["--manifest", str(manifest_path), "--json", "--jobs", "1"])
+        self.assertEqual(1, rc)
+        parsed = json.loads(stdout.getvalue())
+        self.assertFalse(parsed["passed"])
+        self.assertNotIn("tail", parsed["results"][0]["attempts"][0])
+        self.assertIn("[FAIL] cap-fake attempt 1:", stderr.getvalue())
+        self.assertIn("AssertionError: boom", stderr.getvalue())
+
+    def test_update_check_skips_unpinned_fetch_under_unittest_or_skip_env(self) -> None:
+        lifecycle = _load("ce_lc_mega_test", HARNESS / "hooks" / "lifecycle.py")
+        clean = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("PYTEST_CURRENT_TEST", "CHAOS_ENGINE_RELEASE_VERSION", "CHAOS_ENGINE_RELEASE_FEED", "CHAOS_ENGINE_SKIP_UPDATE_CHECK")
+        }
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, clean, clear=True):
+            proj = Path(td)
+            self.assertEqual("", lifecycle._note_session_start_update(session_id="s-unittest", hook_event="SessionStart", project=proj))
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_SKIP_UPDATE_CHECK": "1"}, clear=False):
+                self.assertEqual("", lifecycle._note_session_start_update(session_id="s-skip", hook_event="SessionStart", project=proj))
+                with mock.patch.dict(os.environ, {"CHAOS_ENGINE_RELEASE_VERSION": "9.9.9"}, clear=False):
+                    self.assertIn("9.9.9", lifecycle._note_session_start_update(session_id="s-pinned", hook_event="SessionStart", project=proj))
 
 
 if __name__ == "__main__":

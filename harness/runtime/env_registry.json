@@ -1505,6 +1505,19 @@
       "since": "unknown"
     },
     {
+      "name": "CHAOS_ENGINE_SKIP_UPDATE_CHECK",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "1",
+      "optin": "opt-out",
+      "effect": "Set to 1 to skip unpinned live SessionStart release update checks (used by isolated test workers).",
+      "read_at": [
+        "hooks/lifecycle.py:632"
+      ],
+      "since": "1.20261214.4"
+    },
+    {
       "name": "CHAOS_ENGINE_SKIP_WORKER_ENTRY",
       "class": "user",
       "type": "str",

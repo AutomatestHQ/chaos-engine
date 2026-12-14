@@ -627,7 +627,11 @@ def _note_session_start_update(
     if hook_event != "SessionStart":
         return ""
     fetcher = _pinned_release_fetcher()
-    if os.environ.get("PYTEST_CURRENT_TEST") and fetcher is None:
+    if (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or os.environ.get("CHAOS_ENGINE_SKIP_UPDATE_CHECK") == "1"
+        or "unittest" in sys.modules
+    ) and fetcher is None:
         return ""
     path = _overlay_module("update_check.py")
     if not path.is_file():
