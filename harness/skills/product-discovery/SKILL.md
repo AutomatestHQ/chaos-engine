@@ -20,7 +20,7 @@ Ambiguous asks -> decision-ready specs. Load ONE card.
 | Slicing and prioritization | [slicing-and-prioritization.md](references/slicing-and-prioritization.md) |
 | 5-lens committed council | [advisory-panel.md](references/advisory-panel.md) |
 | Frontier interviews & GLOSSARY.md | [frontier-glossary-and-slices.md](references/frontier-glossary-and-slices.md) |
-| Product, Business & Executable DSL Layers (`L0-L2` + Scouts + BAU) | [domain-business-dsl-layers.md](references/domain-business-dsl-layers.md) |
+| Product, Business & Executable DSL Layers (`L0-L2` + Scouts + BAU) | [domain-business-dsl-layers.md](../../references/domain-business-dsl-layers.md) |
 
 ## Rules
 

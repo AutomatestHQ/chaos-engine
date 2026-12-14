@@ -556,11 +556,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
     rows = ["| ID | Status | SoT | Confidence | Business | Product | DSL | Code | Test |", "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |"]
     for r in records[:80]:
         dcell = f"[[{r['dsl_node']}]]" if (wiki / f"{r['dsl_node']}.md").is_file() else f"`{r['dsl_node']}`"
-        rows.append(f"| [[{r['requirement_note']}|{r['requirement_id']}]] | `{r['status']}` | `{r['authoritative_sot']}` | `{r['confidence']}` | [[{r['business_domain']}]] | [[{r['product_node']}]] | {dcell} | `{r['code_anchors'][0]}` " if r["code_anchors"] else f"| [[{r['requirement_note']}|{r['requirement_id']}]] | `{r['status']}` | `{r['authoritative_sot']}` | `{r['confidence']}` | [[{r['business_domain']}]] | [[{r['product_node']}]] | {dcell} | *(planned)* " + f"| `{r['tests'][0]}` |" if r["tests"] else "")
-    # Clean uniform row formatting:
-    rows = ["| ID | Status | SoT | Confidence | Business | Product | DSL | Code | Test |", "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |"]
-    for r in records[:80]:
-        dcell = f"[[{r['dsl_node']}]]" if (wiki / f"{r['dsl_node']}.md").is_file() else f"`{r['dsl_node']}`"
         ccell = f"`{r['code_anchors'][0]}`" if r["code_anchors"] else "*(planned)*"
         tcell = f"`{r['tests'][0]}`" if r["tests"] else "-"
         rows.append(f"| [[{r['requirement_note']}|{r['requirement_id']}]] | `{r['status']}` | `{r['authoritative_sot']}` | `{r['confidence']}` | [[{r['business_domain']}]] | [[{r['product_node']}]] | {dcell} | {ccell} | {tcell} |")

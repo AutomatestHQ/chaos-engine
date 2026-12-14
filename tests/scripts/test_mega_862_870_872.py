@@ -86,6 +86,7 @@ class Mega862And870To872Tests(unittest.TestCase):
     def test_862_destructive_hook_allows_quoted_and_heredoc_literals(self) -> None:
         safe_commands = (
             'git grep -n "git reset --hard"',
+            'git grep -n "foo | git reset --hard HEAD"',
             'python3 -c \'s = "rm -rf /"; print("git reset --hard")\'',
             "python3 - <<'EOF'\nfixture = {'text': 'rm -rf /', 'doc': 'git reset --hard'}\nprint(json.dumps(fixture))\nEOF",
             "cat <<'EOF' > notes.md\nrm -rf /\ngit reset --hard HEAD\nEOF",
@@ -100,10 +101,17 @@ class Mega862And870To872Tests(unittest.TestCase):
         dangerous = (
             "git reset --hard HEAD",
             "git -C some-repo reset --hard",
+            "true | git reset --hard HEAD",
+            "true & git reset --hard HEAD",
+            "(git reset --hard HEAD)",
             "rm -rf /",
+            "true | rm -rf /",
+            "true & rm -rf /",
             "bash <<'EOF'\nrm -rf /\nEOF",
             "cat <<EOF | bash\nrm -rf /\nEOF",
+            "cat <<EOF|bash\nrm -rf /\nEOF",
             "Remove-Item -Recurse C:\\",
+            "echo ok | Remove-Item -Recurse C:\\",
         )
         for cmd in dangerous:
             with self.subTest(cmd=cmd):

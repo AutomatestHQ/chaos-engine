@@ -625,6 +625,7 @@ def main(argv: list[str] | None = None) -> int:
         return _subagent_rc
     if getattr(args, "self_test", False):
         _run_subagent_contract_self_test()
+        return 0
 
     results: dict[str, Any] = {}
     exit_code = 0

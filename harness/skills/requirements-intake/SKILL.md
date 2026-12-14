@@ -23,4 +23,4 @@ Fetch tickets, extract testable acceptance criteria, scrub credentials, and comp
 | Azure DevOps WIQL & HTML stripping | [azure-devops.md](references/azure-devops.md) |
 | GitHub & GitLab issue/MR intake | [github-and-gitlab.md](references/github-and-gitlab.md) |
 | AC extraction & gap checks | [ac-extraction-and-gap-check.md](references/ac-extraction-and-gap-check.md) |
-| Multi-item `--crawl`, 6-state code reconciliation & DSL layers | [domain-business-dsl-layers.md](../product-discovery/references/domain-business-dsl-layers.md) |
+| Multi-item `--crawl`, 6-state code reconciliation & DSL layers | [domain-business-dsl-layers.md](../../references/domain-business-dsl-layers.md) |

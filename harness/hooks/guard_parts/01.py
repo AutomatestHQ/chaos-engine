@@ -2181,9 +2181,105 @@ _GIT_VALUE_FLAGS = frozenset(
 )
 
 
+def _pad_unquoted_shell_ops(line: str) -> str:
+    """Space out unquoted | / |& / > / >> (preserving << heredoc ops) before tokenization."""
+    out: list[str] = []
+    quote = ""
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if quote:
+            out.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                out.append(line[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if line.startswith(("<<", "|&", ">>"), i):
+            op = line[i : i + 2]
+            out.append(op if op == "<<" else f" {op} ")
+            i += 2
+            continue
+        if ch in {"|", ">"}:
+            out.append(f" {ch} ")
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _split_unquoted_shell_segments(command: str) -> list[str]:
+    """Split shell text on unquoted separators (nl, ;, &&, ||, |&, |, &) and strip outer parens."""
+    segments: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    i = 0
+    n = len(command)
+    while i < n:
+        ch = command[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                buf.append(command[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(command[i + 1])
+            i += 2
+            continue
+        if command.startswith(("&&", "||", "|&"), i):
+            seg = "".join(buf).strip().lstrip("(").rstrip(")").strip()
+            if seg:
+                segments.append(seg)
+            buf.clear()
+            i += 2
+            continue
+        if ch == "&" and (i == 0 or command[i - 1] != ">"):
+            seg = "".join(buf).strip().lstrip("(").rstrip(")").strip()
+            if seg:
+                segments.append(seg)
+            buf.clear()
+            i += 1
+            continue
+        if ch in {"\n", "\r", ";", "|"}:
+            seg = "".join(buf).strip().lstrip("(").rstrip(")").strip()
+            if seg:
+                segments.append(seg)
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    seg = "".join(buf).strip().lstrip("(").rstrip(")").strip()
+    if seg:
+        segments.append(seg)
+    return segments
+
+
 def _heredoc_opener_needs_body(opener_line: str) -> bool:
     """True when heredoc executes as shell code or writes a script file (not Python/data heredocs)."""
-    before = opener_line.split("<<", 1)[0]
+    padded = _pad_unquoted_shell_ops(opener_line)
+    before = padded.split("<<", 1)[0]
     head_toks = tokens(before)
     if not head_toks:
         return True
@@ -2191,8 +2287,8 @@ def _heredoc_opener_needs_body(opener_line: str) -> bool:
     lang = head.removesuffix(".exe").casefold()
     if not lang or lang in _SHELL_LANGS:
         return True
-    # Piped heredoc (`cat <<EOF | bash`) or script target (`cat <<EOF > run.sh`) anywhere on opener line.
-    full_toks = tokens(opener_line) or opener_line.split()
+    # Piped heredoc (`cat <<EOF|bash`, `cat <<EOF | sh`) or script target (`cat <<EOF > run.sh`).
+    full_toks = tokens(padded) or padded.split()
     for idx, tok in enumerate(full_toks):
         if tok in {"|", "|&"} and idx + 1 < len(full_toks):
             phead, _ = command_head(full_toks[idx + 1 :])
@@ -2239,7 +2335,7 @@ def _strip_heredoc_bodies_for_destructive(command: str) -> str:
 def _has_git_reset_hard(command: str) -> bool:
     """True only when a shell segment invokes git reset --hard as CLI tokens (#862)."""
     cleaned = _strip_heredoc_bodies_for_destructive(command)
-    for segment in re.split(r"&&|\|\||;|\r?\n", cleaned):
+    for segment in _split_unquoted_shell_segments(cleaned):
         head, arguments = command_head(tokens(segment))
         if head.casefold() not in {"git", "git.exe"}:
             continue
@@ -2271,19 +2367,21 @@ def _has_git_reset_hard(command: str) -> bool:
 def _has_broad_pwsh_remove(command: str) -> bool:
     """True only when a shell segment invokes recursive PowerShell remove targeting root/home."""
     cleaned = _strip_heredoc_bodies_for_destructive(command)
-    for segment in re.split(r"&&|\|\||;|\r?\n", cleaned):
-        parsed = tokens(segment) or (segment.split() if segment.strip() else [])
-        head, arguments = command_head(parsed)
+    for segment in _split_unquoted_shell_segments(cleaned):
+        try:
+            parsed = shlex.split(segment, posix=False)
+        except ValueError:
+            parsed = segment.split()
+        stripped = [tok[1:-1] if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in {"'", '"'} else tok for tok in parsed]
+        head, arguments = command_head(stripped)
         if head.casefold() not in {"remove-item", "ri", "rm", "del", "rd", "rmdir"}:
             continue
         folded_args = [arg.casefold() for arg in arguments]
         if not any(arg.startswith("-recurs") for arg in folded_args):
             continue
-        if ROOT_DRIVE.search(segment) is not None:
-            return True
         for arg in arguments:
             low = arg.casefold()
-            if "$home" in low or "~" in arg:
+            if ROOT_DRIVE.search(arg) is not None or "$home" in low or "~" in arg:
                 return True
     return False
 
@@ -2297,7 +2395,7 @@ def catastrophic_posix(command: str) -> bool:
         for index, stage in enumerate(pipeline)
     ):
         return True
-    for segment in re.split(r"&&|\|\||;|\r?\n", command):
+    for segment in _split_unquoted_shell_segments(command):
         head, arguments = command_head(tokens(segment))
         if head == "rm" and broad_rm(segment):
             return True
