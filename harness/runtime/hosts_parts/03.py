@@ -1,16 +1,35 @@
 from __future__ import annotations
+def _upgrade_manifest_mod():
+    try:
+        import runtime.upgrade_manifest as mod
+        return mod
+    except ImportError:
+        return _ce_load_module(
+            "runtime.upgrade_manifest",
+            Path(__file__).resolve().parent / "upgrade_manifest.py",
+            cache=True,
+        )
+
+
+_healed_merges: list[str] = []
+
+
+def consume_healed_merges() -> list[str]:
+    items = list(_healed_merges)
+    _healed_merges.clear()
+    return items
+
+
 def merge_instruction(
     before: bytes | None,
     instruction: str,
     *,
     relative: str,
     placement: str | None = None,
+    keep_edits: bool = True,
+    recorded_fragment: str | None = None,
 ) -> bytes:
-    """Merge one marker-owned instruction file, or leave it and record a handoff.
-
-    ``top`` (the default) puts the block first after a BOM or YAML front matter.
-    ``bottom`` keeps the historical append-or-replace-in-place behaviour.
-    """
+    """Merge one marker-owned instruction file, healing duplicate CE blocks and preserving edits."""
     original = b"" if before is None else before
     try:
         existing = before.decode("utf-8") if before is not None else ""
@@ -25,6 +44,23 @@ def merge_instruction(
             separator = "\n" if existing and not existing.endswith("\n") else ""
             return (existing + separator + instruction).encode()
         return _insert_instruction_top(existing, instruction).encode()
+    if start_count > 1 and start_count == end_count:
+        um = _upgrade_manifest_mod()
+        res = um.merge_marker_block_idempotent(
+            original,
+            instruction,
+            start_marker=START,
+            end_marker=END,
+            recorded_fragment=recorded_fragment,
+            placement=where,
+            keep_edits=keep_edits,
+        )
+        if res.status == "healed":
+            _healed_merges.append(f"{relative} (removed {res.healed_duplicates} duplicate block(s))")
+            return res.content
+        if res.status == "handoff":
+            _note_merge_handoff(relative, res.handoff_reason or "marker collision", instruction)
+        return res.content
     if start_count != 1 or end_count != 1:
         _note_merge_handoff(
             relative,
@@ -41,11 +77,17 @@ def merge_instruction(
         )
         return original
     begin, span_end = bounds
+    if recorded_fragment is not None and keep_edits:
+        current_block = existing[begin:span_end].replace("\r\n", "\n").strip()
+        if current_block != recorded_fragment.replace("\r\n", "\n").strip() and current_block != instruction.replace("\r\n", "\n").strip():
+            return original
     if where == "bottom":
         block = _render_instruction_block(existing, instruction)
-        return (existing[:begin] + block + existing[span_end:]).encode()
+        out = (existing[:begin] + block + existing[span_end:]).encode()
+        return original if out == original else out
     remainder = existing[:begin] + existing[span_end:]
-    return _insert_instruction_top(remainder, instruction).encode()
+    out = _insert_instruction_top(remainder, instruction).encode()
+    return original if out == original else out
 
 
 def instruction_content(before: bytes | None, instruction: str) -> bytes:
@@ -996,9 +1038,8 @@ def codex_content(
 def hook_content(before: bytes | None, rendered: bytes, label: str) -> bytes:
     """Drop owned ChaosEngine handlers, then append the desired groups.
 
-    Callers that already pass ``without_chaos_hooks`` stay idempotent. A caller
-    that forgets the strip still replaces the old command instead of leaving it
-    beside the new one.
+    Preserves existing indentation and key order; returns *before* unchanged
+    when the resulting document already matches (zero writes on no-op).
     """
     stripped = without_chaos_hooks(before, label)
     try:
@@ -1015,7 +1056,17 @@ def hook_content(before: bytes | None, rendered: bytes, label: str) -> bytes:
         for group in groups:
             if group not in current:
                 current.append(group)
-    return (json.dumps(existing, indent=2, sort_keys=True) + "\n").encode()
+    if before is not None:
+        try:
+            orig_text = before.decode("utf-8")
+            if json.loads(orig_text) == existing:
+                return before
+            indent = _upgrade_manifest_mod()._detect_json_indent(orig_text)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            indent = 2
+    else:
+        indent = 2
+    return (json.dumps(existing, indent=indent, sort_keys=False) + "\n").encode("utf-8")
 
 
 REQUIRED_HOOK_EVENTS = (

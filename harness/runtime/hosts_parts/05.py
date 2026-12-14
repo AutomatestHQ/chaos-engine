@@ -493,12 +493,24 @@ def desired_content(
                 b"" if before[".claude/settings.json"] is None else before[".claude/settings.json"]
             )
         else:
-            settings["enabledPlugins"] = pinned_enabled
-            marketplaces[claude_marketplace_name] = desired_marketplace
-            settings["extraKnownMarketplaces"] = marketplaces
-            after[".claude/settings.json"] = (
-                json.dumps(settings, indent=2, sort_keys=True) + "\n"
-            ).encode()
+            from runtime import upgrade_manifest as _um
+
+            raw_text = claude_settings.decode("utf-8") if isinstance(claude_settings, bytes) else "{}"
+            detected_indent = _um._detect_json_indent(raw_text) if isinstance(claude_settings, bytes) else 2
+            already_clean = (
+                enabled == pinned_enabled
+                and marketplaces.get(claude_marketplace_name) == desired_marketplace
+                and before[".claude/settings.json"] is not None
+            )
+            if already_clean and claude_settings is not None:
+                after[".claude/settings.json"] = claude_settings
+            else:
+                settings["enabledPlugins"] = pinned_enabled
+                marketplaces[claude_marketplace_name] = desired_marketplace
+                settings["extraKnownMarketplaces"] = marketplaces
+                after[".claude/settings.json"] = (
+                    json.dumps(settings, indent=detected_indent, sort_keys=False) + "\n"
+                ).encode()
     caveman_manifest = {
         "name": CAVEMAN_PLUGIN_NAME,
         "version": CAVEMAN_PLUGIN_VERSION,

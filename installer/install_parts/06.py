@@ -117,6 +117,13 @@ def parser() -> argparse.ArgumentParser:
     for name in ("status", "doctor", "rollback", "uninstall"):
         command = commands.add_parser(name)
         command.add_argument("--project", type=Path, default=Path("."), help="Project root (default: current working directory)")
+        if name == "rollback":
+            command.add_argument(
+                "--backup",
+                type=Path,
+                default=None,
+                help="Restore from a specific scoped backup directory.",
+            )
         if name == "uninstall":
             command.add_argument(
                 "--scope",
@@ -1238,7 +1245,7 @@ def attach_plan_tracker_doctor(result: dict, project: Path) -> None:
 
 
 def attach_dual_layer_doctor(result: dict, project: Path) -> None:
-    """Informational coexistence row. Calls user_layer.project_skill_wins."""
+    """Informational coexistence row. Calls user_layer.project_skill_wins and flags commit skew."""
     if not isinstance(result, dict):
         return
     components = result.get("components")
@@ -1246,14 +1253,28 @@ def attach_dual_layer_doctor(result: dict, project: Path) -> None:
         components = {}
         result["components"] = components
     detail = "audit unavailable"
+    status = "healthy"
+    fix_next = None
     layer = _runtime_piece("user_layer.py")
     if layer is not None and hasattr(layer, "project_skill_wins"):
         try:
             skill = layer.project_skill_wins(Path(project))
-            user_on = (layer.data_dir() / "user-receipt.json").is_file()
+            receipt_path = layer.data_dir() / "user-receipt.json"
+            user_on = receipt_path.is_file()
             project_on = Path(skill).is_file()
             if user_on and project_on:
                 detail = "project wins; zero duplicate firing"
+                proj_commit = installed_commit_of(Path(project)) or ""
+                user_commit = ""
+                try:
+                    udoc = json.loads(receipt_path.read_text(encoding="utf-8"))
+                    user_commit = str((udoc if isinstance(udoc, dict) else {}).get("commit") or "")
+                except (OSError, ValueError):
+                    user_commit = ""
+                if proj_commit and user_commit and proj_commit != user_commit:
+                    status = "warn"
+                    detail = f"commit skew: project {proj_commit[:12]} vs user {user_commit[:12]}; project wins"
+                    fix_next = f"{_doctor_python_cli()} .chaos-engine/install.py upgrade --project ."
             elif project_on:
                 detail = "project-only; project wins"
             elif user_on:
@@ -1262,11 +1283,14 @@ def attach_dual_layer_doctor(result: dict, project: Path) -> None:
                 detail = "neither layer"
         except Exception:
             detail = "audit unavailable"
-    components["dual-layer"] = {
-        "status": "healthy",
+    row: dict[str, object] = {
+        "status": status,
         "taskImpact": "advisory",
         "detail": detail,
     }
+    if fix_next:
+        row["fixNext"] = fix_next
+    components["dual-layer"] = row
 
 
 def apply_git_husk_doctor(result: dict[str, object], project: Path) -> None:

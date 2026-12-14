@@ -285,6 +285,8 @@ quiet_flag=
 json_flag=
 scope_arg=
 migrate_flag=
+allow_non_project_flag=
+dry_run_flag=
 forwarded_flags=
 _ce_quote_arg() {
   case "$1" in
@@ -342,6 +344,8 @@ for argument in "$@"; do
   [ "$argument" = "--interactive" ] && interactive=1
   [ "$argument" = "--verbose" ] && verbose=1
   [ "$argument" = "--migrate-to-user" ] && migrate_flag=1
+  [ "$argument" = "--allow-non-project" ] && allow_non_project_flag=1
+  [ "$argument" = "-n" ] || [ "$argument" = "--dry-run" ] && dry_run_flag=1
   [ "$argument" = "--yes" ] || [ "$argument" = "--no-input" ] && yes_flag=1
   [ "$argument" = "-q" ] || [ "$argument" = "--quiet" ] && quiet_flag=1
   [ "$argument" = "--json" ] && json_flag=1
@@ -372,7 +376,7 @@ for argument in "$@"; do
     --hosts=*|--version=*|--shaft-skills-version=*|--color=*|--config=*|--mode=*|--instructions-placement=*|--user-hosts=*)
       _ce_append_flag "$argument"
       ;;
-    -n|--dry-run|--yes|--no-input|-q|--quiet|--json|--no-color|--ascii|--no-hyperlinks|--copy-prompt|--no-modify-path|--keep-edits|--offline|--force|--no-auto-addons|--skip-pack-post-install|--verbose|--interactive|--include-local|--allow-dirty|--force-replace-source-tree|--no-user-hooks|--no-optimize|--migrate-to-user)
+    -n|--dry-run|--yes|--no-input|-q|--quiet|--json|--no-color|--ascii|--no-hyperlinks|--copy-prompt|--no-modify-path|--keep-edits|--overwrite-edits|--offline|--force|--no-auto-addons|--skip-pack-post-install|--verbose|--interactive|--include-local|--allow-dirty|--allow-non-project|--allow-downgrade|--keep-backup|--force-replace-source-tree|--no-user-hooks|--no-optimize|--migrate-to-user)
       _ce_append_flag "$argument"
       ;;
     --without-memory|--without-mempalace|--without-graphify|--without-ponytail|--without-caveman)
@@ -764,180 +768,110 @@ for relative, source in snap_files.items():
 ' "$project" "$ce_project_snap"
 }
 
-# Rollback snapshots the project except heavy trees. .chaos-engine-state
-# diagnostics stay put: failure-report.txt, agent-prompt.md, install-trace.json,
-# last-install-failure.json, doctor-failure.json, install-console.log.
-snapshot_rollback_bytes() {
-  [ -n "${ce_restore_python:-}" ] || return 0
-  [ -n "${ce_rollback_snap:-}" ] || return 0
-  "$ce_restore_python" -c '
-import os, sys
-from pathlib import Path
-
-_HEAVY = {"node_modules", "target", "build", "dist", ".venv", ".git", "vendor"}
-_DIAG = {
-    "failure-report.txt",
-    "agent-prompt.md",
-    "install-trace.json",
-    "last-install-failure.json",
-    "doctor-failure.json",
-    "install-console.log",
+_ce_resolve_effective_scope() {
+  _project_root=$1
+  _ce_effective_scope=${scope_arg:-${CHAOS_ENGINE_SCOPE:-}}
+  if [ -n "$_ce_effective_scope" ]; then
+    _ce_effective_scope=$(printf '%s' "$_ce_effective_scope" | tr '[:upper:]' '[:lower:]')
+    return 0
+  fi
+  case "${CHAOS_ENGINE_MIGRATE_TO_USER:-}" in
+    1|true|TRUE|yes|YES) _ce_effective_scope=user ;;
+    *)
+      if [ -n "$migrate_flag" ]; then
+        _ce_effective_scope=user
+      elif [ -d "${_project_root}/.chaos-engine" ]; then
+        _ce_effective_scope=project
+      else
+        _ce_effective_scope=user
+      fi
+      ;;
+  esac
 }
 
-def _leave(relative):
-    parts = relative.parts
-    if not parts:
-        return False
-    if any(part in _HEAVY for part in parts):
-        return True
-    if ".chaos-engine-state" in parts:
-        return True
-    return relative.name in _DIAG
-
-project, snap = Path(sys.argv[1]), Path(sys.argv[2])
-snap.mkdir(parents=True, exist_ok=True)
-for dirpath, dirnames, filenames in os.walk(project):
-    relative_dir = Path(dirpath).relative_to(project)
-    if _leave(relative_dir):
-        dirnames[:] = []
-        continue
-    kept = []
-    for name in dirnames:
-        child = Path(name) if relative_dir == Path(".") else relative_dir / name
-        if not _leave(child):
-            kept.append(name)
-    dirnames[:] = kept
-    for name in filenames:
-        source = Path(dirpath) / name
-        relative = source.relative_to(project)
-        if _leave(relative) or source.is_symlink():
-            continue
-        destination = snap / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(source.read_bytes())
-' "$project" "$ce_rollback_snap"
-  ce_rollback_ready=1
+_ce_has_git_marker() {
+  _dir=$1
+  while [ -n "$_dir" ]; do
+    if [ -e "$_dir/.git" ]; then
+      return 0
+    fi
+    [ "$_dir" = "/" ] && break
+    _parent=$(dirname -- "$_dir")
+    [ "$_parent" = "$_dir" ] && break
+    _dir=$_parent
+  done
+  return 1
 }
 
-restore_rollback_bytes() {
-  [ "${ce_rollback_ready:-}" = 1 ] || return 0
-  [ -n "${ce_rollback_snap:-}" ] || return 0
-  [ -d "$ce_rollback_snap" ] || return 0
-  "$ce_restore_python" -c '
-import os, sys
-from pathlib import Path
-
-_HEAVY = {"node_modules", "target", "build", "dist", ".venv", ".git", "vendor"}
-_DIAG = {
-    "failure-report.txt",
-    "agent-prompt.md",
-    "install-trace.json",
-    "last-install-failure.json",
-    "doctor-failure.json",
-    "install-console.log",
+_ce_has_project_marker() {
+  _dir=$1
+  for _m in .git .chaos-engine .chaos-engine-user .chaos-engine.toml .chaos-engine.local.toml package.json pyproject.toml pom.xml build.gradle build.gradle.kts settings.gradle settings.gradle.kts go.mod Cargo.toml AGENTS.md; do
+    if [ -e "$_dir/$_m" ]; then
+      return 0
+    fi
+  done
+  for _m in "$_dir"/*.csproj "$_dir"/*.sln; do
+    if [ -e "$_m" ]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
-def _leave(relative):
-    parts = relative.parts
-    if not parts:
-        return False
-    if any(part in _HEAVY for part in parts):
-        return True
-    if ".chaos-engine-state" in parts:
-        return True
-    return relative.name in _DIAG
-
-project, snap = Path(sys.argv[1]), Path(sys.argv[2])
-snap_files = {}
-snap_dirs = set()
-for dirpath, dirnames, filenames in os.walk(snap):
-    relative_dir = Path(dirpath).relative_to(snap)
-    if relative_dir != Path("."):
-        snap_dirs.add(relative_dir.as_posix())
-    for name in filenames:
-        path = Path(dirpath) / name
-        snap_files[(relative_dir / name).as_posix()] = path
-extras = []
-empty_dirs = []
-for dirpath, dirnames, filenames in os.walk(project):
-    relative_dir = Path(dirpath).relative_to(project)
-    if _leave(relative_dir):
-        dirnames[:] = []
-        continue
-    kept = []
-    for name in dirnames:
-        child = Path(name) if relative_dir == Path(".") else relative_dir / name
-        if not _leave(child):
-            kept.append(name)
-    dirnames[:] = kept
-    for name in filenames:
-        path = Path(dirpath) / name
-        relative = path.relative_to(project)
-        if _leave(relative):
-            continue
-        if path.is_symlink() or relative.as_posix() not in snap_files:
-            extras.append(path)
-    if relative_dir != Path(".") and relative_dir.as_posix() not in snap_dirs:
-        empty_dirs.append(Path(dirpath))
-for path in extras:
-    try:
-        path.unlink()
-    except OSError:
-        pass
-for directory in reversed(empty_dirs):
-    try:
-        directory.rmdir()
-    except OSError:
-        pass
-for relative, source in snap_files.items():
-    destination = project / relative
-    if _leave(Path(relative)):
-        continue
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    data = source.read_bytes()
-    if not destination.is_file() or destination.read_bytes() != data:
-        destination.write_bytes(data)
-' "$project" "$ce_rollback_snap"
+_ce_check_project_target() {
+  _target=$1
+  [ "$_ce_effective_scope" = "user" ] && return 0
+  [ -n "${allow_non_project_flag:-}" ] && return 0
+  _resolved=$(CDPATH='' cd -- "$_target" 2>/dev/null && pwd -P || printf '%s' "$_target")
+  _home=$(CDPATH='' cd -- "${HOME:-}" 2>/dev/null && pwd -P || printf '%s' "${HOME:-}")
+  case "$_resolved" in
+    /|/usr|/etc|/bin|/sbin|/lib|/lib64|/opt|/var|/System|/Library|/Applications)
+      echo "ChaosEngine: refused — ${_resolved} is not a project (refused root/home/system directory)." >&2
+      echo "fix-next: cd into your project folder and rerun, or pass --allow-non-project" >&2
+      exit 2
+      ;;
+  esac
+  if [ -n "$_home" ] && [ "$_resolved" = "$_home" ]; then
+    echo "ChaosEngine: refused — ${_resolved} is not a project (refused root/home/system directory)." >&2
+    echo "fix-next: cd into your project folder and rerun, or pass --allow-non-project" >&2
+    exit 2
+  fi
+  if ! _ce_has_git_marker "$_resolved" && ! _ce_has_project_marker "$_resolved"; then
+    echo "ChaosEngine: refused — ${_resolved} is not a project (no git repo or project files)." >&2
+    echo "fix-next: cd into your project folder and rerun, or pass --allow-non-project" >&2
+    exit 2
+  fi
+  if command -v git >/dev/null 2>&1; then
+    _top=$(git -C "$_resolved" rev-parse --show-toplevel 2>/dev/null || true)
+    if [ -n "$_top" ]; then
+      _top_p=$(CDPATH='' cd -- "$_top" 2>/dev/null && pwd -P || printf '%s' "$_top")
+      if [ "$_top_p" != "$_resolved" ]; then
+        echo "ChaosEngine: warning — not at git top-level; consider cd \"$_top_p\"" >&2
+      fi
+    fi
+  fi
 }
 
 on_interrupt() {
-  ce_interrupted=1
-  restore_project_bytes || true
-  restore_rollback_bytes || true
-  rm -rf "${work:-}" "${ce_project_snap:-}" "${ce_tmp_root:-${TMPDIR:-/tmp}}/ce-py-nonce.$$"
-  ce_project_snap=
-  ce_snapshot_ready=
-  ce_rollback_snap=
-  ce_rollback_ready=
+  rm -rf "${work:-}" "${ce_tmp_root:-${TMPDIR:-/tmp}}/ce-py-nonce.$$"
   trap - EXIT INT TERM
   exit 130
 }
 
 cleanup_install() {
-  if [ "${ce_interrupted:-}" = 1 ]; then
-    restore_project_bytes || true
-    restore_rollback_bytes || true
-  fi
-  rm -rf "${work:-}" "${ce_project_snap:-}" "${ce_tmp_root:-${TMPDIR:-/tmp}}/ce-py-nonce.$$"
-  ce_project_snap=
-  ce_snapshot_ready=
-  ce_rollback_snap=
-  ce_rollback_ready=
+  rm -rf "${work:-}" "${ce_tmp_root:-${TMPDIR:-/tmp}}/ce-py-nonce.$$"
 }
 
 install_offline_bundle() {
   bundle=$1
   [ -f "$bundle" ] || fail "--from-bundle not found: $bundle"
   project=$(pwd)
+  _ce_resolve_effective_scope "$project"
+  _ce_check_project_target "$project"
   select_chaos_engine_python
   ce_restore_python=$python
   [ -n "$ce_restore_python" ] || fail "Python 3.14+ is required for --from-bundle."
   work=$(mktemp -d "${TMPDIR:-/tmp}/chaos-engine-bundle-XXXXXX")
-  ce_project_snap=$(mktemp -d "${TMPDIR:-/tmp}/ce-snap-XXXXXX")
-  ce_rollback_snap="$work/ce-rollback"
-  ce_snapshot_ready=
-  ce_rollback_ready=
-  ce_interrupted=
   trap on_interrupt INT TERM
   trap cleanup_install EXIT
   "$ce_restore_python" - "$bundle" "$work" <<'PY'
@@ -971,15 +905,14 @@ with zipfile.ZipFile(bundle) as archive:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(payload)
 PY
-  snapshot_project_bytes
-  snapshot_rollback_bytes
+  set -- "$ce_restore_python" "$work/bootstrap.py" --project "$project"
+  if [ -n "$forwarded_flags" ]; then
+    eval "set -- \"\$@\" $forwarded_flags"
+  fi
   set +e
-  "$ce_restore_python" "$work/bootstrap.py" --project "$project"
+  "$@"
   status=$?
   set -e
-  if [ "$status" -ne 0 ]; then
-    ce_interrupted=1
-  fi
   exit "$status"
 }
 
@@ -1196,48 +1129,28 @@ case "${1:-}" in
     ;;
 esac
 
-_ce_effective_scope=${scope_arg:-${CHAOS_ENGINE_SCOPE:-}}
-if [ -z "$_ce_effective_scope" ]; then
-  case "${CHAOS_ENGINE_MIGRATE_TO_USER:-}" in
-    1|true|TRUE|yes|YES) _ce_effective_scope=user ;;
-    *)
-      if [ -n "$migrate_flag" ]; then
-        _ce_effective_scope=user
-      elif [ -d "${project}/.chaos-engine" ]; then
-        _ce_effective_scope=project
-      else
-        _ce_effective_scope=user
-      fi
-      ;;
-  esac
-fi
+_ce_resolve_effective_scope "$project"
+_ce_check_project_target "$project"
+_ce_can_stage0_tty() {
+  [ -t 2 ] || return 1
+  [ -z "$quiet_flag" ] && [ -z "$json_flag" ] || return 1
+  [ "${CHAOS_ENGINE_QUIET:-}" != "1" ] && [ "${CHAOS_ENGINE_JSON:-}" != "1" ] || return 1
+  return 0
+}
 _ce_stage0_status() {
-  [ -t 2 ] || return 0
-  [ -z "$quiet_flag" ] && [ -z "$json_flag" ] || return 0
-  [ "${CHAOS_ENGINE_QUIET:-}" != "1" ] && [ "${CHAOS_ENGINE_JSON:-}" != "1" ] || return 0
+  _ce_can_stage0_tty || return 0
   printf '%s\n' "$1" >&2
 }
+if _ce_can_stage0_tty; then
+  printf '%s\n' "ChaosEngine" >&2
+  printf '  %s\n' "Scope : ${_ce_effective_scope}-scoped (${repository}@${branch})" >&2
+  export CHAOS_ENGINE_HEADER_SHOWN=1
+fi
 _ce_stage0_status "ChaosEngine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/chaos-engine-bootstrap-XXXXXX")"
-ce_project_snap=$(mktemp -d "${TMPDIR:-/tmp}/ce-snap-XXXXXX")
-ce_rollback_snap="$work/ce-rollback"
-ce_snapshot_ready=
-ce_rollback_ready=
-ce_interrupted=
-if [ -n "${python:-}" ]; then
-  ce_restore_python=$python
-elif [ -x /usr/bin/python3 ] && command_line_tools_available; then
-  ce_restore_python=/usr/bin/python3
-elif command -v python3 >/dev/null 2>&1 && ! is_store_python "$(command -v python3)"; then
-  ce_restore_python=$(command -v python3)
-fi
 trap on_interrupt INT TERM
 trap cleanup_install EXIT
-if [ "$_ce_effective_scope" != "user" ] && [ -n "${ce_restore_python:-}" ]; then
-  snapshot_project_bytes
-  snapshot_rollback_bytes
-fi
 
 bootstrap="$work/bootstrap.py"
 if [ -n "$verbose" ]; then
@@ -1245,43 +1158,55 @@ if [ -n "$verbose" ]; then
 fi
 # #7766: provision Python 3.14+ before the download/lifecycle prompt.
 managed_uv=
-if [ -z "$python" ]; then
+if [ -n "$python" ]; then
+  if [ -n "$python_launcher" ]; then
+    _py_ver=$("$python" -3 -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2>/dev/null || true)
+  else
+    _py_ver=$("$python" -c "import sys; print('.'.join(map(str, sys.version_info[:3])))" 2>/dev/null || true)
+  fi
+  _ce_stage0_status "  Set up Python   found ${_py_ver:-3.14+}"
+else
+  _ce_stage0_status "  Set up Python   download uv · verify uv · install Python 3.14"
   _ce_stage0_status "ChaosEngine: downloading uv & Python 3.14 runtime..."
-  system=$(uname -s) || {
-    status=$?
-    note_stage0
-    exit "$status"
-  }
-  machine=$(uname -m) || {
-    status=$?
-    note_stage0
-    exit "$status"
-  }
-  case "$system:$machine" in
-    Linux:x86_64) uv_target=x86_64-unknown-linux-gnu; uv_sha=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 ;;
-    Linux:aarch64|Linux:arm64) uv_target=aarch64-unknown-linux-gnu; uv_sha=0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e ;;
-    Darwin:x86_64) uv_target=x86_64-apple-darwin; uv_sha=3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5 ;;
-    Darwin:arm64) uv_target=aarch64-apple-darwin; uv_sha=9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5 ;;
-    *) fail "Unsupported ChaosEngine platform: $system/$machine" ;;
-  esac
-  uv_archive="$work/uv.tar.gz"
-  fetch "$uv_archive" "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-${uv_target}.tar.gz"
-  clear_quarantine "$uv_archive"
-  actual=$(sha256_file "$uv_archive") || {
-    status=$?
-    note_stage0
-    exit "$status"
-  }
-  [ "$actual" = "$uv_sha" ] || fail "uv download checksum verification failed"
-  run_or_stage0 extract_tar "$uv_archive" "$work"
-  managed_uv="$work/uv-${uv_target}/uv"
-  clear_quarantine "$managed_uv"
-  [ -x "$managed_uv" ] || fail "uv archive is missing its executable"
   shim_dir="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/chaos-engine}/bin"
-  run_or_stage0 mkdir -p "$shim_dir"
-  run_or_stage0 cp "$managed_uv" "$shim_dir/uv"
-  run_or_stage0 chmod +x "$shim_dir/uv"
-  managed_uv="$shim_dir/uv"
+  if [ -x "$shim_dir/uv" ] && "$shim_dir/uv" --version >/dev/null 2>&1; then
+    managed_uv="$shim_dir/uv"
+  else
+    system=$(uname -s) || {
+      status=$?
+      note_stage0
+      exit "$status"
+    }
+    machine=$(uname -m) || {
+      status=$?
+      note_stage0
+      exit "$status"
+    }
+    case "$system:$machine" in
+      Linux:x86_64) uv_target=x86_64-unknown-linux-gnu; uv_sha=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 ;;
+      Linux:aarch64|Linux:arm64) uv_target=aarch64-unknown-linux-gnu; uv_sha=0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e ;;
+      Darwin:x86_64) uv_target=x86_64-apple-darwin; uv_sha=3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5 ;;
+      Darwin:arm64) uv_target=aarch64-apple-darwin; uv_sha=9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5 ;;
+      *) fail "Unsupported ChaosEngine platform: $system/$machine" ;;
+    esac
+    uv_archive="$work/uv.tar.gz"
+    fetch "$uv_archive" "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-${uv_target}.tar.gz"
+    clear_quarantine "$uv_archive"
+    actual=$(sha256_file "$uv_archive") || {
+      status=$?
+      note_stage0
+      exit "$status"
+    }
+    [ "$actual" = "$uv_sha" ] || fail "uv download checksum verification failed"
+    run_or_stage0 extract_tar "$uv_archive" "$work"
+    managed_uv="$work/uv-${uv_target}/uv"
+    clear_quarantine "$managed_uv"
+    [ -x "$managed_uv" ] || fail "uv archive is missing its executable"
+    run_or_stage0 mkdir -p "$shim_dir"
+    run_or_stage0 cp "$managed_uv" "$shim_dir/uv"
+    run_or_stage0 chmod +x "$shim_dir/uv"
+    managed_uv="$shim_dir/uv"
+  fi
   if [ -n "${CHAOS_ENGINE_USER_DIR:-}" ]; then
     run_or_stage0 export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-${CHAOS_ENGINE_USER_DIR}/python}"
   elif [ -z "${UV_PYTHON_INSTALL_DIR:-}" ]; then
@@ -1305,26 +1230,15 @@ if [ -z "$python" ]; then
   run_or_stage0 ln -sfn "$interp" "$shim_dir/python3"
   run_or_stage0 ln -sfn "$interp" "$shim_dir/python"
   run_or_stage0 export PATH="$shim_dir:$PATH"
-  if [ "$_ce_effective_scope" != "user" ] && [ -z "${ce_restore_python:-}" ]; then
-    ce_restore_python=$interp
-    snapshot_project_bytes
-    snapshot_rollback_bytes
-  fi
-  if [ -d "${project}/.chaos-engine" ]; then
-    run_or_stage0 mkdir -p "${project}/.chaos-engine-state"
-    printf '%s\n' "$interp" > "${project}/.chaos-engine-state/hook-python" || {
+  if [ -z "${dry_run_flag:-}" ]; then
+    user_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/chaos-engine"
+    run_or_stage0 mkdir -p "$user_state_dir"
+    printf '%s\n' "$interp" > "${user_state_dir}/hook-python" || {
       status=$?
       note_stage0
       exit "$status"
     }
   fi
-  user_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/chaos-engine"
-  run_or_stage0 mkdir -p "$user_state_dir"
-  printf '%s\n' "$interp" > "${user_state_dir}/hook-python" || {
-    status=$?
-    note_stage0
-    exit "$status"
-  }
 fi
 
 # First-run card: show on interactive TTY with no flags set.

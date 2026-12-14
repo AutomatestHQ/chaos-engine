@@ -108,9 +108,12 @@ Version 1.20261214.4.
 | `CE_SAME_ROOT_LIMIT` | user | value | `2` | Repeat threshold before s… | [owner](../../harness/packs/java/maven_tools.py#L1) |
 | `CHAOS_ALLOW_MAIN_PUSH` | user | opt-in | `unset` | Allows a direct push to m… | [owner](../../harness/runtime/secret_guard.py#L876) |
 | `CHAOS_ENGINE_ADDON_PATHS` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/addon_catalog.py#L34) |
+| `CHAOS_ENGINE_ALLOW_DOWNGRADE` | user | opt-in | `0` | Allow installing an older… | [owner](../../harness/runtime/install_options.py#L1) |
 | `CHAOS_ENGINE_ALLOW_LINKED_WORKTREE` | user | value | `unset` | unknown — see read site | [owner](../../install.py#L8905) |
 | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | user | opt-out | `unset` | Set to 1 to skip the eval… | [owner](../../harness/runtime/silent_verify.py#L126) |
+| `CHAOS_ENGINE_ALLOW_NON_PROJECT` | user | opt-in | `0` | Allow project-scoped inst… | [owner](../../harness/runtime/install_options.py#L1) |
 | `CHAOS_ENGINE_APPLY_UPDATE` | user | value | `unset` | unknown — see read site | [owner](../../harness/hooks/lifecycle.py#L471) |
+| `CHAOS_ENGINE_BACKUP_MAX_MB` | user | value | `50` | Maximum MiB allowed for a… | [owner](../../harness/runtime/install_backup.py#L1191) |
 | `CHAOS_ENGINE_CLIENT_NAME_DENYLIST` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L1058) |
 | `CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT` | user | value | `30` | Timeout in seconds for ho… | [owner](../../harness/runtime/hosts_parts/01.py#L469) |
 | `CHAOS_ENGINE_COMPACT_REACK` | user | opt-in | `0` | Set to 1 to reset entrypo… | [owner](../../harness/hooks/lifecycle.py#L673) |
@@ -130,6 +133,7 @@ Version 1.20261214.4.
 | `CHAOS_ENGINE_IDENTITY_POLICY` | user | value | `degrade` | Weak-identity hook policy… | [owner](../../harness/runtime/identity_audit.py#L157) |
 | `CHAOS_ENGINE_INSTALL_SCOPE` | user | value | `project` | Host install scope stampe… | [owner](../../installer/install_parts/03.py#L1160) |
 | `CHAOS_ENGINE_JSON` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L790) |
+| `CHAOS_ENGINE_KEEP_BACKUP` | user | opt-in | `0` | Preserve the scoped pre-i… | [owner](../../harness/runtime/install_options.py#L1) |
 | `CHAOS_ENGINE_LEARNING_PREAUTHORIZED` | user | opt-in | `unset` | Set to 1 to allow a Learn… | [owner](../../harness/hooks/session_scratch.py#L574) |
 | `CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE` | user | value | `unset` | Optional path to supervis… | [owner](../../harness/skills/local-runtimes/scripts/local-openai-compat/budget.py#L1) |
 | `CHAOS_ENGINE_LOOPBACK_URL` | user | value | `unset` | Optional loopback base UR… | [owner](../../harness/runtime/context_budget.py#L92) |
@@ -141,6 +145,7 @@ Version 1.20261214.4.
 | `CHAOS_ENGINE_NO_INPUT` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L3535) |
 | `CHAOS_ENGINE_NO_OPTIMIZE` | owner | opt-in | `unset` | Set to 1 to skip the Opti… | [owner](../../installer/bootstrap.py#L7152) |
 | `CHAOS_ENGINE_ORG_HUB` | user | opt-out | `unset` | Set to off to disable org… | [owner](../../harness/runtime/org_lessons_parts/constants.py#L49) |
+| `CHAOS_ENGINE_OVERWRITE_EDITS` | user | opt-in | `0` | Overwrite user edits on C… | [owner](../../harness/runtime/hosts_parts/06.py#L579) |
 | `CHAOS_ENGINE_OWNER_FINISH_GOAL` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/task_ledger.py#L101) |
 | `CHAOS_ENGINE_PLAN_TASK` | user | value | `session` | Delegation plan task id.… | [owner](../../harness/hooks/delegation_gate.py#L1646) |
 | `CHAOS_ENGINE_PLATFORM` | user | value | `unset` | Overrides process.platfor… | [owner](../../harness/hooks/launch.js#L188) |

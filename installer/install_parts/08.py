@@ -134,6 +134,32 @@ def _run_install_command(args, requested, removed) -> object:
     """The `install` subcommand: the JSON result, or ``_HANDLED`` for an unchanged no-op."""
     relocate_wsl_cache(Path(getattr(args, "project", ".")))
     _apply_install_config(args)
+    if getattr(args, "overwrite_edits", False):
+        os.environ["CHAOS_ENGINE_OVERWRITE_EDITS"] = "1"
+    scope_val = str(getattr(args, "_resolved_scope", None) or ("user" if getattr(args, "_user_scope", False) else "project"))
+    if not bool(getattr(args, "dry_run", False)):
+        try:
+            import runtime.install_backup as install_backup
+
+            src = getattr(args, "source", None)
+            req_ver = ""
+            if src is not None and (Path(src) / "VERSION").is_file():
+                req_ver = (Path(src) / "VERSION").read_text(encoding="utf-8").strip()
+            check_res = install_backup.check_project_target(
+                Path(args.project),
+                scope=scope_val,
+                allow_non_project=bool(getattr(args, "allow_non_project", False)),
+                requested_commit=getattr(args, "commit", None),
+                requested_version=req_ver or None,
+                allow_downgrade=bool(getattr(args, "allow_downgrade", False)),
+                enforce_markers=not bool(getattr(args, "allow_non_project", False)),
+            )
+            if check_res.warning:
+                print(f"warning: {check_res.warning}", file=sys.stderr)
+        except install_backup.ProjectCheckError as error:
+            print(f"FAIL  Check project      {error}", file=sys.stderr)
+            print(f"fix-next: {error.fix_next}", file=sys.stderr)
+            raise SystemExit(error.exit_code) from error
     _ux_wizard_answers(args)
     interactive = getattr(args, "_ux_hosts", None) is not None
     before_bytes = _install_snapshot(Path(args.project)) if interactive else None
@@ -452,7 +478,25 @@ def _command_result(args, extra) -> object:
             timed_out=args.timeout,
         )
     elif args.command == "rollback":
-        result = {"status": "rolled-back", "root": str(rollback(args.project))}
+        backup_dir = getattr(args, "backup", None)
+        if backup_dir is not None:
+            import runtime.install_backup as install_backup
+
+            manifest_file = Path(backup_dir) / "manifest.json"
+            if not manifest_file.is_file():
+                raise FileNotFoundError(f"backup manifest not found: {manifest_file}")
+            rep = install_backup.restore_install_backup(Path(backup_dir))
+            result = {
+                "status": "rolled-back" if not rep.failed else "partial-rollback",
+                "backupDir": str(rep.backup_dir),
+                "restored": rep.restored,
+                "removed": rep.removed,
+                "keptChanged": rep.kept_changed,
+                "failed": rep.failed,
+                "backupRemoved": rep.backup_removed,
+            }
+        else:
+            result = {"status": "rolled-back", "root": str(rollback(args.project))}
     elif args.command == "init":
         result = _run_guided_init(args)
     elif args.command == "upgrade":

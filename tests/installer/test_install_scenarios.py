@@ -69,6 +69,31 @@ def _path_without_agent_clis() -> str:
     return os.pathsep.join(kept) or "/usr/bin:/bin"
 
 
+@pytest.fixture(autouse=True)
+def _isolate_home_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real_home = Path.home()
+    if not os.environ.get("UV_PYTHON_INSTALL_DIR"):
+        for cand in (real_home / ".local" / "share" / "chaos-engine" / "python", real_home / ".local" / "share" / "uv" / "python"):
+            if cand.is_dir():
+                monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", str(cand))
+                break
+    fake_home = tmp_path / "isolated-home"
+    fake_home.mkdir(parents=True, exist_ok=True)
+    for var in ("HOME", "USERPROFILE", "CHAOS_ENGINE_USER_HOME"):
+        monkeypatch.setenv(var, str(fake_home))
+    monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(fake_home / ".local" / "share" / "chaos-engine"))
+    monkeypatch.setenv("CHAOS_ENGINE_CONFIG_HOME", str(fake_home / ".config" / "chaos-engine"))
+    monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(fake_home / ".local" / "state" / "chaos-engine"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(fake_home / ".local" / "share"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(fake_home / ".config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(fake_home / ".local" / "state"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(fake_home / ".cache"))
+    monkeypatch.setenv("APPDATA", str(fake_home / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(fake_home / "AppData" / "Local"))
+    for var in ("CODEX_HOME", "COPILOT_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_HOME"):
+        monkeypatch.setenv(var, str(fake_home / f".{var.lower()}"))
+
+
 def _env(tmp_path: Path, origin: str) -> dict[str, str]:
     env = os.environ.copy()
     for key in (
@@ -192,6 +217,7 @@ def test_skip_tools_doctor_json_does_not_launch_venv(tmp_path, monkeypatch, caps
     """doctor --json on a skip-tools install stays healthy and does not provision (#77)."""
     project = tmp_path / "plain"
     project.mkdir()
+    (project / "package.json").write_text("{}\n", encoding="utf-8")
     completed = _run(project, ["--hosts", "grok"], _env(tmp_path, "http://127.0.0.1:1"))
     _assert_ran(completed)
     launched: list[list[str]] = []
@@ -224,6 +250,7 @@ def test_skip_tools_doctor_is_not_healthy_without_palace_sqlite(tmp_path, monkey
     """A palace directory without sqlite_exact.sqlite3 still fails doctor (L84)."""
     project = tmp_path / "plain"
     project.mkdir()
+    (project / "package.json").write_text("{}\n", encoding="utf-8")
     completed = _run(project, ["--hosts", "grok"], _env(tmp_path, "http://127.0.0.1:1"))
     _assert_ran(completed)
     (project / ".chaos-engine-state" / "mempalace").mkdir(parents=True)
@@ -262,6 +289,7 @@ def test_skip_tools_absent_stores_are_not_repair_warnings(tmp_path, monkeypatch,
     """Absent memory, mempalace, and graphify stay quiet after an intentional skip."""
     project = tmp_path / "plain"
     project.mkdir()
+    (project / "package.json").write_text("{}\n", encoding="utf-8")
     completed = _run(project, ["--hosts", "grok"], _env(tmp_path, "http://127.0.0.1:1"))
     _assert_ran(completed)
     launched: list[list[str]] = []
@@ -699,6 +727,7 @@ def test_bootstrap_invokes_the_installed_offer(tmp_path):
 def test_plain_project_stays_portable_without_shaft_addons(tmp_path):
     project = tmp_path / "plain"
     project.mkdir()
+    (project / "package.json").write_text("{}\n", encoding="utf-8")
     agents, claude = _seed_host_skills(project)
     env = _env(tmp_path, "http://127.0.0.1:1")
     completed = _run(project, ["--hosts", "grok"], env)
@@ -891,6 +920,7 @@ def test_dry_run_prints_the_shaft_line_and_writes_nothing(tmp_path):
 def test_unknown_addon_fails_closed_and_lists_names(tmp_path):
     project = tmp_path / "unknown"
     project.mkdir()
+    (project / "package.json").write_text("{}\n", encoding="utf-8")
     completed = _run(project, ["--with-not-an-addon"], _env(tmp_path, "http://127.0.0.1:1"))
     assert completed.returncode != 0
     text = completed.stdout + completed.stderr
@@ -964,6 +994,7 @@ def test_no_auto_addons_does_not_detect_shaft(tmp_path):
 def test_design_skills_installs_only_when_asked(tmp_path):
     project = tmp_path / "design"
     project.mkdir()
+    (project / "package.json").write_text("{}\n", encoding="utf-8")
     flagged = _run(project, ["--with-design-skills"], _env(tmp_path, "http://127.0.0.1:1"))
     _assert_ran(flagged)
     assert "design-skills" in set(_addons(project)["installed"])
@@ -972,6 +1003,7 @@ def test_design_skills_installs_only_when_asked(tmp_path):
     env["CHAOS_ENGINE_ADDONS"] = "design-skills"
     other = tmp_path / "design-env"
     other.mkdir()
+    (other / "package.json").write_text("{}\n", encoding="utf-8")
     selected = _run(other, [], env)
     _assert_ran(selected)
     assert "design-skills" in set(_addons(other)["installed"])

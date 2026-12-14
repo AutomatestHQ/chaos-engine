@@ -714,7 +714,11 @@ def copilot_hook_content(before: bytes | None, managed_node: Path | None = None)
         for entry in entries:
             if entry not in current:
                 current.append(entry)
-    return (json.dumps(existing, indent=2, sort_keys=True) + "\n").encode()
+    from runtime import upgrade_manifest as _um
+
+    raw_text = before.decode("utf-8") if before is not None else "{}"
+    detected_indent = _um._detect_json_indent(raw_text) if before is not None else 2
+    return (json.dumps(existing, indent=detected_indent, sort_keys=False) + "\n").encode()
 
 
 QUOTE_FREE_EXEC = re.compile(r"exec\(bytes\(\(([0-9]+(?:,[0-9]+)*)\)\)\)")
@@ -793,7 +797,11 @@ def without_chaos_hooks(before: bytes | None, label: str) -> bytes:
             hooks[event] = retained_groups
         else:
             del hooks[event]
-    return (json.dumps(existing, indent=2, sort_keys=True) + "\n").encode()
+    from runtime import upgrade_manifest as _um
+
+    raw_text = before.decode("utf-8") if before is not None else "{}"
+    detected_indent = _um._detect_json_indent(raw_text) if before is not None else 2
+    return (json.dumps(existing, indent=detected_indent, sort_keys=False) + "\n").encode()
 
 
 def replace_owned_text_block(
@@ -939,6 +947,18 @@ def gitignore_content(before: bytes | None) -> bytes:
             ".gitignore", "file is not valid UTF-8 or does not parse", block
         )
         return original
+    if existing.count(GITIGNORE_START) > 1 and existing.count(GITIGNORE_START) == existing.count(GITIGNORE_END):
+        um = _upgrade_manifest_mod()
+        out, status = um.merge_ignore_lines_idempotent(
+            original,
+            block,
+            start_marker=GITIGNORE_START,
+            end_marker=GITIGNORE_END,
+            owned_lines=tuple(l.strip() for l in block.splitlines() if l.strip() and not l.strip().startswith("#")),
+        )
+        if status == "healed":
+            _healed_merges.append(".gitignore (removed duplicate managed block)")
+        return out
     if existing.count(GITIGNORE_START) == 1 and existing.count(GITIGNORE_END) == 1:
         begin = existing.index(GITIGNORE_START)
         finish = existing.index(GITIGNORE_END, begin) + len(GITIGNORE_END)
@@ -1002,6 +1022,18 @@ def gitattributes_content(before: bytes | None) -> bytes:
             ".gitattributes", "file is not valid UTF-8 or does not parse", block
         )
         return original
+    if existing.count(GITATTRIBUTES_START) > 1 and existing.count(GITATTRIBUTES_START) == existing.count(GITATTRIBUTES_END):
+        um = _upgrade_manifest_mod()
+        out, status = um.merge_ignore_lines_idempotent(
+            original,
+            block,
+            start_marker=GITATTRIBUTES_START,
+            end_marker=GITATTRIBUTES_END,
+            owned_lines=tuple(l.strip() for l in block.splitlines() if l.strip() and not l.strip().startswith("#")),
+        )
+        if status == "healed":
+            _healed_merges.append(".gitattributes (removed duplicate managed block)")
+        return out
     return replace_owned_text_block(
         existing,
         GITATTRIBUTES_START,

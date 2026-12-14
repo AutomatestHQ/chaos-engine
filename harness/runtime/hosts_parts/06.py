@@ -173,6 +173,9 @@ def upgrade_before_images(
     before: dict[str, bytes | None],
     after: dict[str, bytes | None],
     current: dict[str, bytes | None],
+    *,
+    keep_edits: bool = False,
+    kept_edited: list[str] | None = None,
 ) -> dict[str, bytes | None]:
     """Classify authenticated legacy images and retain only their foreign residue."""
     validate_live_persistent_images(current)
@@ -211,12 +214,20 @@ def upgrade_before_images(
             )
             continue
         if relative == ".agents/skills/README.md":
+            if keep_edits and observed is not None and observed not in (before[relative], after[relative]):
+                if kept_edited is not None:
+                    kept_edited.append(relative)
             restored[relative] = observed
             continue
         if relative in PACKAGE_HOOK_PATHS:
             if not isinstance(observed, bytes) or not known_package_equal_hook(
                 project, relative, observed
             ):
+                if keep_edits:
+                    if kept_edited is not None:
+                        kept_edited.append(relative)
+                    restored[relative] = observed
+                    continue
                 raise ValueError(
                     f"ChaosEngine host adapter drift detected: {relative}"
                 )
@@ -225,6 +236,11 @@ def upgrade_before_images(
             desired = role_adapter_desired(relative)
             legacy = role_adapter_desired(relative, legacy=True)
             if isinstance(observed, bytes) and observed in {desired, legacy} - {None}:
+                continue
+            if keep_edits:
+                if kept_edited is not None:
+                    kept_edited.append(relative)
+                restored[relative] = observed
                 continue
             raise ValueError(
                 f"ChaosEngine host adapter drift detected: {relative}"
@@ -248,11 +264,16 @@ def upgrade_before_images(
                 continue
         if _obsolete_skill_shim(relative, observed):
             continue
+        if keep_edits and observed is not None:
+            if kept_edited is not None:
+                kept_edited.append(relative)
+            restored[relative] = observed
+            continue
         raise ValueError(f"ChaosEngine host adapter drift detected: {relative}")
     return restored
 
 
-def preflight(project: Path) -> dict[str, object]:
+def preflight(project: Path, *, keep_edits: bool = False) -> dict[str, object]:
     """Authenticate and snapshot an installed host before an installer swaps cores."""
     project = project.resolve()
     receipt, raw = read_receipt(project)
@@ -261,7 +282,10 @@ def preflight(project: Path) -> dict[str, object]:
     before = decode_images(receipt["before"], nullable=True)
     after = decode_images(receipt["after"], nullable=True)
     current = current_images(project)
-    restored = upgrade_before_images(project, before, after, current)
+    kept_edited: list[str] = []
+    restored = upgrade_before_images(
+        project, before, after, current, keep_edits=keep_edits, kept_edited=kept_edited
+    )
     # A retired path may still be in an older receipt. The snapshot is the live inventory.
     restored = {relative: restored[relative] for relative in managed_paths()}
     return {
@@ -269,6 +293,7 @@ def preflight(project: Path) -> dict[str, object]:
         "raw": raw,
         "images": current,
         "before": restored,
+        "keptEdited": kept_edited,
     }
 
 
@@ -297,6 +322,8 @@ def remove_retired_receipt_files(
     project: Path,
     previous_after: dict[str, bytes | None],
     removed: list[tuple[str, bytes]],
+    *,
+    kept_edited: list[str] | None = None,
 ) -> None:
     """Unlink a retired path only when the file still matches the previous receipt."""
     for relative in retired_receipt_paths(previous_after):
@@ -309,7 +336,11 @@ def remove_retired_receipt_files(
             continue
         current = read_file(project, path)
         expected = previous_after[relative]
-        if not isinstance(expected, bytes) or current is None or current != expected:
+        if not isinstance(expected, bytes) or current is None:
+            continue
+        if current != expected:
+            if kept_edited is not None:
+                kept_edited.append(relative)
             continue
         atomic_remove(project, path, current)
         removed.append((relative, current))
@@ -460,6 +491,71 @@ def _attach_account_rollback_receipt(
 
 
 
+def _write_project_install_manifest(
+    project: Path,
+    *,
+    core_commit: str | None,
+    after: dict[str, bytes | None],
+    kept_edited: list[str] | tuple[str, ...] = (),
+    retired_removed: list[str] | tuple[str, ...] = (),
+) -> None:
+    um = _upgrade_manifest_mod()
+    version = um._detect_installed_version(project / ".chaos-engine")
+    entries: list[dict[str, object]] = []
+    for rel, content in sorted(after.items()):
+        if content is None:
+            continue
+        kind = "owned-file"
+        if rel in MARKER_POLICY_FILES:
+            kind = "merged-block"
+        elif (
+            rel in {".gitignore", ".gitattributes", ".mcp.json", ".gemini/settings.json", ".codex/config.toml"}
+            or rel.endswith(("hooks.json", "settings.json", "lifecycle.json", "marketplace.json"))
+        ):
+            kind = "merged-entry"
+        entries.append({
+            "path": rel,
+            "scope": "project",
+            "kind": kind,
+            "sha256": um.sha256_bytes(content),
+            "ownerVersion": version,
+            "fragment": None,
+        })
+    core_manifest = project / ".chaos-engine" / "manifest.json"
+    if core_manifest.is_file() and not core_manifest.is_symlink():
+        try:
+            cdoc = json.loads(core_manifest.read_text(encoding="utf-8"))
+            for rel, digest in sorted((cdoc.get("files") or {}).items()):
+                if isinstance(rel, str) and isinstance(digest, str):
+                    entries.append({
+                        "path": f".chaos-engine/{rel}",
+                        "scope": "project",
+                        "kind": "owned-file",
+                        "sha256": digest,
+                        "ownerVersion": version,
+                        "fragment": None,
+                    })
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
+    um.write_install_manifest(
+        um.project_manifest_path(project),
+        scope="project",
+        commit=core_commit or "",
+        version=version,
+        entries=entries,
+    )
+    healed = consume_healed_merges()
+    if kept_edited or healed or retired_removed:
+        um.write_upgrade_report(
+            project,
+            to_commit=core_commit or "",
+            to_version=version,
+            kept_edited=list(kept_edited),
+            healed=healed,
+            retired_removed=list(retired_removed),
+        )
+
+
 def _install_with_existing_receipt(
     project: Path,
     *,
@@ -473,24 +569,27 @@ def _install_with_existing_receipt(
     upgrade_snapshot: dict[str, object] | None,
     receipt_path: Path,
     install_scope: str | None = None,
+    keep_edits: bool | None = None,
 ) -> dict[str, object]:
     """Resume or upgrade when a host receipt already exists."""
     host_anchor(project)
     receipt, raw = read_receipt(project)
     if install_scope is not None:
         receipt["installScope"] = install_scope
+    effective_keep = (os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") != "1") if keep_edits is None else keep_edits
     before = decode_images(receipt["before"], nullable=True)
     after = decode_images(receipt["after"], nullable=True)
     if receipt["phase"] == "installed":
         if upgrade_snapshot is None:
             try:
-                snapshot = preflight(project)
+                snapshot = preflight(project, keep_edits=effective_keep)
             except ValueError as error:
                 raise ValueError(
                     "ChaosEngine host adapter drift detected"
                 ) from error
         else:
             snapshot = upgrade_snapshot
+        kept_edited = list(snapshot.get("keptEdited") or [])
         snapshot_raw = snapshot.get("raw")
         snapshot_images = snapshot.get("images")
         snapshot_before = snapshot.get("before")
@@ -521,6 +620,9 @@ def _install_with_existing_receipt(
             project=project,
             before=migration_before,
         )
+        for relative in kept_edited:
+            if relative in current and current[relative] is not None:
+                wanted[relative] = current[relative]
         for relative in LIVE_PERSISTENT_PATHS:
             wanted[relative] = current[relative]
         receipt_before = dict(migration_before)
@@ -545,11 +647,7 @@ def _install_with_existing_receipt(
             and receipt.get("coreCommit") == core_commit
             and receipt.get("capabilityPolicySha256") == desired_capability_digest
         ):
-            apply_hook_receipt(receipt, after, receipt_after)
-            write_receipt(project, receipt, raw)
-            with contextlib.suppress(OSError):
-                write_hook_python_pointer(project, managed_python_for(dependency_runtime, account_commands))
-            write_merge_handoff(project, _handoff_doctor_command())
+            _write_project_install_manifest(project, core_commit=core_commit, after=receipt_after, kept_edited=kept_edited)
             return receipt
         next_receipt = dict(receipt)
         next_receipt[ROLLBACK_PREVIOUS_RECEIPT] = base64.b64encode(
@@ -579,7 +677,7 @@ def _install_with_existing_receipt(
         retired_removed: list[tuple[str, bytes]] = []
         try:
             prepare_created_directories(project, next_receipt)
-            remove_retired_receipt_files(project, after, retired_removed)
+            remove_retired_receipt_files(project, after, retired_removed, kept_edited=kept_edited)
             reconcile(project, wanted, (current, wanted))
             next_receipt["phase"] = "installed"
             write_receipt(project, next_receipt, next_raw)
@@ -587,6 +685,15 @@ def _install_with_existing_receipt(
                 write_hook_python_pointer(project, managed_python_for(dependency_runtime, account_commands))
             write_merge_handoff(project, _handoff_doctor_command())
             _record_grok_and_identity(next_receipt, project)
+            _write_project_install_manifest(
+                project,
+                core_commit=core_commit,
+                after=receipt_after,
+                kept_edited=kept_edited,
+                retired_removed=[rel for rel, _b in retired_removed],
+            )
+            if kept_edited:
+                next_receipt["keptEdited"] = kept_edited
             return next_receipt
         except BaseException:
             restore_retired_receipt_files(project, retired_removed)
@@ -605,6 +712,7 @@ def _install_with_existing_receipt(
         write_hook_python_pointer(project, managed_python_for(dependency_runtime, account_commands))
     write_merge_handoff(project, _handoff_doctor_command())
     _record_grok_and_identity(receipt, project)
+    _write_project_install_manifest(project, core_commit=core_commit, after=after)
     return receipt
 
 
@@ -620,9 +728,11 @@ def install(
     maven_docker: tuple[str, str] | None = None,
     upgrade_snapshot: dict[str, object] | None = None,
     install_scope: str | None = None,
+    keep_edits: bool | None = None,
 ) -> dict[str, object]:
     project = project.resolve()
     consume_merge_handoffs()
+    consume_healed_merges()
     if capability_policy_digest is not None and re.fullmatch(r"[0-9a-f]{64}", capability_policy_digest) is None:
         raise ValueError("ChaosEngine capability policy digest is invalid")
     receipt_path = project / RECEIPT_NAME
@@ -646,6 +756,7 @@ def install(
             upgrade_snapshot=upgrade_snapshot,
             receipt_path=receipt_path,
             install_scope=install_scope,
+            keep_edits=keep_edits,
         )
 
     before = current_images(project)
@@ -697,6 +808,7 @@ def install(
             write_hook_python_pointer(project, managed_python_for(dependency_runtime, account_commands))
         write_merge_handoff(project, _handoff_doctor_command())
         _record_grok_and_identity(receipt, project)
+        _write_project_install_manifest(project, core_commit=core_commit, after=after)
         return receipt
     except BaseException:
         consume_merge_handoffs()

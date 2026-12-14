@@ -129,36 +129,39 @@ def installed_kernel_status(installed_root: Path) -> dict[str, object]:
 
 
 def _reporter_transition_to_provision(reporter, *, detail: str | None = None) -> None:
-    """Complete Install core (if active) then start Provision dependencies sequentially."""
+    """Complete Install core (if active) then start Install tools sequentially."""
     if reporter is None:
         return
     in_flight = list(getattr(reporter, "_in_flight", []) or [])
     remaining = tuple(getattr(reporter, "remaining_operations", ()) or ())
+    prov_label = (
+        "Provision dependencies"
+        if "Provision dependencies" in remaining or "Provision dependencies" in in_flight
+        else "Install tools"
+    )
     if (
         getattr(reporter, "current_operation", None) == "Install core"
         or "Install core" in in_flight
     ):
         next_remaining = tuple(
-            item for item in remaining if item not in {"Install core", "Provision dependencies"}
+            item for item in remaining if item not in {"Install core", prov_label}
         )
-        # Keep later stages; Provision becomes current via start().
-        if "Provision dependencies" not in next_remaining:
-            # Prefer original remaining order after Install core.
+        if prov_label not in next_remaining:
             next_remaining = tuple(
                 item for item in remaining if item != "Install core"
             )
         reporter.complete("Install core", remaining=next_remaining)
         remaining = tuple(getattr(reporter, "remaining_operations", ()) or ())
     if (
-        getattr(reporter, "current_operation", None) != "Provision dependencies"
-        and "Provision dependencies" not in list(getattr(reporter, "_in_flight", []) or [])
-        and "Provision dependencies" not in list(getattr(reporter, "completed_operations", []) or [])
+        getattr(reporter, "current_operation", None) != prov_label
+        and prov_label not in list(getattr(reporter, "_in_flight", []) or [])
+        and prov_label not in list(getattr(reporter, "completed_operations", []) or [])
     ):
         prov_remaining = tuple(
-            item for item in remaining if item != "Provision dependencies"
+            item for item in remaining if item != prov_label
         )
         reporter.start(
-            "Provision dependencies",
+            prov_label,
             remaining=prov_remaining,
             detail=detail,
         )

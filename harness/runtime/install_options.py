@@ -988,6 +988,26 @@ def add_install_flags(parser: argparse.ArgumentParser, *, entry: str) -> None:
         action="store_true",
         help="Copy the failure prompt on a local TTY (CHAOS_ENGINE_COPY_PROMPT=1).",
     )
+    parser.add_argument(
+        "--allow-non-project",
+        action="store_true",
+        help="Allow project-scope install outside a git repo or recognized project directory.",
+    )
+    parser.add_argument(
+        "--allow-downgrade",
+        action="store_true",
+        help="Allow installing an older version over a newer installed version.",
+    )
+    parser.add_argument(
+        "--keep-backup",
+        action="store_true",
+        help="Keep the scoped pre-install backup directory after installation succeeds.",
+    )
+    parser.add_argument(
+        "--overwrite-edits",
+        action="store_true",
+        help="Overwrite user-edited ChaosEngine-owned files during upgrade (backed up first).",
+    )
 
 
 def _add_row(parser: argparse.ArgumentParser, row: InstallOption) -> None:

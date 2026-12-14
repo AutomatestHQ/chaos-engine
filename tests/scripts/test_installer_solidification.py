@@ -75,8 +75,8 @@ class SolidificationTests(unittest.TestCase):
 
             reporter = Reporter()
             BOOT._run_optimize_existing(project, reporter=reporter, remaining=lambda _name: (), scope="project", phase="mcp")
-            self.assertEqual("Optimize existing setup", seen["start"])
-            self.assertEqual("Optimize existing setup", seen["complete"])
+            self.assertEqual("Optimize", seen["start"])
+            self.assertEqual("Optimize", seen["complete"])
             self.assertIn("converted 1 MCP", reporter.detail)
 
     def test_one_shot_repair_skips_handoff(self):

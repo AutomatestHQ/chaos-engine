@@ -158,7 +158,7 @@ Root `tool.py`, `bootstrap.py`, and `install.py` forward into `harness/` and `in
 
 ## Pin, verify, uninstall
 
-`--version <40-hex>` pins a commit. A release pin is refused when its `.sha256` does not match. `verify` names drift. `uninstall` keeps edited files. See [docs/install.md](docs/install.md).
+`--version <40-hex>` pins a commit. A release pin is refused when its `.sha256` does not match. Upgrades create a scoped pre-install backup, default to keeping user edits (`.chaos-engine-state/upgrade-report.md`), and roll back automatically on failure. `verify` names drift. `uninstall` keeps edited files. See [docs/install.md](docs/install.md).
 
 Optional companion: **ICM Architect**. Opt out with `--without-icm-architect`.
 

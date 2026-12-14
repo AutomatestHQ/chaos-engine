@@ -43,9 +43,9 @@ def _doctor(status, name=None, reason="drift"):
 class Issue621SelfHealTests(unittest.TestCase):
     def test_step_order_activates_before_verify(self):
         ops = BOOT._install_operations(False, False)
-        self.assertLess(ops.index("Provision dependencies"), ops.index("Activate clients"))
-        self.assertLess(ops.index("Activate clients"), ops.index("Verify installation"))
-        self.assertLess(ops.index("Verify installation"), ops.index("Optimize existing setup"))
+        self.assertLess(ops.index("Install tools"), ops.index("Activate clients"))
+        self.assertLess(ops.index("Activate clients"), ops.index("Verify"))
+        self.assertLess(ops.index("Verify"), ops.index("Optimize"))
         self.assertNotIn("Self-heal failed checks", ops)
 
     def test_healthy_verify_hides_self_heal(self):
@@ -63,7 +63,7 @@ class Issue621SelfHealTests(unittest.TestCase):
                 target=project / ".chaos-engine",
                 installer=installer,
                 reporter=reporter,
-                remaining=lambda name: tuple(item for item in ("Verify installation", "Optimize existing setup") if item != name) if name == "Activate clients" else (),
+                remaining=lambda name: tuple(item for item in ("Verify", "Optimize") if item != name) if name == "Activate clients" else (),
                 confirm=lambda _name: None,
                 interactive=False,
                 prior_install=True,
@@ -73,8 +73,8 @@ class Issue621SelfHealTests(unittest.TestCase):
         text = stream.getvalue()
         self.assertNotIn("Self-heal failed checks", text)
         done = reporter.completed_operations
-        self.assertLess(done.index("Activate clients"), done.index("Verify installation"))
-        self.assertLess(done.index("Verify installation"), done.index("Optimize existing setup"))
+        self.assertLess(done.index("Activate clients"), done.index("Verify"))
+        self.assertLess(done.index("Verify"), done.index("Optimize"))
 
     def test_self_heal_prints_names_and_maps_repair(self):
         calls = {"n": 0}
@@ -101,7 +101,7 @@ class Issue621SelfHealTests(unittest.TestCase):
                 target=project / ".chaos-engine",
                 installer=installer,
                 reporter=reporter,
-                remaining=lambda _name: ("Optimize existing setup",),
+                remaining=lambda _name: ("Optimize",),
                 confirm=lambda _name: None,
                 interactive=False,
                 prior_install=True,
@@ -125,7 +125,7 @@ class Issue621SelfHealTests(unittest.TestCase):
 
     def test_failure_names_blockers(self):
         doctor = _doctor("recovery-required", "hosts", "receipt missing")
-        error = BOOT.InstallHealthError("Verify installation", doctor)
+        error = BOOT.InstallHealthError("Verify", doctor)
         text = str(error)
         self.assertIn("hosts", text)
         self.assertIn("receipt missing", text)
@@ -166,7 +166,7 @@ class Issue621SelfHealTests(unittest.TestCase):
                     target=project / ".chaos-engine",
                     installer=installer,
                     reporter=reporter,
-                    remaining=lambda _name: ("Optimize existing setup",),
+                    remaining=lambda _name: ("Optimize",),
                     confirm=lambda _name: None,
                     interactive=False,
                     prior_install=True,
@@ -188,14 +188,14 @@ class Issue621SelfHealTests(unittest.TestCase):
                         target=project2 / ".chaos-engine",
                         installer=installer,
                         reporter=reporter2,
-                        remaining=lambda _name: ("Optimize existing setup",),
+                        remaining=lambda _name: ("Optimize",),
                         confirm=lambda _name: None,
                         interactive=False,
                         prior_install=True,
                         terminal_context=None,
                     )
-        self.assertNotIn("Verify installation", reporter2.completed_operations)
-        self.assertEqual("Verify installation", reporter2.failed_operation)
+        self.assertNotIn("Verify", reporter2.completed_operations)
+        self.assertEqual("Verify", reporter2.failed_operation)
 
     def test_722_fit_visible_preserves_ansi_and_failure_panel_aligns_tree(self):
         row = "\x1b[2mProject   \x1b[0m /very/long/path/to/some/nested/workspace"
@@ -207,7 +207,7 @@ class Issue621SelfHealTests(unittest.TestCase):
         panel = BOOT.format_install_failure_panel(
             step_index=6,
             step_total=6,
-            step_name="Verify installation",
+            step_name="Verify",
             cause="Doctor recovery-required",
             repository="ShaftHQ/chaosengine-harness",
             issue_url="https://github.com/ShaftHQ/chaosengine-harness/issues/new",

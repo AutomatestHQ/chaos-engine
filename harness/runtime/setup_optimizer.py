@@ -31,10 +31,16 @@ def _stamp() -> str:
     return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
 
 
-def _backup(project: Path, source: Path, backups: list[str]) -> None:
+def _backup(
+    project: Path,
+    source: Path,
+    backups: list[str],
+    backup_dir: Path | None = None,
+) -> None:
     if not source.is_file():
         return
-    dest = project / ".chaos-engine-state" / "backups" / _stamp() / source.name
+    base = Path(backup_dir) / "debris" if backup_dir is not None else (project / ".chaos-engine-state" / "backups" / _stamp())
+    dest = base / source.name
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
         shutil.copy2(source, dest)
@@ -155,7 +161,41 @@ def _protected_hashed_marketplaces(project: Path, home_path: Path) -> set[str]:
     return protected
 
 
-def heal_upgrade_debris(project: Path, *, home: Path | None = None, dry_run: bool = False) -> dict:
+def _backup_dir(
+    project: Path,
+    source: Path,
+    backups: list[str],
+    backup_dir: Path | None = None,
+) -> None:
+    if not source.exists() or source.is_symlink():
+        return
+    if source.is_file():
+        _backup(project, source, backups, backup_dir=backup_dir)
+        return
+    base = Path(backup_dir) / "debris" if backup_dir is not None else (project / ".chaos-engine-state" / "backups" / _stamp())
+    dest = base / source.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        shutil.copytree(source, dest, symlinks=True, dirs_exist_ok=True)
+    backups.append(str(dest))
+
+
+def plan_heal_upgrade_debris(project: Path, *, home: Path | None = None) -> list[dict[str, str]]:
+    """Return all file and directory paths ``heal_upgrade_debris`` would modify or delete."""
+    planned: list[dict[str, str]] = []
+    heal_upgrade_debris(project, home=home, dry_run=True, planned_paths=planned)
+    return planned
+
+
+def heal_upgrade_debris(
+    project: Path,
+    *,
+    home: Path | None = None,
+    dry_run: bool = False,
+    post_verify: bool = True,
+    backup_dir: Path | None = None,
+    planned_paths: list[dict[str, str]] | None = None,
+) -> dict:
     """Repair plugin hooks, prune orphaned hashed marketplaces, and drop upgrade debris."""
     project = Path(project)
     home_path = _home(home)
@@ -173,9 +213,12 @@ def heal_upgrade_debris(project: Path, *, home: Path | None = None, dry_run: boo
         if not isinstance(doc, dict):
             continue
         _doc, count = strip_unsupported_plugin_hook_fields(doc)
-        if count and not dry_run:
-            manifest.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         if count:
+            if planned_paths is not None:
+                planned_paths.append({"path": str(manifest), "op": "modify", "kind": "owned-file"})
+            if not dry_run:
+                _backup(project, manifest, backups)
+                manifest.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
             fixed.append(f"hooks:{manifest.parent.name}")
     protected = _protected_hashed_marketplaces(project, home_path)
     active: set[str] = set()
@@ -206,10 +249,14 @@ def heal_upgrade_debris(project: Path, *, home: Path | None = None, dry_run: boo
                             active.add(name)
                             kept.append(name)
                             continue
-                        if not dry_run:
+                        if planned_paths is not None:
+                            planned_paths.append({"path": str(path), "op": "delete", "kind": "dir"})
+                        if not dry_run and post_verify:
+                            _backup_dir(project, path, backups)
                             shutil.rmtree(path)
-                        prefix = "plugin-cache" if here.name == "cache" else "marketplace"
-                        fixed.append(f"{prefix}:{path.name}")
+                        if post_verify or dry_run:
+                            prefix = "plugin-cache" if here.name == "cache" else "marketplace"
+                            fixed.append(f"{prefix}:{path.name}")
                         continue
                     if here.name == "cache" and here.parent.name == "plugins":
                         continue
@@ -223,9 +270,13 @@ def heal_upgrade_debris(project: Path, *, home: Path | None = None, dry_run: boo
     for relative in _LEGACY_GLOBAL_HOOK_FILES:
         legacy = home_path / relative
         if legacy.is_file() and not legacy.is_symlink():
-            if not dry_run:
+            if planned_paths is not None:
+                planned_paths.append({"path": str(legacy), "op": "delete", "kind": "owned-file"})
+            if not dry_run and post_verify:
+                _backup(project, legacy, backups, backup_dir=backup_dir)
                 legacy.unlink()
-            fixed.append(f"legacy-hook:{relative.as_posix()}")
+            if post_verify or dry_run:
+                fixed.append(f"legacy-hook:{relative.as_posix()}")
     receipt = project / ".opencode" / "plugins" / "chaos-engine-receipt.js"
     for debris in (
         receipt,
@@ -233,12 +284,20 @@ def heal_upgrade_debris(project: Path, *, home: Path | None = None, dry_run: boo
         project / ".chaos-engine-runtime.backup",
         project / ".chaos-engine-runtime.building",
     ):
-        if debris.exists() and not dry_run:
-            if debris.is_dir() and not debris.is_symlink():
-                shutil.rmtree(debris)
-            else:
-                debris.unlink()
-            fixed.append(f"debris:{debris.name}")
+        if debris.exists():
+            if planned_paths is not None:
+                planned_paths.append({
+                    "path": str(debris),
+                    "op": "delete",
+                    "kind": "dir" if debris.is_dir() and not debris.is_symlink() else "owned-file",
+                })
+            if not dry_run and post_verify:
+                _backup_dir(project, debris, backups, backup_dir=backup_dir)
+                if debris.is_dir() and not debris.is_symlink():
+                    shutil.rmtree(debris)
+                else:
+                    debris.unlink()
+                fixed.append(f"debris:{debris.name}")
     try:
         from runtime.hosts import deduplicate_host_skills
 
