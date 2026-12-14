@@ -186,6 +186,21 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
         self.assertIn("[FAIL] cap-fake attempt 1:", stderr.getvalue())
         self.assertIn("AssertionError: boom", stderr.getvalue())
 
+    def test_update_check_skips_unpinned_fetch_under_unittest_or_skip_env(self) -> None:
+        lifecycle = _load("ce_lc_mega_test", HARNESS / "hooks" / "lifecycle.py")
+        clean = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("PYTEST_CURRENT_TEST", "CHAOS_ENGINE_RELEASE_VERSION", "CHAOS_ENGINE_RELEASE_FEED", "CHAOS_ENGINE_SKIP_UPDATE_CHECK")
+        }
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, clean, clear=True):
+            proj = Path(td)
+            self.assertEqual("", lifecycle._note_session_start_update(session_id="s-unittest", hook_event="SessionStart", project=proj))
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_SKIP_UPDATE_CHECK": "1"}, clear=False):
+                self.assertEqual("", lifecycle._note_session_start_update(session_id="s-skip", hook_event="SessionStart", project=proj))
+                with mock.patch.dict(os.environ, {"CHAOS_ENGINE_RELEASE_VERSION": "9.9.9"}, clear=False):
+                    self.assertIn("9.9.9", lifecycle._note_session_start_update(session_id="s-pinned", hook_event="SessionStart", project=proj))
+
 
 if __name__ == "__main__":
     unittest.main()

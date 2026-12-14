@@ -143,6 +143,7 @@ def _stdlib_isolated_worker_env(
     for var in ("TMPDIR", "TEMP", "TMP"):
         worker_env[var] = str(temp_root)
     worker_env["GROK_HOME"] = str(grok_home)
+    worker_env["CHAOS_ENGINE_SKIP_UPDATE_CHECK"] = "1"
     return worker_env
 
 

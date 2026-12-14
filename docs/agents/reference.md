@@ -153,6 +153,7 @@ Version 1.20261214.4.
 | `CHAOS_ENGINE_REVIEW_CAP_LIFT` | user | opt-in | `unset` | Owner lift of the two-rev… | [owner](../../harness/hooks/delegation_gate.py#L23) |
 | `CHAOS_ENGINE_SHAFT_AUTO_TOOLS` | user | value | `unset` | When 1, allow automatic S… | [owner](../../harness/packs/shaft/sync.py#L685) |
 | `CHAOS_ENGINE_SIGNIFICANCE_CAPTURE` | user | opt-in | `unset` | Set to 1 to capture signi… | [owner](../../harness/runtime/significance.py#L241) |
+| `CHAOS_ENGINE_SKIP_UPDATE_CHECK` | user | opt-out | `unset` | Set to 1 to skip unpinned… | [owner](../../harness/hooks/lifecycle.py#L632) |
 | `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | user | opt-in | `unset` | Set to 1 to skip the comp… | [owner](../../harness/hooks/delegation_gate.py#L1524) |
 | `CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD` | user | value | `256000` | Threshold below which sma… | [owner](../../harness/runtime/context_budget.py#L34) |
 | `CHAOS_ENGINE_STORE_MAX_WALL_SECONDS` | user | value | `7200` | Upper wall-clock safety c… | [owner](../../harness/runtime/stores_parts/00.py#L1492) |
