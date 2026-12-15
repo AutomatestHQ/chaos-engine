@@ -2089,6 +2089,20 @@
         "runtime/hosts_parts/06.py:579"
       ],
       "since": "1.20261214"
+    },
+    {
+      "name": "CHAOS_ENGINE_BUILD_DSL",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "Initialize and build the ChaosBrain Product & Business DSL layer for the target project after verify.",
+      "read_at": [
+        "runtime/install_options.py:276",
+        "installer/bootstrap_parts/06.py"
+      ],
+      "since": "1.20261215"
     }
   ]
 }

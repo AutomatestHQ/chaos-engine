@@ -617,6 +617,78 @@ def _trace(result, traces, *, session_id: str | None = None):
    return p
   except Exception:return
 
+def _bootstrap_find_or_install_py314() -> str | None:
+    """Resolve or auto-provision managed Python 3.14+ via stdlib before failing floor (#906)."""
+    home = Path.home()
+    xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
+    xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    data_roots = [Path(xdg_data) / "chaos-engine" if xdg_data else home / ".local" / "share" / "chaos-engine"]
+    state_roots = [Path(xdg_state) / "chaos-engine" if xdg_state else home / ".local" / "state" / "chaos-engine"]
+    if os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip():
+        data_roots.insert(0, Path(os.environ["CHAOS_ENGINE_USER_DIR"].strip()))
+    if os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip():
+        state_roots.insert(0, Path(os.environ["CHAOS_ENGINE_STATE_DIR"].strip()))
+    if sys.platform == "darwin":
+        data_roots.append(home / "Library" / "Application Support" / "chaos-engine")
+        state_roots.append(home / "Library" / "Application Support" / "chaos-engine" / "state")
+    if local_app:
+        data_roots.append(Path(local_app) / "chaos-engine")
+        state_roots.append(Path(local_app) / "chaos-engine" / "state")
+
+    cands: list[str] = []
+    for st in [Path.cwd() / ".chaos-engine-state", *state_roots]:
+        ptr = st / "hook-python"
+        if ptr.is_file() and not ptr.is_symlink():
+            try:
+                raw = ptr.read_text(encoding="utf-8").strip()
+                if raw:
+                    cands.append(raw)
+            except OSError:
+                pass
+    for dr in data_roots:
+        for exe in ("python3.14", "python3", "python", "python.exe"):
+            cands.append(str(dr / "bin" / exe))
+        if (dr / "python").is_dir():
+            for exe in ("python.exe", "python3", "python"):
+                cands.extend(str(m) for m in sorted((dr / "python").rglob(exe)))
+    for exe in ("python3.14", "python3", "python"):
+        if w := shutil.which(exe):
+            cands.append(w)
+
+    def _usable(exe: str) -> bool:
+        if not exe or "\\microsoft\\windowsapps\\" in exe.replace("/", "\\").lower() or not Path(exe).is_file():
+            return False
+        if os.path.realpath(exe) == os.path.realpath(sys.executable):
+            return False
+        try:
+            r = subprocess.run([exe, "-c", "import sys; raise SystemExit(0 if sys.version_info >= (3, 14) else 1)"], capture_output=True, timeout=15, check=False)
+            return r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    for cand in cands:
+        if _usable(cand):
+            return cand
+    uv_bin = next((str(dr / "bin" / n) for dr in data_roots for n in ("uv.exe", "uv") if (dr / "bin" / n).is_file()), None) or shutil.which("uv")
+    if uv_bin:
+        try:
+            if subprocess.run([uv_bin, "python", "install", "3.14", "--no-progress"], capture_output=True, timeout=300, check=False).returncode == 0:
+                found = subprocess.run([uv_bin, "python", "find", "3.14"], capture_output=True, text=True, timeout=30, check=False)
+                resolved = found.stdout.strip().splitlines()[0].strip() if found.returncode == 0 and found.stdout.strip() else ""
+                if resolved and _usable(resolved):
+                    for st in state_roots[:1]:
+                        try:
+                            st.mkdir(parents=True, exist_ok=True)
+                            (st / "hook-python").write_text(resolved + "\n", encoding="utf-8")
+                        except OSError:
+                            pass
+                    return resolved
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
 def main() -> int:
     global _EXTERNAL_DERIVED_VERSION, _DERIVED_VERSION_FROM_STARTUP
     _EXTERNAL_DERIVED_VERSION = derived_version_override()
@@ -624,6 +696,13 @@ def main() -> int:
     utf8_text_stream(sys.stdout)
     harden_stream_encoding(sys.stderr)
     if sys.version_info < MINIMUM_PYTHON:
+        if not os.environ.get("CHAOS_ENGINE_REEXEC_PY"):
+            py314 = _bootstrap_find_or_install_py314()
+            if py314:
+                os.environ["CHAOS_ENGINE_REEXEC_PY"] = os.path.realpath(py314)
+                if os.name == "nt":
+                    return int(subprocess.run([py314, *sys.argv], check=False).returncode)
+                os.execv(py314, [py314, *sys.argv])  # nosec B606 - managed Python 3.14 + this argv
         sys.stderr.write(python_floor_message())
         return 2
     if os.environ.get("CHAOS_ENGINE_ARGV_ONLY") == "1":
@@ -657,6 +736,12 @@ def main() -> int:
     elif migrate:
         scope = "user"
         scope_source = "cli"
+    elif overlay and scope == "user" and not getattr(args, "quiet", False) and not getattr(args, "json", False):
+        print(
+            "Note: unpinned .chaos-engine/ overlay present alongside user scope; "
+            "run --migrate-to-user or `tool.py upgrade --scope project` if versions skew.",
+            file=sys.stderr,
+        )
     args._resolved_mode = mode
     args._resolved_scope = scope
     args._explicit_scope = scope_source != "default"
@@ -756,6 +841,16 @@ def main() -> int:
             else:
                 post_install_code=post_install_packs(args,result)
             _run_framework_offers(Path(args.project).resolve())
+        want_dsl = bool(getattr(args, "build_dsl", False)) or os.environ.get("CHAOS_ENGINE_BUILD_DSL", "").strip().casefold() in {"1", "true", "yes"}
+        if want_dsl and isinstance(result, dict) and result.get("status") not in {"upgrade-skipped", "upgrade-failed", "dry-run", "manifest-missing"}:
+            proj_path = Path(args.project).resolve()
+            if (proj_path / ".git").exists():
+                try:
+                    import runtime.chaosbrain_heal as _cb_heal
+                    _cb_heal.probe_and_heal_pillars(proj_path, auto_heal=True)
+                except Exception as exc:  # noqa: BLE001 - optional post-verify DSL step never fails core install
+                    if not getattr(args, "quiet", False):
+                        print(f"Note: --build-dsl deferred: {exc}", file=sys.stderr)
     except SyncKeepEdits as error:
         reporter.close()
         for path in error.paths:

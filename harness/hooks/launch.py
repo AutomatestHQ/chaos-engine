@@ -136,16 +136,25 @@ def deny(message: str, *, host: str | None = None, event: str | None = None) -> 
     raise SystemExit(2)
 
 
+def _self_host_checkout(root: pathlib.Path) -> pathlib.Path | None:
+    """Return ``root/harness/hooks/guard.py`` when `root` is a top-level chaosengine-harness checkout (#906)."""
+    try:
+        guard = root / "harness" / "hooks" / "guard.py"
+        if (root / "VERSION").is_file() and (root / "harness" / "tool.py").is_file() and guard.is_file():
+            return guard
+    except OSError:
+        return None
+    return None
+
+
 def locate(start: pathlib.Path):
-    return next(
-        (
-            (root, root / rel)
-            for root in (start, *start.parents)
-            for rel in _CANDS
-            if (root / rel).is_file()
-        ),
-        None,
-    )
+    for root in (start, *start.parents):
+        if (self_guard := _self_host_checkout(root)) is not None:
+            return root, self_guard
+        for rel in _CANDS:
+            if (root / rel).is_file():
+                return root, root / rel
+    return None
 
 
 def usable_cwd() -> pathlib.Path:

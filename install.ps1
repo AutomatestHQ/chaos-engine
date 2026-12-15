@@ -37,6 +37,8 @@ param(
     [switch]$SkipPackPostInstall,
     [switch]$NoOptimize,
     [switch]$MigrateToUser,
+    [switch]$BuildDsl,
+    [switch]$InitDsl,
     # Optional add-ons: -With<Name> / -Without<Name>. None by default.
     # PositionalBinding is off so a lifecycle word is not bound to -MavenToolsMode.
     [Parameter(Position = 0, ValueFromRemainingArguments = $true)][string[]]$AddOnSwitches,
@@ -1218,6 +1220,7 @@ if ($env:CHAOS_ENGINE_ARGV_ONLY -eq "1") {
     if ($NoUserHooks) { $preview += "--no-user-hooks" }
     if ($NoOptimize) { $preview += "--no-optimize" }
     if ($MigrateToUser) { $preview += "--migrate-to-user" }
+    if ($BuildDsl -or $InitDsl) { $preview += "--build-dsl" }
     $preview += @(ConvertTo-ChaosEngineAddOnFlags $AddOnSwitches)
     Write-Output ($preview -join " ")
     return
@@ -1437,6 +1440,7 @@ try {
     if ($NoUserHooks) { $arguments += "--no-user-hooks" }
     if ($NoOptimize) { $arguments += "--no-optimize" }
     if ($MigrateToUser) { $arguments += "--migrate-to-user" }
+    if ($BuildDsl -or $InitDsl) { $arguments += "--build-dsl" }
     $arguments += @(ConvertTo-ChaosEngineAddOnFlags $AddOnSwitches)
     if ($null -ne $managedUv) {
         $invoke = @($managedUv, "run", "--no-project", "--managed-python") + $arguments

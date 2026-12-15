@@ -896,11 +896,20 @@ def probe_user_hooks(
     results: dict[str, dict[str, object]] = {}
     import shutil as _shutil
 
-    py = (
-        sys.executable
-        if sys.version_info >= (3, 14)
-        else (_shutil.which("python3.14") or sys.executable)
-    )
+    py = sys.executable if sys.version_info >= (3, 14) else ""
+    if not py:
+        py = resolve_managed_python(data_dir(), is_windows=(os.name == "nt"), fallback="")
+        if py and (py == "py" or not Path(py).is_file()):
+            py = ""
+    if not py:
+        try:
+            from runtime import upgrade_helper as _uh
+
+            py = _uh.discover_or_provision_python_314(auto_install=False) or ""
+        except Exception:
+            py = ""
+    if not py:
+        py = _shutil.which("python3.14") or sys.executable
     with tempfile.TemporaryDirectory(prefix="ce-hook-probe-") as td:
         tmp = Path(td)
         p_home = tmp / "home"
