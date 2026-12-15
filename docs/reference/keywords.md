@@ -111,4 +111,4 @@ Loaded from `runtime/harness_index.py`. This table does not copy the router rule
 | Docs follow the change | Use when a change alters a command, flag, default, or other reader-facing contract, including work already done in the session. | [owner](../../harness/references/docs-follow-change.md#L1) |
 | Model routing | Use when configuring user-owned tier routing profiles, cache-stable prefixes, or quota-aware fallback. | [owner](../../harness/references/model-routing.md#L1) |
 
-Role ids: orchestrator, implementer, reviewer, tester, mechanical-helper.
+Role ids: orchestrator, implementer, reviewer, tester, mechanical-helper, scout.

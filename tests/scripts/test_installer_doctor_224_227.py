@@ -473,7 +473,7 @@ class CompletionHookTests(unittest.TestCase):
             touch(project / relative)
         agents = project / ".claude" / "agents"
         agents.mkdir(parents=True, exist_ok=True)
-        for index in range(10):
+        for index in range(13):
             (agents / f"chaos-engine-{index}.md").write_text("#\n", encoding="utf-8")
 
     def _doctor(self, project: Path, target: Path) -> dict:

@@ -179,6 +179,7 @@ JOURNAL_ROLES = frozenset({
     "reviewer",
     "tester",
     "mechanical-helper",
+    "scout",
 })
 
 
