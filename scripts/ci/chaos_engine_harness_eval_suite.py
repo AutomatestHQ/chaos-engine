@@ -11,12 +11,19 @@ import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
 import os
+import site
 import subprocess  # nosec B404 - fixed unittest or pytest argv, no shell.
 import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+_PARENT_USER_BASE = (
+    site.getuserbase()
+    if site.ENABLE_USER_SITE and Path(site.getusersitepackages()).is_dir()
+    else None
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
@@ -138,12 +145,30 @@ def _stdlib_isolated_worker_env(
     *,
     temp_root: Path,
     grok_home: Path,
+    worker_home: Path | None = None,
 ) -> dict[str, str]:
     worker_env = dict(environ)
     for var in ("TMPDIR", "TEMP", "TMP"):
         worker_env[var] = str(temp_root)
     worker_env["GROK_HOME"] = str(grok_home)
     worker_env["CHAOS_ENGINE_SKIP_UPDATE_CHECK"] = "1"
+    home_dir = worker_home or (temp_root / "home")
+    home_dir.mkdir(parents=True, exist_ok=True)
+    xdg_dirs = {
+        "XDG_CONFIG_HOME": home_dir / "xdg-config",
+        "XDG_DATA_HOME": home_dir / "xdg-data",
+        "XDG_STATE_HOME": home_dir / "xdg-state",
+        "XDG_CACHE_HOME": home_dir / "xdg-cache",
+        "LOCALAPPDATA": home_dir / "localappdata",
+    }
+    for path in xdg_dirs.values():
+        path.mkdir(parents=True, exist_ok=True)
+    worker_env["HOME"] = str(home_dir)
+    worker_env["USERPROFILE"] = str(home_dir)
+    if _PARENT_USER_BASE and "PYTHONUSERBASE" not in worker_env:
+        worker_env["PYTHONUSERBASE"] = _PARENT_USER_BASE
+    for key, path in xdg_dirs.items():
+        worker_env[key] = str(path)
     return worker_env
 
 
@@ -164,6 +189,7 @@ def _run_command(argv: list[str], *, root: Path, timeout: int) -> tuple[bool, st
             os.environ,
             temp_root=temp_root,
             grok_home=temp_root / "grok-home",
+            worker_home=temp_root / "home",
         )
         try:
             completed = subprocess.run(  # nosec B603 - argv list, no shell.

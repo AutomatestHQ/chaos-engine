@@ -192,11 +192,68 @@ def find_binary(tid: str, bn: str, udir: Path | None = None, bdir: Path | None =
   return next((str(p.resolve()) for p in (sorted(ad.glob(f"{ap}*.AppImage")) if ad.is_dir() else ()) if os.access(p, os.X_OK)), None)
 
 
-def mcp_args(tid: str, rr: str, wr: str, headless: bool = False) -> list[str]:
+def probe_craft_anything_mcp_flags(binary: str | None = None, *, help_text: str | None = None) -> frozenset[str]:
+  if help_text is not None:
+    return frozenset(re.findall(r"--[a-z0-9-]+", help_text))
+  exe = None
+  if binary:
+    candidate = Path(binary)
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+      exe = str(candidate)
+    else:
+      exe = shutil.which(binary)
+  if not exe:
+    return frozenset()
+  try:
+    p = subprocess.run([exe, "mcp", "--help"], capture_output=True, text=True, timeout=5, check=False, stdin=subprocess.DEVNULL)
+  except (OSError, subprocess.TimeoutExpired):
+    return frozenset()
+  return frozenset(re.findall(r"--[a-z0-9-]+", (p.stdout or "") + "\n" + (p.stderr or "")))
+
+
+def craft_anything_mcp_args(
+  rr: str,
+  wr: str,
+  headless: bool = False,
+  *,
+  binary: str | None = None,
+  help_text: str | None = None,
+  project_dir: str | None = None,
+  allow_capture: bool = False,
+) -> tuple[list[str], str | None]:
+  flags = probe_craft_anything_mcp_flags(binary=binary, help_text=help_text)
+  if {"--automation-read-root", "--automation-write-root"} <= flags:
+    base = ["mcp", *(["--headless"] if headless and "--headless" in flags else []), "--restricted", "--automation-read-root", rr, "--automation-write-root", wr]
+    return base, None
+  base = ["mcp", "--restricted", "--project", str(project_dir or wr)]
+  if allow_capture:
+    base.append("--allow-capture")
+  warning = (
+    "craft-anything mcp fallback: client lacks --automation-read-root/--automation-write-root; "
+    "using --restricted --project (weaker than file-root confinement; not file confinement)."
+  )
+  return base, warning
+
+
+def mcp_args(
+  tid: str,
+  rr: str,
+  wr: str,
+  headless: bool = False,
+  *,
+  binary: str | None = None,
+  help_text: str | None = None,
+  project_dir: str | None = None,
+  allow_capture: bool = False,
+) -> list[str]:
   if tid == "craft-anything":
-    base = ["mcp", "--restricted", "--automation-read-root", rr, "--automation-write-root", wr]
-  else:
-    base = {"automation-roots": ["mcp", "--automation-read-root", rr, "--automation-write-root", wr], "rw-roots": ["mcp", "--read-root", rr, "--write-root", wr], "single-root": ["mcp", "--root", wr, "--compact"], "files-dir": ["mcp", "--files", wr], "notebooks-dir": ["mcp", "--notebooks", wr], "allow-path": ["mcp", "--allow-path", rr, *([] if rr == wr else ["--allow-path", wr])]}.get(str(TOOL_REGISTRY[tid]["mcp_confinement"]), ["mcp"])
+    args, warning = craft_anything_mcp_args(
+      rr, wr, headless, binary=binary, help_text=help_text, project_dir=project_dir, allow_capture=allow_capture
+    )
+    if warning:
+      sys.stderr.write(warning + "\n")
+    return args
+  base = {"automation-roots": ["mcp", "--automation-read-root", rr, "--automation-write-root", wr], "rw-roots": ["mcp", "--read-root", rr, "--write-root", wr], "single-root": ["mcp", "--root", wr, "--compact"], "files-dir": ["mcp", "--files", wr], "notebooks-dir": ["mcp", "--notebooks", wr], "allow-path": ["mcp", "--allow-path", rr, *([] if rr == wr else ["--allow-path", wr])]}.get(str(TOOL_REGISTRY[tid]["mcp_confinement"]), ["mcp"])
   return [base[0], "--headless", *base[1:]] if headless and "--headless" not in base else base
 
 
@@ -470,7 +527,18 @@ def main(argv: list[str] | None = None) -> int:
     ch = [k for k in el if find_binary(k, str(TOOL_REGISTRY[k]["cli_bin"]))] if a.enable_all_installed else [x.strip() for x in a.apps.split(",") if x.strip()]
     if any(x not in el for x in ch):
       ap.error(f"invalid MCP app in {ch}")
-    doc = {"version": 1, "apps": [{"id": k, "name": TOOL_REGISTRY[k]["name"], "command": find_binary(k, str(TOOL_REGISTRY[k]["cli_bin"])) or str(lb / str(TOOL_REGISTRY[k]["cli_bin"])), "args": mcp_args(k, rr, wr, a.headless)} for k in ch]}
+    apps_entries, warnings = [], []
+    for k in ch:
+      cmd_bin = find_binary(k, str(TOOL_REGISTRY[k]["cli_bin"]))
+      if k == "craft-anything":
+        args, warning = craft_anything_mcp_args(rr, wr, a.headless, binary=cmd_bin)
+        if warning:
+          warnings.append(warning)
+          sys.stderr.write(warning + "\n")
+      else:
+        args = mcp_args(k, rr, wr, a.headless)
+      apps_entries.append({"id": k, "name": TOOL_REGISTRY[k]["name"], "command": cmd_bin or str(lb / str(TOOL_REGISTRY[k]["cli_bin"])), "args": args})
+    doc = {"version": 1, "apps": apps_entries}
     cfg = _hcfg(a.host_format, find_binary("craft-ai-mcp", "craft-ai-mcp") or str(lb / "craft-ai-mcp"), md, a.write_host_config.read_text(encoding="utf-8") if a.write_host_config and a.write_host_config.is_file() else "")
     if not a.dry_run:
       md.mkdir(parents=True, exist_ok=True)
@@ -479,7 +547,8 @@ def main(argv: list[str] | None = None) -> int:
       _aw(md / "apps.json", json.dumps(doc, indent=2) + "\n", 0o600)
       if a.write_host_config:
         _aw(a.write_host_config, cfg)
-    print(json.dumps({"apps_json_path": str(md / "apps.json"), "apps": doc, "host_format": a.host_format, "host_config": cfg}, indent=2) if a.json else cfg, end="" if not a.json else "\n")
+    out_doc = {"apps_json_path": str(md / "apps.json"), "apps": doc, "host_format": a.host_format, "host_config": cfg, "confinement_warnings": warnings}
+    print(json.dumps(out_doc, indent=2) if a.json else cfg, end="" if not a.json else "\n")
     return 0
   if a.cmd == "services":
     ns, pd = ([a.service] if a.service else list(SERVICES)), _sdir() / "pids"
@@ -515,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
       print(json.dumps({"mode": "cli", "argv": [ex, *ca]}))
       return 0
     return subprocess.run([ex, *ca], check=False).returncode
-  mc = [ex, *mcp_args(a.app, rr, wr, True)]
+  mc = [ex, *mcp_args(a.app, rr, wr, True, binary=ex)]
   if a.dry_run:
     print(json.dumps({"mode": "mcp-headless", "argv": mc, "tool": a.mcp_tool}))
     return 0

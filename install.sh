@@ -1189,14 +1189,14 @@ else
       exit "$status"
     }
     case "$system:$machine" in
-      Linux:x86_64) uv_target=x86_64-unknown-linux-gnu; uv_sha=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 ;;
-      Linux:aarch64|Linux:arm64) uv_target=aarch64-unknown-linux-gnu; uv_sha=0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e ;;
-      Darwin:x86_64) uv_target=x86_64-apple-darwin; uv_sha=3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5 ;;
-      Darwin:arm64) uv_target=aarch64-apple-darwin; uv_sha=9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5 ;;
+      Linux:x86_64) uv_target=x86_64-unknown-linux-gnu; uv_sha=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab ;;
+      Linux:aarch64|Linux:arm64) uv_target=aarch64-unknown-linux-gnu; uv_sha=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767 ;;
+      Darwin:x86_64) uv_target=x86_64-apple-darwin; uv_sha=75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5 ;;
+      Darwin:arm64) uv_target=aarch64-apple-darwin; uv_sha=fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21 ;;
       *) fail "Unsupported ChaosEngine platform: $system/$machine" ;;
     esac
     uv_archive="$work/uv.tar.gz"
-    fetch "$uv_archive" "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-${uv_target}.tar.gz"
+    fetch "$uv_archive" "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-${uv_target}.tar.gz"
     clear_quarantine "$uv_archive"
     actual=$(sha256_file "$uv_archive") || {
       status=$?

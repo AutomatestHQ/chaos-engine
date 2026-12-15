@@ -1152,8 +1152,8 @@ an absent version is already successful.
 An installing agent can use this PowerShell sequence after the source build:
 
 ```powershell
-$version = '3.3.1'
-$commit = '42cc4d16070637d8d579226e0fd8d55c4d31cbab'
+$version = '3.4.1'
+$commit = '33878374f4ba24256d47c6e802f83ffaf17a7eea'
 $cacheRoot = Join-Path $env:LOCALAPPDATA "ChaosEngine\tools\maven-tools-mcp"
 $staging = Join-Path $cacheRoot (".staging-" + [guid]::NewGuid().ToString('N'))
 $jar = Join-Path $staging "maven-tools-mcp-$version.jar"
@@ -1173,8 +1173,8 @@ py -3 -c "import runpy,sys; from pathlib import Path; api=runpy.run_path('.chaos
 The equivalent POSIX installation is:
 
 ```sh
-version=3.3.1
-commit=42cc4d16070637d8d579226e0fd8d55c4d31cbab
+version=3.4.1
+commit=33878374f4ba24256d47c6e802f83ffaf17a7eea
 data_root=${XDG_DATA_HOME:-"$HOME/.local/share"}
 cache_root="$data_root/ChaosEngine/tools/maven-tools-mcp"
 mkdir -p "$cache_root"

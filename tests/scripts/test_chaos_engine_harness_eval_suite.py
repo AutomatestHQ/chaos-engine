@@ -307,6 +307,58 @@ class HarnessEvalSuiteTests(unittest.TestCase):
                 self.assertFalse(env_sel["TMPDIR"].startswith("/dev/shm"))
                 self.assertFalse(base_sel.startswith("/dev/shm"))
 
+    def test_worker_env_isolates_home_xdg_and_localappdata_and_cleans_up(self):
+        import os
+        from scripts.ci.chaos_engine_harness_eval_suite import _stdlib_isolated_worker_env
+
+        keys = (
+            "HOME",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "XDG_CACHE_HOME",
+            "LOCALAPPDATA",
+        )
+        probe_code = (
+            "import json, os; "
+            f"keys = {list(keys)!r}; "
+            "print(json.dumps({k: os.environ.get(k) for k in keys}))"
+        )
+        dirty = {
+            "HOME": "/tmp/parent-real-home",
+            "USERPROFILE": "/tmp/parent-real-home",
+            "XDG_CONFIG_HOME": "/tmp/parent-xdg-config",
+            "XDG_DATA_HOME": "/tmp/parent-xdg-data",
+            "XDG_STATE_HOME": "/tmp/parent-xdg-state",
+            "XDG_CACHE_HOME": "/tmp/parent-xdg-cache",
+            "LOCALAPPDATA": "/tmp/parent-localappdata",
+        }
+        with unittest.mock.patch.dict(os.environ, dirty, clear=False):
+            ok1, out1 = _run_command([sys.executable, "-c", probe_code], root=ROOT, timeout=30)
+            ok2, out2 = _run_command([sys.executable, "-c", probe_code], root=ROOT, timeout=30)
+        self.assertTrue(ok1, msg=out1)
+        self.assertTrue(ok2, msg=out2)
+        d1 = json.loads(out1)
+        d2 = json.loads(out2)
+        for key in keys:
+            self.assertTrue(d1[key])
+            self.assertTrue(d2[key])
+            self.assertNotEqual(dirty[key], d1[key])
+            self.assertNotEqual(dirty[key], d2[key])
+            self.assertNotEqual(d1[key], d2[key])
+            self.assertFalse(Path(d1[key]).exists(), f"leaked worker dir for {key}: {d1[key]}")
+            self.assertFalse(Path(d2[key]).exists(), f"leaked worker dir for {key}: {d2[key]}")
+
+        with tempfile.TemporaryDirectory() as td:
+            tr = Path(td)
+            stdlib_env = _stdlib_isolated_worker_env(dirty, temp_root=tr, grok_home=tr / "gh")
+            for key in keys:
+                self.assertNotEqual(dirty[key], stdlib_env[key])
+                self.assertTrue(Path(stdlib_env[key]).is_dir())
+            self.assertEqual(str(tr / "home"), stdlib_env["HOME"])
+            self.assertEqual(str(tr / "home"), stdlib_env["USERPROFILE"])
+
 
 if __name__ == "__main__":
     unittest.main()
