@@ -1579,6 +1579,7 @@ def _apply_install_config(args) -> None:
         os.environ["CHAOS_ENGINE_INSTRUCTIONS_PLACEMENT"] = str(placement)
     scope = args._resolved_scope
     scope_source = resolved.sources.get("install.scope") or "default"
+    args._explicit_scope = scope_source != "default"
     mode = args._resolved_mode
     if mode == "replace" and scope == "user" and scope_source == "default":
         scope = "project"
@@ -1593,11 +1594,23 @@ def _user_layer_commit(args) -> str:
     commit = str(getattr(args, "commit", None) or "")
     if COMMIT_PATTERN.fullmatch(commit):
         return commit
+    src = getattr(args, "source", None)
+    if src is not None:
+        detected_src = detect_full_commit(Path(src))
+        if detected_src:
+            return detected_src
     detected = detect_full_commit(checkout_root())
-    return detected or ("0" * 40)
+    if detected:
+        return detected
+    project = getattr(args, "project", None)
+    if project is not None:
+        installed = installed_commit_of(Path(project))
+        if installed:
+            return installed
+    raise ValueError("unable to determine 40-hex commit for user layer; pass --commit <40-hex>")
 
 
-def _install_user_scope(args) -> dict[str, object]:
+def _install_user_scope(args, *, defer_cleanup: bool = False) -> dict[str, object]:
     import runtime.user_layer as user_layer
 
     project = Path(args.project)
@@ -1606,6 +1619,7 @@ def _install_user_scope(args) -> dict[str, object]:
     raw_uhooks = getattr(args, "user_hooks", None)
     env_uhooks = os.environ.get("CHAOS_ENGINE_USER_HOOKS", "").strip()
     user_hooks_arg = raw_uhooks if raw_uhooks else ([env_uhooks] if env_uhooks else user_layer._UNSET)
+    keep_edits = not (bool(getattr(args, "overwrite_edits", False)) or os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") == "1")
     try:
         result = user_layer.install_user_layer(
             home=user_layer.user_home(),
@@ -1617,6 +1631,8 @@ def _install_user_scope(args) -> dict[str, object]:
             user_hooks=user_hooks_arg,
             identity_policy=getattr(args, "identity_policy", None),
             dry_run=bool(getattr(args, "dry_run", False)),
+            keep_edits=keep_edits,
+            defer_cleanup=defer_cleanup,
         )
     except user_layer.HookProbeError as error:
         print(str(error), file=sys.stderr)
@@ -1775,8 +1791,17 @@ def _optim(project,extra=()):
   except ValueError:
    pass
  return mod
-def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining):
- label="Optimize existing setup"
+def _pick_step(rep,remaining,short_name,legacy_name):
+ raw_ops=getattr(rep,"remaining_operations",())
+ ops=tuple(raw_ops)if isinstance(raw_ops,(list,tuple,set,frozenset))else()
+ try:
+  remaining(short_name)
+  return short_name
+ except(ValueError,KeyError):
+  pass
+ return short_name if short_name in ops else legacy_name
+def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining,backup_dir=None):
+ label=_pick_step(reporter,remaining,"Optimize","Optimize existing setup")
  rem=_step(reporter,remaining,label)
  if os.environ.get("CHAOS_ENGINE_NO_OPTIMIZE","").strip().casefold()in{"1","true","yes"}:
   reporter.detail="skipped (--no-optimize)"
@@ -1789,8 +1814,8 @@ def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining):
   else:
    _call(mod,"_stamp_user_hook_layer",home,dry_run=False)
    if migrate:
-    _call(mod,"heal_upgrade_debris",Path(project),home=home)
-    _call(mod,"convert_host_mcps_to_cli",Path(project),home=home,scope="user")
+    _call(mod,"heal_upgrade_debris",Path(project),home=home,backup_dir=backup_dir,post_verify=True)
+    _call(mod,"convert_host_mcps_to_cli",Path(project),home=home,scope="user",backup_dir=backup_dir)
    reporter.detail="user layer"
  except Exception as error:
   reporter.detail=f"skipped: {error}"
@@ -1827,7 +1852,7 @@ def _migrate_project_to_user(inst,project):
    shutil.rmtree(snap,ignore_errors=True)
  return True
 def _provision(inst,pay,source,data,opts,reporter,remaining):
- label="Provision dependencies"
+ label=_pick_step(reporter,remaining,"Install tools","Provision dependencies")
  rem=_step(reporter,remaining,label)
  spec=_dep_spec(pay,source)
  ctl=_dep_ctl(inst,pay)
@@ -1890,12 +1915,13 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  if not(data/"user-receipt.json").is_file():
   raise RuntimeError("user-receipt.json is missing")
  reporter.complete("Activate clients",remaining=rem)
- rem=_step(reporter,remaining,"Verify installation")
+ rep_ver=_pick_step(reporter,remaining,"Verify","Verify installation")
+ rem=_step(reporter,remaining,rep_ver)
  verify=getattr(installer,"_verify_user_scope_install",None)or _verify_user_scope_install
  checked=verify(project,pay,data,source,skip_tools=skip_tools,provisioner=provisioner,controller=ctl)
- reporter.complete("Verify installation",remaining=rem)
+ reporter.complete(rep_ver,remaining=rem)
  if not skip_tools:
-  _optimize_user_scope(project,home,pay,migrate=migrate,reporter=reporter,remaining=remaining)
+  _optimize_user_scope(project,home,pay,migrate=migrate,reporter=reporter,remaining=remaining,backup_dir=getattr(install_args,"_backup_dir",None))
  shim=str(checked.get("shim")or"")
  if shim:
   _publish_user_shim(shim,install_args)
@@ -1904,6 +1930,41 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
   result["coexistence"]="project-wins"
  if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):
   result["migratedFromProject"]=True
+ clean_rem=_step(reporter,remaining,"Clean up")
+ if isinstance(layer,dict)and layer.get("deferred_finalize"):
+  import importlib.util
+  try:
+   ul_mod=None
+   for cand in(pay/"runtime"/"user_layer.py",source/"harness"/"runtime"/"user_layer.py",source/"runtime"/"user_layer.py"):
+    if cand.is_file():
+     spec=importlib.util.spec_from_file_location("ce_user_layer_fin",cand)
+     if spec is not None and spec.loader is not None:
+      ul_mod=importlib.util.module_from_spec(spec)
+      spec.loader.exec_module(ul_mod)
+      break
+   if ul_mod is not None and callable(getattr(ul_mod,"finalize_user_layer_upgrade",None)):
+    ul_mod.finalize_user_layer_upgrade(home=home,data_root=data,commit=commit,previous_commit=str(layer.get("previousCommit")or""))
+  except Exception:
+   pass
+ bdir=getattr(install_args,"_backup_dir",None)if install_args is not None else None
+ if bdir is not None:
+  try:
+   import importlib.util as _ilu
+   for cand in(pay/"runtime"/"install_backup.py",source/"harness"/"runtime"/"install_backup.py"):
+    if cand.is_file():
+     spec=_ilu.spec_from_file_location("ce_ib_user_clean",cand)
+     if spec is not None and spec.loader is not None:
+      bmod=_ilu.module_from_spec(spec)
+      spec.loader.exec_module(bmod)
+      keep_b=bool(getattr(install_args,"keep_backup",False)or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP")=="1")
+      removed=bmod.cleanup_install_backup(Path(bdir),keep_backup=keep_b)
+      if callable(getattr(reporter,"note_substep",None)):
+       reporter.note_substep("Clean up","backup kept"if keep_b else("backup removed"if removed else""))
+      setattr(install_args,"_backup_cleaned",True)
+      break
+  except Exception:
+   pass
+ reporter.complete("Clean up",remaining=clean_rem)
  if callable(getattr(reporter,"success",None)):
   doctor=_user_doctor_for_summary(project,pay,source,commit)
   activated=_user_activated_hosts(data)

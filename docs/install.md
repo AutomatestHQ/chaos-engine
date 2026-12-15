@@ -90,6 +90,10 @@ The same flags work on `install.sh`, `bootstrap.py`, and `install.py`. PowerShel
 | `--json` | `-Json` | One JSON document on stdout |
 | `--quiet` | `-Quiet` | Errors only |
 | `--keep-edits` | `-KeepEdits` | Exit 3 when an owned file was edited |
+| `--overwrite-edits` | `-OverwriteEdits` | Overwrite user edits on ChaosEngine-owned files during upgrade (default keeps edits and logs `.chaos-engine-state/upgrade-report.md`) |
+| `--allow-non-project` | `-AllowNonProject` | Allow project-scoped install into a folder without `.git` or project markers |
+| `--allow-downgrade` | `-AllowDowngrade` | Allow installing an older version over a newer installed version |
+| `--keep-backup` | `-KeepBackup` | Keep the scoped pre-install backup after a successful install |
 | `--offline` | `-Offline` | Use the cache or `--from-bundle` only |
 | `--no-color` | `-NoColor` | No ANSI colour. A TTY still redraws in place |
 | `--color=auto\|always\|never` | `-Color` | Colour mode. `NO_COLOR` and `--no-color` win over `always`. Also `CHAOS_ENGINE_COLOR` |
@@ -98,7 +102,7 @@ The same flags work on `install.sh`, `bootstrap.py`, and `install.py`. PowerShel
 | `--no-modify-path` | `-NoModifyPath` | Leave the user Path unchanged |
 | `--config FILE` | `-Config FILE` | Read this file instead of the user `config.toml`. See [configuration](configuration.md) |
 | `--scope project\|user\|both` | `-Scope` | `user` (default) writes only under the home directory. `project` installs into this folder. `both` does project, then user. An existing `.chaos-engine/` stays project unless `--migrate-to-user` |
-| `--no-optimize` | `-NoOptimize` | Skip the final Optimize existing setup step |
+| `--no-optimize` | `-NoOptimize` | Skip the final Optimize step |
 | `--migrate-to-user` | `-MigrateToUser` | Switch an existing project install to user scope |
 | `--mode merge\|replace` | `-Mode` | `merge` (default) keeps existing instruction bytes. `replace` backs them up and deletes the harness-owned set. It needs `--yes` when stdin is not a TTY |
 | `--instructions-placement top\|bottom` | `-InstructionsPlacement` | Where the instruction block sits. Default `top` |
@@ -118,9 +122,16 @@ On a TTY the checklist hides the cursor while it is live and shows it again when
 
 The catalog, the precedence, and the telemetry statement are in [docs/configuration.md](configuration.md). ChaosEngine sends no usage data.
 
+### Install steps & scoped backup
+
+The Stage-1 installer runs 13 ordered steps (`<= 16` chars each; 11 with `--skip-tools`), after Stage-0 `Set up Python`: `Check project` -> `Resolve source` -> `Download source` -> `Plan changes` -> `Back up` -> `Install core` -> `Install tools` -> `Git hooks` -> `Configure agents` -> `Activate clients` -> `Verify` -> `Optimize` -> `Clean up` (plus optional `Maven tools`, `Pack tools`, and failure-only `Roll back`).
+
+- **Project guard (`Check project`)**: project-scoped runs refuse `/`, drive roots, `$HOME`, system directories, and folders with neither `.git` nor project markers before downloading or writing anything (override with `--allow-non-project`).
+- **Scoped backup (`Back up`)**: copies only files in `Plan changes` (`~/.local/state/chaos-engine/backups/<UTC>-<pid>/` on Linux/macOS or `%LOCALAPPDATA%\chaos-engine\state\backups\<UTC>-<pid>\` on Windows), gated by free space and `CHAOS_ENGINE_BACKUP_MAX_MB` (default `50`), then deletes the backup in `Clean up` unless `--keep-backup` is passed. On any failure or `SIGINT`/`SIGTERM`, `Roll back` restores changed/deleted files in reverse order without deleting foreign files.
+
 ## Install scope
 
-`--scope` defaults to `project`. The bare one-liner does not pass it.
+`--scope` defaults to `user` for the bare one-liner (`project` inside `install.py` or when `.chaos-engine/` already exists without `--migrate-to-user`).
 
 | Scope | What is written |
 | --- | --- |
@@ -778,11 +789,11 @@ Use these when a first install goes wrong and you need a clean retry.
 
 ### Commands
 
-- doctor: python3 .chaos-engine/install.py doctor --project .
-- rollback: python3 .chaos-engine/install.py rollback --project .
-- uninstall: python3 .chaos-engine/install.py uninstall --project .
+- doctor: `python3 .chaos-engine/install.py doctor --project .`
+- rollback: `python3 .chaos-engine/install.py rollback --project .` (or `python3 .chaos-engine/install.py rollback --backup <dir>` to restore a scoped pre-install backup)
+- uninstall: `python3 .chaos-engine/install.py uninstall --project .`
 
-On Windows, use py -3 instead of python3. Prefer rollback for a bad upgrade; prefer uninstall then the one-liner for a wiped or drifted tree.
+On Windows, use `py -3` instead of `python3`. Prefer `rollback` for a bad upgrade; prefer `uninstall` then the one-liner for a wiped or drifted tree. Upgrades default to keeping user edits on ChaosEngine-owned files and writing `.chaos-engine-state/upgrade-report.md` (pass `--overwrite-edits` to overwrite them).
 
 When an upgrade installs but fails verification, the installer rolls the core
 back automatically. The failure output then says

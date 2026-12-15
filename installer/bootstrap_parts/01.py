@@ -736,8 +736,6 @@ def brand_lines(
     version = product_version()
     if not show_mark:
         rows = list(header or [])
-        if not rows:
-            rows = [f"ChaosEngine {version}".rstrip()]
         return [_fit_visible(row, width, unicode=unicode) for row in rows]
     if not unicode or width < 32:
         line = identity_line(version=version, repository=repository, ref=ref, sha=sha)

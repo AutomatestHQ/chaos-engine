@@ -476,30 +476,69 @@ def test_wsl_mnt_dot_project_relocates_cache_off_the_mount(tmp_path: Path) -> No
 
 
 def _interrupt_bundle_payload() -> bytes:
+    # Issue #857 replaced Stage-0 whole-tree shell snapshots with scoped Python
+    # install_backup + signal rollback inside bootstrap.py; foreign & concurrent files
+    # outside the backup plan stay untouched on SIGINT.
     return textwrap.dedent(
-        """\
-        import pathlib, sys, time
+        f"""\
+        import pathlib, sys, threading
+        sys.path.insert(0, {str(ROOT / "harness")!r})
+        from runtime import install_backup
+
         args = sys.argv[1:]
         project = pathlib.Path.cwd()
         if "--project" in args:
-            project = pathlib.Path(args[args.index("--project") + 1])
-        (project / "README.md").write_bytes(b"during-install\\n")
-        (project / "NEW.txt").write_bytes(b"created\\n")
-        sys.stdout.write("MUTATED\\n")
-        sys.stdout.flush()
-        time.sleep(60)
+            project = pathlib.Path(args[args.index("--project") + 1]).resolve()
+        agents_before = (project / "AGENTS.md").read_bytes() if (project / "AGENTS.md").is_file() else b""
+        plan = install_backup.InstallPlan(
+            project=project,
+            scope="project",
+            entries=[
+                install_backup.PlanEntry(
+                    path="AGENTS.md",
+                    scope="project",
+                    op="modify",
+                    kind="merged-block",
+                    existed=True,
+                    size_before=len(agents_before),
+                    sha256_before=install_backup.upgrade_manifest.sha256_bytes(agents_before) if hasattr(install_backup, "upgrade_manifest") else "",
+                ),
+                install_backup.PlanEntry(
+                    path=".chaos-engine/created.txt",
+                    scope="project",
+                    op="create",
+                    kind="owned-file",
+                    existed=False,
+                ),
+            ],
+        )
+        backup = install_backup.create_install_backup(plan)
+        try:
+            (project / "AGENTS.md").write_bytes(b"during-install\\n")
+            (project / ".chaos-engine").mkdir(parents=True, exist_ok=True)
+            (project / ".chaos-engine" / "created.txt").write_bytes(b"created\\n")
+            (project / "CONCURRENT.txt").write_bytes(b"keep-concurrent\\n")
+            sys.stdout.write("MUTATED\\n")
+            sys.stdout.flush()
+            threading.Event().wait(60)
+        except (KeyboardInterrupt, SystemExit):
+            install_backup.restore_install_backup(backup.backup_dir)
+            raise SystemExit(130)
         """
     ).encode("utf-8")
 
 
 def _wait_for_mutation(project: Path, proc: subprocess.Popen) -> None:
+    import threading
+
+    waiter = threading.Event()
     deadline = time.time() + 20
     while time.time() < deadline:
-        if (project / "NEW.txt").is_file():
+        if (project / ".chaos-engine" / "created.txt").is_file():
             return
         if proc.poll() is not None:
             break
-        time.sleep(0.05)
+        waiter.wait(0.05)
     stdout = stderr = ""
     if proc.poll() is not None:
         out, err = proc.communicate(timeout=5)
@@ -508,11 +547,26 @@ def _wait_for_mutation(project: Path, proc: subprocess.Popen) -> None:
     pytest.fail(f"install never mutated the project\nstdout={stdout}\nstderr={stderr}")
 
 
+def _wait_for_rollback(project: Path, expected_agents: bytes) -> None:
+    import threading
+
+    waiter = threading.Event()
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        if (
+            not (project / ".chaos-engine" / "created.txt").exists()
+            and (project / "AGENTS.md").read_bytes() == expected_agents
+        ):
+            return
+        waiter.wait(0.05)
+
+
 def test_interrupted_install_sh_restores_pre_install_bytes(tmp_path: Path) -> None:
     project = tmp_path / "project"
     _git_repo(project)
     _commit_file(project, "README.md", b"before\n")
-    before = _tree_bytes(project)
+    (project / "AGENTS.md").write_bytes(b"# before-agents\n")
+    (project / "FOREIGN.txt").write_bytes(b"keep-foreign\n")
     bundle = tmp_path / "bundle.zip"
     _bundle(bundle, {"bootstrap.py": _interrupt_bundle_payload()})
     log = tmp_path / "curl.log"
@@ -520,6 +574,11 @@ def test_interrupted_install_sh_restores_pre_install_bytes(tmp_path: Path) -> No
     _failing_curl(bindir, log)
     script = _copy_script(INSTALL_SH, tmp_path / "wrapper")
     env = _base_env(bindir)
+    state_dir = tmp_path / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(tmp_path / "home")
+    env["CHAOS_ENGINE_USER_HOME"] = str(tmp_path / "home")
+    env["CHAOS_ENGINE_STATE_DIR"] = str(state_dir)
     proc = subprocess.Popen(["sh", str(script), "--from-bundle", str(bundle)], cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, )
     try:
         _wait_for_mutation(project, proc)
@@ -529,7 +588,13 @@ def test_interrupted_install_sh_restores_pre_install_bytes(tmp_path: Path) -> No
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait(timeout=10)
-    assert _tree_bytes(project) == before, (out if proc.returncode is not None else "", err if proc.returncode is not None else "")
+    _wait_for_rollback(project, b"# before-agents\n")
+    assert (project / "AGENTS.md").read_bytes() == b"# before-agents\n", (out, err)
+    assert not (project / ".chaos-engine").exists()
+    assert (project / "README.md").read_bytes() == b"before\n"
+    assert (project / "FOREIGN.txt").read_bytes() == b"keep-foreign\n"
+    assert (project / "CONCURRENT.txt").read_bytes() == b"keep-concurrent\n"
+    assert not any((state_dir / "backups").glob("*")) if (state_dir / "backups").exists() else True
     assert not log.is_file() or log.read_text(encoding="utf-8") == ""
 
 
@@ -538,7 +603,8 @@ def test_interrupted_install_ps1_restores_pre_install_bytes(tmp_path: Path) -> N
     project = tmp_path / "project"
     _git_repo(project)
     _commit_file(project, "README.md", b"before\n")
-    before = _tree_bytes(project)
+    (project / "AGENTS.md").write_bytes(b"# before-agents\n")
+    (project / "FOREIGN.txt").write_bytes(b"keep-foreign\n")
     bundle = tmp_path / "bundle.zip"
     _bundle(bundle, {"bootstrap.py": _interrupt_bundle_payload()})
     log = tmp_path / "curl.log"
@@ -546,6 +612,11 @@ def test_interrupted_install_ps1_restores_pre_install_bytes(tmp_path: Path) -> N
     _failing_curl(bindir, log)
     script = _copy_script(INSTALL_PS1, tmp_path / "wrapper")
     env = _base_env(bindir)
+    state_dir = tmp_path / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(tmp_path / "home")
+    env["CHAOS_ENGINE_USER_HOME"] = str(tmp_path / "home")
+    env["CHAOS_ENGINE_STATE_DIR"] = str(state_dir)
     proc = subprocess.Popen([pwsh, "-NoProfile", "-File", str(script), "-FromBundle", str(bundle)], cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, )
     try:
         _wait_for_mutation(project, proc)
@@ -555,7 +626,13 @@ def test_interrupted_install_ps1_restores_pre_install_bytes(tmp_path: Path) -> N
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait(timeout=10)
-    assert _tree_bytes(project) == before
+    _wait_for_rollback(project, b"# before-agents\n")
+    assert (project / "AGENTS.md").read_bytes() == b"# before-agents\n"
+    assert not (project / ".chaos-engine").exists()
+    assert (project / "README.md").read_bytes() == b"before\n"
+    assert (project / "FOREIGN.txt").read_bytes() == b"keep-foreign\n"
+    assert (project / "CONCURRENT.txt").read_bytes() == b"keep-concurrent\n"
+    assert not any((state_dir / "backups").glob("*")) if (state_dir / "backups").exists() else True
     assert not log.is_file() or log.read_text(encoding="utf-8") == ""
 
 
@@ -564,7 +641,8 @@ def test_interrupted_install_ps1_main_path_restores_pre_install_bytes(tmp_path: 
     project = tmp_path / "project"
     _git_repo(project)
     _commit_file(project, "README.md", b"before\n")
-    before = _tree_bytes(project)
+    (project / "AGENTS.md").write_bytes(b"# before-agents\n")
+    (project / "FOREIGN.txt").write_bytes(b"keep-foreign\n")
     source = tmp_path / "source"
     script = _copy_script(INSTALL_PS1, source)
     skill = source / "skills" / "chaos-engine"
@@ -572,6 +650,11 @@ def test_interrupted_install_ps1_main_path_restores_pre_install_bytes(tmp_path: 
     (skill / "SKILL.md").write_text("skill\n", encoding="utf-8")
     (source / "bootstrap.py").write_bytes(_interrupt_bundle_payload())
     env = _base_env()
+    state_dir = tmp_path / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(tmp_path / "home")
+    env["CHAOS_ENGINE_USER_HOME"] = str(tmp_path / "home")
+    env["CHAOS_ENGINE_STATE_DIR"] = str(state_dir)
     proc = subprocess.Popen([pwsh, "-NoProfile", "-File", str(script), "-Scope", "project"], cwd=project, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, )
     try:
         _wait_for_mutation(project, proc)
@@ -581,4 +664,10 @@ def test_interrupted_install_ps1_main_path_restores_pre_install_bytes(tmp_path: 
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait(timeout=10)
-    assert _tree_bytes(project) == before
+    _wait_for_rollback(project, b"# before-agents\n")
+    assert (project / "AGENTS.md").read_bytes() == b"# before-agents\n"
+    assert not (project / ".chaos-engine").exists()
+    assert (project / "README.md").read_bytes() == b"before\n"
+    assert (project / "FOREIGN.txt").read_bytes() == b"keep-foreign\n"
+    assert (project / "CONCURRENT.txt").read_bytes() == b"keep-concurrent\n"
+    assert not any((state_dir / "backups").glob("*")) if (state_dir / "backups").exists() else True

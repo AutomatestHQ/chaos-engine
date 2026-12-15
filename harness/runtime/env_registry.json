@@ -1997,6 +1997,86 @@
         "runtime/plan_pane.py:690"
       ],
       "since": "2026-12-13"
+    },
+    {
+      "name": "CHAOS_ENGINE_ALLOW_DOWNGRADE",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "Allow installing an older ChaosEngine version over a newer installed version.",
+      "read_at": [
+        "runtime/install_options.py"
+      ],
+      "since": "1.20261214"
+    },
+    {
+      "name": "CHAOS_ENGINE_ALLOW_NON_PROJECT",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "Allow project-scoped installs in directories without git or project markers.",
+      "read_at": [
+        "runtime/install_options.py"
+      ],
+      "since": "1.20261214"
+    },
+    {
+      "name": "CHAOS_ENGINE_BACKUP_MAX_MB",
+      "class": "user",
+      "type": "int",
+      "default": "50",
+      "values": "MiB >= 1",
+      "optin": "value",
+      "effect": "Maximum MiB allowed for a scoped pre-install backup snapshot before refusing.",
+      "read_at": [
+        "runtime/install_backup.py:1191"
+      ],
+      "since": "1.20261214"
+    },
+    {
+      "name": "CHAOS_ENGINE_HEADER_SHOWN",
+      "class": "internal",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "internal",
+      "effect": "Set by install.sh/install.ps1 Stage-0 so bootstrap skips repeating the brand lockup.",
+      "read_at": [
+        "install.sh",
+        "install.ps1",
+        "installer/bootstrap_parts/02.py"
+      ],
+      "since": "1.20261214"
+    },
+    {
+      "name": "CHAOS_ENGINE_KEEP_BACKUP",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "Preserve the scoped pre-install backup directory after a successful install.",
+      "read_at": [
+        "runtime/install_options.py"
+      ],
+      "since": "1.20261214"
+    },
+    {
+      "name": "CHAOS_ENGINE_OVERWRITE_EDITS",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "Overwrite user edits on ChaosEngine-owned files during upgrade instead of preserving them.",
+      "read_at": [
+        "runtime/hosts_parts/06.py:579"
+      ],
+      "since": "1.20261214"
     }
   ]
 }

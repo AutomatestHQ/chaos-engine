@@ -15,6 +15,10 @@ param(
     [switch]$WithoutIcmArchitect,
     [switch]$IncludeLocal,
     [switch]$AllowDirty,
+    [switch]$AllowNonProject,
+    [switch]$AllowDowngrade,
+    [switch]$KeepBackup,
+    [switch]$OverwriteEdits,
     [switch]$ForceReplaceSourceTree,
     [switch]$NoUserHooks,
     [switch]$DryRun,
@@ -145,7 +149,7 @@ function Get-ChaosEngineManagedJdkHome {
 function Assert-ChaosEngineMavenToolsJdkPreflight {
     # When JAVA_HOME is set but not a real JDK (Oracle javapath stub, JRE-only),
     # heal to a managed JDK for this process or fail closed with a clear message.
-    # Runs whenever JAVA_HOME is set — including tools auto-detected later in
+    # Runs whenever JAVA_HOME is set -- including tools auto-detected later in
     # Python (#7734). Unset JAVA_HOME still defers to Python provisioning.
     # Never assign $home / $HOME: PowerShell StrictMode treats $HOME as read-only.
     param(
@@ -320,6 +324,18 @@ function Get-ChaosEnginePython {
             }
         }
     }
+    if (-not ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6)) {
+        $ceUserData = if (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_USER_DIR)) { $env:CHAOS_ENGINE_USER_DIR } elseif (-not [string]::IsNullOrWhiteSpace($ceUserHome)) { Join-Path $ceUserHome ".local/share/chaos-engine" } else { "" }
+        if (-not [string]::IsNullOrWhiteSpace($ceUserData)) {
+            $managedCandidates.Add((Join-Path $ceUserData "bin/python3"))
+            $pySub = Join-Path $ceUserData "python"
+            if (Test-Path -LiteralPath $pySub -PathType Container) {
+                Get-ChildItem -LiteralPath $pySub -Filter "python3*" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+                    $managedCandidates.Add($_.FullName)
+                }
+            }
+        }
+    }
     foreach ($cand in $managedCandidates) {
         if ([string]::IsNullOrWhiteSpace($cand) -or -not (Test-Path -LiteralPath $cand -PathType Leaf)) { continue }
         if (Test-ChaosEngineStorePython $cand) { continue }
@@ -370,7 +386,7 @@ function Install-ChaosEngineUv([string]$Work) {
     Expand-Archive -LiteralPath $archive -DestinationPath $Work
     $uv = Join-Path $Work "uv.exe"
     if (-not (Test-Path -LiteralPath $uv -PathType Leaf)) { throw "uv archive is missing its executable" }
-    Unblock-File -LiteralPath $uv -ErrorAction SilentlyContinue
+    if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { Unblock-File -LiteralPath $uv -ErrorAction SilentlyContinue }
     if ([string]::IsNullOrWhiteSpace($ceLocalApp)) { throw "LOCALAPPDATA is unset; cannot persist uv.exe" }
     $binDir = Join-Path $ceLocalApp "chaos-engine\bin"
     New-Item -ItemType Directory -Force -Path $binDir | Out-Null
@@ -551,7 +567,7 @@ os.execv(interpreter, [interpreter, *user])
 }
 
 function Write-ChaosEngineHookPythonPointer([string]$Interpreter) {
-    if ([string]::IsNullOrWhiteSpace($Interpreter)) { return }
+    if ([string]::IsNullOrWhiteSpace($Interpreter) -or $DryRun) { return }
     $targets = @()
     if (Test-Path -LiteralPath (Join-Path $project ".chaos-engine")) {
         $targets += (Join-Path $project ".chaos-engine-state")
@@ -830,7 +846,7 @@ function Read-ChaosEngineUrl([string]$Url) {
         $out = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-dl-" + [guid]::NewGuid().ToString("N"))
         if (Invoke-ChaosEngineCurlDownload $Url $out) {
             try {
-                return @{ Content = [System.IO.File]::ReadAllText($out) }
+                return @{ Content = [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8) }
             } finally {
                 Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
             }
@@ -975,96 +991,68 @@ function Restore-ChaosEngineProjectBytes([string]$Project, [string]$Snap) {
     }
 }
 
-function Test-ChaosEngineRollbackLeave([string]$Relative) {
-    if ([string]::IsNullOrWhiteSpace($Relative)) { return $false }
-    $parts = $Relative.Replace("\", "/").TrimStart("/").Split("/")
-    $heavy = @("node_modules", "target", "build", "dist", ".venv", ".git", "vendor")
-    foreach ($part in $parts) {
-        if ($heavy -contains $part) { return $true }
-        if ($part -eq ".chaos-engine-state") { return $true }
-    }
-    $name = $parts[$parts.Length - 1]
-    $diag = @(
-        "failure-report.txt", "agent-prompt.md", "install-trace.json",
-        "last-install-failure.json", "doctor-failure.json", "install-console.log"
-    )
-    return $diag -contains $name
+function Get-ChaosEngineEffectiveScope([string]$Project) {
+    if (-not [string]::IsNullOrWhiteSpace($Scope)) { return $Scope.Trim().ToLowerInvariant() }
+    if (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_SCOPE)) { return $env:CHAOS_ENGINE_SCOPE.Trim().ToLowerInvariant() }
+    if ($MigrateToUser) { return "user" }
+    if (Test-Path -LiteralPath (Join-Path $Project ".chaos-engine")) { return "project" }
+    return "user"
 }
 
-function Save-ChaosEngineRollbackBytes([string]$Project, [string]$Snap) {
-    $sep = [System.IO.Path]::DirectorySeparatorChar
-    $root = [System.IO.Path]::GetFullPath($Project)
-    if (-not $root.EndsWith($sep)) { $root = $root + $sep }
-    $base = $root.TrimEnd($sep)
-    if (-not (Test-Path -LiteralPath $base -PathType Container)) { return }
-    foreach ($entry in @(Get-ChildItem -LiteralPath $base -Force -ErrorAction SilentlyContinue)) {
-        if (Test-ChaosEngineRollbackLeave $entry.Name) { continue }
-        if (($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-        if (-not $entry.PSIsContainer) {
-            [System.IO.File]::Copy($entry.FullName, (Join-Path $Snap $entry.Name), $true)
-            continue
-        }
-        $directory = New-Object System.IO.DirectoryInfo ($entry.FullName)
-        foreach ($file in $directory.EnumerateFiles("*", [System.IO.SearchOption]::AllDirectories)) {
-            if (($file.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-            $full = $file.FullName
-            if (-not $full.StartsWith($root)) { continue }
-            $relative = $full.Substring($root.Length).Replace("\", "/")
-            if (Test-ChaosEngineRollbackLeave $relative) { continue }
-            $dest = Join-Path $Snap ($relative.Replace("/", $sep))
-            $parent = [System.IO.Path]::GetDirectoryName($dest)
-            if (-not [string]::IsNullOrWhiteSpace($parent)) {
-                [System.IO.Directory]::CreateDirectory($parent) | Out-Null
+function Test-ChaosEngineProjectTarget([string]$Project, [string]$EffectiveScope) {
+    if ($EffectiveScope -eq "user" -or $AllowNonProject -or $env:CHAOS_ENGINE_ALLOW_NON_PROJECT -eq "1") { return }
+    $resolved = [System.IO.Path]::GetFullPath($Project).TrimEnd('\', '/')
+    if ([string]::IsNullOrWhiteSpace($resolved)) { $resolved = [System.IO.Path]::GetFullPath($Project) }
+    $root = [System.IO.Path]::GetPathRoot($resolved)
+    $isRoot = -not [string]::IsNullOrWhiteSpace($root) -and ($resolved.TrimEnd('\', '/') -eq $root.TrimEnd('\', '/'))
+    $homeDir = if (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_USER_HOME)) { $env:CHAOS_ENGINE_USER_HOME } else { [Environment]::GetFolderPath("UserProfile") }
+    $resolvedHome = if (-not [string]::IsNullOrWhiteSpace($homeDir)) { [System.IO.Path]::GetFullPath($homeDir).TrimEnd('\', '/') } else { "" }
+    $sysDirsWin = @("c:\windows", "c:\program files", "c:\program files (x86)", "c:\programdata")
+    if (-not [string]::IsNullOrWhiteSpace($env:SystemRoot)) { $sysDirsWin += $env:SystemRoot.TrimEnd('\', '/').ToLowerInvariant() }
+    $sysDirsPosix = @("/", "/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/var", "/tmp", "/private/tmp", "/System", "/Library", "/Applications")
+    if ($isRoot -or (-not [string]::IsNullOrWhiteSpace($resolvedHome) -and $resolved.Equals($resolvedHome, [System.StringComparison]::OrdinalIgnoreCase)) -or ($sysDirsWin -contains $resolved.ToLowerInvariant()) -or ($sysDirsPosix -contains $resolved)) {
+        [Console]::Error.WriteLine("ChaosEngine: refused - $resolved is not a project (refused root/home/system directory).")
+        [Console]::Error.WriteLine("fix-next: cd into your project folder and rerun, or pass -AllowNonProject")
+        exit 2
+    }
+    $hasGit = $false
+    $cursor = $resolved
+    while (-not [string]::IsNullOrWhiteSpace($cursor)) {
+        if (Test-Path -LiteralPath (Join-Path $cursor ".git")) { $hasGit = $true; break }
+        $parent = [System.IO.Path]::GetDirectoryName($cursor)
+        if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $cursor) { break }
+        $cursor = $parent
+    }
+    $markers = @(".git", ".chaos-engine", ".chaos-engine-user", ".chaos-engine.toml", ".chaos-engine.local.toml", "package.json", "pyproject.toml", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "go.mod", "Cargo.toml", "AGENTS.md")
+    $hasMarker = $false
+    foreach ($m in $markers) {
+        if (Test-Path -LiteralPath (Join-Path $resolved $m)) { $hasMarker = $true; break }
+    }
+    if (-not $hasMarker) {
+        foreach ($glob in @("*.csproj", "*.sln")) {
+            if (@(Get-ChildItem -LiteralPath $resolved -Filter $glob -ErrorAction SilentlyContinue).Count -gt 0) {
+                $hasMarker = $true; break
             }
-            [System.IO.File]::Copy($full, $dest, $true)
         }
     }
-}
-
-function Restore-ChaosEngineRollbackBytes([string]$Project, [string]$Snap) {
-    if (-not (Test-Path -LiteralPath $Snap)) { return }
-    $sep = [System.IO.Path]::DirectorySeparatorChar
-    $root = [System.IO.Path]::GetFullPath($Project)
-    if (-not $root.EndsWith($sep)) { $root = $root + $sep }
-    $snapRoot = [System.IO.Path]::GetFullPath($Snap)
-    if (-not $snapRoot.EndsWith($sep)) { $snapRoot = $snapRoot + $sep }
-    $base = $root.TrimEnd($sep)
-    $known = @{}
-    $snapDir = New-Object System.IO.DirectoryInfo ($snapRoot.TrimEnd($sep))
-    foreach ($file in $snapDir.EnumerateFiles("*", [System.IO.SearchOption]::AllDirectories)) {
-        $full = $file.FullName
-        if (-not $full.StartsWith($snapRoot)) { continue }
-        $relative = $full.Substring($snapRoot.Length).Replace("\", "/")
-        $known[$relative] = $full
+    if (-not $hasGit -and -not $hasMarker) {
+        [Console]::Error.WriteLine("ChaosEngine: refused - $resolved is not a project (no git repo or project files).")
+        [Console]::Error.WriteLine("fix-next: cd into your project folder and rerun, or pass -AllowNonProject")
+        exit 2
     }
-    $extras = New-Object System.Collections.Generic.List[string]
-    foreach ($entry in @(Get-ChildItem -LiteralPath $base -Force -ErrorAction SilentlyContinue)) {
-        if (Test-ChaosEngineRollbackLeave $entry.Name) { continue }
-        if (($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-        if (-not $entry.PSIsContainer) {
-            if (-not $known.ContainsKey($entry.Name)) { $extras.Add($entry.FullName) | Out-Null }
-            continue
+    $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+    if ($null -ne $gitCmd) {
+        try {
+            $top = (& $gitCmd.Source -C $resolved rev-parse --show-toplevel 2>$null | Out-String).Trim()
+            if (-not [string]::IsNullOrWhiteSpace($top)) {
+                $topFull = [System.IO.Path]::GetFullPath($top).TrimEnd('\', '/')
+                if (-not $topFull.Equals($resolved, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    [Console]::Error.WriteLine("ChaosEngine: warning - not at git top-level; consider cd `"$topFull`"")
+                }
+            }
+        } catch {
+            # Ignore git lookup failures during preflight
         }
-        $projectDir = New-Object System.IO.DirectoryInfo ($entry.FullName)
-        foreach ($file in $projectDir.EnumerateFiles("*", [System.IO.SearchOption]::AllDirectories)) {
-            $full = $file.FullName
-            if (-not $full.StartsWith($root)) { continue }
-            $relative = $full.Substring($root.Length).Replace("\", "/")
-            if (Test-ChaosEngineRollbackLeave $relative) { continue }
-            if (-not $known.ContainsKey($relative)) { $extras.Add($full) | Out-Null }
-        }
-    }
-    foreach ($extra in $extras) {
-        [System.IO.File]::Delete($extra)
-    }
-    foreach ($relative in @($known.Keys)) {
-        if (Test-ChaosEngineRollbackLeave ([string]$relative)) { continue }
-        $dest = Join-Path $base ([string]$relative).Replace("/", $sep)
-        $parent = [System.IO.Path]::GetDirectoryName($dest)
-        if (-not [string]::IsNullOrWhiteSpace($parent)) {
-            [System.IO.Directory]::CreateDirectory($parent) | Out-Null
-        }
-        [System.IO.File]::Copy([string]$known[$relative], $dest, $true)
     }
 }
 
@@ -1072,15 +1060,11 @@ function Install-ChaosEngineFromBundle([string]$Bundle, [string]$Project) {
     if (-not (Test-Path -LiteralPath $Bundle -PathType Leaf)) {
         throw "--from-bundle not found: $Bundle"
     }
+    $bundleScope = Get-ChaosEngineEffectiveScope $Project
+    Test-ChaosEngineProjectTarget -Project $Project -EffectiveScope $bundleScope
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $work = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-bundle-" + [guid]::NewGuid().ToString("N"))
-    $snap = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-snap-" + [guid]::NewGuid().ToString("N"))
-    $rollback = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-rollback-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $work | Out-Null
-    New-Item -ItemType Directory -Path $snap | Out-Null
-    New-Item -ItemType Directory -Path $rollback | Out-Null
-    $snapReady = $false
-    $rollbackReady = $false
     $done = $false
     try {
         $zip = [System.IO.Compression.ZipFile]::OpenRead($Bundle)
@@ -1124,10 +1108,6 @@ function Install-ChaosEngineFromBundle([string]$Bundle, [string]$Project) {
                 try { $entryStream.CopyTo($output) } finally { $entryStream.Dispose(); $output.Dispose() }
             }
         } finally { $zip.Dispose() }
-        Save-ChaosEngineProjectBytes -Project $Project -Snap $snap
-        $snapReady = $true
-        Save-ChaosEngineRollbackBytes -Project $Project -Snap $rollback
-        $rollbackReady = $true
         $python = @(Get-ChaosEnginePython)
         $exe = ""
         if ($python.Count -ge 1) { $exe = [string]$python[0] }
@@ -1136,18 +1116,19 @@ function Install-ChaosEngineFromBundle([string]$Bundle, [string]$Project) {
         if ($python.Count -gt 1) { $argv = @($python[1..($python.Count - 1)]) }
         $bootstrap = Join-Path $work "bootstrap.py"
         $argv += @($bootstrap, "--project", $Project)
+        if ($DryRun) { $argv += "--dry-run" }
+        if ($Yes) { $argv += "--yes" }
+        if ($Json) { $argv += "--json" }
+        if ($Quiet) { $argv += "--quiet" }
+        if ($AllowNonProject) { $argv += "--allow-non-project" }
+        if ($AllowDowngrade) { $argv += "--allow-downgrade" }
+        if ($KeepBackup) { $argv += "--keep-backup" }
+        if ($OverwriteEdits) { $argv += "--overwrite-edits" }
+        if (-not [string]::IsNullOrWhiteSpace($Scope)) { $argv += @("--scope", $Scope) }
         & $exe @argv
         if ($LASTEXITCODE -eq 0) { $done = $true }
     } finally {
-        if ($snapReady -and -not $done) {
-            Restore-ChaosEngineProjectBytes -Project $Project -Snap $snap
-        }
-        if ($rollbackReady -and -not $done) {
-            Restore-ChaosEngineRollbackBytes -Project $Project -Snap $rollback
-        }
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $snap -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $rollback -Recurse -Force -ErrorAction SilentlyContinue
     }
     if (-not $done) { exit 130 }
 }
@@ -1229,6 +1210,10 @@ if ($env:CHAOS_ENGINE_ARGV_ONLY -eq "1") {
     if (-not [string]::IsNullOrWhiteSpace($UserHosts)) { $preview += @("--user-hosts", $UserHosts) }
     if ($IncludeLocal) { $preview += "--include-local" }
     if ($AllowDirty) { $preview += "--allow-dirty" }
+    if ($AllowNonProject) { $preview += "--allow-non-project" }
+    if ($AllowDowngrade) { $preview += "--allow-downgrade" }
+    if ($KeepBackup) { $preview += "--keep-backup" }
+    if ($OverwriteEdits) { $preview += "--overwrite-edits" }
     if ($ForceReplaceSourceTree) { $preview += "--force-replace-source-tree" }
     if ($NoUserHooks) { $preview += "--no-user-hooks" }
     if ($NoOptimize) { $preview += "--no-optimize" }
@@ -1307,7 +1292,7 @@ try {
         }
         return
     }
-    # LongPathsEnabled check — print one fix hint if missing or 0, then continue.
+    # LongPathsEnabled check -- print one fix hint if missing or 0, then continue.
     try {
         $lpVal = Get-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LongPathsEnabled -ErrorAction SilentlyContinue
         if ($null -eq $lpVal -or [int]$lpVal -eq 0) {
@@ -1320,32 +1305,34 @@ try {
         # Missing registry key must not crash the script.
     }
 
+    $effectiveScope = Get-ChaosEngineEffectiveScope $project
+    if ($effectiveScope -ne "user") {
+        Test-ChaosEngineProjectTarget -Project $project -EffectiveScope $effectiveScope
+    }
     Assert-ChaosEngineMavenToolsJdkPreflight -WithMavenTools:$WithMavenTools -MavenToolsMode $MavenToolsMode
-    $effectiveScope = if (-not [string]::IsNullOrWhiteSpace($Scope)) { $Scope.Trim().ToLowerInvariant() } elseif (-not [string]::IsNullOrWhiteSpace($env:CHAOS_ENGINE_SCOPE)) { $env:CHAOS_ENGINE_SCOPE.Trim().ToLowerInvariant() } elseif ($MigrateToUser) { "user" } elseif (Test-Path -LiteralPath (Join-Path $project ".chaos-engine")) { "project" } else { "user" }
     function Write-ChaosEngineImmediateStatus([string]$Message) {
         if ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1") { return }
         [Console]::Error.WriteLine($Message)
     }
+    if (-not ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1")) {
+        [Console]::Error.WriteLine("ChaosEngine")
+        [Console]::Error.WriteLine("  Scope : ${effectiveScope}-scoped (${repository}@${branch})")
+        $env:CHAOS_ENGINE_HEADER_SHOWN = "1"
+    }
     Write-ChaosEngineImmediateStatus "ChaosEngine: starting ${effectiveScope}-scoped installation (${repository}@${branch})..."
     $work = Join-Path ([System.IO.Path]::GetTempPath()) ("chaos-engine-bootstrap-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $work | Out-Null
-    $snap = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-snap-" + [guid]::NewGuid().ToString("N"))
-    New-Item -ItemType Directory -Path $snap | Out-Null
-    $rollback = Join-Path ([System.IO.Path]::GetTempPath()) ("ce-rollback-" + [guid]::NewGuid().ToString("N"))
-    New-Item -ItemType Directory -Path $rollback | Out-Null
-    if ($effectiveScope -ne "user") {
-        Save-ChaosEngineProjectBytes -Project $project -Snap $snap
-        $snapReady = $true
-        Save-ChaosEngineRollbackBytes -Project $project -Snap $rollback
-        $rollbackReady = $true
-    }
     $bootstrap = Join-Path $work "bootstrap.py"
     if ($PSBoundParameters.ContainsKey("Verbose")) {
         Write-ChaosEngineStage0Note
     }
     # #7766: locate or provision Python 3.14+ before the download/lifecycle prompt.
     $managedUv = $null
-    if ($null -eq $python) {
+    if ($null -ne $python) {
+        Write-ChaosEngineImmediateStatus "  Set up Python   found 3.14+"
+    }
+    else {
+        Write-ChaosEngineImmediateStatus "  Set up Python   download uv / verify uv / install Python 3.14"
         Write-ChaosEngineImmediateStatus "ChaosEngine: downloading Python 3.14 runtime..."
         if (Test-ChaosEngineSmartAppControl) {
             # #627: Smart App Control blocks unsigned uv-managed interpreters;
@@ -1399,7 +1386,7 @@ try {
     }
     # The root shim runpy-loads installer/bootstrap.py beside it. Fetch that
     # sibling into the same temp dir so the shim resolves before Python starts.
-    $shimBody = [System.IO.File]::ReadAllText($bootstrap)
+    $shimBody = [System.IO.File]::ReadAllText($bootstrap, [System.Text.Encoding]::UTF8)
     if ($shimBody.Contains("runpy") -and $shimBody.Contains("installer/bootstrap.py")) {
         $siblingUrl = [regex]::Replace($bootstrapUrl, '(?<!/installer)/bootstrap\.py$', '/installer/bootstrap.py')
         if ($siblingUrl -ne $bootstrapUrl) {
@@ -1447,6 +1434,10 @@ try {
     if (-not [string]::IsNullOrWhiteSpace($UserHosts)) { $arguments += @("--user-hosts", $UserHosts) }
     if ($IncludeLocal) { $arguments += "--include-local" }
     if ($AllowDirty) { $arguments += "--allow-dirty" }
+    if ($AllowNonProject) { $arguments += "--allow-non-project" }
+    if ($AllowDowngrade) { $arguments += "--allow-downgrade" }
+    if ($KeepBackup) { $arguments += "--keep-backup" }
+    if ($OverwriteEdits) { $arguments += "--overwrite-edits" }
     if ($ForceReplaceSourceTree) { $arguments += "--force-replace-source-tree" }
     if ($NoUserHooks) { $arguments += "--no-user-hooks" }
     if ($NoOptimize) { $arguments += "--no-optimize" }
@@ -1465,7 +1456,7 @@ try {
         $trace = ($traceCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1)
         if ($trace) {
             try {
-                $payload = Get-Content -LiteralPath $trace -Raw | ConvertFrom-Json
+                $payload = Get-Content -LiteralPath $trace -Raw -Encoding UTF8 | ConvertFrom-Json
                 $cause = [string]$payload.result.cause
             }
             catch {
@@ -1501,20 +1492,8 @@ catch {
     exit 1
 }
 finally {
-    if ($snapReady -and -not $done) {
-        Restore-ChaosEngineProjectBytes -Project $project -Snap $snap
-    }
-    if ($rollbackReady -and -not $done) {
-        Restore-ChaosEngineRollbackBytes -Project $project -Snap $rollback
-    }
     if ($null -ne $work) {
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    if ($null -ne $snap) {
-        Remove-Item -LiteralPath $snap -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    if ($null -ne $rollback) {
-        Remove-Item -LiteralPath $rollback -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 if (-not $done -and $bootstrapExit -ne 0) {

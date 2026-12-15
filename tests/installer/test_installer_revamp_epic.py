@@ -46,8 +46,8 @@ class InstallerRevampEpicTests(unittest.TestCase):
 
     def test_activate_before_verify_then_conditional_self_heal(self):
         verify = BOOT[BOOT.index("def _verify_and_activate"):]
-        self.assertLess(verify.index('confirm("Activate clients")'), verify.index('"Verify installation"'))
-        self.assertLess(verify.index('"Verify installation"'), verify.index("Self-heal failed checks"))
+        self.assertLess(verify.index('confirm("Activate clients")'), verify.index('"Verify"'))
+        self.assertLess(verify.index('"Verify"'), verify.index("Self-heal failed checks"))
         self.assertIn('phase="heal"', BOOT)
 
     def test_rollback_only_prior_install_with_backup(self):

@@ -82,7 +82,7 @@ def emit_install_failure(
     copied = copy_install_prompt(prompt, mode=mode, stream=stream)
     step_index, step_total, step_name = _failure_step(reporter)
     if not step_name and cause.startswith("Doctor "):
-        step_name = "Verify installation"
+        step_name = "Verify"
     panel = format_install_failure_panel(
         step_index=step_index,
         step_total=step_total,
@@ -436,6 +436,20 @@ def _run_bundled_install(args) -> int:
         str(args.project),
         "--skip-tools",
     ]
+    for flag, attr in (
+        ("--dry-run", "dry_run"),
+        ("--yes", "yes"),
+        ("--quiet", "quiet"),
+        ("--json", "json"),
+        ("--allow-non-project", "allow_non_project"),
+        ("--allow-downgrade", "allow_downgrade"),
+        ("--keep-backup", "keep_backup"),
+        ("--overwrite-edits", "overwrite_edits"),
+    ):
+        if getattr(args, attr, False):
+            argv.append(flag)
+    if getattr(args, "scope", None) or getattr(args, "_explicit_scope", False):
+        argv.extend(["--scope", str(getattr(args, "scope", None) or getattr(args, "_resolved_scope", "project"))])
     old = sys.argv
     try:
         sys.argv = argv
@@ -494,6 +508,14 @@ def apply_install_flags(args) -> dict[str, str | None]:
         assign("CHAOS_ENGINE_JSON", "1")
     if getattr(args, "no_auto_addons", False):
         assign("CHAOS_ENGINE_NO_AUTO_ADDONS", "1")
+    if getattr(args, "allow_non_project", False):
+        assign("CHAOS_ENGINE_ALLOW_NON_PROJECT", "1")
+    if getattr(args, "allow_downgrade", False):
+        assign("CHAOS_ENGINE_ALLOW_DOWNGRADE", "1")
+    if getattr(args, "keep_backup", False):
+        assign("CHAOS_ENGINE_KEEP_BACKUP", "1")
+    if getattr(args, "overwrite_edits", False):
+        assign("CHAOS_ENGINE_OVERWRITE_EDITS", "1")
     skills = getattr(args, "shaft_skills_version", None)
     if isinstance(skills, str) and skills.strip():
         assign("CHAOS_ENGINE_SHAFT_SKILLS_VERSION", skills.strip())
@@ -601,6 +623,7 @@ def main() -> int:
         scope_source = "cli"
     args._resolved_mode = mode
     args._resolved_scope = scope
+    args._explicit_scope = scope_source != "default"
     args._user_scope = scope == "user" and (scope_source != "default" or migrate)
     args._user_scope_also = scope == "both" and scope_source != "default"
     if resolved.values.get("install.optimize") is False:
@@ -649,6 +672,10 @@ def main() -> int:
         args.project = lift_consumer_project(Path(args.project))
         if args.from_bundle is not None:
             return _run_bundled_install(args)
+        allow_non_proj = bool(getattr(args, "allow_non_project", False) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
+        eff_scope = str(getattr(args, "_resolved_scope", "user") or "user")
+        if not args._user_scope and eff_scope != "user":
+            _pre_download_check_project(Path(args.project), scope=eff_scope, allow_non_project=allow_non_proj, enforce_markers=True)
         pinned = resolve_version_pin(args.repository, args.version_pin, urllib.request.urlopen)
         if pinned:
             args.branch = pinned
@@ -681,6 +708,7 @@ def main() -> int:
             addons_removed=addons_removed,
             hosts=",".join(args.hosts) if args.hosts else None,
             install_args=args,
+            check_project=not bool(getattr(args, "allow_non_project", False)),
         )
         user=isinstance(result,dict)and result.get("scope")=="user"
         if user:_trace(result,reporter.traces)
@@ -702,13 +730,24 @@ def main() -> int:
     except BaseException as error:
         if isinstance(error, SystemExit):
             raise
+        if getattr(error, "exit_code", None) == 2 and hasattr(error, "fix_next"):
+            reporter.close()
+            sys.stderr.write(f"ChaosEngine: refused — {error}\nfix-next: {error.fix_next}\n")
+            sys.stderr.flush()
+            return 2
         if isinstance(error, KeyboardInterrupt):
             reporter.close()
             if stream_is_tty(sys.stderr):
                 sys.stderr.write("\x1b]9;4;0\x07\r\x1b[2K\x1b[?25h")
-            sys.stderr.write("ChaosEngine: interrupted (exit 130). Last verified generation was kept.\n")
+            code_sig = getattr(error, "signal_exit_code", 130)
+            msg = (
+                "ChaosEngine: terminated (exit 143). Previous installation was restored.\n"
+                if code_sig == 143
+                else "ChaosEngine: interrupted (exit 130). Last verified generation was kept.\n"
+            )
+            sys.stderr.write(msg)
             sys.stderr.flush()
-            return 130
+            return int(code_sig)
         reporter.fail(one_line_cause(error))
         reporter.close()
         code = classify_install_error(error)

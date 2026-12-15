@@ -380,10 +380,10 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             reporter = module.InstallReporter(stream=stream)
             with mock.patch.object(module, "load_installer", return_value=installer):
                 module.install_latest(project, repository="Example/Project", branch="main", opener=opener, reporter=reporter, )
-            self.assertIn("Verify installation", reporter.completed_operations)
-            self.assertNotIn("Verify installation", reporter._in_flight)
-            self.assertLess(reporter.completed_operations.index("Activate clients"), reporter.completed_operations.index("Verify installation"), )
-            self.assertTrue(any("PASS Verify installation" in line for _t, line in reporter.traces))
+            self.assertIn("Verify", reporter.completed_operations)
+            self.assertNotIn("Verify", reporter._in_flight)
+            self.assertLess(reporter.completed_operations.index("Activate clients"), reporter.completed_operations.index("Verify"), )
+            self.assertTrue(any("PASS Verify" in line for _t, line in reporter.traces))
 
     def test_root_pom_xml_enables_maven_tools_without_flag(self):
         module = load()
@@ -575,6 +575,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as temporary:
                     project = Path(temporary) / "project"
                     project.mkdir()
+                    (project / "package.json").write_text("{}\n", encoding="utf-8")
                     opener, _ = self.opener([(COMMIT_ONE, "full")])
                     installer = mock.Mock()
                     installer.install_with_dependencies.return_value = project / ".chaos-engine"
@@ -1759,7 +1760,7 @@ class Issue657BootstrapOrderAndUxTests(unittest.TestCase):
         reporter = module.InstallReporter(stream=stream)
         installer = mock.MagicMock()
         installer.load_installed_controller.return_value = mock.MagicMock()
-        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(module, "_run_optimize_existing", side_effect=lambda _project, **kwargs: order.append(f"optimize:{kwargs.get('phase')}"), ), mock.patch.object(
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(module, "_run_optimize_existing", side_effect=lambda _project, **kwargs: order.append(f"optimize:{kwargs.get('phase')}:post={kwargs.get('post_verify')}"), ), mock.patch.object(
             module,
             "_activate_resolved_clients",
             side_effect=lambda *_a, **_k: order.append("activate") or {"clients": {}},
@@ -1783,7 +1784,7 @@ class Issue657BootstrapOrderAndUxTests(unittest.TestCase):
                 terminal_context=None,
             )
         self.assertEqual("installed", result["status"])
-        self.assertLess(order.index("optimize:heal"), order.index("activate"))
+        self.assertLess(order.index("activate"), order.index("optimize:mcp:post=True"))
 
     def test_doctor_failure_panel_does_not_duplicate_summary_and_uses_concise_repair_hint(self):
         import importlib.util

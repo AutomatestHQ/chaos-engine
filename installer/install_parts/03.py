@@ -129,36 +129,39 @@ def installed_kernel_status(installed_root: Path) -> dict[str, object]:
 
 
 def _reporter_transition_to_provision(reporter, *, detail: str | None = None) -> None:
-    """Complete Install core (if active) then start Provision dependencies sequentially."""
+    """Complete Install core (if active) then start Install tools sequentially."""
     if reporter is None:
         return
     in_flight = list(getattr(reporter, "_in_flight", []) or [])
     remaining = tuple(getattr(reporter, "remaining_operations", ()) or ())
+    prov_label = (
+        "Provision dependencies"
+        if "Provision dependencies" in remaining or "Provision dependencies" in in_flight
+        else "Install tools"
+    )
     if (
         getattr(reporter, "current_operation", None) == "Install core"
         or "Install core" in in_flight
     ):
         next_remaining = tuple(
-            item for item in remaining if item not in {"Install core", "Provision dependencies"}
+            item for item in remaining if item not in {"Install core", prov_label}
         )
-        # Keep later stages; Provision becomes current via start().
-        if "Provision dependencies" not in next_remaining:
-            # Prefer original remaining order after Install core.
+        if prov_label not in next_remaining:
             next_remaining = tuple(
                 item for item in remaining if item != "Install core"
             )
         reporter.complete("Install core", remaining=next_remaining)
         remaining = tuple(getattr(reporter, "remaining_operations", ()) or ())
     if (
-        getattr(reporter, "current_operation", None) != "Provision dependencies"
-        and "Provision dependencies" not in list(getattr(reporter, "_in_flight", []) or [])
-        and "Provision dependencies" not in list(getattr(reporter, "completed_operations", []) or [])
+        getattr(reporter, "current_operation", None) != prov_label
+        and prov_label not in list(getattr(reporter, "_in_flight", []) or [])
+        and prov_label not in list(getattr(reporter, "completed_operations", []) or [])
     ):
         prov_remaining = tuple(
-            item for item in remaining if item != "Provision dependencies"
+            item for item in remaining if item != prov_label
         )
         reporter.start(
-            "Provision dependencies",
+            prov_label,
             remaining=prov_remaining,
             detail=detail,
         )
@@ -957,7 +960,13 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                     host_receipt_path = project / candidate_host_controller.RECEIPT_NAME
                     if host_receipt_path.exists() or is_link_or_reparse(host_receipt_path):
                         try:
-                            host_snapshot = candidate_host_controller.preflight(project)
+                            keep_edits = os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") != "1"
+                            try:
+                                host_snapshot = candidate_host_controller.preflight(
+                                    project, keep_edits=keep_edits
+                                )
+                            except TypeError:
+                                host_snapshot = candidate_host_controller.preflight(project)
                         except ValueError as error:
                             if not _is_healable_host_drift(error):
                                 raise ValueError(
@@ -1159,11 +1168,14 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
             try:
                 install_scope = str(os.environ.get("CHAOS_ENGINE_INSTALL_SCOPE") or "project")
                 host_bind["install_scope"] = install_scope
-                host_controller.install(
-                    project,
-                    **host_bind,
-                    **({"upgrade_snapshot": host_snapshot} if host_snapshot is not None else {}),
-                )
+                keep_edits = os.environ.get("CHAOS_ENGINE_OVERWRITE_EDITS") != "1"
+                install_kwargs = dict(host_bind)
+                if host_snapshot is not None:
+                    install_kwargs["upgrade_snapshot"] = host_snapshot
+                try:
+                    host_controller.install(project, **install_kwargs, keep_edits=keep_edits)
+                except TypeError:
+                    host_controller.install(project, **install_kwargs)
                 receipt_path = project / ".chaos-engine-hosts.json"
                 if receipt_path.is_file():
                     try:
@@ -1183,7 +1195,10 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
                 rebound = dict(host_bind)
                 if prior_snapshot is not None:
                     rebound["upgrade_snapshot"] = prior_snapshot
-                host_controller.install(project, **rebound)
+                try:
+                    host_controller.install(project, **rebound, keep_edits=keep_edits)
+                except TypeError:
+                    host_controller.install(project, **rebound)
             if account_rollback_journal is not None:
                 recover_account_rollback_journal(project)
                 if account_rollback_journal.exists():

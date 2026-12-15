@@ -2341,11 +2341,12 @@ class TestIssue524FirstRunCardAndWsl(unittest.TestCase):
         self.assertIn("windowsapps", ps1.lower())
 
     def test_install_ps1_finally_removes_staging_dir(self):
-        """install.ps1 finally block removes work and snap directories on failure."""
+        """install.ps1 finally block removes work staging directory and omits whole-tree rollback."""
         ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
         self.assertIn("finally {", ps1)
         self.assertIn("Remove-Item -LiteralPath $work -Recurse -Force", ps1)
-        self.assertIn("Remove-Item -LiteralPath $snap -Recurse -Force", ps1)
+        self.assertNotIn("Save-ChaosEngineRollbackBytes", ps1)
+        self.assertNotIn("Restore-ChaosEngineRollbackBytes", ps1)
 
 
 class InstallerUxPolish594Test(unittest.TestCase):

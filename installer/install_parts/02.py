@@ -1623,31 +1623,70 @@ PRE_INSTALL_RECEIPT = ".chaos-engine-state/pre-install-bytes.json"
 _RETAINED_STATE_PREFIXES = (".chaos-engine-state/mempalace/",)
 
 
+def _planned_project_paths(project: Path) -> list[Path]:
+    """Return project paths from the scoped install plan (never walks unrelated user trees)."""
+    try:
+        import runtime.install_backup as install_backup
+
+        plan = install_backup.plan_install_changes(project, None, {"scope": "project"})
+        candidates: list[Path] = []
+        for entry in plan.entries:
+            if entry.scope != "project" or entry.kind in {"git-config", "registry", "scheduled-job"}:
+                continue
+            target = project / entry.path if not Path(entry.path).is_absolute() else Path(entry.path)
+            candidates.append(target)
+        for extra_rel in (".chaos-engine-runtime.lock", ".chaos-engine-install.lock", ".chaos-engine-state/install-manifest.json", ".chaos-engine-state/upgrade-report.md"):
+            extra_target = project / extra_rel
+            if extra_target not in candidates:
+                candidates.append(extra_target)
+        return candidates
+    except Exception:
+        from runtime.hosts import managed_paths
+
+        return [project / rel for rel in (*managed_paths(), ".chaos-engine", ".chaos-engine-hosts.json", ".chaos-engine-dependencies.json", ".chaos-engine-runtime.lock", ".chaos-engine-install.lock")]
+
+
 def _install_directories(project: Path) -> set[str]:
-    """Relative directories that exist now, excluding git's private tree."""
+    """Relative planned directories that exist now, excluding git's private tree."""
     directories: set[str] = set()
-    for path in project.rglob("*"):
-        if not path.is_dir() or path.is_symlink():
-            continue
-        relative = path.relative_to(project).as_posix()
-        if relative == ".git" or relative.startswith(".git/"):
-            continue
-        directories.add(relative)
+    for target in _planned_project_paths(project):
+        if target.is_dir() and not target.is_symlink():
+            try:
+                rel = target.relative_to(project).as_posix()
+                if rel != ".git" and not rel.startswith(".git/"):
+                    directories.add(rel)
+            except ValueError:
+                pass
+        parent = target.parent
+        while parent != project and parent != parent.parent:
+            if parent.is_dir() and not parent.is_symlink():
+                try:
+                    rel = parent.relative_to(project).as_posix()
+                    if rel != ".git" and not rel.startswith(".git/"):
+                        directories.add(rel)
+                except ValueError:
+                    break
+            parent = parent.parent
     return directories
 
 
 def _install_snapshot(project: Path) -> dict[str, bytes]:
-    """Bytes of every ordinary project file before an interactive install."""
+    """Bytes of planned project files before an interactive install (scoped, never whole-tree)."""
     snapshot: dict[str, bytes] = {}
-    for path in sorted(project.rglob("*")):
-        if not path.is_file() or path.is_symlink():
+    for target in _planned_project_paths(project):
+        if not target.exists() or target.is_symlink():
             continue
-        relative = path.relative_to(project).as_posix()
-        if relative == ".git" or relative.startswith(".git/"):
-            continue
-        if relative.startswith(_RETAINED_STATE_PREFIXES) or relative == "mempalace.yaml":
-            continue
-        snapshot[relative] = path.read_bytes()
+        files = [target] if target.is_file() else [p for p in sorted(target.rglob("*")) if p.is_file() and not p.is_symlink()]
+        for path in files:
+            try:
+                relative = path.relative_to(project).as_posix()
+            except ValueError:
+                continue
+            if relative == ".git" or relative.startswith(".git/"):
+                continue
+            if relative.startswith(_RETAINED_STATE_PREFIXES) or relative == "mempalace.yaml":
+                continue
+            snapshot[relative] = path.read_bytes()
     return snapshot
 
 

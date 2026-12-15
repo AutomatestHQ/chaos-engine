@@ -32,6 +32,7 @@ class InstallReporter:
         self._downloaded = 0
         self._download_samples = deque(maxlen=30)
         self.detail: str | None = None
+        self.step_details: dict[str, str] = {}
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -98,6 +99,24 @@ class InstallReporter:
                 self._render_locked()
         else:
             self._emit_log_header()
+
+    def note_substep(self, operation: str, detail: str) -> None:
+        text = " ".join(str(detail).split())
+        if not text:
+            return
+        with self._lock:
+            now = self.clock()
+            self._last_progress_at = now
+            self.step_details[operation] = text
+            self.traces.append((now - self.started, f"STEP {operation}: {text}"))
+            self.trace_count += 1
+            if self._env.get("CHAOS_ENGINE_QUIET") == "1":
+                return
+            if self.cursor:
+                self._render_locked()
+            elif self._verbose:
+                self.stream.write(self._truncate(f"  {operation}: {text}") + "\n")
+                self.stream.flush()
 
     def trace(self, message: str) -> None:
         with self._lock:
@@ -173,6 +192,8 @@ class InstallReporter:
             self._pause_current(now)
             if operation not in {
                 "Download source",
+                "Install tools",
+                "Maven tools",
                 "Provision dependencies",
                 "Install Maven Tools",
             }:
@@ -237,8 +258,10 @@ class InstallReporter:
             if self.cursor:
                 self._render_locked()
             elif not already:
+                sub = self.step_details.get(operation)
+                suffix = f"  {sub}" if sub else ""
                 self.stream.write(
-                    f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}\n"
+                    f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}{suffix}\n"
                 )
                 self.stream.flush()
 
@@ -439,7 +462,7 @@ class InstallReporter:
 
     def _header_lines(self) -> list[str]:
         lines: list[str] = []
-        if self.scope:
+        if self.scope and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1":
             lines.append(self._aligned_live_row("Scope", _format_scope_label(strip_controls(self.scope)), indent=""))
         if self.project_root:
             lines.append(self._aligned_live_row("Project", strip_controls(self.project_root), indent=""))
@@ -463,6 +486,7 @@ class InstallReporter:
         elif label:
             repository = label
         wide = self._unicode and self._env.get("TERM") != "dumb" and self._width() >= 32
+        header_rows = self._header_lines() if (wide or self._env.get("CHAOS_ENGINE_HEADER_SHOWN") == "1") else None
         return brand_lines(
             width=self._width(),
             color=self._color,
@@ -473,8 +497,11 @@ class InstallReporter:
             repository=repository,
             ref=ref,
             sha=self.commit_full or "",
-            header=self._header_lines() if wide else None,
-            show_mark=self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1",
+            header=header_rows,
+            show_mark=(
+                self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"
+                and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1"
+            ),
         )
 
     def _style(self, value: str, role: str) -> str:
@@ -486,23 +513,25 @@ class InstallReporter:
         return f"[{cell}]"
 
     def _checklist_row(self, item: str, *, name_width: int, active: str, check: str, empty: str) -> str:
+        sub = self.step_details.get(item)
+        sub_suffix = f"  {sub}" if sub else ""
         if item in self.completed_operations:
             mark = self._badge(check)
             duration = self._duration(self._completed_elapsed.get(item, 0.0))
-            plain = self._truncate(f"  {mark} {item:<{name_width}}  {duration}")
+            plain = self._truncate(f"  {mark} {item:<{name_width}}  {duration}{sub_suffix}")
             return plain.replace(mark, self._style(mark, "ok"), 1)
         if item == self.failed_operation:
             mark = self._badge(status_glyph("fail", unicode=self._unicode))
-            plain = self._truncate(f"  {mark} {item:<{name_width}}  failed")
+            plain = self._truncate(f"  {mark} {item:<{name_width}}  failed{sub_suffix}")
             painted = plain.replace(mark, self._style(mark, "fail"), 1)
-            if painted.endswith("failed"):
+            if not sub and painted.endswith("failed"):
                 painted = painted[:-6] + self._style("failed", "fail")
             return painted
         if item == self.current_operation or item in self._in_flight:
             mark = self._badge(active)
-            plain = self._truncate(f"  {mark} {item:<{name_width}}  running")
+            plain = self._truncate(f"  {mark} {item:<{name_width}}  running{sub_suffix}")
             painted = plain.replace(mark, self._style(mark, "accent"), 1)
-            if painted.endswith("running"):
+            if not sub and painted.endswith("running"):
                 painted = painted[:-7] + self._style("running", "accent")
             return painted
         return self._style(self._truncate(f"  {self._badge(empty)} {item}"), "dim")
@@ -680,6 +709,13 @@ class InstallReporter:
             if state_root is not None
             else (Path(project) / ".chaos-engine-state" / "merge-handoff.md")
         )
+        upgrade_report = (
+            (Path(state_root) / "upgrade-report.md")
+            if state_root is not None
+            else (Path(project) / ".chaos-engine-state" / "upgrade-report.md")
+        )
+        if upgrade_report.is_file() and not upgrade_report.is_symlink():
+            extra.extend(["Upgrade report", "Details: " + upgrade_report.as_posix()])
         if scope != "user" and handoff.is_file() and not handoff.is_symlink():
             doctor_cli = "py -3" if os.name == "nt" else "python3"
             doctor_command = f"{doctor_cli} .chaos-engine/install.py doctor --project ."
@@ -775,11 +811,12 @@ class InstallReporter:
         write_install_receipt(Path(project), self.install_receipt, state_root=state_root)
         if doctor_status in UNHEALTHY_DOCTOR_STATUSES:
             # #134/#722: a non-healthy doctor after the steps is the failure panel;
-            # never leave Verify installation marked green above the failure headline.
-            if "Verify installation" in self.completed_operations:
-                self.completed_operations.remove("Verify installation")
+            # never leave Verify marked green above the failure headline.
+            for verify_label in ("Verify", "Verify installation"):
+                if verify_label in self.completed_operations:
+                    self.completed_operations.remove(verify_label)
             if not self.failed_operation:
-                self.failed_operation = "Verify installation"
+                self.failed_operation = "Verify" if "Verify" in self._operations() else "Verify installation"
             self.summary_printed = True
             if not self.failure_cause:
                 ratio = f" ({healthy}/{total})" if total else ""
