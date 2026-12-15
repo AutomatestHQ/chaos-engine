@@ -1,6 +1,9 @@
 ---
 name: mobile-terminal-ux-patterns
-description: Use when designing mobile terminal UX: soft-wrap unbroken copy, persistent custom session naming, SIGWINCH-free overlay HUDs, chained modifiers, or one-line agentic setup prompts.
+description: >-
+  Use when designing mobile terminal UX: soft-wrap unbroken copy, persistent
+  custom session naming, SIGWINCH-free overlay HUDs, chained modifiers, or
+  one-line agentic setup prompts.
 license: MIT
 ---
 

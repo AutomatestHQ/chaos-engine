@@ -1,6 +1,6 @@
 ---
 name: architect
-description: "Use for design judgement: requirements, ADRs, contracts, debug."
+description: "Design judgement: requirements, ADRs, contracts, wave plans."
 license: MIT
 permissions:
   - read
@@ -37,6 +37,7 @@ Principal Architect contract: [bigger-picture-first](../../references/work-githu
 | 12 | ADR & trade-off matrix template | [12](references/adr-and-tradeoffs.md) |
 | 13 | Forensic epic & parity audit | [13](references/forensic-epic-audit.md) |
 | 14 | 4-part handoff, JTBD & kill criteria | [14](references/four-part-handoff-and-kill-criteria.md) |
+| 15 | Deep gap, conflict & wave reasoning | [15](references/deep-gap-conflict-wave-reasoning.md) |
 
 Load ONE card per turn.
 

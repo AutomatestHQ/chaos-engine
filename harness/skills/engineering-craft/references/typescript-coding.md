@@ -41,4 +41,4 @@ export const test = base.extend<{ checkoutPage: CheckoutPage }>({
 
 ## Linked Skills
 
-- [oop-principles.md](oop-principles.md) | [playwright.md](../../web-e2e-automation/references/playwright.md) | [json-test-data.md](../../test-engineering/references/json-test-data.md)
+- [oop-principles.md](oop-principles.md) | [playwright.md](../../test-engineering/references/playwright.md) | [json-test-data.md](../../test-engineering/references/json-test-data.md)

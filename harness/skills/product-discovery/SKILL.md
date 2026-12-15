@@ -1,6 +1,6 @@
 ---
 name: product-discovery
-description: "Use to turn ambiguous asks into decision-ready specs and slices."
+description: "Turn ambiguous asks into decision-ready specs and slices."
 license: MIT
 permissions:
   - read

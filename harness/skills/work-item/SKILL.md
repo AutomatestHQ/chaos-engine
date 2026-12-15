@@ -1,6 +1,6 @@
 ---
 name: work-item
-description: "Use to manage work items across GitHub, GitLab, and ADO boards."
+description: "Manage work items & intake across GitHub, GitLab, ADO, Jira."
 license: MIT
 permissions:
   - read
@@ -16,7 +16,7 @@ Open or rewrite a work item without vendoring Spec Kit or `.specify/`. One GitHu
 | Rule | Owner / Detail | Reference |
 | --- | --- | --- |
 | Contract & adapters | Detect live CLI (`gh`, `glab`, `az repos pr` / `az boards`); dry-run proves others | [work-item contract](../../references/lean-agile.md#work-item-contract), [delivery-cycle.md](../../references/delivery-cycle.md#order) |
-| Remote intake & AC | Hydrate Jira, Azure DevOps, GitHub, GitLab via `tool.py intake` | [requirements-intake](../requirements-intake/SKILL.md) |
+| Remote intake & AC | Hydrate Jira, Azure DevOps, GitHub, GitLab via `tool.py intake` | [requirements-intake](references/requirements-intake.md) |
 | Spec template & K1–K8 | TL;DR <= 5 lines; brief <= 150 lines; SHA permalinks | [spec template](../../references/lean-agile.md#spec-template), [spec-and-explore.md](references/spec-and-explore.md) |
 | Speaker & Decisions | Message id + quote for owner; `use-case:` on lessons REQ | [spec-and-explore.md](references/spec-and-explore.md) |
 | Required Spec Kit headings | Scenarios, Edge Cases, FR, SC, Assumptions/Out of scope | [spec-and-explore.md](references/spec-and-explore.md) |
@@ -29,5 +29,5 @@ Open or rewrite a work item without vendoring Spec Kit or `.specify/`. One GitHu
 - **One item, one problem:** trackers list children; rewrites preserve acceptance and specialize `FR-*` / `SC-*`.
 - **Taxonomy:** one primary type, one lifecycle, >= 1 subsystem/module; `ready` needs proof plan; `blocked` needs >= 1 https dependency URL.
 - **Repository (`runtime/issue_repository.py`):** harness defects (installer, hooks, skills, doctor, CI, this repo) -> `ShaftHQ/chaosengine-harness`; SHAFT_ENGINE product defects -> `ShaftHQ/SHAFT_ENGINE` (vendored `chaos-engine/` does not move harness bugs).
-- **Baby steps:** a multi-file work item decomposes into steps of at most 2 files, under 20K context, with one verify command, whenever a small or local writer may implement it.
+- **Baby steps:** a multi-file work item decomposes into steps using `runtime/context_budget.micro_brief_budget()` (`DEFAULT_MICRO_BRIEF_CONTEXT = 65536` or `served_context`, at most `2` files, `1` verify command) whenever a small or local writer may implement it.
 - **Evidence pack:** a harness-opened bug, and an enhancement draft that needs approval, includes `## Evidence pack` (date, tip SHA, PR/issue URLs, CI run/job URLs, representative log excerpt, checkpoint) via `runtime/ticket_evidence.py`. Omit it only with `<!-- evidence-pack: waived -->`. Enhancements still wait for owner approval before `gh issue create`.

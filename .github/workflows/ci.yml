@@ -157,6 +157,9 @@ jobs:
       - name: Skill-doc contract
         run: python3 scripts/ci/overlay_pre_push.py --skill-doc
 
+      - name: Skill OS portability
+        run: python3 scripts/ci/validate_skill_os_portability.py --check
+
   harness-tests:
     name: Harness tests shard ${{ matrix.shard }}
     runs-on: ubuntu-latest

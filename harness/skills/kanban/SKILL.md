@@ -1,6 +1,6 @@
 ---
 name: kanban
-description: "Use for multi-deliverable boards: WIP 1 writer + 2 review, DoD."
+description: "Multi-deliverable boards: WIP 1 writer, review cap, DoD."
 license: MIT
 permissions:
   - read
@@ -24,7 +24,7 @@ Keep one JSON board in session state (`backlog` -> `ready` -> `doing` -> `review
 | Mega-PR wave synthesis & pre-seeded tree reconciliation | Workflow & waves | [mega-pr-wave-synthesis.md](references/mega-pr-wave-synthesis.md) |
 | Specialist roster & combined review | Parallel fan-in | [specialist-roster-and-combined-review.md](references/specialist-roster-and-combined-review.md) |
 
-An orchestrator breaks each card into 60K-safe micro-items in `runtime/task_ledger.py` before dispatching a writer. Each micro-item names at most 2 files and one verify command.
+An orchestrator breaks each card into `context_budget.micro_brief_budget()` micro-items (`DEFAULT_MICRO_BRIEF_CONTEXT = 65536` or `served_context`) in `runtime/task_ledger.py` before dispatching a writer. Each micro-item names at most 2 files and one verify command.
 
 ## Pull rule & Definition of Done
 

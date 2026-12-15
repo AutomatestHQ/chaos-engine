@@ -1,6 +1,6 @@
 ---
 name: incident-rca
-description: "Use for scientific debugging: isolate, prove, and prevent RCA."
+description: "Scientific debugging: isolate, prove root cause, regress."
 license: MIT
 permissions:
   - read

@@ -1,21 +1,15 @@
----
-name: database-testing
-description: "Use for schema, migrations, ACID, concurrency, and query plans."
-license: MIT
----
-
 # Database testing
 
 On demand. Load this for schema and constraints, expand-contract migrations, rollbacks, ACID, concurrency, idempotency, query-plan or N+1 checks, and database oracles on an end-to-end journey.
 
-Delegate client syntax through `route(pack_kind, addon_present, denied)` in [route.py](../api-integration-testing/route.py). No dialect cookbook lives here.
+Delegate client syntax through `route(pack_kind, addon_present, denied)` in [route.py](../route.py). No dialect cookbook lives here.
 
 ## Load one
 
 | Question | Load |
 | --- | --- |
-| Schema, migrations, concurrency, plans, oracles | [oracles.md](references/oracles.md) |
-| Journey that also touches UI or API | [e2e-scenario-orchestration](../e2e-scenario-orchestration/SKILL.md) |
+| Schema, migrations, concurrency, plans, oracles | [oracles.md](oracles.md) |
+| Journey that also touches UI or API | [e2e-scenario-orchestration](e2e-scenario-orchestration.md) |
 
 ## Rules
 

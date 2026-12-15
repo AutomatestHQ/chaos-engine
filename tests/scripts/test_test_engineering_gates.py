@@ -66,7 +66,7 @@ def test_skill_contract_size_description_and_banned_tokens():
     front = _frontmatter(skill)
     assert front["name"] == "test-engineering"
     assert front["license"] == "MIT"
-    assert 90 <= len(front["description"]) <= 145
+    assert 45 <= len(front["description"]) <= 145
     assert "permissions:" not in skill
     for relative in (
         "references/test-analysis-design.md",
@@ -565,12 +565,12 @@ def _load_module(name: str, relative: str):
 def test_router_names_unit_db_web_api_and_ignores_other_prompts():
     router = _load_module("ce_test_router_565", "harness/hooks/test_router.py")
     unit = router.route_testing_skills("add a unit test for the component")
-    assert unit == "Load skills/unit-and-component-testing/SKILL.md"
+    assert unit == "Load skills/test-engineering/references/unit-and-component-testing.md"
     db = router.route_testing_skills("check the migration", ["db/schema.sql"])
-    assert "database-testing" in db
+    assert "test-engineering/references/database-testing.md" in db
     web_api = router.route_testing_skills("playwright e2e for the openapi checkout")
-    assert "web-e2e-automation" in web_api
-    assert "api-integration-testing" in web_api
+    assert "test-engineering/references/web-e2e-automation.md" in web_api
+    assert "test-engineering/references/api-integration-testing.md" in web_api
     assert router.route_testing_skills("refactor the parser and rename helpers") == ""
     assert "sys.exit(2)" not in (ROOT / "harness/hooks/test_router.py").read_text(encoding="utf-8")
 
@@ -584,7 +584,7 @@ def test_router_hook_returns_zero_and_empty_text_for_non_testing(capsys):
     assert capsys.readouterr().out == ""
     hinted = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "write a unit test"})
     assert router.hook_main(hinted) == 0
-    assert "unit-and-component-testing" in capsys.readouterr().out
+    assert "test-engineering/references/unit-and-component-testing.md" in capsys.readouterr().out
     assert router.hook_main(json.dumps({"hook_event_name": "PreToolUse", "prompt": "unit test"})) == 0
     assert capsys.readouterr().out == ""
 

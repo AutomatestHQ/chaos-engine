@@ -39,8 +39,11 @@ def route_testing_skills(prompt: str, files: list[str] | tuple[str, ...] = ()) -
     if not names:
         return ""
     if len(names) == 1:
-        return f"Load skills/{names[0]}/SKILL.md"
-    return f"Load skills/{names[0]}/SKILL.md and skills/{names[1]}/SKILL.md"
+        return f"Load skills/test-engineering/references/{names[0]}.md"
+    return (
+        f"Load skills/test-engineering/references/{names[0]}.md "
+        f"and skills/test-engineering/references/{names[1]}.md"
+    )
 
 
 def _prompt_text(payload: dict) -> str:

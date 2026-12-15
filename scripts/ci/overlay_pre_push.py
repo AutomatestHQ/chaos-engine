@@ -1177,28 +1177,18 @@ def _skill_frontmatter_failures(root: Path, index_path: Path) -> list[str]:
             if description and description in body:
                 failures.append("skill-doc: chaos-engine router body repeats its description")
         name = entry.get("name") or ""
-        if name == "web-e2e-automation":
-            raw_desc = match.group(1)
-            prose = " ".join(
-                ln.strip() for ln in raw_desc.splitlines() if ln[:1] in {" ", "\t"}
-            )
-            if not (100 <= len(prose) <= 160):
-                failures.append(f"skill-doc: web-e2e-automation folded YAML description length {len(prose)} outside [100, 160]")
-        elif name == "api-integration-testing":
-            if not (100 <= len(folded) <= 160) or "route()" not in folded:
-                failures.append(f"skill-doc: api-integration-testing description contract violated (len={len(folded)})")
-        elif name == "security-audit":
+        if name == "security-audit":
             if not (100 <= len(folded) <= 160) or "repository we own" not in folded or "executable security" not in folded:
                 failures.append(f"skill-doc: security-audit description contract violated (len={len(folded)})")
         elif name == "test-engineering":
-            if not (90 <= len(folded) <= 145):
-                failures.append(f"skill-doc: test-engineering description length {len(folded)} outside [90, 145]")
-        elif name in {"test-env-setup", "mobile-testing"}:
-            if not (90 <= len(folded) <= 150):
-                failures.append(f"skill-doc: {name} description length {len(folded)} outside [90, 150]")
+            if not (45 <= len(folded) <= 145):
+                failures.append(f"skill-doc: test-engineering description length {len(folded)} outside [45, 145]")
+        elif name == "test-env-setup":
+            if not (45 <= len(folded) <= 150):
+                failures.append(f"skill-doc: {name} description length {len(folded)} outside [45, 150]")
         elif name != "chaos-engine":
-            if not (60 <= len(folded) <= 65):
-                failures.append(f"skill-doc: {name} description length {len(folded)} outside [60, 65]")
+            if not (30 <= len(folded) <= 65):
+                failures.append(f"skill-doc: {name} description length {len(folded)} outside [30, 65]")
         if name == "self-improve":
             size = skill.stat().st_size
             if size > 3200:

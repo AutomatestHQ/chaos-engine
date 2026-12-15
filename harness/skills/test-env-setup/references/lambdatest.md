@@ -38,4 +38,4 @@ For high-speed orchestrated splitting on LambdaTest runners:
 
 ## Linked Skills
 
-- [browserstack.md](browserstack.md) | [env-matrix.md](env-matrix.md) | [selenium-grid.md](../../web-e2e-automation/references/selenium-grid.md) | [github-actions-workflows.md](../../ci-cd/references/github-actions-workflows.md)
+- [browserstack.md](browserstack.md) | [env-matrix.md](env-matrix.md) | [selenium-grid.md](../../test-engineering/references/selenium-grid.md) | [github-actions-workflows.md](../../ci-cd/references/github-actions-workflows.md)

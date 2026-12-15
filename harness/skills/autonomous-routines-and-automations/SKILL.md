@@ -1,6 +1,6 @@
 ---
 name: autonomous-routines-and-automations
-description: "Use to design or audit scheduled/event routines via 5-part spec."
+description: "Design/audit scheduled routines via 5-part spec."
 license: MIT
 permissions:
   - read

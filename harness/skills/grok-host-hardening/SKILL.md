@@ -1,6 +1,6 @@
 ---
 name: grok-host-hardening
-description: "Use to configure or audit .grok TOML policy, hooks, and MCP."
+description: "Configure/audit .grok TOML policy, hooks & MCP trust."
 license: MIT
 permissions:
   - read

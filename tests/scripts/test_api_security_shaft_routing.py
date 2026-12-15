@@ -13,7 +13,8 @@ import sys
 if str(ROOT / 'harness') not in sys.path:
     sys.path.insert(0, str(ROOT / 'harness'))
 from runtime.repo_layout import packs_root, skills_root  # noqa: E402
-API = skills_root(ROOT) / "api-integration-testing"
+TEST_ENG = skills_root(ROOT) / "test-engineering"
+API_REF = TEST_ENG / "references" / "api-integration-testing.md"
 SECURITY = skills_root(ROOT) / "security-audit"
 FORBIDDEN = ("ShaftHQ", "SHAFT_ENGINE")
 PYRAMID_MAX = int(4.5 * 1024)
@@ -28,7 +29,7 @@ def _load(name: str, path: Path):
 
 
 VERIFY = _load("ce_security_verify_220", SECURITY / "verify.py")
-ROUTE = _load("ce_api_route_220", API / "route.py")
+ROUTE = _load("ce_api_route_220", TEST_ENG / "route.py")
 
 
 def _description(path: Path) -> str:
@@ -109,28 +110,27 @@ class RouteTests(unittest.TestCase):
 
 class SkillBoundaryTests(unittest.TestCase):
     def test_skill_markdown_stays_within_byte_budgets(self) -> None:
-        api = len((API / "SKILL.md").read_bytes())
+        test_eng = len((TEST_ENG / "SKILL.md").read_bytes())
+        api_ref = len(API_REF.read_bytes())
         security = len((SECURITY / "SKILL.md").read_bytes())
         pyramid = len((SECURITY / "references" / "security-pyramid.md").read_bytes())
-        self.assertLessEqual(api, 2100)
-        self.assertLessEqual(security, 2200)
-        self.assertLessEqual(api, 2200)
+        self.assertLessEqual(test_eng, 2100)
+        self.assertLessEqual(api_ref, 2100)
         self.assertLessEqual(security, 2200)
         self.assertLessEqual(pyramid, PYRAMID_MAX)
 
     def test_trigger_descriptions_do_not_overlap(self) -> None:
-        api = _description(API / "SKILL.md")
+        test_eng = _description(TEST_ENG / "SKILL.md")
         security = _description(SECURITY / "SKILL.md")
-        self.assertGreaterEqual(len(api), 100)
-        self.assertLessEqual(len(api), 160)
+        self.assertGreaterEqual(len(test_eng), 40)
+        self.assertLessEqual(len(test_eng), 160)
         self.assertGreaterEqual(len(security), 100)
         self.assertLessEqual(len(security), 160)
-        self.assertLess(difflib.SequenceMatcher(None, api, security).ratio(), 0.75)
-        self.assertNotIn(api, security)
-        self.assertNotIn(security, api)
-        self.assertIn("route()", api)
-        self.assertNotIn("audit", api.casefold())
-        self.assertNotIn("second pass", api.casefold())
+        self.assertLess(difflib.SequenceMatcher(None, test_eng, security).ratio(), 0.75)
+        self.assertNotIn(test_eng, security)
+        self.assertNotIn(security, test_eng)
+        self.assertNotIn("audit", test_eng.casefold())
+        self.assertNotIn("second pass", test_eng.casefold())
         self.assertIn("repository we own", security)
         self.assertIn("executable security", security)
         self.assertNotIn("openapi", security.casefold())
@@ -138,14 +138,14 @@ class SkillBoundaryTests(unittest.TestCase):
         self.assertNotIn("route()", security)
 
     def test_frontmatter_has_no_permissions_block(self) -> None:
-        for path in (API / "SKILL.md", SECURITY / "SKILL.md"):
+        for path in (TEST_ENG / "SKILL.md", SECURITY / "SKILL.md"):
             text = path.read_text(encoding="utf-8")
             block = text.split("---", 2)[1]
             self.assertNotIn("permissions:", block)
             self.assertIn("license: MIT", block)
 
     def test_no_vendor_tokens_under_the_skills(self) -> None:
-        roots = (API, SECURITY)
+        roots = (TEST_ENG, SECURITY)
         seen = 0
         for root in roots:
             for path in sorted(root.rglob("*")):
@@ -158,13 +158,14 @@ class SkillBoundaryTests(unittest.TestCase):
         self.assertGreaterEqual(seen, 8)
 
     def test_routers_name_their_modes_and_references(self) -> None:
-        api = (API / "SKILL.md").read_text(encoding="utf-8")
+        api = API_REF.read_text(encoding="utf-8")
         security = (SECURITY / "SKILL.md").read_text(encoding="utf-8")
         pyramid = (SECURITY / "references" / "security-pyramid.md").read_text(encoding="utf-8")
         routing = (packs_root(ROOT) / "shaft" / "routing.md").read_text(encoding="utf-8")
         self.assertIn("route(pack_kind, addon_present, denied)", api)
         for name in ("protocols.md", "coverage-matrix.md", "environments.md", "tooling.md"):
-            self.assertIn(f"references/{name}", api)
+            self.assertIn(name, api)
+            self.assertTrue((TEST_ENG / "references" / name).is_file(), name)
         for mode in ("`audit`", "`executable-tests`", "`active-scan`"):
             self.assertIn(mode, security)
         self.assertIn('returns `authorized`', security)

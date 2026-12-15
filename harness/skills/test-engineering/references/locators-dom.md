@@ -50,4 +50,4 @@ Geometry and computed style, when the turn really needs them, are targeted reads
 
 Do not put `page.content()`, `getPageSource()`, `.page_source`, or `document.documentElement.outerHTML` into the model context. A full document is an unbounded prompt, not a locator.
 
-Mobile UI locator order (`accessibilityIdentifier` / `content-desc`, `resource-id`, `NSPredicate` / Class Chain): [mobile-automation-patterns.md](../../mobile-testing/references/mobile-automation-patterns.md#locator-order).
+Mobile UI locator order (`accessibilityIdentifier` / `content-desc`, `resource-id`, `NSPredicate` / Class Chain): [mobile-automation-patterns.md](mobile-automation-patterns.md#locator-order).

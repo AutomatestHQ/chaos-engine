@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,7 @@ def _module_text(path: Path) -> str:
     return "".join(chunks)
 
 
-SKILL = skills_root(ROOT) / "web-e2e-automation"
+SKILL = skills_root(ROOT) / "test-engineering"
 FORBIDDEN = ("ShaftHQ", "SHAFT_ENGINE")
 GAP_HOSTS = frozenset({"copilot", "cursor", "opencode"})
 
@@ -239,29 +240,22 @@ class QualityGateTests(unittest.TestCase):
 
     def test_skill_contract(self):
         skill = SKILL / "SKILL.md"
+        web_ref = SKILL / "references" / "web-e2e-automation.md"
         body = skill.read_bytes()
         self.assertLessEqual(len(body), 2100)
+        self.assertLessEqual(len(web_ref.read_bytes()), 2100)
         text = body.decode("utf-8")
         self.assertNotIn("permissions:", text)
-        prose = []
-        grab = False
-        for line in text.splitlines():
-            if line.startswith("description:"):
-                grab = True
-                continue
-            if grab:
-                if line.startswith((" ", "\t")):
-                    prose.append(line.strip())
-                else:
-                    break
-        description = " ".join(prose)
-        self.assertGreaterEqual(len(description), 100)
+        match = re.search(r"(?m)^description:\s*(.+)$", text)
+        description = match.group(1).strip().strip("\"'") if match else ""
+        self.assertGreaterEqual(len(description), 30)
         self.assertLessEqual(len(description), 160)
-        self.assertIn("name: web-e2e-automation", text)
+        self.assertIn("name: test-engineering", text)
         self.assertIn("license: MIT", text)
-        for relative in ("references/locators-dom.md", "references/network-console.md", "references/playwright.md", "references/selenium-bidi.md", ):
-            self.assertTrue((SKILL / relative).is_file(), relative)
-            self.assertIn(relative, text)
+        web_text = web_ref.read_text(encoding="utf-8")
+        for relative in ("locators-dom.md", "network-console.md", "playwright.md", "selenium-bidi.md", ):
+            self.assertTrue((SKILL / "references" / relative).is_file(), relative)
+            self.assertIn(relative, web_text)
         for path in SKILL.rglob("*"):
             if not path.is_file():
                 continue

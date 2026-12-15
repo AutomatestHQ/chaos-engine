@@ -1,6 +1,6 @@
 ---
 name: test-engineering
-description: Use when you route test analysis, coverage evidence, flake triage, and an ISO 29119 report.
+description: "Route unit, API, web/mobile E2E, DB, NFR & ISO 29119 tests."
 license: MIT
 ---
 
@@ -10,13 +10,13 @@ Hub. One spoke or one L2 reference.
 
 | Level x interface | Load |
 | --- | --- |
-| Unit or component | [unit-and-component-testing](../unit-and-component-testing/SKILL.md) |
-| API or contract | [api-integration-testing](../api-integration-testing/SKILL.md) |
-| Database | [database-testing](../database-testing/SKILL.md) |
-| Multi-surface E2E | [e2e-scenario-orchestration](../e2e-scenario-orchestration/SKILL.md) |
-| Web E2E | [web-e2e-automation](../web-e2e-automation/SKILL.md) |
-| Mobile E2E | [mobile-testing](../mobile-testing/SKILL.md) |
-| Non-functional & security | [non-functional](../non-functional-testing/SKILL.md), [security](../security-audit/SKILL.md) |
+| Unit or component | [unit-and-component-testing](references/unit-and-component-testing.md) |
+| API or contract | [api-integration-testing](references/api-integration-testing.md) |
+| Database | [database-testing](references/database-testing.md) |
+| Multi-surface E2E | [e2e-scenario-orchestration](references/e2e-scenario-orchestration.md) |
+| Web E2E | [web-e2e-automation](references/web-e2e-automation.md) |
+| Mobile E2E | [mobile-testing](references/mobile-testing.md) |
+| Non-functional & security | [non-functional](references/non-functional-testing.md), [security](../security-audit/SKILL.md) |
 | Environment | [test-env-setup](../test-env-setup/SKILL.md) |
 
 | Need | Load |

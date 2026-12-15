@@ -32,4 +32,4 @@ junit.jupiter.execution.parallel.config.dynamic.factor=1.0
 
 ## Linked Skills
 
-- [maven-surefire.md](maven-surefire.md) | [allure-reporting.md](allure-reporting.md) | [java-coding.md](../../engineering-craft/references/java-coding.md) | [isolation.md](../../unit-and-component-testing/references/isolation.md)
+- [maven-surefire.md](maven-surefire.md) | [allure-reporting.md](allure-reporting.md) | [java-coding.md](../../engineering-craft/references/java-coding.md) | [isolation.md](isolation.md)

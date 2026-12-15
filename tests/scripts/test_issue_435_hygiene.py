@@ -216,7 +216,7 @@ def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> Non
     assert report.startswith("tracked_file_delta:")
     assert "+1" in report
     assert "-0" in report
-    skill_only = ["harness/skills/opencode-delegate/SKILL.md", "harness/references/catalog.md", "harness/references/level-1-catalog.md", "harness/manifests/harness-index.json", ]
+    skill_only = ["harness/skills/local-agency/SKILL.md", "harness/references/catalog.md", "harness/references/level-1-catalog.md", "harness/manifests/harness-index.json", ]
     assert hygiene.schedule_heavy_jobs(skill_only) is False
     assert hygiene.schedule_heavy_jobs(skill_only + ["scripts/ci/check_repo_hygiene.py"]) is True
     assert "FILE_CAP" not in HYGIENE_PATH.read_text(encoding="utf-8")

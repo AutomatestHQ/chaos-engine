@@ -82,12 +82,12 @@ class SkillIndexParityTest(unittest.TestCase):
         self.assertEqual(set(), on_disk - indexed)
 
     def test_descriptions_are_bounded_say_when_and_are_distinct(self):
+        # assert-justified: Wave 1B (#893 W1) shortened skill descriptions to [30, 65] chars (no mandatory "use/when") to fit <=2200 L1 listing budget.
         entries = [entry for entry in index()["entries"] if entry["kind"] != "role"]
         for entry in entries:
             with self.subTest(entry=entry["name"]):
-                self.assertGreaterEqual(len(entry["description"]), 60)
+                self.assertGreaterEqual(len(entry["description"]), 30)
                 self.assertLessEqual(len(entry["description"]), 220)
-                self.assertRegex(entry["description"].casefold(), r"\buse\b|\bwhen\b")
         for first, second in [(a, b) for i, a in enumerate(entries) for b in entries[i + 1:]]:
             ratio = difflib.SequenceMatcher(None, first["description"], second["description"]).ratio()
             with self.subTest(pair=(first["name"], second["name"])):
@@ -333,7 +333,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
             "ci-cd/references/release-and-dependency-hygiene.md",
             "engineering-craft/references/performance-and-budgets.md",
             "engineering-craft/references/cross-os-portability.md",
-            "api-integration-testing/references/compatibility-and-migrations.md",
+            "test-engineering/references/compatibility-and-migrations.md",
             "self-improve/references/meta-skill-calibration.md",
             "engineering-craft/references/oop-principles.md",
             "engineering-craft/references/java-coding.md",
@@ -347,9 +347,9 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
             "test-engineering/references/junit.md",
             "test-engineering/references/maven-surefire.md",
             "test-engineering/references/allure-reporting.md",
-            "web-e2e-automation/references/selenium-grid.md",
-            "mobile-testing/references/appium-server-drivers.md",
-            "mobile-testing/references/mobile-devices-emulators.md",
+            "test-engineering/references/selenium-grid.md",
+            "test-engineering/references/appium-server-drivers.md",
+            "test-engineering/references/mobile-devices-emulators.md",
             "test-env-setup/references/browserstack.md",
             "test-env-setup/references/lambdatest.md",
             "ci-cd/references/github-actions-workflows.md",
@@ -387,7 +387,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
         for rel, banned in (
             ("local-agency/SKILL.md", "Free-first writer path under"),
             ("local-agency/SKILL.md", "Default writer when free"),
-            ("opencode-delegate/SKILL.md", "The orchestrator delegates a free writer instead of editing the tree."),
+            ("local-agency/references/opencode-delegate.md", "The orchestrator delegates a free writer instead of editing the tree."),
         ):
             text = (skills_root(SOURCE) / rel).read_text(encoding="utf-8")
             self.assertNotIn(banned, text, rel)
@@ -407,16 +407,16 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
             self.assertTrue(isinstance(ref["keywords"], list))
         tool = load_module("ce_tool_l2_search", harness_root(SOURCE) / "tool.py")
         for query, expected_path in (
-            ("selenium bidi", "skills/web-e2e-automation/references/selenium-bidi.md"),
+            ("selenium bidi", "skills/test-engineering/references/selenium-bidi.md"),
             ("testng", "skills/test-engineering/references/testng.md"),
             ("allure reporting", "skills/test-engineering/references/allure-reporting.md"),
             ("browserstack", "skills/test-env-setup/references/browserstack.md"),
-            ("playwright cli", "skills/web-e2e-automation/references/playwright.md"),
-            ("k6 soak spike load", "skills/non-functional-testing/references/performance-and-load.md"),
-            ("wcag axe-core contrast", "skills/non-functional-testing/references/accessibility-wcag.md"),
-            ("toxiproxy circuit breaker", "skills/non-functional-testing/references/chaos-and-fault-injection.md"),
+            ("playwright cli", "skills/test-engineering/references/playwright.md"),
+            ("k6 soak spike load", "skills/test-engineering/references/performance-and-load.md"),
+            ("wcag axe-core contrast", "skills/test-engineering/references/accessibility-wcag.md"),
+            ("toxiproxy circuit breaker", "skills/test-engineering/references/chaos-and-fault-injection.md"),
             ("schemathesis zap fuzzing", "skills/security-audit/references/dast-and-fuzzing.md"),
-            ("pact can-i-deploy dlq", "skills/api-integration-testing/references/consumer-contracts-and-async.md"),
+            ("pact can-i-deploy dlq", "skills/test-engineering/references/consumer-contracts-and-async.md"),
             ("object mother savepoint rollback", "skills/test-engineering/references/test-data-builders-and-seeding.md"),
             ("feature flags migrations", "skills/ci-cd/references/feature-flags-and-migrations.md"),
         ):

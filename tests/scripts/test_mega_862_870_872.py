@@ -129,7 +129,6 @@ class Mega862And870To872Tests(unittest.TestCase):
         expected_pairs = (
             ("ci-cd", "references/local-ci-scheduler-hub.md"),
             ("docs-hygiene", "references/drift-guards-and-ratchets.md"),
-            ("mobile-testing", "references/appium-resilience-and-locators.md"),
         )
         paths_to_check = [ROOT / "docs" / "architecture" / "subagent-delegation-contract.md"]
         for skill, rel_ref in expected_pairs:
@@ -138,6 +137,13 @@ class Mega862And870To872Tests(unittest.TestCase):
             self.assertTrue(ref_md.is_file(), f"missing {ref_md}")
             self.assertIn(rel_ref, skill_md.read_text(encoding="utf-8"))
             paths_to_check.append(ref_md)
+
+        mobile_md = HARNESS / "skills" / "test-engineering" / "references" / "mobile-testing.md"
+        appium_md = HARNESS / "skills" / "test-engineering" / "references" / "appium-resilience-and-locators.md"
+        self.assertTrue(appium_md.is_file(), f"missing {appium_md}")
+        self.assertIn("appium-resilience-and-locators.md", mobile_md.read_text(encoding="utf-8"))
+        self.assertIn("references/mobile-testing.md", (HARNESS / "skills" / "test-engineering" / "SKILL.md").read_text(encoding="utf-8"))
+        paths_to_check.append(appium_md)
 
         self.assertEqual([], HYG.markdown_fragment_failures(ROOT, paths=tuple(paths_to_check)))
         self.assertEqual([], HYG.gitignore_duplicate_failures(ROOT))

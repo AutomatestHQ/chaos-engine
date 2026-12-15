@@ -1,6 +1,6 @@
 ---
 name: local-runtimes
-description: "Use when the delegation ladder already picked a local runtime."
+description: "Select and probe local inference runtimes (orchestrated)."
 license: MIT
 permissions:
   - bash

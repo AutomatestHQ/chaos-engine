@@ -1,6 +1,6 @@
 ---
 name: engineering-craft
-description: "Use for language-agnostic code craft: clarity, invariants, APIs."
+description: "Language-agnostic code craft: clarity, invariants, APIs."
 license: MIT
 permissions:
   - read
