@@ -1561,18 +1561,22 @@ def _is_addon_receipt_path(path: str) -> bool:
     return len(parts) == 3 and parts[0] == "addons" and parts[2] == "receipt.json"
 
 
+def _is_retro_export_path(path: str) -> bool:
+    return path.replace("\\", "/") in {"retro/rules.json", "retro/ledger.jsonl"}
+
+
 def verify_named_paths(target: Path) -> list[str]:
     """Owned paths whose raw bytes differ from the manifest digest.
 
     The manifest stores ``file_sha256`` of the original bytes. A newline-normalized
-    hash false-positives a CR checkout. Add-on receipts are not ownership.
+    hash false-positives a CR checkout. Add-on receipts and retro exports are not ownership.
     """
     project = target.parent if target.name == ".chaos-engine" else target
     base, _local = read_installed_file_index(project)
     root = project / ".chaos-engine"
     drifted: list[str] = []
     for path, digest in base.items():
-        if _is_addon_receipt_path(path):
+        if _is_addon_receipt_path(path) or _is_retro_export_path(path):
             continue
         file = root / path
         if file.is_symlink() or not file.is_file():

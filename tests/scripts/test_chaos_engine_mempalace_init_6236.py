@@ -220,12 +220,18 @@ class MemPalaceInitializationTest(unittest.TestCase):
         self.assertIn("MemPalace init did not create the exact target:", str(ctx.exception))
         self.assertIn("unexpected_blob.bin", str(ctx.exception))
 
-        # Non-directory palace emits specific cause.
+        # Non-directory or broken symlink palace emits specific cause.
         shutil.rmtree(palace)
         palace.write_text("not a dir", encoding="utf-8")
         with self.assertRaises(RuntimeError) as ctx_nondir:
             deps.ensure_mempalace_exact_target(self.project)
         self.assertIn("symlink or non-directory", str(ctx_nondir.exception))
+        if os.name != "nt" and hasattr(os, "symlink"):
+            palace.unlink()
+            os.symlink(self.project / "missing-target", palace)
+            with self.assertRaises(RuntimeError) as ctx_broken_sym:
+                deps.ensure_mempalace_exact_target(self.project)
+            self.assertIn("symlink or non-directory", str(ctx_broken_sym.exception))
 
 
 if __name__ == "__main__":

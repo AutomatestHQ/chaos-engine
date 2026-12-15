@@ -1359,16 +1359,12 @@ def _has_gate_waiver(lines_by_no: dict[int, str], lineno: int) -> bool:
 
 
 def _ci_post_publish(path: str, item: dict, lineno: int) -> bool:
-    norm = path.replace("\\", "/").casefold()
+    del path
     publish_line: int | None = None
     for line_no, text in sorted(item["lines"].items()):
         if _PUBLISH_STEP_RE.search(text):
             publish_line = line_no
             break
-    if publish_line is None and ("release" in norm or "publish" in norm):
-        return "continue-on-" + "error" in item["lines"].get(lineno, "") and any(
-            _PUBLISH_STEP_RE.search(line) for line in item["lines"].values()
-        )
     return publish_line is not None and lineno > publish_line
 
 

@@ -762,7 +762,8 @@ def main() -> int:
             print(path, file=sys.stderr)
         print("fix-next: review those files, then rerun without --keep-edits", file=sys.stderr)
         sid = getattr(reporter, "session_id", None) or make_install_session_id()
-        log_file = install_session_log_path(Path(args.project).resolve() / ".chaos-engine-state", sid)
+        state_base = Path(getattr(reporter, "state_root", None) or (Path(args.project).resolve() / ".chaos-engine-state"))
+        log_file = install_session_log_path(state_base, sid)
         try:
             log_file.parent.mkdir(parents=True, exist_ok=True)
             if not log_file.is_file():

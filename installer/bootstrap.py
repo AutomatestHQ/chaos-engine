@@ -1736,13 +1736,39 @@ def _rmtree_best_effort(target: Path) -> None:
 
 
 def _resolve_git_common_chaos_dir(project: Path) -> Path | None:
-    git_entry = Path(project) / ".git"
+    proj = Path(project)
+    git_entry = proj / ".git"
     if _is_reparse(git_entry):
         return None
+    git_dir: Path | None = None
     if git_entry.is_dir():
-        cand = git_entry / "chaos-engine"
-        return cand if cand.is_dir() and not _is_reparse(cand) else None
-    return None
+        git_dir = git_entry
+    elif git_entry.is_file():
+        try:
+            text = git_entry.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return None
+        first = text[0].strip() if text else ""
+        if first.lower().startswith("gitdir:"):
+            raw = first.split(":", 1)[1].strip()
+            if raw:
+                cand_dir = Path(raw) if Path(raw).is_absolute() else (proj / raw)
+                if not _is_reparse(cand_dir) and cand_dir.is_dir():
+                    common_file = cand_dir / "commondir"
+                    if common_file.is_file() and not _is_reparse(common_file):
+                        try:
+                            rel = common_file.read_text(encoding="utf-8").strip()
+                            if rel:
+                                common_path = (cand_dir / rel).resolve()
+                                if not _is_reparse(common_path) and common_path.is_dir():
+                                    cand_dir = common_path
+                        except OSError:
+                            pass
+                    git_dir = cand_dir
+    if git_dir is None:
+        return None
+    cand = git_dir / "chaos-engine"
+    return cand if cand.is_dir() and not _is_reparse(cand) else None
 
 
 def clear_stale_install_failure_artifacts(
@@ -6188,18 +6214,22 @@ def _is_addon_receipt_path(path: str) -> bool:
     return len(parts) == 3 and parts[0] == "addons" and parts[2] == "receipt.json"
 
 
+def _is_retro_export_path(path: str) -> bool:
+    return path.replace("\\", "/") in {"retro/rules.json", "retro/ledger.jsonl"}
+
+
 def verify_named_paths(target: Path) -> list[str]:
     """Owned paths whose raw bytes differ from the manifest digest.
 
     The manifest stores ``file_sha256`` of the original bytes. A newline-normalized
-    hash false-positives a CR checkout. Add-on receipts are not ownership.
+    hash false-positives a CR checkout. Add-on receipts and retro exports are not ownership.
     """
     project = target.parent if target.name == ".chaos-engine" else target
     base, _local = read_installed_file_index(project)
     root = project / ".chaos-engine"
     drifted: list[str] = []
     for path, digest in base.items():
-        if _is_addon_receipt_path(path):
+        if _is_addon_receipt_path(path) or _is_retro_export_path(path):
             continue
         file = root / path
         if file.is_symlink() or not file.is_file():
@@ -10850,7 +10880,8 @@ def main() -> int:
             print(path, file=sys.stderr)
         print("fix-next: review those files, then rerun without --keep-edits", file=sys.stderr)
         sid = getattr(reporter, "session_id", None) or make_install_session_id()
-        log_file = install_session_log_path(Path(args.project).resolve() / ".chaos-engine-state", sid)
+        state_base = Path(getattr(reporter, "state_root", None) or (Path(args.project).resolve() / ".chaos-engine-state"))
+        log_file = install_session_log_path(state_base, sid)
         try:
             log_file.parent.mkdir(parents=True, exist_ok=True)
             if not log_file.is_file():

@@ -111,6 +111,14 @@ class AddonReceiptStageTest(unittest.TestCase):
             self.assertNotIn("retro/ledger.jsonl", install.installed_payload(target))
             install.verify_install(target)
             self.assertEqual([], install.verify_payload_report(project)["drifted"])
+            # Also verify legacy manifests that sealed retro/* before #895 pass cleanly.
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["files"]["retro/rules.json"] = "0" * 64
+            manifest["files"]["retro/ledger.jsonl"] = "1" * 64
+            manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self.assertNotIn("retro/rules.json", install.ownership_record(manifest["files"]))
+            install.verify_install(target)
+            self.assertEqual([], install.verify_payload_report(project)["drifted"])
             backup = project / install.BACKUP_NAME
             shutil.copytree(target, backup)
             owned = backup / "install.py"

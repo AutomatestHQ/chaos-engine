@@ -457,6 +457,12 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, mon
     os.chmod(ro_file, stat.S_IREAD)
     assert install_backup.cleanup_install_backup(ro_backup, keep_backup=False)
     assert not ro_backup.exists()
+    if os.name != "nt" and hasattr(os, "symlink"):
+        broken_sym = project / ".chaos-engine-state" / "install-backups" / "broken-sym"
+        broken_sym.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(project / "nonexistent-target", broken_sym)
+        assert install_backup.cleanup_install_backup(broken_sym, keep_backup=False)
+        assert not broken_sym.is_symlink()
 
     # Subsequent successful Clean up removes all failure artifacts/logs/superseded backups while preserving user files.
     another_bak = project / ".chaos-engine-state" / "install-backups" / "stale-bak"

@@ -656,7 +656,7 @@ def create_install_backup(plan: InstallPlan, *, backup_dir: Path | None = None, 
                 record["backupRel"], copied_count = rel_backup, copied_count + 1
             elif src.is_dir():
                 rel_backup = f"{idx}/{src.name}"
-                shutil.copytree(src, files_root / rel_backup, symlinks=True, dirs_exist_ok=True)
+                _copytree_hardened(src, files_root / rel_backup)
                 record["backupRel"], record["isDir"], copied_count = rel_backup, True, copied_count + 1
         manifest_entries.append(record)
 
@@ -700,17 +700,28 @@ def _restore_file_from_backup(backup_file: Path, dest: Path, mode: int | None) -
     os.replace(tmp, dest)
 
 
+def _copytree_hardened(src: Path, dst: Path) -> None:
+    """Copy *src* directory to *dst*, falling back to dereferenced copy on Windows symlink OSError."""
+    try:
+        shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+    except OSError:
+        if os.name == "nt":
+            shutil.copytree(src, dst, symlinks=False, ignore_dangling_symlinks=True, dirs_exist_ok=True)
+        else:
+            raise
+
+
 def _rmtree_hardened(target: Path, *, attempts: int = 3) -> bool:
     """Remove *target* clearing read-only bits and retrying transient lock errors (#891)."""
     root = Path(target)
-    if not root.exists():
-        return True
     if root.is_symlink():
         try:
             root.unlink()
         except OSError:
             pass
-        return not root.exists()
+        return not root.is_symlink() and not root.exists()
+    if not root.exists():
+        return True
     if not root.is_dir():
         try:
             os.chmod(root, stat.S_IWRITE | stat.S_IREAD)
@@ -783,7 +794,10 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
             dest = _resolve_entry_path(project, path_str, scope=str(row.get("scope") or doc.get("scope") or "project"))
             if op == "create":
                 if dest.is_dir() and not dest.is_symlink():
-                    if kind == "dir": shutil.rmtree(dest); report.removed += 1
+                    if kind == "dir":
+                        if not _rmtree_hardened(dest):
+                            raise OSError(f"unable to remove directory: {dest}")
+                        report.removed += 1
                     else: dirs_to_prune.append(dest)
                 elif dest.is_symlink(): dest.unlink(); report.removed += 1
                 elif dest.is_file():
@@ -824,8 +838,8 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                 if row.get("isDir"):
                     if src_backup.is_dir():
                         if dest.is_symlink(): dest.unlink()
-                        elif dest.exists(): shutil.rmtree(dest)
-                        shutil.copytree(src_backup, dest, symlinks=True, dirs_exist_ok=True); report.restored += 1
+                        elif dest.exists(): _rmtree_hardened(dest)
+                        _copytree_hardened(src_backup, dest); report.restored += 1
                     continue
                 if src_backup.is_file():
                     before_sha = str(row.get("sha256Before") or "")

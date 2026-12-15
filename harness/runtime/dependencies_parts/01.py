@@ -1295,7 +1295,7 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
     database = palace / "sqlite_exact.sqlite3"
     if database.is_file() and not is_link_or_reparse(database):
         return database
-    if palace.exists():
+    if palace.exists() or is_link_or_reparse(palace):
         if is_link_or_reparse(palace) or not palace.is_dir():
             raise RuntimeError(
                 "MemPalace init did not create the exact target: palace path is a symlink or non-directory"
@@ -1579,7 +1579,7 @@ def set_aside_mempalace_index(project: Path) -> Path | None:
         return None
     base_name = f"{palace.name}.previous-{time.strftime('%Y%m%d%H%M%S')}"
     aside = palace.with_name(base_name)
-    if aside.exists():
+    if aside.exists() or is_link_or_reparse(aside):
         aside = palace.with_name(f"{base_name}-{secrets.token_hex(3)}")
     aside.mkdir(parents=True, exist_ok=False)
     for path in present:
