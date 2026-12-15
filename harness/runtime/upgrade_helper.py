@@ -234,10 +234,10 @@ def parse_version_tuple(raw: str) -> tuple[int, ...]:
 def bootstrap_embedded_version(path: Path) -> tuple[int, ...]:
     """Read `_EMBEDDED_VERSION` from a bootstrap.py file (or adjacent VERSION)."""
     try:
-        head = path.read_text(encoding="utf-8", errors="replace")[:32768]
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ()
-    match = _EMBEDDED_VERSION_RE.search(head)
+    match = _EMBEDDED_VERSION_RE.search(text)
     if match:
         return parse_version_tuple(match.group(1))
     ver_file = path.parent.parent / "VERSION" if path.parent.name == "installer" else path.parent / "VERSION"

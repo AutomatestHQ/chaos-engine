@@ -117,10 +117,11 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
                 d.mkdir(parents=True)
             (overlay / "bootstrap.py").write_text('_EMBEDDED_VERSION = "1.20261214.1"\n', encoding="utf-8")
             (checkout / "bootstrap.py").write_text('_EMBEDDED_VERSION = "1.20261215.2"\n', encoding="utf-8")
-            (user_pay / "bootstrap.py").write_text('_EMBEDDED_VERSION = "1.20261215.9"\n', encoding="utf-8")
+            (user_pay / "bootstrap.py").write_text(("# padding\n" * 9000) + '_EMBEDDED_VERSION = "1.20261215.9"\n', encoding="utf-8")
 
             chosen = uh.select_newest_bootstrap(overlay, t / "proj", user_payload=user_pay)
             self.assertEqual(user_pay / "bootstrap.py", chosen)
+            self.assertTrue(uh.bootstrap_embedded_version(ROOT / "installer" / "bootstrap.py"))
             fallback = uh.select_newest_bootstrap(t / "empty", t / "empty", user_payload=t / "empty")
             self.assertEqual((ROOT / "installer" / "bootstrap.py").resolve(), fallback.resolve())
 

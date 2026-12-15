@@ -208,7 +208,7 @@ def _resolve_launcher_and_hosts(
             managed_py = str(ul.resolve_managed_python(data_root, is_windows=(os.name == "nt"), fallback="") or "").strip()
         except Exception:  # noqa: BLE001
             managed_py = ""
-    if managed_py and managed_py != "py":
+    if managed_py and managed_py != "py" and (sys.version_info >= (3, 14) or os.path.realpath(managed_py) != os.path.realpath(sys.executable)):
         py_cli = f'"{managed_py}"' if os.name == "nt" and " " in managed_py else (managed_py if os.name == "nt" else shlex.quote(managed_py))
     else:
         py_cli = "py -3" if os.name == "nt" else "python3"

@@ -1126,7 +1126,7 @@ function Install-ChaosEngineFromBundle([string]$Bundle, [string]$Project) {
         if ($AllowDowngrade) { $argv += "--allow-downgrade" }
         if ($KeepBackup) { $argv += "--keep-backup" }
         if ($OverwriteEdits) { $argv += "--overwrite-edits" }
-        if ($BuildDsl) { $argv += "--build-dsl" }
+        if ($BuildDsl -or $InitDsl) { $argv += "--build-dsl" }
         if (-not [string]::IsNullOrWhiteSpace($Scope)) { $argv += @("--scope", $Scope) }
         & $exe @argv
         if ($LASTEXITCODE -eq 0) { $done = $true }

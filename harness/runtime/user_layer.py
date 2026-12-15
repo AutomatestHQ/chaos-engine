@@ -899,7 +899,7 @@ def probe_user_hooks(
     py = sys.executable if sys.version_info >= (3, 14) else ""
     if not py:
         py = resolve_managed_python(data_dir(), is_windows=(os.name == "nt"), fallback="")
-        if py and (py == "py" or not Path(py).is_file()):
+        if py and (py == "py" or not Path(py).is_file() or os.path.realpath(py) == os.path.realpath(sys.executable)):
             py = ""
     if not py:
         try:
