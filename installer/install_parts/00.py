@@ -1579,17 +1579,24 @@ def is_worktree_materialize_bookkeeping(relative: Path) -> bool:
     return relative.as_posix() == ".overlay-materialize.json"
 
 
-def ownership_record(files: dict[str, str]) -> dict[str, str]:
-    """Drop add-on receipts from a manifest file map.
+def is_retro_export_file(relative: Path) -> bool:
+    """Git-tracked retro exports under ``.chaos-engine/retro/`` are runtime data, not core drift (#895)."""
+    return relative.as_posix() in {"retro/rules.json", "retro/ledger.jsonl"}
 
-    Receipts are rewritten after publish. A legacy manifest may still list
-    ``addons/<name>/receipt.json``. That entry is not ownership, so archiving
-    the tree on a later install must not report drift.
+
+def ownership_record(files: dict[str, str]) -> dict[str, str]:
+    """Drop add-on receipts and runtime retro exports from a manifest file map.
+
+    Receipts and retro exports are written or updated independently of core
+    ownership, so legacy manifest entries must not report drift on later checks.
     """
     return {
         path: digest
         for path, digest in files.items()
-        if not (isinstance(path, str) and is_addon_receipt(PurePosixPath(path)))
+        if not (
+            isinstance(path, str)
+            and (is_addon_receipt(PurePosixPath(path)) or is_retro_export_file(PurePosixPath(path)))
+        )
     }
 
 
@@ -1603,6 +1610,7 @@ def installed_payload(target: Path) -> dict[str, str]:
             is_generated_python_cache(relative)
             or is_generated_runtime_file(relative)
             or is_worktree_materialize_bookkeeping(relative)
+            or is_retro_export_file(relative)
             or is_addon_receipt(relative)
         ):
             continue

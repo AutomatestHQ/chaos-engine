@@ -9,10 +9,11 @@ def _format_scope_label(scope: str) -> str:
 class InstallReporter:
     """Dependency-free installer status renderer; UX always goes to stderr."""
 
-    def __init__(self, *, stream=None, clock=time.monotonic, environ=None):
+    def __init__(self, *, stream=None, clock=time.monotonic, environ=None, session_id: str | None = None):
         """Initialize reporting against the supplied output stream and clock."""
         self.stream = sys.stderr if stream is None else stream
         self._env = os.environ if environ is None else environ
+        self.session_id = session_id or make_install_session_id(self._env)
         self.clock = clock
         self.started = clock()
         self.completed_operations: list[str] = []
@@ -498,10 +499,7 @@ class InstallReporter:
             ref=ref,
             sha=self.commit_full or "",
             header=header_rows,
-            show_mark=(
-                self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"
-                and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1"
-            ),
+            show_mark=(self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"),
         )
 
     def _style(self, value: str, role: str) -> str:
@@ -695,7 +693,7 @@ class InstallReporter:
         if not isinstance(doctor_status, str) or not doctor_status:
             doctor_status = "unknown"
         if doctor_status == "healthy" and not include_heal_handoff and scope != "user":
-            clear_stale_install_failure_artifacts(project)
+            clear_stale_install_failure_artifacts(project, keep_backup=True)
         components = doctor.get("components") if isinstance(doctor, dict) else None
         healthy, total, attention = doctor_component_counts(components)
         blockers = doctor_blocker_rows(doctor)

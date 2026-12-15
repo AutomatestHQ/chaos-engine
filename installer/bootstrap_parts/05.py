@@ -638,6 +638,8 @@ def _finish_cleanup(project: Path, scratch: dict, install_args: object | None, r
             )
         except Exception:
             pass
+    if project is not None and not getattr(reporter, "user_scope", False):
+        clear_stale_install_failure_artifacts(project, keep_backup=keep_backup)
     reporter.complete("Clean up", remaining=rem)
 
 
@@ -2104,14 +2106,21 @@ def next_fix_hint(code: str, error: BaseException, prefix: str | None) -> str:
     )
 
 
-def terminal_issue_link(issue_url: str, *, saved: bool, live: bool) -> str:
+def terminal_issue_link(
+    issue_url: str,
+    *,
+    saved: bool,
+    live: bool,
+    handoff_path: str | None = None,
+) -> str:
     """Keep a multi-kilobyte prefilled URL off an interactive screen (#6325)."""
     if not live or not saved or len(issue_url) <= 300:
         return issue_url
     label = issue_url.split("?", 1)[0] + " (prefilled installer report)"
+    target_path = handoff_path or HEAL_HANDOFF_RELATIVE
     return (
         f"\x1b]8;;{issue_url}\x1b\\{label}\x1b]8;;\x1b\\\n"
-        f"Full URL: {HEAL_HANDOFF_RELATIVE}"
+        f"Full URL: {target_path}"
     )
 
 
@@ -2175,15 +2184,16 @@ def copy_install_prompt(text: str, *, mode: str, stream) -> bool:
     return True
 
 
-def _gh_issue_hint(repository: str) -> str | None:
+def _gh_issue_hint(repository: str, *, report_path: str = FAILURE_REPORT_RELATIVE) -> str | None:
     """Printed hint. This function never runs ``gh``."""
     if shutil.which("gh") is None:
         return None
+    quoted = f'"{report_path}"' if " " in report_path else report_path
     return (
         "gh issue create --repo "
         + repository
         + " --template chaos-engine-installer.yml --body-file "
-        + FAILURE_REPORT_RELATIVE
+        + quoted
     )
 
 
@@ -2221,6 +2231,7 @@ def format_install_failure_panel(
     intensity: bool,
     hyperlinks: bool,
     copied: bool,
+    session_id: str | None = None,
 ) -> str:
     """Failure panel: headline, report option, and a prompt between horizontal rules."""
     glyph = status_glyph("fail", unicode=unicode)
@@ -2249,42 +2260,67 @@ def format_install_failure_panel(
     short = (
         f"https://github.com/{repository}/issues/new?template=chaos-engine-installer.yml"
     )
+    if project is not None:
+        if session_id:
+            report_display = str(session_failure_report_path(project, session_id))
+            prompt_display = str(session_agent_prompt_path(project, session_id))
+        else:
+            report_display = str((Path(project).resolve() / FAILURE_REPORT_RELATIVE).resolve())
+            prompt_display = str((Path(project).resolve() / AGENT_PROMPT_RELATIVE).resolve())
+    else:
+        report_display = FAILURE_REPORT_RELATIVE
+        prompt_display = AGENT_PROMPT_RELATIVE
     if "issues/new?" not in issue_url:
         lines.append("  1. GitHub issue:")
         lines.append(issue_url)
         if project is not None:
-            lines.append("     " + FAILURE_REPORT_RELATIVE)
+            lines.append("     " + report_display)
     elif hyperlinks:
         link = osc8(issue_url, "Open pre-filled GitHub issue")
         lines.append("  1. Report upstream: " + link)
-        lines.append("     " + FAILURE_REPORT_RELATIVE)
+        lines.append("     " + report_display)
     elif project is None:
         lines.append("  1. Report upstream:")
         lines.append(issue_url)
     else:
         lines.append("  1. Report upstream: " + short)
-        lines.append("     " + FAILURE_REPORT_RELATIVE)
-        hint = _gh_issue_hint(repository)
+        lines.append("     " + report_display)
+        hint = _gh_issue_hint(repository, report_path=report_display)
         if hint:
             lines.append("     " + hint)
-    option = "  2. Fix locally with your agent"
+    option_head = "2. Fix locally with your agent"
     if copied:
-        option += " · copied to clipboard" if unicode else " | copied to clipboard"
-    option += " · paste " + AGENT_PROMPT_RELATIVE if unicode else " | paste " + AGENT_PROMPT_RELATIVE
+        option_head += " · copied to clipboard" if unicode else " | copied to clipboard"
+    option_head += " · paste" if unicode else " | paste"
     if os.name == "nt":
-        option += " (re-run with '$env:CHAOS_ENGINE_COPY_PROMPT=1' or --copy-prompt to print inline)"
+        rerun_hint = "(re-run with '$env:CHAOS_ENGINE_COPY_PROMPT=1' or --copy-prompt to print inline)"
     else:
-        option += " (re-run with '... | bash -s -- --copy-prompt' or CHAOS_ENGINE_COPY_PROMPT=1 to print inline)"
+        rerun_hint = "(re-run with '... | bash -s -- --copy-prompt' or CHAOS_ENGINE_COPY_PROMPT=1 to print inline)"
     term_width = max(40, shutil.get_terminal_size(fallback=(80, 24)).columns)
-    wrapped_option = textwrap.wrap(
-        option[2:],
-        width=term_width,
-        initial_indent="  ",
-        subsequent_indent="     ",
-        break_long_words=False,
-        break_on_hyphens=False,
+    lines.extend(
+        textwrap.wrap(
+            option_head,
+            width=term_width,
+            initial_indent="  ",
+            subsequent_indent="     ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        or ["  " + option_head]
     )
-    lines.extend(wrapped_option or [option])
+    # Keep resolved absolute path on one unwrapped line so directory spaces never split it.
+    lines.append("     " + prompt_display)
+    lines.extend(
+        textwrap.wrap(
+            rerun_hint,
+            width=term_width,
+            initial_indent="     ",
+            subsequent_indent="     ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        or ["     " + rerun_hint]
+    )
     inline = os.environ.get("CHAOS_ENGINE_VERBOSE") == "1" or os.environ.get(
         "CHAOS_ENGINE_COPY_PROMPT", ""
     ) in {"1", "inline", "osc52"}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess  # nosec B404 - fixed git/powershell argv, never shell=True
 import sys
 import time
@@ -655,7 +656,7 @@ def create_install_backup(plan: InstallPlan, *, backup_dir: Path | None = None, 
                 record["backupRel"], copied_count = rel_backup, copied_count + 1
             elif src.is_dir():
                 rel_backup = f"{idx}/{src.name}"
-                shutil.copytree(src, files_root / rel_backup, symlinks=True, dirs_exist_ok=True)
+                _copytree_hardened(src, files_root / rel_backup)
                 record["backupRel"], record["isDir"], copied_count = rel_backup, True, copied_count + 1
         manifest_entries.append(record)
 
@@ -699,6 +700,70 @@ def _restore_file_from_backup(backup_file: Path, dest: Path, mode: int | None) -
     os.replace(tmp, dest)
 
 
+def _copytree_hardened(src: Path, dst: Path) -> None:
+    """Copy *src* directory to *dst*, falling back to dereferenced copy on Windows symlink OSError."""
+    try:
+        shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+    except OSError:
+        if os.name == "nt":
+            shutil.copytree(src, dst, symlinks=False, ignore_dangling_symlinks=True, dirs_exist_ok=True)
+        else:
+            raise
+
+
+def _rmtree_hardened(target: Path, *, attempts: int = 3) -> bool:
+    """Remove *target* clearing read-only bits and retrying transient lock errors (#891)."""
+    root = Path(target)
+    if root.is_symlink():
+        try:
+            root.unlink()
+        except OSError:
+            pass
+        return not root.is_symlink() and not root.exists()
+    if not root.exists():
+        return True
+    if not root.is_dir():
+        try:
+            os.chmod(root, stat.S_IWRITE | stat.S_IREAD)
+        except OSError:
+            pass
+        try:
+            root.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return not root.exists()
+
+    def _on_err(func, path_str, _exc):
+        try:
+            os.chmod(path_str, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+        except OSError:
+            pass
+        try:
+            func(path_str)
+        except OSError:
+            pass
+
+    for attempt in range(attempts):
+        try:
+            shutil.rmtree(root, onexc=_on_err)
+            if not root.exists():
+                return True
+        except TypeError:
+            shutil.rmtree(root, onerror=_on_err)
+            if not root.exists():
+                return True
+        except OSError:
+            pass
+        if attempt + 1 < attempts:
+            time.sleep(0.05 * (attempt + 1))
+    return not root.exists()
+
+
+def _format_cli_path(path: Path) -> str:
+    text = str(path)
+    return f'"{text}"' if " " in text else text
+
+
 def restore_install_backup(backup_dir: Path) -> RollbackReport:
     """Restore manifest entries in reverse order without touching foreign paths."""
     backup_root = Path(backup_dir)
@@ -706,7 +771,7 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
     report = RollbackReport(backup_dir=backup_root)
     if not manifest_path.is_file():
         report.failed.append(f"missing backup manifest: {manifest_path}")
-        report.restore_command = f"python3 .chaos-engine/install.py rollback --backup {backup_root}"
+        report.restore_command = f"python3 .chaos-engine/install.py rollback --backup {_format_cli_path(backup_root)}"
         return report
 
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -729,7 +794,10 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
             dest = _resolve_entry_path(project, path_str, scope=str(row.get("scope") or doc.get("scope") or "project"))
             if op == "create":
                 if dest.is_dir() and not dest.is_symlink():
-                    if kind == "dir": shutil.rmtree(dest); report.removed += 1
+                    if kind == "dir":
+                        if not _rmtree_hardened(dest):
+                            raise OSError(f"unable to remove directory: {dest}")
+                        report.removed += 1
                     else: dirs_to_prune.append(dest)
                 elif dest.is_symlink(): dest.unlink(); report.removed += 1
                 elif dest.is_file():
@@ -746,7 +814,21 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                 if isinstance(sym_target, str):
                     if dest.is_symlink() and os.readlink(dest) == sym_target: continue
                     if dest.exists() or dest.is_symlink(): dest.unlink()
-                    dest.parent.mkdir(parents=True, exist_ok=True); os.symlink(sym_target, dest); report.restored += 1; continue
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        os.symlink(sym_target, dest)
+                    except OSError:
+                        if os.name == "nt":
+                            resolved_target = Path(sym_target) if Path(sym_target).is_absolute() else (dest.parent / sym_target)
+                            if resolved_target.is_file():
+                                shutil.copy2(resolved_target, dest)
+                            elif resolved_target.is_dir():
+                                shutil.copytree(resolved_target, dest, dirs_exist_ok=True)
+                            else:
+                                raise
+                        else:
+                            raise
+                    report.restored += 1; continue
                 backup_rel = row.get("backupRel")
                 if not isinstance(backup_rel, str): continue
                 rel_p = Path(backup_rel)
@@ -756,8 +838,8 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                 if row.get("isDir"):
                     if src_backup.is_dir():
                         if dest.is_symlink(): dest.unlink()
-                        elif dest.exists(): shutil.rmtree(dest)
-                        shutil.copytree(src_backup, dest, symlinks=True, dirs_exist_ok=True); report.restored += 1
+                        elif dest.exists(): _rmtree_hardened(dest)
+                        _copytree_hardened(src_backup, dest); report.restored += 1
                     continue
                 if src_backup.is_file():
                     before_sha = str(row.get("sha256Before") or "")
@@ -775,8 +857,11 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
         try:
             if directory.is_dir() and not directory.is_symlink() and not any(directory.iterdir()): directory.rmdir()
         except OSError: pass
-    if not report.failed: shutil.rmtree(backup_root, ignore_errors=True); report.backup_removed = not backup_root.exists()
-    else: report.backup_removed = False; report.restore_command = f"python3 .chaos-engine/install.py rollback --backup {backup_root}"
+    if not report.failed:
+        report.backup_removed = _rmtree_hardened(backup_root)
+    else:
+        report.backup_removed = False
+        report.restore_command = f"python3 .chaos-engine/install.py rollback --backup {_format_cli_path(backup_root)}"
     return report
 
 
@@ -785,6 +870,4 @@ def cleanup_install_backup(backup_dir: Path, *, keep_backup: bool = False) -> bo
     target = Path(backup_dir)
     if keep_backup:
         return False
-    if target.exists():
-        shutil.rmtree(target, ignore_errors=True)
-    return not target.exists()
+    return _rmtree_hardened(target)

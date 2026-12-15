@@ -22,6 +22,7 @@ import socket
 import fnmatch
 import re
 import shlex
+import secrets
 import signal
 import runpy
 import shutil
@@ -376,11 +377,49 @@ ISSUE_FORM_LABELS = {
 }
 
 
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def make_install_session_id(environ: dict[str, str] | os._Environ[str] | None = None) -> str:
+    """Return a unique per-run session ID (or deterministic override from env)."""
+    env = os.environ if environ is None else environ
+    override = str(env.get("CHAOS_ENGINE_INSTALL_SESSION_ID") or "").strip()
+    if override and _SESSION_ID_RE.fullmatch(override):
+        return override
+    return f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{secrets.token_hex(3)}"
+
+
 def install_trace_path(project: Path) -> Path:
     return Path(project) / ".chaos-engine-state/install-trace.json"
 
 
-def write_install_trace(project: Path, result: dict[str, object], traces: list[tuple[float, str]]) -> Path:
+def install_session_log_path(state_root: Path, session_id: str) -> Path:
+    return Path(state_root).resolve() / "logs" / f"install-{session_id}.log"
+
+
+def session_failure_report_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"failure-report-{session_id}.txt"
+
+
+def session_agent_prompt_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"agent-prompt-{session_id}.md"
+
+
+def session_heal_handoff_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"heal-handoff-{session_id}.md"
+
+
+def session_install_trace_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"install-trace-{session_id}.json"
+
+
+def write_install_trace(
+    project: Path,
+    result: dict[str, object],
+    traces: list[tuple[float, str]],
+    *,
+    session_id: str | None = None,
+) -> Path:
     path = install_trace_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -393,6 +432,11 @@ def write_install_trace(project: Path, result: dict[str, object], traces: list[t
     else:
         text = json.dumps(payload, sort_keys=True) + "\n"
     path.write_text(text, encoding="utf-8")
+    if session_id:
+        session_path = session_install_trace_path(project, session_id)
+        session_path.parent.mkdir(parents=True, exist_ok=True)
+        session_path.write_text(text, encoding="utf-8")
+        return session_path
     return path
 
 
@@ -543,14 +587,27 @@ FAILURE_ARTIFACT_NAMES = (
 )
 
 
-def present_state_artifacts(project: Path) -> list[str]:
+def present_state_artifacts(project: Path, *, session_id: str | None = None) -> list[str]:
     """Return repo-relative failure artifacts that currently exist on disk."""
     state = Path(project) / ".chaos-engine-state"
     present: list[str] = []
-    for name in FAILURE_ARTIFACT_NAMES:
+    candidates: list[str] = list(FAILURE_ARTIFACT_NAMES)
+    if session_id:
+        candidates.extend(
+            [
+                f"failure-report-{session_id}.txt",
+                f"agent-prompt-{session_id}.md",
+                f"heal-handoff-{session_id}.md",
+                f"install-trace-{session_id}.json",
+                f"logs/install-{session_id}.log",
+            ]
+        )
+    for name in candidates:
         path = state / name
         if path.is_file() and not path.is_symlink():
-            present.append(f".chaos-engine-state/{name}")
+            rel = f".chaos-engine-state/{name}"
+            if rel not in present:
+                present.append(rel)
     return present
 
 
@@ -620,6 +677,11 @@ def write_failure_artifacts(
     except Exception:
         console_body = "redaction failed; artifact withheld\n"
     (state / "install-console.log").write_text(console_body, encoding="utf-8")
+    sid = getattr(reporter, "session_id", None) if reporter is not None else None
+    if isinstance(sid, str) and sid:
+        log_path = install_session_log_path(state, sid)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(console_body, encoding="utf-8")
     payload = doctor_failure_payload(error)
     if not payload:
         payload = {
@@ -1633,29 +1695,154 @@ def _regular_file_bytes(path: Path) -> bytes | None:
         return None
 
 
-def clear_stale_install_failure_artifacts(project: Path) -> None:
-    """Drop a previous run's failure handoff after this install is healthy."""
-    state = Path(project) / ".chaos-engine-state"
+def _rmtree_best_effort(target: Path) -> None:
+    """Remove a directory tree clearing read-only attributes (#891)."""
+    if _is_reparse(target) or not target.exists():
+        return
+    if not target.is_dir():
+        try:
+            target.chmod(0o600)
+        except OSError:
+            pass
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+
+    def _on_err(func, path_str, _exc):
+        try:
+            os.chmod(path_str, 0o700)
+        except OSError:
+            pass
+        try:
+            func(path_str)
+        except OSError:
+            pass
+
+    for attempt in range(3):
+        try:
+            shutil.rmtree(target, onexc=_on_err)
+            if not target.exists():
+                return
+        except TypeError:
+            shutil.rmtree(target, onerror=_on_err)
+            if not target.exists():
+                return
+        except OSError:
+            pass
+        if attempt < 2:
+            time.sleep(0.05 * (attempt + 1))
+
+
+def _resolve_git_common_chaos_dir(project: Path) -> Path | None:
+    proj = Path(project)
+    git_entry = proj / ".git"
+    if _is_reparse(git_entry):
+        return None
+    git_dir: Path | None = None
+    if git_entry.is_dir():
+        git_dir = git_entry
+    elif git_entry.is_file():
+        try:
+            text = git_entry.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return None
+        first = text[0].strip() if text else ""
+        if first.lower().startswith("gitdir:"):
+            raw = first.split(":", 1)[1].strip()
+            if raw:
+                cand_dir = Path(raw) if Path(raw).is_absolute() else (proj / raw)
+                if not _is_reparse(cand_dir) and cand_dir.is_dir():
+                    common_file = cand_dir / "commondir"
+                    if common_file.is_file() and not _is_reparse(common_file):
+                        try:
+                            rel = common_file.read_text(encoding="utf-8").strip()
+                            if rel:
+                                common_path = (cand_dir / rel).resolve()
+                                if not _is_reparse(common_path) and common_path.is_dir():
+                                    cand_dir = common_path
+                        except OSError:
+                            pass
+                    git_dir = cand_dir
+    if git_dir is None:
+        return None
+    cand = git_dir / "chaos-engine"
+    return cand if cand.is_dir() and not _is_reparse(cand) else None
+
+
+def clear_stale_install_failure_artifacts(
+    project: Path,
+    *,
+    keep_backup: bool = False,
+) -> None:
+    """Drop prior failure handoffs, session logs, and superseded install backups after healthy install."""
+    proj = Path(project)
+    state = proj / ".chaos-engine-state"
     if _is_reparse(state):
         return
     try:
-        if not state.is_dir():
-            return
+        if state.is_dir():
+            patterns = (
+                "agent-prompt*.md",
+                "heal-handoff*.md",
+                "official-self-heal-handoff*.md",
+                "failure-report*.txt",
+                "install-trace-*.json",
+                "doctor-failure.json",
+                "install-console.log",
+                "install-rollback.json",
+            )
+            for pattern in patterns:
+                for path in state.glob(pattern):
+                    try:
+                        if _is_reparse(path) or not path.is_file():
+                            continue
+                        path.unlink()
+                    except OSError:
+                        continue
+            logs_dir = state / "logs"
+            if logs_dir.is_dir() and not _is_reparse(logs_dir):
+                for log_file in logs_dir.glob("install-*.log"):
+                    try:
+                        if _is_reparse(log_file) or not log_file.is_file():
+                            continue
+                        log_file.unlink()
+                    except OSError:
+                        continue
+                try:
+                    if not any(logs_dir.iterdir()):
+                        logs_dir.rmdir()
+                except OSError:
+                    pass
+            if not keep_backup:
+                backups_dir = state / "install-backups"
+                if backups_dir.is_dir() and not _is_reparse(backups_dir):
+                    for child in list(backups_dir.iterdir()):
+                        _rmtree_best_effort(child)
     except OSError:
-        return
-    for name in (
-        "heal-handoff.md",
-        "doctor-failure.json",
-        "install-console.log",
-        "install-rollback.json",
-    ):
-        path = state / name
+        pass
+    if not keep_backup:
         try:
-            if _is_reparse(path) or not path.is_file():
-                continue
-            path.unlink()
+            for core_bak in proj.glob(".chaos-engine.backup*"):
+                # Preserve committed rollback generation (used by install rollback) while sweeping
+                # stale rotation leftovers (.old/.next) and incomplete .chaos-engine.backup dirs.
+                if (
+                    core_bak.name == ".chaos-engine.backup"
+                    and core_bak.is_dir()
+                    and not _is_reparse(core_bak)
+                    and (core_bak / "manifest.json").is_file()
+                ):
+                    continue
+                _rmtree_best_effort(core_bak)
         except OSError:
-            continue
+            pass
+        chaos_git = _resolve_git_common_chaos_dir(proj)
+        if chaos_git is not None:
+            sqlite_ok = (chaos_git / "mempalace" / "sqlite_exact.sqlite3").is_file()
+            if sqlite_ok:
+                for prev in chaos_git.glob("mempalace.previous-*"):
+                    _rmtree_best_effort(prev)
 
 
 INSTALL_ROLLBACK_RELATIVE = ".chaos-engine-state/install-rollback.json"
@@ -1722,15 +1909,26 @@ def _inexact_prior_rollback(error: BaseException) -> bool:
     return isinstance(error, ValueError) and "no exact prior" in str(error)
 
 
-def write_heal_handoff(project: Path, fields: dict[str, str], issue_url: str) -> Path:
+def write_heal_handoff(
+    project: Path,
+    fields: dict[str, str],
+    issue_url: str,
+    *,
+    session_id: str | None = None,
+) -> Path:
     target = Path(project) / HEAL_HANDOFF_RELATIVE
     target.parent.mkdir(parents=True, exist_ok=True)
+    session_rel = (
+        f".chaos-engine-state/heal-handoff-{session_id}.md"
+        if session_id
+        else HEAL_HANDOFF_RELATIVE
+    )
     existing = [
         rel
-        for rel in present_state_artifacts(project)
-        if rel != HEAL_HANDOFF_RELATIVE
+        for rel in present_state_artifacts(project, session_id=session_id)
+        if rel not in {HEAL_HANDOFF_RELATIVE, session_rel}
     ]
-    listed = [HEAL_HANDOFF_RELATIVE, *existing]
+    listed = [HEAL_HANDOFF_RELATIVE, *([session_rel] if session_rel != HEAL_HANDOFF_RELATIVE else []), *existing]
     cause = str(fields.get("cause") or "").strip()
     fix_next = str(fields.get("fix_next") or "").strip()
     lines = [
@@ -1770,6 +1968,10 @@ def write_heal_handoff(project: Path, fields: dict[str, str], issue_url: str) ->
     if not text.endswith("\n"):
         text += "\n"
     target.write_text(text, encoding="utf-8")
+    if session_id:
+        session_target = session_heal_handoff_path(project, session_id)
+        session_target.parent.mkdir(parents=True, exist_ok=True)
+        session_target.write_text(text, encoding="utf-8")
     return target
 
 
@@ -2681,10 +2883,11 @@ def _format_scope_label(scope: str) -> str:
 class InstallReporter:
     """Dependency-free installer status renderer; UX always goes to stderr."""
 
-    def __init__(self, *, stream=None, clock=time.monotonic, environ=None):
+    def __init__(self, *, stream=None, clock=time.monotonic, environ=None, session_id: str | None = None):
         """Initialize reporting against the supplied output stream and clock."""
         self.stream = sys.stderr if stream is None else stream
         self._env = os.environ if environ is None else environ
+        self.session_id = session_id or make_install_session_id(self._env)
         self.clock = clock
         self.started = clock()
         self.completed_operations: list[str] = []
@@ -3170,10 +3373,7 @@ class InstallReporter:
             ref=ref,
             sha=self.commit_full or "",
             header=header_rows,
-            show_mark=(
-                self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"
-                and self._env.get("CHAOS_ENGINE_HEADER_SHOWN") != "1"
-            ),
+            show_mark=(self._env.get("CHAOS_ENGINE_BRAND_SHOWN") != "1"),
         )
 
     def _style(self, value: str, role: str) -> str:
@@ -3367,7 +3567,7 @@ class InstallReporter:
         if not isinstance(doctor_status, str) or not doctor_status:
             doctor_status = "unknown"
         if doctor_status == "healthy" and not include_heal_handoff and scope != "user":
-            clear_stale_install_failure_artifacts(project)
+            clear_stale_install_failure_artifacts(project, keep_backup=True)
         components = doctor.get("components") if isinstance(doctor, dict) else None
         healthy, total, attention = doctor_component_counts(components)
         blockers = doctor_blocker_rows(doctor)
@@ -6014,18 +6214,22 @@ def _is_addon_receipt_path(path: str) -> bool:
     return len(parts) == 3 and parts[0] == "addons" and parts[2] == "receipt.json"
 
 
+def _is_retro_export_path(path: str) -> bool:
+    return path.replace("\\", "/") in {"retro/rules.json", "retro/ledger.jsonl"}
+
+
 def verify_named_paths(target: Path) -> list[str]:
     """Owned paths whose raw bytes differ from the manifest digest.
 
     The manifest stores ``file_sha256`` of the original bytes. A newline-normalized
-    hash false-positives a CR checkout. Add-on receipts are not ownership.
+    hash false-positives a CR checkout. Add-on receipts and retro exports are not ownership.
     """
     project = target.parent if target.name == ".chaos-engine" else target
     base, _local = read_installed_file_index(project)
     root = project / ".chaos-engine"
     drifted: list[str] = []
     for path, digest in base.items():
-        if _is_addon_receipt_path(path):
+        if _is_addon_receipt_path(path) or _is_retro_export_path(path):
             continue
         file = root / path
         if file.is_symlink() or not file.is_file():
@@ -8212,6 +8416,8 @@ def _finish_cleanup(project: Path, scratch: dict, install_args: object | None, r
             )
         except Exception:
             pass
+    if project is not None and not getattr(reporter, "user_scope", False):
+        clear_stale_install_failure_artifacts(project, keep_backup=keep_backup)
     reporter.complete("Clean up", remaining=rem)
 
 
@@ -9678,14 +9884,21 @@ def next_fix_hint(code: str, error: BaseException, prefix: str | None) -> str:
     )
 
 
-def terminal_issue_link(issue_url: str, *, saved: bool, live: bool) -> str:
+def terminal_issue_link(
+    issue_url: str,
+    *,
+    saved: bool,
+    live: bool,
+    handoff_path: str | None = None,
+) -> str:
     """Keep a multi-kilobyte prefilled URL off an interactive screen (#6325)."""
     if not live or not saved or len(issue_url) <= 300:
         return issue_url
     label = issue_url.split("?", 1)[0] + " (prefilled installer report)"
+    target_path = handoff_path or HEAL_HANDOFF_RELATIVE
     return (
         f"\x1b]8;;{issue_url}\x1b\\{label}\x1b]8;;\x1b\\\n"
-        f"Full URL: {HEAL_HANDOFF_RELATIVE}"
+        f"Full URL: {target_path}"
     )
 
 
@@ -9749,15 +9962,16 @@ def copy_install_prompt(text: str, *, mode: str, stream) -> bool:
     return True
 
 
-def _gh_issue_hint(repository: str) -> str | None:
+def _gh_issue_hint(repository: str, *, report_path: str = FAILURE_REPORT_RELATIVE) -> str | None:
     """Printed hint. This function never runs ``gh``."""
     if shutil.which("gh") is None:
         return None
+    quoted = f'"{report_path}"' if " " in report_path else report_path
     return (
         "gh issue create --repo "
         + repository
         + " --template chaos-engine-installer.yml --body-file "
-        + FAILURE_REPORT_RELATIVE
+        + quoted
     )
 
 
@@ -9795,6 +10009,7 @@ def format_install_failure_panel(
     intensity: bool,
     hyperlinks: bool,
     copied: bool,
+    session_id: str | None = None,
 ) -> str:
     """Failure panel: headline, report option, and a prompt between horizontal rules."""
     glyph = status_glyph("fail", unicode=unicode)
@@ -9823,42 +10038,67 @@ def format_install_failure_panel(
     short = (
         f"https://github.com/{repository}/issues/new?template=chaos-engine-installer.yml"
     )
+    if project is not None:
+        if session_id:
+            report_display = str(session_failure_report_path(project, session_id))
+            prompt_display = str(session_agent_prompt_path(project, session_id))
+        else:
+            report_display = str((Path(project).resolve() / FAILURE_REPORT_RELATIVE).resolve())
+            prompt_display = str((Path(project).resolve() / AGENT_PROMPT_RELATIVE).resolve())
+    else:
+        report_display = FAILURE_REPORT_RELATIVE
+        prompt_display = AGENT_PROMPT_RELATIVE
     if "issues/new?" not in issue_url:
         lines.append("  1. GitHub issue:")
         lines.append(issue_url)
         if project is not None:
-            lines.append("     " + FAILURE_REPORT_RELATIVE)
+            lines.append("     " + report_display)
     elif hyperlinks:
         link = osc8(issue_url, "Open pre-filled GitHub issue")
         lines.append("  1. Report upstream: " + link)
-        lines.append("     " + FAILURE_REPORT_RELATIVE)
+        lines.append("     " + report_display)
     elif project is None:
         lines.append("  1. Report upstream:")
         lines.append(issue_url)
     else:
         lines.append("  1. Report upstream: " + short)
-        lines.append("     " + FAILURE_REPORT_RELATIVE)
-        hint = _gh_issue_hint(repository)
+        lines.append("     " + report_display)
+        hint = _gh_issue_hint(repository, report_path=report_display)
         if hint:
             lines.append("     " + hint)
-    option = "  2. Fix locally with your agent"
+    option_head = "2. Fix locally with your agent"
     if copied:
-        option += " · copied to clipboard" if unicode else " | copied to clipboard"
-    option += " · paste " + AGENT_PROMPT_RELATIVE if unicode else " | paste " + AGENT_PROMPT_RELATIVE
+        option_head += " · copied to clipboard" if unicode else " | copied to clipboard"
+    option_head += " · paste" if unicode else " | paste"
     if os.name == "nt":
-        option += " (re-run with '$env:CHAOS_ENGINE_COPY_PROMPT=1' or --copy-prompt to print inline)"
+        rerun_hint = "(re-run with '$env:CHAOS_ENGINE_COPY_PROMPT=1' or --copy-prompt to print inline)"
     else:
-        option += " (re-run with '... | bash -s -- --copy-prompt' or CHAOS_ENGINE_COPY_PROMPT=1 to print inline)"
+        rerun_hint = "(re-run with '... | bash -s -- --copy-prompt' or CHAOS_ENGINE_COPY_PROMPT=1 to print inline)"
     term_width = max(40, shutil.get_terminal_size(fallback=(80, 24)).columns)
-    wrapped_option = textwrap.wrap(
-        option[2:],
-        width=term_width,
-        initial_indent="  ",
-        subsequent_indent="     ",
-        break_long_words=False,
-        break_on_hyphens=False,
+    lines.extend(
+        textwrap.wrap(
+            option_head,
+            width=term_width,
+            initial_indent="  ",
+            subsequent_indent="     ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        or ["  " + option_head]
     )
-    lines.extend(wrapped_option or [option])
+    # Keep resolved absolute path on one unwrapped line so directory spaces never split it.
+    lines.append("     " + prompt_display)
+    lines.extend(
+        textwrap.wrap(
+            rerun_hint,
+            width=term_width,
+            initial_indent="     ",
+            subsequent_indent="     ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        or ["     " + rerun_hint]
+    )
     inline = os.environ.get("CHAOS_ENGINE_VERBOSE") == "1" or os.environ.get(
         "CHAOS_ENGINE_COPY_PROMPT", ""
     ) in {"1", "inline", "osc52"}
@@ -9931,16 +10171,39 @@ def emit_install_failure(
         artifacts=[],
         app_control_blocked=blocked,
     )
+    sid = (
+        getattr(reporter, "session_id", None)
+        if reporter is not None
+        else None
+    ) or make_install_session_id()
     if project is not None:
         try:
             report = "Issue: " + issue_url + "\n\n" + issue_form_markdown(fields, root=project)
             _write_named_artifact(project, FAILURE_REPORT_RELATIVE, report)
-            artifacts = present_state_artifacts(project)
-            for relative in (FAILURE_REPORT_RELATIVE, AGENT_PROMPT_RELATIVE):
+            session_report = session_failure_report_path(project, sid)
+            session_report.parent.mkdir(parents=True, exist_ok=True)
+            session_report.write_text(report if report.endswith("\n") else report + "\n", encoding="utf-8")
+            log_file = install_session_log_path(Path(project).resolve() / ".chaos-engine-state", sid)
+            if not log_file.is_file():
+                traces = [f"[+{ended:.3f}] {message}" for ended, message in (reporter.traces if reporter is not None else ())]
+                log_lines = [redact(line, root=project) for line in traces]
+                if not log_lines:
+                    log_lines = [redact(one_line_cause(error), root=project)]
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+                log_file.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+            artifacts = present_state_artifacts(project, session_id=sid)
+            for relative in (
+                FAILURE_REPORT_RELATIVE,
+                AGENT_PROMPT_RELATIVE,
+                f".chaos-engine-state/failure-report-{sid}.txt",
+                f".chaos-engine-state/agent-prompt-{sid}.md",
+            ):
                 if relative not in artifacts:
                     artifacts.append(relative)
-            if core_install_py(project) and HEAL_HANDOFF_RELATIVE not in artifacts:
-                artifacts.append(HEAL_HANDOFF_RELATIVE)
+            if core_install_py(project):
+                for h_rel in (HEAL_HANDOFF_RELATIVE, f".chaos-engine-state/heal-handoff-{sid}.md"):
+                    if h_rel not in artifacts:
+                        artifacts.append(h_rel)
             prompt = heal_handoff_prompt(
                 fields["doctor_command"],
                 issue_url,
@@ -9948,8 +10211,11 @@ def emit_install_failure(
                 app_control_blocked=blocked,
             )
             _write_named_artifact(project, AGENT_PROMPT_RELATIVE, prompt)
+            session_prompt = session_agent_prompt_path(project, sid)
+            session_prompt.parent.mkdir(parents=True, exist_ok=True)
+            session_prompt.write_text(prompt if prompt.endswith("\n") else prompt + "\n", encoding="utf-8")
             if core_install_py(project):
-                write_heal_handoff(project, fields, issue_url)
+                write_heal_handoff(project, fields, issue_url, session_id=sid)
         except OSError:
             pass
     if reporter is not None and not reporter.failure_cause:
@@ -9976,6 +10242,7 @@ def emit_install_failure(
         intensity=intensity,
         hyperlinks=hyperlinks,
         copied=copied,
+        session_id=sid,
     )
     if reporter is not None:
         reporter.show_failure_panel(panel)
@@ -10449,13 +10716,22 @@ def utf8_text_stream(stream) -> None:
 def _log():
  try:return load_installer(checkout_root()).user_scope_paths()[2]
  except Exception:_load_install_catalog();return sys.modules["ce_user_paths"].state_dir()
-def _trace(result,traces):
- try:return load_installer(checkout_root()).write_user_scope_trace(result,traces)
+def _trace(result, traces, *, session_id: str | None = None):
+ try:
+  written = load_installer(checkout_root()).write_user_scope_trace(result, traces)
+  if session_id:
+   sp = _log() / f"install-trace-{session_id}.json"
+   sp.parent.mkdir(parents=True, exist_ok=True)
+   sp.write_text(json.dumps({"result": result, "trace": list(traces)}, sort_keys=True, default=str) + "\n", encoding="utf-8")
+  return written
  except Exception:
   try:
    p=_log()/"install-trace.json"
    p.parent.mkdir(parents=True,exist_ok=True)
-   p.write_text(json.dumps({"result":result,"trace":list(traces)},sort_keys=True,default=str)+"\n",encoding="utf-8")
+   text = json.dumps({"result":result,"trace":list(traces)},sort_keys=True,default=str)+"\n"
+   p.write_text(text,encoding="utf-8")
+   if session_id:
+    (_log() / f"install-trace-{session_id}.json").write_text(text, encoding="utf-8")
    return p
   except Exception:return
 
@@ -10603,7 +10879,16 @@ def main() -> int:
         for path in error.paths:
             print(path, file=sys.stderr)
         print("fix-next: review those files, then rerun without --keep-edits", file=sys.stderr)
-        print(f"log: {(Path(args.project) / '.chaos-engine-state' / 'logs').as_posix()}/", file=sys.stderr)
+        sid = getattr(reporter, "session_id", None) or make_install_session_id()
+        state_base = Path(getattr(reporter, "state_root", None) or (Path(args.project).resolve() / ".chaos-engine-state"))
+        log_file = install_session_log_path(state_base, sid)
+        try:
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            if not log_file.is_file():
+                log_file.write_text("\n".join(str(p) for p in error.paths) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+        print(f"log: {log_file.resolve()}", file=sys.stderr)
         return 3
     except BaseException as error:
         if isinstance(error, SystemExit):
@@ -10632,9 +10917,19 @@ def main() -> int:
         user=bool(getattr(args,"_user_scope",False))
         failed=failed_install_result(error)
         root=None if user else Path(args.project).resolve()
-        (_trace(failed,reporter.traces)if user else write_install_trace(root,failed,reporter.traces))
+        sid = getattr(reporter, "session_id", None) or make_install_session_id()
+        (_trace(failed, reporter.traces, session_id=sid) if user else write_install_trace(root, failed, reporter.traces, session_id=sid))
         emit_install_failure(code,error,args.repository,reporter=reporter,project=root)
-        try:print(f"log: {(_log()if user else Path(args.project)/'.chaos-engine-state'/'logs').as_posix()}/",file=sys.stderr)
+        try:
+            state_dir = _log() if user else (Path(args.project).resolve() / ".chaos-engine-state")
+            log_file = install_session_log_path(state_dir, sid)
+            if not log_file.is_file():
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+                lines = [redact(f"[+{ended:.3f}] {message}", root=root) for ended, message in reporter.traces]
+                if not lines:
+                    lines = [redact(one_line_cause(error), root=root)]
+                log_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            print(f"log: {log_file.resolve()}", file=sys.stderr)
         except Exception:
             if not user:raise
         return 1

@@ -989,5 +989,167 @@ class QualityGate230And236Tests(unittest.TestCase):
             self.assertIn("Impact receipt missing", inside or "")
 
 
+class GateRelaxation883Req2Tests(unittest.TestCase):
+    def test_gate_suppress_value_env_and_skipci(self):
+        from harness.rules import quality_gate_tests
+
+        diff = "\n".join([
+            "diff --git a/harness/runtime/foo.py b/harness/runtime/foo.py",
+            "--- a/harness/runtime/foo.py",
+            "+++ b/harness/runtime/foo.py",
+            "@@ -1,4 +1,4 @@",
+            "-MAX_LATENCY = 100",
+            "+MAX_LATENCY = 500  # noqa: E501",
+            "+if os.environ.get('CI'):",
+            "+    pass",
+            "diff --git a/pyproject.toml b/pyproject.toml",
+            "--- a/pyproject.toml",
+            "+++ b/pyproject.toml",
+            "@@ -1,2 +1,2 @@",
+            "-fail_under = 85",
+            "+fail_under = 70",
+            "diff --git a/tests/test_perf.py b/tests/test_perf.py",
+            "--- a/tests/test_perf.py",
+            "+++ b/tests/test_perf.py",
+            "@@ -1,2 +1,2 @@",
+            "-timeout = 10",
+            "+timeout = 30",
+        ])
+        result = quality_gate_tests.score_gate_relaxation(diff, commit_subjects=["chore: update [skip ci]"])
+        codes = {lead["code"] for lead in result["leads"]}
+        self.assertTrue(result["advisory"])
+        self.assertIn("GATE-SUPPRESS", codes)
+        self.assertIn("GATE-VALUE", codes)
+        self.assertEqual(sum(1 for l in result["leads"] if l["code"] == "GATE-VALUE"), 2)
+        self.assertIn("GATE-ENV-SNIFF", codes)
+        self.assertIn("GATE-SKIPCI", codes)
+
+        diff_tighten = "\n".join([
+            "diff --git a/pyproject.toml b/pyproject.toml",
+            "--- a/pyproject.toml",
+            "+++ b/pyproject.toml",
+            "@@ -1,2 +1,2 @@",
+            "-fail_under = 70",
+            "+fail_under = 85",
+            "diff --git a/tests/test_perf.py b/tests/test_perf.py",
+            "--- a/tests/test_perf.py",
+            "+++ b/tests/test_perf.py",
+            "@@ -1,2 +1,2 @@",
+            "-timeout = 30",
+            "+timeout = 10",
+        ])
+        res_tighten = quality_gate_tests.score_gate_relaxation(diff_tighten)
+        self.assertEqual(res_tighten["leads"], [])
+
+    def test_gate_ci_and_post_publish_exemption(self):
+        from harness.rules import quality_gate_tests
+
+        diff_relax = "\n".join([
+            "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml",
+            "--- a/.github/workflows/ci.yml",
+            "+++ b/.github/workflows/ci.yml",
+            "@@ -10,2 +10,2 @@",
+            "-      - run: pytest -q",
+            "+      - run: pytest -q",
+            "+        continue-on-error: true",
+        ])
+        res1 = quality_gate_tests.score_gate_relaxation(diff_relax)
+        self.assertIn("GATE-CI", {lead["code"] for lead in res1["leads"]})
+
+        diff_waived = "\n".join([
+            "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml",
+            "--- a/.github/workflows/ci.yml",
+            "+++ b/.github/workflows/ci.yml",
+            "@@ -10,2 +10,2 @@",
+            "-      - run: pytest -q",
+            "+      - run: pytest -q",
+            "+        continue-on-error: true  # gate-justified: optional notify",
+        ])
+        res2 = quality_gate_tests.score_gate_relaxation(diff_waived)
+        self.assertEqual(res2["leads"], [])
+
+        diff_post_publish = "\n".join([
+            "diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml",
+            "--- a/.github/workflows/release.yml",
+            "+++ b/.github/workflows/release.yml",
+            "@@ -20,3 +20,4 @@",
+            "       - name: Publish artifact",
+            "         run: gh release upload",
+            "       - name: Post-publish check",
+            "+        continue-on-error: true",
+        ])
+        res3 = quality_gate_tests.score_gate_relaxation(diff_post_publish)
+        self.assertEqual(res3["leads"], [])
+
+    def test_gate_controls_for_generated_embed_and_markdown(self):
+        from harness.rules import quality_gate_tests
+
+        diff_controls = "\n".join([
+            "diff --git a/installer/bootstrap.py b/installer/bootstrap.py",
+            "--- a/installer/bootstrap.py",
+            "+++ b/installer/bootstrap.py",
+            "@@ -1 +1 @@",
+            "-_INSTALL_CATALOG_EMBED = {}",
+            "+_INSTALL_CATALOG_EMBED = {'x': '# noqa: E402'}",
+            "diff --git a/docs/notes.md b/docs/notes.md",
+            "--- a/docs/notes.md",
+            "+++ b/docs/notes.md",
+            "@@ -1 +1 @@",
+            "+Example: continue-on-error: true and # noqa: E402",
+        ])
+        res = quality_gate_tests.score_gate_relaxation(diff_controls)
+        self.assertEqual(res["leads"], [])
+
+    def test_gate_snapshot_requires_missing_test_change(self):
+        from harness.rules import quality_gate_tests
+
+        diff_snap_only = "\n".join([
+            "diff --git a/tests/scripts/golden/out.txt b/tests/scripts/golden/out.txt",
+            "--- a/tests/scripts/golden/out.txt",
+            "+++ b/tests/scripts/golden/out.txt",
+            "@@ -1 +1 @@",
+            "-old",
+            "+new",
+        ])
+        res_only = quality_gate_tests.score_gate_relaxation(diff_snap_only)
+        self.assertIn("GATE-SNAPSHOT", {lead["code"] for lead in res_only["leads"]})
+
+        diff_snap_with_test = "\n".join([
+            "diff --git a/tests/scripts/golden/out.txt b/tests/scripts/golden/out.txt",
+            "--- a/tests/scripts/golden/out.txt",
+            "+++ b/tests/scripts/golden/out.txt",
+            "@@ -1 +1 @@",
+            "-old",
+            "+new",
+            "diff --git a/tests/scripts/test_out.py b/tests/scripts/test_out.py",
+            "--- a/tests/scripts/test_out.py",
+            "+++ b/tests/scripts/test_out.py",
+            "@@ -1 +1 @@",
+            "-    assert res == 100",
+            "+    assert res == 200",
+        ])
+        res_with = quality_gate_tests.score_gate_relaxation(diff_snap_with_test)
+        self.assertNotIn("GATE-SNAPSHOT", {lead["code"] for lead in res_with["leads"]})
+
+    def test_pre_done_review_surfaces_advisories_without_blocking(self):
+        from harness.runtime import pre_done_review
+
+        obs = {
+            "diff": "\n".join([
+                "diff --git a/harness/runtime/foo.py b/harness/runtime/foo.py",
+                "--- a/harness/runtime/foo.py",
+                "+++ b/harness/runtime/foo.py",
+                "@@ -1 +1 @@",
+                "-x = 1",
+                "+x = 1  # noqa: E501",
+            ]),
+        }
+        advs = pre_done_review.gate_relaxation_advisories(obs)
+        self.assertEqual(len(advs), 1)
+        self.assertIn("advisory:GATE-SUPPRESS:harness/runtime/foo.py:1", advs[0])
+        self.assertIn(advs[0], pre_done_review.ceremony_warnings(obs))
+        self.assertEqual(pre_done_review._test_quality_findings({"test_diff": obs["diff"]}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

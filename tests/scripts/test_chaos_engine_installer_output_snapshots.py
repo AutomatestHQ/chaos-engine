@@ -105,8 +105,11 @@ def project_for(name: str) -> Path:
     return PROJECT_ROOT
 
 
+GOLDEN_RUN_STAMP = "20261215T000000Z-golden"
+
+
 def environment(width: int, mode: str, no_color: bool, ascii_mode: bool) -> dict[str, str]:
-    env = {"PATH": str(EMPTY_PATH), "HOME": "/tmp/ce-golden-home", "TERM": "xterm-256color", "COLUMNS": str(width), "LINES": "40", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PYTHONIOENCODING": "utf-8", }
+    env = {"PATH": str(EMPTY_PATH), "HOME": "/tmp/ce-golden-home", "TERM": "xterm-256color", "COLUMNS": str(width), "LINES": "40", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PYTHONIOENCODING": "utf-8", "CHAOS_ENGINE_INSTALL_SESSION_ID": GOLDEN_RUN_STAMP, }
     if no_color:
         env["NO_COLOR"] = "1"
     if ascii_mode:

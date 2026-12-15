@@ -2044,13 +2044,25 @@
       "default": "0",
       "values": "0|1",
       "optin": "internal",
-      "effect": "Set by install.sh/install.ps1 Stage-0 so bootstrap skips repeating the brand lockup.",
+      "effect": "Deduplicates the Scope header row in bootstrap when set by a wrapper; CHAOS_ENGINE_BRAND_SHOWN=1 suppresses the visual logo mark.",
       "read_at": [
-        "install.sh",
-        "install.ps1",
         "installer/bootstrap_parts/02.py"
       ],
       "since": "1.20261214"
+    },
+    {
+      "name": "CHAOS_ENGINE_INSTALL_SESSION_ID",
+      "class": "internal",
+      "type": "string",
+      "default": "",
+      "values": "non-empty string",
+      "optin": "internal",
+      "effect": "Override the per-run session ID (YYYYMMDDTHHMMSSZ-<hex>) used to name installer logs, failure reports, traces, and prompts.",
+      "read_at": [
+        "installer/bootstrap.py",
+        "installer/bootstrap_parts/00.py"
+      ],
+      "since": "1.20261215"
     },
     {
       "name": "CHAOS_ENGINE_KEEP_BACKUP",

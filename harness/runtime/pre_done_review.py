@@ -1193,9 +1193,40 @@ def ceremony_receipt(obs: dict) -> dict:
     return _runtime_sibling("ceremony_tier").ceremony_receipt(obs)
 
 
+def gate_relaxation_advisories(obs: dict) -> list[str]:
+    """Return advisory gate-relaxation leads without failing pre-done (#883 REQ-2)."""
+    if not isinstance(obs, dict):
+        return []
+    module = _test_quality_module()
+    if module is None or not hasattr(module, "score_gate_relaxation"):
+        return []
+    diff = obs.get("diff") or obs.get("diff_text") or ""
+    subjects = obs.get("commit_subjects") or ()
+    if not str(diff or "").strip() and not subjects:
+        return []
+    try:
+        report = module.score_gate_relaxation(str(diff), commit_subjects=subjects)
+    except (OSError, TypeError, ValueError, AttributeError):
+        return []
+    if not isinstance(report, dict) or report.get("ok", True):
+        return []
+    out: list[str] = []
+    for lead in report.get("leads") or []:
+        if not isinstance(lead, dict):
+            continue
+        code = lead.get("code") or "GATE-RELAXATION"
+        file_path = lead.get("path") or ""
+        line = lead.get("line", "")
+        detail = lead.get("detail") or ""
+        out.append(f"advisory:{code}:{file_path}:{line}: {detail}")
+    return out
+
+
 def ceremony_warnings(obs: dict) -> list[str]:
     """Budget overrun warns. Callers must not treat these strings as a failed gate."""
-    return _runtime_sibling("ceremony_tier").ceremony_warnings(obs)
+    warnings = list(_runtime_sibling("ceremony_tier").ceremony_warnings(obs))
+    warnings.extend(gate_relaxation_advisories(obs))
+    return warnings
 
 
 def _ceremony_findings(obs: dict) -> list[str]:
@@ -1291,6 +1322,8 @@ def _gate_main(path: Path, deliverable_roots: Sequence[str] = ()) -> int:
             print(line)
     for item in found:
         print(f"pre-done: {item}")
+    for advisory in gate_relaxation_advisories(obs):
+        print(f"pre-done: {advisory}")
     print(f"pre-done: {'fail' if found else 'pass'} ({len(found)} finding(s))")
     return 1 if found else 0
 

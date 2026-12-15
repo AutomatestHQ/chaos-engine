@@ -1295,16 +1295,32 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
     database = palace / "sqlite_exact.sqlite3"
     if database.is_file() and not is_link_or_reparse(database):
         return database
-    if palace.exists():
+    if palace.exists() or is_link_or_reparse(palace):
         if is_link_or_reparse(palace) or not palace.is_dir():
-            raise RuntimeError("MemPalace init did not create the exact target")
+            raise RuntimeError(
+                "MemPalace init did not create the exact target: palace path is a symlink or non-directory"
+            )
         if not _project_palace_accepts_home_adopt(palace):
-            raise RuntimeError("MemPalace init did not create the exact target")
+            unexpected = sorted(
+                child.name
+                for child in palace.iterdir()
+                if child.name not in {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
+            )
+            sample = ", ".join(unexpected[:5]) if unexpected else "non-empty palace"
+            if len(unexpected) > 5:
+                sample += f", +{len(unexpected) - 5} more"
+            raise RuntimeError(
+                f"MemPalace init did not create the exact target: unexpected leftover entries in palace ({sample})"
+            )
     palace.mkdir(parents=True, exist_ok=True)
     if is_link_or_reparse(palace) or not palace.is_dir():
-        raise RuntimeError("MemPalace init did not create the exact target")
+        raise RuntimeError(
+            "MemPalace init did not create the exact target: palace path invalid after mkdir"
+        )
     if database.exists() or is_link_or_reparse(database):
-        raise RuntimeError("MemPalace init did not create the exact target")
+        raise RuntimeError(
+            "MemPalace init did not create the exact target: sqlite_exact.sqlite3 target exists as non-file or symlink"
+        )
     connection = sqlite3.connect(database)
     try:
         connection.executescript(
@@ -1339,7 +1355,9 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
         # Checkpoint then close once. Do not also wrap with closing().
         _close_sqlite(connection)
     if not database.is_file():
-        raise RuntimeError("MemPalace init did not create the exact target")
+        raise RuntimeError(
+            "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after schema creation"
+        )
     return database
 
 
@@ -1354,7 +1372,7 @@ def _project_palace_accepts_home_adopt(palace: Path) -> bool:
     if is_link_or_reparse(palace) or not palace.is_dir():
         return False
     names = {child.name for child in palace.iterdir()}
-    return names <= {".mined", ".mempalace", ".quick-check-stamp.json"}
+    return names <= {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
 
 
 def adopt_mempalace_default_palace(project: Path) -> None:
@@ -1386,7 +1404,9 @@ def prepare_mempalace_project_target(project: Path) -> Path:
     if not (palace / "sqlite_exact.sqlite3").is_file():
         ensure_mempalace_exact_target(project)
     if not (palace / "sqlite_exact.sqlite3").is_file():
-        raise RuntimeError("MemPalace init did not create the exact target")
+        raise RuntimeError(
+            "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after target preparation"
+        )
     return palace
 
 
@@ -1539,18 +1559,28 @@ def mempalace_mine_decision(project: Path, command: list[str] | None = None,
 
 
 def set_aside_mempalace_index(project: Path) -> Path | None:
-    """Before a full mine, keep the old index beside the palace (never delete it)."""
+    """Before a full mine, keep the old index and leftover entries beside the palace (never delete)."""
     palace = mempalace_project_palace(project)
-    present = [palace / name for name in ("sqlite_exact.sqlite3", "sqlite_exact.sqlite3-wal",
-                                          "sqlite_exact.sqlite3-shm", ".mined", ".quick-check-stamp.json")
-               if (palace / name).is_file() or (
-                   name == ".mined" and (palace / name).is_dir()
-               )]
+    if not palace.is_dir() or is_link_or_reparse(palace):
+        _remove_empty_mempalace_previous(palace.parent)
+        return None
+    present: list[Path] = []
+    for child in sorted(palace.iterdir(), key=lambda p: p.name):
+        if child.name == ".mempalace":
+            continue
+        if is_link_or_reparse(child):
+            raise RuntimeError(
+                f"MemPalace init did not create the exact target: symlink or reparse entry in palace ({child.name})"
+            )
+        present.append(child)
     if not present:
         # L84: never leave empty previous-* dirs from a prior aborted repair.
         _remove_empty_mempalace_previous(palace.parent)
         return None
-    aside = palace.with_name(f"{palace.name}.previous-{time.strftime('%Y%m%d%H%M%S')}")
+    base_name = f"{palace.name}.previous-{time.strftime('%Y%m%d%H%M%S')}"
+    aside = palace.with_name(base_name)
+    if aside.exists() or is_link_or_reparse(aside):
+        aside = palace.with_name(f"{base_name}-{secrets.token_hex(3)}")
     aside.mkdir(parents=True, exist_ok=False)
     for path in present:
         dest = aside / path.name

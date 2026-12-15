@@ -131,29 +131,154 @@ def _regular_file_bytes(path: Path) -> bytes | None:
         return None
 
 
-def clear_stale_install_failure_artifacts(project: Path) -> None:
-    """Drop a previous run's failure handoff after this install is healthy."""
-    state = Path(project) / ".chaos-engine-state"
+def _rmtree_best_effort(target: Path) -> None:
+    """Remove a directory tree clearing read-only attributes (#891)."""
+    if _is_reparse(target) or not target.exists():
+        return
+    if not target.is_dir():
+        try:
+            target.chmod(0o600)
+        except OSError:
+            pass
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return
+
+    def _on_err(func, path_str, _exc):
+        try:
+            os.chmod(path_str, 0o700)
+        except OSError:
+            pass
+        try:
+            func(path_str)
+        except OSError:
+            pass
+
+    for attempt in range(3):
+        try:
+            shutil.rmtree(target, onexc=_on_err)
+            if not target.exists():
+                return
+        except TypeError:
+            shutil.rmtree(target, onerror=_on_err)
+            if not target.exists():
+                return
+        except OSError:
+            pass
+        if attempt < 2:
+            time.sleep(0.05 * (attempt + 1))
+
+
+def _resolve_git_common_chaos_dir(project: Path) -> Path | None:
+    proj = Path(project)
+    git_entry = proj / ".git"
+    if _is_reparse(git_entry):
+        return None
+    git_dir: Path | None = None
+    if git_entry.is_dir():
+        git_dir = git_entry
+    elif git_entry.is_file():
+        try:
+            text = git_entry.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return None
+        first = text[0].strip() if text else ""
+        if first.lower().startswith("gitdir:"):
+            raw = first.split(":", 1)[1].strip()
+            if raw:
+                cand_dir = Path(raw) if Path(raw).is_absolute() else (proj / raw)
+                if not _is_reparse(cand_dir) and cand_dir.is_dir():
+                    common_file = cand_dir / "commondir"
+                    if common_file.is_file() and not _is_reparse(common_file):
+                        try:
+                            rel = common_file.read_text(encoding="utf-8").strip()
+                            if rel:
+                                common_path = (cand_dir / rel).resolve()
+                                if not _is_reparse(common_path) and common_path.is_dir():
+                                    cand_dir = common_path
+                        except OSError:
+                            pass
+                    git_dir = cand_dir
+    if git_dir is None:
+        return None
+    cand = git_dir / "chaos-engine"
+    return cand if cand.is_dir() and not _is_reparse(cand) else None
+
+
+def clear_stale_install_failure_artifacts(
+    project: Path,
+    *,
+    keep_backup: bool = False,
+) -> None:
+    """Drop prior failure handoffs, session logs, and superseded install backups after healthy install."""
+    proj = Path(project)
+    state = proj / ".chaos-engine-state"
     if _is_reparse(state):
         return
     try:
-        if not state.is_dir():
-            return
+        if state.is_dir():
+            patterns = (
+                "agent-prompt*.md",
+                "heal-handoff*.md",
+                "official-self-heal-handoff*.md",
+                "failure-report*.txt",
+                "install-trace-*.json",
+                "doctor-failure.json",
+                "install-console.log",
+                "install-rollback.json",
+            )
+            for pattern in patterns:
+                for path in state.glob(pattern):
+                    try:
+                        if _is_reparse(path) or not path.is_file():
+                            continue
+                        path.unlink()
+                    except OSError:
+                        continue
+            logs_dir = state / "logs"
+            if logs_dir.is_dir() and not _is_reparse(logs_dir):
+                for log_file in logs_dir.glob("install-*.log"):
+                    try:
+                        if _is_reparse(log_file) or not log_file.is_file():
+                            continue
+                        log_file.unlink()
+                    except OSError:
+                        continue
+                try:
+                    if not any(logs_dir.iterdir()):
+                        logs_dir.rmdir()
+                except OSError:
+                    pass
+            if not keep_backup:
+                backups_dir = state / "install-backups"
+                if backups_dir.is_dir() and not _is_reparse(backups_dir):
+                    for child in list(backups_dir.iterdir()):
+                        _rmtree_best_effort(child)
     except OSError:
-        return
-    for name in (
-        "heal-handoff.md",
-        "doctor-failure.json",
-        "install-console.log",
-        "install-rollback.json",
-    ):
-        path = state / name
+        pass
+    if not keep_backup:
         try:
-            if _is_reparse(path) or not path.is_file():
-                continue
-            path.unlink()
+            for core_bak in proj.glob(".chaos-engine.backup*"):
+                # Preserve committed rollback generation (used by install rollback) while sweeping
+                # stale rotation leftovers (.old/.next) and incomplete .chaos-engine.backup dirs.
+                if (
+                    core_bak.name == ".chaos-engine.backup"
+                    and core_bak.is_dir()
+                    and not _is_reparse(core_bak)
+                    and (core_bak / "manifest.json").is_file()
+                ):
+                    continue
+                _rmtree_best_effort(core_bak)
         except OSError:
-            continue
+            pass
+        chaos_git = _resolve_git_common_chaos_dir(proj)
+        if chaos_git is not None:
+            sqlite_ok = (chaos_git / "mempalace" / "sqlite_exact.sqlite3").is_file()
+            if sqlite_ok:
+                for prev in chaos_git.glob("mempalace.previous-*"):
+                    _rmtree_best_effort(prev)
 
 
 INSTALL_ROLLBACK_RELATIVE = ".chaos-engine-state/install-rollback.json"
@@ -220,15 +345,26 @@ def _inexact_prior_rollback(error: BaseException) -> bool:
     return isinstance(error, ValueError) and "no exact prior" in str(error)
 
 
-def write_heal_handoff(project: Path, fields: dict[str, str], issue_url: str) -> Path:
+def write_heal_handoff(
+    project: Path,
+    fields: dict[str, str],
+    issue_url: str,
+    *,
+    session_id: str | None = None,
+) -> Path:
     target = Path(project) / HEAL_HANDOFF_RELATIVE
     target.parent.mkdir(parents=True, exist_ok=True)
+    session_rel = (
+        f".chaos-engine-state/heal-handoff-{session_id}.md"
+        if session_id
+        else HEAL_HANDOFF_RELATIVE
+    )
     existing = [
         rel
-        for rel in present_state_artifacts(project)
-        if rel != HEAL_HANDOFF_RELATIVE
+        for rel in present_state_artifacts(project, session_id=session_id)
+        if rel not in {HEAL_HANDOFF_RELATIVE, session_rel}
     ]
-    listed = [HEAL_HANDOFF_RELATIVE, *existing]
+    listed = [HEAL_HANDOFF_RELATIVE, *([session_rel] if session_rel != HEAL_HANDOFF_RELATIVE else []), *existing]
     cause = str(fields.get("cause") or "").strip()
     fix_next = str(fields.get("fix_next") or "").strip()
     lines = [
@@ -268,6 +404,10 @@ def write_heal_handoff(project: Path, fields: dict[str, str], issue_url: str) ->
     if not text.endswith("\n"):
         text += "\n"
     target.write_text(text, encoding="utf-8")
+    if session_id:
+        session_target = session_heal_handoff_path(project, session_id)
+        session_target.parent.mkdir(parents=True, exist_ok=True)
+        session_target.write_text(text, encoding="utf-8")
     return target
 
 

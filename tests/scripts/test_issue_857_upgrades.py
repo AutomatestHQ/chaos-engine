@@ -357,3 +357,130 @@ def test_default_scope_refuses_empty_dir_and_optimizer_no_rewrite_when_unchanged
     res = setup_optimizer.convert_host_mcps_to_cli(empty_proj, home=paths["home"], scope="user", backup_dir=bak_opt)
     assert not res["converted"] and not res["backups"]
     assert mcp_cfg.read_text(encoding="utf-8") == raw
+
+
+def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
+    import io
+    boot = _load_boot()
+    for cols in (100, 48):
+        stream = io.StringIO()
+        with mock.patch("shutil.get_terminal_size", return_value=os.terminal_size((cols, 24))):
+            rep = boot.InstallReporter(
+                stream=stream,
+                environ={"CHAOS_ENGINE_HEADER_SHOWN": "1", "TERM": "xterm-256color", "LANG": "C.UTF-8"},
+            )
+            rep._unicode = True
+            rep.scope = "project"
+            rep.announce(ROOT, "ShaftHQ/chaosengine-harness", "main")
+            lines = rep._brand_header()
+        rendered = "\n".join(lines)
+        assert any(ch in rendered for ch in ("▀", "▄", "█")), f"missing logo mark at width={cols}: {rendered}"
+        assert "Project" in rendered and "Source" in rendered
+        assert "Scope" not in rendered
+
+    suppressed_stream = io.StringIO()
+    rep_sup = boot.InstallReporter(
+        stream=suppressed_stream,
+        environ={"CHAOS_ENGINE_BRAND_SHOWN": "1", "TERM": "xterm-256color", "LANG": "C.UTF-8"},
+    )
+    rep_sup._unicode = True
+    rep_sup.announce(ROOT, "ShaftHQ/chaosengine-harness", "main")
+    suppressed = "\n".join(rep_sup._brand_header())
+    assert not any(ch in suppressed for ch in ("▀", "▄", "█"))
+    assert "Project" in suppressed and "Source" in suppressed
+
+
+def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, monkeypatch):
+    import io
+    import re
+    import stat
+
+    boot = _load_boot()
+    project = tmp_path / "my project"
+    project.mkdir()
+    user_doc = project / "README.md"
+    user_doc.write_text("user content\n", encoding="utf-8")
+    palace_dir = project / ".git" / "chaos-engine" / "mempalace"
+    palace_dir.mkdir(parents=True)
+    (palace_dir / "sqlite_exact.sqlite3").write_bytes(b"sqlite")
+    stale_prev = project / ".git" / "chaos-engine" / "mempalace.previous-20261201000000"
+    stale_prev.mkdir()
+    (stale_prev / "old.txt").write_text("stale\n", encoding="utf-8")
+    stale_core_bak = project / ".chaos-engine.backup.old"
+    stale_core_bak.mkdir()
+    (stale_core_bak / "old.py").write_text("old\n", encoding="utf-8")
+    valid_rollback_bak = project / ".chaos-engine.backup"
+    valid_rollback_bak.mkdir()
+    (valid_rollback_bak / "manifest.json").write_text('{"files":{}}\n', encoding="utf-8")
+
+    # Consecutive failures create distinct session-ID'd files and print resolved absolute paths.
+    sids = []
+    for idx in (1, 2):
+        stderr = io.StringIO()
+        stdout = io.StringIO()
+        err = RuntimeError(f"boom #{idx}")
+        with (
+            mock.patch.object(boot, "install_latest", side_effect=err),
+            mock.patch.object(boot.sys, "stdout", stdout),
+            mock.patch.object(boot.sys, "stderr", stderr),
+            mock.patch.object(
+                boot.sys,
+                "argv",
+                ["bootstrap.py", "--project", str(project), "--repository", "owner/repo"],
+            ),
+        ):
+            assert boot.main() == 1
+        err_text = stderr.getvalue()
+        m_prompt = re.search(r"agent-prompt-([0-9TZ]+-[0-9a-f]+)\.md", err_text)
+        assert m_prompt is not None, err_text
+        sid = m_prompt.group(1)
+        sids.append(sid)
+        state = project / ".chaos-engine-state"
+        for expected_file in (
+            state / f"failure-report-{sid}.txt",
+            state / f"agent-prompt-{sid}.md",
+            state / f"install-trace-{sid}.json",
+            state / "logs" / f"install-{sid}.log",
+        ):
+            assert expected_file.is_file(), f"missing {expected_file}"
+        assert str((state / f"failure-report-{sid}.txt").resolve()) in err_text
+        assert str((state / f"agent-prompt-{sid}.md").resolve()) in err_text
+        assert f"log: {(state / 'logs' / f'install-{sid}.log').resolve()}" in err_text
+
+    assert sids[0] != sids[1]
+
+    # Read-only backup cleanup succeeds without admin privileges.
+    ro_backup = project / ".chaos-engine-state" / "install-backups" / "20261215T000000Z-bak"
+    ro_backup.mkdir(parents=True)
+    ro_file = ro_backup / "locked.txt"
+    ro_file.write_text("readonly\n", encoding="utf-8")
+    os.chmod(ro_file, stat.S_IREAD)
+    assert install_backup.cleanup_install_backup(ro_backup, keep_backup=False)
+    assert not ro_backup.exists()
+    if os.name != "nt" and hasattr(os, "symlink"):
+        broken_sym = project / ".chaos-engine-state" / "install-backups" / "broken-sym"
+        broken_sym.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(project / "nonexistent-target", broken_sym)
+        assert install_backup.cleanup_install_backup(broken_sym, keep_backup=False)
+        assert not broken_sym.is_symlink()
+
+    # Subsequent successful Clean up removes all failure artifacts/logs/superseded backups while preserving user files.
+    another_bak = project / ".chaos-engine-state" / "install-backups" / "stale-bak"
+    another_bak.mkdir(parents=True)
+    (another_bak / "f.txt").write_text("x\n", encoding="utf-8")
+    rep = boot.InstallReporter(stream=io.StringIO())
+    boot._finish_cleanup(project, {}, None, rep, lambda _s: ())
+    state = project / ".chaos-engine-state"
+    for sid in sids:
+        assert not (state / f"failure-report-{sid}.txt").exists()
+        assert not (state / f"agent-prompt-{sid}.md").exists()
+        assert not (state / f"install-trace-{sid}.json").exists()
+        assert not (state / "logs" / f"install-{sid}.log").exists()
+    assert not (state / "failure-report.txt").exists()
+    assert not (state / "agent-prompt.md").exists()
+    assert not another_bak.exists()
+    assert not stale_core_bak.exists()
+    assert (valid_rollback_bak / "manifest.json").is_file()
+    assert not stale_prev.exists()
+    assert user_doc.read_text(encoding="utf-8") == "user content\n"
+    assert (palace_dir / "sqlite_exact.sqlite3").is_file()
