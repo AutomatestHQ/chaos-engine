@@ -617,7 +617,7 @@ select_chaos_engine_python() {
       done
       ;;
     *)
-      for candidate in python3 python python3.14 python3.exe; do
+      for candidate in python3 python python3.exe; do
         if consider_python_candidate "$candidate"; then
           return 0
         fi

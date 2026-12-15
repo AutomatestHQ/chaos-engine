@@ -286,7 +286,7 @@ function Get-ChaosEnginePython {
         $nonce = & $py.Source -3 -c $floor 2>$null
         if ($LASTEXITCODE -eq 0 -and ([string]$nonce).Trim() -eq "CEPY") { return @($py.Source, "-3") }
     }
-    foreach ($name in @("python3", "python", "python3.14", "python3.exe")) {
+    foreach ($name in @("python3", "python", "python3.exe")) {
         $found = Get-Command $name -ErrorAction SilentlyContinue
         if ($null -eq $found) { continue }
         if (Test-ChaosEngineStorePython ([string]$found.Source)) { continue }
