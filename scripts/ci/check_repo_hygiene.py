@@ -76,7 +76,8 @@ BUNDLE_CAP = 9500
 # 2026-12-14 mega PR (#862, #870-#872, #874-#877): Measured census 18215509 after pruning verification
 # (0 dead_modules, 0 consolidated redundant test files); +256 KiB covers Waves 1-3 Domain Studio,
 # ce-subagent-contract/v1, #862 tool/hook fixes, and L2 skill references.
-SIZE_CAP = 15 * 1024 * 1024 + 2636 * 1024
+# 2026-12-15 census: cap bumped for architect deep-gap-conflict-wave-reasoning reference card.
+SIZE_CAP = 15 * 1024 * 1024 + 2892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
