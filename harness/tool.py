@@ -809,18 +809,28 @@ def recorded_source(source: dict, project: Path) -> tuple[str, str]:
 STORES_REFRESH_JOB = "stores-refresh"
 
 
-def maintain_commands(installed_root: Path, project: Path) -> list[list[str]]:
-    """Reinstall from the recorded source, then doctor and a stale-store refresh.
+def _upgrade_helper(installed_root: Path):
+    path = runtime_module(installed_root, "upgrade_helper.py")
+    path = path if path.is_file() else Path(__file__).resolve().parent / "runtime" / "upgrade_helper.py"
+    return _runpy(path, "_ce_upgrade_helper") if path.is_file() else {}
 
-    Raises ValueError when the source cannot be recovered; empty values are never passed on.
-    """
+
+def maintain_commands(installed_root: Path, project: Path) -> list[list[str]]:
+    """Reinstall from the recorded source, then doctor and a stale-store refresh (#906)."""
     import json
 
     manifest = json.loads((installed_root / "manifest.json").read_text(encoding="utf-8"))
     source = manifest.get("source", {})
-    python = sys.executable
+    uh = _upgrade_helper(installed_root)
+    python = sys.executable if sys.version_info >= (3, 14) else ((uh["discover_or_provision_python_314"](project, auto_install=False) if uh else None) or sys.executable)
     if source.get("kind") == "local":
-        reinstall = local_reinstall_command(project)
+        try:
+            reinstall = local_reinstall_command(project)
+            reinstall = [python, *reinstall[1:]] if python != sys.executable and reinstall else reinstall
+        except ValueError:
+            if not (uh and uh["has_fallback_target"](installed_root)):
+                raise
+            reinstall = uh["maintain_local_fallback_command"](installed_root, project, python)
     else:
         repository, branch = recorded_source(source, project)
         if not repository:
@@ -828,13 +838,9 @@ def maintain_commands(installed_root: Path, project: Path) -> list[list[str]]:
         reinstall = [python, str(installed_root / "bootstrap.py"), "--project", str(project), "--repository", repository]
         if branch:
             reinstall += ["--branch", branch]
-    # Do not pin the recorded distribution. The one-liner reidentifies the
-    # project (pack home, product user, or portable) and must be able to
-    # replace a wrong id from an older install.
     return [
         reinstall,
         [python, str(installed_root / "install.py"), "doctor", "--project", str(project)],
-        # #6849: the re-mine can take many minutes after main moves; run it as a durable job.
         [python, str(installed_root / "tool.py"), "job", "start", STORES_REFRESH_JOB, "--",
          python, str(installed_root / "tool.py"), "stores", "refresh", "--if-stale"],
     ]
@@ -920,52 +926,47 @@ def _resolve_overlay_root(installed_root: Path, project: Path) -> Path:
 
 
 def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
-    """`tool.py upgrade`: reinstall the installed overlay in place via bootstrap.py (#184)."""
+    """`tool.py upgrade`: reinstall overlay or run multi-repo workspace sweep (#184, #906)."""
     if arguments and arguments[0] in HELP_FLAGS:
         print(UPGRADE_USAGE)
         return 0
-    runner = _bind_runner(runner)
-
-    def given(flag: str) -> bool:
-        prefix = flag + "="
-        return flag in arguments or any(item.startswith(prefix) for item in arguments)
-
+    runner, uh = _bind_runner(runner), _upgrade_helper(installed_root)
+    if "--scan-root" in arguments or any(a.startswith("--scan-root=") for a in arguments):
+        if not uh:
+            print("upgrade: upgrade_helper missing", file=sys.stderr)
+            return 1
+        scan_root = next((arguments[i + 1] for i, a in enumerate(arguments) if a == "--scan-root" and i + 1 < len(arguments) and not arguments[i + 1].startswith("-")),
+                         next((a.split("=", 1)[1] for a in arguments if a.startswith("--scan-root=")), ""))
+        if not scan_root.strip():
+            print("upgrade: --scan-root requires a path value", file=sys.stderr)
+            return 2
+        keeps = tuple(arguments[i + 1] for i, a in enumerate(arguments) if a == "--keep-project" and i + 1 < len(arguments)) + tuple(a.split("=", 1)[1] for a in arguments if a.startswith("--keep-project="))
+        out = uh["sweep_workspaces"](Path(scan_root), migrate_to_user="--migrate-to-user" in arguments, keep_projects=keeps, dry_run="--dry-run" in arguments or "-n" in arguments, yes="--yes" in arguments or "--no-input" in arguments, runner=runner)
+        print(out if isinstance(out, str) else __import__("json").dumps(out, sort_keys=True))
+        return 1 if out.get("failed") or out.get("error") else 0
+    given = lambda flag: flag in arguments or any(item.startswith(flag + "=") for item in arguments)
     project = shared_project_root(_resolve_invocation_project(installed_root, arguments)[0])
-    bootstrap = next(
-        (p for p in (installed_root / "bootstrap.py", project / ".chaos-engine" / "bootstrap.py", project / "bootstrap.py", Path(__file__).resolve().parent / "bootstrap.py") if p.is_file()),
-        None,
-    )
+    bootstrap = uh["select_newest_bootstrap"](installed_root, project) if uh else next((p for p in (installed_root / "bootstrap.py", project / ".chaos-engine" / "bootstrap.py", project / "bootstrap.py") if p.is_file()), None)
     if bootstrap is None:
         print("upgrade: bootstrap.py not found", file=sys.stderr)
         return 1
     import json
-
-    source: dict = {}
     effective_root = _resolve_overlay_root(installed_root, project)
-    try:
-        payload = json.loads((effective_root / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        payload = None
-    if isinstance(payload, dict) and isinstance(payload.get("source"), dict):
-        source = payload["source"]
-    try:
-        repository, branch = recorded_source(source, project)
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        repository, branch = "", ""
-    if not repository:
-        repository = os.environ.get("CHAOS_ENGINE_REPOSITORY") or "ShaftHQ/chaosengine-harness"
-    if not branch:
-        branch = os.environ.get("CHAOS_ENGINE_BRANCH") or "main"
-    cmd = [sys.executable, str(bootstrap)]
-    if not given("--project"):
-        cmd.extend(["--project", str(project)])
-    if not given("--repository") and not given("--source"):
-        cmd.extend(["--repository", repository])
-    if not given("--branch") and not given("--commit"):
-        cmd.extend(["--branch", branch])
+    payload = None
+    try: payload = json.loads((effective_root / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError): pass
+    source = payload["source"] if isinstance(payload, dict) and isinstance(payload.get("source"), dict) else {}
+    try: repository, branch = recorded_source(source, project)
+    except (OSError, ValueError, subprocess.CalledProcessError): repository, branch = "", ""
+    repository = repository or os.environ.get("CHAOS_ENGINE_REPOSITORY") or "ShaftHQ/chaosengine-harness"
+    branch = branch or os.environ.get("CHAOS_ENGINE_BRANCH") or "main"
+    py = sys.executable if sys.version_info >= (3, 14) else ((uh["discover_or_provision_python_314"](project) if uh else None) or sys.executable)
+    cmd = [py, str(bootstrap)]
+    if not given("--project"): cmd.extend(["--project", str(project)])
+    if not given("--repository") and not given("--source"): cmd.extend(["--repository", repository])
+    if not given("--branch") and not given("--commit"): cmd.extend(["--branch", branch])
     cmd.extend(arguments)
-    completed = runner(cmd, cwd=project, check=False)  # nosec B603 - fixed bootstrap argv, no shell.
-    return int(completed.returncode)
+    return int(runner(cmd, cwd=project, check=False).returncode)
 
 
 def tool_help_text() -> str:

@@ -1150,6 +1150,37 @@ def _attach_learning_session_gate(
 
 
 
+_ROLE_HOST_PREFIXES = (
+    (".claude/agents/", "claude", ".claude/agents"),
+    (".codex/agents/", "codex", ".codex/agents"),
+    (".grok/agents/", "grok", ".grok/agents"),
+)
+
+
+def _derive_role_expectations(
+    project: Path,
+    completion_targets: set[str],
+    adapter_paths: tuple[str, ...] | list[str],
+) -> tuple[list[Path], int]:
+    """Derive role globs and expected counts directly from shared ROLE_ADAPTER_PATHS (#887)."""
+    role_paths: list[Path] = []
+    expected_roles = 0
+    if not isinstance(adapter_paths, (list, tuple, set, frozenset)):
+        return role_paths, expected_roles
+    seen_dirs: set[str] = set()
+    for rel in adapter_paths:
+        for prefix, host_key, agent_dir in _ROLE_HOST_PREFIXES:
+            if not str(rel).startswith(prefix):
+                continue
+            if not completion_targets or host_key in completion_targets:
+                expected_roles += 1
+                if agent_dir not in seen_dirs:
+                    seen_dirs.add(agent_dir)
+                    role_paths.extend((project / agent_dir).glob("chaos-engine-*"))
+            break
+    return role_paths, expected_roles
+
+
 def attach_component_status(
     result: dict[str, object],
     project: Path,
@@ -1178,17 +1209,15 @@ def attach_component_status(
         plugin_paths.append(project / ".agents/plugins/marketplace.json")
     if not completion_targets or "claude" in completion_targets:
         plugin_paths.append(project / ".claude-plugin/marketplace.json")
-    role_paths: list[Path] = []
-    expected_roles = 0
-    if not completion_targets or "claude" in completion_targets:
-        role_paths.extend((project / ".claude/agents").glob("chaos-engine-*"))
-        expected_roles += 6
-    if not completion_targets or "codex" in completion_targets:
-        role_paths.extend((project / ".codex/agents").glob("chaos-engine-*"))
-        expected_roles += 6
-    if not completion_targets or "grok" in completion_targets:
-        role_paths.extend((project / ".grok/agents").glob("chaos-engine-*"))
-        expected_roles += 1
+    adapter_paths = getattr(host_controller, "ROLE_ADAPTER_PATHS", None)
+    if not adapter_paths:
+        try:
+            from runtime.hosts import ROLE_ADAPTER_PATHS as _default_role_paths
+
+            adapter_paths = _default_role_paths
+        except ImportError:
+            adapter_paths = ()
+    role_paths, expected_roles = _derive_role_expectations(project, completion_targets, adapter_paths)
     component_paths = {
         "core": [
             target / "skills/chaos-engine/SKILL.md",

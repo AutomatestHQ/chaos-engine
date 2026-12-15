@@ -1414,9 +1414,11 @@ def normalize_install_source(source: Path) -> Path:
 
 
 def detect_repo_chaos_engine_source(project: Path) -> Path | None:
-    """Return ``<repo>/chaos-engine`` when the project sits in an engine source tree."""
+    """Return the ChaosEngine source root when `project` sits in a source checkout (#906 REQ-3)."""
     root = Path(project).resolve()
     for candidate in (root, *root.parents):
+        if (candidate / "install.py").is_file() and (candidate / "VERSION").is_file() and (candidate / "harness" / "tool.py").is_file():
+            return candidate
         source = candidate / "chaos-engine"
         if (source / "install.py").is_file() and (source / "VERSION").is_file():
             return source
@@ -1425,7 +1427,7 @@ def detect_repo_chaos_engine_source(project: Path) -> Path | None:
             break
     # install.py itself may be the source tree copy
     here = checkout_root()
-    if here.name == "chaos-engine" and (here / "VERSION").is_file():
+    if (here / "VERSION").is_file() and (here.name == "chaos-engine" or (here / "harness" / "tool.py").is_file()):
         return here
     return None
 
@@ -1513,9 +1515,11 @@ def source_behind_advisory(project: Path | None) -> tuple[str, ...]:
 
 
 def detect_project_chaos_engine_source(project: Path) -> Path | None:
-    """Return ``<repo>/chaos-engine`` walking from ``project`` only (no __file__)."""
+    """Return the source tree walking from `project` (top-level or `chaos-engine/`)."""
     root = Path(project).resolve()
     for candidate in (root, *root.parents):
+        if (candidate / "install.py").is_file() and (candidate / "VERSION").is_file() and (candidate / "harness" / "tool.py").is_file():
+            return candidate
         source = candidate / "chaos-engine"
         if (source / "install.py").is_file() and (source / "VERSION").is_file():
             return source
