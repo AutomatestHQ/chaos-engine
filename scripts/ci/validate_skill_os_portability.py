@@ -23,8 +23,9 @@ _GNU_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ("OS-GNU-PS", re.compile(r"\bps\s+(?:--sort|-C)\b"), "ps --sort / ps -C are GNU procps-only flags"),
     ("OS-GNU-FREE", re.compile(r"\bfree\s+-g\b"), "free -g is Linux-only; use vm_stat / Python psutil/os"),
     ("OS-GNU-IP-ROUTE", re.compile(r"\bip\s+route\b"), "ip route is Linux-only; use route -n get default on macOS"),
-    ("OS-GNU-SED-INPLACE", re.compile(r"(?:^|[;&|]\s*|\s)sed\s+-i(?:\s|$)"), "sed -i differs between GNU and BSD; guard or use Python"),
+    ("OS-GNU-SED-INPLACE", re.compile(r"(?:^|[;&|]\s*|\s)sed\b[^\n;|&]*\s-i(?:\S*)?(?=\s|$)"), "sed -i differs between GNU and BSD; guard or use Python"),
 )
+_SCAN_SUFFIXES = frozenset({".md", ".sh", ".bash", ".zsh", ".ps1"})
 _PS7_RESPONSE_RE = re.compile(r"\bGetResponseStream\s*\(")
 _TMP_PATH_RE = re.compile(r"(?:^|[\s\"'=])/tmp/[A-Za-z0-9_.-]+")
 _BARE_PYTHON3_RE = re.compile(r"(?<![A-Za-z0-9_./-])python3\s+")
@@ -67,12 +68,15 @@ def scan_text(
             if m:
                 marker, info = m.group(1), m.group(2).strip().casefold()
                 if fence_char is None:
-                    fence_char = marker[0]
-                    fence_len = len(marker)
-                    fence_lang = info.split()[0] if info else ""
-                    fence_exempt = any(ex in info for ex in _EXEMPT_MARKERS)
-                    continue
-                if marker[0] == fence_char and len(marker) >= fence_len and not info:
+                    if marker[0] == "`" and "`" in info:
+                        pass
+                    else:
+                        fence_char = marker[0]
+                        fence_len = len(marker)
+                        fence_lang = info.split()[0] if info else ""
+                        fence_exempt = any(ex in info for ex in _EXEMPT_MARKERS)
+                        continue
+                elif marker[0] == fence_char and len(marker) >= fence_len and not info:
                     fence_char = None
                     fence_len = 0
                     fence_lang = ""
@@ -124,15 +128,18 @@ def scan_repo(
             if p.is_file():
                 targets.append(p)
             elif p.is_dir():
-                targets.extend(sorted(f for f in p.rglob("*") if f.is_file() and f.suffix in {".md", ".sh", ".ps1"}))
+                targets.extend(sorted(f for f in p.rglob("*") if f.is_file() and f.suffix in _SCAN_SUFFIXES))
     else:
         for rel_dir in DEFAULT_DIRS:
             base = root / rel_dir
             if base.is_dir():
-                targets.extend(sorted(f for f in base.rglob("*") if f.is_file() and f.suffix in {".md", ".sh", ".ps1"}))
+                targets.extend(sorted(f for f in base.rglob("*") if f.is_file() and f.suffix in _SCAN_SUFFIXES))
     all_findings: list[dict[str, object]] = []
     for target in sorted(set(targets)):
-        rel = target.relative_to(root).as_posix()
+        try:
+            rel = target.relative_to(root).as_posix()
+        except ValueError:
+            rel = target.as_posix()
         text = target.read_text(encoding="utf-8", errors="replace")
         all_findings.extend(scan_text(rel, text, strict_python3=strict_python3))
     return all_findings

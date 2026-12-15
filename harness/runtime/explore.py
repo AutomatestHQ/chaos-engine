@@ -40,9 +40,9 @@ ROOMS = {
 PACK_LINKS = (
     "packs/java",
     "packs/shaft",
-    "skills/web-e2e-automation",
-    "skills/mobile-testing",
-    "skills/api-integration-testing",
+    "skills/test-engineering/references/web-e2e-automation.md",
+    "skills/test-engineering/references/mobile-testing.md",
+    "skills/test-engineering/references/api-integration-testing.md",
 )
 CONNECTORS = {
     "jira": "mcp:jira",

@@ -388,9 +388,9 @@ def _essential_pillars_block(
         companion_parts.append("ponytail=ultra(smallest change,keep validation/errors/security/tests)")
     if "radio_silence" not in stopped:
         companion_parts.append("radio silence(no narration)")
+    header = "; ".join(companion_parts) + "\n" if companion_parts else ""
     return _rewrite_cli_lc(
-        "; ".join(companion_parts)
-        + "\n"
+        header
         + "python3 .chaos-engine/tool.py: Graphify brain explain <symbol>|--store graphify; "
         + 'MemPalace retrieve --store mempalace "<q>"; Memory memory query "<c>"\n'
         + "skills/chaos-engine/SKILL.md, skills/brain-retrieval/SKILL.md",

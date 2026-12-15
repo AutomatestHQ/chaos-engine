@@ -35,6 +35,7 @@ class SkillOsPortabilityTests(unittest.TestCase):
             "free -g",
             "ip route show",
             "sed -i 's/a/b/' config.txt",
+            "sed -i.bak 's/x/y/' other.txt",
             "cat /tmp/out.log",
             "```",
             "```powershell",
@@ -92,6 +93,18 @@ class SkillOsPortabilityTests(unittest.TestCase):
         mod = _load()
         self.assertEqual([], mod.scan_repo(ROOT))
         self.assertEqual(0, mod.main(["--check"]))
+
+    def test_inline_backticks_ignored_and_bash_suffix_scanned(self) -> None:
+        mod = _load()
+        inline_only = "Use ```` ```bash ```` notation carefully.\nsed -i 's/a/b/' file.txt\n"
+        self.assertEqual([], mod.scan_text("harness/skills/demo/SKILL.md", inline_only))
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sh = root / "harness" / "skills" / "demo" / "run.bash"
+            sh.parent.mkdir(parents=True)
+            sh.write_text("#!/usr/bin/env bash\nsed -i.bak 's/a/b/' file.txt\n", encoding="utf-8")
+            hits = mod.scan_repo(root, paths=["harness/skills/demo"])
+            self.assertEqual(["OS-GNU-SED-INPLACE"], [h["code"] for h in hits])
 
 
 if __name__ == "__main__":

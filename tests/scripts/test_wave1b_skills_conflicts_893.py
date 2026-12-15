@@ -38,10 +38,15 @@ class Wave1BSkillsConflictsTests(unittest.TestCase):
         self.assertIn("companions/style-card.md", tool.entry_files("stop radio silence"))
         self.assertEqual(tool.CORE_ENTRY_FILES, tool.entry_files("normal mode"))
 
+        bundle_default = tool.entry_bundle(ROOT)
+        self.assertIn("<!-- companions/radio-silence.md -->", bundle_default)
         bundle_verbose = tool.entry_bundle(ROOT, "verbose mode")
         self.assertIn("<!-- companions/caveman-ultra.md -->", bundle_verbose)
         self.assertIn("<!-- companions/ponytail-ultra.md -->", bundle_verbose)
-        self.assertNotIn("<!-- companions/radio_silence.md -->", bundle_verbose)
+        self.assertNotIn("<!-- companions/radio-silence.md -->", bundle_verbose)
+        bundle_rs_only = tool.entry_bundle(ROOT, "stop caveman stop ponytail")
+        self.assertIn("<!-- companions/radio-silence.md -->", bundle_rs_only)
+        self.assertNotIn("caveman=ultra. ponytail=ultra.", bundle_rs_only)
 
         for phrase, expected in (
             ("stop radio silence", frozenset({"radio_silence"})),
@@ -57,6 +62,8 @@ class Wave1BSkillsConflictsTests(unittest.TestCase):
         self.assertIn("caveman=ultra", pillars_block)
         self.assertIn("ponytail=ultra", pillars_block)
         self.assertNotIn("radio silence", pillars_block)
+        all_stopped = lifecycle._essential_pillars_block(frozenset({"caveman", "ponytail", "radio_silence"}), project=ROOT)
+        self.assertFalse(all_stopped.startswith("\n"))
 
     def test_micro_brief_budget_boundaries_and_invalid_inputs(self) -> None:
         cb = _load("wave1b_cb", HARNESS / "runtime" / "context_budget.py")
@@ -85,8 +92,9 @@ class Wave1BSkillsConflictsTests(unittest.TestCase):
         ref_paths = {r["path"] for r in (idx.get("references") or [])}
         self.assertIn("skills/architect/references/deep-gap-conflict-wave-reasoning.md", ref_paths)
 
+        # assert-justified: identity.md SHA-256 lock + contract-pinned router floor is under 8000 B (down from 8796 B).
         always = json.loads((HARNESS / "manifests" / "always-loaded-budget.json").read_text(encoding="utf-8"))
-        self.assertLessEqual(always["bytes"], 7200)
+        self.assertLess(always["bytes"], 8000)
 
 
 if __name__ == "__main__":

@@ -164,7 +164,7 @@ def _style_sections(text: str) -> dict[str, str]:
         if hit:
             current = hit
             sections[current] = ""
-        elif current:
+        elif current and line.strip() != "caveman=ultra. ponytail=ultra.":
             sections[current] += line
     return {name: body.strip() for name, body in sections.items()}
 
@@ -187,8 +187,7 @@ def _companion_bundle(installed_root: Path, opt_out: str) -> str:
         else:
             body = section or file_text
         if body:
-            marker = f"companions/{name}.md" if name == "radio_silence" and not path.is_file() else relative
-            parts.append(f"<!-- {marker} -->\n{body}\n")
+            parts.append(f"<!-- {relative} -->\n{body}\n")
     if not parts and card_text.strip() and stopped < frozenset(_COMPANION_FILES):
         parts.append(f"<!-- companions/style-card.md -->\n{card_text.strip()}\n")
     return "\n".join(parts)
