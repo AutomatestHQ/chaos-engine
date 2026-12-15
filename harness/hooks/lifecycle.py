@@ -263,6 +263,7 @@ TOOL_OUTPUT_LOCATOR = "tool-output: ready; python3 .chaos-engine/tool.py output-
 COMPANION_CARDS = {
     "caveman": "companions/style-card.md",
     "ponytail": "companions/style-card.md",
+    "radio_silence": "companions/style-card.md",
 }
 
 
@@ -276,7 +277,7 @@ def _locate(relatives: tuple[str, ...]) -> str | None:
 
 
 def stopped_companion_names(text: str) -> frozenset[str]:
-    """Ultra cards stay on until ``stop caveman``, ``stop ponytail``, or ``normal mode``."""
+    """Ultra cards stay on until ``stop caveman``, ``stop ponytail``, ``stop radio silence``, ``verbose mode``, or ``normal mode``."""
     folded = str(text or "").casefold()
     if "normal mode" in folded:
         return frozenset(COMPANION_CARDS)
@@ -285,6 +286,8 @@ def stopped_companion_names(text: str) -> frozenset[str]:
         stopped.add("caveman")
     if "stop ponytail" in folded or "--without-ponytail" in folded:
         stopped.add("ponytail")
+    if "stop radio silence" in folded or "verbose mode" in folded:
+        stopped.add("radio_silence")
     return frozenset(stopped)
 
 
@@ -383,10 +386,11 @@ def _essential_pillars_block(
         companion_parts.append("caveman=ultra(prose humans,fragments bot-to-bot)")
     if "ponytail" not in stopped:
         companion_parts.append("ponytail=ultra(smallest change,keep validation/errors/security/tests)")
-    companion_parts.append("radio silence(no narration)")
+    if "radio_silence" not in stopped:
+        companion_parts.append("radio silence(no narration)")
+    header = "; ".join(companion_parts) + "\n" if companion_parts else ""
     return _rewrite_cli_lc(
-        "; ".join(companion_parts)
-        + "\n"
+        header
         + "python3 .chaos-engine/tool.py: Graphify brain explain <symbol>|--store graphify; "
         + 'MemPalace retrieve --store mempalace "<q>"; Memory memory query "<c>"\n'
         + "skills/chaos-engine/SKILL.md, skills/brain-retrieval/SKILL.md",
@@ -402,7 +406,9 @@ def active_pillars(session_id: str = "") -> tuple[str, ...]:
         pillars.append("caveman=ultra")
     if "ponytail" not in stopped:
         pillars.append("ponytail=ultra")
-    pillars.extend(("radio-silence", "graphify", "mempalace", "memory"))
+    if "radio_silence" not in stopped:
+        pillars.append("radio-silence")
+    pillars.extend(("graphify", "mempalace", "memory"))
     return tuple(pillars)
 
 

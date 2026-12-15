@@ -97,7 +97,14 @@ CORE_ENTRY_FILES = ("identity.md", "companions/ethics-card.md", "skills/chaos-en
 _COMPANION_FILES = {
     "caveman": "companions/caveman-ultra.md",
     "ponytail": "companions/ponytail-ultra.md",
+    "radio_silence": "companions/radio-silence.md",
 }
+_STOP_PHRASES = (
+    ("caveman", ("stop caveman", "--without-caveman")),
+    ("ponytail", ("stop ponytail", "--without-ponytail")),
+    ("radio_silence", ("stop radio silence", "verbose mode")),
+)
+_STYLE_MARKERS = {"<!-- caveman -->": "caveman", "<!-- ponytail -->": "ponytail", "<!-- radio silence -->": "radio_silence"}
 
 
 def stopped_companions(opt_out: str) -> frozenset[str]:
@@ -105,17 +112,12 @@ def stopped_companions(opt_out: str) -> frozenset[str]:
     folded = str(opt_out or "").casefold()
     if "normal mode" in folded:
         return frozenset(_COMPANION_FILES)
-    stopped = set()
-    if "stop caveman" in folded:
-        stopped.add("caveman")
-    if "stop ponytail" in folded:
-        stopped.add("ponytail")
-    return frozenset(stopped)
+    return frozenset(name for name, phrases in _STOP_PHRASES if any(p in folded for p in phrases))
 
 
 def entry_files(opt_out: str = "") -> tuple[str, ...]:
     stopped = stopped_companions(opt_out)
-    if len(stopped) >= len(_COMPANION_FILES):
+    if stopped >= frozenset(_COMPANION_FILES):
         return CORE_ENTRY_FILES
     return CORE_ENTRY_FILES + ("companions/style-card.md",)
 
@@ -158,21 +160,17 @@ def _style_sections(text: str) -> dict[str, str]:
     sections: dict[str, str] = {}
     current = ""
     for line in text.splitlines(keepends=True):
-        if line.startswith("<!-- caveman -->"):
-            current = "caveman"
+        hit = next((name for marker, name in _STYLE_MARKERS.items() if line.startswith(marker)), "")
+        if hit:
+            current = hit
             sections[current] = ""
-            continue
-        if line.startswith("<!-- ponytail -->"):
-            current = "ponytail"
-            sections[current] = ""
-            continue
-        if current:
+        elif current and line.strip() != "caveman=ultra. ponytail=ultra.":
             sections[current] += line
     return {name: body.strip() for name, body in sections.items()}
 
 
 def _companion_bundle(installed_root: Path, opt_out: str) -> str:
-    """One style card. Stop phrases drop a register. A divergent card file still shows."""
+    """One style card. Stop phrases drop a register independently. A divergent card file still shows."""
     stopped = stopped_companions(opt_out)
     card = overlay_file(installed_root, "companions/style-card.md")
     card_text = card.read_text(encoding="utf-8") if card.is_file() else ""
@@ -190,7 +188,7 @@ def _companion_bundle(installed_root: Path, opt_out: str) -> str:
             body = section or file_text
         if body:
             parts.append(f"<!-- {relative} -->\n{body}\n")
-    if not parts and card_text.strip():
+    if not parts and card_text.strip() and stopped < frozenset(_COMPANION_FILES):
         parts.append(f"<!-- companions/style-card.md -->\n{card_text.strip()}\n")
     return "\n".join(parts)
 

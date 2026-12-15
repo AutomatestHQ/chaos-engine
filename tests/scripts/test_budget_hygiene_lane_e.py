@@ -24,18 +24,15 @@ def _load(name: str, path: Path):
 
 
 class LaneEBudgetAndHygieneTests(unittest.TestCase):
-    def test_all_38_skill_descriptions_within_65_chars(self) -> None:
+    def test_all_28_skill_descriptions_within_65_chars(self) -> None:
         contract_pinned = {
             "chaos-engine",
-            "api-integration-testing",
             "security-audit",
-            "web-e2e-automation",
             "test-engineering",
             "test-env-setup",
-            "mobile-testing",
         }
         skills = sorted((ROOT / "harness" / "skills").glob("*/SKILL.md"))
-        self.assertEqual(len(skills), 38)
+        self.assertEqual(len(skills), 28)
         total_chars = 0
         for sp in skills:
             txt = sp.read_text(encoding="utf-8")

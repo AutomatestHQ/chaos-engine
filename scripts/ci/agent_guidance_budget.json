@@ -1,5 +1,5 @@
 {
-  "max_skill_listing_chars": 4000,
+  "max_skill_listing_chars": 2200,
   "host_skill_metadata_globs": {
     "claude": [
       "harness/skills/*/SKILL.md"

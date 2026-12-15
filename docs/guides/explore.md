@@ -42,7 +42,7 @@ Non-English facts keep the original text and add one summary line. When no trans
 
 ## Practice skills and industry
 
-Draft practice skills link `packs/java`, `packs/shaft`, `skills/web-e2e-automation`, `skills/mobile-testing`, and `skills/api-integration-testing`. They do not copy those packs. Every rule line has a citation (an upstream URL or a `path:line`). Generated skills use Agent Skills front matter (`name`, `description`).
+Draft practice skills link `packs/java`, `packs/shaft`, `skills/test-engineering/references/web-e2e-automation.md`, `skills/test-engineering/references/mobile-testing.md`, and `skills/test-engineering/references/api-integration-testing.md`. They do not copy those packs. Every rule line has a citation (an upstream URL or a `path:line`). Generated skills use Agent Skills front matter (`name`, `description`).
 
 Industry is inferred as telecom, banking, or insurance with a confidence score. An override flag replaces the guess. Glossary lines need a source. The consult answers use those citations.
 

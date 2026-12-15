@@ -24,7 +24,7 @@ from scripts.ci import env_doctor as mod  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 BANNED_TOKENS = ("ShaftHQ", "SHAFT_ENGINE")
-SKILL_DIRS = (skills_root(ROOT) / "test-env-setup", skills_root(ROOT) / "mobile-testing", )
+SKILL_DIRS = (skills_root(ROOT) / "test-env-setup", skills_root(ROOT) / "test-engineering", )
 
 
 class _Proc:
@@ -500,27 +500,29 @@ class EnvDoctorTest(unittest.TestCase):
                     text = path.read_text(encoding="utf-8")
                     for token in BANNED_TOKENS:
                         self.assertNotIn(token, text, path)
-        for name in ("test-env-setup", "mobile-testing"):
-            raw = (skills_root(ROOT) / name / "SKILL.md").read_bytes()
-            self.assertLessEqual(len(raw), 2048, name)
-            self.assertLessEqual(len(raw), 2000, name)
-            text = raw.decode("utf-8")
-            self.assertIn(f"name: {name}", text)
-            self.assertIn("license: MIT", text)
-            self.assertNotIn("permissions:", text)
-            description = _frontmatter_description(text)
-            self.assertGreaterEqual(len(description), 90, description)
-            self.assertLessEqual(len(description), 150, description)
-            self.assertIn("scripts/ci/env_doctor.py", text)
-        setup = (skills_root(ROOT) / "test-env-setup" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("Iron Law 7", setup)
-        self.assertIn("references/env-matrix.md", setup)
-        mobile = (skills_root(ROOT) / "mobile-testing" / "SKILL.md").read_text(encoding="utf-8")
-        for needle in ("references/execution-workflows.md", "references/mobile-retro-harness.md", "references/appium-driver-npm-recover.md", "references/mobile-automation-patterns.md", "test-env-setup", ):
+        setup_path = skills_root(ROOT) / "test-env-setup" / "SKILL.md"
+        raw = setup_path.read_bytes()
+        self.assertLessEqual(len(raw), 2048, "test-env-setup")
+        self.assertLessEqual(len(raw), 2000, "test-env-setup")
+        text = raw.decode("utf-8")
+        self.assertIn("name: test-env-setup", text)
+        self.assertIn("license: MIT", text)
+        self.assertNotIn("permissions:", text)
+        description = _frontmatter_description(text)
+        self.assertGreaterEqual(len(description), 45, description)
+        self.assertLessEqual(len(description), 150, description)
+        self.assertIn("scripts/ci/env_doctor.py", text)
+        self.assertIn("Iron Law 7", text)
+        self.assertIn("references/env-matrix.md", text)
+        mobile_path = skills_root(ROOT) / "test-engineering" / "references" / "mobile-testing.md"
+        self.assertLessEqual(len(mobile_path.read_bytes()), 2048, "mobile-testing.md")
+        mobile = mobile_path.read_text(encoding="utf-8")
+        self.assertIn("scripts/ci/env_doctor.py", mobile)
+        for needle in ("references/execution-workflows.md", "references/mobile-retro-harness.md", "references/appium-driver-npm-recover.md", "mobile-automation-patterns.md", "test-env-setup", ):
             self.assertIn(needle, mobile)
         doctor = execution_workflows_corpus(ROOT).split("\n## Test environment doctor\n", 1)[1].split("\n## ", 1)[0].encode("utf-8")
         matrix = (skills_root(ROOT) / "test-env-setup" / "references" / "env-matrix.md").read_bytes()
-        patterns = (skills_root(ROOT) / "mobile-testing" / "references" / "mobile-automation-patterns.md").read_bytes()
+        patterns = (skills_root(ROOT) / "test-engineering" / "references" / "mobile-automation-patterns.md").read_bytes()
         self.assertLessEqual(len(doctor), int(2.5 * 1024))
         self.assertLessEqual(len(matrix), int(5.0 * 1024))
         self.assertLessEqual(len(patterns), int(3.8 * 1024))

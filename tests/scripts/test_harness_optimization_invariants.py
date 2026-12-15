@@ -130,7 +130,7 @@ def test_work_github_playbook_matches_merge_policy() -> None:
 
 
 def test_opencode_delegate_example_brief_passes_dispatch_validators() -> None:
-    skill = _text("skills/opencode-delegate/SKILL.md")
+    skill = _text("skills/local-agency/references/opencode-delegate.md")
     fenced = re.findall(r"```[^\n]*\n(.*?)```", skill, re.DOTALL)
     brief = next(block for block in fenced if "frozen_files" in block)
     dispatch_path = skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py"

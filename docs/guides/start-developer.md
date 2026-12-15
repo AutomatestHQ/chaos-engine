@@ -8,7 +8,7 @@ Frontend and backend teams follow the same evidence-driven loop. Specs, Business
 ## Loop
 
 1. Confirm the story is `ready`: single problem, falsifiable `AC-*` criteria aligned with [product owner](start-product-owner.md) and [scrum master](start-scrum-master.md) gates.
-2. Agree failing automated checks across the right pyramid layers ([tester guide](start-tester.md), `non-functional-testing`) before baking implementation assumptions.
+2. Agree failing automated checks across the right pyramid layers ([tester guide](start-tester.md), `test-engineering`) before baking implementation assumptions.
 3. Build minimal, clean code on a fresh branch from `origin/main`, track progress in `ce-plan`, and sync `<overlay>/wiki/` or `docs/business-kb/` (`tool.py kb build-kb && tool.py vault lint`) when domain rules/routes change.
 4. Open one Draft PR, pass one fresh-context adversarial review + all CI budgets/shards, fix every finding, and promote to Ready.
 

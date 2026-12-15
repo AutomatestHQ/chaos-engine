@@ -44,4 +44,4 @@ When testing staging/localhost apps behind CI firewalls:
 
 ## Linked Skills
 
-- [lambdatest.md](lambdatest.md) | [env-matrix.md](env-matrix.md) | [mobile-devices-emulators.md](../../mobile-testing/references/mobile-devices-emulators.md) | [testng.md](../../test-engineering/references/testng.md) | [selenium-grid.md](../../web-e2e-automation/references/selenium-grid.md) | [github-actions-workflows.md](../../ci-cd/references/github-actions-workflows.md)
+- [lambdatest.md](lambdatest.md) | [env-matrix.md](env-matrix.md) | [mobile-devices-emulators.md](../../test-engineering/references/mobile-devices-emulators.md) | [testng.md](../../test-engineering/references/testng.md) | [selenium-grid.md](../../test-engineering/references/selenium-grid.md) | [github-actions-workflows.md](../../ci-cd/references/github-actions-workflows.md)

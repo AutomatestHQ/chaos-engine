@@ -1,6 +1,6 @@
 ---
 name: ci-cd
-description: "Use when auditing, designing, or speeding up CI/CD & PR waits."
+description: "Audit, design, or speed up CI/CD workflows & PR waits."
 license: MIT
 ---
 

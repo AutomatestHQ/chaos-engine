@@ -37,4 +37,4 @@ In Allure Java `3.x`, legacy `allure-junit5` is removed—depend on `io.qameta.a
 
 ## Linked Skills
 
-- [test-report-flake.md](test-report-flake.md) | [maven-surefire.md](maven-surefire.md) | [mobile-automation-patterns.md](../../mobile-testing/references/mobile-automation-patterns.md)
+- [test-report-flake.md](test-report-flake.md) | [maven-surefire.md](maven-surefire.md) | [mobile-automation-patterns.md](mobile-automation-patterns.md)

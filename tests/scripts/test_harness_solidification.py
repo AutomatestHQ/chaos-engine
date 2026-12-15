@@ -138,24 +138,24 @@ class HarnessSolidificationTests(unittest.TestCase):
             self.assertIn(f'command == "{cmd}"', brain_src)
 
         expected_tokens = {
-            "architect": ("--store graphify", "--store mempalace", "memory query"),
-            "codebase-onboarding": ("brain explain", "--store mempalace", "memory query"),
-            "incident-rca": ("--store mempalace", "graphify affected|path", "memory query"),
-            "engineering-craft": ("brain explain", "graphify query|affected", "memory query"),
-            "security-audit": ("graphify path|explain", "memory query"),
-            "product-discovery": ("memory query", "--store mempalace"),
-            "work-item": ("--store mempalace", "memory query"),
-            "token-and-context-efficiency": ("brain explain", "--store mempalace", "memory query"),
-            "self-improve": ("memory save --stdin", "brain kg-add|tunnel", "Graphify"),
+            "architect/SKILL.md": ("--store graphify", "--store mempalace", "memory query"),
+            "explore/references/codebase-onboarding.md": ("brain explain", "--store mempalace", "memory query"),
+            "incident-rca/SKILL.md": ("--store mempalace", "graphify affected|path", "memory query"),
+            "engineering-craft/SKILL.md": ("brain explain", "graphify query|affected", "memory query"),
+            "security-audit/SKILL.md": ("graphify path|explain", "memory query"),
+            "product-discovery/SKILL.md": ("memory query", "--store mempalace"),
+            "work-item/SKILL.md": ("--store mempalace", "memory query"),
+            "token-and-context-efficiency/SKILL.md": ("brain explain", "--store mempalace", "memory query"),
+            "self-improve/SKILL.md": ("memory save --stdin", "brain kg-add|tunnel", "Graphify"),
         }
-        for skill, tokens in expected_tokens.items():
-            body = (ROOT / "harness" / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        for skill_rel, tokens in expected_tokens.items():
+            body = (ROOT / "harness" / "skills" / skill_rel).read_text(encoding="utf-8")
             for tok in tokens:
-                self.assertIn(tok, body, f"{skill} missing Brain token {tok!r}")
+                self.assertIn(tok, body, f"{skill_rel} missing Brain token {tok!r}")
             # Validate every cited `tool.py brain <subcmd>` against brain_bridge.py commands.
             for match in re.finditer(r"tool\.py brain ([a-z|-]+)", body):
                 for subcmd in match.group(1).split("|"):
-                    self.assertIn(subcmd, valid_brain_cmds, f"{skill} cites invalid brain subcmd {subcmd!r}")
+                    self.assertIn(subcmd, valid_brain_cmds, f"{skill_rel} cites invalid brain subcmd {subcmd!r}")
 
 
 if __name__ == "__main__":

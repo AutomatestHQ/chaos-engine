@@ -1,6 +1,6 @@
 ---
 name: local-agency
-description: "Use in orchestrated mode for a free local writer before paid."
+description: "Orchestrated OpenCode free/local writer delegation."
 license: MIT
 permissions:
   - bash
@@ -29,4 +29,4 @@ Opt-in `orchestrated`-mode free-first writer path under the [delegation ladder](
 - Mandatory micro-brief: [brief-and-preflight.md](references/brief-and-preflight.md). A small-writer brief names at most 2 files, one invariant, pre-sliced line ranges, `frozen_files`, one `verify_cmd`, and stops after 2 failed verifies.
 - Rung 4 paid escalation: `delegation_gate.py record --root <worktree> --rung paid --free too-complex --effort low --tier cheapest`. Omitting `--root` writes the receipt for the process cwd.
 
-On demand: [opencode-delegate](../opencode-delegate/SKILL.md), [brief-and-preflight.md](references/brief-and-preflight.md), [grok-opencode-delegate](references/grok-opencode-delegate.md), [mega-pr-wave-synthesis.md](../kanban/references/mega-pr-wave-synthesis.md), [freetoken](../local-runtimes/references/freetoken.md), [omniroute](../local-runtimes/references/omniroute.md), [local-coding-delegate](../local-runtimes/references/local-coding-delegate.md), [identity-push-back.md](../../references/execution-workflows.md#identity-fact-grounded-push-back).
+On demand: [opencode-delegate](references/opencode-delegate.md), [brief-and-preflight.md](references/brief-and-preflight.md), [grok-opencode-delegate](references/grok-opencode-delegate.md), [mega-pr-wave-synthesis.md](../kanban/references/mega-pr-wave-synthesis.md), [freetoken](../local-runtimes/references/freetoken.md), [omniroute](../local-runtimes/references/omniroute.md), [local-coding-delegate](../local-runtimes/references/local-coding-delegate.md), [identity-push-back.md](../../references/execution-workflows.md#identity-fact-grounded-push-back).

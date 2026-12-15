@@ -54,10 +54,10 @@ mindmap
 
 ## Peer Hub Cards
 
-- **Web:** [locators-dom.md](../../web-e2e-automation/references/locators-dom.md), [playwright.md](../../web-e2e-automation/references/playwright.md), [selenium-bidi.md](../../web-e2e-automation/references/selenium-bidi.md), [selenium-grid.md](../../web-e2e-automation/references/selenium-grid.md)
-- **Mobile:** [appium-server-drivers.md](../../mobile-testing/references/appium-server-drivers.md), [mobile-devices-emulators.md](../../mobile-testing/references/mobile-devices-emulators.md), [mobile-automation-patterns.md](../../mobile-testing/references/mobile-automation-patterns.md)
+- **Web:** [locators-dom.md](locators-dom.md), [playwright.md](playwright.md), [selenium-bidi.md](selenium-bidi.md), [selenium-grid.md](selenium-grid.md)
+- **Mobile:** [appium-server-drivers.md](appium-server-drivers.md), [mobile-devices-emulators.md](mobile-devices-emulators.md), [mobile-automation-patterns.md](mobile-automation-patterns.md)
 - **Grids:** [env-matrix.md](../../test-env-setup/references/env-matrix.md), [browserstack.md](../../test-env-setup/references/browserstack.md), [lambdatest.md](../../test-env-setup/references/lambdatest.md)
 - **Craft:** [oop-principles.md](../../engineering-craft/references/oop-principles.md), [java-coding.md](../../engineering-craft/references/java-coding.md), [typescript-coding.md](../../engineering-craft/references/typescript-coding.md), [vscode.md](../../engineering-craft/references/vscode.md), [intellij-idea-mcp.md](../../engineering-craft/references/intellij-idea-mcp.md)
 - **CI/CD:** [github-actions-workflows.md](../../ci-cd/references/github-actions-workflows.md), [feature-flags-and-migrations.md](../../ci-cd/references/feature-flags-and-migrations.md)
-- **Non-Functional:** [performance-and-load.md](../../non-functional-testing/references/performance-and-load.md), [accessibility-wcag.md](../../non-functional-testing/references/accessibility-wcag.md), [visual-regression.md](../../non-functional-testing/references/visual-regression.md), [chaos-and-fault-injection.md](../../non-functional-testing/references/chaos-and-fault-injection.md)
-- **API/Sec:** [consumer-contracts-and-async.md](../../api-integration-testing/references/consumer-contracts-and-async.md), [dast-and-fuzzing.md](../../security-audit/references/dast-and-fuzzing.md)
+- **Non-Functional:** [performance-and-load.md](performance-and-load.md), [accessibility-wcag.md](accessibility-wcag.md), [visual-regression.md](visual-regression.md), [chaos-and-fault-injection.md](chaos-and-fault-injection.md)
+- **API/Sec:** [consumer-contracts-and-async.md](consumer-contracts-and-async.md), [dast-and-fuzzing.md](../../security-audit/references/dast-and-fuzzing.md)

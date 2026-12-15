@@ -104,11 +104,11 @@ class SkillByteCapTests(unittest.TestCase):
         self.assertLessEqual(self._size("skills/architect/SKILL.md"), 2200)
 
     def test_new_skills_cap(self):
-        for skill in ("codebase-onboarding", "product-discovery", "engineering-craft", "incident-rca", "sre-operations", "data-and-ai-systems"):
+        for skill in ("explore", "product-discovery", "engineering-craft", "incident-rca", "sre-operations", "data-and-ai-systems"):
             self.assertLessEqual(self._size(f"skills/{skill}/SKILL.md"), 2000, msg=skill)
 
     def test_reference_card_cap(self):
-        target_skills = ("architect", "codebase-onboarding", "product-discovery", "engineering-craft", "incident-rca", "sre-operations", "data-and-ai-systems", )
+        target_skills = ("architect", "explore", "product-discovery", "engineering-craft", "incident-rca", "sre-operations", "data-and-ai-systems", )
         for skill in target_skills:
             refs = SKILLS / skill / "references"
             self.assertTrue(refs.is_dir(), msg=f"missing references dir for {skill}")
@@ -131,12 +131,12 @@ class SkillByteCapTests(unittest.TestCase):
                 target = (skill_dir / link).resolve()
                 self.assertTrue(target.is_file(), msg=f"broken link {link} in {skill_md}")
 
-    def test_architect_has_ten_cards(self):
+    def test_architect_has_fifteen_cards(self):
         refs = sorted((SKILLS / "architect/references").glob("*.md"))
-        self.assertEqual(14, len(refs))
+        self.assertEqual(15, len(refs))
 
     def test_new_skills_card_counts(self):
-        expected = {"codebase-onboarding": 5, "product-discovery": 6, "engineering-craft": 11, "incident-rca": 5, "sre-operations": 3, "data-and-ai-systems": 2, }
+        expected = {"explore": 6, "product-discovery": 6, "engineering-craft": 11, "incident-rca": 5, "sre-operations": 3, "data-and-ai-systems": 2, }
         for skill, count in expected.items():
             refs = list((SKILLS / skill / "references").glob("*.md"))
             self.assertEqual(count, len(refs), msg=skill)

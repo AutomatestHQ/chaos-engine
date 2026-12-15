@@ -1,6 +1,6 @@
 ---
 name: self-improve
-description: "Use after delivery to file harness issues and queue retro tips."
+description: "Post-delivery Learning Session for harness & retro tips."
 ---
 
 # self-improve — ChaosEngine learning & adapting
@@ -27,4 +27,4 @@ Full procedure and retrospective format: [references/session-procedure.md](refer
 
 Wrap `learning.py`; never auto-install patches or write unverified output into trusted memory/skills. Lessons need named outcomes. Write-backs: Memory (`tool.py memory save --stdin`), MemPalace KG (`tool.py brain kg-add|tunnel`), Graphify maintenance flag ([retrieve-first](../../references/retrieve-first.md#the-completion-half)).
 
-Write the learning retrospective only after the merge SHA exists and after subagents and monitors have exited. A non-required check must not start the note and must not be the only reason the note waits. Abstract/generalize corrections and failures, dedupe against `main` + open/closed issues, then file surviving rules under the #417 gate via `gh` on configured upstream (`scripts/ci/chaos-engine-upstream.txt` external-example or `CHAOS_ENGINE_UPSTREAM_REPO`) for CE or the project that uses ChaosEngine after owner approval. Close with `nothing actionable` (when empty) or `awaiting approval:` drafts + Evidence pack (`runtime/ticket_evidence.py`: date, tip SHA, PR/issue URLs, CI URLs, log excerpt, checkpoint; fail closed without `<!-- evidence-pack: waived -->`).
+Write the learning retrospective only after the merge SHA exists and after subagents and monitors have exited. A non-required check must not start the note and must not be the only reason the note waits. Abstract/generalize corrections and failures, dedupe against `main` + open/closed issues, then file surviving rules under the #417 gate via `gh` on configured upstream (`CHAOS_ENGINE_UPSTREAM_REPO` or repository git remote) for CE or the project that uses ChaosEngine after owner approval. Close with `nothing actionable` (when empty) or `awaiting approval:` drafts + Evidence pack (`runtime/ticket_evidence.py`: date, tip SHA, PR/issue URLs, CI URLs, log excerpt, checkpoint; fail closed without `<!-- evidence-pack: waived -->`).

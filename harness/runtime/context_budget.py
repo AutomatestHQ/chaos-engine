@@ -636,6 +636,24 @@ def session_memory_card(root: Path) -> dict[str, object]:
     return {"text": text, "titles": titles, "listed": len(titles)}
 
 
+DEFAULT_MICRO_BRIEF_CONTEXT = 65536
+MICRO_BRIEF_MAX_FILES = 2
+
+
+def micro_brief_budget(served_context: int | None = None) -> dict[str, int]:
+    """Return canonical micro-brief limits shared across work-item, kanban, and dispatch."""
+    budget = (
+        int(served_context)
+        if isinstance(served_context, int) and not isinstance(served_context, bool) and served_context > 0
+        else DEFAULT_MICRO_BRIEF_CONTEXT
+    )
+    return {
+        "context_budget": budget,
+        "max_files": MICRO_BRIEF_MAX_FILES,
+        "max_verify_commands": 1,
+    }
+
+
 def consultant_decision_rejection(decision: str, tests_root: Path | None = None) -> str | None:
     """Reject a consultant decision that does not name an existing covering test."""
     named = []

@@ -30,7 +30,7 @@ python3 -m unittest tests.scripts.test_sdlc_flows_8059
 
 After the five steps above, route the evidence. The story is ready before any tool runs. Test analysis and the plan come next. A read-only environment doctor (`scripts/ci/env_doctor.py`) checks the machine without installing or mutating it. Specialized testing skills then produce the checks. Standardized reporting and the quality gates collect one result. Intent-match review asks whether those checks match the story.
 
-The consultant stack is on demand: [test engineering](../../harness/skills/test-engineering/SKILL.md), [API integration testing](../../harness/skills/api-integration-testing/SKILL.md), [web end-to-end automation](../../harness/skills/web-e2e-automation/SKILL.md), [mobile testing](../../harness/skills/mobile-testing/SKILL.md), [test environment setup](../../harness/skills/test-env-setup/SKILL.md), and [security audit](../../harness/skills/security-audit/SKILL.md). SHAFT pack routing stays with the detected project.
+The consultant stack is on demand: [test engineering](../../harness/skills/test-engineering/SKILL.md), [API integration testing](../../harness/skills/test-engineering/references/api-integration-testing.md), [web end-to-end automation](../../harness/skills/test-engineering/references/web-e2e-automation.md), [mobile testing](../../harness/skills/test-engineering/references/mobile-testing.md), [test environment setup](../../harness/skills/test-env-setup/SKILL.md), and [security audit](../../harness/skills/security-audit/SKILL.md). SHAFT pack routing stays with the detected project.
 
 ```mermaid
 flowchart TD

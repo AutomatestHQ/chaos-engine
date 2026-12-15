@@ -1,8 +1,3 @@
----
-name: opencode-delegate
-description: "Use to delegate one free local OpenCode writer pass to edit."
----
-
 # OpenCode delegate
 
 In opt-in `orchestrated` mode, the orchestrator delegates a free writer instead of editing the tree directly (default execution mode is `single`). Do these steps in order:
@@ -13,7 +8,7 @@ In opt-in `orchestrated` mode, the orchestrator delegates a free writer instead 
 4. Run `dispatch.py argv` once.
 5. Run the printed opencode command.
 
-`dispatch.py argv` uses context budget 65536 unless the chosen runtime reports `served_context`. Preflight calls `validate_brief_check` and `validate_small_context_brief` from `harness/skills/local-agency/scripts/dispatch.py` with budget 65536 on the brief file text.
+`dispatch.py argv` uses context budget `context_budget.DEFAULT_MICRO_BRIEF_CONTEXT` (65536) unless the chosen runtime reports `served_context`. Preflight calls `validate_brief_check` and `validate_small_context_brief` from `harness/skills/local-agency/scripts/dispatch.py` with budget 65536 on the brief file text.
 
 The gate sentence "the free writer command must name the brief file" also means a required brief phrase is missing. Fix the brief and re-run preflight. Do not launch until preflight exits 0.
 
@@ -52,7 +47,7 @@ acceptance: the receipt call is present
 test command: python3 -m pytest -q tests/scripts/test_harness_optimization_invariants.py
 verify: python3 -m pytest -q tests/scripts/test_harness_optimization_invariants.py
 stop: stop when that test passes
-brief_path /tmp/ce-opencode-delegate-example-brief.md
-The launch prompt must contain brief_path and the absolute brief path /tmp/ce-opencode-delegate-example-brief.md.
+brief_path <tmp>/ce-opencode-delegate-example-brief.md
+The launch prompt must contain brief_path and the absolute brief path <tmp>/ce-opencode-delegate-example-brief.md.
 The shell command must contain --variant high.
 ```

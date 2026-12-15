@@ -1,6 +1,6 @@
 ---
 name: owner-consult
-description: "Use when owner input is required before acting on a decision."
+description: "Read-only product decision before cutting scope."
 license: MIT
 permissions:
   - read
@@ -19,7 +19,7 @@ Load this when the owner asks for a consultant or a product owner, or a scope cu
 - The consultant returns decisions. It does not write code.
 - When `.chaos-engine-state/user-overlay-pointer.md` lists a Resident Product Owner / Domain Consultant skill (`*-domain-po`), load it plus `python3 .chaos-engine/tool.py kb brief "<topic>"` before deciding ([domain-business-dsl-layers.md](../../references/domain-business-dsl-layers.md)).
 - No git writes. No GitHub posts. No pull request.
-- Radio silence means the consultant does not ask the owner. It decides and names the reason.
+- Radio silence limits autonomous consultant decisions strictly to non-blocking, reversible trade-offs; `companions/style-card.md` wins for any blocking, irreversible, or external decision.
 - When the owner asks for the highest capability, use the strongest model the host lists. Do not hand the decision to a cheaper writer.
 - One decision per question. Stop after the record.
 - A decision names ship, defer, or close-only, and the behavior.

@@ -1,6 +1,6 @@
 ---
 name: pre-done-self-review
-description: "Use before claiming Done or handoff to reconcile every item."
+description: "Pre-done reconciliation: check rules, evidence & tables."
 license: MIT
 permissions:
   - read

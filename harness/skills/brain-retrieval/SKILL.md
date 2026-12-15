@@ -1,6 +1,6 @@
 ---
 name: brain-retrieval
-description: "Use when tracing callers, impact, and why a decision was made."
+description: "Trace callers, impact, and prior ChaosBrain decisions."
 license: MIT
 ---
 
