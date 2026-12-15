@@ -822,7 +822,7 @@ def maintain_commands(installed_root: Path, project: Path) -> list[list[str]]:
     manifest = json.loads((installed_root / "manifest.json").read_text(encoding="utf-8"))
     source = manifest.get("source", {})
     uh = _upgrade_helper(installed_root)
-    python = (uh["discover_or_provision_python_314"](project, auto_install=False) if uh else None) or sys.executable
+    python = sys.executable if sys.version_info >= (3, 14) else ((uh["discover_or_provision_python_314"](project, auto_install=False) if uh else None) or sys.executable)
     if source.get("kind") == "local":
         try:
             reinstall = local_reinstall_command(project)
@@ -935,10 +935,13 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
         if not uh:
             print("upgrade: upgrade_helper missing", file=sys.stderr)
             return 1
-        scan_root = next((arguments[i + 1] for i, a in enumerate(arguments) if a == "--scan-root" and i + 1 < len(arguments)),
+        scan_root = next((arguments[i + 1] for i, a in enumerate(arguments) if a == "--scan-root" and i + 1 < len(arguments) and not arguments[i + 1].startswith("-")),
                          next((a.split("=", 1)[1] for a in arguments if a.startswith("--scan-root=")), ""))
+        if not scan_root.strip():
+            print("upgrade: --scan-root requires a path value", file=sys.stderr)
+            return 2
         keeps = tuple(arguments[i + 1] for i, a in enumerate(arguments) if a == "--keep-project" and i + 1 < len(arguments)) + tuple(a.split("=", 1)[1] for a in arguments if a.startswith("--keep-project="))
-        out = uh["sweep_workspaces"](Path(scan_root or "."), migrate_to_user="--migrate-to-user" in arguments, keep_projects=keeps, dry_run="--dry-run" in arguments or "-n" in arguments, yes="--yes" in arguments or "--no-input" in arguments, runner=runner)
+        out = uh["sweep_workspaces"](Path(scan_root), migrate_to_user="--migrate-to-user" in arguments, keep_projects=keeps, dry_run="--dry-run" in arguments or "-n" in arguments, yes="--yes" in arguments or "--no-input" in arguments, runner=runner)
         print(out if isinstance(out, str) else __import__("json").dumps(out, sort_keys=True))
         return 1 if out.get("failed") or out.get("error") else 0
     given = lambda flag: flag in arguments or any(item.startswith(flag + "=") for item in arguments)
@@ -957,7 +960,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
     except (OSError, ValueError, subprocess.CalledProcessError): repository, branch = "", ""
     repository = repository or os.environ.get("CHAOS_ENGINE_REPOSITORY") or "ShaftHQ/chaosengine-harness"
     branch = branch or os.environ.get("CHAOS_ENGINE_BRANCH") or "main"
-    py = (uh["discover_or_provision_python_314"](project) if uh else None) or sys.executable
+    py = sys.executable if sys.version_info >= (3, 14) else ((uh["discover_or_provision_python_314"](project) if uh else None) or sys.executable)
     cmd = [py, str(bootstrap)]
     if not given("--project"): cmd.extend(["--project", str(project)])
     if not given("--repository") and not given("--source"): cmd.extend(["--repository", repository])

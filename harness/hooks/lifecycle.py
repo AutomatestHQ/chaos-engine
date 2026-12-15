@@ -741,16 +741,19 @@ def session_start_context(
                     health_status, health_reason = gh_mod.guard_health(target_proj)
                     if health_status != "pass" or health_reason == "not installed":
                         parity_note = "User-scope parity: run `tool.py self-heal` to wire git hooks into this project."
-    with contextlib.suppress(Exception):
-        target_proj = project if project is not None else _state_root()
-        if (target_proj / ".git").exists():
-            heal_path = _overlay_module("chaosbrain_heal.py")
-            if heal_path.is_file():
-                heal_mod = _ce_load_module("ce_chaosbrain_heal_ss", heal_path)
-                if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (target_proj / ".chaos-engine").is_dir():
-                    heal_mod.ensure_user_scope_project_hooks(target_proj)
-                if (target_proj / ".chaos-engine").is_dir() or os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
-                    heal_mod.probe_and_heal_pillars(target_proj, auto_heal=True)
+    if effective_event == "SessionStart" and session_id != "silent-verify":
+        with contextlib.suppress(Exception):
+            target_proj = project if project is not None else _state_root()
+            if (target_proj / ".git").exists():
+                heal_path = _overlay_module("chaosbrain_heal.py")
+                if heal_path.is_file():
+                    heal_mod = _ce_load_module("ce_chaosbrain_heal_ss", heal_path)
+                    raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+                    payload_dir = Path(raw_payload) if raw_payload else None
+                    if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (target_proj / ".chaos-engine").is_dir():
+                        heal_mod.ensure_user_scope_project_hooks(target_proj, payload_root=payload_dir)
+                    if (target_proj / ".chaos-engine").is_dir() or os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
+                        heal_mod.probe_and_heal_pillars(target_proj, auto_heal=True)
     with contextlib.suppress(Exception):
         stamp_cards_loaded(session_id, project=project)
     if session_id and effective_event in {"SessionStart", "SubagentStart"}:

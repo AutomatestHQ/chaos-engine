@@ -472,6 +472,7 @@ def _run_bundled_install(args) -> int:
         ("--allow-downgrade", "allow_downgrade"),
         ("--keep-backup", "keep_backup"),
         ("--overwrite-edits", "overwrite_edits"),
+        ("--build-dsl", "build_dsl"),
     ):
         if getattr(args, attr, False):
             argv.append(flag)
@@ -543,6 +544,8 @@ def apply_install_flags(args) -> dict[str, str | None]:
         assign("CHAOS_ENGINE_KEEP_BACKUP", "1")
     if getattr(args, "overwrite_edits", False):
         assign("CHAOS_ENGINE_OVERWRITE_EDITS", "1")
+    if getattr(args, "build_dsl", False):
+        assign("CHAOS_ENGINE_BUILD_DSL", "1")
     skills = getattr(args, "shaft_skills_version", None)
     if isinstance(skills, str) and skills.strip():
         assign("CHAOS_ENGINE_SHAFT_SKILLS_VERSION", skills.strip())
@@ -617,24 +620,32 @@ def _trace(result, traces, *, session_id: str | None = None):
    return p
   except Exception:return
 
-def _bootstrap_find_or_install_py314() -> str | None:
-    """Resolve or auto-provision managed Python 3.14+ via stdlib before failing floor (#906)."""
-    home = Path.home()
+def _bootstrap_data_and_state_roots() -> tuple[list[Path], list[Path]]:
+    raw_home = next((os.environ.get(k, "").strip() for k in ("CHAOS_ENGINE_USER_HOME", "HOME", "USERPROFILE") if os.environ.get(k, "").strip()), "")
+    home = Path(os.path.expandvars(os.path.expanduser(raw_home))) if raw_home else Path(os.path.expanduser("~"))
     xdg_data = os.environ.get("XDG_DATA_HOME", "").strip()
     xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
     local_app = os.environ.get("LOCALAPPDATA", "").strip()
-    data_roots = [Path(xdg_data) / "chaos-engine" if xdg_data else home / ".local" / "share" / "chaos-engine"]
-    state_roots = [Path(xdg_state) / "chaos-engine" if xdg_state else home / ".local" / "state" / "chaos-engine"]
+    data_roots: list[Path] = []
+    state_roots: list[Path] = []
+    if os.name == "nt":
+        data_roots.append(Path(local_app) / "chaos-engine" if local_app else home / "AppData" / "Local" / "chaos-engine")
+        state_roots.append(Path(local_app) / "chaos-engine" / "state" if local_app else home / "AppData" / "Local" / "chaos-engine" / "state")
+    elif sys.platform == "darwin":
+        data_roots.append(home / "Library" / "Application Support" / "chaos-engine")
+        state_roots.append(home / "Library" / "Application Support" / "chaos-engine" / "state")
+    data_roots.append(Path(xdg_data) / "chaos-engine" if xdg_data else home / ".local" / "share" / "chaos-engine")
+    state_roots.append(Path(xdg_state) / "chaos-engine" if xdg_state else home / ".local" / "state" / "chaos-engine")
     if os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip():
         data_roots.insert(0, Path(os.environ["CHAOS_ENGINE_USER_DIR"].strip()))
     if os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip():
         state_roots.insert(0, Path(os.environ["CHAOS_ENGINE_STATE_DIR"].strip()))
-    if sys.platform == "darwin":
-        data_roots.append(home / "Library" / "Application Support" / "chaos-engine")
-        state_roots.append(home / "Library" / "Application Support" / "chaos-engine" / "state")
-    if local_app:
-        data_roots.append(Path(local_app) / "chaos-engine")
-        state_roots.append(Path(local_app) / "chaos-engine" / "state")
+    return data_roots, state_roots
+
+
+def _bootstrap_find_or_install_py314() -> str | None:
+    """Resolve or auto-provision managed Python 3.14+ via stdlib before failing floor (#906)."""
+    data_roots, state_roots = _bootstrap_data_and_state_roots()
 
     cands: list[str] = []
     for st in [Path.cwd() / ".chaos-engine-state", *state_roots]:
@@ -696,7 +707,7 @@ def main() -> int:
     utf8_text_stream(sys.stdout)
     harden_stream_encoding(sys.stderr)
     if sys.version_info < MINIMUM_PYTHON:
-        if not os.environ.get("CHAOS_ENGINE_REEXEC_PY"):
+        if __name__ == "__main__" and not os.environ.get("CHAOS_ENGINE_REEXEC_PY") and not os.environ.get("PYTEST_CURRENT_TEST"):
             py314 = _bootstrap_find_or_install_py314()
             if py314:
                 os.environ["CHAOS_ENGINE_REEXEC_PY"] = os.path.realpath(py314)
@@ -846,8 +857,31 @@ def main() -> int:
             proj_path = Path(args.project).resolve()
             if (proj_path / ".git").exists():
                 try:
-                    import runtime.chaosbrain_heal as _cb_heal
-                    _cb_heal.probe_and_heal_pillars(proj_path, auto_heal=True)
+                    import importlib.util as _ilu
+                    heal_cands: list[Path] = []
+                    if isinstance(result.get("payload"), str) and result["payload"]:
+                        heal_cands.append(Path(result["payload"]) / "runtime" / "chaosbrain_heal.py")
+                    heal_cands.append(proj_path / ".chaos-engine" / "runtime" / "chaosbrain_heal.py")
+                    for dr in _bootstrap_data_and_state_roots()[0]:
+                        rcp = dr / "user-receipt.json"
+                        if rcp.is_file():
+                            try:
+                                cmt = str(json.loads(rcp.read_text(encoding="utf-8")).get("commit", "")).strip()
+                                if cmt:
+                                    heal_cands.append(dr / "payload" / cmt / "runtime" / "chaosbrain_heal.py")
+                            except (OSError, ValueError):
+                                pass
+                    heal_file = next((p for p in heal_cands if p.is_file()), None)
+                    if heal_file is not None:
+                        _sp = _ilu.spec_from_file_location("_ce_cb_heal_boot", heal_file)
+                        if _sp is not None and _sp.loader is not None:
+                            _cb_heal = _ilu.module_from_spec(_sp)
+                            sys.modules[_sp.name] = _cb_heal
+                            _sp.loader.exec_module(_cb_heal)
+                            _cb_heal.probe_and_heal_pillars(proj_path, auto_heal=True)
+                    else:
+                        import runtime.chaosbrain_heal as _cb_heal
+                        _cb_heal.probe_and_heal_pillars(proj_path, auto_heal=True)
                 except Exception as exc:  # noqa: BLE001 - optional post-verify DSL step never fails core install
                     if not getattr(args, "quiet", False):
                         print(f"Note: --build-dsl deferred: {exc}", file=sys.stderr)

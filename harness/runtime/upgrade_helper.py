@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import fnmatch
+import json
 import os
 import re
 import shutil
@@ -27,14 +28,18 @@ def _is_windows_stub(candidate: str) -> bool:
 
 
 def _safe_home() -> Path | None:
+    try:
+        from runtime import user_paths
+
+        return user_paths.home_dir()
+    except Exception:  # noqa: BLE001
+        pass
     for key in ("CHAOS_ENGINE_USER_HOME", "HOME", "USERPROFILE"):
         raw = os.environ.get(key, "").strip()
         if raw:
             return Path(os.path.expandvars(os.path.expanduser(raw)))
-    try:
-        return Path.home()
-    except RuntimeError:
-        return None
+    expanded = os.path.expanduser("~")
+    return Path(expanded) if expanded and expanded != "~" else None
 
 
 def _state_dirs(project: Path | None = None) -> list[Path]:
@@ -44,16 +49,18 @@ def _state_dirs(project: Path | None = None) -> list[Path]:
     if override := os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip():
         dirs.append(Path(override))
         return dirs
-    xdg = os.environ.get("XDG_STATE_HOME", "").strip()
     home = _safe_home()
-    if xdg:
+    if os.name == "nt":
+        if local := os.environ.get("LOCALAPPDATA", "").strip():
+            dirs.append(Path(local) / "chaos-engine" / "state")
+        if home is not None:
+            dirs.append(home / "AppData" / "Local" / "chaos-engine" / "state")
+    elif sys.platform == "darwin" and home is not None:
+        dirs.append(home / "Library" / "Application Support" / "chaos-engine" / "state")
+    if xdg := os.environ.get("XDG_STATE_HOME", "").strip():
         dirs.append(Path(xdg) / "chaos-engine")
     if home is not None:
         dirs.append(home / ".local" / "state" / "chaos-engine")
-        if sys.platform == "darwin":
-            dirs.append(home / "Library" / "Application Support" / "chaos-engine" / "state")
-    if local := os.environ.get("LOCALAPPDATA", "").strip():
-        dirs.append(Path(local) / "chaos-engine" / "state")
     return dirs
 
 
@@ -62,14 +69,17 @@ def _data_dirs() -> list[Path]:
         return [Path(override)]
     dirs: list[Path] = []
     home = _safe_home()
+    if os.name == "nt":
+        if local := os.environ.get("LOCALAPPDATA", "").strip():
+            dirs.append(Path(local) / "chaos-engine")
+        if home is not None:
+            dirs.append(home / "AppData" / "Local" / "chaos-engine")
+    elif sys.platform == "darwin" and home is not None:
+        dirs.append(home / "Library" / "Application Support" / "chaos-engine")
     if xdg := os.environ.get("XDG_DATA_HOME", "").strip():
         dirs.append(Path(xdg) / "chaos-engine")
     if home is not None:
         dirs.append(home / ".local" / "share" / "chaos-engine")
-        if sys.platform == "darwin":
-            dirs.append(home / "Library" / "Application Support" / "chaos-engine")
-    if local := os.environ.get("LOCALAPPDATA", "").strip():
-        dirs.append(Path(local) / "chaos-engine")
     return dirs
 
 
@@ -236,6 +246,30 @@ def bootstrap_embedded_version(path: Path) -> tuple[int, ...]:
     return ()
 
 
+def _user_payload_bootstraps(data_root: Path) -> list[Path]:
+    cands: list[Path] = []
+    receipt = data_root / "user-receipt.json"
+    if receipt.is_file() and not receipt.is_symlink():
+        try:
+            doc = json.loads(receipt.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            doc = {}
+        commit = str(doc.get("commit", "")).strip() if isinstance(doc, dict) else ""
+        if commit:
+            cands.append(data_root / "payload" / commit / "installer" / "bootstrap.py")
+            cands.append(data_root / "payload" / commit / "bootstrap.py")
+    cands.append(data_root / "current" / "bootstrap.py")
+    return cands
+
+
+def _resolve_real_bootstrap(path: Path) -> Path:
+    if path.parent.name != "installer":
+        nested = path.parent / "installer" / "bootstrap.py"
+        if nested.is_file() and not nested.is_symlink():
+            return nested
+    return path
+
+
 def select_newest_bootstrap(
     installed_root: Path,
     project: Path,
@@ -246,9 +280,12 @@ def select_newest_bootstrap(
     candidates: list[Path] = []
     if user_payload is not None:
         candidates.extend([user_payload / "bootstrap.py", user_payload / "installer" / "bootstrap.py"])
-    elif installed_root.name == ".chaos-engine" or os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip():
+    elif os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip() or (
+        installed_root.name == ".chaos-engine"
+        and ((installed_root / "VERSION").is_file() or not (installed_root / "bootstrap.py").is_file())
+    ):
         for data_root in _data_dirs():
-            candidates.append(data_root / "current" / "bootstrap.py")
+            candidates.extend(_user_payload_bootstraps(data_root))
     candidates.extend(
         [
             project / "installer" / "bootstrap.py",
@@ -287,7 +324,7 @@ def has_fallback_target(installed_root: Path) -> bool:
     """True when `installed_root` or user-scope payload can serve a consumer fallback upgrade."""
     if (installed_root / "bootstrap.py").is_file():
         return True
-    if os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip() or (installed_root / "VERSION").is_file():
+    if (installed_root / "VERSION").is_file():
         return any((d / "user-receipt.json").is_file() for d in _data_dirs())
     return False
 
@@ -301,7 +338,9 @@ def maintain_local_fallback_command(
     for data_root in _data_dirs():
         receipt = data_root / "user-receipt.json"
         if receipt.is_file():
-            boot = select_newest_bootstrap(installed_root, project, user_payload=data_root / "current")
+            boot = next((c for c in _user_payload_bootstraps(data_root) if c.is_file() and not c.is_symlink()), None)
+            if boot is None:
+                boot = select_newest_bootstrap(installed_root, project, user_payload=data_root / "current")
             if boot is not None:
                 return [
                     python_exe,
@@ -356,12 +395,22 @@ def has_intentional_project_scope_pin(project: Path) -> bool:
 def _matches_keep(repo: Path, patterns: tuple[str, ...]) -> bool:
     posix = repo.as_posix()
     name = repo.name
+    try:
+        repo_resolved = repo.resolve()
+    except OSError:
+        repo_resolved = repo
     for pat in patterns:
         p = str(pat).strip()
         if not p:
             continue
-        if fnmatch.fnmatch(posix, p) or fnmatch.fnmatch(name, p) or Path(p).expanduser().resolve() == repo.resolve():
+        if fnmatch.fnmatch(posix, p) or fnmatch.fnmatch(name, p):
             return True
+        if not any(ch in p for ch in "*?["):
+            try:
+                if Path(p).expanduser().resolve() == repo_resolved:
+                    return True
+            except OSError:
+                continue
     return False
 
 
@@ -394,10 +443,12 @@ def sweep_workspaces(
     yes: bool = False,
     runner: Any = subprocess.run,
     bootstrap_path: Path | None = None,
+    repository: str = DEFAULT_REPOSITORY,
+    branch: str = "main",
 ) -> dict[str, object]:
     """Scan a workspace root and selectively upgrade kept project overlays or migrate others."""
     workspaces = discover_overlay_workspaces(scan_root)
-    py314 = discover_or_provision_python_314(auto_install=False, runner=runner) or sys.executable
+    py314 = sys.executable if sys.version_info >= FLOOR_PYTHON else (discover_or_provision_python_314(auto_install=False, runner=runner) or sys.executable)
     boot = bootstrap_path or select_newest_bootstrap(Path(__file__).resolve().parents[1], Path(scan_root))
     summary: dict[str, object] = {
         "scanRoot": str(Path(scan_root).resolve()),
@@ -410,11 +461,12 @@ def sweep_workspaces(
     if boot is None or not boot.is_file():
         summary["error"] = "bootstrap.py not found"
         return summary
+    boot = _resolve_real_bootstrap(boot)
 
     temp_dir = Path(tempfile.mkdtemp(prefix="ce-sweep-bootstrap-"))
     staged_bootstrap = temp_dir / "bootstrap.py"
     try:
-        shutil.copyfile(boot, staged_bootstrap)
+        shutil.copy2(boot, staged_bootstrap)
         for ws in workspaces:
             pinned = has_intentional_project_scope_pin(ws) or _matches_keep(ws, keep_projects)
             action = "upgrade-project" if pinned else ("migrate-to-user" if migrate_to_user else "upgrade-project")
@@ -422,11 +474,11 @@ def sweep_workspaces(
                 bucket = "upgraded" if action == "upgrade-project" else "migrated"
                 summary[bucket].append(str(ws))  # type: ignore[union-attr]
                 continue
-            cmd = [py314, str(staged_bootstrap), "--project", str(ws)]
+            cmd = [py314, str(staged_bootstrap), "--project", str(ws), "--repository", repository, "--branch", branch]
             if action == "upgrade-project":
                 cmd.extend(["--scope", "project"])
             else:
-                cmd.append("--migrate-to-user")
+                cmd.extend(["--scope", "user", "--migrate-to-user"])
             if yes:
                 cmd.append("--yes")
             try:

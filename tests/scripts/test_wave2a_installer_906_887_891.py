@@ -168,8 +168,11 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
             for r in (pinned, keep_glob, unpinned, broken):
                 (r / ".chaos-engine").mkdir(parents=True)
             (pinned / ".chaos-engine.toml").write_text('[install]\nscope = "project"\n', encoding="utf-8")
-            boot = root / "bootstrap.py"
-            boot.write_text('_EMBEDDED_VERSION = "1.20261215.5"\n', encoding="utf-8")
+            (root / "installer").mkdir()
+            boot_shim = root / "bootstrap.py"
+            boot_shim.write_text('# shim\n', encoding="utf-8")
+            real_boot = root / "installer" / "bootstrap.py"
+            real_boot.write_text('_EMBEDDED_VERSION = "1.20261215.5"\n# REAL_INSTALLER_BOOT\n', encoding="utf-8")
 
             seen: list[tuple[Path, list[str], object]] = []
 
@@ -189,36 +192,61 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
                 dry_run=False,
                 yes=True,
                 runner=fake_runner,
-                bootstrap_path=boot,
+                bootstrap_path=boot_shim,
             )
             self.assertEqual(sorted([str(keep_glob.resolve()), str(pinned.resolve())]), sorted(res["upgraded"]))
             self.assertEqual([str(unpinned.resolve())], res["migrated"])
             self.assertEqual(1, len(res["failed"]))
             self.assertTrue(all(stdin == subprocess.DEVNULL for _cwd, _cmd, stdin in seen))
+            self.assertTrue(all("--repository" in cmd and "--branch" in cmd for _cwd, cmd, _stdin in seen))
             # Verify out-of-tree staged bootstrap was used instead of original boot path
-            self.assertTrue(all(cmd[1] != str(boot) for _cwd, cmd, _stdin in seen))
+            self.assertTrue(all(cmd[1] != str(boot_shim) and cmd[1] != str(real_boot) for _cwd, cmd, _stdin in seen))
+
+            tool = _load("wave2a_tool_scan_err", HARNESS / "tool.py")
+            self.assertEqual(2, tool.upgrade(ROOT / "harness", ["--scan-root"]))
 
 
 class Wave2AChaosBrainAndUserHooksTests(unittest.TestCase):
     def test_first_prompt_user_hooks_non_destructive_and_cached(self) -> None:
         heal = _load("wave2a_heal", HARNESS / "runtime" / "chaosbrain_heal.py")
         with tempfile.TemporaryDirectory() as td:
-            proj = Path(td)
-            self.assertEqual("skipped-non-project", heal.ensure_user_scope_project_hooks(proj)["status"])
+            root = Path(td)
+            proj = root / "repo"
+            state_dir = root / "state"
+            user_dir = root / "user"
+            payload = user_dir / "payload" / "abc123"
+            (payload / "hooks").mkdir(parents=True)
+            launcher = payload / "hooks" / "launch.py"
+            launcher.write_text("# launcher\n", encoding="utf-8")
+            proj.mkdir()
+            env = {
+                "CHAOS_ENGINE_STATE_DIR": str(state_dir),
+                "CHAOS_ENGINE_USER_DIR": str(user_dir),
+                "CHAOS_ENGINE_HOOK_LAYER": "user",
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                self.assertEqual("skipped-non-project", heal.ensure_user_scope_project_hooks(proj)["status"])
 
-            (proj / ".git").mkdir()
-            (proj / ".claude").mkdir()
-            (proj / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"custom": True}]}}), encoding="utf-8")
-            res1 = heal.ensure_user_scope_project_hooks(proj, commit="abc123")
-            self.assertEqual("initialized", res1["status"])
-            self.assertTrue((proj / ".gemini" / "settings.json").is_file())
-            self.assertTrue((proj / ".cursor" / "hooks.json").is_file())
-            # Existing custom hooks preserved untouched
-            claude_doc = json.loads((proj / ".claude" / "settings.json").read_text(encoding="utf-8"))
-            self.assertIn("PreToolUse", claude_doc["hooks"])
+                (proj / ".git").mkdir()
+                self.assertEqual("skipped", heal.ensure_user_scope_project_hooks(proj, commit="missing-commit")["status"])
 
-            res2 = heal.ensure_user_scope_project_hooks(proj, commit="abc123")
-            self.assertEqual("cached", res2["status"])
+                (proj / ".claude").mkdir()
+                (proj / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"custom": True}]}}), encoding="utf-8")
+                res1 = heal.ensure_user_scope_project_hooks(proj, payload_root=payload, commit="abc123")
+                self.assertEqual("initialized", res1["status"])
+                self.assertTrue((proj / ".gemini" / "settings.json").is_file())
+                self.assertTrue((proj / ".cursor" / "hooks.json").is_file())
+                gemini_text = (proj / ".gemini" / "settings.json").read_text(encoding="utf-8")
+                self.assertIn(str(launcher), gemini_text)
+                self.assertNotIn(".chaos-engine/hooks/launch.py", gemini_text)
+                # User-scope stamps stay outside repo when no .chaos-engine/ exists
+                self.assertFalse((proj / ".chaos-engine-state").exists())
+                # Existing custom hooks preserved untouched
+                claude_doc = json.loads((proj / ".claude" / "settings.json").read_text(encoding="utf-8"))
+                self.assertIn("PreToolUse", claude_doc["hooks"])
+
+                res2 = heal.ensure_user_scope_project_hooks(proj, payload_root=payload, commit="abc123")
+                self.assertEqual("cached", res2["status"])
 
     def test_chaosbrain_probe_and_heal_dsl_plus_callback_and_warm_latency(self) -> None:
         heal = _load("wave2a_heal_dsl", HARNESS / "runtime" / "chaosbrain_heal.py")
@@ -234,6 +262,7 @@ class Wave2AChaosBrainAndUserHooksTests(unittest.TestCase):
             warm = heal.probe_and_heal_pillars(proj, auto_heal=True)
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
             self.assertLess(elapsed_ms, 50.0)
+            self.assertTrue(warm["cached"])
             self.assertIn("pillars", warm)
 
     def test_build_dsl_option_wired_into_options_and_shell_shims(self) -> None:

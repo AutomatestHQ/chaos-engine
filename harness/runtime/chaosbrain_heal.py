@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import shlex
+import sys
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -12,6 +15,41 @@ from typing import Any, Callable
 CHAOSBRAIN_STAMP_FILE = "chaosbrain-health.json"
 USER_HOOKS_STAMP_FILE = "user-project-hooks.json"
 DEFAULT_STAMP_TTL_S = 3600.0
+_HOOK_HOST_CONFIGS = ("claude", "gemini", "cursor")
+
+
+def _sibling_module(name: str) -> Any | None:
+    try:
+        return __import__(f"runtime.{name}", fromlist=[name])
+    except ImportError:
+        pkg_parent = str(Path(__file__).resolve().parents[1])
+        if pkg_parent not in sys.path:
+            sys.path.insert(0, pkg_parent)
+            try:
+                return __import__(f"runtime.{name}", fromlist=[name])
+            except ImportError:
+                pass
+        path = Path(__file__).resolve().with_name(f"{name}.py")
+        if not path.is_file():
+            return None
+        spec = importlib.util.spec_from_file_location(f"_ce_heal_{name}", path)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+
+def _stamp_dir(root: Path, *, user_scope: bool = False) -> Path:
+    if (root / ".chaos-engine").is_dir():
+        return root / ".chaos-engine-state"
+    up = _sibling_module("user_paths")
+    if up is not None:
+        if user_scope or up.is_user_scoped_workspace(root):
+            return up.workspace_state_dir(root, user_state_root=up.state_dir())
+        return up.workspace_state_dir(root)
+    return root / ".chaos-engine-state"
 
 
 def _stamp_fresh(stamp_path: Path, *, expected_key: str = "", ttl_s: float = DEFAULT_STAMP_TTL_S) -> dict[str, Any] | None:
@@ -62,9 +100,10 @@ def _pillar_states(project: Path) -> dict[str, bool]:
 def _heal_dsl_pillar(project: Path) -> bool:
     """Safely initialize or rebuild the Product & Business DSL layer inside `project`."""
     try:
-        from runtime import domain_vault
-
-        result = domain_vault.build_kb(project)
+        dv = _sibling_module("domain_vault")
+        if dv is None:
+            raise ImportError("domain_vault missing")
+        result = dv.build_kb(project)
         return isinstance(result, dict) and bool(result.get("ok", True))
     except Exception:
         # Fallback: create non-destructive minimal vault skeleton if codebase has no recognized domain modules yet
@@ -88,10 +127,13 @@ def probe_and_heal_pillars(
 ) -> dict[str, object]:
     """Probe Memory, MemPalace, Graphify, and Product/Business DSL pillars, auto-healing DSL when absent."""
     root = Path(project).resolve()
-    stamp_path = root / ".chaos-engine-state" / CHAOSBRAIN_STAMP_FILE
+    stamp_path = _stamp_dir(root) / CHAOSBRAIN_STAMP_FILE
     cached = _stamp_fresh(stamp_path, expected_key=str(root), ttl_s=stamp_ttl_s)
-    if cached is not None and cached.get("status") == "healthy":
-        return {"status": "healthy", "cached": True, "pillars": cached.get("pillars", {}), "healed": []}
+    if cached is not None:
+        cached_status = str(cached.get("status", ""))
+        cached_dsl = bool((cached.get("pillars") or {}).get("dsl")) if isinstance(cached.get("pillars"), dict) else False
+        if cached_status == "healthy" or (cached_status == "partial" and (not auto_heal or cached_dsl)):
+            return {"status": cached_status, "cached": True, "pillars": cached.get("pillars", {}), "healed": []}
 
     states = _pillar_states(root)
     healed: list[str] = []
@@ -120,11 +162,64 @@ def probe_and_heal_pillars(
     return report
 
 
+def _resolve_launcher_and_hosts(
+    payload_root: Path | None,
+    hosts: tuple[str, ...] | list[str] | None,
+    commit: str,
+) -> tuple[Path | None, tuple[str, ...], str]:
+    up = _sibling_module("user_paths")
+    ul = _sibling_module("user_layer")
+    data_root = up.data_dir() if up is not None else None
+    receipt: dict[str, Any] = {}
+    if data_root is not None:
+        rcp = data_root / "user-receipt.json"
+        if rcp.is_file() and not rcp.is_symlink():
+            try:
+                loaded = json.loads(rcp.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    receipt = loaded
+            except (OSError, ValueError):
+                receipt = {}
+    eff_commit = commit or str(receipt.get("commit", "")).strip()
+    cands: list[Path] = []
+    if payload_root is not None:
+        cands.append(Path(payload_root) / "hooks" / "launch.py")
+    if env_pay := os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip():
+        cands.append(Path(env_pay) / "hooks" / "launch.py")
+    if data_root is not None:
+        cands.append(data_root / "current" / "launch.py")
+        if eff_commit:
+            cands.append(data_root / "payload" / eff_commit / "hooks" / "launch.py")
+    launcher = next((p for p in cands if p.is_file() and not p.is_symlink()), None)
+
+    resolved_hosts: tuple[str, ...]
+    if hosts is not None:
+        resolved_hosts = tuple(hosts)
+    elif isinstance(receipt.get("hosts"), list) and receipt["hosts"]:
+        resolved_hosts = tuple(
+            h for h in (str(x).strip().casefold() for x in receipt["hosts"]) if h in _HOOK_HOST_CONFIGS
+        )
+    else:
+        resolved_hosts = _HOOK_HOST_CONFIGS
+
+    managed_py = ""
+    if ul is not None and data_root is not None:
+        try:
+            managed_py = str(ul.resolve_managed_python(data_root, is_windows=(os.name == "nt"), fallback="") or "").strip()
+        except Exception:  # noqa: BLE001
+            managed_py = ""
+    if managed_py and managed_py != "py":
+        py_cli = f'"{managed_py}"' if os.name == "nt" and " " in managed_py else (managed_py if os.name == "nt" else shlex.quote(managed_py))
+    else:
+        py_cli = "py -3" if os.name == "nt" else "python3"
+    return launcher, resolved_hosts, py_cli
+
+
 def ensure_user_scope_project_hooks(
     project: Path,
     *,
     payload_root: Path | None = None,
-    hosts: tuple[str, ...] | list[str] = ("claude", "gemini", "cursor"),
+    hosts: tuple[str, ...] | list[str] | None = None,
     commit: str = "",
 ) -> dict[str, object]:
     """Idempotently ensure non-destructive per-project hook pointers on first prompt under `--scope user` (#891 S3)."""
@@ -132,15 +227,18 @@ def ensure_user_scope_project_hooks(
     if not (root / ".git").exists():
         return {"status": "skipped-non-project", "created": [], "preserved": []}
 
-    stamp_path = root / ".chaos-engine-state" / USER_HOOKS_STAMP_FILE
+    launcher, resolved_hosts, py_cli = _resolve_launcher_and_hosts(payload_root, hosts, commit)
+    if launcher is None:
+        return {"status": "skipped", "reason": "no-user-launcher", "created": [], "preserved": []}
+
+    stamp_path = _stamp_dir(root, user_scope=True) / USER_HOOKS_STAMP_FILE
     key = f"{root}:{commit or 'active'}"
     if (cached := _stamp_fresh(stamp_path, expected_key=key, ttl_s=86400.0)) is not None:
         return {"status": "cached", "created": [], "preserved": list(cached.get("preserved", []))}
 
     created: list[str] = []
     preserved: list[str] = []
-    py_cli = "py -3" if os.name == "nt" else "python3"
-    cmd_target = str((payload_root / "hooks" / "launch.py") if payload_root else ".chaos-engine/hooks/launch.py")
+    cmd_target = str(launcher)
     host_specs: dict[str, tuple[Path, dict[str, Any]]] = {
         "claude": (
             root / ".claude" / "settings.json",
@@ -156,7 +254,7 @@ def ensure_user_scope_project_hooks(
         ),
     }
 
-    for host in hosts:
+    for host in resolved_hosts:
         spec = host_specs.get(str(host).strip().casefold())
         if spec is None:
             continue

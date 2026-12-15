@@ -130,6 +130,23 @@ def relocate_wsl_cache(project: Path) -> None:
         print(corners.wsl_cache_path_hint(str(project)), file=sys.stderr)
 
 
+def _maybe_run_build_dsl(args, result: object) -> None:
+    want_dsl = bool(getattr(args, "build_dsl", False)) or os.environ.get("CHAOS_ENGINE_BUILD_DSL", "").strip().casefold() in {"1", "true", "yes"}
+    if not want_dsl or not isinstance(result, dict):
+        return
+    if result.get("status") in {"upgrade-skipped", "upgrade-failed", "dry-run", "manifest-missing"}:
+        return
+    proj_path = Path(args.project).resolve()
+    if not (proj_path / ".git").exists():
+        return
+    try:
+        import runtime.chaosbrain_heal as chaosbrain_heal
+        chaosbrain_heal.probe_and_heal_pillars(proj_path, auto_heal=True)
+    except Exception as exc:  # noqa: BLE001 - optional post-verify DSL step never fails core install
+        if not getattr(args, "quiet", False):
+            print(f"Note: --build-dsl deferred: {exc}", file=sys.stderr)
+
+
 def _run_install_command(args, requested, removed) -> object:
     """The `install` subcommand: the JSON result, or ``_HANDLED`` for an unchanged no-op."""
     relocate_wsl_cache(Path(getattr(args, "project", ".")))
@@ -184,7 +201,9 @@ def _run_install_command(args, requested, removed) -> object:
     if replaced == "dry-run":
         return _HANDLED
     if getattr(args, "_user_scope", False):
-        return _install_user_scope(args)
+        user_result = _install_user_scope(args)
+        _maybe_run_build_dsl(args, user_result)
+        return user_result
     args.project = lift_consumer_project(Path(args.project))
     if args.from_bundle is not None:
         args.source, args.commit = extract_bundle(
@@ -346,6 +365,7 @@ def _run_install_command(args, requested, removed) -> object:
         sys.stderr.write(
             ux_wizard.next_60_card(str(host), project=str(getattr(args, "project", ".")))
         )
+    _maybe_run_build_dsl(args, result)
     return result
 
 
