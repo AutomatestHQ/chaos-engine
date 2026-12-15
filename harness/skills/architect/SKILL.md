@@ -19,6 +19,8 @@ Principal Architect contract: [bigger-picture-first](../../references/work-githu
 | One module, reversible | add 02, 05, 07, 10 |
 | Public contract / hard to reverse | all relevant; 10 ADR mandatory |
 
+- **Backlog / Program / Multi-Stream**: load `references/15-deep-gap-conflict-wave-reasoning.md`.
+
 ## Cards
 
 | # | Card | File |
@@ -37,6 +39,7 @@ Principal Architect contract: [bigger-picture-first](../../references/work-githu
 | 12 | ADR & trade-off matrix template | [12](references/adr-and-tradeoffs.md) |
 | 13 | Forensic epic & parity audit | [13](references/forensic-epic-audit.md) |
 | 14 | 4-part handoff, JTBD & kill criteria | [14](references/four-part-handoff-and-kill-criteria.md) |
+| 15 | [`15-deep-gap-conflict-wave-reasoning.md`](references/15-deep-gap-conflict-wave-reasoning.md) | Backlog/program 5-layer gap, conflict & wave DAGs |
 
 Load ONE card per turn.
 
