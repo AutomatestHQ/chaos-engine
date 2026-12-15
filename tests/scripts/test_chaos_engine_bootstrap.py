@@ -813,8 +813,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             self.assertEqual("local", before["source"]["kind"])
             opener, _ = self.opener([(COMMIT_ONE, "")])
 
-            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_KEEP_BACKUP": "1"}):
-                result = module.install_latest(project, repository="Example/Project", branch="main", skip_tools=True, opener=opener, )
+            result = module.install_latest(project, repository="Example/Project", branch="main", skip_tools=True, opener=opener, )
 
             self.assertEqual(COMMIT_ONE, result["commit"])
             current = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
@@ -822,11 +821,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             self.assertEqual("git-digest", current["source"]["kind"])
             self.assertNotIn("repository", current["source"])
             self.assertEqual(before, backup)
-
-            opener_default, _ = self.opener([(COMMIT_ONE, "")])
-            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_KEEP_BACKUP": "0"}):
-                module.install_latest(project, repository="Example/Project", branch="main", skip_tools=True, opener=opener_default, )
-            self.assertFalse((project / ".chaos-engine.backup").exists())
 
     def test_failed_full_migration_restores_the_prior_local_manifest(self):
         module = load()

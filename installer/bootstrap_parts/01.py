@@ -235,6 +235,15 @@ def clear_stale_install_failure_artifacts(
     if not keep_backup:
         try:
             for core_bak in proj.glob(".chaos-engine.backup*"):
+                # Preserve committed rollback generation (used by install rollback) while sweeping
+                # stale rotation leftovers (.old/.next) and incomplete .chaos-engine.backup dirs.
+                if (
+                    core_bak.name == ".chaos-engine.backup"
+                    and core_bak.is_dir()
+                    and not _is_reparse(core_bak)
+                    and (core_bak / "manifest.json").is_file()
+                ):
+                    continue
                 _rmtree_best_effort(core_bak)
         except OSError:
             pass

@@ -406,9 +406,12 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, mon
     stale_prev = project / ".git" / "chaos-engine" / "mempalace.previous-20261201000000"
     stale_prev.mkdir()
     (stale_prev / "old.txt").write_text("stale\n", encoding="utf-8")
-    stale_core_bak = project / ".chaos-engine.backup"
+    stale_core_bak = project / ".chaos-engine.backup.old"
     stale_core_bak.mkdir()
     (stale_core_bak / "old.py").write_text("old\n", encoding="utf-8")
+    valid_rollback_bak = project / ".chaos-engine.backup"
+    valid_rollback_bak.mkdir()
+    (valid_rollback_bak / "manifest.json").write_text('{"files":{}}\n', encoding="utf-8")
 
     # Consecutive failures create distinct session-ID'd files and print resolved absolute paths.
     sids = []
@@ -471,6 +474,7 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path, mon
     assert not (state / "agent-prompt.md").exists()
     assert not another_bak.exists()
     assert not stale_core_bak.exists()
+    assert (valid_rollback_bak / "manifest.json").is_file()
     assert not stale_prev.exists()
     assert user_doc.read_text(encoding="utf-8") == "user content\n"
     assert (palace_dir / "sqlite_exact.sqlite3").is_file()
