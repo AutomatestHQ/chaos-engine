@@ -1571,7 +1571,7 @@ def _clear_stale_session_plan(cwd_path: Path, session_id: str) -> None:
 def _sync_plan_subagent_start(event: dict, cwd_path: Path) -> None:
     if (autoseed := _plan_autoseed_api()) is None:
         return
-    role = str(event.get("agent_type") or event.get("subagent_type") or event.get("agent_id") or "subagent").strip()
+    role = str(event.get("agent_type") or event.get("agentType") or event.get("subagent_type") or event.get("subagentType") or event.get("agent_id") or "subagent").strip()
     target = str(event.get("description") or event.get("prompt") or event.get("name") or role).strip()[:80]
     root = _plan_repo_root(cwd_path)
     raw_sid = str(event.get("session_id") or event.get("sessionId") or "")
@@ -1666,7 +1666,7 @@ def _sync_plan_post_tool(event: dict, tool_name: str, tool_input: object, comman
             stype = ""
             if isinstance(tool_input, Mapping):
                 desc = str(tool_input.get("description") or tool_input.get("name") or tool_input.get("target") or "")
-                stype = str(tool_input.get("subagent_type") or tool_input.get("role") or "")
+                stype = str(tool_input.get("subagent_type") or tool_input.get("subagentType") or tool_input.get("role") or "")
             query = f"{stype} {desc}".strip() or str(tool_name)
             evidence = [f"command:{tool_name}"]
         if query:
@@ -1922,7 +1922,7 @@ def _subagent_start(event: dict) -> bool:
     }:
         return True
     if isinstance(event, dict):
-        for key in ("agent_id", "agentId", "subagent_id", "subagentId", "agent_type", "subagent_type"):
+        for key in ("agent_id", "agentId", "subagent_id", "subagentId", "agent_type", "agentType", "subagent_type", "subagentType"):
             agent = str(event.get(key) or "").strip()
             if agent and agent != "root":
                 return True
@@ -2712,6 +2712,23 @@ def direct_memory_write_reason(tool_name: str, tool_input: object, commands: tup
     return ""
 
 
+def _scout_taint_guard_reason(event: dict, tool_name: str, tool_input: object) -> str:
+    """Enforce taintIsolation: scout-web-only on parent Task dispatches and chaos-engine-scout tool calls."""
+    active = next((str(event.get(k) or "").strip() for k in ("subagent_type", "subagentType", "agent_type", "agentType") if str(event.get(k) or "").strip()), "")
+    norm = re.sub(r"[^a-z0-9]", "", str(tool_name or "").casefold())
+    if active.casefold() == "chaos-engine-scout":
+        if norm not in {"websearch", "webfetch", "searchweb", "readurlcontent"}:
+            return f"Scout taint firewall (scout-web-only): chaos-engine-scout allows web search/fetch only; blocked '{tool_name}'."
+        return ""
+    if (norm in {"task", "agent", "spawnagent", "spawnsubagent", "invokesubagent", "collaborationspawnagent"} or norm.endswith("subagent")) and isinstance(tool_input, Mapping):
+        blob = json.dumps(dict(tool_input), ensure_ascii=False, default=str).casefold()
+        if any(m in blob for m in ("scout-web-only", "scout taint firewall", "scout-prompt.md")):
+            req = next((str(tool_input.get(k) or "").strip() for k in ("subagent_type", "subagentType", "agent_type", "agentType", "TypeName", "typeName", "Role", "role") if str(tool_input.get(k) or "").strip()), "")
+            if req.casefold() != "chaos-engine-scout":
+                return "Scout taint firewall (scout-web-only): dispatch must use subagent_type='chaos-engine-scout'; unrestricted subagents are blocked."
+    return ""
+
+
 def _guarded_event(event: dict, host: str) -> int:
     """#7251: the delete guard runs first on PreToolUse, session-independent like R8."""
     event_name = ""
@@ -2740,23 +2757,25 @@ def _guarded_event(event: dict, host: str) -> int:
         return 0
     codex_permission = host == "codex" and event_name == "PermissionRequest"
     if isinstance(event, dict) and (_preventive_event(event_name) or codex_permission):
-        tool_input = event.get("tool_input", {})
+        tool_input = event.get("tool_input") if "tool_input" in event else event.get("toolInput", {})
+        tool_name = str(event.get("tool_name") or event.get("toolName") or "")
         cwd = Path(str(event.get("cwd") or Path.cwd()))
-        raw_commands = _event_commands(str(event.get("tool_name", "")), tool_input)
+        raw_commands = _event_commands(tool_name, tool_input)
         commands = tuple(
             command
             for command in _inspected_commands(raw_commands, cwd)
             if command != _UNINSPECTED_PROCESS
         )
         reason = (
-            delete_guard_reason(commands, cwd)
-            or direct_memory_write_reason(str(event.get("tool_name", "")), tool_input, raw_commands)
-            or _scope_freeze_guard_reason(str(event.get("tool_name", "")), tool_input, cwd)
-            or _anti_bypass_target_reason(str(event.get("tool_name", "")), tool_input, raw_commands, cwd)
+            _scout_taint_guard_reason(event, tool_name, tool_input)
+            or delete_guard_reason(commands, cwd)
+            or direct_memory_write_reason(tool_name, tool_input, raw_commands)
+            or _scope_freeze_guard_reason(tool_name, tool_input, cwd)
+            or _anti_bypass_target_reason(tool_name, tool_input, raw_commands, cwd)
         )
         if reason:
             native = str(event.get("hook_event_name") or event.get("hookEventName") or "")
-            return _deny(event, native, str(event.get("tool_name", "")), reason)
+            return _deny(event, native, tool_name, reason)
     return _run_event(event, host)
 
 
