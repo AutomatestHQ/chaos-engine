@@ -169,4 +169,8 @@ brief's oracle with `exec`.
 
 Reproduces before fixing, writes focused regression and acceptance checks, and
 drives the affected user flow. Commands stay scoped, headless, and non-GUI.
+
+## Scout
+
+Taint-isolated web-only Deep Research Scout (`chaos-engine-scout`, `taintIsolation: scout-web-only`). Permitted tools are limited to web search/fetch (`WebSearch`, `WebFetch`, `web_search`, `web_fetch`, with `GROK_WEB_FETCH=1` when URL fetching is needed); shell, filesystem, MCP inheritance, and nested subagent calls are blocked natively in the agent profile and enforced by `PreToolUse` hooks.
 Reports exact RED and GREEN evidence and no broader verdict.

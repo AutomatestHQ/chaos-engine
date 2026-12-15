@@ -53,13 +53,19 @@ def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None
             "Mechanical helper",
             "Perform deterministic reversible spec-exact work; stop on ambiguity.",
         ),
+        "scout": (
+            "Scout",
+            "Taint-isolated web-only Deep Research Scout; web search/fetch only, zero shell, filesystem, or MCP access.",
+        ),
     }
     match = re.fullmatch(
-        r"\.(claude|codex)/agents/chaos-engine-([a-z-]+)\.(md|toml)", relative
+        r"\.(claude|codex|grok)/agents/chaos-engine-([a-z-]+)\.(md|toml)", relative
     )
     if match is None:
         return None
     host, role, kind = match.groups()
+    if host == "grok" and role != "scout":
+        return None
     named = roles.get(role)
     if named is None:
         return None
@@ -91,7 +97,14 @@ def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None
         f"{title} role at {roles_path}."
         f"{process_owner} {responsibility}"
     )
-    if host == "claude" and kind == "md":
+    if host in {"claude", "grok"} and kind == "md":
+        if role == "scout":
+            return (
+                f"---\nname: chaos-engine-{role}\ndescription: {responsibility}\n"
+                "tools: WebSearch, WebFetch, web_search, web_fetch\n"
+                "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n"
+                f"mcpInheritance: none\n---\n\n{body}\n"
+            ).encode()
         tools = (
             "Read, Grep, Glob, Bash"
             if role == "reviewer"
@@ -102,7 +115,7 @@ def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None
             f"tools: {tools}\n---\n\n{body}\n"
         ).encode()
     if host == "codex" and kind == "toml":
-        sandbox = 'sandbox_mode = "read-only"\n' if role == "reviewer" else ""
+        sandbox = 'sandbox_mode = "read-only"\n' if role in {"reviewer", "scout"} else ""
         return (
             f'name = "chaos-engine-{role}"\n'
             f"description = {json.dumps(responsibility)}\n"

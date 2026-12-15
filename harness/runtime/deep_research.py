@@ -69,6 +69,7 @@ def from_syllabus(syllabus_path: Path, out: Path, *, breadth: int = 4, slow: boo
         run = init(primary_q, tdir, breadth=min(max(2, len(queries)), HARD_CAP_TRACKS), slow=slow)
         run["track_id"] = tid
         run["taintIsolation"] = "scout-web-only"
+        run["subagent_type"] = "chaos-engine-scout"
         run["queries"] = queries
         run["pin_destination"] = tr.get("pin_destination", "")
         run["kb_targets"] = tr.get("kb_targets", [])
@@ -93,6 +94,7 @@ def from_syllabus(syllabus_path: Path, out: Path, *, breadth: int = 4, slow: boo
             "",
             "## Taint-Firewall & Verification Constraints",
             "",
+            "- **Subagent Profile:** `chaos-engine-scout` (web-only allowlist; set `GROK_WEB_FETCH=1` when URL fetch is needed).",
             *[f"- {c}" for c in (brief.get("constraints") or [])],
             f"- Deliver verified report for `python3 .chaos-engine/tool.py kb ingest-scout --track {tid} --url <PRIMARY_URL> --report-file <REPORT_MD>`.",
             "",

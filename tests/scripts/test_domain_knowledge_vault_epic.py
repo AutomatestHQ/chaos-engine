@@ -450,3 +450,40 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
     )
     assert archived["lifecycle"] == "archived"
     assert domain_layers.eval_comprehension(mono)["ok"] is True
+
+
+def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hosts = _load(runtime_root(ROOT) / "hosts.py", "ce_scout_hosts_857")
+    for rel in (".grok/agents/chaos-engine-scout.md", ".claude/agents/chaos-engine-scout.md"):
+        assert rel in hosts.ROLE_ADAPTER_PATHS and rel in hosts.managed_paths()
+        txt = hosts.role_adapter_desired(rel).decode("utf-8")
+        assert "tools: WebSearch, WebFetch, web_search, web_fetch" in txt
+        assert "disallowedTools:" in txt and "mcpInheritance: none" in txt
+    assert ".codex/agents/chaos-engine-scout.toml" in hosts.ROLE_ADAPTER_PATHS
+    assert 'sandbox_mode = "read-only"' in hosts.role_adapter_desired(".codex/agents/chaos-engine-scout.toml").decode("utf-8")
+
+    deep_research = _load(runtime_root(ROOT) / "deep_research.py", "ce_scout_dr")
+    syl = tmp_path / "syl.json"
+    syl.write_text(json.dumps({"domains": [{"tracks": [{"track_id": "t1", "topic": "ISO", "queries": ["ISO 20022"], "brief": {"constraints": ["Scout taint firewall: web search/browse ONLY"]}}]}]}), encoding="utf-8")
+    out_dir = tmp_path / "runs"
+    deep_research.from_syllabus(syl, out_dir, breadth=2)
+    run_doc = json.loads((out_dir / "t1" / "run.json").read_text(encoding="utf-8"))
+    assert run_doc["taintIsolation"] == "scout-web-only" and run_doc["subagent_type"] == "chaos-engine-scout"
+    assert "chaos-engine-scout" in (out_dir / "t1" / "scout-prompt.md").read_text(encoding="utf-8")
+
+    monkeypatch.setenv("CHAOS_ENGINE_HOOK_ENFORCE", "1")
+    guard = _load(hooks_root(ROOT) / "guard.py", "ce_scout_guard")
+    kernel = _load(hooks_root(ROOT) / "kernel.py", "ce_scout_kernel")
+    assert kernel.FIELD_ALIASES.get("subagentType") == "subagent_type"
+
+    for bad_input in ({"prompt": "Read scout-prompt.md (taintIsolation: scout-web-only)"}, {"subagent_type": "general-purpose", "prompt": "Scout taint firewall"}):
+        assert guard._guarded_event({"hook_event_name": "PreToolUse", "tool_name": "spawn_subagent", "tool_input": bad_input, "cwd": str(tmp_path)}, "grok") != 0
+    assert "unrestricted subagents are blocked" not in guard._scout_taint_guard_reason({}, "spawn_subagent", {"subagent_type": "chaos-engine-scout", "prompt": "Scout taint firewall"})
+
+    for blocked in ("run_terminal_command", "read_file", "write", "use_tool", "spawn_subagent"):
+        raw = {"hook_event_name": "PreToolUse", "session_id": "sess-scout", "subagentType": "chaos-engine-scout", "toolName": blocked, "toolInput": {"command": "id"}, "cwd": str(tmp_path)}
+        assert guard._guarded_event(kernel.normalize_hook_input(raw), "grok") != 0
+        assert guard._guarded_event(raw, "grok") != 0
+    for allowed in ("web_search", "web_fetch"):
+        raw = {"hook_event_name": "PreToolUse", "session_id": "sess-scout", "subagentType": "chaos-engine-scout", "toolName": allowed, "toolInput": {"query": "x"}, "cwd": str(tmp_path)}
+        assert guard._guarded_event(kernel.normalize_hook_input(raw), "grok") == 0

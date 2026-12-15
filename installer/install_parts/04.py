@@ -1182,10 +1182,13 @@ def attach_component_status(
     expected_roles = 0
     if not completion_targets or "claude" in completion_targets:
         role_paths.extend((project / ".claude/agents").glob("chaos-engine-*"))
-        expected_roles += 5
+        expected_roles += 6
     if not completion_targets or "codex" in completion_targets:
         role_paths.extend((project / ".codex/agents").glob("chaos-engine-*"))
-        expected_roles += 5
+        expected_roles += 6
+    if not completion_targets or "grok" in completion_targets:
+        role_paths.extend((project / ".grok/agents").glob("chaos-engine-*"))
+        expected_roles += 1
     component_paths = {
         "core": [
             target / "skills/chaos-engine/SKILL.md",

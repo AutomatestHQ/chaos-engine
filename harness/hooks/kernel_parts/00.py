@@ -179,6 +179,7 @@ JOURNAL_ROLES = frozenset({
     "reviewer",
     "tester",
     "mechanical-helper",
+    "scout",
 })
 
 
@@ -553,6 +554,7 @@ FIELD_ALIASES = {
     "conversationId": "session_id",
     "agentId": "agent_id",
     "agentType": "agent_type",
+    "subagentType": "subagent_type",
     "toolResponse": "tool_response",
     "toolResult": "tool_result",
     "lastAssistantMessage": "last_assistant_message",

@@ -179,6 +179,7 @@ ROLES = (
     ("reviewer", "Independent read-only adversarial review; never edit."),
     ("tester", "Reproduce behavior; regression and acceptance evidence."),
     ("mechanical-helper", "Deterministic reversible spec-exact work; stop on ambiguity."),
+    ("scout", "Taint-isolated web-only Deep Research Scout; web search/fetch only."),
 )
 ROUTES = (
     ("Zero-LLM first", "references/zero-llm-catalog.md",
@@ -319,10 +320,13 @@ def build_index(source: Path | None = None) -> dict:
             "family": "companion", "codexDefault": codex_default, "hosts": _hosts(native),
         })
     for name, description in ROLES:
+        role_hosts = {"claude": "adapter", "codex": "adapter"}
+        if name == "scout":
+            role_hosts["grok"] = "adapter"
         entries.append({
             "name": name, "kind": "role", "path": "references/roles.md", "anchor": name,
             "description": description, "family": "role",
-            "hosts": _hosts({"claude": "adapter", "codex": "adapter"}),
+            "hosts": _hosts(role_hosts),
         })
     for name, path, description in ROUTES:
         entries.append({

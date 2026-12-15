@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -43,19 +44,14 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
     try:
         with tmp.open("wb") as handle:
-            handle.write(data)
-            handle.flush()
-            try:
-                os.fsync(handle.fileno())
-            except OSError:
-                pass
+            handle.write(data); handle.flush()
+            try: os.fsync(handle.fileno())
+            except OSError: pass
         os.replace(tmp, path)
     except BaseException:
         try:
-            if tmp.exists():
-                tmp.unlink()
-        except OSError:
-            pass
+            if tmp.exists(): tmp.unlink()
+        except OSError: pass
         raise
 
 
@@ -67,36 +63,23 @@ def write_if_changed(path: Path, data: bytes) -> bool:
     """Write *data* atomically only when *path* differs. Preserves mtime on no-op."""
     if path.is_file() and not path.is_symlink():
         try:
-            if path.read_bytes() == data:
-                return False
-        except OSError:
-            pass
-    atomic_write_bytes(path, data)
-    return True
+            if path.read_bytes() == data: return False
+        except OSError: pass
+    atomic_write_bytes(path, data); return True
 
 
 def parse_version_tuple(version: str | None) -> tuple[int, ...] | None:
     """Parse ``0.4.20261115.5`` or ``1.20261214.4`` into comparable integer tuples."""
     raw = str(version or "").strip().lstrip("vV")
-    if not raw:
-        return None
-    parts = raw.split(".")
-    if not parts or not all(part.isdigit() for part in parts):
-        return None
-    return tuple(int(part) for part in parts)
+    parts = raw.split(".") if raw else []
+    return tuple(int(p) for p in parts) if (parts and all(p.isdigit() for p in parts)) else None
 
 
 def compare_versions(installed: str | None, requested: str | None) -> int | None:
     """Return -1 if installed < requested, 0 if equal, 1 if installed > requested, or None."""
-    left = parse_version_tuple(installed)
-    right = parse_version_tuple(requested)
-    if left is None or right is None:
-        return None
-    if left < right:
-        return -1
-    if left > right:
-        return 1
-    return 0
+    left, right = parse_version_tuple(installed), parse_version_tuple(requested)
+    if left is None or right is None: return None
+    return -1 if left < right else (1 if left > right else 0)
 
 
 def project_manifest_path(project: Path) -> Path:
@@ -108,50 +91,26 @@ def user_manifest_path(data_root: Path) -> Path:
 
 
 def read_install_manifest(path: Path) -> dict[str, object] | None:
-    if not path.is_file() or path.is_symlink():
-        return None
-    try:
-        loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    if not isinstance(loaded, dict) or not isinstance(loaded.get("entries"), list):
-        return None
-    return loaded
+    if not path.is_file() or path.is_symlink(): return None
+    try: loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError): return None
+    return loaded if isinstance(loaded, dict) and isinstance(loaded.get("entries"), list) else None
 
 
-def write_install_manifest(
-    path: Path,
-    *,
-    scope: str,
-    commit: str,
-    version: str,
-    entries: list[dict[str, object]],
-) -> bool:
-    doc = {
-        "schemaVersion": SCHEMA_VERSION,
-        "scope": scope,
-        "commit": commit,
-        "version": version,
-        "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "entries": entries,
-    }
+def write_install_manifest(path: Path, *, scope: str, commit: str, version: str, entries: list[dict[str, object]]) -> bool:
+    doc = {"schemaVersion": SCHEMA_VERSION, "scope": scope, "commit": commit, "version": version, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "entries": entries}
     existing = read_install_manifest(path)
-    if existing is not None:
-        comparable_existing = {k: v for k, v in existing.items() if k != "updatedAt"}
-        comparable_new = {k: v for k, v in doc.items() if k != "updatedAt"}
-        if comparable_existing == comparable_new:
-            return False
+    if existing is not None and {k: v for k, v in existing.items() if k != "updatedAt"} == {k: v for k, v in doc.items() if k != "updatedAt"}:
+        return False
     atomic_write_text(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
     return True
 
 
 def _detect_installed_version(root: Path) -> str:
-    ver_file = root / "VERSION"
-    if ver_file.is_file() and not ver_file.is_symlink():
-        try:
-            return ver_file.read_text(encoding="utf-8").strip()
-        except OSError:
-            pass
+    vf = root / "VERSION"
+    if vf.is_file() and not vf.is_symlink():
+        try: return vf.read_text(encoding="utf-8").strip()
+        except OSError: pass
     return ""
 
 
@@ -159,111 +118,58 @@ def _m_entry(path: str, scope: str, kind: str, sha: str, version: str) -> dict[s
     return {"path": path, "scope": scope, "kind": kind, "sha256": sha, "ownerVersion": version, "fragment": None}
 
 
-def synthesize_legacy_manifest(
-    project: Path | None,
-    *,
-    scope: str,
-    home: Path | None = None,
-    data_root: Path | None = None,
-) -> dict[str, object] | None:
+def synthesize_legacy_manifest(project: Path | None, *, scope: str, home: Path | None = None, data_root: Path | None = None) -> dict[str, object] | None:
     """Build a baseline manifest from legacy receipts when install-manifest.json is absent."""
     if scope == "project" and project is not None:
-        existing = read_install_manifest(project_manifest_path(project))
-        if existing is not None:
-            return existing
-        entries: list[dict[str, object]] = []
-        commit = ""
-        version = _detect_installed_version(project / ".chaos-engine")
-        core_manifest = project / ".chaos-engine" / "manifest.json"
-        if core_manifest.is_file() and not core_manifest.is_symlink():
+        if (existing := read_install_manifest(project_manifest_path(project))) is not None: return existing
+        entries, commit, version = [], "", _detect_installed_version(project / ".chaos-engine")
+        cm = project / ".chaos-engine" / "manifest.json"
+        if cm.is_file() and not cm.is_symlink():
             try:
-                core_doc = json.loads(core_manifest.read_text(encoding="utf-8"))
-                src = core_doc.get("source") if isinstance(core_doc, dict) else None
-                if isinstance(src, dict):
-                    commit = str(src.get("commit") or "")
-                files = core_doc.get("files") if isinstance(core_doc, dict) else None
-                if isinstance(files, dict):
-                    for rel, digest in sorted(files.items()):
-                        if isinstance(rel, str) and isinstance(digest, str):
-                            entries.append(_m_entry(f".chaos-engine/{rel}", "project", "owned-file", digest, version))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                pass
-        hosts_receipt = project / ".chaos-engine-hosts.json"
-        if hosts_receipt.is_file() and not hosts_receipt.is_symlink():
+                cdoc = json.loads(cm.read_text(encoding="utf-8"))
+                src = cdoc.get("source") if isinstance(cdoc, dict) else None
+                if isinstance(src, dict): commit = str(src.get("commit") or "")
+                for rel, digest in sorted((cdoc.get("files") if isinstance(cdoc, dict) and isinstance(cdoc.get("files"), dict) else {}).items()):
+                    if isinstance(rel, str) and isinstance(digest, str): entries.append(_m_entry(f".chaos-engine/{rel}", "project", "owned-file", digest, version))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError): pass
+        hr = project / ".chaos-engine-hosts.json"
+        if hr.is_file() and not hr.is_symlink():
             try:
-                hdoc = json.loads(hosts_receipt.read_text(encoding="utf-8"))
+                hdoc = json.loads(hr.read_text(encoding="utf-8"))
                 commit = commit or str(hdoc.get("coreCommit") or "")
-                after = hdoc.get("after") if isinstance(hdoc, dict) else None
-                if isinstance(after, dict):
-                    import base64
-
-                    for rel, encoded in sorted(after.items()):
-                        if not isinstance(rel, str) or not isinstance(encoded, str):
-                            continue
-                        try:
-                            raw = base64.b64decode(encoded)
-                        except ValueError:
-                            continue
-                        kind = "owned-file"
-                        if rel in {"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"}:
-                            kind = "merged-block"
-                        elif (
-                            rel in {".gitignore", ".gitattributes", ".mcp.json", ".gemini/settings.json", ".codex/config.toml"}
-                            or rel.endswith("hooks.json")
-                            or rel.endswith("settings.json")
-                            or rel.endswith("lifecycle.json")
-                        ):
-                            kind = "merged-entry"
-                        entries.append(_m_entry(rel, "project", kind, sha256_bytes(raw), version))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                pass
-        legacy_opencode = project / ".opencode" / "plugins" / "chaos-engine-receipt.js"
-        if legacy_opencode.is_file() and not legacy_opencode.is_symlink():
-            entries.append(_m_entry(".opencode/plugins/chaos-engine-receipt.js", "project", "owned-file", sha256_file(legacy_opencode), version))
-        if not entries and not (project / ".chaos-engine").is_dir():
-            return None
-        return {"schemaVersion": SCHEMA_VERSION, "scope": "project", "commit": commit, "version": version, "entries": entries, "synthesized": True}
-
+                for rel, encoded in sorted((hdoc.get("after") if isinstance(hdoc, dict) and isinstance(hdoc.get("after"), dict) else {}).items()):
+                    if not isinstance(rel, str) or not isinstance(encoded, str): continue
+                    try: raw = base64.b64decode(encoded)
+                    except ValueError: continue
+                    kind = "merged-block" if rel in {"AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"} else (
+                        "merged-entry" if rel in {".gitignore", ".gitattributes", ".mcp.json", ".gemini/settings.json", ".codex/config.toml"} or rel.endswith(("hooks.json", "settings.json", "lifecycle.json")) else "owned-file"
+                    )
+                    entries.append(_m_entry(rel, "project", kind, sha256_bytes(raw), version))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError): pass
+        leg = project / ".opencode" / "plugins" / "chaos-engine-receipt.js"
+        if leg.is_file() and not leg.is_symlink(): entries.append(_m_entry(".opencode/plugins/chaos-engine-receipt.js", "project", "owned-file", sha256_file(leg), version))
+        return None if (not entries and not (project / ".chaos-engine").is_dir()) else {"schemaVersion": SCHEMA_VERSION, "scope": "project", "commit": commit, "version": version, "entries": entries, "synthesized": True}
     if scope == "user" and data_root is not None:
-        existing = read_install_manifest(user_manifest_path(data_root))
-        if existing is not None:
-            return existing
-        receipt_path = data_root / "user-receipt.json"
-        if not receipt_path.is_file() or receipt_path.is_symlink():
-            return None
-        entries = []
-        commit = ""
-        version = ""
-        try:
-            udoc = json.loads(receipt_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            return None
-        if isinstance(udoc, dict):
-            commit = str(udoc.get("commit") or "")
-            if commit:
-                version = _detect_installed_version(data_root / "payload" / commit)
-            for item in udoc.get("files") or ():
-                if not isinstance(item, dict) or not item.get("path"):
-                    continue
-                p_str = str(item["path"])
-                p_obj = Path(p_str)
-                kind = "owned-file"
-                if p_obj.name in {"CLAUDE.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", "copilot-instructions.md", "chaos-engine-user.md"}:
-                    kind = "merged-block"
-                elif p_obj.name in {"settings.json", "hooks.json"}:
-                    kind = "merged-entry"
-                digest = str(item.get("sha256") or "")
-                if not digest and p_obj.is_file() and not p_obj.is_symlink():
-                    try:
-                        digest = sha256_file(p_obj)
-                    except OSError:
-                        digest = ""
-                entries.append(_m_entry(p_str, "user", kind, digest, version))
+        if (existing := read_install_manifest(user_manifest_path(data_root))) is not None: return existing
+        rp = data_root / "user-receipt.json"
+        if not rp.is_file() or rp.is_symlink(): return None
+        try: udoc = json.loads(rp.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError): return None
+        entries, commit, version = [], (str(udoc.get("commit") or "") if isinstance(udoc, dict) else ""), ""
+        if commit: version = _detect_installed_version(data_root / "payload" / commit)
+        for item in (udoc.get("files") if isinstance(udoc, dict) else None) or ():
+            if not isinstance(item, dict) or not item.get("path"): continue
+            p_str, p_obj = str(item["path"]), Path(str(item["path"]))
+            kind = "merged-block" if p_obj.name in {"CLAUDE.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", "copilot-instructions.md", "chaos-engine-user.md"} else ("merged-entry" if p_obj.name in {"settings.json", "hooks.json"} else "owned-file")
+            digest = str(item.get("sha256") or "")
+            if not digest and p_obj.is_file() and not p_obj.is_symlink():
+                try: digest = sha256_file(p_obj)
+                except OSError: digest = ""
+            entries.append(_m_entry(p_str, "user", kind, digest, version))
         if home is not None:
-            for legacy_rel in (".grok/hooks/chaos-engine.json", ".copilot/hooks/chaos-engine.json", ".config/opencode/plugins/chaos-engine-user.js"):
-                lp = home / legacy_rel
-                if lp.is_file() and not lp.is_symlink():
-                    entries.append(_m_entry(str(lp), "user", "owned-file", sha256_file(lp), version))
+            for lrel in (".grok/hooks/chaos-engine.json", ".copilot/hooks/chaos-engine.json", ".config/opencode/plugins/chaos-engine-user.js"):
+                lp = home / lrel
+                if lp.is_file() and not lp.is_symlink(): entries.append(_m_entry(str(lp), "user", "owned-file", sha256_file(lp), version))
         return {"schemaVersion": SCHEMA_VERSION, "scope": "user", "commit": commit, "version": version, "entries": entries, "synthesized": True}
     return None
 
@@ -285,70 +191,37 @@ def diff_manifests(
     overwrite_edits: bool = False,
 ) -> ManifestDiff:
     """Compute added/changed/removed/kept_edited/unchanged between manifests."""
-    prev_map: dict[str, dict[str, object]] = {}
-    if isinstance(previous, dict):
-        for item in previous.get("entries") or ():
-            if isinstance(item, dict) and item.get("path"):
-                prev_map[str(item["path"])] = item
-    new_map: dict[str, dict[str, object]] = {
-        str(item["path"]): item for item in desired_entries if item.get("path")
-    }
-    added: list[str] = []
-    changed: list[str] = []
-    removed: list[str] = []
-    kept_edited: list[str] = []
-    unchanged: list[str] = []
-
+    prev_map = {str(i["path"]): i for i in (previous.get("entries") or () if isinstance(previous, dict) else ()) if isinstance(i, dict) and i.get("path")}
+    new_map = {str(i["path"]): i for i in desired_entries if i.get("path")}
+    added, changed, removed, kept_edited, unchanged = [], [], [], [], []
     for path_key, new_item in new_map.items():
         if path_key not in prev_map:
-            added.append(path_key)
-            continue
-        old_item = prev_map[path_key]
-        old_sha = str(old_item.get("sha256") or "")
-        new_sha = str(new_item.get("sha256") or "")
+            added.append(path_key); continue
+        old_item, old_sha, new_sha = prev_map[path_key], str(prev_map[path_key].get("sha256") or ""), str(new_item.get("sha256") or "")
         disk_path = (root / path_key) if (root is not None and not Path(path_key).is_absolute()) else Path(path_key)
         live_sha = ""
         if disk_path.is_file() and not disk_path.is_symlink():
-            try:
-                live_sha = sha256_file(disk_path)
-            except OSError:
-                live_sha = ""
-        if (
-            old_item.get("kind") == "owned-file"
-            and old_sha
-            and live_sha
-            and live_sha != old_sha
-            and live_sha != new_sha
-            and not overwrite_edits
-        ):
+            try: live_sha = sha256_file(disk_path)
+            except OSError: pass
+        if old_item.get("kind") == "owned-file" and old_sha and live_sha and live_sha != old_sha and live_sha != new_sha and not overwrite_edits:
             kept_edited.append(path_key)
-        elif new_sha and live_sha == new_sha:
-            unchanged.append(path_key)
-        elif old_sha and new_sha and old_sha == new_sha and not live_sha:
-            changed.append(path_key)
-        elif old_sha == new_sha and live_sha == old_sha:
+        elif (new_sha and live_sha == new_sha) or (old_sha == new_sha and live_sha == old_sha):
             unchanged.append(path_key)
         else:
             changed.append(path_key)
-
     for path_key, old_item in prev_map.items():
         if path_key in new_map:
             continue
         old_sha = str(old_item.get("sha256") or "")
         disk_path = (root / path_key) if (root is not None and not Path(path_key).is_absolute()) else Path(path_key)
         if not disk_path.exists() and not disk_path.is_symlink():
-            removed.append(path_key)
-            continue
+            removed.append(path_key); continue
         if old_item.get("kind") == "owned-file" and disk_path.is_file() and not disk_path.is_symlink():
-            try:
-                live_sha = sha256_file(disk_path)
-            except OSError:
-                live_sha = ""
+            try: live_sha = sha256_file(disk_path)
+            except OSError: live_sha = ""
             if old_sha and live_sha != old_sha:
-                kept_edited.append(path_key)
-                continue
+                kept_edited.append(path_key); continue
         removed.append(path_key)
-
     return ManifestDiff(added=tuple(sorted(added)), changed=tuple(sorted(changed)), removed=tuple(sorted(removed)), kept_edited=tuple(sorted(kept_edited)), unchanged=tuple(sorted(unchanged)))
 
 
@@ -443,47 +316,23 @@ def merge_marker_block_idempotent(
     if len(spans) > 1:
         for begin, span_end in spans:
             if not _is_ce_owned_block(existing[begin:span_end], recorded_fragment=recorded_fragment):
-                return MarkerMergeResult(
-                    original,
-                    "handoff",
-                    handoff_reason="multiple marker pairs include non-ChaosEngine content",
-                )
-        rebuilt_parts: list[str] = []
-        cursor = 0
+                return MarkerMergeResult(original, "handoff", handoff_reason="multiple marker pairs include non-ChaosEngine content")
+        rebuilt_parts, cursor = [], 0
         for idx, (begin, span_end) in enumerate(spans):
             rebuilt_parts.append(existing[cursor:begin])
-            if idx == 0:
-                rebuilt_parts.append(desired)
+            if idx == 0: rebuilt_parts.append(desired)
             cursor = span_end
         rebuilt_parts.append(existing[cursor:])
-        out = "".join(rebuilt_parts).encode("utf-8")
-        return MarkerMergeResult(out, "healed", healed_duplicates=len(spans) - 1)
-
+        return MarkerMergeResult("".join(rebuilt_parts).encode("utf-8"), "healed", healed_duplicates=len(spans) - 1)
     begin, span_end = spans[0]
     current_block = existing[begin:span_end]
     if not _is_ce_owned_block(current_block, recorded_fragment=recorded_fragment):
-        return MarkerMergeResult(
-            original,
-            "handoff",
-            handoff_reason="markers exist but the interior is not a ChaosEngine block",
-        )
-    if (
-        recorded_fragment is not None
-        and current_block.strip() != recorded_fragment.strip()
-        and current_block.strip() != desired.strip()
-        and keep_edits
-    ):
+        return MarkerMergeResult(original, "handoff", handoff_reason="markers exist but the interior is not a ChaosEngine block")
+    if recorded_fragment is not None and current_block.strip() != recorded_fragment.strip() and current_block.strip() != desired.strip() and keep_edits:
         return MarkerMergeResult(original, "kept_edited")
-
-    if placement == "bottom":
-        out_text = existing[:begin] + desired + existing[span_end:]
-    else:
-        remainder = existing[:begin] + existing[span_end:]
-        out_text = _insert_top(remainder, desired)
+    out_text = (existing[:begin] + desired + existing[span_end:]) if placement == "bottom" else _insert_top(existing[:begin] + existing[span_end:], desired)
     out = out_text.encode("utf-8")
-    if out == original:
-        return MarkerMergeResult(original, "unchanged")
-    return MarkerMergeResult(out, "updated")
+    return MarkerMergeResult(original, "unchanged") if out == original else MarkerMergeResult(out, "updated")
 
 
 def merge_ignore_lines_idempotent(
@@ -542,211 +391,110 @@ def _detect_json_indent(text: str) -> int | str:
     return 2
 
 
-def _strip_ce_from_handler_list(
-    items: list[object],
-    *,
-    recorded_commands: frozenset[str],
-    is_ce_command,
-) -> tuple[list[object], int]:
+def _entry_cmd(entry: dict) -> str | None:
+    return next((entry.get(k) for k in ("command", "bash", "powershell") if isinstance(entry.get(k), str)), None)
+
+
+def _strip_ce_from_handler_list(items: list[object], *, recorded_commands: frozenset[str], is_ce_command) -> tuple[list[object], int]:
     """Remove only CE entries inside nested hook groups, keeping foreign handlers in the same group."""
     kept: list[object] = []
     removed = 0
     for item in items:
         if isinstance(item, str):
             if item in recorded_commands or is_ce_command(item):
-                removed += 1
-                continue
-            kept.append(item)
-            continue
+                removed += 1; continue
+            kept.append(item); continue
         if not isinstance(item, dict):
-            kept.append(item)
-            continue
+            kept.append(item); continue
         nested = item.get("hooks")
         if isinstance(nested, list):
             new_nested: list[object] = []
             for sub in nested:
-                if isinstance(sub, dict):
-                    cmd = next(
-                        (
-                            sub.get(k)
-                            for k in ("command", "bash", "powershell")
-                            if isinstance(sub.get(k), str)
-                        ),
-                        None,
-                    )
-                    if isinstance(cmd, str) and (cmd in recorded_commands or is_ce_command(cmd)):
-                        removed += 1
-                        continue
+                cmd = _entry_cmd(sub) if isinstance(sub, dict) else None
+                if isinstance(cmd, str) and (cmd in recorded_commands or is_ce_command(cmd)):
+                    removed += 1; continue
                 new_nested.append(sub)
             if new_nested:
-                updated_group = dict(item)
-                updated_group["hooks"] = new_nested
-                kept.append(updated_group)
+                kept.append({**item, "hooks": new_nested})
             elif not nested:
                 kept.append(item)
             continue
-        cmd = next(
-            (
-                item.get(k)
-                for k in ("command", "bash", "powershell")
-                if isinstance(item.get(k), str)
-            ),
-            None,
-        )
+        cmd = _entry_cmd(item)
         if isinstance(cmd, str) and (cmd in recorded_commands or is_ce_command(cmd)):
-            removed += 1
-            continue
+            removed += 1; continue
         kept.append(item)
     return kept, removed
 
 
-def merge_json_hooks_preserving_format(
-    path: Path,
-    *,
-    desired_by_event: dict[str, list[dict[str, object]]],
-    is_ce_command,
-    recorded_commands: tuple[str, ...] = (),
-    top_defaults: dict[str, object] | None = None,
-) -> tuple[bytes, bool]:
-    """Merge hook events preserving key order, indent, and foreign handlers in shared groups.
-
-    Raises ValueError on unparsable JSON (never silently no-ops).
-    Returns ``(new_bytes, changed)`` where ``changed`` is False when already up-to-date.
-    """
-    original = b""
-    document: dict[str, object] = {}
-    indent: int | str = 2
+def merge_json_hooks_preserving_format(path: Path, *, desired_by_event: dict[str, list[dict[str, object]]], is_ce_command, recorded_commands: tuple[str, ...] = (), top_defaults: dict[str, object] | None = None) -> tuple[bytes, bool]:
+    """Merge hook events preserving key order, indent, and foreign handlers in shared groups."""
+    original, document, indent = b"", {}, 2
     if path.is_file() and not path.is_symlink():
         original = path.read_bytes()
-        try:
-            text = original.decode("utf-8")
-        except UnicodeDecodeError as error:
-            raise ValueError(f"Unparsable JSON in {path}: invalid UTF-8") from error
+        try: text = original.decode("utf-8")
+        except UnicodeDecodeError as error: raise ValueError(f"Unparsable JSON in {path}: invalid UTF-8") from error
         if text.strip():
-            try:
-                loaded = json.loads(text)
-            except json.JSONDecodeError as error:
-                raise ValueError(f"Unparsable JSON in {path}: {error.msg}") from error
-            if not isinstance(loaded, dict):
-                raise ValueError(f"Unparsable JSON in {path}: top-level value must be an object")
-            document = loaded
-            indent = _detect_json_indent(text)
-
-    if top_defaults:
-        for key, value in top_defaults.items():
-            document.setdefault(key, value)
-    hooks = document.get("hooks")
-    if hooks is None:
-        hooks = {}
-        document["hooks"] = hooks
-    if not isinstance(hooks, dict):
-        raise ValueError(f"Unparsable JSON in {path}: 'hooks' must be an object")
-
-    cmd_set = frozenset(recorded_commands)
-    already_exact = bool(original)
+            try: loaded = json.loads(text)
+            except json.JSONDecodeError as error: raise ValueError(f"Unparsable JSON in {path}: {error.msg}") from error
+            if not isinstance(loaded, dict): raise ValueError(f"Unparsable JSON in {path}: top-level value must be an object")
+            document, indent = loaded, _detect_json_indent(text)
+    for key, value in (top_defaults or {}).items():
+        document.setdefault(key, value)
+    hooks = document.setdefault("hooks", {})
+    if not isinstance(hooks, dict): raise ValueError(f"Unparsable JSON in {path}: 'hooks' must be an object")
+    cmd_set, already_exact = frozenset(recorded_commands), bool(original)
     for event_name, desired_entries in desired_by_event.items():
         current_list = hooks.get(event_name)
         if current_list is None:
-            current_list = []
-            hooks[event_name] = current_list
+            current_list = hooks[event_name] = []
             already_exact = False
-        if not isinstance(current_list, list):
-            continue
+        if not isinstance(current_list, list): continue
         stripped, removed = _strip_ce_from_handler_list(current_list, recorded_commands=cmd_set, is_ce_command=is_ce_command)
         desired_tail = list(desired_entries)
         if removed == len(desired_tail) and len(current_list) == len(stripped) + len(desired_tail):
-            existing_ce = [item for item in current_list if item not in stripped]
-            if existing_ce != desired_tail:
-                already_exact = False
+            if [item for item in current_list if item not in stripped] != desired_tail: already_exact = False
         else:
             already_exact = False
         hooks[event_name] = [*stripped, *desired_tail]
-
-    if already_exact:
-        return original, False
+    if already_exact: return original, False
     serialized = (json.dumps(document, indent=indent, sort_keys=False) + "\n").encode("utf-8")
-    if serialized == original:
-        return original, False
-    return serialized, True
+    return (original, False) if serialized == original else (serialized, True)
 
 
-def strip_json_hooks_preserving_format(
-    path: Path,
-    *,
-    is_ce_command,
-    recorded_commands: tuple[str, ...] = (),
-) -> tuple[bytes, bool]:
+def strip_json_hooks_preserving_format(path: Path, *, is_ce_command, recorded_commands: tuple[str, ...] = ()) -> tuple[bytes, bool]:
     """Remove only CE hook handlers from *path* without disturbing foreign handlers or formatting."""
-    if not path.is_file() or path.is_symlink():
-        return b"", False
+    if not path.is_file() or path.is_symlink(): return b"", False
     original = path.read_bytes()
     try:
         text = original.decode("utf-8")
         loaded = json.loads(text)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError(f"Unparsable JSON in {path}: {error}") from error
-    if not isinstance(loaded, dict) or not isinstance(loaded.get("hooks"), dict):
-        return original, False
-    indent = _detect_json_indent(text)
-    cmd_set = frozenset(recorded_commands)
-    total_removed = 0
-    hooks = loaded["hooks"]
+    if not isinstance(loaded, dict) or not isinstance(loaded.get("hooks"), dict): return original, False
+    indent, cmd_set, total_removed, hooks = _detect_json_indent(text), frozenset(recorded_commands), 0, loaded["hooks"]
     for event_name, entries in list(hooks.items()):
-        if not isinstance(entries, list):
-            continue
-        stripped, removed = _strip_ce_from_handler_list(entries, recorded_commands=cmd_set, is_ce_command=is_ce_command)
-        if removed:
-            total_removed += removed
-            hooks[event_name] = stripped
-    if not total_removed:
-        return original, False
+        if isinstance(entries, list):
+            stripped, removed = _strip_ce_from_handler_list(entries, recorded_commands=cmd_set, is_ce_command=is_ce_command)
+            if removed:
+                total_removed += removed; hooks[event_name] = stripped
+    if not total_removed: return original, False
     serialized = (json.dumps(loaded, indent=indent, sort_keys=False) + "\n").encode("utf-8")
     return serialized, serialized != original
 
 
-def write_upgrade_report(
-    project: Path | None,
-    *,
-    state_root: Path | None = None,
-    from_version: str = "",
-    to_version: str = "",
-    from_commit: str = "",
-    to_commit: str = "",
-    diff: ManifestDiff | None = None,
-    kept_edited: list[str] | tuple[str, ...] = (),
-    healed: list[str] | tuple[str, ...] = (),
-    handoffs: list[str] | tuple[str, ...] = (),
-    retired_removed: list[str] | tuple[str, ...] = (),
-) -> Path:
+def write_upgrade_report(project: Path | None, *, state_root: Path | None = None, from_version: str = "", to_version: str = "", from_commit: str = "", to_commit: str = "", diff: ManifestDiff | None = None, kept_edited: list[str] | tuple[str, ...] = (), healed: list[str] | tuple[str, ...] = (), handoffs: list[str] | tuple[str, ...] = (), retired_removed: list[str] | tuple[str, ...] = ()) -> Path:
     """Write ``.chaos-engine-state/upgrade-report.md`` (or user state report)."""
-    if state_root is not None:
-        report_path = Path(state_root) / "upgrade-report.md"
-    elif project is not None:
-        report_path = Path(project) / UPGRADE_REPORT_RELATIVE
+    if state_root is not None: report_path = Path(state_root) / "upgrade-report.md"
+    elif project is not None: report_path = Path(project) / UPGRADE_REPORT_RELATIVE
     else:
         from runtime.user_paths import state_dir
-
         report_path = state_dir() / "upgrade-report.md"
-
-    lines = [
-        "# ChaosEngine Upgrade Report",
-        "",
-        f"- Transition: `{from_version or from_commit[:12] or 'fresh'}` -> `{to_version or to_commit[:12] or 'current'}`",
-    ]
+    lines = ["# ChaosEngine Upgrade Report", "", f"- Transition: `{from_version or from_commit[:12] or 'fresh'}` -> `{to_version or to_commit[:12] or 'current'}`"]
     if diff is not None:
-        lines.append(
-            f"- Summary: add {len(diff.added)} · change {len(diff.changed)} · "
-            f"remove {len(diff.removed)} · keep {len(diff.kept_edited)} edited · unchanged {len(diff.unchanged)}"
-        )
+        lines.append(f"- Summary: add {len(diff.added)} · change {len(diff.changed)} · remove {len(diff.removed)} · keep {len(diff.kept_edited)} edited · unchanged {len(diff.unchanged)}")
     all_kept = sorted(set(kept_edited) | (set(diff.kept_edited) if diff is not None else set()))
-    if all_kept:
-        lines.extend(["", "## Kept user-edited files", *[f"- `{p}`" for p in all_kept]])
-    if retired_removed:
-        lines.extend(["", "## Removed retired files", *[f"- `{p}`" for p in sorted(set(retired_removed))]])
-    if healed:
-        lines.extend(["", "## Healed duplicates", *[f"- {item}" for item in healed]])
-    if handoffs:
-        lines.extend(["", "## Merge handoffs", *[f"- `{p}`" for p in handoffs]])
+    for heading, items, code in (("Kept user-edited files", all_kept, True), ("Removed retired files", sorted(set(retired_removed)), True), ("Healed duplicates", healed, False), ("Merge handoffs", handoffs, True)):
+        if items: lines.extend(["", f"## {heading}", *[f"- `{p}`" if code else f"- {p}" for p in items]])
     lines.append("")
     atomic_write_text(report_path, "\n".join(lines))
     return report_path
@@ -798,68 +546,25 @@ def record_user_manifest_and_report(
         if not p_str:
             continue
         p_obj = Path(p_str)
-        kind = "owned-file"
-        if item.get("fragment") is not None:
-            kind = "merged-block"
-        elif p_obj.name in {"settings.json", "hooks.json"}:
-            kind = "merged-entry"
-        manifest_entries.append({
-            "path": p_str,
-            "scope": "user",
-            "kind": kind,
-            "sha256": str(item.get("sha256") or (sha256_file(p_obj) if p_obj.is_file() else "")),
-            "ownerVersion": version_str,
-            "fragment": item.get("fragment"),
-        })
-    write_install_manifest(
-        user_manifest_path(data_root),
-        scope="user",
-        commit=commit,
-        version=version_str,
-        entries=manifest_entries,
-    )
+        kind = "merged-block" if item.get("fragment") is not None else ("merged-entry" if p_obj.name in {"settings.json", "hooks.json"} else "owned-file")
+        manifest_entries.append({"path": p_str, "scope": "user", "kind": kind, "sha256": str(item.get("sha256") or (sha256_file(p_obj) if p_obj.is_file() else "")), "ownerVersion": version_str, "fragment": item.get("fragment")})
+    write_install_manifest(user_manifest_path(data_root), scope="user", commit=commit, version=version_str, entries=manifest_entries)
     if kept_edited or healed:
         has_proj = (Path(project) / ".chaos-engine").is_dir()
-        write_upgrade_report(
-            project if has_proj else None,
-            state_root=None if has_proj else state_root,
-            from_commit=previous_commit,
-            to_commit=commit,
-            to_version=version_str,
-            kept_edited=kept_edited,
-            healed=healed,
-        )
+        write_upgrade_report(project if has_proj else None, state_root=None if has_proj else state_root, from_commit=previous_commit, to_commit=commit, to_version=version_str, kept_edited=kept_edited, healed=healed)
 
 
-def restore_user_files_on_uninstall(
-    files: list[dict[str, object]],
-    *,
-    start_marker: str,
-    end_marker: str,
-    user_skill: str,
-    is_ce_command,
-) -> None:
+def restore_user_files_on_uninstall(files: list[dict[str, object]], *, start_marker: str, end_marker: str, user_skill: str, is_ce_command) -> None:
     """Strip CE blocks/hooks on uninstall without clobbering user edits made since install."""
     import base64
-
     for item in files:
         path = Path(str(item["path"]))
-        if not path.is_file() and not path.is_symlink():
-            continue
+        if not path.is_file() and not path.is_symlink(): continue
         if item.get("fragment") is not None:
-            res = merge_marker_block_idempotent(
-                path.read_bytes(),
-                "",
-                start_marker=start_marker,
-                end_marker=end_marker,
-                recorded_fragment=str(item["fragment"]),
-                keep_edits=False,
-            )
+            res = merge_marker_block_idempotent(path.read_bytes(), "", start_marker=start_marker, end_marker=end_marker, recorded_fragment=str(item["fragment"]), keep_edits=False)
             cleaned = res.content.decode("utf-8").replace(start_marker, "").replace(end_marker, "").strip("\n")
-            if cleaned:
-                atomic_write_text(path, cleaned + "\n")
-            elif not item.get("existed"):
-                path.unlink()
+            if cleaned: atomic_write_text(path, cleaned + "\n")
+            elif not item.get("existed"): path.unlink()
             continue
         if path.name in {"settings.json", "hooks.json"} and item.get("existed"):
             if path.parent.name == "config" and path.name == "hooks.json":
@@ -867,23 +572,17 @@ def restore_user_files_on_uninstall(
                     raw_text = path.read_text(encoding="utf-8")
                     doc = json.loads(raw_text)
                     if isinstance(doc, dict) and user_skill in doc:
-                        indent = _detect_json_indent(raw_text)
-                        del doc[user_skill]
+                        indent = _detect_json_indent(raw_text); del doc[user_skill]
                         atomic_write_text(path, json.dumps(doc, indent=indent, sort_keys=False) + "\n")
                         continue
-                except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                    pass
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError): pass
             try:
                 stripped, changed = strip_json_hooks_preserving_format(path, is_ce_command=is_ce_command)
-                if changed:
-                    atomic_write_bytes(path, stripped)
+                if changed: atomic_write_bytes(path, stripped)
                 continue
-            except ValueError:
-                pass
-        if item.get("existed") and item.get("pre_b64"):
-            atomic_write_bytes(path, base64.b64decode(str(item["pre_b64"])))
-        elif path.is_file() and not path.is_symlink():
-            path.unlink()
+            except ValueError: pass
+        if item.get("existed") and item.get("pre_b64"): atomic_write_bytes(path, base64.b64decode(str(item["pre_b64"])))
+        elif path.is_file() and not path.is_symlink(): path.unlink()
 
 
 def validate_json_files(paths: object) -> None:

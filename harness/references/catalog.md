@@ -64,6 +64,7 @@ routes are reached through `local-runtimes`; roles through their adapters.
 | reviewer | Independent read-only adversarial review; never edit. | `references/roles.md#reviewer` | [role](../references/roles.md#reviewer) |
 | tester | Reproduce behavior; regression and acceptance evidence. | `references/roles.md#tester` | [role](../references/roles.md#tester) |
 | mechanical-helper | Deterministic reversible spec-exact work; stop on ambiguity. | `references/roles.md#mechanical-helper` | [role](../references/roles.md#mechanical-helper) |
+| scout | Taint-isolated web-only Deep Research Scout; web search/fetch only. | `references/roles.md#scout` | [role](../references/roles.md#scout) |
 | Zero-LLM first | Use when install, doctor, or repair can run as a script before any host chat. Prefer these deterministic paths. | `references/zero-llm-catalog.md` | [route](../references/zero-llm-catalog.md) |
 | Heal | Use when a drifted install, wiped runtime, or unhealthy doctor must be repaired by file path. | `references/heal-route.md` | [route](../references/heal-route.md) |
 | Level-1 catalog | Use when a task needs a secondary skill or tool beyond the core router. The list stays short and sorted. | `references/level-1-catalog.md` | [route](../references/level-1-catalog.md) |

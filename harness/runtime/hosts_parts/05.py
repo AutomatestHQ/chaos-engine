@@ -644,6 +644,7 @@ def desired_content(
         "reviewer",
         "tester",
         "mechanical-helper",
+        "scout",
     ):
         after[f".claude/agents/chaos-engine-{role}.md"] = role_adapter_desired(
             f".claude/agents/chaos-engine-{role}.md"
@@ -651,6 +652,9 @@ def desired_content(
         after[f".codex/agents/chaos-engine-{role}.toml"] = role_adapter_desired(
             f".codex/agents/chaos-engine-{role}.toml"
         )
+    after[".grok/agents/chaos-engine-scout.md"] = role_adapter_desired(
+        ".grok/agents/chaos-engine-scout.md"
+    )
     memory_before = before[".memory/config.json"]
     if memory_before is None:
         normalized_name = re.sub(r"[^a-z0-9]+", "-", project_name.casefold()).strip("-") or "project"
@@ -1566,8 +1570,9 @@ ROLE_ADAPTER_PATHS = tuple(
         "reviewer",
         "tester",
         "mechanical-helper",
+        "scout",
     )
-)
+) + (".grok/agents/chaos-engine-scout.md",)
 
 
 def package_hook_bytes(name: str) -> bytes:
