@@ -53,16 +53,39 @@ def emit_install_failure(
         artifacts=[],
         app_control_blocked=blocked,
     )
+    sid = (
+        getattr(reporter, "session_id", None)
+        if reporter is not None
+        else None
+    ) or make_install_session_id()
     if project is not None:
         try:
             report = "Issue: " + issue_url + "\n\n" + issue_form_markdown(fields, root=project)
             _write_named_artifact(project, FAILURE_REPORT_RELATIVE, report)
-            artifacts = present_state_artifacts(project)
-            for relative in (FAILURE_REPORT_RELATIVE, AGENT_PROMPT_RELATIVE):
+            session_report = session_failure_report_path(project, sid)
+            session_report.parent.mkdir(parents=True, exist_ok=True)
+            session_report.write_text(report if report.endswith("\n") else report + "\n", encoding="utf-8")
+            log_file = install_session_log_path(Path(project).resolve() / ".chaos-engine-state", sid)
+            if not log_file.is_file():
+                traces = [f"[+{ended:.3f}] {message}" for ended, message in (reporter.traces if reporter is not None else ())]
+                log_lines = [redact(line, root=project) for line in traces]
+                if not log_lines:
+                    log_lines = [redact(one_line_cause(error), root=project)]
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+                log_file.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
+            artifacts = present_state_artifacts(project, session_id=sid)
+            for relative in (
+                FAILURE_REPORT_RELATIVE,
+                AGENT_PROMPT_RELATIVE,
+                f".chaos-engine-state/failure-report-{sid}.txt",
+                f".chaos-engine-state/agent-prompt-{sid}.md",
+            ):
                 if relative not in artifacts:
                     artifacts.append(relative)
-            if core_install_py(project) and HEAL_HANDOFF_RELATIVE not in artifacts:
-                artifacts.append(HEAL_HANDOFF_RELATIVE)
+            if core_install_py(project):
+                for h_rel in (HEAL_HANDOFF_RELATIVE, f".chaos-engine-state/heal-handoff-{sid}.md"):
+                    if h_rel not in artifacts:
+                        artifacts.append(h_rel)
             prompt = heal_handoff_prompt(
                 fields["doctor_command"],
                 issue_url,
@@ -70,8 +93,11 @@ def emit_install_failure(
                 app_control_blocked=blocked,
             )
             _write_named_artifact(project, AGENT_PROMPT_RELATIVE, prompt)
+            session_prompt = session_agent_prompt_path(project, sid)
+            session_prompt.parent.mkdir(parents=True, exist_ok=True)
+            session_prompt.write_text(prompt if prompt.endswith("\n") else prompt + "\n", encoding="utf-8")
             if core_install_py(project):
-                write_heal_handoff(project, fields, issue_url)
+                write_heal_handoff(project, fields, issue_url, session_id=sid)
         except OSError:
             pass
     if reporter is not None and not reporter.failure_cause:
@@ -98,6 +124,7 @@ def emit_install_failure(
         intensity=intensity,
         hyperlinks=hyperlinks,
         copied=copied,
+        session_id=sid,
     )
     if reporter is not None:
         reporter.show_failure_panel(panel)
@@ -571,13 +598,22 @@ def utf8_text_stream(stream) -> None:
 def _log():
  try:return load_installer(checkout_root()).user_scope_paths()[2]
  except Exception:_load_install_catalog();return sys.modules["ce_user_paths"].state_dir()
-def _trace(result,traces):
- try:return load_installer(checkout_root()).write_user_scope_trace(result,traces)
+def _trace(result, traces, *, session_id: str | None = None):
+ try:
+  written = load_installer(checkout_root()).write_user_scope_trace(result, traces)
+  if session_id:
+   sp = _log() / f"install-trace-{session_id}.json"
+   sp.parent.mkdir(parents=True, exist_ok=True)
+   sp.write_text(json.dumps({"result": result, "trace": list(traces)}, sort_keys=True, default=str) + "\n", encoding="utf-8")
+  return written
  except Exception:
   try:
    p=_log()/"install-trace.json"
    p.parent.mkdir(parents=True,exist_ok=True)
-   p.write_text(json.dumps({"result":result,"trace":list(traces)},sort_keys=True,default=str)+"\n",encoding="utf-8")
+   text = json.dumps({"result":result,"trace":list(traces)},sort_keys=True,default=str)+"\n"
+   p.write_text(text,encoding="utf-8")
+   if session_id:
+    (_log() / f"install-trace-{session_id}.json").write_text(text, encoding="utf-8")
    return p
   except Exception:return
 
@@ -725,7 +761,15 @@ def main() -> int:
         for path in error.paths:
             print(path, file=sys.stderr)
         print("fix-next: review those files, then rerun without --keep-edits", file=sys.stderr)
-        print(f"log: {(Path(args.project) / '.chaos-engine-state' / 'logs').as_posix()}/", file=sys.stderr)
+        sid = getattr(reporter, "session_id", None) or make_install_session_id()
+        log_file = install_session_log_path(Path(args.project).resolve() / ".chaos-engine-state", sid)
+        try:
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            if not log_file.is_file():
+                log_file.write_text("\n".join(str(p) for p in error.paths) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+        print(f"log: {log_file.resolve()}", file=sys.stderr)
         return 3
     except BaseException as error:
         if isinstance(error, SystemExit):
@@ -754,9 +798,19 @@ def main() -> int:
         user=bool(getattr(args,"_user_scope",False))
         failed=failed_install_result(error)
         root=None if user else Path(args.project).resolve()
-        (_trace(failed,reporter.traces)if user else write_install_trace(root,failed,reporter.traces))
+        sid = getattr(reporter, "session_id", None) or make_install_session_id()
+        (_trace(failed, reporter.traces, session_id=sid) if user else write_install_trace(root, failed, reporter.traces, session_id=sid))
         emit_install_failure(code,error,args.repository,reporter=reporter,project=root)
-        try:print(f"log: {(_log()if user else Path(args.project)/'.chaos-engine-state'/'logs').as_posix()}/",file=sys.stderr)
+        try:
+            state_dir = _log() if user else (Path(args.project).resolve() / ".chaos-engine-state")
+            log_file = install_session_log_path(state_dir, sid)
+            if not log_file.is_file():
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+                lines = [redact(f"[+{ended:.3f}] {message}", root=root) for ended, message in reporter.traces]
+                if not lines:
+                    lines = [redact(one_line_cause(error), root=root)]
+                log_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            print(f"log: {log_file.resolve()}", file=sys.stderr)
         except Exception:
             if not user:raise
         return 1

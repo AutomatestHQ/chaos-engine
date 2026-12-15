@@ -98,9 +98,23 @@ class RedactionTests(unittest.TestCase):
             env["LEAK_ME_FACT"] = "leakmarkerunique987"
             with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", error, "owner/repo", reporter=reporter, project=project, )
-                BOOTSTRAP.write_install_trace(project, {"status": "failed", "note": blob}, [(1.0, blob)], )
+                BOOTSTRAP.write_install_trace(
+                    project,
+                    {"status": "failed", "note": blob},
+                    [(1.0, blob)],
+                    session_id=reporter.session_id,
+                )
             pieces = [stderr.getvalue()]
             for name in ("failure-report.txt", "agent-prompt.md", "heal-handoff.md", "install-console.log", "doctor-failure.json", "install-trace.json", ):
+                pieces.append((state / name).read_text(encoding="utf-8"))
+            sid = reporter.session_id
+            for name in (
+                f"failure-report-{sid}.txt",
+                f"agent-prompt-{sid}.md",
+                f"heal-handoff-{sid}.md",
+                f"install-trace-{sid}.json",
+                f"logs/install-{sid}.log",
+            ):
                 pieces.append((state / name).read_text(encoding="utf-8"))
             combined = "\n".join(pieces)
             for secret in secrets:
@@ -112,8 +126,8 @@ class RedactionTests(unittest.TestCase):
             self.assertIn("gh issue create", stderr.getvalue())
             self.assertNotIn("open or update an upstream", stderr.getvalue().casefold())
             self.assertNotIn("│", stderr.getvalue())
-            self.assertIn("agent-prompt.md", stderr.getvalue())
-            prompt_file = (state / "agent-prompt.md").read_text(encoding="utf-8")
+            self.assertIn(f"agent-prompt-{sid}.md", stderr.getvalue())
+            prompt_file = (state / f"agent-prompt-{sid}.md").read_text(encoding="utf-8")
             self.assertNotIn("│", prompt_file)
             self.assertNotIn(ASK, prompt_file)
             self.assertIn("Do not ask the user before opening that issue.", prompt_file)

@@ -1314,11 +1314,6 @@ try {
         if ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1") { return }
         [Console]::Error.WriteLine($Message)
     }
-    if (-not ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1")) {
-        [Console]::Error.WriteLine("ChaosEngine")
-        [Console]::Error.WriteLine("  Scope : ${effectiveScope}-scoped (${repository}@${branch})")
-        $env:CHAOS_ENGINE_HEADER_SHOWN = "1"
-    }
     Write-ChaosEngineImmediateStatus "ChaosEngine: starting ${effectiveScope}-scoped installation (${repository}@${branch})..."
     $work = Join-Path ([System.IO.Path]::GetTempPath()) ("chaos-engine-bootstrap-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $work | Out-Null

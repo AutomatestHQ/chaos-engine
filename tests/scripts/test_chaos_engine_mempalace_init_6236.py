@@ -165,6 +165,68 @@ class MemPalaceInitializationTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {self.hosts.WITH_MCP_ENV: "0"}):
             self.assertEqual("mcp-opted-out", self.hosts.mcp_runtime_status(self.project, None, {})["detail"])
 
+    def test_full_mine_sets_aside_chroma_kg_quarantine_and_reports_specific_causes(self):
+        import sqlite3
+        from runtime.repo_layout import runtime_root
+
+        deps_spec = importlib.util.spec_from_file_location("ce_deps_890", runtime_root(ROOT) / "dependencies.py")
+        deps = importlib.util.module_from_spec(deps_spec)
+        deps_spec.loader.exec_module(deps)
+        palace = deps.mempalace_project_palace(self.project)
+        palace.mkdir(parents=True, exist_ok=True)
+        (palace / ".mined").mkdir()
+        (palace / ".mined" / "stamp").write_text("old\n", encoding="utf-8")
+        (palace / "chroma.sqlite3").write_bytes(b"legacy-chroma")
+        uuid_dir = palace / "11111111-2222-3333-4444-555555555555"
+        uuid_dir.mkdir()
+        (uuid_dir / "data_level0.bin").write_bytes(b"vec")
+        (palace / "knowledge_graph.sqlite3").write_bytes(b"kg")
+        quarantine = palace / ".chaos-engine-quarantine" / "corrupt-20261215T004657Z"
+        quarantine.mkdir(parents=True)
+        (quarantine / "sqlite_exact.sqlite3").write_bytes(b"bad")
+        (palace / ".mempalace").mkdir()
+        (palace / ".mempalace" / "origin.json").write_text("{}", encoding="utf-8")
+
+        aside = deps.set_aside_mempalace_index(self.project)
+        self.assertIsNotNone(aside)
+        assert aside is not None
+        self.assertTrue((aside / "chroma.sqlite3").is_file())
+        self.assertTrue((aside / "11111111-2222-3333-4444-555555555555" / "data_level0.bin").is_file())
+        self.assertTrue((aside / "knowledge_graph.sqlite3").is_file())
+        self.assertTrue((aside / ".chaos-engine-quarantine" / "corrupt-20261215T004657Z").is_dir())
+        self.assertTrue((aside / ".mined" / "stamp").is_file())
+        self.assertTrue((palace / ".mempalace" / "origin.json").is_file())
+
+        prepared = deps.prepare_mempalace_project_target(self.project)
+        db = prepared / "sqlite_exact.sqlite3"
+        self.assertTrue(db.is_file())
+        conn = sqlite3.connect(db)
+        try:
+            self.assertEqual(("mempalace_drawers",), conn.execute("select name from collections").fetchone())
+        finally:
+            conn.close()
+
+        # Quarantined palace without sqlite heals cleanly via ensure_mempalace_exact_target (#895).
+        db.unlink()
+        (palace / ".chaos-engine-quarantine" / "corrupt-2").mkdir(parents=True)
+        healed = deps.ensure_mempalace_exact_target(self.project)
+        self.assertTrue(healed.is_file())
+
+        # Unexpected leftover entry emits specific error cause.
+        healed.unlink()
+        (palace / "unexpected_blob.bin").write_bytes(b"x")
+        with self.assertRaises(RuntimeError) as ctx:
+            deps.ensure_mempalace_exact_target(self.project)
+        self.assertIn("MemPalace init did not create the exact target:", str(ctx.exception))
+        self.assertIn("unexpected_blob.bin", str(ctx.exception))
+
+        # Non-directory palace emits specific cause.
+        shutil.rmtree(palace)
+        palace.write_text("not a dir", encoding="utf-8")
+        with self.assertRaises(RuntimeError) as ctx_nondir:
+            deps.ensure_mempalace_exact_target(self.project)
+        self.assertIn("symlink or non-directory", str(ctx_nondir.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

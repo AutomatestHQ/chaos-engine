@@ -2044,10 +2044,8 @@
       "default": "0",
       "values": "0|1",
       "optin": "internal",
-      "effect": "Set by install.sh/install.ps1 Stage-0 so bootstrap skips repeating the brand lockup.",
+      "effect": "Deduplicates the Scope header row in bootstrap when set by a wrapper; CHAOS_ENGINE_BRAND_SHOWN=1 suppresses the visual logo mark.",
       "read_at": [
-        "install.sh",
-        "install.ps1",
         "installer/bootstrap_parts/02.py"
       ],
       "since": "1.20261214"

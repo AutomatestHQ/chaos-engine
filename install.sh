@@ -1147,11 +1147,6 @@ _ce_stage0_status() {
   _ce_can_stage0_tty || return 0
   printf '%s\n' "$1" >&2
 }
-if _ce_can_stage0_tty; then
-  printf '%s\n' "ChaosEngine" >&2
-  printf '  %s\n' "Scope : ${_ce_effective_scope}-scoped (${repository}@${branch})" >&2
-  export CHAOS_ENGINE_HEADER_SHOWN=1
-fi
 _ce_stage0_status "ChaosEngine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/chaos-engine-bootstrap-XXXXXX")"

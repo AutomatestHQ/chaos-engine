@@ -1560,7 +1560,7 @@ def verify_payload_report(project: Path) -> dict[str, object]:
         if not isinstance(rel, str) or not isinstance(digest, str):
             drifted.append(str(rel))
             continue
-        if is_addon_receipt(PurePosixPath(rel)):
+        if is_addon_receipt(PurePosixPath(rel)) or is_retro_export_file(PurePosixPath(rel)):
             seen.add(rel)
             continue
         seen.add(rel)
@@ -1590,7 +1590,7 @@ def verify_payload_report(project: Path) -> dict[str, object]:
                 continue
             if is_generated_runtime_file(PurePosixPath(rel)):
                 continue
-            if is_addon_receipt(PurePosixPath(rel)):
+            if is_addon_receipt(PurePosixPath(rel)) or is_retro_export_file(PurePosixPath(rel)):
                 continue
             drifted.append(rel)
     names = sorted(set(drifted))

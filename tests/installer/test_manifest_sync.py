@@ -103,6 +103,14 @@ class AddonReceiptStageTest(unittest.TestCase):
             receipt.write_text('{"tag":"rewritten"}\n', encoding="utf-8")
             install.verify_install(target)
             self.assertEqual([], install.verify_payload_report(project)["drifted"])
+            retro_dir = target / "retro"
+            retro_dir.mkdir(parents=True, exist_ok=True)
+            (retro_dir / "rules.json").write_text('{"rules":[]}\n', encoding="utf-8")
+            (retro_dir / "ledger.jsonl").write_text('{"id":"ep-1"}\n', encoding="utf-8")
+            self.assertNotIn("retro/rules.json", install.installed_payload(target))
+            self.assertNotIn("retro/ledger.jsonl", install.installed_payload(target))
+            install.verify_install(target)
+            self.assertEqual([], install.verify_payload_report(project)["drifted"])
             backup = project / install.BACKUP_NAME
             shutil.copytree(target, backup)
             owned = backup / "install.py"

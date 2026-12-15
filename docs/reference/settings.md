@@ -311,7 +311,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_DISABLE_THERMAL_GUARD` | Set to 1 to disable CPU thermal throttling during MemPalace fast-mine (#801). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mempalace_fast_mine.py#L169) |
 | `CHAOS_ENGINE_EFFECTIVE_IDENTITY_POLICY` | Internal resolved identity policy propagated from launch.py to kernel/guard. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L820) |
 | `CHAOS_ENGINE_FIXTURE_ORIGIN` | see read site | Set by the harness, not an owner switch. | [owner](../../bootstrap.py#L5134) |
-| `CHAOS_ENGINE_HEADER_SHOWN` | Set by install.sh/install.ps1 Stage-0 so bootstrap skips repeating the brand lockup. | Set by the harness, not an owner switch. | [owner](../../install.sh#L1) |
+| `CHAOS_ENGINE_HEADER_SHOWN` | Deduplicates the `Scope` header row in bootstrap when a wrapper already printed it (`CHAOS_ENGINE_BRAND_SHOWN=1` suppresses the visual logo mark). | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/02.py#L465) |
 | `CHAOS_ENGINE_HOOK_EVENT` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L66) |
 | `CHAOS_ENGINE_HOOK_LAYER` | Select project vs user hook layer for launch and lifecycle. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L596) |
 | `CHAOS_ENGINE_HOOK_PAYLOAD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L23) |

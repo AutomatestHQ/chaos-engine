@@ -86,7 +86,8 @@
   [1;91m✗[0m [1;91mInstallation failed at step 2/3: Download source[0m
 
   1. Report upstream: https://github.com/ShaftHQ/chaosengine-harness/issues/new?template=chaos-engine-installer.yml
-     .chaos-engine-state/failure-report.txt
-  2. Fix locally with your agent · paste .chaos-engine-state/agent-prompt.md
+     <project>/.chaos-engine-state/failure-report-20261215T000000Z-golden.txt
+  2. Fix locally with your agent · paste
+     <project>/.chaos-engine-state/agent-prompt-20261215T000000Z-golden.md
      (re-run with '... | bash -s -- --copy-prompt' or CHAOS_ENGINE_COPY_PROMPT=1
      to print inline)[0m

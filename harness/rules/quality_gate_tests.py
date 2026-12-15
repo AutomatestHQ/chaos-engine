@@ -1271,3 +1271,217 @@ def _iter_diff_files(diff_text: str):
             new_line += 1
     if current and (current["path"] or current["old_path"]):
         yield current
+
+
+_DOC_SUFFIXES = (".md", ".mdx", ".rst", ".txt")
+_SNAPSHOT_SUFFIXES = (".snap", ".snapshot", ".golden")
+_SNAPSHOT_DIRS = ("/snapshots/", "/__snapshots__/", "/golden/")
+_CI_WORKFLOW_RE = re.compile(
+    r"(?:^|/)(?:\.github/workflows/[^/]+\.ya?ml|\.gitlab-ci\.ya?ml|azure-pipelines[^/]*\.ya?ml|\.circleci/config\.ya?ml|Jenkinsfile|\.buildkite/[^/]+\.ya?ml)$",
+    re.IGNORECASE,
+)
+_CONFIG_VALUE_RE = re.compile(
+    r"(?:^|/)(?:pyproject\.toml|pytest\.ini|setup\.cfg|tox\.ini|package\.json|tsconfig\.json|\.coveragerc|pom\.xml|build\.gradle(?:\.kts)?|jest\.config\.[^/]+|vitest\.config\.[^/]+|\.eslintrc[^/]*)$",
+    re.IGNORECASE,
+)
+_GATE_JUSTIFIED_RE = re.compile(r"gate-justified:\s*(.+)$", re.IGNORECASE)
+
+# Concatenated markers so this module never embeds raw suppression/skip tokens.
+_SUPPRESS_RE = re.compile(
+    r"(?:"
+    + r"#\s*(?:" + "no" + "qa" + r"\b|" + "type:\\s*" + "ignore" + r"\b|" + "pragma:\\s*no\\s+" + "cover" + r"\b|" + "no" + "sec" + r"\b|" + "nosem" + "grep" + r"\b)"
+    + r"|(?:\/\/|\/\*)\s*(?:" + "eslint-" + "disable" + r"(?:-next-line|-line)?\b|@ts-(?:" + "ignore" + r"|" + "expect-error" + r"|" + "nocheck" + r")\b|" + "no" + "lint" + r"\b|" + "nosem" + "grep" + r"\b)"
+    + r"|@Suppress" + "Warnings" + r"\b"
+    + r"|#!?\[allow\("
+    + r")"
+)
+_CI_BYPASS_RE = re.compile(
+    r"(?:"
+    + "continue-on-" + r"error:\s*true\b"
+    + r"|" + "allow_" + r"failure:\s*true\b"
+    + r"|^\s*if:\s*(?:false|\$\{\{\s*false\s*\}\})\s*(?:#.*)?$"
+    + r"|--no-" + r"verify\b"
+    + r"|\|\|\s*true\b"
+    + r")"
+)
+_PUBLISH_STEP_RE = re.compile(
+    r"\b(?:publish|release|twine\s+upload|npm\s+publish|mvn\s+deploy|action-gh-release|gh\s+release)\b",
+    re.IGNORECASE,
+)
+_ENV_SNIFF_RE = re.compile(
+    r"(?:"
+    + r"(?:os\.environ(?:\.get)?|os\.getenv|process\.env|System\.getenv|env::var)\b[^\n]{0,40}\b(?:CI|GITHUB_ACTIONS|PYTEST_CURRENT_TEST|JEST_WORKER_ID|VITEST|VITEST_WORKER_ID|CONTINUOUS_INTEGRATION|BUILDKITE|TF_BUILD)\b"
+    + r"|(?:os\.environ(?:\.get)?|os\.getenv|process\.env)\b[^\n]{0,30}\bNODE_ENV\b[^\n]{0,20}===\s*['\"]test['\"]"
+    + r"|process\.env\.NODE_ENV\s*==\s*['\"]test['\"]"
+    + r")"
+)
+_SKIP_CI_SUBJECT_RE = re.compile(
+    r"(?:\[(?:" + "skip\\s+ci|ci\\s+skip|no\\s+ci|skip\\s+actions" + r")\]|\*\*\*NO_CI\*\*\*)",
+    re.IGNORECASE,
+)
+_FLOOR_VALUE_KEY_RE = re.compile(
+    r"(?P<key>--cov-fail-under|fail_under|coverageThreshold|min_coverage|pass_at_k|min_tasks|min_capability|min_regression|min_score|threshold|branches|functions|lines|statements)\s*(?:=|:|\s)\s*(?P<val>\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+_CEILING_VALUE_KEY_RE = re.compile(
+    r"(?P<key>timeout_s|timeout-minutes|timeout|max_retries|retries|retry|maxFailures|tolerance|allowed_failures|max_flakes)\s*(?:=|:|\s)\s*(?P<val>\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+
+
+def _is_ci_config(path: str) -> bool:
+    return bool(_CI_WORKFLOW_RE.search(path.replace("\\", "/")))
+
+
+def _is_snapshot_path(path: str) -> bool:
+    norm = "/" + path.replace("\\", "/").casefold()
+    return norm.endswith(_SNAPSHOT_SUFFIXES) or any(marker in norm for marker in _SNAPSHOT_DIRS)
+
+
+def _is_doc_path(path: str) -> bool:
+    return path.replace("\\", "/").casefold().endswith(_DOC_SUFFIXES)
+
+
+def _is_value_config_path(path: str) -> bool:
+    norm = path.replace("\\", "/")
+    return is_test_path(norm) or _is_ci_config(norm) or bool(_CONFIG_VALUE_RE.search(norm))
+
+
+def _has_gate_waiver(lines_by_no: dict[int, str], lineno: int) -> bool:
+    for candidate in (lineno, lineno - 1):
+        text = lines_by_no.get(candidate, "")
+        match = _GATE_JUSTIFIED_RE.search(text)
+        if match:
+            reason = re.sub(r"(?:\*/|-->)\s*$", "", match.group(1)).strip()
+            if reason and any(ch.isalnum() for ch in reason):
+                return True
+    return False
+
+
+def _ci_post_publish(path: str, item: dict, lineno: int) -> bool:
+    norm = path.replace("\\", "/").casefold()
+    publish_line: int | None = None
+    for line_no, text in sorted(item["lines"].items()):
+        if _PUBLISH_STEP_RE.search(text):
+            publish_line = line_no
+            break
+    if publish_line is None and ("release" in norm or "publish" in norm):
+        return "continue-on-" + "error" in item["lines"].get(lineno, "") and any(
+            _PUBLISH_STEP_RE.search(line) for line in item["lines"].values()
+        )
+    return publish_line is not None and lineno > publish_line
+
+
+def _extract_keyed_numbers(lines: Iterable[str], pattern: re.Pattern[str]) -> dict[str, list[float]]:
+    found: dict[str, list[float]] = {}
+    for line in lines:
+        if _comment_line(line):
+            continue
+        for match in pattern.finditer(line):
+            key = match.group("key").casefold()
+            try:
+                value = float(match.group("val"))
+            except ValueError:
+                continue
+            found.setdefault(key, []).append(value)
+    return found
+
+
+def score_gate_relaxation(
+    diff_text: str,
+    commit_subjects: Iterable[str] = (),
+) -> dict:
+    """Return advisory gate-relaxation leads without altering ``evaluate_git_diff`` (#883 REQ-2)."""
+    leads: list[dict] = []
+    files = list(_iter_diff_files(_coerce_diff("" if diff_text is None else str(diff_text))))
+    changed_paths = [item["path"] or item["old_path"] for item in files]
+    has_test_change = any(is_test_path(p) for p in changed_paths if p)
+
+    for item in files:
+        path = item["path"] or item["old_path"]
+        if not path:
+            continue
+        lines_map = item["lines"]
+
+        if not _is_doc_path(path):
+            for lineno, line in item["added"]:
+                if line.lstrip().startswith("_INSTALL_CATALOG_EMBED"):
+                    continue
+                if _has_gate_waiver(lines_map, lineno):
+                    continue
+                if _SUPPRESS_RE.search(line):
+                    leads.append(_hit("GATE-SUPPRESS", lineno, line, path))
+
+        if _is_ci_config(path):
+            for lineno, line in item["added"]:
+                if _comment_line(line) or _has_gate_waiver(lines_map, lineno):
+                    continue
+                if _CI_BYPASS_RE.search(line):
+                    if ("continue-on-" + "error" in line or "allow_" + "failure" in line) and _ci_post_publish(path, item, lineno):
+                        continue
+                    leads.append(_hit("GATE-CI", lineno, line, path))
+
+        if _is_value_config_path(path) and not _is_doc_path(path):
+            added_unwaived = [
+                (lineno, line)
+                for lineno, line in item["added"]
+                if not _has_gate_waiver(lines_map, lineno)
+            ]
+            added_lines_only = [line for _lineno, line in added_unwaived]
+            old_floors = _extract_keyed_numbers(item["removed"], _FLOOR_VALUE_KEY_RE)
+            new_floors = _extract_keyed_numbers(added_lines_only, _FLOOR_VALUE_KEY_RE)
+            for key, old_vals in old_floors.items():
+                new_vals = new_floors.get(key)
+                if not new_vals:
+                    # Only flag removed floor if the key isn't still present in added lines (waived or re-added).
+                    if not any(key in line.casefold() for _n, line in item["added"]):
+                        lineno = item["added"][0][0] if item["added"] else 1
+                        leads.append(_hit("GATE-VALUE", lineno, f"removed floor {key} (was {old_vals[0]:g})", path))
+                    continue
+                if min(new_vals) < min(old_vals):
+                    lineno = next(
+                        (ln for ln, txt in added_unwaived if key in txt.casefold()),
+                        item["added"][0][0] if item["added"] else 1,
+                    )
+                    leads.append(_hit("GATE-VALUE", lineno, f"lowered {key}: {min(old_vals):g} -> {min(new_vals):g}", path))
+
+            old_ceilings = _extract_keyed_numbers(item["removed"], _CEILING_VALUE_KEY_RE)
+            new_ceilings = _extract_keyed_numbers(added_lines_only, _CEILING_VALUE_KEY_RE)
+            for key, old_vals in old_ceilings.items():
+                new_vals = new_ceilings.get(key)
+                if new_vals and max(new_vals) > max(old_vals):
+                    lineno = next(
+                        (ln for ln, txt in added_unwaived if key in txt.casefold()),
+                        item["added"][0][0] if item["added"] else 1,
+                    )
+                    leads.append(_hit("GATE-VALUE", lineno, f"raised {key}: {max(old_vals):g} -> {max(new_vals):g}", path))
+
+        if _is_snapshot_path(path) and not has_test_change:
+            first_line = item["added"][0][0] if item["added"] else 1
+            if not _has_gate_waiver(lines_map, first_line):
+                leads.append(_hit("GATE-SNAPSHOT", first_line, f"snapshot updated without test changes: {path}", path))
+
+        norm_path = path.replace("\\", "/")
+        if (
+            norm_path.casefold().endswith(_CODE_SUFFIXES)
+            and not is_test_path(norm_path)
+            and not _is_ci_config(norm_path)
+        ):
+            for lineno, line in item["added"]:
+                if _comment_line(line) or _has_gate_waiver(lines_map, lineno):
+                    continue
+                if _ENV_SNIFF_RE.search(line):
+                    leads.append(_hit("GATE-ENV-SNIFF", lineno, line, path))
+
+    for subject in commit_subjects or ():
+        text = str(subject or "").strip()
+        if not text:
+            continue
+        if _GATE_JUSTIFIED_RE.search(text):
+            match = _GATE_JUSTIFIED_RE.search(text)
+            if match and match.group(1).strip():
+                continue
+        if _SKIP_CI_SUBJECT_RE.search(text):
+            leads.append(_hit("GATE-SKIPCI", 0, text, ""))
+
+    return {"ok": not leads, "advisory": True, "leads": leads}

@@ -112,7 +112,8 @@ Real-ESRGAN, VMAF, FFmpeg) are installed by the user and are not bundled.
 ## External Skill & Harness Pattern Inspirations (Ideas Only, MIT)
 
 Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upstream code):
-- **gstack** (`scope_freeze`) — MIT, Copyright (c) Garry Tan (`https://github.com/garrytan/gstack`).
+- **gstack** (`scope_freeze`, gate-integrity patterns) — MIT, Copyright (c) Garry Tan (`https://github.com/garrytan/gstack`).
+- **cnp-review** (gate-relaxation advisory leads; ideas only, no file copied, all text and code original; pinned commit `302aaed5ea5c1f6f7a7dcfcfda36a00ff807adac`, studied 2026-12-14) — MIT, Copyright (c) 2026 Poshan Pandey (`https://github.com/poshan0126/cnp-review`). Credits in cnp-review's `NOTICE.md` for studied ideas only: `trailofbits/skills` (CC-BY-SA-4.0; false-positive and variant methods), `Pustelto/code-review-skills` (MIT; hazard classes, delegation trace), `EveryInc/compound-engineering-plugin` (MIT; confidence anchors), `codexstar69/bug-hunter` (MIT; severity rubric), `getsentry/warden` (Apache-2.0; integrity review), `getsentry/skills` (Apache-2.0; security model), `wioui/security-review-skill` (MIT; AI-written PR checks), `tanviet12/vbsec` (MIT; input trust levels).
 - **pstack** (`blast-radius`) — MIT, Copyright (c) pstack contributors (`https://github.com/pstack-dev/pstack`).
 - **mattpocock/skills** (`GLOSSARY.md` slices) — MIT, Copyright (c) Matt Pocock (`https://github.com/mattpocock/skills`).
 - **andrej-karpathy-skills** (surgical scope) — MIT, Copyright (c) Multica AI / Andrej Karpathy (`https://github.com/multica-ai/andrej-karpathy-skills`).

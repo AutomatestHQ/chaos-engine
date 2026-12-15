@@ -1579,6 +1579,11 @@ def is_worktree_materialize_bookkeeping(relative: Path) -> bool:
     return relative.as_posix() == ".overlay-materialize.json"
 
 
+def is_retro_export_file(relative: Path) -> bool:
+    """Git-tracked retro exports under ``.chaos-engine/retro/`` are runtime data, not core drift (#895)."""
+    return relative.as_posix() in {"retro/rules.json", "retro/ledger.jsonl"}
+
+
 def ownership_record(files: dict[str, str]) -> dict[str, str]:
     """Drop add-on receipts from a manifest file map.
 
@@ -1603,6 +1608,7 @@ def installed_payload(target: Path) -> dict[str, str]:
             is_generated_python_cache(relative)
             or is_generated_runtime_file(relative)
             or is_worktree_materialize_bookkeeping(relative)
+            or is_retro_export_file(relative)
             or is_addon_receipt(relative)
         ):
             continue

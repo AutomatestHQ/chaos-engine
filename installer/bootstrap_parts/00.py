@@ -21,6 +21,7 @@ import socket
 import fnmatch
 import re
 import shlex
+import secrets
 import signal
 import runpy
 import shutil
@@ -375,11 +376,49 @@ ISSUE_FORM_LABELS = {
 }
 
 
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def make_install_session_id(environ: dict[str, str] | os._Environ[str] | None = None) -> str:
+    """Return a unique per-run session ID (or deterministic override from env)."""
+    env = os.environ if environ is None else environ
+    override = str(env.get("CHAOS_ENGINE_INSTALL_SESSION_ID") or "").strip()
+    if override and _SESSION_ID_RE.fullmatch(override):
+        return override
+    return f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{secrets.token_hex(3)}"
+
+
 def install_trace_path(project: Path) -> Path:
     return Path(project) / ".chaos-engine-state/install-trace.json"
 
 
-def write_install_trace(project: Path, result: dict[str, object], traces: list[tuple[float, str]]) -> Path:
+def install_session_log_path(state_root: Path, session_id: str) -> Path:
+    return Path(state_root).resolve() / "logs" / f"install-{session_id}.log"
+
+
+def session_failure_report_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"failure-report-{session_id}.txt"
+
+
+def session_agent_prompt_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"agent-prompt-{session_id}.md"
+
+
+def session_heal_handoff_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"heal-handoff-{session_id}.md"
+
+
+def session_install_trace_path(project: Path, session_id: str) -> Path:
+    return Path(project).resolve() / ".chaos-engine-state" / f"install-trace-{session_id}.json"
+
+
+def write_install_trace(
+    project: Path,
+    result: dict[str, object],
+    traces: list[tuple[float, str]],
+    *,
+    session_id: str | None = None,
+) -> Path:
     path = install_trace_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -392,6 +431,11 @@ def write_install_trace(project: Path, result: dict[str, object], traces: list[t
     else:
         text = json.dumps(payload, sort_keys=True) + "\n"
     path.write_text(text, encoding="utf-8")
+    if session_id:
+        session_path = session_install_trace_path(project, session_id)
+        session_path.parent.mkdir(parents=True, exist_ok=True)
+        session_path.write_text(text, encoding="utf-8")
+        return session_path
     return path
 
 
@@ -542,14 +586,27 @@ FAILURE_ARTIFACT_NAMES = (
 )
 
 
-def present_state_artifacts(project: Path) -> list[str]:
+def present_state_artifacts(project: Path, *, session_id: str | None = None) -> list[str]:
     """Return repo-relative failure artifacts that currently exist on disk."""
     state = Path(project) / ".chaos-engine-state"
     present: list[str] = []
-    for name in FAILURE_ARTIFACT_NAMES:
+    candidates: list[str] = list(FAILURE_ARTIFACT_NAMES)
+    if session_id:
+        candidates.extend(
+            [
+                f"failure-report-{session_id}.txt",
+                f"agent-prompt-{session_id}.md",
+                f"heal-handoff-{session_id}.md",
+                f"install-trace-{session_id}.json",
+                f"logs/install-{session_id}.log",
+            ]
+        )
+    for name in candidates:
         path = state / name
         if path.is_file() and not path.is_symlink():
-            present.append(f".chaos-engine-state/{name}")
+            rel = f".chaos-engine-state/{name}"
+            if rel not in present:
+                present.append(rel)
     return present
 
 
@@ -619,6 +676,11 @@ def write_failure_artifacts(
     except Exception:
         console_body = "redaction failed; artifact withheld\n"
     (state / "install-console.log").write_text(console_body, encoding="utf-8")
+    sid = getattr(reporter, "session_id", None) if reporter is not None else None
+    if isinstance(sid, str) and sid:
+        log_path = install_session_log_path(state, sid)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(console_body, encoding="utf-8")
     payload = doctor_failure_payload(error)
     if not payload:
         payload = {
