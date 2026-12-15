@@ -123,13 +123,13 @@ __all__ = (
 
 # #6216: branch-agnostic fallback; the tool's own fix-next names the resolved branch.
 # Account-relative jar location (the account root varies per machine).
-MAVEN_TOOLS_JAR_SUFFIX = "ChaosEngine/tools/maven-tools-mcp/3.3.1/maven-tools-mcp-3.3.1.jar"
+MAVEN_TOOLS_JAR_SUFFIX = "ChaosEngine/tools/maven-tools-mcp/3.4.1/maven-tools-mcp-3.4.1.jar"
 
 
-MAVEN_TOOLS_MCP_VERSION = "3.3.1"
+MAVEN_TOOLS_MCP_VERSION = "3.4.1"
 
 
-MAVEN_TOOLS_MCP_COMMIT = "42cc4d16070637d8d579226e0fd8d55c4d31cbab"
+MAVEN_TOOLS_MCP_COMMIT = "33878374f4ba24256d47c6e802f83ffaf17a7eea"
 
 
 MAVEN_TOOLS_MCP_RECEIPT = "install-receipt.json"
@@ -196,7 +196,7 @@ def managed_temurin_root(version: str = "25.0.5.1+2") -> Path:
     )
 
 
-def managed_maven_root(version: str = "3.10.2") -> Path:
+def managed_maven_root(version: str = "3.10.3") -> Path:
     system, architecture, _host = _tools_host_platform()
     return (
         maven_tools_cache_root().parent

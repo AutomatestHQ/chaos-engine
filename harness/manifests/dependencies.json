@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "dependencies": {
     "uv": {
-      "minimumVersion": "0.13.13",
+      "minimumVersion": "0.13.15",
       "executables": [
         "uv",
         "uvx"
@@ -69,7 +69,7 @@
       ]
     },
     "graphify": {
-      "minimumVersion": "0.9.129",
+      "minimumVersion": "0.9.130",
       "executables": [
         "graphify"
       ],
@@ -106,7 +106,7 @@
       ]
     },
     "gh": {
-      "minimumVersion": "2.106.1",
+      "minimumVersion": "2.107.0",
       "executables": [
         "gh"
       ],
@@ -118,7 +118,7 @@
       ]
     },
     "maven-tools-mcp": {
-      "minimumVersion": "3.3.1",
+      "minimumVersion": "3.4.1",
       "executables": [],
       "provider": "upstream-source-jar",
       "stableChannel": "https://api.github.com/repos/arvindand/maven-tools-mcp/releases/latest",
@@ -140,31 +140,31 @@
   },
   "runtimes": {
     "uv": {
-      "version": "0.13.13",
+      "version": "0.13.15",
       "artifacts": {
         "windows-x64": {
-          "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
-          "sha256": "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a"
+          "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c"
         },
         "windows-arm64": {
-          "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-pc-windows-msvc.zip",
-          "sha256": "c01879cbb34ff21add63abe9a3ff44ce164eebf630b559b9a0fc3776604a86b9"
+          "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-pc-windows-msvc.zip",
+          "sha256": "3992b7145b046670430ef0b7797c6df30072f934c944cc3cd0ef67630eef2055"
         },
         "linux-x64": {
-          "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz",
-          "sha256": "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9"
+          "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
         },
         "linux-arm64": {
-          "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz",
-          "sha256": "0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e"
+          "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-gnu.tar.gz",
+          "sha256": "9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767"
         },
         "macos-x64": {
-          "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-apple-darwin.tar.gz",
-          "sha256": "3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5"
+          "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-apple-darwin.tar.gz",
+          "sha256": "75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5"
         },
         "macos-arm64": {
-          "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz",
-          "sha256": "9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5"
+          "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz",
+          "sha256": "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21"
         }
       }
     },
@@ -173,7 +173,7 @@
       "provider": "uv-managed"
     },
     "gh": {
-      "version": "2.106.1"
+      "version": "2.107.0"
     },
     "node": {
       "version": "26.15.0",
@@ -205,9 +205,9 @@
       }
     },
     "maven-tools-source": {
-      "version": "42cc4d16070637d8d579226e0fd8d55c4d31cbab",
-      "url": "https://github.com/arvindand/maven-tools-mcp/archive/42cc4d16070637d8d579226e0fd8d55c4d31cbab.zip",
-      "sha256": "f71140a93b71bdcb83192abaeb0773fd747ec98f9ff8a3926ef3eeca5fd20e0c"
+      "version": "33878374f4ba24256d47c6e802f83ffaf17a7eea",
+      "url": "https://github.com/arvindand/maven-tools-mcp/archive/33878374f4ba24256d47c6e802f83ffaf17a7eea.zip",
+      "sha256": "e7f53e7b698deb89fe3ea2cf50664494c354418c1049d1c623850692399846e8"
     },
     "temurin": {
       "version": "25.0.5.1+2",
@@ -242,41 +242,41 @@
       }
     },
     "maven": {
-      "version": "3.10.2",
+      "version": "3.10.3",
       "minimumVersion": "3.10.0",
       "artifacts": {
         "windows-x64": {
-          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.zip",
-          "sha256": "7d69999d218e025cf1c14691ba748a09706e47999bd505009403cef9d757c2df"
+          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.zip",
+          "sha256": "2de8fb0ea3128cf57d070602a2aa05821647943e1e09bd36f29eb1f7b2bd935d"
         },
         "windows-arm64": {
-          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.zip",
-          "sha256": "7d69999d218e025cf1c14691ba748a09706e47999bd505009403cef9d757c2df",
+          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.zip",
+          "sha256": "2de8fb0ea3128cf57d070602a2aa05821647943e1e09bd36f29eb1f7b2bd935d",
           "artifactArchitecture": "x64",
           "emulated": true
         },
         "linux-x64": {
-          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.tar.gz",
-          "sha256": "8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249"
+          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz",
+          "sha256": "b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1"
         },
         "linux-arm64": {
-          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.tar.gz",
-          "sha256": "8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249"
+          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz",
+          "sha256": "b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1"
         },
         "macos-x64": {
-          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.tar.gz",
-          "sha256": "8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249"
+          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz",
+          "sha256": "b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1"
         },
         "macos-arm64": {
-          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.tar.gz",
-          "sha256": "8ba13121794243e604dbca50439f6ae649ce602675a167129556fd502947b249"
+          "url": "https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz",
+          "sha256": "b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1"
         }
       }
     }
   },
   "tools": {
     "uv": {
-      "package": "uv==0.13.13"
+      "package": "uv==0.13.15"
     },
     "mempalace": {
       "package": "mempalace==3.12.0",
@@ -289,7 +289,7 @@
       ]
     },
     "graphify": {
-      "package": "graphifyy==0.9.129",
+      "package": "graphifyy==0.9.130",
       "with": [
         "tree-sitter-sql==0.3.13",
         "anyio==4.16.0"

@@ -552,6 +552,25 @@ class FullCoverage7738Test(unittest.TestCase):
         self.assertNotIn("runtimes.python", wup.COVERAGE_EXEMPT)
         self.assertNotIn("ci-java@17", wup.HELD_BACK)
         self.assertNotIn("ci-python@3.11", wup.HELD_BACK)
+        self.assertIn("artcraft-suite-skills", wup.HELD_BACK)
+        art_pin = Pin(
+            name="artcraft-suite-skills",
+            kind="git",
+            current="e44d3a1ac48b8e3336741469a6e0c6cd2dd1ffc1",
+            upstream_url="https://github.com/storytold/craft-ai-integrations",
+        )
+        self.assertFalse(
+            wup.compare_pin(
+                art_pin,
+                Stable(head_commit="145a4f1c9c6bdee4dc08fea5b7f8396ca11940f3"),
+            ).behind
+        )
+        self.assertTrue(
+            wup.compare_pin(
+                art_pin,
+                Stable(head_commit="f" * 40),
+            ).behind
+        )
 
     def test_workflow_pom_composite_and_lts_series_coverage(self):
         from unittest import mock

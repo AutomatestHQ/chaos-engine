@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, manifest_path, packs_root, runtime_root  # noqa: E402
 
-# Tool names from maven-tools-mcp 3.3.1 (commit 42cc4d16070637d8d579226e0fd8d55c4d31cbab).
+# Tool names from maven-tools-mcp 3.4.1 (commit 33878374f4ba24256d47c6e802f83ffaf17a7eea).
 # tools/list on that jar is this set. A later release stays out until this set moves with the pin.
 MAVEN_TOOLS_PINNED = frozenset(
     {
@@ -103,10 +103,10 @@ def test_reviewed_pin_matches_allowlist_release():
     spec.loader.exec_module(tools)
     source = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
     pinned = source["runtimes"]["maven-tools-source"]
-    assert tools.MAVEN_TOOLS_MCP_VERSION == "3.3.1"
-    assert tools.MAVEN_TOOLS_MCP_COMMIT == "42cc4d16070637d8d579226e0fd8d55c4d31cbab"
+    assert tools.MAVEN_TOOLS_MCP_VERSION == "3.4.1"
+    assert tools.MAVEN_TOOLS_MCP_COMMIT == "33878374f4ba24256d47c6e802f83ffaf17a7eea"
     assert pinned["version"] == tools.MAVEN_TOOLS_MCP_COMMIT
     assert pinned["url"].endswith(tools.MAVEN_TOOLS_MCP_COMMIT + ".zip")
     install = install_doc(ROOT).read_text(encoding="utf-8")
-    assert "3.3.1" in install
+    assert "3.4.1" in install
     assert tools.MAVEN_TOOLS_MCP_COMMIT in install

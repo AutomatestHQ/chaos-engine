@@ -89,7 +89,12 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       self.assertEqual(by["photocraft"], ["mcp", "--headless", "--automation-read-root", rr, "--automation-write-root", wr])
       self.assertEqual(by["materialcraft"], ["mcp", "--headless", "--automation-read-root", rr, "--automation-write-root", wr])
       self.assertEqual(by["texturecraft"], ["mcp", "--headless", "--read-root", rr, "--write-root", wr])
-      self.assertEqual(by["craft-anything"], ["mcp", "--headless", "--restricted", "--automation-read-root", rr, "--automation-write-root", wr])
+      live_ca = ctl.find_binary("craft-anything", "craft-anything-cli")
+      if {"--automation-read-root", "--automation-write-root"} <= ctl.probe_craft_anything_mcp_flags(binary=live_ca):
+        self.assertEqual(by["craft-anything"], ["mcp", "--headless", "--restricted", "--automation-read-root", rr, "--automation-write-root", wr])
+      else:
+        self.assertEqual(by["craft-anything"], ["mcp", "--restricted", "--project", wr])
+        self.assertTrue(any("weaker than file-root confinement" in w for w in out.get("confinement_warnings", [])), out)
       self.assertEqual(tomllib.loads(cfg.read_text(encoding="utf-8"))["mcp_servers"]["ArtCraft"]["args"], ["--stdio"])
 
       udir, bdir = tp / "opt", tp / "bin"
@@ -172,6 +177,70 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
       with mock.patch.object(ctl, "_req", side_effect=lambda u: (bad_sums, u) if u.endswith("SHA256SUMS.txt") else _fake_req(u)):
         with self.assertRaisesRegex(RuntimeError, "sha256 mismatch"):
           ctl._inst("lightcraft", "stable", tp / "opt2", tp / "bin2", False, False)
+
+  def test_craft_anything_capability_probe_v070_fallback_and_future_roots(self) -> None:
+    ctl = _ctl()
+    v070_help = (
+      "Options: --all-tools --format --output-format --json --restricted "
+      "--allow-web --project --allow-capture --allow-run --deep --inbox "
+      "--clean-room --target"
+    )
+    args_v070, warn_v070 = ctl.craft_anything_mcp_args("/in", "/out", headless=True, help_text=v070_help)
+    self.assertEqual(args_v070, ["mcp", "--restricted", "--project", "/out"])
+    for forbidden in ("--headless", "--automation-read-root", "--automation-write-root", "--allow-run"):
+      self.assertNotIn(forbidden, args_v070)
+    self.assertIsNotNone(warn_v070)
+    assert warn_v070 is not None
+    self.assertIn("weaker than file-root confinement", warn_v070)
+    self.assertIn("not file confinement", warn_v070)
+
+    args_cap, warn_cap = ctl.craft_anything_mcp_args(
+      "/in", "/out", headless=True, help_text=v070_help, project_dir="/tmp/proj", allow_capture=True
+    )
+    self.assertEqual(args_cap, ["mcp", "--restricted", "--project", "/tmp/proj", "--allow-capture"])
+    self.assertNotIn("--allow-run", args_cap)
+    self.assertIsNotNone(warn_cap)
+
+    future_help = v070_help + " --headless --automation-read-root --automation-write-root"
+    args_future, warn_future = ctl.craft_anything_mcp_args("/in", "/out", headless=True, help_text=future_help)
+    self.assertEqual(
+      args_future,
+      ["mcp", "--headless", "--restricted", "--automation-read-root", "/in", "--automation-write-root", "/out"],
+    )
+    self.assertIsNone(warn_future)
+
+    with tempfile.TemporaryDirectory() as td:
+      stub = Path(td) / "craft-anything-cli"
+      stub.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        f"HELP = {v070_help!r}\n"
+        "ALLOWED = set(HELP.split())\n"
+        "args = sys.argv[1:]\n"
+        "if args == ['mcp', '--help']:\n"
+        "    print(HELP)\n"
+        "    raise SystemExit(0)\n"
+        "bad = [a for a in args if a.startswith('--') and a not in ALLOWED]\n"
+        "if bad:\n"
+        "    raise SystemExit(2)\n"
+        "raise SystemExit(0)\n",
+        encoding="utf-8",
+      )
+      stub.chmod(0o755)
+      built, warn_stub = ctl.craft_anything_mcp_args("/in", "/out", headless=True, binary=str(stub), project_dir=td)
+      self.assertEqual(built, ["mcp", "--restricted", "--project", td])
+      self.assertIsNotNone(warn_stub)
+      res = subprocess.run([str(stub), *built], capture_output=True, text=True, check=False)
+      self.assertEqual(res.returncode, 0, res.stderr)
+
+    live_ca = ctl.find_binary("craft-anything", "craft-anything-cli")
+    if live_ca:
+      live_flags = ctl.probe_craft_anything_mcp_flags(binary=live_ca)
+      if live_flags:
+        live_args, _ = ctl.craft_anything_mcp_args("/in", "/out", headless=True, binary=live_ca)
+        for tok in live_args:
+          if tok.startswith("--"):
+            self.assertIn(tok, live_flags)
 
 
 if __name__ == "__main__":

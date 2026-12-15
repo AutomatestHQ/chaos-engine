@@ -7,12 +7,19 @@ import hashlib
 import io
 import os
 import shutil
+import site
 import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
+
+_PARENT_USER_BASE = (
+    site.getuserbase()
+    if site.ENABLE_USER_SITE and Path(site.getusersitepackages()).is_dir()
+    else None
+)
 
 
 def _shm_is_executable(shm: Path) -> bool:
@@ -346,6 +353,7 @@ def isolated_worker_env(
     *,
     temp_root: Path,
     grok_home: Path | None = None,
+    worker_home: Path | None = None,
 ) -> dict[str, str]:
     """Build a CI-parity worker env with ambient overrides stripped and temp isolated (#794)."""
     worker_env = dict(environ)
@@ -366,4 +374,21 @@ def isolated_worker_env(
         worker_env["CHAOS_ENGINE_PROTECTED_GROK_HOME_LOG"] = str(
             temp_root / "grok-home.tripwire.log"
         )
+    if worker_home is not None:
+        worker_home.mkdir(parents=True, exist_ok=True)
+        xdg_dirs = {
+            "XDG_CONFIG_HOME": worker_home / "xdg-config",
+            "XDG_DATA_HOME": worker_home / "xdg-data",
+            "XDG_STATE_HOME": worker_home / "xdg-state",
+            "XDG_CACHE_HOME": worker_home / "xdg-cache",
+            "LOCALAPPDATA": worker_home / "localappdata",
+        }
+        for path in xdg_dirs.values():
+            path.mkdir(parents=True, exist_ok=True)
+        worker_env["HOME"] = str(worker_home)
+        worker_env["USERPROFILE"] = str(worker_home)
+        if _PARENT_USER_BASE and "PYTHONUSERBASE" not in worker_env:
+            worker_env["PYTHONUSERBASE"] = _PARENT_USER_BASE
+        for key, path in xdg_dirs.items():
+            worker_env[key] = str(path)
     return worker_env
