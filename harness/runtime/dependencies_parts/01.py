@@ -575,6 +575,65 @@ def repair_graphify_extra_if_present(
     return "repaired"
 
 
+
+def repair_mempalace_extra_if_present(
+    project: Path,
+    specification: dict[str, object],
+    *,
+    runner=subprocess.run,
+    which=shutil.which,
+) -> str:
+    """Reinstall mempalace extras on upgrade when tokenizers>=0.24 dropped enable_truncation."""
+    validate_runtime_specification(specification)
+    search_path = _account_search_path()
+    executable = _locate_repair_command(project, "mempalace", which, search_path)
+    if not isinstance(executable, str) or not executable:
+        return "absent"
+    python = _graphify_tool_python(executable)
+    if not python:
+        return "absent"
+    try:
+        probe = runner(
+            [
+                python,
+                "-c",
+                "from tokenizers import Tokenizer; raise SystemExit(0 if hasattr(Tokenizer, 'enable_truncation') else 1)",
+            ],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "absent"
+    if probe.returncode == 0:
+        return "current"
+    uv = _locate_repair_command(project, "uv", which, search_path)
+    if not isinstance(uv, str) or not uv:
+        return "absent"
+    python_version = _cpython_version_token(python, runner) or _pinned_runtime_version(specification, "python")
+    if not python_version:
+        return "absent"
+    npm = _locate_repair_command(project, "npm", which, search_path) or "npm"
+    python_executable, _python_status, python_preference = _resolve_account_python(specification)
+    plan = account_tool_plan(
+        project,
+        specification,
+        actions={"mempalace": "repaired"},
+        executables={"uv": uv, "npm": npm},
+        resolved_versions={"python": python_version, "mempalace": None},
+        python_executable=python_executable,
+        python_preference=python_preference,
+    )
+    for command in plan.get("mempalace", []):
+        if is_uv_tool_install_command(command):
+            run_uv_tool_install_with_lock(command, project, runner=runner)
+        else:
+            _run_account_command(command, project, runner=runner)
+    return "repaired"
+
+
 def _probe_graphify_extra_import(
     executable_path: str, runner, environment: dict[str, str]
 ) -> bool:

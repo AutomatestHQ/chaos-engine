@@ -529,7 +529,11 @@ def _repair_graphify_extra_after_upgrade(project: Path) -> None:
     load_spec = getattr(controller, "load_specification", None)
     if not callable(repair) or not callable(load_spec):
         return
-    repair(Path(project), load_spec(spec_path))
+    spec = load_spec(spec_path)
+    repair(Path(project), spec)
+    repair_mp = getattr(controller, "repair_mempalace_extra_if_present", None)
+    if callable(repair_mp):
+        repair_mp(Path(project), spec)
 
 
 def _run_guided_upgrade(args: argparse.Namespace) -> dict[str, object]:
