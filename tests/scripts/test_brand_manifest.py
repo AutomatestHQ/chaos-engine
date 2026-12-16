@@ -32,7 +32,7 @@ class BrandManifestTests(unittest.TestCase):
         self.assertTrue(MANIFEST.is_file())
         data = json.loads(MANIFEST.read_text(encoding="utf-8"))
         self.assertEqual(1, data["schemaVersion"])
-        for brand in ("chaosengine", "shaft_engine", "automatest"):
+        for brand in ("chaosengine", "chaosterminal", "shaft_engine", "automatest"):
             self.assertIn(brand, data["first_party"])
         expected_clients = {
             "claude-code",

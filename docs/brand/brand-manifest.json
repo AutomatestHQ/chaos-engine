@@ -91,34 +91,43 @@
       }
     },
     "shaft_engine": {
-      "theme": "atlantic-evidence-v2",
+      "theme": "shaft-monochrome-v1",
+      "canonical_raster_light": "https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_standard.png",
+      "canonical_raster_dark": "https://raw.githubusercontent.com/AutomatestHQ/shaft/main/shaft-engine/src/main/resources/images/shaft_white.png",
       "assets": {
-        "lockup_light": {
-          "path": "shaft/shaft-lockup-light.svg",
-          "sha256": "73a82413d504f325a709f6987be32fc955f7dbd5eebcd4dbacc6e8c52d6a0525",
-          "viewBox": "0 0 2400 1024",
-          "surface_plate": "#FFFFFF",
-          "min_clear_space": "0.5h"
-        },
-        "lockup_dark": {
-          "path": "shaft/shaft-lockup-dark.svg",
-          "sha256": "eba30fe7f1a0d7caa962fd4d0b82532a4c0d56497c699d413068536b2a50e49f",
-          "viewBox": "0 0 2400 1024",
-          "surface_plate": "#0B1220",
-          "min_clear_space": "0.5h"
-        },
         "symbol_light": {
           "path": "shaft/shaft-symbol-light.svg",
-          "sha256": "767ecceb355a18fdb8240443d5bee499d2fe5579cb16ef268deb2c06086a8fc2",
+          "sha256": "fa34cbcb858b6855c076d869407a6a6ca72afa5fa5ab6cbe735440ac5fe0f9c6",
           "viewBox": "0 0 1024 1024",
-          "surface_plate": "#FFFFFF",
+          "surface_plate": "#F2F7FF",
           "min_clear_space": "0.25w"
         },
         "symbol_dark": {
           "path": "shaft/shaft-symbol-dark.svg",
-          "sha256": "fa748674365a399b288435ea1f6220f44ee22a8234cbf71c1eb6443b4437f543",
+          "sha256": "35fdc2989d5bd42aaa2305c0da17b66e572d15e13fc23cb69f08fef0826dcec2",
           "viewBox": "0 0 1024 1024",
-          "surface_plate": "#0B1220",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.25w"
+        },
+        "lockup_light": {
+          "path": "shaft/shaft-lockup-light.svg",
+          "sha256": "970dd63d7291e2eb661e992cef2d207f858e56698640ea71eb1a8a0386d4a437",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#F2F7FF",
+          "min_clear_space": "0.5h"
+        },
+        "lockup_dark": {
+          "path": "shaft/shaft-lockup-dark.svg",
+          "sha256": "b450cdc68a284940284f415a27cc397ee03572a08c5b1876e8002df1b2a74dc8",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.5h"
+        },
+        "mark_adaptive": {
+          "path": "shaft/shaft-mark-adaptive.svg",
+          "sha256": "401c808d215b28f3a25297084024fddc2f6f86c2761d898a02d03fe03251e7a8",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "adaptive",
           "min_clear_space": "0.25w"
         }
       }
@@ -127,6 +136,47 @@
       "kind": "wordmark_plate_contract",
       "surface_plate": "#FFFFFF",
       "min_clear_space": "1h"
+    },
+    "chaosterminal": {
+      "theme": "quantum-mandate-v4",
+      "canonical_apk_icon": "AutomatestHQ/chaos-terminal/android-app/src/main/res/drawable/ic_launcher_foreground.xml",
+      "assets": {
+        "symbol_primary": {
+          "path": "chaosterminal/symbol-primary.svg",
+          "sha256": "13081f84f23c4138227802de457419677c41c48293820c1acd5004bdd964030e",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.25w"
+        },
+        "symbol_light": {
+          "path": "chaosterminal/symbol-light.svg",
+          "sha256": "0d8dc294bf59cb315c7f7a9eb2443ca25268bbc79c9a580364fe86993b011fe9",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#F2F7FF",
+          "min_clear_space": "0.25w"
+        },
+        "symbol_dark": {
+          "path": "chaosterminal/symbol-dark.svg",
+          "sha256": "78b78756507eba0e91c56a0f62fb58240bd8ed97c915b3cb627424861492cb9e",
+          "viewBox": "0 0 1024 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.25w"
+        },
+        "lockup_light": {
+          "path": "chaosterminal/lockup-light.svg",
+          "sha256": "8dfd7856d8595af324368f284b6e2b187c4889d1b7e012d5f0d8ef4ddc2726e2",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#F2F7FF",
+          "min_clear_space": "0.5h"
+        },
+        "lockup_dark": {
+          "path": "chaosterminal/lockup-dark.svg",
+          "sha256": "e786eeb7727e1285a855b77c300767cc1dcaab381261adf2d3c903d9df06df7f",
+          "viewBox": "0 0 2400 1024",
+          "surface_plate": "#06080D",
+          "min_clear_space": "0.5h"
+        }
+      }
     }
   },
   "clients": {
