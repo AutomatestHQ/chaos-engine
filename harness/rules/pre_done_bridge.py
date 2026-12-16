@@ -123,12 +123,17 @@ def _consent(module, payload):
     if isinstance(payload, dict):
         text = str(payload.get("command") or payload.get("text") or "")
         if hasattr(module, "consent_command_with_receipt"):
-            reason = module.consent_command_with_receipt(
-                text,
-                receipt=payload.get("receipt"),
-                target=str(payload.get("target") or ""),
-                action_shaped_only=bool(payload.get("action_shaped_only", False)),
-            )
+            kwargs: dict[str, object] = {
+                "receipt": payload.get("receipt"),
+                "target": str(payload.get("target") or ""),
+                "action_shaped_only": bool(payload.get("action_shaped_only", False)),
+            }
+            if payload.get("receipts") is not None:
+                kwargs["receipts"] = payload.get("receipts")
+            proj = payload.get("project") or payload.get("cwd")
+            if proj:
+                kwargs["project"] = proj
+            reason = module.consent_command_with_receipt(text, **kwargs)
         else:
             reason = module.consent_command_reason(text) or module.consent_text_reason(text)
         return {"ok": reason == "", "hits": [reason] if reason else []}

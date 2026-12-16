@@ -942,25 +942,29 @@ def _consent_stops_module():
 def consent_stop_block(
     commands: tuple[str, ...],
     *,
-    action_shaped_only: bool = False,
+    action_shaped_only: bool = True,
     receipt: object = None,
     target: str = "",
+    project: Path | None = None,
 ) -> str:
     """Profile-attach, third-party remake, and rea-video install denies."""
     module = _consent_stops_module()
     if module is None:
         return ""
-    use_opt_in = (action_shaped_only or receipt is not None) and hasattr(
-        module, "consent_command_with_receipt"
-    )
+    use_with_receipt = hasattr(module, "consent_command_with_receipt")
+    loaded_receipts = None
+    if use_with_receipt and receipt is None and project is not None and hasattr(module, "load_rights_receipts"):
+        loaded_receipts = module.load_rights_receipts(project)
     for command in commands:
-        if use_opt_in:
-            reason = module.consent_command_with_receipt(
-                command,
-                receipt=receipt,
-                target=target,
-                action_shaped_only=action_shaped_only,
-            )
+        if use_with_receipt:
+            kwargs: dict[str, object] = {
+                "receipt": receipt,
+                "target": target,
+                "action_shaped_only": action_shaped_only,
+            }
+            if loaded_receipts:
+                kwargs["receipts"] = loaded_receipts
+            reason = module.consent_command_with_receipt(command, **kwargs)
         else:
             reason = module.consent_command_reason(command) or module.consent_text_reason(command)
         if reason:

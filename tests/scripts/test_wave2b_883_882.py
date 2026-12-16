@@ -92,7 +92,7 @@ class Wave2BDocsAndNoticesTests(unittest.TestCase):
 
         conduct = (references_root(ROOT) / "ethical-conduct.md").read_text(encoding="utf-8")
         self.assertIn("analyze, rebuild, or test software we do not own", conduct)
-        self.assertIn("Rights receipt (opt-in)", conduct)
+        self.assertIn("Rights receipt (`rights-receipt/v1`)", conduct)
 
 
 class HarToOpenApiTests(unittest.TestCase):

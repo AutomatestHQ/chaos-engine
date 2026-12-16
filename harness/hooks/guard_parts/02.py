@@ -1718,7 +1718,7 @@ def _command_guard_state(
             _overlay_push_block(commands, project)
             or _pr_body_block(commands)
             or merged_pr_push_block(commands, project)
-            or consent_stop_block(commands)
+            or consent_stop_block(commands, project=project)
         )
     if push_block:
         return receipt_command, mutation, push_block
