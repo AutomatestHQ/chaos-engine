@@ -161,18 +161,24 @@ class GuardReachabilityTest(unittest.TestCase):
         return self.gate.file_read_block_reason(project=self.project, event_name="PreToolUse", tool_name="Read", tool_input={"file_path": path}, commands=(), ) is None
 
     def emitted_paths(self) -> list[str]:
+        import json
+        from runtime import harness_index
+        from runtime.repo_layout import manifest_path
         paths = list(self.gate.session_start_locators(self.session_context))
         router = ".chaos-engine/skills/chaos-engine/SKILL.md"
         paths.append(router)
-        for relative in ("skills/chaos-engine/SKILL.md", "references/catalog.md"):
-            text = source_for_installed(relative).read_text(encoding="utf-8")
-            for target in LINK.findall(text):
-                if "://" in target:
-                    continue
-                resolved = posixpath.normpath(posixpath.join(posixpath.dirname(relative), target))
-                if resolved.startswith("manifests/") and resolved.count("/") == 1:
-                    resolved = resolved.removeprefix("manifests/")
-                paths.append(f".chaos-engine/{resolved}")
+        skill_text = source_for_installed("skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
+        for target in LINK.findall(skill_text):
+            if "://" in target:
+                continue
+            resolved = posixpath.normpath(posixpath.join("skills/chaos-engine", target))
+            if resolved.startswith("manifests/") and resolved.count("/") == 1:
+                resolved = resolved.removeprefix("manifests/")
+            paths.append(f".chaos-engine/{resolved}")
+        index_payload = json.loads(manifest_path(SOURCE, "harness-index.json").read_text(encoding="utf-8"))
+        catalog_text = harness_index.render_brain_catalog(index_payload)
+        for match in re.findall(r"`([^`]+\.(?:md|json))`", catalog_text):
+            paths.append(f".chaos-engine/{match.lstrip('./')}")
         return list(dict.fromkeys(paths))
 
     def test_emitted_paths_exist_and_are_allowed_on_every_host(self):
@@ -236,14 +242,16 @@ class GuardReachabilityTest(unittest.TestCase):
         self.assertEqual([], broken_installed_links())
 
     def test_owned_channel_catalog_is_code_span_not_link(self):
-        """The owned-channel-comms path must be a backtick code span, not a markdown link.
-
-        This ensures the reachability LINK regex does not pick it up as a
-        broken link target, and AC-5 still requires that path substring.
-        """
+        """owned-channel-comms stays indexed in harness-index.json as on-demand without a markdown link in level-1-catalog.md."""
+        import json
+        from runtime.repo_layout import manifest_path
         l1_path = references_root(SOURCE) / "level-1-catalog.md"
-        l1_text = l1_path.read_text(encoding="utf-8")
-        assert_owned_channel_catalog_predicate(l1_text)
+        l1_text = l1_path.read_text(encoding="utf-8")  # router-index
+        self.assertNotIn("](../addons/owned-channel-comms/SKILL.md)", l1_text)
+        entries = json.loads(manifest_path(SOURCE, "harness-index.json").read_text(encoding="utf-8"))["entries"]
+        row = next(e for e in entries if e["name"] == "owned-channel-comms")
+        self.assertEqual("on-demand", row["family"])
+        self.assertEqual("addons/owned-channel-comms/SKILL.md", row["path"])
 
 
 class StarterLinkTest(unittest.TestCase):

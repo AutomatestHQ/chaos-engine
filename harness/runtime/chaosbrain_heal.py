@@ -351,6 +351,17 @@ def _cache_still_valid(root: Path, cached: dict[str, Any]) -> bool:
     for p in raw_paths:
         if not Path(str(p)).is_file():
             return False
+    manifest_mtimes = cached.get("manifestMtimes")
+    if isinstance(manifest_mtimes, list):
+        for entry in manifest_mtimes:
+            if not isinstance(entry, list) or len(entry) != 2:
+                return False
+            try:
+                if Path(str(entry[0])).stat().st_mtime_ns != int(entry[1]):
+                    return False
+            except OSError:
+                return False
+        return True
     rec_fp = str(cached.get("manifestFingerprint") or "")
     dt = _sibling_module("domain_technology")
     if dt is not None and hasattr(dt, "_scan_manifest_paths") and hasattr(dt, "_manifest_fingerprint"):
@@ -399,7 +410,13 @@ def probe_and_heal_pillars(
                 "arms": cached.get("arms", {}),
                 "healed": [],
             }
-            if auto_heal and post_pillar_heal is None and not (_stamp_dir(root) / "skill-brain-index.json").is_file():
+            if (
+                auto_heal
+                and post_pillar_heal is None
+                and cached.get("skillIndexHandled") is not True
+                and not (_stamp_dir(root) / "skill-brain-index.json").is_file()
+                and (root / ".chaos-engine" / "skills").is_dir()
+            ):
                 out["postPillarHeal"] = _default_post_pillar_heal(root, out)
             return out
 
@@ -419,6 +436,14 @@ def probe_and_heal_pillars(
 
     status = "healthy" if all(states.values()) else ("partial" if any(states.values()) else "uninitialized")
     paths = _pillar_paths(root)
+    dt_mod = _sibling_module("domain_technology")
+    manifest_mtimes: list[list[object]] = []
+    if dt_mod is not None and hasattr(dt_mod, "_scan_manifest_paths"):
+        try:
+            for mp in dt_mod._scan_manifest_paths(root):
+                manifest_mtimes.append([str(mp), mp.stat().st_mtime_ns])
+        except OSError:
+            manifest_mtimes = []
     report: dict[str, object] = {
         "schemaVersion": 1,
         "key": str(root),
@@ -429,7 +454,9 @@ def probe_and_heal_pillars(
         "arms": {k: arms[k] for k in ("product", "business", "technology", "technology_stale")},
         "healed": healed,
         "manifestFingerprint": str(arms.get("manifest_fingerprint") or ""),
+        "manifestMtimes": manifest_mtimes,
         "pillarPaths": [str(p) for p in paths.values() if p.is_file()],
+        "skillIndexHandled": post_pillar_heal is not None or auto_heal,
     }
     hook = post_pillar_heal if post_pillar_heal is not None else (_default_post_pillar_heal if auto_heal else None)
     if hook is not None:

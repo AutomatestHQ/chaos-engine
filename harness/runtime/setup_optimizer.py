@@ -496,7 +496,6 @@ def heal_upgrade_debris(
                 legacy.unlink()
             if post_verify or dry_run:
                 fixed.append(f"legacy-hook:{relative.as_posix()}")
-    fixed.extend(heal_orphaned_project_hooks(project, home=home_path, dry_run=dry_run, post_verify=post_verify, backup_dir=backup_dir, planned_paths=planned_paths, backups=backups))
     receipt = project / ".opencode" / "plugins" / "chaos-engine-receipt.js"
     for debris in (
         receipt,
@@ -520,6 +519,7 @@ def heal_upgrade_debris(
             fixed.extend(deduplicate_host_skills(project, home_path, active))
     except Exception:
         skipped.append("skills")
+    fixed.extend(heal_orphaned_project_hooks(project, home=home_path, dry_run=dry_run, post_verify=post_verify, backup_dir=backup_dir, planned_paths=planned_paths, backups=backups))
     if post_verify or dry_run:
         fixed.extend(_migrate_consumer_mode_marker(project, dry_run=dry_run, post_verify=post_verify, planned_paths=planned_paths))
     if post_verify and not dry_run:

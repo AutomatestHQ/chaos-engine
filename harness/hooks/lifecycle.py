@@ -771,7 +771,7 @@ def session_start_context(
                 )
                 if hasattr(gate, "persist_latest_session"):
                     gate.persist_latest_session(session_id, root=root)
-    if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation", "SubagentStart"} or not effective_event:
+    if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} or not effective_event:
         with contextlib.suppress(Exception):
             prev_sid = os.environ.get("CHAOS_ENGINE_SESSION_ID")
             set_sid = bool(session_id and not (prev_sid or "").strip())

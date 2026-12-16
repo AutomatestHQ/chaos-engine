@@ -213,7 +213,11 @@ def _run_install_command(args, requested, removed) -> object:
 
                 healed = _so.heal_orphaned_project_hooks(proj_dir)
                 if healed and isinstance(user_result, dict):
-                    user_result["healedOrphanHooks"] = healed
+                    existing = list(user_result.get("healedOrphanHooks") or [])
+                    for item in healed:
+                        if item not in existing:
+                            existing.append(item)
+                    user_result["healedOrphanHooks"] = existing
         _maybe_run_build_dsl(args, user_result)
         return user_result
     args.project = lift_consumer_project(Path(args.project))

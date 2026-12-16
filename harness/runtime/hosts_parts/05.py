@@ -8,6 +8,7 @@ def desired_content(
     account_commands: dict[str, str] | None = None,
     maven_docker: tuple[str, str] | None = None,
     project: Path | None = None,
+    keep_edits: bool = True,
 ) -> dict[str, bytes]:
     if maven_runtime is False:
         maven_runtime = discover_maven_tools_runtime()
@@ -707,7 +708,7 @@ def desired_content(
     block = agents_md_block(tree, project=project)
     after["AGENTS.md"] = merge_instruction(before["AGENTS.md"], block, relative="AGENTS.md")
     for relative in TESTING_RULE_PATHS:
-        after[relative] = testing_rule_bytes(relative, before.get(relative))
+        after[relative] = testing_rule_bytes(relative, before.get(relative), keep_edits=keep_edits)
     for relative in IMPORT_POINTER_FILES:
         after[relative] = import_pointer_instruction(before[relative], relative=relative)
     after[".github/copilot-instructions.md"] = merge_instruction(

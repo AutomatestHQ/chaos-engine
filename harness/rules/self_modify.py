@@ -64,11 +64,11 @@ _PROTECTED_RE = re.compile(
     r"(?:^|/)\.chaos-engine/(?:(skills/[^/\s\"']+)(?:/.*)?|(companions/.*)|(identity\.md))$"
 )
 _INLINE_WRITE_RE = re.compile(
-    r"""\.chaos-engine/(?:skills/|companions/|identity\.md)\S*""",
+    r"""\.chaos-engine/(?:skills/[^\s"'`),;]+|companions/[^\s"'`),;]+|identity\.md(?=$|[^A-Za-z0-9_.-]))""",
     re.I,
 )
 _MUTATION_HINT_RE = re.compile(
-    r"(?:>|>>|\b(?:tee|rm|unlink|mv|cp|truncate|chmod|chown|touch|sed\s+-i|open\(|write_text|write_bytes|out-file|set-content|add-content|clear-content)\b)",
+    r"(?:>|>>|\bopen\s*\(|\b(?:tee|rm|unlink|mv|cp|truncate|chmod|chown|touch|sed\s+-i|write_text|write_bytes|out-file|set-content|add-content|clear-content)\b)",
     re.I,
 )
 

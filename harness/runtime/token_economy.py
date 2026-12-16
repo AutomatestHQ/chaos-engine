@@ -35,7 +35,7 @@ MISSING = "missing-fresh-install"
 # Doctor fails when a shipped ethics or identity card does not match.
 ETHICS_TEXT_SHA256 = {
     "companions/ethics-card.md": "a84dc2ac02ad3a377b20fdca2cbb1943a24bbdacc58985d6c8036c25aa6ba397",
-    "references/ethical-conduct.md": "1724c77f9f9997bbb441eff471538bf135be369450a91bcc8ec1e1ffcb2fbc75",
+    "references/ethical-conduct.md": "0c6830859207b403cbe0832629a827f94fecd3a9d1406d2d63febfbf162cd0bf",
     "identity.md": "e9392a5ccd0b9d489f9901080b6929eb10035345504ed4e0101c87cd03326820",
 }
 
@@ -242,9 +242,22 @@ def doctor_check(root: Path = HERE) -> tuple[str, str]:
         return "fail", "harness map missing"
     # Installs ship a subset of the source tree, so the map may list absent files;
     # every installed harness file must still be listed (completeness).
-    unlisted = [rel for _, rel in harness_map.mapped_files(root) if f"`{rel}`:" not in current]
-    if unlisted:
-        return "fail", f"harness map stale ({len(unlisted)} unlisted)"
+    if current.lstrip().startswith("# Harness map (dispositioned)"):
+        import re as _re
+
+        mapped = harness_map.mapped_files(root)
+        match = _re.search(r"\((\d+)\s+tracked harness files\)", current)
+        expected_count = int(match.group(1)) if match else -1
+        shipped_base = _content_root(HERE)
+        if root.resolve() == shipped_base.resolve() and len(mapped) != expected_count:
+            return "fail", f"harness map stale (expected {expected_count}, got {len(mapped)})"
+        unlisted = [rel for _, rel in mapped if not harness_map._listed_source(shipped_base, rel).is_file()]
+        if unlisted:
+            return "fail", f"harness map stale ({len(unlisted)} unlisted)"
+    else:
+        unlisted = [rel for _, rel in harness_map.mapped_files(root) if f"`{rel}`:" not in current]
+        if unlisted:
+            return "fail", f"harness map stale ({len(unlisted)} unlisted)"
     over = instruction_overflow(root.parent)
     if over:
         return "warn", "move detail to on-demand references: " + ", ".join(over)

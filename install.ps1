@@ -799,7 +799,7 @@ function Resolve-ChaosEngineSource {
         }
         # The standalone repository keeps the source at its root; other repositories
         # keep the legacy nested chaos-engine/ folder. bootstrap.py re-checks the layout.
-        if ($envRepository -ieq $script:ChaosEngineDefaultRepository) {
+        if ($envRepository -ieq $script:ChaosEngineDefaultRepository -or $envRepository -ieq "ShaftHQ/chaosengine-harness") {
             return @{
                 Repository   = $envRepository
                 Ref          = $ref

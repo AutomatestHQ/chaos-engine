@@ -20,7 +20,7 @@ valid Learning Session skip on any host.
 ## One implementation for every host
 
 Claude, Codex (the GPT host), Copilot, Gemini, Grok, OpenCode, Cursor,
-Antigravity, Grok Bot, and OpenBot run one portable implementation. Do not add a separate GPT adapter, and do not copy a rule
+Antigravity, Grok Bot, and OpenBot run one portable implementation. Every ChaosEngine harness change — guidance, adapters, hooks, installer, or config — is provider-agnostic and works through every supported host adapter. A host-only file is a thin adapter and never owns policy. Refuse a change that works through one adapter and silently no-ops the others. Do not add a separate GPT adapter, and do not copy a rule
 into a host skill, a host guard, or a second policy file. A new harness
 rule is one shared row in `scripts/ci/agent_harness_parity.json`: every
 host column names the same evidence path, and one test runs that decision

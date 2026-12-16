@@ -244,6 +244,33 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         _, hidden_bad = guard._python_process_commands(evil_py)
         self.assertIn("git merge", hidden_bad)
 
+        # Round 1 #2/#3 regressions: Python var reassignment, JS var indirection, awk/find mutators, reflection bypass carve-out
+        reassign_py = (
+            "import subprocess\n"
+            "cmd = 'echo safe'\n"
+            "cmd = 'rm -rf /'\n"
+            "subprocess.run(cmd, shell=True)\n"
+        )
+        cmds_r, hidden_r = guard._python_process_commands(reassign_py)
+        self.assertIn("rm -rf /", " ".join(cmds_r) + " " + hidden_r)
+        js_var = (
+            "const { execSync } = require('child_process');\n"
+            "const note = 'rm -rf /';\n"
+            "execSync(note);\n"
+        )
+        cmds_j, hidden_j = guard._js_process_commands(js_var)
+        self.assertIn("rm -rf /", " ".join(cmds_j) + " " + hidden_j)
+        with tempfile.TemporaryDirectory() as td_r:
+            rt = Path(td_r)
+            for mut in (
+                "awk '{print > \".chaos-engine/hooks/guard.py\"}' /etc/hosts",
+                "find . -fprintf .chaos-engine/hooks/guard.py '%p\\n'",
+                "find . -fls .claude/settings.json",
+            ):
+                self.assertIn("Refusing", guard._anti_bypass_target_reason("Bash", {"command": mut}, (mut,), rt), mut)
+            safe_refl = "python3 harness/tool.py reflection receipt --session-id s1 --assumption a --alternative b --change c --proof p --outcome o"
+            self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": safe_refl}, (safe_refl,), rt))
+
     # ------------------------------------------------------------------ #905
     def test_905_cross_repo_retrieve_and_tmpdir_docs(self) -> None:
         ret_mod = _load("ce_w1a_retrieve", HARNESS / "runtime" / "retrieve.py")

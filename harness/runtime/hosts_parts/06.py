@@ -633,6 +633,7 @@ def _install_with_existing_receipt(
                 account_commands=account_commands,
                 maven_docker=maven_docker,
                 project=project,
+                keep_edits=effective_keep,
             ),
             project=project,
             before=migration_before,

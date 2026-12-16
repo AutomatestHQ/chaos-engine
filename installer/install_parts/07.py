@@ -1845,16 +1845,19 @@ def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining,backup_di
   mod=_optim(project,(pay,))
   if mod is None:
    reporter.detail="skipped (no setup_optimizer)"
+   healed_orphans=[]
   else:
    _call(mod,"_stamp_user_hook_layer",home,dry_run=False)
-   _call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=backup_dir,post_verify=True)
+   healed_orphans=_call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=backup_dir,post_verify=True) or []
    if migrate:
     _call(mod,"heal_upgrade_debris",Path(project),home=home,backup_dir=backup_dir,post_verify=True)
     _call(mod,"convert_host_mcps_to_cli",Path(project),home=home,scope="user",backup_dir=backup_dir)
    reporter.detail="user layer"
  except Exception as error:
   reporter.detail=f"skipped: {error}"
+  healed_orphans=[]
  reporter.complete(label,remaining=rem)
+ return list(healed_orphans) if isinstance(healed_orphans,(list,tuple)) else []
 def _publish_user_shim(shim,args):
  if args is not None and getattr(args,"no_modify_path",False):
   return
@@ -1958,16 +1961,19 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  migrated=False
  if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):
   migrated=True
+ healed_orphans=[]
  if not skip_tools:
-  _optimize_user_scope(project,home,pay,migrate=migrate,reporter=reporter,remaining=remaining,backup_dir=getattr(install_args,"_backup_dir",None))
+  healed_orphans=_optimize_user_scope(project,home,pay,migrate=migrate,reporter=reporter,remaining=remaining,backup_dir=getattr(install_args,"_backup_dir",None)) or []
  elif not(project/".chaos-engine").is_dir():
   mod=_optim(project,(pay,))
   if mod is not None:
-   _call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=getattr(install_args,"_backup_dir",None),post_verify=True)
+   healed_orphans=list(_call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=getattr(install_args,"_backup_dir",None),post_verify=True) or [])
  shim=str(checked.get("shim")or"")
  if shim:
   _publish_user_shim(shim,install_args)
  result={"status":"installed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or"")}
+ if healed_orphans:
+  result["healedOrphanHooks"]=healed_orphans
  if checked.get("coexistence")=="project-wins"and not migrated and(project/".chaos-engine").is_dir():
   result["coexistence"]="project-wins"
  if migrated:

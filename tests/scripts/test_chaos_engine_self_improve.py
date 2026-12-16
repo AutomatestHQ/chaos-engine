@@ -133,8 +133,14 @@ class SelfImproveSkillTests(unittest.TestCase):
             self.assertNotIn("password", raw.casefold())
 
     def test_router_skill_points_at_self_improve(self):
+        import json
+        from runtime import harness_index
+        from runtime.repo_layout import manifest_path
         router = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("self-improve", router)
+        self.assertIn("chaos-engine tool brain catalog", router)
+        self.assertIn("learning session after every final delivery", router.casefold())
+        catalog = harness_index.render_brain_catalog(json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8")))
+        self.assertIn("skills/self-improve/SKILL.md", catalog)
 
     def test_activation_forbids_ce_untouched_skip(self):
         activation = ACTIVATION.read_text(encoding="utf-8")
@@ -170,7 +176,7 @@ class SelfImproveSkillTests(unittest.TestCase):
 
     def test_learning_session_runs_after_every_final_delivery(self):  # #6739
         ce = ROOT
-        homes = ("references/router-contract.md", "references/permanent-rules.md",
+        homes = ("references/delivery-cycle.md", "references/permanent-rules.md",
                  "references/bot-entry.md", "references/work-github-playbook.md",
                  "references/lifecycle-hooks.md", "references/hook-trigger-map.md",
                  "references/execution-workflows.md", "skills/chaos-engine/SKILL.md",
@@ -182,13 +188,13 @@ class SelfImproveSkillTests(unittest.TestCase):
                 self.assertIn("Learning Session after every final delivery", text)
                 self.assertNotIn("only when a trigger fired", text)
                 self.assertNotIn("only on trigger", text)
-        router = " ".join((references_root(ROOT) / "router-contract.md").read_text(encoding="utf-8").split())
+        cycle = " ".join((references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8").split())
         for rule in ("the owner approves a deliverable", "a publish (release, deploy, upload) completes",
                      "the final pull request of a task merges", "without the owner asking",
                      "File one spec issue", "Open ONE pull request", "`skip-release-notes`",
                      "MERGE method", "babysit it to merged", "never starts another Learning Session"):
             with self.subTest(rule=rule):
-                self.assertIn(rule, router)
+                self.assertIn(rule, cycle)
 
 
 def test_awaiting_approval_non_empty_draft_no_errors():

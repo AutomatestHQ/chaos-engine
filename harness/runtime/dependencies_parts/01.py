@@ -221,6 +221,8 @@ def probe_account_dependency(
     extra_import = None
     if name == "graphify" and result.returncode == 0:
         extra_import = _probe_graphify_extra_import(executable_path, runner, environment)
+    elif name == "mempalace" and result.returncode == 0:
+        extra_import = _probe_mempalace_extra_import(executable_path, runner, environment)
     detail = "passed" if result.returncode == 0 else f"exit-{result.returncode}"
     if extra_import is False:
         detail = "extra-import-failed"
@@ -573,6 +575,64 @@ def repair_graphify_extra_if_present(
     if checked.get("extraImport") is False:
         raise RuntimeError("dependency verification failed: graphify")
     return "repaired"
+
+
+def _mempalace_tool_python(executable_path: str) -> str | None:
+    """Interpreter from a mempalace uv tool shim, if a local Python binary is identifiable."""
+    path = Path(executable_path)
+    if path.suffix.casefold() in {".cmd", ".bat"}:
+        return None
+    try:
+        with path.open("rb") as handle:
+            first = handle.readline(512)
+    except OSError:
+        first = b""
+    if first.startswith(b"#!"):
+        line = first[2:].decode("utf-8", "replace").strip()
+        if line:
+            parts = shlex.split(line)
+            if parts:
+                cand = parts[-1] if Path(parts[0]).name in {"env", "env.exe"} and len(parts) >= 2 else parts[0]
+                if Path(cand).is_file():
+                    return cand
+    if path.suffix.casefold() != ".exe":
+        return None
+    try:
+        roots = _graphify_uv_tool_roots()
+    except (OSError, NotImplementedError, ValueError):
+        return None
+    for root in roots:
+        found = _graphifyy_venv_python(root / "mempalace")
+        if found:
+            return found
+    return None
+
+
+def _probe_mempalace_extra_import(
+    executable_path: str, runner, environment: dict[str, str]
+) -> bool | None:
+    """Return False when mempalace's venv has tokenizers>=1.0 without Tokenizer.enable_truncation."""
+    python = _mempalace_tool_python(executable_path)
+    if not python:
+        return None
+    try:
+        result = runner(
+            [
+                python,
+                "-c",
+                "import importlib.util, sys; "
+                "sys.exit(1 if importlib.util.find_spec('tokenizers') is not None "
+                "and not hasattr(__import__('tokenizers').Tokenizer, 'enable_truncation') else 0)",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+            env=environment,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return getattr(result, "returncode", 0) == 0
 
 
 def _probe_graphify_extra_import(
@@ -969,7 +1029,7 @@ def resolve_account_actions(
         )
         extra_import = record.get("extraImport")
         extra_import_ok = extra_import if isinstance(extra_import, bool) else None
-        if name == "graphify":
+        if name in {"graphify", "mempalace"}:
             action = graphify_import_action(
                 action,
                 installed_version=installed,
@@ -977,7 +1037,7 @@ def resolve_account_actions(
                 extra_import_ok=extra_import_ok,
             )
         probe = record.get("detail", "not-run")
-        if name == "graphify" and extra_import_ok is False:
+        if name in {"graphify", "mempalace"} and extra_import_ok is False:
             probe = "extra-import-failed"
         resolved[name] = {
             **record,

@@ -931,16 +931,20 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
         if not target.exists():
             host_receipt = project / ".chaos-engine-hosts.json"
             host_controller = None
-            if host_receipt.exists() or is_link_or_reparse(host_receipt):
-                host_controller = load_source_controller("hosts")
-                receipt, _ = host_controller.read_receipt(project)
-                if receipt["phase"] == "installed":
-                    host_controller.prepare_uninstall(project)
-                elif receipt["phase"] != "removing":
-                    raise ValueError("host removal is not prepared for absent-core recovery")
             generation_controller = load_source_controller("dependencies")
             generation_pointer = project / generation_controller.POINTER_NAME
             generation_removing = project / generation_controller.POINTER_REMOVING_NAME
+            has_runtime_state = any(
+                path.exists() or is_link_or_reparse(path)
+                for path in (runtime, removing, generation_pointer, generation_removing)
+            )
+            if host_receipt.exists() or is_link_or_reparse(host_receipt):
+                host_controller = load_source_controller("hosts")
+                receipt, _ = host_controller.read_receipt(project)
+                if receipt["phase"] == "installed" and not has_runtime_state:
+                    host_controller.prepare_uninstall(project)
+                elif receipt["phase"] != "removing":
+                    raise ValueError("host removal is not prepared for absent-core recovery")
             if generation_pointer.exists() or is_link_or_reparse(generation_pointer):
                 raise ValueError("dependency generation removal is not prepared")
             if generation_removing.exists() or is_link_or_reparse(generation_removing):

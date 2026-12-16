@@ -200,6 +200,7 @@ def test_user_overlay_survives_lifecycle(tmp_path: Path):
     baseline = _manifest(overlay)
     skill = project / ".chaos-engine" / "skills" / "chaos-engine" / "SKILL.md"
     original = skill.read_bytes()
+    skill.chmod(skill.stat().st_mode | 0o200)
     skill.write_bytes(original + b"\nlocal edit\n")
     doctor = _script(project, ["doctor"], env)
     assert "core-edited:" in doctor.stdout
@@ -207,6 +208,7 @@ def test_user_overlay_survives_lifecycle(tmp_path: Path):
     assert "warn" in doctor.stdout
     assert doctor.returncode == 0, doctor.stdout[-1500:] + doctor.stderr[-1500:]
     # A drifted core is not kept as a rollback generation. Restore it before upgrade.
+    skill.chmod(skill.stat().st_mode | 0o200)
     skill.write_bytes(original)
     (source / "VERSION").write_text((source / "VERSION").read_text(encoding="utf-8") + "\n", encoding="utf-8")
     _commit(source, "newer")

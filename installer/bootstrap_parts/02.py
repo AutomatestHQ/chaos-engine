@@ -680,7 +680,7 @@ class InstallReporter:
             else fit_visible_cells(line, budget, unicode=self._unicode)
             for line in lines
         ]
-        if self.cursor and self._last_rendered_lines == lines:
+        if self.cursor and self._lines and self._last_rendered_lines == lines:
             return
         self._last_rendered_lines = list(lines)
         self._hide_cursor()

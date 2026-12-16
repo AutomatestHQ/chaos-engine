@@ -3572,7 +3572,7 @@ class InstallReporter:
             else fit_visible_cells(line, budget, unicode=self._unicode)
             for line in lines
         ]
-        if self.cursor and self._last_rendered_lines == lines:
+        if self.cursor and self._lines and self._last_rendered_lines == lines:
             return
         self._last_rendered_lines = list(lines)
         self._hide_cursor()
@@ -9118,8 +9118,8 @@ def install_latest(
     reporter.user_scope = guard_scope == "user"
     allow_non_project = bool((install_args is not None and getattr(install_args, "allow_non_project", False)) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
     warn_msg = _pre_download_check_project(project, scope=guard_scope, allow_non_project=allow_non_project, enforce_markers=check_project)
-    _resolve_announced_version(repository, branch, opener, install_args)
     reporter.announce(project, repository, branch or "default")
+    _resolve_announced_version(repository, branch, opener, install_args)
     terminal_context, terminal_input = _open_install_terminal(interactive, terminal_factory)
     if terminal_input is not None:
         completion_targets = run_first_run_wizard(

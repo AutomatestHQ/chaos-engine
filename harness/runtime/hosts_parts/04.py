@@ -43,17 +43,17 @@ def _unix_antigravity_command(args: str, event: str | None) -> str:
         fb = f'[ "$f" ]||{{ {m_echo};}}'
     return (
         hdr
-        + 'd=$(pwd 2>&-);w=$d;c=chaos-engine;C=.$c;h=$C/hooks/launch.py;'
+        + 'd=$(pwd 2>&-);w=$d;c=chaos-engine;C=.$c;h=.chaos-engine/hooks/launch.py;'
         'while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
         '[ -f "$d/$h" ]||d=${CLAUDE_PROJECT_DIR-};'
         '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir 2>&1);p=${p%/.git};'
         'for n in $C $c .;do for r in runtime/ "";do '
         's="$p/$n/${r}worktree_overlay.py";[ -f "$s" ]&&python3 "$s" adopt&&break 2;done;done;'
         'd=$(git rev-parse --show-toplevel 2>&-||echo "$w");};'
-        f'set --{suffix};f=;[ -n "$d" ]&&[ -f "$d/$h" ]&&f="$d/$h"||'
+        f'set --{suffix};f=;[ "$d" ]&&[ -f "$d/$h" ]&&f=$d/$h||'
         '{ [ -d "$d/$C" ]||{ R=current/launch.py;u="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/$c}/$R";'
         '[ -f "$u" ]||u="$HOME/Library/Application Support/$c/$R";'
-        '[ -f "$u" ]&&{ f="$u";set -- "$@" --layer user;};};};'
+        '[ -f "$u" ]&&{ f=$u;set -- "$@" --layer user;};};};'
         + fb
         + ';i=$(cat "$d/$C-state/hook-python" 2>&-);[ -x "$i" ]&&exec "$i" "$f" "$@";'
         'for x in python3 python py;do p=$(command -v $x);case $p in ""|*WindowsApps*);;*)'

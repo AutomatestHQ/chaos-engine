@@ -832,23 +832,23 @@ def _prompt_ast():
             return mod
     raise ImportError("_prompt_and_ast.py not found")
 _SHELL_MUTATOR_RE = re.compile(
-    r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs"
+    r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|g?awk|mawk|nawk|chmod|ln|dd|install|patch|xargs"
     r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
     r"|set-content|add-content|out-file|new-item|remove-item)(?![a-z0-9_-])"
     r"|(?:^|[\s;|&/])py(?:\s+-3(?:\.\d+)?)?(?=\s|$)"
-    r"|-delete\b|-exec\b|git\s+(?:checkout|restore|apply)|open\s*\()",
+    r"|-(?:delete|exec(?:dir)?|ok(?:dir)?|fprintf?0?|fls)\b|git\s+(?:checkout|restore|apply)|open\s*\()",
     re.IGNORECASE,
 )
 _GIT_GLOBAL_FLAGS = r"(?:\s+(?:-C\s+\S+|-c\s+\S+|--no-pager|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)))*"
 _READONLY_CMD_RE = re.compile(
-    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|jq|sort|uniq|awk|tr|cut|find|stat|printf|true|echo\b"
+    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|jq|sort|uniq|tr|cut|find|stat|printf|true|echo\b"
     rf"|git{_GIT_GLOBAL_FLAGS}\s+(?:status|diff|log|show|rev-parse|branch|ls-files|grep|check-ignore|add|commit|push)"
     r"|gh\s+(?:issue|pr|run|api|repo|workflow|cache)"
     r"|pytest|py\.test"
     r"|(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-m\s+(?:pytest|unittest))(?:\s|$)",
     re.IGNORECASE,
 )
-_FIND_MUTATOR_RE = re.compile(r"(?:^|\s)(?:-delete|-exec(?:dir)?|-ok(?:dir)?|-fprint0?)(?=\s|$)", re.IGNORECASE)
+_FIND_MUTATOR_RE = re.compile(r"(?:^|\s)(?:-delete|-exec(?:dir)?|-ok(?:dir)?|-fprintf?0?|-fls)(?=\s|$)", re.IGNORECASE)
 _GH_SAFE_QUERY_RE = re.compile(r"^gh\s+(?:issue|pr|run|repo)\b", re.IGNORECASE)
 _ANTI_BYPASS_SUBSTRINGS = (
     "hooks.disabled",
@@ -1101,7 +1101,12 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
         low_cmd = cmd.casefold()
         matched_marker = _match_anti_bypass_marker(cmd)
         if matched_marker:
-            if "tool.py" in low_cmd and ".chaos-engine/hooks/" not in low_cmd and reflection_recovery(cmd, cwd=cwd):
+            segs = _split_raw_shell_segments(cmd)
+            if segs and all(
+                (not _match_anti_bypass_marker(s))
+                or (".chaos-engine/hooks/" not in s.casefold() and reflection_recovery(s, cwd=cwd))
+                for s in segs
+            ):
                 continue
             if _is_safe_inspection_or_gh_command(cmd):
                 continue

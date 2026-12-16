@@ -376,9 +376,11 @@ def testing_rule_text(relative: str) -> str:
     return front + shared
 
 
-def testing_rule_bytes(relative: str, before: bytes | None) -> bytes:
-    """Write the generated rule, or leave an owner-edited file untouched."""
+def testing_rule_bytes(relative: str, before: bytes | None, *, keep_edits: bool = True) -> bytes:
+    """Write the generated rule, or leave an owner-edited file untouched unless overwriting."""
     desired = testing_rule_text(relative).encode()
+    if not keep_edits:
+        return desired
     if before in (None, b""):
         return desired
     if before == desired:

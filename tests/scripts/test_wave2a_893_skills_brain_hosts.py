@@ -202,6 +202,18 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path) 
 
     bash_blocks = policy.command_blocks(proj, "echo hack >> .chaos-engine/skills/explore/SKILL.md")
     assert any("ChaosSkills immutable" in b and "tool.py dsl override-skill" in b for b in bash_blocks)
+    py_open_blocks = self_modify.chaosskills_write_guard(
+        "Bash",
+        {"command": 'python3 -c "open(\'.chaos-engine/skills/explore/SKILL.md\',\'w\').write(\'x\')"'},
+        root=proj,
+    )
+    assert py_open_blocks is not None and "tool.py dsl override-skill" in py_open_blocks
+    path_write_blocks = self_modify.chaosskills_write_guard(
+        "Bash",
+        {"command": 'python3 -c "from pathlib import Path; Path(\'.chaos-engine/identity.md\').write_text(\'x\')"'},
+        root=proj,
+    )
+    assert path_write_blocks is not None and "tool.py dsl override-skill" in path_write_blocks
 
     # DSL override path itself must remain writable!
     assert self_modify.chaosskills_write_guard("Write", {"file_path": ".chaos-engine-user/wiki/dsl/skill-overrides/explore.yaml"}, root=proj) is None

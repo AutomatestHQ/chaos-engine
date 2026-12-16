@@ -3015,5 +3015,42 @@ class WindowsUvToolPathTest(unittest.TestCase):
         self.assertEqual(home / ".local/share/uv/tools", module.uv_tools_dir_for("posix", {}, home), )
 
 
+class MempalaceTokenizersConstraintTest(unittest.TestCase):
+    def test_broken_tokenizers_extra_marks_mempalace_repaired_and_sets_uv_constraint(self):
+        module = load_controller()
+        specification = json.loads(SPECIFICATION.read_text(encoding="utf-8"))
+        pinned = specification["tools"]["mempalace"]["package"].split("==", 1)[1]
+
+        def runner(command, **_kwargs):
+            if len(command) >= 3 and command[1] == "-c" and "enable_truncation" in command[2]:
+                return SimpleNamespace(returncode=1, stdout="", stderr="")
+            return SimpleNamespace(returncode=0, stdout=f"mempalace {pinned}\n", stderr="")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            py = root / "mempalace-venv" / "bin" / "python"
+            py.parent.mkdir(parents=True)
+            py.write_text("#!/bin/sh\n", encoding="utf-8")
+            launcher = root / "mempalace"
+            launcher.write_text(f"#!{py}\n", encoding="utf-8")
+            probed = module.probe_account_dependency("mempalace", str(launcher), specification["dependencies"]["mempalace"], runner=runner)
+            self.assertFalse(probed["extraImport"])
+            actions = module.resolve_account_actions(specification, {"mempalace": probed})
+            self.assertEqual("repaired", actions["mempalace"]["action"])
+            self.assertEqual("extra-import-failed", actions["mempalace"]["probe"])
+
+            observed_constraint: list[str] = []
+
+            def fake_run_command(command, project, runner=None):
+                cpath = os.environ.get("UV_CONSTRAINT", "")
+                observed_constraint.append(Path(cpath).read_text(encoding="utf-8") if cpath else "")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with mock.patch.dict(os.environ, {}, clear=True):
+                module.run_uv_tool_install_with_lock(["uv", "tool", "install", specification["tools"]["mempalace"]["package"]], root, run_command=fake_run_command)
+                self.assertNotIn("UV_CONSTRAINT", os.environ)
+            self.assertEqual(["tokenizers<1.0\n"], observed_constraint)
+
+
 if __name__ == "__main__":
     unittest.main()

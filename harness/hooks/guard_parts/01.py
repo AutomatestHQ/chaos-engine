@@ -2622,19 +2622,19 @@ def _py_literal_command(node: ast.Call, kind: str) -> str | None:
     return None
 
 
-def _py_collect_bindings(tree: ast.AST) -> dict[str, ast.AST]:
-    bindings: dict[str, ast.AST] = {}
+def _py_collect_bindings(tree: ast.AST) -> dict[str, list[ast.AST]]:
+    bindings: dict[str, list[ast.AST]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
             for target in node.targets:
                 if isinstance(target, ast.Name):
-                    bindings[target.id] = node.value
+                    bindings.setdefault(target.id, []).append(node.value)
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
-            bindings[node.target.id] = node.value
+            bindings.setdefault(node.target.id, []).append(node.value)
     return bindings
 
 
-def _py_call_literals_and_head(node: ast.Call, bindings: dict[str, ast.AST]) -> tuple[list[str], str]:
+def _py_call_literals_and_head(node: ast.Call, bindings: dict[str, list[ast.AST]]) -> tuple[list[str], str]:
     roots: list[ast.AST] = [*node.args, *(kw.value for kw in node.keywords)]
     visited: set[int] = set()
     queue: list[ast.AST] = list(roots)
@@ -2647,21 +2647,22 @@ def _py_call_literals_and_head(node: ast.Call, bindings: dict[str, ast.AST]) -> 
         if isinstance(cur, ast.Constant) and isinstance(cur.value, str):
             strings.append(cur.value)
         elif isinstance(cur, ast.Name) and cur.id in bindings:
-            queue.append(bindings[cur.id])
+            queue.extend(bindings[cur.id])
         else:
             queue.extend(ast.iter_child_nodes(cur))
-    head_hint = ""
+    head_hints: set[str] = set()
     if node.args:
         arg0 = node.args[0]
-        if isinstance(arg0, ast.Name) and arg0.id in bindings:
-            arg0 = bindings[arg0.id]
-        if isinstance(arg0, (ast.List, ast.Tuple)) and arg0.elts:
-            first_elt = arg0.elts[0]
-            lit = _literal_str(first_elt)
-            if lit is not None:
-                head_hint = Path(lit).name.casefold()
-            elif isinstance(first_elt, ast.Attribute) and isinstance(first_elt.value, ast.Name) and first_elt.value.id == "sys" and first_elt.attr == "executable":
-                head_hint = "python"
+        candidates = bindings.get(arg0.id, []) if isinstance(arg0, ast.Name) else [arg0]
+        for cand in candidates:
+            if isinstance(cand, (ast.List, ast.Tuple)) and cand.elts:
+                first_elt = cand.elts[0]
+                lit = _literal_str(first_elt)
+                if lit is not None:
+                    head_hints.add(Path(lit).name.casefold())
+                elif isinstance(first_elt, ast.Attribute) and isinstance(first_elt.value, ast.Name) and first_elt.value.id == "sys" and first_elt.attr == "executable":
+                    head_hints.add("python")
+    head_hint = next(iter(head_hints)) if len(head_hints) == 1 else ""
     return strings, head_hint
 
 
@@ -2672,6 +2673,11 @@ def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
         return (), ""
     commands: list[str] = []
     hidden = ""
+    literals = [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
     bindings = _py_collect_bindings(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -2682,7 +2688,10 @@ def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
         command = _py_literal_command(node, kind)
         if command is None:
             call_literals, head_hint = _py_call_literals_and_head(node, bindings)
-            hidden = hidden or "; ".join(_destructive_literals(call_literals, head_hint=head_hint))
+            matched = _destructive_literals(call_literals, head_hint=head_hint)
+            if not matched and head_hint not in {"git", "gh", "rm"}:
+                matched = _destructive_literals(literals, head_hint=head_hint)
+            hidden = hidden or "; ".join(matched)
         elif command:
             commands.append(command)
     return tuple(commands), hidden
@@ -2803,6 +2812,7 @@ def _js_call_slice(source: str, open_paren_end: int) -> str:
 def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
     commands: list[str] = []
     hidden = ""
+    literals = _js_string_literals(source)
     for match in _JS_CALL.finditer(source):
         name = match.group(0).split("(", 1)[0]
         first, index = _read_js_value(source, match.end())
@@ -2815,7 +2825,10 @@ def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
             call_slice = _js_call_slice(source, match.end())
             call_literals = _js_string_literals(call_slice)
             head_hint = Path(first).name.casefold() if isinstance(first, str) and first else ""
-            hidden = hidden or "; ".join(_destructive_literals(call_literals, head_hint=head_hint))
+            matched = _destructive_literals(call_literals, head_hint=head_hint)
+            if not matched and (first is None or not call_literals):
+                matched = _destructive_literals(literals, head_hint=head_hint)
+            hidden = hidden or "; ".join(matched)
         elif command:
             commands.append(command)
     return tuple(commands), hidden
