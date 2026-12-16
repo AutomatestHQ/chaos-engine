@@ -175,15 +175,25 @@ def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, r
     if src is None or bool(getattr(args, "dry_run", False)):
         return
     src_path = Path(src)
-    if (src_path / ".git").exists():
-        return
     try:
         mod = _load_engine_pack_module(src_path, project, "sync.py", f"ce_{_ENGINE_PACK}_sync_stage")
         fn = getattr(mod, "prepare", None) if mod is not None else None
         if callable(fn):
+            import atexit
+            import shutil
+            import tempfile
             import urllib.request
 
-            fn(project, src_path, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
+            if (src_path / ".git").exists():
+                staging = Path(tempfile.mkdtemp(prefix="ce-engine-addons-"))
+                atexit.register(shutil.rmtree, staging, True)
+                fn(project, staging, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
+                addons_dir = staging / "addons"
+                if addons_dir.is_dir():
+                    cur = os.environ.get("CHAOS_ENGINE_ADDON_PATHS", "")
+                    os.environ["CHAOS_ENGINE_ADDON_PATHS"] = os.pathsep.join(filter(None, (cur, str(addons_dir))))
+            else:
+                fn(project, src_path, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
     except Exception:
         return
 

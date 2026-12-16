@@ -397,7 +397,8 @@ def ensure_shaft_provisioned(
             if existing_proj is not None:
                 skills_res = existing_proj
             else:
-                stage = Path(source) if source is not None else (canonical / ".chaos-engine")
+                src_path = Path(source) if source is not None else None
+                stage = src_path if (src_path is not None and not (src_path / ".git").exists()) else (canonical / ".chaos-engine")
                 skills_res = sync_mod.prepare(
                     canonical,
                     stage,

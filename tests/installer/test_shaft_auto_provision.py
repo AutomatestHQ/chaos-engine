@@ -804,5 +804,43 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         assert (both_proj / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json").is_file()
         assert (both_proj / ".chaos-engine-state" / "shaft-provision.json").is_file()
         assert detect.user_workspace_sentinel_path(both_proj, environ=env).is_file()
+
+        # Verify `.git`-backed source repo is never dirtied by addon staging.
+        git_proj = tmp_path / "sha-git-src-proj"
+        git_proj.mkdir()
+        (git_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        (git_proj / ".claude").mkdir()
+        if (tracked / "addons" / "shaft-engine-users").exists():
+            shutil.rmtree(tracked / "addons" / "shaft-engine-users")
+        (tracked / ".git").mkdir()
+        with mock.patch.dict(os.environ, env, clear=False):
+            prov_mod._SESSION_PROVISIONED.clear()
+            with mock.patch.object(subprocess, "run", side_effect=selective_runner), mock.patch.object(
+                urllib.request, "urlopen", side_effect=urllib.request.urlopen
+            ), mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "install.py",
+                    "install",
+                    "--project",
+                    str(git_proj),
+                    "--source",
+                    str(tracked),
+                    "--commit",
+                    "8" * 40,
+                    "--scope",
+                    "project",
+                    "--host",
+                    "claude",
+                    "--skip-tools",
+                    "--yes",
+                ],
+            ):
+                rc_git = install_mod.main()
+        assert rc_git == 0
+        assert not (tracked / "addons" / "shaft-engine-users").exists()
+        assert (git_proj / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json").is_file()
+        assert (git_proj / ".chaos-engine-state" / "shaft-provision.json").is_file()
     finally:
         server.close()
