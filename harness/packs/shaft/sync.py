@@ -287,8 +287,20 @@ def _read_conditional(
             headers["If-Modified-Since"] = str(cached_meta["lastModified"])
 
     req = urllib.request.Request(target, headers=headers)
+    active_opener = opener
+    if (
+        host in {"127.0.0.1", "localhost", "::1"}
+        and urllib.request.getproxies()
+        and getattr(opener, "__module__", "") == "urllib.request"
+        and getattr(opener, "__name__", "") == "urlopen"
+    ):
+        active_opener = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     try:
-        resp_cm = bootstrap._open_request(opener, req, 60) if hasattr(bootstrap, "_open_request") else opener(req, timeout=60)
+        resp_cm = (
+            bootstrap._open_request(active_opener, req, 60)
+            if hasattr(bootstrap, "_open_request")
+            else active_opener(req, timeout=60)
+        )
         with resp_cm as response:
             payload = response.read(8_000_001)
             if len(payload) > 8_000_000:
@@ -302,7 +314,7 @@ def _read_conditional(
             with contextlib.suppress(OSError, ValueError):
                 _atomic_write_bytes(meta_path, (json.dumps(cached_meta, sort_keys=True) + "\n").encode("utf-8"))
             return cached_bytes, False
-        raise
+        raise urllib.error.HTTPError(target, exc.code, f"{exc.reason} ({target})", exc.headers, exc.fp) from exc
 
     digest = hashlib.sha256(payload).hexdigest()
     meta_doc = {
@@ -1108,7 +1120,7 @@ def prepare_user_scope(
             raise
         return {"status": "failed", "error": str(error), "downloads": 0}
     except (OSError, TimeoutError, urllib.error.URLError) as error:
-        return {"status": "offline", "error": str(error), "downloads": 0}
+        return {"status": "offline", "offline": True, "error": str(error), "downloads": 0}
 
 
 def merge_mcp_server_config(

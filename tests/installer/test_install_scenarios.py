@@ -100,6 +100,8 @@ def _env(tmp_path: Path, origin: str) -> dict[str, str]:
         "CHAOS_ENGINE_ADDONS",
         "CHAOS_ENGINE_NO_AUTO_ADDONS",
         "CHAOS_ENGINE_DRY_RUN",
+        "CHAOS_ENGINE_JSON",
+        "CHAOS_ENGINE_QUIET",
         "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
         "CHAOS_ENGINE_KEEP_EDITS",
         "CHAOS_ENGINE_PREREQUISITES",

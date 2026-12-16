@@ -184,7 +184,7 @@ def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, r
             import tempfile
             import urllib.request
 
-            if (src_path / ".git").exists():
+            if (src_path / ".git").exists() or (src_path.parent / ".git").exists():
                 staging = Path(tempfile.mkdtemp(prefix="ce-engine-addons-"))
                 atexit.register(shutil.rmtree, staging, True)
                 fn(project, staging, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
@@ -1161,6 +1161,19 @@ def _stderr_is_live_tty() -> bool:
     except (OSError, ValueError):
         return False
 
+_MAIN_ENV_KEYS = (
+    "NO_COLOR",
+    "CHAOS_ENGINE_COLOR",
+    "CHAOS_ENGINE_ASCII",
+    "CHAOS_ENGINE_HYPERLINKS",
+    "CHAOS_ENGINE_COPY_PROMPT",
+    "CHAOS_ENGINE_JSON",
+    "CHAOS_ENGINE_QUIET",
+    "CHAOS_ENGINE_ADDON_PATHS",
+    "CHAOS_ENGINE_OVERWRITE_EDITS",
+)
+
+
 def main() -> int:
     if sys.version_info < MINIMUM_PYTHON:
         located = locate_supported_python()
@@ -1171,48 +1184,56 @@ def main() -> int:
     delegated = _delegate_migrate_to_bootstrap(sys.argv[1:])
     if delegated is not None:
         return delegated
-    args, extra = parser().parse_known_args()
-    _apply_ui_flags(args)
-    install_snapshot_trap()
-    show_doctor_progress = (
-        getattr(args, "command", None) == "doctor"
-        and not getattr(args, "json", False)
-        and not getattr(args, "quiet", False)
-        and _stderr_is_live_tty()
-    )
-    if show_doctor_progress:
-        sys.stderr.write("\rRunning ChaosEngine doctor\u2026")
-        sys.stderr.flush()
+    saved_env = {key: os.environ.get(key) for key in _MAIN_ENV_KEYS}
     try:
-        result = _command_result(args, extra)
-    except KeyboardInterrupt:
-        if _stderr_is_live_tty():
-            sys.stderr.write("\r\x1b[2K\x1b[?25h")
-        sys.stderr.write("ChaosEngine: interrupted (exit 130).\n")
-        sys.stderr.flush()
-        return 130
-    except Exception as error:  # noqa: BLE001 - doctor/lifecycle never raises raw tracebacks (#477 C-1)
-        if getattr(args, "command", None) == "doctor" and "ownership drift" in str(error):
-            import runtime.user_overlay as user_overlay
+        args, extra = parser().parse_known_args()
+        _apply_ui_flags(args)
+        install_snapshot_trap()
+        show_doctor_progress = (
+            getattr(args, "command", None) == "doctor"
+            and not getattr(args, "json", False)
+            and not getattr(args, "quiet", False)
+            and _stderr_is_live_tty()
+        )
+        if show_doctor_progress:
+            sys.stderr.write("\rRunning ChaosEngine doctor\u2026")
+            sys.stderr.flush()
+        try:
+            result = _command_result(args, extra)
+        except KeyboardInterrupt:
+            if _stderr_is_live_tty():
+                sys.stderr.write("\r\x1b[2K\x1b[?25h")
+            sys.stderr.write("ChaosEngine: interrupted (exit 130).\n")
+            sys.stderr.flush()
+            return 130
+        except Exception as error:  # noqa: BLE001 - doctor/lifecycle never raises raw tracebacks (#477 C-1)
+            if getattr(args, "command", None) == "doctor" and "ownership drift" in str(error):
+                import runtime.user_overlay as user_overlay
 
-            project = Path(getattr(args, "project", Path(".")))
-            # Warn only when every drifted receipt path is a hash mismatch of a
-            # file that is still on disk. A missing or extra file stays blocked,
-            # including when another file is also edited.
-            if content_edit_only(project):
-                print("ChaosEngine doctor: warn")
-                print(user_overlay.doctor_lines(project), end="")
-                return 0
+                project = Path(getattr(args, "project", Path(".")))
+                # Warn only when every drifted receipt path is a hash mismatch of a
+                # file that is still on disk. A missing or extra file stays blocked,
+                # including when another file is also edited.
+                if content_edit_only(project):
+                    print("ChaosEngine doctor: warn")
+                    print(user_overlay.doctor_lines(project), end="")
+                    return 0
+            if show_doctor_progress:
+                sys.stderr.write("\r\x1b[2K")
+                sys.stderr.flush()
+            return _report_blocked(args, error)
         if show_doctor_progress:
             sys.stderr.write("\r\x1b[2K")
             sys.stderr.flush()
-        return _report_blocked(args, error)
-    if show_doctor_progress:
-        sys.stderr.write("\r\x1b[2K")
-        sys.stderr.flush()
-    if result is _HANDLED:
-        return 0
-    return _emit_result(args, result)
+        if result is _HANDLED:
+            return 0
+        return _emit_result(args, result)
+    finally:
+        for key, previous in saved_env.items():
+            if previous is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = previous
 
 if __name__ == "__main__":
     raise SystemExit(main())

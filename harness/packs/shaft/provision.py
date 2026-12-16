@@ -396,9 +396,23 @@ def ensure_shaft_provisioned(
             existing_proj = _installed_project_skills_result(canonical, info, detect) if trigger == "installer" else None
             if existing_proj is not None:
                 skills_res = existing_proj
+            elif trigger == "installer" and (canonical / ".chaos-engine" / "manifest.json").is_file():
+                # Never write unsealed files into an already-sealed project overlay (#920).
+                if info.get("kind") == "core":
+                    skills_res = {"status": "skipped", "downloads": 0, "tag": "local", "receipt": {"tag": "local", "commit": "local"}}
+                else:
+                    skills_res = sync_mod.prepare_user_scope(
+                        canonical,
+                        active_opener,
+                        requested=requested,
+                        removed=removed,
+                        environ=env,
+                        quiet_stdout=quiet_stdout,
+                    )
             else:
                 src_path = Path(source) if source is not None else None
-                stage = src_path if (src_path is not None and not (src_path / ".git").exists()) else (canonical / ".chaos-engine")
+                src_is_git = src_path is not None and ((src_path / ".git").exists() or (src_path.parent / ".git").exists())
+                stage = src_path if (src_path is not None and not src_is_git) else (canonical / ".chaos-engine")
                 skills_res = sync_mod.prepare(
                     canonical,
                     stage,

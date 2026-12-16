@@ -129,7 +129,7 @@ class _DeltaFixtureServer:
                     tag = path.rsplit("/", 1)[-1]
                     commit = srv.tags_to_commits.get(tag)
                     if commit is None:
-                        self.send_error(404)
+                        self.send_error(404, f"fixture-404-tag: {path}")
                         return
                     etag = f'"ref-{tag}-{commit[:12]}"'
                     if inm == etag:
@@ -158,7 +158,7 @@ class _DeltaFixtureServer:
                             return
                         body = json.dumps({"tree": tree_rows}).encode("utf-8")
                     else:
-                        self.send_error(404)
+                        self.send_error(404, f"fixture-404-tree: {path}")
                         return
                 elif len(parts) >= 4 and parts[0] == "ShaftHQ" and parts[1] == "SHAFT_ENGINE":
                     commit = parts[2]
@@ -167,12 +167,12 @@ class _DeltaFixtureServer:
                     files = srv.trees.get(commit, {})
                     content = files.get(rel) or files.get(rel_short)
                     if content is None:
-                        self.send_error(404)
+                        self.send_error(404, f"fixture-404-blob: {path}")
                         return
                     etag = f'"{srv.boot.git_blob_sha1(content)}"'
                     body = content
                 else:
-                    self.send_error(404)
+                    self.send_error(404, f"fixture-404-route: {path}")
                     return
 
                 srv.requests.append((path, 200, inm))
@@ -760,6 +760,21 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
                 return fake_runner(argv, **kwargs)
             return real_run(argv, **kwargs)
 
+        for clear_key in (
+            "CHAOS_ENGINE_JSON",
+            "CHAOS_ENGINE_QUIET",
+            "CHAOS_ENGINE_DRY_RUN",
+            "CHAOS_ENGINE_OFFLINE",
+            "CHAOS_ENGINE_NO_AUTO_ADDONS",
+            "CHAOS_ENGINE_ADDON_PATHS",
+            "CHAOS_ENGINE_OVERWRITE_EDITS",
+            "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
+            "CHAOS_ENGINE_FIXTURE_ORIGIN",
+        ):
+            env.setdefault(clear_key, "")
+        env["CHAOS_ENGINE_JSON"] = "0"
+        env["CHAOS_ENGINE_OFFLINE"] = "0"
+        env["CHAOS_ENGINE_NO_AUTO_ADDONS"] = "0"
         with mock.patch.dict(os.environ, env, clear=False):
             prov_mod = install_mod._load_engine_provision(tracked / "harness")
             assert prov_mod is not None
@@ -795,6 +810,21 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         both_proj.mkdir()
         (both_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
         (both_proj / ".claude").mkdir()
+        for clear_key in (
+            "CHAOS_ENGINE_JSON",
+            "CHAOS_ENGINE_QUIET",
+            "CHAOS_ENGINE_DRY_RUN",
+            "CHAOS_ENGINE_OFFLINE",
+            "CHAOS_ENGINE_NO_AUTO_ADDONS",
+            "CHAOS_ENGINE_ADDON_PATHS",
+            "CHAOS_ENGINE_OVERWRITE_EDITS",
+            "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
+            "CHAOS_ENGINE_FIXTURE_ORIGIN",
+        ):
+            env.setdefault(clear_key, "")
+        env["CHAOS_ENGINE_JSON"] = "0"
+        env["CHAOS_ENGINE_OFFLINE"] = "0"
+        env["CHAOS_ENGINE_NO_AUTO_ADDONS"] = "0"
         with mock.patch.dict(os.environ, env, clear=False):
             prov_mod._SESSION_PROVISIONED.clear()
             with mock.patch.object(subprocess, "run", side_effect=selective_runner), mock.patch.object(
@@ -833,6 +863,21 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         if (tracked / "addons" / "shaft-engine-users").exists():
             shutil.rmtree(tracked / "addons" / "shaft-engine-users")
         (tracked / ".git").mkdir()
+        for clear_key in (
+            "CHAOS_ENGINE_JSON",
+            "CHAOS_ENGINE_QUIET",
+            "CHAOS_ENGINE_DRY_RUN",
+            "CHAOS_ENGINE_OFFLINE",
+            "CHAOS_ENGINE_NO_AUTO_ADDONS",
+            "CHAOS_ENGINE_ADDON_PATHS",
+            "CHAOS_ENGINE_OVERWRITE_EDITS",
+            "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
+            "CHAOS_ENGINE_FIXTURE_ORIGIN",
+        ):
+            env.setdefault(clear_key, "")
+        env["CHAOS_ENGINE_JSON"] = "0"
+        env["CHAOS_ENGINE_OFFLINE"] = "0"
+        env["CHAOS_ENGINE_NO_AUTO_ADDONS"] = "0"
         with mock.patch.dict(os.environ, env, clear=False):
             prov_mod._SESSION_PROVISIONED.clear()
             with mock.patch.object(subprocess, "run", side_effect=selective_runner), mock.patch.object(
@@ -864,3 +909,85 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         assert (git_proj / ".chaos-engine-state" / "shaft-provision.json").is_file()
     finally:
         server.close()
+
+
+def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_path):
+    """Regression: git-backed source on SHAFT_ENGINE checkout must seal shaft-core-developers with zero drift."""
+    install_mod = _load("ce_install_shaft_dev", "installer/install.py")
+    tracked = tmp_path / "src-tracked"
+    tracked.mkdir()
+    res = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True)
+    for rel_b in res.stdout.split(b"\x00"):
+        if not rel_b:
+            continue
+        rel = rel_b.decode("utf-8")
+        src_f = ROOT / rel
+        if src_f.is_file() and not src_f.is_symlink():
+            dst_f = tracked / rel
+            dst_f.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_f, dst_f)
+    (tracked / ".git").mkdir()
+
+    proj = tmp_path / "shaft-dev"
+    proj.mkdir()
+    (proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    ce_pack = proj / "shaft-skills" / "ce-pack"
+    (ce_pack / "references").mkdir(parents=True)
+    dev_skill = proj / "shaft-skills" / "shaft-developer"
+    dev_skill.mkdir(parents=True)
+    (dev_skill / "SKILL.md").write_bytes(_skill_bytes("shaft-developer", "dev"))
+    (ce_pack / "addon.json").write_text(
+        json.dumps({"schemaVersion": 1, "kind": "addon", "name": "shaft-core-developers"}) + "\r\n",
+        encoding="utf-8",
+    )
+    (ce_pack / "profile.json").write_text(
+        json.dumps({"repository": "ShaftHQ/SHAFT_ENGINE", "name": "shaft"}) + "\r\n",
+        encoding="utf-8",
+    )
+    (ce_pack / "entrypoint.md").write_text("# Entry\r\n", encoding="utf-8")
+    (ce_pack / "references" / "graphify.md").write_text("# Graphify\r\n", encoding="utf-8")
+    (proj / ".claude").mkdir()
+
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    env = {
+        "CHAOS_ENGINE_USER_HOME": str(home),
+        "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
+        "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
+        "CHAOS_ENGINE_SKIP_TOOLS": "1",
+        "CHAOS_ENGINE_OFFLINE": "1",
+        "CHAOS_ENGINE_QUIET": "1",
+    }
+    with mock.patch.dict(os.environ, env, clear=False):
+        for _pass in range(2):
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "install.py",
+                    "install",
+                    "--project",
+                    str(proj),
+                    "--source",
+                    str(tracked),
+                    "--commit",
+                    "8" * 40,
+                    "--scope",
+                    "project",
+                    "--host",
+                    "claude",
+                    "--skip-tools",
+                    "--yes",
+                ],
+            ):
+                assert install_mod.main() == 0
+        install_mod.verify_install(proj / ".chaos-engine")
+        assert install_mod.verify_payload_report(proj)["drifted"] == []
+        manifest = json.loads((proj / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
+        assert "addons/shaft-core-developers/addon.json" in manifest["files"]
+        assert "addons/shaft-core-developers/ce-pack/entrypoint.md" in manifest["files"]
+        doc_out = io.StringIO()
+        with redirect_stdout(doc_out), mock.patch.object(sys, "argv", ["install.py", "doctor", "--project", str(proj), "--json"]):
+            install_mod.main()
+        assert "ownership drift" not in doc_out.getvalue()
+        assert "CHAOS_ENGINE_JSON" not in os.environ or os.environ["CHAOS_ENGINE_JSON"] == ""
