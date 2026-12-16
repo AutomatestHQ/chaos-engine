@@ -150,12 +150,12 @@ class UpgradeCommandTest(unittest.TestCase):
             installed.mkdir()
             bootstrap = installed / "bootstrap.py"
             bootstrap.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
-            (installed / "manifest.json").write_text(json.dumps({"source": {"repository": "ShaftHQ/chaosengine-harness", "branch": "dev"}}), encoding="utf-8", )
+            (installed / "manifest.json").write_text(json.dumps({"source": {"repository": "ShaftHQ/chaos-engine", "branch": "dev"}}), encoding="utf-8", )
             runner = mock.Mock(return_value=subprocess.CompletedProcess(args=[], returncode=7))
             code = self.tool.upgrade(installed, ["--branch", "main", "--yes", "--allow-dirty"], runner=runner, )
             self.assertEqual(7, code)
             runner.assert_called_once_with(
-                [sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "ShaftHQ/chaosengine-harness", "--branch", "main", "--yes", "--allow-dirty", ],
+                [sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "ShaftHQ/chaos-engine", "--branch", "main", "--yes", "--allow-dirty", ],
                 cwd=project.resolve(),
                 check=False,
             )
@@ -185,7 +185,7 @@ class UpgradeCommandTest(unittest.TestCase):
                 self.tool.os.environ.pop("CHAOS_ENGINE_BRANCH", None)
                 code = self.tool.upgrade(installed, [], runner=runner)
             self.assertEqual(0, code)
-            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "ShaftHQ/chaosengine-harness", "--branch", "main", ], cwd=project.resolve(), check=False, )
+            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "ShaftHQ/chaos-engine", "--branch", "main", ], cwd=project.resolve(), check=False, )
 
 
 class RunpyTest(unittest.TestCase):

@@ -58,7 +58,7 @@ class DeliveryWaste426(unittest.TestCase):
         return buffer.getvalue()
 
     def test_block_is_not_a_product_failure(self) -> None:
-        network = ("fatal: unable to access 'https://github.com/ShaftHQ/chaosengine-harness.git/': " "Failed to connect to github.com port 443 after 132755 ms")
+        network = ("fatal: unable to access 'https://github.com/ShaftHQ/chaos-engine.git/': " "Failed to connect to github.com port 443 after 132755 ms")
         upstream = "fatal: branch 'ChaosEngine/413-j-state' has no upstream information"
         denial = "ChaosEngine rejected destructive broad scope. branch=uninspected fragment=python3 launch.py"
         before = self.reflection.attempted_failure_count(self.session)

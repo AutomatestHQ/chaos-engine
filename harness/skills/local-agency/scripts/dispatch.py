@@ -33,7 +33,7 @@ SKILLS_ROOT = SCRIPT_DIR.parents[1]
 
 
 # Issue #597: delegates pick up this repo unless a brief/--project names another.
-DEFAULT_DELEGATE_REPO = "ShaftHQ/chaosengine-harness"
+DEFAULT_DELEGATE_REPO = "ShaftHQ/chaos-engine"
 
 
 def _origin_slug(root: Path) -> str:

@@ -261,7 +261,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                     selected,
                     sum(item[1] for item in selected),
                     set(),
-                    encoded_repository="ShaftHQ/chaosengine-harness",
+                    encoded_repository="ShaftHQ/chaos-engine",
                     commit="c" * 40,
                     destination=destination,
                     opener=opener,
@@ -336,7 +336,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 raise OSError("network")
 
             with self.assertRaises(ValueError) as raised:
-                boot.run_pack_post_install(project, "ShaftHQ/chaosengine-harness", commit, entries[0], opener=opener, )
+                boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener, )
             self.assertIn("no local script", str(raised.exception))
             self.assertEqual([], calls)
             local = project.joinpath(*script.split("/"))
@@ -348,7 +348,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 ran.append(list(argv))
                 return types.SimpleNamespace(returncode=0)
 
-            code = boot.run_pack_post_install(project, "ShaftHQ/chaosengine-harness", commit, entries[0], opener=opener, runner=runner, )
+            code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener, runner=runner, )
             self.assertEqual(0, code)
             self.assertEqual([], calls)
             self.assertIn(str(local), ran[0][1])
@@ -368,12 +368,12 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
 
             boot.read_response = read_response
             try:
-                code = boot.run_pack_post_install(project, "ShaftHQ/chaosengine-harness", commit, sealed_entries[0], opener=opener, runner=runner, )
+                code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, sealed_entries[0], opener=opener, runner=runner, )
             finally:
                 boot.read_response = original
             self.assertEqual(0, code)
             self.assertEqual(1, len(urls))
-            self.assertIn(f"ShaftHQ/chaosengine-harness/{commit}/", urls[0])
+            self.assertIn(f"ShaftHQ/chaos-engine/{commit}/", urls[0])
             self.assertNotIn("evil", urls[0])
             self.assertNotIn("/main/", urls[0])
             self.assertEqual([], calls)
@@ -382,7 +382,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 raise boot.UpstreamReadError("unable to download", url_path="/shaft", http_status=500)
 
             boot.read_response = explode
-            args = types.SimpleNamespace(project=str(project), repository="ShaftHQ/chaosengine-harness", branch=commit, skip_pack_post_install=False, )
+            args = types.SimpleNamespace(project=str(project), repository="ShaftHQ/chaos-engine", branch=commit, skip_pack_post_install=False, )
             stderr = io.StringIO()
             try:
                 with redirect_stderr(stderr):

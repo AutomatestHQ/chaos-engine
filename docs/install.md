@@ -51,13 +51,13 @@ the `# CHAOSENGINE-RUNTIME` block so last-match gitignore wins.
 Windows PowerShell, using [install.ps1](../install.ps1):
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 macOS or Linux, using [install.sh](../install.sh):
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh" | bash
+curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash
 ```
 
 ### Project-Level Install (Teams / CI / committed repo hooks & packs)
@@ -65,13 +65,13 @@ curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/i
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1"))) -Scope project
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Scope project
 ```
 
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh" | bash -s -- --scope project
+curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
 ```
 
 A project-scope install (`--scope project` or `--scope both`) also adds a daily per-user store-refresh timer (`--no-store-schedule` / `-NoStoreSchedule` turns it off; `uninstall` removes it when the last scheduled project is removed).
@@ -264,26 +264,26 @@ Valid ids: `claude`, `codex`, `grok`, `gemini`, `copilot`, `opencode`,
 macOS or Linux, naming Grok:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"
+url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
 curl -fsSL "$url" | bash -s -- "$url" --hosts grok
 ```
 
 The same command with the environment variable:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"
+url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
 CHAOS_ENGINE_HOST=claude curl -fsSL "$url" | bash -s -- "$url"
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1"))) -Hosts grok
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Hosts grok
 ```
 
 ```powershell
 $env:CHAOS_ENGINE_HOST = "claude"
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1")))
 ```
 
 `--hosts=codex` is the same as `--hosts codex`. Several ids look like
@@ -354,19 +354,19 @@ Remove with `--without-<name>` or `-Without<Name>`. Combine any of them.
 PowerShell needs the script-block form to pass switches:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1"))) -WithDesignSkills -WithShaftEngineUsers
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -WithDesignSkills -WithShaftEngineUsers
 ```
 
 or an environment variable with the plain one-liner (any installer):
 
 ```powershell
-$env:CHAOS_ENGINE_ADDONS = "design-skills,shaft-engine-users"; irm https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1 | iex
+$env:CHAOS_ENGINE_ADDONS = "design-skills,shaft-engine-users"; irm https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1 | iex
 ```
 
 macOS or Linux:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"
+url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
 curl -fsSL "$url" | bash -s -- "$url" --with-design-skills --with-shaft-engine-users
 ```
 
@@ -438,14 +438,14 @@ sessions, pass the flag (or set `CHAOS_ENGINE_LEAN_GROK_SKILLS=1`):
 
 ```bash
 # one-liner / bootstrap
-python3 bootstrap.py --repository ShaftHQ/chaosengine-harness --lean-grok-skills
+python3 bootstrap.py --repository ShaftHQ/chaos-engine --lean-grok-skills
 
 # or after overlay exists
 python3 .chaos-engine/install.py install --project . --source … --commit … --lean-grok-skills
 ```
 
 Install from this repository. `--source` is a checkout of
-`ShaftHQ/chaosengine-harness` (this tree, or a detached worktree of one
+`ShaftHQ/chaos-engine` (this tree, or a detached worktree of one
 commit). `--commit` is that commit's 40-hex SHA. A bare ref such as
 `--commit HEAD` is refused. Do not point `--source` at a
 `ShaftHQ/SHAFT_ENGINE` checkout; that repository only forwards the public
@@ -562,12 +562,12 @@ into the adopter payload. The installer also merges receipt-bound LF attributes 
 so Windows Git checkouts retain the exact owned bytes while unrelated
 `.gitattributes` rules remain untouched.
 
-The canonical one-liners above use the official `ShaftHQ/chaosengine-harness`
+The canonical one-liners above use the official `ShaftHQ/chaos-engine`
 URLs. The scripts parse their invocation URL and do not write it into the
 adopter payload. `CHAOS_ENGINE_REPOSITORY` remains a local-file override when
 the invocation URL cannot be parsed (for example when you run `install.sh` from a
 checked-out tree). With neither a parsable URL nor that variable, the scripts
-default to `ShaftHQ/chaosengine-harness` `main`. Change into the target project or folder first; both scripts
+default to `ShaftHQ/chaos-engine` `main`. Change into the target project or folder first; both scripts
 install into the current working directory.
 
 Python is not required before either command. The wrapper bootstraps Python as
@@ -600,13 +600,13 @@ cache purge removes only exact receipt-verified cache content.
 POSIX:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"; curl -fsSL "$url" | bash -s -- "$url" --with-maven-tools
+url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"; curl -fsSL "$url" | bash -s -- "$url" --with-maven-tools
 ```
 
 PowerShell:
 
 ```powershell
-$installer = irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1"; & ([scriptblock]::Create($installer)) -WithMavenTools
+$installer = irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"; & ([scriptblock]::Create($installer)) -WithMavenTools
 ```
 
 Inspect the linked installer and [bootstrap.py](../bootstrap.py) first when policy

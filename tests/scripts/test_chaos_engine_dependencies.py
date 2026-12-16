@@ -284,7 +284,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         mempalace = specification["tools"]["mempalace"]
         graphify = specification["tools"]["graphify"]
         memory = specification["tools"]["memory"]
-        self.assertEqual([["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", "--with", *mempalace["with"], mempalace["package"], ]], plan["mempalace"], )
+        self.assertEqual([["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", *[flag for extra in mempalace["with"] for flag in ("--with", extra)], mempalace["package"], ]], plan["mempalace"], )
         self.assertEqual([["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", *[flag for extra in graphify["with"] for flag in ("--with", extra)], graphify["package"], ]], plan["graphify"], )
         self.assertEqual([["/user/bin/npm", "install", "-g", memory["package"]]], plan["memory"], )
         self.assertEqual([], plan["context7"])
@@ -293,7 +293,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         module = load_controller()
         specification = json.loads(SPECIFICATION.read_text(encoding="utf-8"))
         mempalace = specification["tools"]["mempalace"]
-        forced = ["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", "--with", *mempalace["with"], mempalace["package"], ]
+        forced = ["/user/bin/uv", "tool", "install", "--force", "--python", "3.14.2", *[flag for extra in mempalace["with"] for flag in ("--with", extra)], mempalace["package"], ]
         # #7557: installed also passes --force so leftover ~/.local/bin shims do not Block.
         expected = {"installed": forced, "upgraded": forced, "repaired": forced}
         for action, command in expected.items():
@@ -308,7 +308,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         package = specification["tools"]["mempalace"]["package"]
         extras = specification["tools"]["mempalace"]["with"]
         self.assertTrue(package.startswith("mempalace=="))
-        self.assertEqual(1, len(extras))
+        self.assertGreaterEqual(len(extras), 1)
         self.assertTrue(extras[0].startswith("chromadb=="))
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -325,7 +325,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         extras = specification["tools"]["graphify"]["with"]
         self.assertGreaterEqual(len(extras), 2)
         mempalace_extra = specification["tools"]["mempalace"]["with"]
-        self.assertEqual(1, len(mempalace_extra))
+        self.assertGreaterEqual(len(mempalace_extra), 1)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             commands = {
@@ -417,7 +417,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             "empty": lambda value: value["tools"]["mempalace"].__setitem__("with", []),
             "floating": lambda value: value["tools"]["mempalace"].update(package="mempalace"),
             "wrong": lambda value: value["tools"]["mempalace"].__setitem__("with", ["chromadb==1.5.8"]),
-            "multiple": lambda value: value["tools"]["mempalace"].__setitem__("with", ["chromadb==1.5.9", "other==1.0.0"]),
+            "multiple": lambda value: value["tools"]["mempalace"].__setitem__("with", ["chromadb==1.5.9", "tokenizers==0.23.3", "other==1.0.0"]),
             "renamed": lambda value: value["tools"]["mempalace"].update(package="other==1.0.0"),
             "extra-tool": lambda value: value["tools"].update(rogue={"package": "rogue==1.0.0"}),
         }

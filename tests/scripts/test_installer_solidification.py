@@ -39,7 +39,7 @@ class SolidificationTests(unittest.TestCase):
             total=20,
             commit="a" * 40,
             clients={},
-            repository="ShaftHQ/chaosengine-harness",
+            repository="ShaftHQ/chaos-engine",
             source_label="main",
             elapsed="00:01",
             blockers=[{"name": "mempalace-config", "reason": "config drift", "fixNext": "python3 .chaos-engine/install.py repair --project . --component mempalace", }],
@@ -103,7 +103,7 @@ class SolidificationTests(unittest.TestCase):
         with mock.patch.object(BOOT, "final_install_doctor", return_value=healthy):
             result = BOOT._verify_and_activate(
                 project,
-                repository="ShaftHQ/chaosengine-harness",
+                repository="ShaftHQ/chaos-engine",
                 commit="b" * 40,
                 target=project / ".chaos-engine",
                 installer=installer,

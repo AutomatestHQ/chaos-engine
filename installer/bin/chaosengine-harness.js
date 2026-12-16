@@ -82,7 +82,7 @@ if (!useInstaller) {
     args.push("--migrate-to-user");
   }
   if (!args.includes("--repository") && !args.some((a) => a.startsWith("--repository="))) {
-    args.push("--repository", "ShaftHQ/chaosengine-harness");
+    args.push("--repository", "ShaftHQ/chaos-engine");
   }
   if (!args.includes("--project") && !args.some((a) => a.startsWith("--project="))) {
     args.push("--project", process.cwd());

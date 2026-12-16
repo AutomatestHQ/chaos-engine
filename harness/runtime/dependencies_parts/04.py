@@ -948,7 +948,7 @@ def install_plan(runtime: Path, specification: dict[str, object]) -> dict[str, l
             [executable(scripts, "python"), "-m", "pip", "install", "--upgrade", str(tools["uv"]["package"])],  # type: ignore[index]
         ],
         "mempalace": [
-            [uv, "tool", "install", "--managed-python", "--python", python_pin, "--link-mode", "copy", "--with", str(mempalace["with"][0]), str(mempalace["package"])],
+            [uv, "tool", "install", "--managed-python", "--python", python_pin, "--link-mode", "copy", *graphify_with_flags(mempalace.get("with")), str(mempalace["package"])],
         ],
         "graphify": [
             [uv, "tool", "install", "--managed-python", "--python", python_pin, "--link-mode", "copy", *graphify_with_flags(graphify.get("with")), str(graphify["package"])],

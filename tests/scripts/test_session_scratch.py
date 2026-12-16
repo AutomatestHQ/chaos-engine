@@ -66,7 +66,7 @@ class SessionScratchTest(unittest.TestCase):
             calls.append(args)
             if "list" in args:
                 return 0, "[]"
-            return 0, "https://github.com/ShaftHQ/chaosengine-harness/issues/74\n"
+            return 0, "https://github.com/ShaftHQ/chaos-engine/issues/74\n"
 
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -81,7 +81,7 @@ class SessionScratchTest(unittest.TestCase):
             self.assertIn("wait until session end", report)
             self.assertIn(scratch.PREVENTION_QUESTION, report)
             self.assertIn("## Prevention", report)
-            self.assertIn("https://github.com/ShaftHQ/chaosengine-harness/issues/74", report)
+            self.assertIn("https://github.com/ShaftHQ/chaos-engine/issues/74", report)
             self.assertIsNone(scratch.retrospective(project, "long", 99999, run=run))
         creates = [args for args in calls if "create" in args]
         self.assertEqual(1, len(creates))
@@ -89,7 +89,7 @@ class SessionScratchTest(unittest.TestCase):
     def test_timed_out_create_stays_pending_and_a_later_retrospective_files_it_once(self):
         scratch = load_scratch()
         text = "retry the unfiled enhancement"
-        url = "https://github.com/ShaftHQ/chaosengine-harness/issues/82"
+        url = "https://github.com/ShaftHQ/chaos-engine/issues/82"
         creates: list[list[str]] = []
         create_result = {"code": 124, "stdout": ""}
         marker_during_gh: list[bool] = []
@@ -132,7 +132,7 @@ class SessionScratchTest(unittest.TestCase):
     def test_kill_leftover_marker_files_when_the_text_is_not_in_filed_txt(self):
         scratch = load_scratch()
         text = "filed after a kill left the marker"
-        url = "https://github.com/ShaftHQ/chaosengine-harness/issues/84"
+        url = "https://github.com/ShaftHQ/chaos-engine/issues/84"
         creates: list[list[str]] = []
 
         def run(args: list[str]) -> tuple[int, str]:
@@ -163,7 +163,7 @@ class SessionScratchTest(unittest.TestCase):
         scratch = load_scratch()
         self.assertLessEqual(scratch.FILE_BUDGET_SECONDS, 2.0)
         text = "do not let the host kill cut the write"
-        url = "https://github.com/ShaftHQ/chaosengine-harness/issues/83"
+        url = "https://github.com/ShaftHQ/chaos-engine/issues/83"
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             bin_dir = project / "bin"
@@ -205,7 +205,7 @@ class SessionScratchTest(unittest.TestCase):
             calls.append(args)
             if "list" in args:
                 return 0, "[]"
-            return 0, "https://github.com/ShaftHQ/chaosengine-harness/issues/80\n"
+            return 0, "https://github.com/ShaftHQ/chaos-engine/issues/80\n"
 
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -225,7 +225,7 @@ class SessionScratchTest(unittest.TestCase):
 
         def run(args: list[str]) -> tuple[int, str]:
             calls.append(args)
-            return 0, "https://github.com/ShaftHQ/chaosengine-harness/issues/74\n"
+            return 0, "https://github.com/ShaftHQ/chaos-engine/issues/74\n"
 
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
@@ -252,7 +252,7 @@ class SessionScratchTest(unittest.TestCase):
     def test_long_session_files_prevention_note_and_asks_the_question(self):
         scratch = load_scratch()
         calls: list[list[str]] = []
-        url = "https://github.com/ShaftHQ/chaosengine-harness/issues/91"
+        url = "https://github.com/ShaftHQ/chaos-engine/issues/91"
 
         def run(args: list[str]) -> tuple[int, str]:
             calls.append(args)
@@ -283,7 +283,7 @@ class SessionScratchTest(unittest.TestCase):
 
     def test_followup_reads_latest_sealed_prevention_without_scanning(self):
         scratch = load_scratch()
-        url = "https://github.com/ShaftHQ/chaosengine-harness/issues/93"
+        url = "https://github.com/ShaftHQ/chaos-engine/issues/93"
 
         def run(args: list[str]) -> tuple[int, str]:
             if "list" in args:
@@ -394,7 +394,7 @@ class SessionScratchTest(unittest.TestCase):
                 "printf '%s\\n' \"$@\" >> \"$GH_LOG\"\n"
                 "if [ \"$1\" = issue ] && [ \"$2\" = list ]; then echo '[]'; exit 0; fi\n"
                 "if [ \"$1\" = issue ] && [ \"$2\" = create ]; then "
-                "echo 'https://github.com/ShaftHQ/chaosengine-harness/issues/74'; exit 0; fi\n"
+                "echo 'https://github.com/ShaftHQ/chaos-engine/issues/74'; exit 0; fi\n"
                 "exit 0\n",
                 encoding="utf-8",
             )
@@ -447,7 +447,7 @@ class SessionScratchTest(unittest.TestCase):
             second = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-end", "cwd": str(project)}), capture_output=True, text=True, check=False, env=env, )
             self.assertEqual(0, first.returncode, first.stderr)
             self.assertIn("share one report", first.stdout)
-            self.assertIn("https://github.com/ShaftHQ/chaosengine-harness/issues/74", first.stdout)
+            self.assertIn("https://github.com/ShaftHQ/chaos-engine/issues/74", first.stdout)
             self.assertNotIn("Session retrospective", second.stdout)
             self.assertEqual(1, log.read_text(encoding="utf-8").count("create"))
             short = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-short", "cwd": str(project / "short"), }), capture_output=True, text=True, check=False, env=env, )
@@ -463,7 +463,7 @@ class TerminalNoteAcceptanceTest(unittest.TestCase):
             "continue doing: review logs\n"
             "stop doing: skip edge cases\n"
             "start doing: add tests\n"
-            "next action: ship the fix tracked: https://github.com/ShaftHQ/chaosengine-harness/issues/524\n"
+            "next action: ship the fix tracked: https://github.com/ShaftHQ/chaos-engine/issues/524\n"
         )
         self.assertTrue(scratch.note_has_valid_close(message))
 

@@ -10,13 +10,14 @@
 
 <p align="center">
   <strong>Turn Any AI Coding Agent Into a Disciplined Software Architect.</strong><br>
-  A portable, provider-neutral working contract, hook pipeline, and memory engine across 8 coding agents — Python 3.14+ stdlib only.
+  By <a href="https://www.automatest.org/"><strong>Automatest</strong></a> — a portable, provider-neutral working contract, hook pipeline, and memory engine across 8 coding agents on Python 3.14+ stdlib.
 </p>
 
 <p align="center">
-  <a href="https://github.com/ShaftHQ/chaosengine-harness/actions/workflows/ci.yml"><img src="https://github.com/ShaftHQ/chaosengine-harness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/ShaftHQ/chaos-engine/actions/workflows/ci.yml"><img src="https://github.com/ShaftHQ/chaos-engine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="docs/brand/BRAND.md"><img src="https://img.shields.io/badge/brand-Quantum%20Mandate-FF3B4D.svg" alt="Brand: Quantum Mandate"></a>
+  <a href="https://www.automatest.org/"><img src="https://img.shields.io/badge/by-Automatest-10141C.svg" alt="By Automatest"></a>
 </p>
 
 ChaosEngine gives **Claude Code**, **Codex**, **Grok CLI / Grok Build**, **GitHub Copilot CLI**, **OpenCode**, **Antigravity**, **Cursor**, and **Gemini CLI** (plus instruction-only bots **Grok Bot** and **OpenBot**) one deterministic lifecycle: **Research -> Plan -> Implement -> Verify -> Adversarial Review -> Learn**.
@@ -34,13 +35,13 @@ ChaosEngine sends no usage data. Zero telemetry. Works offline after install.
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh" | bash
+curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 ### Project-Level Install (Teams / CI / committed repo hooks & packs)
@@ -48,13 +49,13 @@ irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh" | bash -s -- --scope project
+curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1"))) -Scope project
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Scope project
 ```
 
 A project-scope install also adds a daily per-user store-refresh timer; `--no-store-schedule` (`-NoStoreSchedule`) turns it off, and `uninstall` removes it.

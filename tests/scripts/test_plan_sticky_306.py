@@ -34,7 +34,7 @@ class FakeGh:
         if not self.authed:
             return Result(1, "", "auth")
         if argv[:3] == ["gh", "repo", "view"]:
-            return Result(0, "ShaftHQ/chaosengine-harness\n")
+            return Result(0, "ShaftHQ/chaos-engine\n")
         if "--paginate" in argv:
             return Result(0, json.dumps(self.comments))
         body = argv[-1].split("=", 1)[1]

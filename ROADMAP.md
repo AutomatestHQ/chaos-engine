@@ -1,6 +1,6 @@
 # Roadmap
 
-This page is generated from epic [#41](https://github.com/ShaftHQ/chaosengine-harness/issues/41) (Epic: ChaosEngine model-agnostic, low-slop harness) and its sub-issues, in the epic's order. Edit the epic, not this file.
+This page is generated from epic [#41](https://github.com/ShaftHQ/chaos-engine/issues/41) (Epic: ChaosEngine model-agnostic, low-slop harness) and its sub-issues, in the epic's order. Edit the epic, not this file.
 
 Generated on 2026-11-15. Regenerate with `python3 .github/scripts/roadmap.py`.
 

@@ -124,7 +124,7 @@ class ReleaseCommitTests(unittest.TestCase):
         self.assertIn(SHA, truncated)
         self.assertTrue(self.bootstrap.line_may_exceed_width(row))
         self.assertIn(SHA, stream.getvalue())
-        identity = self.bootstrap.identity_line(version=self.version, repository="ShaftHQ/chaosengine-harness", ref="main", sha=SHA)
+        identity = self.bootstrap.identity_line(version=self.version, repository="ShaftHQ/chaos-engine", ref="main", sha=SHA)
         self.assertIn(f"({SHA[:12]})", identity)
         self.assertNotIn(SHA, identity)
 

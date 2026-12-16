@@ -326,7 +326,7 @@ def test_suite6_end_to_end_nine_step_auto_advancement(tmp_path: Path, monkeypatc
         ("pytest -q tests/scripts/test_hook_parity.py", "9 passed\n"),
         ("git commit -m 'Wave 5'", "[branch abc1234] Wave 5\n"),
         ("git push origin ChaosEngine/epic-650", "Everything up-to-date\n"),
-        ("gh pr create --draft", "https://github.com/ShaftHQ/chaosengine-harness/pull/654\n"),
+        ("gh pr create --draft", "https://github.com/ShaftHQ/chaos-engine/pull/654\n"),
     ]
     for cmd, stdout in events:
         guard._sync_plan_post_tool({"cwd": str(tmp_path), "tool_name": "Bash", "tool_response": {"stdout": stdout}}, "Bash", {"command": cmd}, (cmd,), )

@@ -133,7 +133,7 @@ class MergeGateTests(unittest.TestCase):
             seen.append(target)
             return ready()
 
-        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge --repo ShaftHQ/chaosengine-harness 76 --merge", probe=probe, ), )
+        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge --repo ShaftHQ/chaos-engine 76 --merge", probe=probe, ), )
         self.assertEqual(["76"], seen)
 
     def test_attached_repo_flag_keeps_the_pull_request_number(self):
@@ -143,7 +143,7 @@ class MergeGateTests(unittest.TestCase):
             seen.append(target)
             return ready()
 
-        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge -R=ShaftHQ/chaosengine-harness 12 --merge", probe=probe, ), )
+        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge -R=ShaftHQ/chaos-engine 12 --merge", probe=probe, ), )
         self.assertEqual(["12"], seen)
 
     def test_merge_without_a_number_still_reads_the_current_pull_request(self):
@@ -717,7 +717,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         reclaim = {"name": "windows-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, "steps": [], "emptyStepCancelCount": 2}
         waiver = {"kind": "runner-reclaim-waiver", "recordedBy": "owner", "ownerApproved": True, "reason": "2x reclaim", "prNumber": 704, "headRefOid": "deadbeef1234"}
         base_ok = {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True}
-        no_waiver = ready(url="https://github.com/ShaftHQ/chaosengine-harness/pull/704", headRefOid="deadbeef1234", files=[{"path": "install.py"}], filesComplete=True, checks=[base_ok, reclaim])
+        no_waiver = ready(url="https://github.com/ShaftHQ/chaos-engine/pull/704", headRefOid="deadbeef1234", files=[{"path": "install.py"}], filesComplete=True, checks=[base_ok, reclaim])
         self.assertIn("runner problem, not a failed test", self.guard.merge_readiness_reason(no_waiver))
         self.assertEqual("", self.guard.merge_readiness_reason(dict(no_waiver, runnerReclaimWaiver=waiver)))
         exec_cancel = dict(reclaim, name="ubuntu-latest upgrade", steps=[{"name": "Install", "conclusion": "cancelled"}], emptyStepCancelCount=2)
@@ -744,14 +744,14 @@ class InstallerContractMergeGateTests(unittest.TestCase):
             if args[:2] == ["pr", "view"]:
                 return {
                     "id": "PR_1",
-                    "url": "https://github.com/ShaftHQ/chaosengine-harness/pull/205",
+                    "url": "https://github.com/ShaftHQ/chaos-engine/pull/205",
                     "mergeStateStatus": "CLEAN",
                     "baseRefName": "main",
                     "reviewDecision": "",
                     "files": [{"path": "install.py"}],
                     "statusCheckRollup": [],
                 }, ""
-            if args[:2] == ["api", "repos/ShaftHQ/chaosengine-harness/actions/jobs/9901"]:
+            if args[:2] == ["api", "repos/ShaftHQ/chaos-engine/actions/jobs/9901"]:
                 return {"id": 9901, "steps": [], "run_attempt": 1}, ""
             query = args[-1]
             if "reviewThreads" in query:
@@ -783,7 +783,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.guard._gh_json = fake
         snapshot = self.guard.live_merge_probe("205")
         self.assertEqual(205, snapshot.get("number"))
-        self.assertEqual("https://github.com/ShaftHQ/chaosengine-harness/pull/205", snapshot.get("url"))
+        self.assertEqual("https://github.com/ShaftHQ/chaos-engine/pull/205", snapshot.get("url"))
         reason = self.guard.merge_readiness_reason(snapshot)
         self.assertIn("runner reclaim", reason)
         self.assertIn("pending a rerun", reason)
@@ -799,14 +799,14 @@ class InstallerContractMergeGateTests(unittest.TestCase):
             if args[:2] == ["pr", "view"]:
                 return {
                     "id": "PR_1",
-                    "url": "https://github.com/ShaftHQ/chaosengine-harness/pull/205",
+                    "url": "https://github.com/ShaftHQ/chaos-engine/pull/205",
                     "mergeStateStatus": "CLEAN",
                     "baseRefName": "main",
                     "reviewDecision": "",
                     "files": [{"path": "install.py"}],
                     "statusCheckRollup": [],
                 }, ""
-            if args[:2] == ["api", "repos/ShaftHQ/chaosengine-harness/actions/jobs/98765"]:
+            if args[:2] == ["api", "repos/ShaftHQ/chaos-engine/actions/jobs/98765"]:
                 return {"id": 98765, "steps": [], "run_attempt": 1}, ""
             query = args[-1]
             if "reviewThreads" in query:
@@ -828,7 +828,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
                                                         "name": "ubuntu-latest fresh empty",
                                                         "status": "COMPLETED",
                                                         "conclusion": "CANCELLED",
-                                                        "detailsUrl": "https://github.com/ShaftHQ/chaosengine-harness/actions/runs/1/job/98765",
+                                                        "detailsUrl": "https://github.com/ShaftHQ/chaos-engine/actions/runs/1/job/98765",
                                                         "isRequired": False,
                                                     },
                                                 ],
@@ -846,7 +846,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.guard._marked_required_checks = lambda *a, **k: (
             [
                 {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "databaseId": 1001, "isRequired": True, },
-                {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "CANCELLED", "detailsUrl": "https://github.com/ShaftHQ/chaosengine-harness/actions/runs/1/job/98765", "isRequired": False, },
+                {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "CANCELLED", "detailsUrl": "https://github.com/ShaftHQ/chaos-engine/actions/runs/1/job/98765", "isRequired": False, },
             ],
             "",
         )

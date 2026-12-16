@@ -2,11 +2,17 @@
   "name": "chaosengine-harness",
   "version": "1.20261214.4",
   "private": true,
-  "description": "Optional local wrapper around the ChaosEngine Python installer. Not published.",
+  "description": "ChaosEngine by Automatest \u2014 optional local wrapper around the Python installer. Not published.",
   "bin": {
+    "chaos-engine": "installer/bin/chaosengine-harness.js",
     "chaosengine-harness": "installer/bin/chaosengine-harness.js"
   },
   "files": [
     "installer/bin/chaosengine-harness.js"
-  ]
+  ],
+  "homepage": "https://www.automatest.org/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShaftHQ/chaos-engine.git"
+  }
 }

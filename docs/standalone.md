@@ -1,3 +1,4 @@
+2026-12-16: repository renamed in-place to `ShaftHQ/chaos-engine` under Automatest (`https://www.automatest.org/`), preserving permanent GitHub 301 redirects from `ShaftHQ/chaosengine-harness`.
 # Spec: migrate ChaosEngine to ShaftHQ/chaos-engine
 
 2026-11-14: repository created at ShaftHQ/chaosengine-harness with filtered history; remaining cutover steps tracked in ShaftHQ/SHAFT_ENGINE#8057.

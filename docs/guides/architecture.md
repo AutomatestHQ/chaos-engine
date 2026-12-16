@@ -22,13 +22,13 @@ install into the current working directory.
 Windows PowerShell:
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh" | bash -s -- "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"
+curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
 ```
 
 ## Clients this command can complete
@@ -54,12 +54,12 @@ Valid ids: `claude`, `codex`, `grok`, `gemini`, `copilot`, `opencode`,
 `cursor`, `grok-bot`. Unknown ids stop the install.
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"
+url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
 curl -fsSL "$url" | bash -s -- "$url" --hosts grok
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1"))) -Hosts grok
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Hosts grok
 ```
 
 `--interactive` (PowerShell `-Interactive`) asks
@@ -259,7 +259,7 @@ like OmniRoute or FreeToken:
 | [`prerequisites.py`](../../harness/runtime/prerequisites.py) | after install: report or provision git, mvn, gh, Node.js, winget, PowerShell 7; add-on `post-install.json` framework steps |
 | [`learning.py`](../../harness/runtime/learning.py) | Privacy-gated queue for reusable improvement candidates |
 | [`RESEARCH.md`](../research.md) | Dated adoption decisions and their local proof owners |
-| [`STANDALONE.md`](../standalone.md) | Origin-only spec for the move to the standalone ShaftHQ/chaosengine-harness repository |
+| [`STANDALONE.md`](../standalone.md) | Origin-only spec for the move to the standalone ShaftHQ/chaos-engine repository |
 | [`docs/brand/`](../brand) | Origin identity masters; not copied into adopter installs. External logo skills are [declined](../research.md#logo-design-skill) |
 
 The installer records provenance and per-file ownership in the consumer

@@ -200,7 +200,7 @@ def pack_post_installs(project: Path) -> list[dict]:
 RAW_GITHUB_ORIGIN = "https://raw.githubusercontent.com"
 
 
-def _format_migrate_to_user_hint(repository: str = "ShaftHQ/chaosengine-harness") -> str:
+def _format_migrate_to_user_hint(repository: str = "ShaftHQ/chaos-engine") -> str:
     if os.name == "nt":
         raw_ps1 = f"{RAW_GITHUB_ORIGIN}/{repository}/main/install.ps1"
         pipe_cmd = f'$env:CHAOS_ENGINE_MIGRATE_TO_USER=1; irm "{raw_ps1}" | iex'
@@ -741,7 +741,7 @@ def main() -> int:
     if scope_source == "default" and overlay and not migrate:
         scope = "project"
         print(
-            _format_migrate_to_user_hint(getattr(args, "repository", None) or "ShaftHQ/chaosengine-harness"),
+            _format_migrate_to_user_hint(getattr(args, "repository", None) or "ShaftHQ/chaos-engine"),
             file=sys.stderr,
         )
     elif migrate:

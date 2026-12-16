@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Describe the bug. Remove secrets, tokens, credentials, and private paths before you paste anything.
-        Security vulnerabilities use https://github.com/ShaftHQ/chaosengine-harness/security/advisories/new — not this form.
+        Security vulnerabilities use https://github.com/ShaftHQ/chaos-engine/security/advisories/new — not this form.
   - type: textarea
     id: what_happened
     attributes:

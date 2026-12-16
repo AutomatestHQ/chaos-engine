@@ -123,11 +123,11 @@ class RemoteWalkTest(unittest.TestCase):
                 return _Response(_commit(head, "2026-12-05T03:00:00Z", parents=[parent]))
             if "page=2" in url:
                 return _Response(page2)
-            link = '<https://api.github.com/repos/ShaftHQ/chaosengine-harness/commits?page=2>; rel="next"'
+            link = '<https://api.github.com/repos/ShaftHQ/chaos-engine/commits?page=2>; rel="next"'
             return _Response(page1, link)
 
         with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "gh-secret"}, clear=False):
-            version = bootstrap.derive_remote_commit_version("ShaftHQ/chaosengine-harness", head, fetcher=fetcher)
+            version = bootstrap.derive_remote_commit_version("ShaftHQ/chaos-engine", head, fetcher=fetcher)
         self.assertTrue(any("since=2026-12-04T00:00:00Z" in call for call in calls))
         self.assertGreaterEqual(len([call for call in calls if "/commits?" in call]), 2)
         self.assertIsNotNone(version)
@@ -145,7 +145,7 @@ class RemoteWalkTest(unittest.TestCase):
             return _Response(_commit(sha, "2026-12-05T01:00:00Z"))
 
         with mock.patch.dict(os.environ, {}, clear=True):
-            version = bootstrap.derive_remote_commit_version("ShaftHQ/chaosengine-harness", sha, fetcher=fetcher)
+            version = bootstrap.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher)
         self.assertEqual("1.20261205.0", version)
 
 

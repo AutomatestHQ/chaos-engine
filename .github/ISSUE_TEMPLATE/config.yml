@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a vulnerability
-    url: https://github.com/ShaftHQ/chaosengine-harness/security/advisories/new
+    url: https://github.com/ShaftHQ/chaos-engine/security/advisories/new
     about: Private reports only (vulnerabilities, or conduct reports titled "Conduct report:"). Do not open a public issue for either.

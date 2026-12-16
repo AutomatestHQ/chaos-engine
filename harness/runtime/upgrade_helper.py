@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 FLOOR_PYTHON = (3, 14)
-DEFAULT_REPOSITORY = "ShaftHQ/chaosengine-harness"
+DEFAULT_REPOSITORY = "ShaftHQ/chaos-engine"
 _PRUNE_DIRS = frozenset({".git", "node_modules", ".venv", "venv", "target", "__pycache__"})
 _VERSION_RE = re.compile(r"(\d+)")
 _EMBEDDED_VERSION_RE = re.compile(r"""_EMBEDDED_VERSION\s*=\s*["']([^"']+)["']""")

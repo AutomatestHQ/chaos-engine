@@ -85,7 +85,7 @@ class PrBodyPreflightTest(unittest.TestCase):
         host = f"gh -H github.com pr create --head cursor/evil --body {body}"
         reason = self.guard._pr_body_block((host,))
         self.assertIn("cursor/", reason)
-        repo = f"gh --repo ShaftHQ/chaosengine-harness pr create --head cursor/evil --body {body}"
+        repo = f"gh --repo ShaftHQ/chaos-engine pr create --head cursor/evil --body {body}"
         self.assertIn("cursor/", self.guard._pr_body_block((repo,)))
         allowed = f"gh --hostname github.com pr create --head ChaosEngine/example --body {body}"
         self.assertEqual("", self.guard._pr_body_block((allowed,)))

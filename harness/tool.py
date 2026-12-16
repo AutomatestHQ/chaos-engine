@@ -378,7 +378,7 @@ def _load_wake_pack(installed_root: Path):
 
 
 def _env_memory_project(installed_root: Path) -> Path:
-    if installed_root.name in {".chaos-engine", "harness", "chaos-engine"}:
+    if installed_root.name in {".chaos-engine", "harness"} or (installed_root.name == "chaos-engine" and not (installed_root / ".git").exists() and not (installed_root / "harness").is_dir()):
         return installed_root.parent
     return _resolve_invocation_project(installed_root)[0]
 
@@ -958,7 +958,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
     source = payload["source"] if isinstance(payload, dict) and isinstance(payload.get("source"), dict) else {}
     try: repository, branch = recorded_source(source, project)
     except (OSError, ValueError, subprocess.CalledProcessError): repository, branch = "", ""
-    repository = repository or os.environ.get("CHAOS_ENGINE_REPOSITORY") or "ShaftHQ/chaosengine-harness"
+    repository = repository or os.environ.get("CHAOS_ENGINE_REPOSITORY") or "ShaftHQ/chaos-engine"
     branch = branch or os.environ.get("CHAOS_ENGINE_BRANCH") or "main"
     py = sys.executable if sys.version_info >= (3, 14) else ((uh["discover_or_provision_python_314"](project) if uh else None) or sys.executable)
     cmd = [py, str(bootstrap)]
@@ -1506,7 +1506,7 @@ def upstream_issues_text(installed_root: Path) -> str:
     if _ir.is_file():
         repo = _runpy(_ir, "_chaos_engine_issue_repo")["HARNESS_REPO"]
     else:
-        repo = "ShaftHQ/chaosengine-harness"
+        repo = "ShaftHQ/chaos-engine"
     url = f"https://github.com/{repo}/issues"
     return (
         f"Issue tracker: {url}\n"

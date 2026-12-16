@@ -1,6 +1,6 @@
 # Contributors
 
-Human contributors across issues in `ShaftHQ/chaosengine-harness` (`python3 scripts/maint/sync_issue_contributors.py --write`).
+Human contributors across issues in `ShaftHQ/chaos-engine` (`python3 scripts/maint/sync_issue_contributors.py --write`).
 
 | GitHub Handle | Name | Opened | Commented | Aliases |
 |---|---|---:|---:|---:|
