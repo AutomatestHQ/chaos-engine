@@ -15,6 +15,8 @@
 
 <p align="center">
   <a href="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml"><img src="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://docs.automatest.org/chaos/"><img src="https://img.shields.io/badge/docs-docs.automatest.org%2Fchaos-2F7DFF.svg" alt="ChaosEngine Docs"></a>
+  <a href="https://docs.automatest.org/"><img src="https://img.shields.io/badge/portal-docs.automatest.org-0969da.svg" alt="Automatest Docs Portal"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="docs/brand/BRAND.md"><img src="https://img.shields.io/badge/brand-Quantum%20Mandate-FF3B4D.svg" alt="Brand: Quantum Mandate"></a>
   <a href="https://www.automatest.org/"><img src="https://img.shields.io/badge/by-Automatest-10141C.svg" alt="By Automatest"></a>
@@ -135,7 +137,8 @@ flowchart TB
 
 | Guide | Where |
 | --- | --- |
-| Get started | [Docs home](docs/README.md) |
+| Official Docs Portal | [ChaosEngine Docs (`docs.automatest.org/chaos`)](https://docs.automatest.org/chaos/) · [Unified Automatest Docs (`docs.automatest.org`)](https://docs.automatest.org/) |
+| Get started (in-repo) | [Docs home](docs/README.md) |
 | Golden path & flags | [docs/install.md](docs/install.md#golden-path-first-run) |
 | Architecture & trust boundaries | [docs/guides/architecture.md](docs/guides/architecture.md) |
 | Delivery loop | [docs/explanation/delivery-loop.md](docs/explanation/delivery-loop.md) |
@@ -162,6 +165,13 @@ Root `tool.py`, `bootstrap.py`, and `install.py` forward into `harness/` and `in
 `--version <40-hex>` pins a commit. A release pin is refused when its `.sha256` does not match. Upgrades create a scoped pre-install backup, default to keeping user edits (`.chaos-engine-state/upgrade-report.md`), and roll back automatically on failure. `verify` names drift. `uninstall` keeps edited files. See [docs/install.md](docs/install.md).
 
 Optional companion: **ICM Architect**. Opt out with `--without-icm-architect`.
+
+## Automatest Open-Source Ecosystem
+
+**ChaosEngine** is built and maintained by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Unified Docs Portal](https://docs.automatest.org/)) alongside two open-source sibling projects:
+
+- **[SHAFT Engine](https://github.com/AutomatestHQ/shaft)** ([User Guide](https://docs.automatest.org/shaft/) · [JavaDocs](https://automatesthq.github.io/shaft/)) — Unified Java 25 & agentic test automation engine across Web, Mobile, API, CLI, Database, and Desktop.
+- **[ChaosTerminal](https://github.com/AutomatestHQ/chaos-terminal)** — Zero-trust hardware-locked mobile & cross-OS workstation terminal multiplexer for remote AI coding sessions.
 
 ## Contributing and license
 

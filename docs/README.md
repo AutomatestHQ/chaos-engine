@@ -1,5 +1,7 @@
 # ChaosEngine documentation
 
+Official hosted documentation: **[docs.automatest.org/chaos](https://docs.automatest.org/chaos/)** ([Unified Automatest Docs Portal](https://docs.automatest.org/) · [Automatest](https://www.automatest.org/) · [GitHub @AutomatestHQ](https://github.com/AutomatestHQ)).
+
 Human documentation follows the four Diátaxis quadrants. Agents read one minimal entrypoint (`AGENTS.md` + `tool.py entry`) and load Level 2 skill reference cards on demand via `tool.py retrieve`.
 
 ## Learning & Reference Map

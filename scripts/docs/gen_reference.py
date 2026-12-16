@@ -484,6 +484,7 @@ def render_llms(root: Path) -> str:
         "",
         f"> Portable, provider-neutral working contract for coding agents. Version {version}.",
         "> Self-contained install guide. Hand this file to an agent with the repository URL.",
+        "> Official docs: https://docs.automatest.org/chaos/ · Unified portal: https://docs.automatest.org/ · Automatest: https://www.automatest.org/",
         "",
         "## Supported hosts",
         "",
