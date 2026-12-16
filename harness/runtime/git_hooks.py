@@ -727,7 +727,17 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
         else:
             print(f"self-heal ({scope}): git-hooks={status} project={project}")
         return 0 if status in {"pass", "skipped"} else 1
+    orphan_healed: list[str] = []
+    if scope == "user":
+        try:
+            from runtime import setup_optimizer as _so
+
+            orphan_healed = _so.heal_orphaned_project_hooks(project)
+        except Exception:
+            orphan_healed = []
     result = dict(install_secret_guard(project, guard_source))
+    if orphan_healed:
+        result["healedOrphanHooks"] = orphan_healed
     result.setdefault("scope", scope)
     result.setdefault("project", str(project))
     status = str(result.get("status") or "unknown")

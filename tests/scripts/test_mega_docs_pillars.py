@@ -104,8 +104,9 @@ def test_always_loaded_sum_within_8000(tmp_path: Path) -> None:
     home.mkdir()
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
+    env["CHAOS_ENGINE_USER_OVERLAY"] = str(tmp_path / "user-overlay-absent")
     entry = subprocess.check_output([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env, )
     measured = (len(entry) + len((references_root(ROOT) / "bot-entry.md").read_bytes()) + len((ROOT / "AGENTS.md").read_bytes()))
     budget = json.loads(manifest_path(ROOT, "always-loaded-budget.json").read_text(encoding="utf-8"))
-    assert measured <= 9500
+    assert measured <= 7200
     assert budget["bytes"] == measured

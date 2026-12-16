@@ -1105,7 +1105,10 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                 continue
             if _is_safe_inspection_or_gh_command(cmd):
                 continue
-            matched_op_m = _SHELL_MUTATOR_RE.search(_strip_shell_quotes(cmd))
+            stripped = _strip_shell_quotes(cmd)
+            matched_op_m = _SHELL_MUTATOR_RE.search(stripped)
+            if matched_op_m is None and _has_command_substitution(cmd):
+                matched_op_m = _SHELL_MUTATOR_RE.search(cmd)
             if matched_op_m:
                 return (
                     "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel "

@@ -438,6 +438,9 @@ def approved_for_session(session_id: str, project: Path | None = None) -> bool:
             task_val = str(plan.get("task") or "").strip()
             if ref_val not in valid_refs and task_val not in valid_tasks:
                 continue
+            steps = [s for s in (plan.get("steps") or []) if isinstance(s, dict)]
+            if steps and all(str(s.get("intent") or "") in {"autoseeded", "prompt-autoseed"} for s in steps):
+                continue
             if approval.get("state") == "approved" and not model.blocks(plan):
                 return True
     return False

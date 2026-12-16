@@ -99,23 +99,9 @@ GEMINI_EVENTS = {
     "SubagentStop": "AfterAgent",
 }
 _PAYLOAD_PATHS = (
-    "hooks",
-    "runtime",
-    "companions",
-    "skills",
-    "identity.md",
-    "references",
-    "tool.py",
-    "install.py",
-    "bootstrap.py",
-    "installer",
-    "VERSION",
-    "rules",
-    "schemas",
-    "manifests",
-    "profiles",
-    "packs",
-    "vendor",
+    "hooks", "runtime", "companions", "skills", "identity.md", "references",
+    "tool.py", "install.py", "bootstrap.py", "installer", "VERSION",
+    "rules", "schemas", "manifests", "profiles", "packs", "vendor",
 )
 
 
@@ -1671,6 +1657,16 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
                 "taskImpact": "advisory",
                 "detail": "project wins; user active" if has_project else "user-only",
             }
+        if not has_project:
+            from runtime.setup_optimizer import find_orphaned_project_hooks as _foph
+
+            orphans = _foph(Path(project))
+            if orphans:
+                components["orphan-project-hooks"] = {
+                    "status": "recovery-required",
+                    "detail": "stranded project hook(s): " + ", ".join(orphans),
+                    "fixNext": "Run `tool.py self-heal` or rerun user-scope installer (`--scope user --migrate-to-user`).",
+                }
         if (Path(project) / "harness" / "tool.py").is_file() and receipt_path.is_file():
             drift_info = _user_receipt_origin_drift(Path(project), receipt_path, payload)
             if drift_info:

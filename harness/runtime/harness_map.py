@@ -132,17 +132,13 @@ def summary(path: Path) -> str:
 
 def render(root: Path = HERE) -> str:
     rows = mapped_files(root)
-    intro = (
-        "By [harness_map.py](../runtime/harness_map.py)."
+    return (
+        "# Harness map (dispositioned)\n\n"
+        f"By [harness_map.py](../runtime/harness_map.py) ({len(rows)} tracked harness files).\n\n"
+        "Consolidated into [`harness-index.json`](../manifests/harness-index.json):\n\n"
+        "- Zero-LLM full catalog: `chaos-engine tool brain catalog` (`tool.py catalog`)\n"
+        "- Semantic skill route: `chaos-engine tool brain skill \"<intent>\"`\n"
     )
-    out = ["# Harness map", "", intro, ""]
-    group = None
-    for name, relative in rows:
-        if name != group:
-            out += ["", f"## {name}", ""] if group else [f"## {name}", ""]
-            group = name
-        out.append(f"- `{relative}`: {summary(_listed_source(root, relative))}")
-    return "\n".join(out) + "\n"
 
 
 def entry_line(root: Path = HERE) -> str:

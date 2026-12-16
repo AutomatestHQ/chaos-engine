@@ -217,7 +217,7 @@ When deprecating a local runtime or model variant:
 Run the full bring-up verification suite:
 
 ```text
-python3 .chaos-engine/tool.py local-runtime verify
+chaos-engine tool local-runtime verify
 ```
 
 This runs the benchmark gate (REQ-4), tool-call smoke test (REQ-5), and a health probe against any registered service. Results are written to `.chaos-engine-state/verify-latest.json`.

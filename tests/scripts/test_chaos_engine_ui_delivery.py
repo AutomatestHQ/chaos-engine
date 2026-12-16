@@ -48,14 +48,16 @@ def section(text: str, heading: str) -> str:
 
 class UiDeliveryRoutingTests(unittest.TestCase):
     def test_router_routes_ui_work_to_the_reference(self):
-        rows = [line for line in ROUTER.read_text(encoding="utf-8").splitlines() if line.startswith("| UI delivery |")]
-        self.assertEqual(1, len(rows))
-        self.assertIn("user-visible UI", rows[0])
-        self.assertIn("(../../references/ui-delivery.md)", rows[0])
+        self.assertIn("harness-index.json", ROUTER.read_text(encoding="utf-8"))
+        entries = {entry["name"]: entry for entry in json.loads(INDEX.read_text(encoding="utf-8"))["entries"]}
+        self.assertEqual("route", entries["ui-delivery"]["kind"])
+        self.assertEqual("references/ui-delivery.md", entries["ui-delivery"]["path"])
+        self.assertIn("user-visible UI", entries["ui-delivery"]["description"])
         self.assertTrue(UI.is_file())
 
     def test_level1_index_and_portable_profile_reach_the_reference(self):
-        self.assertIn("[`ui-delivery.md`](ui-delivery.md)", LEVEL1.read_text(encoding="utf-8"))
+        self.assertIn("harness-index.json", LEVEL1.read_text(encoding="utf-8"))
+        self.assertIn("brain catalog", LEVEL1.read_text(encoding="utf-8"))
         entries = {entry["name"]: entry for entry in json.loads(INDEX.read_text(encoding="utf-8"))["entries"]}
         self.assertEqual("route", entries["ui-delivery"]["kind"])
         self.assertEqual("references/ui-delivery.md", entries["ui-delivery"]["path"])

@@ -934,7 +934,9 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             if host_receipt.exists() or is_link_or_reparse(host_receipt):
                 host_controller = load_source_controller("hosts")
                 receipt, _ = host_controller.read_receipt(project)
-                if receipt["phase"] != "removing":
+                if receipt["phase"] == "installed":
+                    host_controller.prepare_uninstall(project)
+                elif receipt["phase"] != "removing":
                     raise ValueError("host removal is not prepared for absent-core recovery")
             generation_controller = load_source_controller("dependencies")
             generation_pointer = project / generation_controller.POINTER_NAME
@@ -954,6 +956,12 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
                 unwire_receipt_shims(project, receipt_shim)
             if host_controller is not None:
                 host_controller.finalize_uninstall(project, images_confirmed=True)
+            try:
+                from runtime import setup_optimizer as _so
+
+                _so.heal_orphaned_project_hooks(project)
+            except Exception:
+                pass
             uninstall(project, _locked=True)
             return
         preserve_owned_edits(project)

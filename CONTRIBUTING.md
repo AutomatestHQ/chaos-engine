@@ -90,7 +90,7 @@ Outside skills are not accepted yet. The supply-chain policy is tracked in Shaft
 
 ## Install
 
-The commands that work today are the ones in [INSTALL.md](docs/install.md). They still download:
+The commands that work today are the ones in [docs/install.md](docs/install.md). They still download:
 
 - `https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh`
 - `https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1`

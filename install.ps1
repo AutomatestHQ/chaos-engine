@@ -109,7 +109,7 @@ function ConvertTo-ChaosEngineAddOnFlags([string[]]$tokens) {
     foreach ($token in @($tokens | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
         $match = [regex]::Match($token, '^-(Without|With)([A-Za-z0-9]+)$', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
         if (-not $match.Success) {
-            throw "Unknown ChaosEngine install argument: $token. Add-ons use -With<Name> or -Without<Name> (see INSTALL.md)."
+            throw "Unknown ChaosEngine install argument: $token. Add-ons use -With<Name> or -Without<Name> (see docs/install.md)."
         }
         $flags += "--" + $match.Groups[1].Value.ToLowerInvariant() + "-" + $match.Groups[2].Value.ToLowerInvariant()
     }

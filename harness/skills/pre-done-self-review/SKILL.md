@@ -11,8 +11,8 @@ permissions:
 Green tests are not Done. Before you say "Done", sign off as owner or
 reviewer, or write a handoff note, run this review on the repository artifact
 (PR body, handoff note, or status doc; chat status updates use the emoji checklist + ETA format). Run
-`python3 .chaos-engine/tool.py retrieve --store graphify "<task> standing rules"` and
-`python3 .chaos-engine/tool.py retrieve --store mempalace "<task> standing rules"` first.
+`chaos-engine tool retrieve --store graphify "<task> standing rules"` and
+`chaos-engine tool retrieve --store mempalace "<task> standing rules"` first.
 
 ## Cross-cutting consultant gate (#881)
 
@@ -38,8 +38,8 @@ Before flipping shared execution defaults (e.g., Cloud -> Local), pruning tracke
 6. **Machine check.** Run the gate ([`pre_done_review.py`](../../runtime/pre_done_review.py)), fix every finding, then re-run it:
 
    ```bash
-   python3 .chaos-engine/tool.py pre-done report.md          # 0 pass, 1 findings, 2 usage
-   python3 .chaos-engine/tool.py pre-done report.md --json
+   chaos-engine tool pre-done report.md          # 0 pass, 1 findings, 2 usage
+   chaos-engine tool pre-done report.md --json
    ```
 
 ## What the gate enforces
@@ -69,7 +69,7 @@ Converged and does not add an empty convergence section. Unrequested files
 are listed and left in place.
 
 ```bash
-python3 .chaos-engine/runtime/intent_converge.py converge work-item.md tree-dir
+<python> <harness>/runtime/intent_converge.py converge work-item.md tree-dir
 ```
 
 ## Cards

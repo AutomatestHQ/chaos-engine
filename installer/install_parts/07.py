@@ -1607,8 +1607,12 @@ def _apply_install_config(args) -> None:
     placement = resolved.values.get("instructions.placement")
     if placement in {"top", "bottom"} and resolved.sources.get("instructions.placement") != "default":
         os.environ["CHAOS_ENGINE_INSTRUCTIONS_PLACEMENT"] = str(placement)
+    migrate = bool(getattr(args, "migrate_to_user", False)) or bool(resolved.values.get("install.migrate_to_user"))
+    if migrate:
+        args.migrate_to_user = True
+        args._resolved_scope = "user"
     scope = args._resolved_scope
-    scope_source = resolved.sources.get("install.scope") or "default"
+    scope_source = "cli" if migrate else (resolved.sources.get("install.scope") or "default")
     args._explicit_scope = scope_source != "default"
     mode = args._resolved_mode
     if mode == "replace" and scope == "user" and scope_source == "default":
@@ -1843,6 +1847,7 @@ def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining,backup_di
    reporter.detail="skipped (no setup_optimizer)"
   else:
    _call(mod,"_stamp_user_hook_layer",home,dry_run=False)
+   _call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=backup_dir,post_verify=True)
    if migrate:
     _call(mod,"heal_upgrade_debris",Path(project),home=home,backup_dir=backup_dir,post_verify=True)
     _call(mod,"convert_host_mcps_to_cli",Path(project),home=home,scope="user",backup_dir=backup_dir)
@@ -1950,15 +1955,22 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  verify=getattr(installer,"_verify_user_scope_install",None)or _verify_user_scope_install
  checked=verify(project,pay,data,source,skip_tools=skip_tools,provisioner=provisioner,controller=ctl)
  reporter.complete(rep_ver,remaining=rem)
+ migrated=False
+ if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):
+  migrated=True
  if not skip_tools:
   _optimize_user_scope(project,home,pay,migrate=migrate,reporter=reporter,remaining=remaining,backup_dir=getattr(install_args,"_backup_dir",None))
+ elif not(project/".chaos-engine").is_dir():
+  mod=_optim(project,(pay,))
+  if mod is not None:
+   _call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=getattr(install_args,"_backup_dir",None),post_verify=True)
  shim=str(checked.get("shim")or"")
  if shim:
   _publish_user_shim(shim,install_args)
  result={"status":"installed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or"")}
- if checked.get("coexistence")=="project-wins":
+ if checked.get("coexistence")=="project-wins"and not migrated and(project/".chaos-engine").is_dir():
   result["coexistence"]="project-wins"
- if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):
+ if migrated:
   result["migratedFromProject"]=True
  clean_rem=_step(reporter,remaining,"Clean up")
  if isinstance(layer,dict)and layer.get("deferred_finalize"):

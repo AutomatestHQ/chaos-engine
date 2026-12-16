@@ -19,14 +19,166 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
 
 
 
+def _resolve_project_dir(explicit: Path | None = None) -> Path:
+    if explicit is not None:
+        return Path(explicit).expanduser().resolve()
+    env_proj = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
+    if env_proj:
+        cand = Path(env_proj).expanduser().resolve()
+        if cand.is_dir():
+            return cand
+    cwd = Path.cwd().resolve()
+    for cand in (cwd, *cwd.parents):
+        if (cand / ".chaos-engine").is_dir() or (cand / ".git").exists() or (cand / "harness" / "tool.py").is_file():
+            return cand
+    return cwd
+
+
+def state_path_command(argv: list[str] | None = None) -> int:
+    """Print the resolved workspace state directory (`tool.py state-path`)."""
+    import json
+
+    args = list(argv or ())
+    if any(a in {"-h", "--help"} for a in args):
+        print("usage: tool.py state-path [--project DIR] [--json]")
+        return 0
+    explicit: Path | None = None
+    want_json = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--json":
+            want_json = True
+        elif a == "--project" and i + 1 < len(args):
+            i += 1
+            explicit = Path(args[i])
+        elif a.startswith("--project="):
+            explicit = Path(a.split("=", 1)[1])
+        else:
+            print("usage: tool.py state-path [--project DIR] [--json]", file=sys.stderr)
+            return 2
+        i += 1
+    project = _resolve_project_dir(explicit)
+    try:
+        from runtime.user_paths import is_user_scoped_workspace, workspace_state_dir
+
+        resolved = workspace_state_dir(project)
+        user_scoped = is_user_scoped_workspace(project)
+    except ImportError:
+        resolved = project / ".chaos-engine-state"
+        user_scoped = False
+    if want_json:
+        print(json.dumps({"project": str(project), "state_path": str(resolved), "user_scoped": user_scoped}, sort_keys=True))
+    else:
+        print(str(resolved))
+    return 0
+
+
+def catalog_command(argv: list[str] | None = None) -> int:
+    """Render the zero-LLM skill/route catalog directly from `harness-index.json`."""
+    import json
+
+    args = list(argv or ())
+    if any(a in {"-h", "--help"} for a in args):
+        print("usage: tool.py brain catalog [--kind K] [--family F] [--filter TEXT] [--project DIR] [--json] [QUERY...]")
+        return 0
+    kind = ""
+    family = ""
+    filter_text = ""
+    explicit: Path | None = None
+    want_json = False
+    positional: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--json":
+            want_json = True
+        elif a == "--kind" and i + 1 < len(args):
+            i += 1
+            kind = args[i]
+        elif a.startswith("--kind="):
+            kind = a.split("=", 1)[1]
+        elif a == "--family" and i + 1 < len(args):
+            i += 1
+            family = args[i]
+        elif a.startswith("--family="):
+            family = a.split("=", 1)[1]
+        elif a == "--filter" and i + 1 < len(args):
+            i += 1
+            filter_text = args[i]
+        elif a.startswith("--filter="):
+            filter_text = a.split("=", 1)[1]
+        elif a == "--project" and i + 1 < len(args):
+            i += 1
+            explicit = Path(args[i])
+        elif a.startswith("--project="):
+            explicit = Path(a.split("=", 1)[1])
+        elif a.startswith("-"):
+            print("usage: tool.py brain catalog [--kind K] [--family F] [--filter TEXT] [--project DIR] [--json] [QUERY...]", file=sys.stderr)
+            return 2
+        else:
+            positional.append(a)
+        i += 1
+    from runtime.harness_index import filter_catalog_entries, load_index, render_brain_catalog
+    from runtime.repo_layout import harness_root
+
+    tree = harness_root(_resolve_project_dir(explicit))
+    index = load_index(tree)
+    query = " ".join([filter_text, *positional]).strip()
+    if want_json:
+        entries = filter_catalog_entries(index, kind=kind, family=family, query=query)
+        print(json.dumps({"schemaVersion": index.get("schemaVersion", 1), "entries": entries, "references_count": len(index.get("references") or [])}, sort_keys=True))
+        return 0
+    print(render_brain_catalog(index, kind=kind, family=family, query=query), end="")
+    return 0
+
+
 def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
-    """Print ``off``, ``local``, ``remote``, or ``error``. No socket when unconfigured."""
+    """Unified ChaosBrain CLI: retrieve, explain, skill, catalog, build, impact, explore, status, map, kg-query, kg-add, tunnel."""
     args = list(sys.argv[1:] if argv is None else argv)
     if args in ([], ["status"]):
         from runtime.stores import brain_status
 
         word = brain_status(home=home)
         return 1 if word == "error" else 0
+    cmd, rest = args[0], args[1:]
+    if cmd in {"-h", "--help"}:
+        print(
+            "usage: tool.py brain {retrieve|explain|skill|catalog|build|impact|explore|status|map|kg-query|kg-add|tunnel} [args...]",
+            file=sys.stderr,
+        )
+        return 0
+    if cmd == "state-path":
+        return state_path_command(rest)
+    if cmd == "catalog":
+        return catalog_command(rest)
+    if cmd == "skill":
+        from runtime.skill_brain_index import main_brain_skill
+
+        return main_brain_skill(rest)
+    if cmd == "retrieve":
+        if "--store=skills" in rest or any(rest[i] == "--store" and i + 1 < len(rest) and rest[i + 1] == "skills" for i in range(len(rest))):
+            from runtime.skill_brain_index import main_retrieve_skills
+
+            return main_retrieve_skills(rest)
+        from runtime.retrieve import main as retrieve_main
+
+        return int(retrieve_main(rest))
+    if cmd == "explore":
+        from runtime.explore import main as explore_main
+
+        return int(explore_main(rest))
+    if cmd == "build":
+        from runtime.domain_vault import main as vault_main
+
+        build_sub = rest[:1]
+        if build_sub and build_sub[0] in {"build-kb", "build-product-kb", "build-business-kb", "build-technology-kb", "build-dsl", "-h", "--help"}:
+            return int(vault_main(rest if build_sub[0] not in {"-h", "--help"} else ["build-kb", *rest]))
+        return int(vault_main(["build-kb", *rest]))
+    if cmd == "impact":
+        from runtime.domain_vault import main as vault_main
+
+        return int(vault_main(["impact", *rest]))
     from runtime.brain_bridge import main as bridge_main
 
     return bridge_main(args)

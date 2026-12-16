@@ -411,13 +411,19 @@ class AntigravitySupportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             empty = Path(temporary) / ".agents"
             empty.mkdir(parents=True)
+            iso_env = {
+                **os.environ,
+                "HOME": temporary,
+                "XDG_DATA_HOME": str(Path(temporary) / "xdg"),
+                "CHAOS_ENGINE_USER_DIR": str(Path(temporary) / "ce-user"),
+            }
             pre_cmd = self.hosts.chaos_guard_locator_command(windows=False, host="antigravity", event="PreToolUse")
-            res = subprocess.run(["/bin/sh", "-c", pre_cmd], cwd=empty, capture_output=True, text=True, check=False, )
+            res = subprocess.run(["/bin/sh", "-c", pre_cmd], cwd=empty, env=iso_env, capture_output=True, text=True, check=False, )
             self.assertEqual(0, res.returncode, res.stderr)
             self.assertEqual("deny", json.loads(res.stdout)["decision"])
 
             pre_inv_cmd = self.hosts.chaos_guard_locator_command(windows=False, host="antigravity", event="PreInvocation")
-            res_inv = subprocess.run(["/bin/sh", "-c", pre_inv_cmd], cwd=empty, capture_output=True, text=True, check=False, )
+            res_inv = subprocess.run(["/bin/sh", "-c", pre_inv_cmd], cwd=empty, env=iso_env, capture_output=True, text=True, check=False, )
             self.assertEqual(0, res_inv.returncode, res_inv.stderr)
             self.assertEqual("terminate", json.loads(res_inv.stdout)["terminationBehavior"])
 
@@ -841,6 +847,95 @@ class AntigravitySupportTests(unittest.TestCase):
         self.assertNotEqual("continue", payload.get("decision"))
         other = self.launch._antigravity_deny_payload("normal stop block", "Stop")
         self.assertEqual({"decision": "continue", "reason": "normal stop block"}, other)
+
+    def test_issue_915_live_session_antigravity_locator_user_fallback_and_broken_dir_fail_closed(self):
+        for win in (False, True):
+            for ev in (None, "SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "PostInvocation", "Stop"):
+                cmd = self.hosts.chaos_guard_locator_command(windows=win, host="antigravity", event=ev)
+                self.assertLessEqual(len(cmd), self.hosts.HOOK_COMMAND_MAX_CHARS, f"win={win} ev={ev}")
+                if not win:
+                    self.assertIn("WindowsApps", cmd)
+                    self.assertIn("hooks/launch.py", cmd)
+                    for sh in ("sh", "bash"):
+                        chk = subprocess.run([sh, "-n", "-c", cmd], capture_output=True, text=True, check=False)
+                        self.assertEqual(0, chk.returncode, f"{sh} -n failed: {chk.stderr}")
+                else:
+                    self.assertNotIn("$", cmd)
+            grok_win = self.hosts.chaos_guard_locator_command(windows=True, host="grok", event="PreToolUse")
+            self.assertLessEqual(len(grok_win), self.hosts.HOOK_COMMAND_MAX_CHARS)
+            self.assertNotIn("$", grok_win)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            proj = root / "repo"
+            proj.mkdir()
+            user_dir = root / "user-data"
+            user_launch = user_dir / "current" / "launch.py"
+            user_launch.parent.mkdir(parents=True)
+            argv_log = root / "argv.json"
+            user_launch.write_text(
+                "import json, os, sys\n"
+                "with open(os.environ['CE_TEST_ARGV'], 'w', encoding='utf-8') as f:\n"
+                "    json.dump(sys.argv[1:], f)\n"
+                "print('{}')\n",
+                encoding="utf-8",
+            )
+            env = {
+                **os.environ,
+                "HOME": str(root / "home"),
+                "XDG_DATA_HOME": str(root / "xdg"),
+                "CHAOS_ENGINE_USER_DIR": str(user_dir),
+                "CE_TEST_ARGV": str(argv_log),
+            }
+            for ev in ("PreInvocation", "PreToolUse", "Stop"):
+                if argv_log.exists():
+                    argv_log.unlink()
+                cmd = self.hosts.chaos_guard_locator_command(windows=False, host="antigravity", event=ev)
+                res = subprocess.run(["/bin/sh", "-c", cmd], cwd=proj, env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(0, res.returncode, res.stderr + res.stdout)
+                self.assertEqual({}, json.loads(res.stdout))
+                self.assertEqual(["antigravity", ev, "--layer", "user"], json.loads(argv_log.read_text(encoding="utf-8")))
+
+            # Windows cmd-safe walker script also delegates to user-scope current/launch.py --layer user
+            win_cmd = self.hosts.chaos_guard_locator_command(windows=True, host="antigravity", event="PreInvocation")
+            self.assertTrue(win_cmd.startswith('py -3 -c "'))
+            script_body, tail = win_cmd[len('py -3 -c "'):].rsplit('"', 1)
+            win_args = tail.strip().split()
+            if argv_log.exists():
+                argv_log.unlink()
+            win_res = subprocess.run(
+                [sys.executable, "-c", script_body, *win_args],
+                cwd=proj,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, win_res.returncode, win_res.stderr + win_res.stdout)
+            self.assertEqual(["antigravity", "PreInvocation", "--layer", "user"], json.loads(argv_log.read_text(encoding="utf-8")))
+
+            # Broken empty .chaos-engine/ directory must STILL fail closed on both Unix and Windows
+            (proj / ".chaos-engine").mkdir()
+            for ev, key, expected in (
+                ("PreInvocation", "terminationBehavior", "terminate"),
+                ("PreToolUse", "decision", "deny"),
+                ("Stop", "decision", "continue"),
+            ):
+                cmd = self.hosts.chaos_guard_locator_command(windows=False, host="antigravity", event=ev)
+                res = subprocess.run(["/bin/sh", "-c", cmd], cwd=proj, env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(0, res.returncode, res.stderr)
+                payload = json.loads(res.stdout)
+                self.assertEqual(expected, payload[key])
+            win_broken = subprocess.run(
+                [sys.executable, "-c", script_body, *win_args],
+                cwd=proj,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, win_broken.returncode, win_broken.stderr)
+            self.assertEqual("terminate", json.loads(win_broken.stdout)["terminationBehavior"])
 
 
 if __name__ == "__main__":

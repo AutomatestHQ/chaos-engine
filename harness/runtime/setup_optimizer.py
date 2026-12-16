@@ -207,6 +207,197 @@ def plan_heal_upgrade_debris(project: Path, *, home: Path | None = None) -> list
     return planned
 
 
+_ORPHAN_JSON_HOOKS = (
+    (".claude/settings.json", "Claude"),
+    (".codex/hooks.json", "Codex"),
+    (".grok/hooks/lifecycle.json", "Grok"),
+    (".gemini/settings.json", "Gemini"),
+)
+
+
+def _orphan_candidate_roots(project: Path, home_path: Path) -> list[Path]:
+    """Return *project* and non-home ancestor dirs lacking `.chaos-engine/hooks/launch.py`."""
+    try:
+        resolved = Path(project).resolve()
+    except OSError:
+        resolved = Path(project)
+    try:
+        home_res = Path(home_path).resolve()
+    except OSError:
+        home_res = Path(home_path)
+    roots: list[Path] = []
+    for cand in (resolved, *resolved.parents):
+        if cand == home_res or cand.parent == cand:
+            break
+        if (cand / ".chaos-engine" / "hooks" / "launch.py").is_file():
+            break
+        roots.append(cand)
+        if (cand / ".git").exists():
+            parent = cand.parent
+            if parent != home_res and parent.parent != parent and not (parent / ".chaos-engine" / "hooks" / "launch.py").is_file():
+                roots.append(parent)
+            break
+    return roots
+
+
+def _has_chaos_hooks(raw: bytes, ho: object) -> bool:
+    """True when a hook JSON config contains at least one ChaosEngine-owned handler."""
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(doc, dict):
+        return False
+    hooks = doc.get("hooks")
+    if not isinstance(hooks, dict):
+        return False
+    return any(
+        isinstance(hook, dict) and ho.chaos_hook_command(hook.get("command"))
+        for groups in hooks.values()
+        if isinstance(groups, list)
+        for group in groups
+        if isinstance(group, dict) and isinstance(group.get("hooks"), list)
+        for hook in group["hooks"]
+    )
+
+
+def find_orphaned_project_hooks(project: Path, *, home: Path | None = None) -> list[str]:
+    """List project-scoped ChaosEngine hook files stranded without `.chaos-engine/hooks/launch.py`."""
+    home_path = _home(home)
+    found: list[str] = []
+    from runtime import hook_surfaces as hs, hosts as ho
+
+    for root in _orphan_candidate_roots(Path(project), home_path):
+        if (root / ".chaos-engine").is_dir():
+            continue
+        agy = root / hs.ANTIGRAVITY_HOOKS
+        if agy.is_file() and not agy.is_symlink():
+            try:
+                doc = json.loads(agy.read_text(encoding="utf-8"))
+                if isinstance(doc, dict):
+                    spec = doc.get(hs.ANTIGRAVITY_HOOK_NAME)
+                    owned_spec = isinstance(spec, dict) and any(
+                        hs._antigravity_owned(e) for v in spec.values() if isinstance(v, list) for e in v
+                    )
+                    owned_flat = any(hs._antigravity_owned(e) for v in doc.values() if isinstance(v, list) for e in v)
+                    if owned_spec or owned_flat:
+                        found.append(str(agy))
+            except (OSError, ValueError):
+                pass
+        cur = root / hs.CURSOR_HOOKS
+        if cur.is_file() and not cur.is_symlink():
+            try:
+                doc = json.loads(cur.read_text(encoding="utf-8"))
+                if isinstance(doc, dict) and isinstance(doc.get("hooks"), dict) and any(
+                    hs._owned_command(e) for v in doc["hooks"].values() if isinstance(v, list) for e in v
+                ):
+                    found.append(str(cur))
+            except (OSError, ValueError):
+                pass
+        for oc_rel in (hs.OPENCODE_PLUGIN, hs._OPENCODE_LEGACY_PLUGIN):
+            oc = root / oc_rel
+            if oc.is_file() and not oc.is_symlink():
+                try:
+                    if oc.read_text(encoding="utf-8", errors="replace").startswith(hs._OPENCODE_MARKERS):
+                        found.append(str(oc))
+                except OSError:
+                    pass
+        for rel, label in _ORPHAN_JSON_HOOKS:
+            fp = root / rel
+            if fp.is_file() and not fp.is_symlink():
+                try:
+                    raw = fp.read_bytes()
+                    if _has_chaos_hooks(raw, ho) and ho.without_chaos_hooks(raw, label) != raw:
+                        found.append(str(fp))
+                except (OSError, ValueError):
+                    pass
+        cop = root / ".github" / "hooks" / "chaos-engine.json"
+        if cop.is_file() and not cop.is_symlink():
+            found.append(str(cop))
+        hrec = root / ".chaos-engine-hosts.json"
+        if hrec.is_file() and not hrec.is_symlink():
+            found.append(str(hrec))
+    return found
+
+
+def heal_orphaned_project_hooks(
+    project: Path,
+    *,
+    home: Path | None = None,
+    dry_run: bool = False,
+    post_verify: bool = True,
+    backup_dir: Path | None = None,
+    planned_paths: list[dict[str, str]] | None = None,
+    backups: list[str] | None = None,
+) -> list[str]:
+    """Unwire project-scoped ChaosEngine hook shims/configs stranded without `.chaos-engine/`."""
+    home_path = _home(home)
+    bks = backups if backups is not None else []
+    healed: list[str] = []
+    from runtime import hook_surfaces as hs, hosts as ho
+
+    for root in _orphan_candidate_roots(Path(project), home_path):
+        if (root / ".chaos-engine").is_dir():
+            continue
+        orphans = set(find_orphaned_project_hooks(root, home=home_path))
+        for rel, fn in (
+            (hs.ANTIGRAVITY_HOOKS, hs.uninstall_antigravity),
+            (hs.CURSOR_HOOKS, hs.uninstall_cursor),
+            (hs.OPENCODE_PLUGIN, hs.uninstall_opencode),
+            (hs._OPENCODE_LEGACY_PLUGIN, hs.uninstall_opencode),
+        ):
+            fp = root / rel
+            if not fp.is_file() or fp.is_symlink() or str(fp) not in orphans:
+                continue
+            _rec(planned_paths, fp, "modify", "owned-file")
+            if not dry_run and post_verify:
+                _backup(Path(project), fp, bks, backup_dir=backup_dir)
+                if fn(root):
+                    healed.append(f"orphan-hook:{rel.as_posix() if isinstance(rel, Path) else rel}")
+            elif dry_run:
+                healed.append(f"orphan-hook:{rel.as_posix() if isinstance(rel, Path) else rel}")
+        for rel_s, label in _ORPHAN_JSON_HOOKS:
+            fp = root / rel_s
+            if not fp.is_file() or fp.is_symlink():
+                continue
+            try:
+                raw = fp.read_bytes()
+                if not _has_chaos_hooks(raw, ho):
+                    continue
+                stripped = ho.without_chaos_hooks(raw, label)
+            except (OSError, ValueError):
+                continue
+            if stripped == raw:
+                continue
+            empty_doc = False
+            try:
+                parsed = json.loads(stripped.decode("utf-8"))
+                empty_doc = parsed in ({}, {"hooks": {}})
+            except ValueError:
+                pass
+            _rec(planned_paths, fp, "delete" if empty_doc else "modify", "owned-file")
+            if not dry_run and post_verify:
+                _backup(Path(project), fp, bks, backup_dir=backup_dir)
+                if empty_doc:
+                    fp.unlink()
+                else:
+                    fp.write_bytes(stripped)
+                healed.append(f"orphan-hook:{rel_s}")
+            elif dry_run:
+                healed.append(f"orphan-hook:{rel_s}")
+        for owned_rel in (".github/hooks/chaos-engine.json", ".chaos-engine-hosts.json"):
+            fp = root / owned_rel
+            if fp.is_file() and not fp.is_symlink():
+                _rec(planned_paths, fp, "delete", "owned-file")
+                if not dry_run and post_verify:
+                    _backup(Path(project), fp, bks, backup_dir=backup_dir)
+                    fp.unlink()
+                    healed.append(f"orphan-hook:{owned_rel}")
+                elif dry_run:
+                    healed.append(f"orphan-hook:{owned_rel}")
+    return healed
+
+
 def heal_upgrade_debris(
     project: Path,
     *,
@@ -305,6 +496,7 @@ def heal_upgrade_debris(
                 legacy.unlink()
             if post_verify or dry_run:
                 fixed.append(f"legacy-hook:{relative.as_posix()}")
+    fixed.extend(heal_orphaned_project_hooks(project, home=home_path, dry_run=dry_run, post_verify=post_verify, backup_dir=backup_dir, planned_paths=planned_paths, backups=backups))
     receipt = project / ".opencode" / "plugins" / "chaos-engine-receipt.js"
     for debris in (
         receipt,

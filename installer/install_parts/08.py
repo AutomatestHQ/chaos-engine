@@ -202,6 +202,18 @@ def _run_install_command(args, requested, removed) -> object:
         return _HANDLED
     if getattr(args, "_user_scope", False):
         user_result = _install_user_scope(args)
+        if not bool(getattr(args, "dry_run", False)):
+            proj_dir = Path(args.project)
+            if bool(getattr(args, "migrate_to_user", False)) and (proj_dir / ".chaos-engine").is_dir():
+                if _migrate_project_to_user(sys.modules[__name__], proj_dir) and isinstance(user_result, dict):
+                    user_result["migratedFromProject"] = True
+                    user_result.pop("coexistence", None)
+            if not (proj_dir / ".chaos-engine").is_dir():
+                import runtime.setup_optimizer as _so
+
+                healed = _so.heal_orphaned_project_hooks(proj_dir)
+                if healed and isinstance(user_result, dict):
+                    user_result["healedOrphanHooks"] = healed
         _maybe_run_build_dsl(args, user_result)
         return user_result
     args.project = lift_consumer_project(Path(args.project))

@@ -974,7 +974,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
 
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
-    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
+    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
 
@@ -1543,11 +1543,11 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         from runtime.hooks_cli import main as hooks_main
         return hooks_main(arguments)
     if tool == "brain":
-        if arguments[:1] == ["skill"]:
-            from runtime.skill_brain_index import main_brain_skill
-            return main_brain_skill(arguments[1:])
         from runtime.brain_cli import main as brain_main
         return brain_main(arguments)
+    if tool in {"catalog", "state-path"}:
+        from runtime.brain_cli import main as brain_main
+        return brain_main([tool, *arguments])
     if tool == "dsl":
         from runtime.skill_overrides import main_dsl
         return main_dsl(arguments)

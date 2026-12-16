@@ -508,15 +508,34 @@ def run_uv_tool_install_with_lock(
     """Serialize ``uv tool install`` on the shared tools dir; retry remove races."""
     execute = run_command or _run_account_command
     last_error: BaseException | None = None
-    with uv_tools_dir_lock():
-        for attempt in range(1, UV_TOOL_INSTALL_ATTEMPTS + 1):
-            try:
-                return execute(command, project, runner=runner)
-            except Exception as error:  # noqa: BLE001 - bounded retry on known race only
-                last_error = error
-                if attempt >= UV_TOOL_INSTALL_ATTEMPTS or not _uv_tool_race_error(error):
-                    raise
-                time.sleep(UV_TOOL_INSTALL_RETRY_SLEEP_S * attempt)
+    is_mempalace = any("mempalace" in str(arg) for arg in command)
+    prev_constraint = os.environ.get("UV_CONSTRAINT")
+    constraint_file: Path | None = None
+    if is_mempalace and not prev_constraint:
+        import tempfile
+
+        fd, raw_path = tempfile.mkstemp(prefix="ce-mempalace-constraint-", suffix=".txt")
+        os.close(fd)
+        constraint_file = Path(raw_path)
+        constraint_file.write_text("tokenizers<1.0\n", encoding="utf-8")
+        os.environ["UV_CONSTRAINT"] = str(constraint_file)
+    try:
+        with uv_tools_dir_lock():
+            for attempt in range(1, UV_TOOL_INSTALL_ATTEMPTS + 1):
+                try:
+                    return execute(command, project, runner=runner)
+                except Exception as error:  # noqa: BLE001 - bounded retry on known race only
+                    last_error = error
+                    if attempt >= UV_TOOL_INSTALL_ATTEMPTS or not _uv_tool_race_error(error):
+                        raise
+                    time.sleep(UV_TOOL_INSTALL_RETRY_SLEEP_S * attempt)
+    finally:
+        if constraint_file is not None:
+            if prev_constraint is None:
+                os.environ.pop("UV_CONSTRAINT", None)
+            else:
+                os.environ["UV_CONSTRAINT"] = prev_constraint
+            constraint_file.unlink(missing_ok=True)
     assert last_error is not None
     raise last_error
 

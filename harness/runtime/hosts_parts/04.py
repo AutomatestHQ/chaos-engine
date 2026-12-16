@@ -23,26 +23,42 @@ def _unix_antigravity_command(args: str, event: str | None) -> str:
         raise ValueError("antigravity hook JSON must stay single-quote safe")
     words = _unix_hook_arg_words(args)
     suffix = f" {words}" if words else ""
+    marker = f"missing {HOOK_LAUNCH_PY}"
+    if marker in missing_json and HOOK_LAUNCH_PYTHON_BLOCK in no_python_json:
+        j_pre, j_suf = missing_json.split(marker, 1)
+        hdr = f"P='{j_pre}';S='{j_suf}';"
+        m_echo = 'echo "${P}missing $h$S";exit 0'
+        np_echo = f'echo "${{P}}{HOOK_LAUNCH_PYTHON_BLOCK}$S"'
+    else:
+        hdr = ""
+        m_echo = f"echo '{missing_json}';exit 0"
+        np_echo = f"echo '{no_python_json}'"
     if event is not None and event.casefold() == "stop":
-        miss = (
-            '[ -n "$d" ]&&[ -f "$d/$h" ]||{ [ -d "$d/.chaos-engine" ]||'
+        fb = (
+            '[ "$f" ]||{ [ -d "$d/$C" ]||'
             '{ echo no-harness-runtime>&2;echo "{}";exit 0;};'
-            f"echo '{missing_json}';exit 0;}}"
+            f"{m_echo};}}"
         )
     else:
-        miss = f'[ -n "$d" ]&&[ -f "$d/$h" ]||{{ echo \'{missing_json}\';exit 0;}}'
+        fb = f'[ "$f" ]||{{ {m_echo};}}'
     return (
-        'h=.chaos-engine/hooks/launch.py;d=$(pwd 2>/dev/null);while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
+        hdr
+        + 'd=$(pwd 2>&-);w=$d;c=chaos-engine;C=.$c;h=$C/hooks/launch.py;'
+        'while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
         '[ -f "$d/$h" ]||d=${CLAUDE_PROJECT_DIR-};'
         '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir 2>&1);p=${p%/.git};'
-        'for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do '
-        '[ -f "$p/$n/${r}worktree_overlay.py" ]&&python3 "$p/$n/${r}worktree_overlay.py" adopt&&break 2;done;done;'
-        'd=$(git rev-parse --show-toplevel 2>&1);};'
-        + miss
-        + f';f="$d/$h";i=$(cat "$d/.chaos-engine-state/hook-python" 2>/dev/null);[ -x "$i" ]&&exec "$i" "$f"{suffix};'
-        + f'for x in python3 python;do p=$(command -v $x);[ "$p" ]&&case $p in *WindowsApps*);;*)"$p" -c "import sys;exit(sys.version<chr(51))" 2>/dev/null&&exec "$p" "$f"{suffix};esac;done;'
-        + f'p=$(command -v py);[ "$p" ]&&"$p" -3 -c "import sys" 2>/dev/null&&exec "$p" -3 "$f"{suffix};'
-        f"echo '{no_python_json}';exit 0"
+        'for n in $C $c .;do for r in runtime/ "";do '
+        's="$p/$n/${r}worktree_overlay.py";[ -f "$s" ]&&python3 "$s" adopt&&break 2;done;done;'
+        'd=$(git rev-parse --show-toplevel 2>&-||echo "$w");};'
+        f'set --{suffix};f=;[ -n "$d" ]&&[ -f "$d/$h" ]&&f="$d/$h"||'
+        '{ [ -d "$d/$C" ]||{ R=current/launch.py;u="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/$c}/$R";'
+        '[ -f "$u" ]||u="$HOME/Library/Application Support/$c/$R";'
+        '[ -f "$u" ]&&{ f="$u";set -- "$@" --layer user;};};};'
+        + fb
+        + ';i=$(cat "$d/$C-state/hook-python" 2>&-);[ -x "$i" ]&&exec "$i" "$f" "$@";'
+        'for x in python3 python py;do p=$(command -v $x);case $p in ""|*WindowsApps*);;*)'
+        '[ $x = py ]&&k=-3||k=;"$p" $k -c "import sys;exit(sys.version<\'3\')" 2>&-&&exec "$p" $k "$f" "$@";esac;done;'
+        + np_echo
     )
 
 
@@ -107,17 +123,17 @@ def chaos_guard_locator_command(
             missing = _antigravity_fail_json(event, f"missing {HOOK_LAUNCH_PY}")
             rendered = _py_text_expr(missing)
             script = (
-                "import pathlib as P,shutil,subprocess as S,sys;"
-                "r='.chaos-engine/hooks/launch.py';d=P.Path.cwd();"
-                "W=lambda:next((x/r for x in(d,*d.parents)if(x/r).is_file()),None);"
-                "f=W();g=shutil.which('git')if f is None else '';"
-                "c=S.run([g,'rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True)if g else None;"
-                "q=P.Path(c.stdout.strip())if c and c.returncode==0 else None;"
-                "q=q.parent if q and q.name=='.git' else q;"
-                "s=next((q/a/b for a in('.chaos-engine','chaos-engine','.')for b in('runtime/worktree_overlay.py','worktree_overlay.py')if q and(q/a/b).is_file()),None);"
-                "S.call([sys.executable,str(s),'adopt'])if s else None;f=W()if f is None else f;"
-                f"print({rendered})if f is None else None;"
-                "sys.exit(0 if f is None else S.call([sys.executable,str(f),*sys.argv[1:]]))"
+                "import os,shutil as H,subprocess as S,sys;from pathlib import Path as P;"
+                "C,O,X='chaos-engine','worktree_overlay.py',sys.executable;r='.'+C+'/hooks/launch.py';d=P.cwd();"
+                "W=lambda:next((x/r for x in(d,*d.parents)if(x/r).is_file()),0);f=W();g=not f and H.which('git');"
+                "c=g and S.run([g,'rev-parse','--git-common-dir'],stdout=-1,stderr=-1,text=1);"
+                "q=c and not c.returncode and(d/c.stdout.strip()).resolve();q=q.parent if q and q.name=='.git'else q;"
+                "s=q and next((q/a/b for a in('.'+C,C,'.')for b in('runtime/'+O,O)if(q/a/b).is_file()),0);"
+                "s and S.call([X,s,'adopt']);f=f or W();e=os.environ.get;"
+                "u=P(e('CHAOS_ENGINE_USER_DIR')or P(e('LOCALAPPDATA')or P.home()/'AppData/Local')/C)/'current/launch.py';"
+                "z=not f and not(d/('.'+C)).is_dir()and u.is_file();f=u if z else f;"
+                f"f or print({rendered});"
+                "sys.exit(0 if not f else S.call([X,f,*sys.argv[1:],*(('--layer','user')if z else())]))"
             )
         else:
             script = (

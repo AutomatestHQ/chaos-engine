@@ -41,16 +41,22 @@ class HarnessMapTests(unittest.TestCase):
         for pattern in ("identity.md", "companions/*.md", "skills/*/SKILL.md", "references/*.md", "hooks/*.py", "*.py"):
             expected |= {p.relative_to(CE).as_posix() for p in CE.glob(pattern) if p.is_file()}
         expected.discard(self.map.MAP)
-        missing = sorted(path for path in expected if f"`{path}`:" not in self.text)
+        tracked = {p for _, p in self.map.mapped_files(CE)}
+        missing = sorted(path for path in expected if path not in tracked)
         self.assertEqual([], missing)
+        self.assertIn("harness-index.json", self.text)
 
     def test_every_index_skill_inside_the_overlay_is_listed(self):
         import json
+        from runtime import harness_index as hi
         index = json.loads((manifest_path(CE, "harness-index.json")).read_text(encoding="utf-8"))
+        tracked = {p for _, p in self.map.mapped_files(CE)}
+        catalog = hi.render_brain_catalog(index)
         for entry in index["entries"]:
             path = entry["path"]
             if path.startswith("skills/") and path.count("/") == 2 and (CE / path).is_file():
-                self.assertIn(f"`{path}`:", self.text)
+                self.assertIn(path, tracked)
+                self.assertIn(entry["name"], catalog)
 
     def test_entry_prints_one_pointer_line_not_the_map(self):
         out = subprocess.run([sys.executable, str(tool_entry(CE)), "entry", "--full"],  # nosec B603
@@ -58,7 +64,7 @@ class HarnessMapTests(unittest.TestCase):
         lines = [line for line in out.splitlines() if line.startswith("entry: ")]
         self.assertEqual(1, len(lines))
         self.assertIn(f"index={len(self.map.mapped_files(CE))}", lines[0])
-        self.assertIn("references/harness-map.md", out)
+        self.assertIn("brain catalog", out)
         self.assertNotIn("# Harness map", out)
 
     def test_real_rendered_map_fits_the_reference_cap(self):

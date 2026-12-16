@@ -65,31 +65,31 @@ class HarnessSolidificationTests(unittest.TestCase):
         router = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
         route_table = (ROOT / "harness/skills/chaos-engine/route-table.md").read_text(encoding="utf-8")
 
-        m = re.search(r"<!-- HARNESS-ROUTES:START -->(.*?)<!-- HARNESS-ROUTES:END -->", router, re.S)
-        self.assertIsNotNone(m)
-        routed_skills = re.findall(r"\.\./([a-z0-9-]+)/SKILL\.md", m.group(1))
-        self.assertIn("explore", routed_skills)
-        self.assertIn("brain-retrieval", routed_skills)
-        for skill in routed_skills:
-            self.assertIn(f"../{skill}/SKILL.md", route_table, f"Missing route row for {skill}")
+        self.assertNotIn("HARNESS-ROUTES", router)
+        self.assertIn("brain skill", router)
+        self.assertIn("brain catalog", router)
+        self.assertIn("harness-index.json", route_table)
+        self.assertLessEqual(len(route_table.encode("utf-8")), 600)
 
-        # Negative check: dropping a route-table row fails harness_index.route_surface_findings.
+        # Negative check: restoring HARNESS-ROUTES in SKILL.md fails harness_index.route_surface_findings.
         with tempfile.TemporaryDirectory() as tmp:
             hcopy = Path(tmp) / "harness"
             (hcopy / "skills/chaos-engine").mkdir(parents=True)
             (hcopy / "references").mkdir(parents=True)
-            shutil.copy2(ROOT / "harness/skills/chaos-engine/SKILL.md", hcopy / "skills/chaos-engine/SKILL.md")
-            broken_rt = "\n".join(
-                line for line in route_table.splitlines() if "../explore/SKILL.md" not in line
-            ) + "\n"
-            (hcopy / "skills/chaos-engine/route-table.md").write_text(broken_rt, encoding="utf-8")
+            (hcopy / "skills/chaos-engine/SKILL.md").write_text(
+                router + "\n<!-- HARNESS-ROUTES:START --><!-- HARNESS-ROUTES:END -->\n",
+                encoding="utf-8",
+            )
+            (hcopy / "skills/chaos-engine/route-table.md").write_text(route_table, encoding="utf-8")
             findings = harness_idx.route_surface_findings(hcopy)
-            self.assertTrue(findings, "Expected route_surface_findings to flag missing explore route")
+            self.assertTrue(findings, "Expected route_surface_findings to flag static HARNESS-ROUTES regression")
 
     def test_active_references_reachable_and_explore_has_no_escape_links(self) -> None:
         reach = _load("test_solid_reach", ROOT / "scripts/ci/harness_reachability.py")
         reached, broken = reach.link_walk(ROOT, "harness/skills/chaos-engine/SKILL.md")
         self.assertEqual(broken, [], f"Broken markdown links: {broken}")
+        from runtime import harness_map as _hm
+        tracked = {f"harness/{rel}" for _, rel in _hm.mapped_files(ROOT / "harness")}
 
         for expected in (
             "harness/companions/micro-worker.md",
@@ -99,7 +99,8 @@ class HarnessSolidificationTests(unittest.TestCase):
             "harness/references/stage-gates.md",
             "harness/references/visual-plans.md",
         ):
-            self.assertIn(expected, reached, f"{expected} unreachable from chaos-engine/SKILL.md")
+            self.assertTrue((ROOT / expected).is_file(), expected)
+            self.assertIn(expected, tracked, f"{expected} missing from harness_map.entries")
 
         explore_text = (ROOT / "harness/skills/explore/SKILL.md").read_text(encoding="utf-8")
         self.assertNotIn("../../../docs/guides/", explore_text)

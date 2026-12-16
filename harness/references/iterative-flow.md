@@ -21,9 +21,9 @@ the [multi-agent PDCA loop](design-review-video-checklist.md#multi-agent-pdca-lo
    the first review's findings before the second review starts. Do not run them in parallel.
    The Acceptance reviewer is not the author. The author is neither reviewer. Each returns
    specific, checkable comments, or signs off.
-7. Done includes those two independent adversarial reviews: both sign-offs AND the item is shipped
+7. Done satisfies the 1-vs-2 adversarial review floor in [delivery cycle](delivery-cycle.md) AND the item is shipped
    (published, scheduled, or merged). Signed-off work that has not shipped is still WIP.
-   A commit that acts on review 1 is the input to review 2. It does not restart both passes.
+   When two sequential reviews are required, a commit that acts on review 1 is the input to review 2; it does not restart both passes.
 8. Only after Done, pull the next item.
 9. After every review round, log each lesson as failure → root cause →
    preventive rule (a check, template, or script change).
@@ -45,7 +45,7 @@ the [multi-agent PDCA loop](design-review-video-checklist.md#multi-agent-pdca-lo
 14. Roles:
     - **Design owner** owns and implements all design work (UI, images,
       video, presentations) and self-reviews it.
-    - **Acceptance reviewer** is one of the two independent adversarial reviewers and does not close the item alone.
+    - **Acceptance reviewer** runs an independent adversarial review per [delivery cycle](delivery-cycle.md) and never merges/closes alone without required checks.
     - **Engineering advisor** does only code and engine work; it may advise
       during planning and decisions, but never implements or accepts design
       work.
@@ -75,7 +75,7 @@ written on that row.
       rules reconciled, every Blocked/Skipped row cites `rule:` + `alt:`,
       views match the table, `## What's missing` answered, and
       `tool.py pre-done <report.md>` exits 0?
-- [ ] Both sign-offs, and the item shipped or scheduled?
+- [ ] Adversarial review floor satisfied ([delivery cycle](delivery-cycle.md)), and the item shipped or scheduled?
 - [ ] Post-merge own cleanup ran for this stream's recorded worktree / branch (hygiene proofs; DoD)?
 - [ ] Each lesson logged as failure → root cause → preventive rule?
 - [ ] Design kind: next same-kind item waited until build, at most 3 PDCA iterations, then Adversarial review 1 with the self-accept push, then sign-off and lessons (WIP=1 per kind; WIP=2 only after two consecutive first-pass signs)? See [design-kind WIP](parallel-streams.md#design-kind-wip-same-kind-batch--conflict).

@@ -10,7 +10,7 @@ permissions:
 
 Load this skill when the deliverable edits the three source-of-truth documents, a repository artifact status table, a journey map, or hour totals. On demand only. It does not publish product docs. (Chat status reports use the emoji checklist + ETA format.)
 
-Run `python3 .chaos-engine/tool.py retrieve --store graphify "docs hygiene status journey"` before a broad search and record `retrieve: used|skipped(<reason>)`.
+Run `chaos-engine tool retrieve --store graphify "docs hygiene status journey"` before a broad search and record `retrieve: used|skipped(<reason>)`.
 
 ## Three source-of-truth files
 
