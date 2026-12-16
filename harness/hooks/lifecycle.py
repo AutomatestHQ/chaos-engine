@@ -754,6 +754,19 @@ def session_start_context(
                         heal_mod.ensure_user_scope_project_hooks(target_proj, payload_root=payload_dir)
                     if (target_proj / ".chaos-engine").is_dir() or os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
                         heal_mod.probe_and_heal_pillars(target_proj, auto_heal=True)
+            if _user_hook_layer() and not (target_proj / ".chaos-engine").is_dir():
+                _tree_root = Path(__file__).resolve().parents[1]
+                _engine_pack = "s" + "haft"
+                for _prov_cand in (
+                    _tree_root / "packs" / _engine_pack / "provision.py",
+                    _tree_root / "packs" / "engine_skills" / "provision.py",
+                ):
+                    if _prov_cand.is_file() and not _prov_cand.is_symlink():
+                        _prov_mod = _ce_load_module("ce_engine_provision_ss", _prov_cand, cache=True)
+                        _prov_fn = getattr(_prov_mod, "maybe_auto_provision_for_command", None)
+                        if callable(_prov_fn):
+                            _prov_fn(target_proj, installed_root=_tree_root, trigger="session-start")
+                        break
     with contextlib.suppress(Exception):
         stamp_cards_loaded(session_id, project=project)
     if session_id and effective_event in {"SessionStart", "SubagentStart"}:

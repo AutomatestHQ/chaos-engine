@@ -130,6 +130,107 @@ def relocate_wsl_cache(project: Path) -> None:
         print(corners.wsl_cache_path_hint(str(project)), file=sys.stderr)
 
 
+def _load_engine_pack_module(source: Path | None, project: Path | None, filename: str, mod_name: str):
+    candidates: list[Path] = []
+    for base in [source, checkout_root(), project / INSTALL_DIRECTORY if project is not None else None]:
+        if base is None:
+            continue
+        for pdir in (packs_root(Path(base)), Path(base) / "packs"):
+            for sub in (_ENGINE_PACK, "engine_skills"):
+                cand = pdir / sub / filename
+                if cand.is_file():
+                    candidates.append(cand)
+    mod_path = next(iter(candidates), None)
+    if mod_path is None:
+        return None
+    if filename == "sync.py" and "bootstrap" not in sys.modules:
+        for base in [source, checkout_root()]:
+            if base is None:
+                continue
+            for bcand in (Path(base) / "installer" / "bootstrap.py", Path(base) / "bootstrap.py"):
+                if bcand.is_file():
+                    bspec = importlib.util.spec_from_file_location("bootstrap", bcand)
+                    if bspec is not None and bspec.loader is not None:
+                        bmod = importlib.util.module_from_spec(bspec)
+                        sys.modules["bootstrap"] = bmod
+                        bspec.loader.exec_module(bmod)
+                        break
+            if "bootstrap" in sys.modules:
+                break
+    spec = importlib.util.spec_from_file_location(mod_name, mod_path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_engine_provision(source: Path | None, project: Path | None = None):
+    return _load_engine_pack_module(source, project, "provision.py", "ce_engine_provision")
+
+
+def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, removed=None) -> None:
+    src = getattr(args, "source", None)
+    if src is None or bool(getattr(args, "dry_run", False)):
+        return
+    src_path = Path(src)
+    try:
+        mod = _load_engine_pack_module(src_path, project, "sync.py", f"ce_{_ENGINE_PACK}_sync_stage")
+        fn = getattr(mod, "prepare", None) if mod is not None else None
+        if callable(fn):
+            import atexit
+            import shutil
+            import tempfile
+            import urllib.request
+
+            if (src_path / ".git").exists() or (src_path.parent / ".git").exists():
+                staging = Path(tempfile.mkdtemp(prefix="ce-engine-addons-"))
+                atexit.register(shutil.rmtree, staging, True)
+                fn(project, staging, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
+                addons_dir = staging / "addons"
+                if addons_dir.is_dir():
+                    cur = os.environ.get("CHAOS_ENGINE_ADDON_PATHS", "")
+                    os.environ["CHAOS_ENGINE_ADDON_PATHS"] = os.pathsep.join(filter(None, (cur, str(addons_dir))))
+            else:
+                fn(project, src_path, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
+    except Exception:
+        return
+
+
+def _provision_engine_on_install(args, project: Path, *, scope: str, requested=None, removed=None) -> None:
+    if bool(getattr(args, "dry_run", False)):
+        return
+    try:
+        mod = _load_engine_provision(getattr(args, "source", None), project)
+        fn = getattr(mod, "ensure_provisioned", None) if mod is not None else None
+        if callable(fn):
+            fn(
+                project,
+                trigger="installer",
+                scope=scope,
+                source=getattr(args, "source", None),
+                skip_tools=bool(getattr(args, "skip_tools", False) or os.environ.get("CHAOS_ENGINE_SKIP_TOOLS") == "1"),
+                skip_pack_post_install=bool(getattr(args, "skip_pack_post_install", False)),
+                clients=completion_targets_from_args(args),
+                requested=set(requested or ()),
+                removed=set(removed or ()),
+                quiet_stdout=bool(getattr(args, "json", False) or os.environ.get("CHAOS_ENGINE_JSON") == "1"),
+            )
+    except Exception as error:  # noqa: BLE001 - optional toolchain auto-provision must not break core install
+        print(f"warning: agentic toolchain provisioning skipped ({error}).", file=sys.stderr)
+
+
+def _clear_engine_sentinel(project: Path, *, scope: str) -> None:
+    try:
+        mod = _load_engine_provision(None, project)
+        fn = getattr(mod, "clear_project_sentinel", None) if mod is not None else None
+        if callable(fn):
+            fn(project, scope=scope)
+    except Exception:
+        pass
+
+
 def _maybe_run_build_dsl(args, result: object) -> None:
     want_dsl = bool(getattr(args, "build_dsl", False)) or os.environ.get("CHAOS_ENGINE_BUILD_DSL", "").strip().casefold() in {"1", "true", "yes"}
     if not want_dsl or not isinstance(result, dict):
@@ -218,6 +319,7 @@ def _run_install_command(args, requested, removed) -> object:
                         if item not in existing:
                             existing.append(item)
                     user_result["healedOrphanHooks"] = existing
+        _provision_engine_on_install(args, proj_dir, scope="user", requested=requested, removed=removed)
         _maybe_run_build_dsl(args, user_result)
         return user_result
     args.project = lift_consumer_project(Path(args.project))
@@ -274,6 +376,7 @@ def _run_install_command(args, requested, removed) -> object:
         except Exception:
             pass  # non-git project skips the warning
     targets = completion_targets_from_args(args)
+    _prepare_engine_addons_before_plan(args, Path(args.project), requested=requested, removed=removed)
     planned, addons = plan_install(args.project, args.source, requested, removed)
     args.distribution = args.distribution or planned
     if getattr(args, "if_changed", False) and overlay_unchanged(
@@ -381,6 +484,8 @@ def _run_install_command(args, requested, removed) -> object:
         sys.stderr.write(
             ux_wizard.next_60_card(str(host), project=str(getattr(args, "project", ".")))
         )
+    eff_prov_scope = "both" if getattr(args, "_user_scope_also", False) else "project"
+    _provision_engine_on_install(args, Path(args.project), scope=eff_prov_scope, requested=requested, removed=removed)
     _maybe_run_build_dsl(args, result)
     return result
 
@@ -466,7 +571,7 @@ def _command_result(args, extra) -> object:
             and (user_layer.data_dir() / "user-receipt.json").is_file()
         )
         if user_only:
-            result = user_layer.doctor_user_scope(proj, probe_hooks=False)
+            result = attach_engine_doctor(user_layer.doctor_user_scope(proj, probe_hooks=False), proj)
         else:
             result = status_json(args.project)
     elif args.command == "doctor":
@@ -480,7 +585,7 @@ def _command_result(args, extra) -> object:
             and (user_layer.data_dir() / "user-receipt.json").is_file()
         )
         if user_only:
-            return user_layer.doctor_user_scope(proj, probe_hooks=True)
+            return attach_engine_doctor(user_layer.doctor_user_scope(proj, probe_hooks=True), proj)
         result = attach_engine_doctor(_doctor_result(args.project), args.project)
         followups = runtime_module(checkout_root(), "harness_mindset.py")
         followup_spec = importlib.util.spec_from_file_location(
@@ -602,6 +707,7 @@ def _command_result(args, extra) -> object:
         if scope != "user":
             if not reviewed:
                 uninstall_with_dependencies(args.project)
+        _clear_engine_sentinel(Path(args.project), scope=scope)
         result = {"status": "uninstalled", "scope": scope}
     else:
         raise RuntimeError(f"unknown command {args.command}")
@@ -1055,6 +1161,19 @@ def _stderr_is_live_tty() -> bool:
     except (OSError, ValueError):
         return False
 
+_MAIN_ENV_KEYS = (
+    "NO_COLOR",
+    "CHAOS_ENGINE_COLOR",
+    "CHAOS_ENGINE_ASCII",
+    "CHAOS_ENGINE_HYPERLINKS",
+    "CHAOS_ENGINE_COPY_PROMPT",
+    "CHAOS_ENGINE_JSON",
+    "CHAOS_ENGINE_QUIET",
+    "CHAOS_ENGINE_ADDON_PATHS",
+    "CHAOS_ENGINE_OVERWRITE_EDITS",
+)
+
+
 def main() -> int:
     if sys.version_info < MINIMUM_PYTHON:
         located = locate_supported_python()
@@ -1065,48 +1184,56 @@ def main() -> int:
     delegated = _delegate_migrate_to_bootstrap(sys.argv[1:])
     if delegated is not None:
         return delegated
-    args, extra = parser().parse_known_args()
-    _apply_ui_flags(args)
-    install_snapshot_trap()
-    show_doctor_progress = (
-        getattr(args, "command", None) == "doctor"
-        and not getattr(args, "json", False)
-        and not getattr(args, "quiet", False)
-        and _stderr_is_live_tty()
-    )
-    if show_doctor_progress:
-        sys.stderr.write("\rRunning ChaosEngine doctor\u2026")
-        sys.stderr.flush()
+    saved_env = {key: os.environ.get(key) for key in _MAIN_ENV_KEYS}
     try:
-        result = _command_result(args, extra)
-    except KeyboardInterrupt:
-        if _stderr_is_live_tty():
-            sys.stderr.write("\r\x1b[2K\x1b[?25h")
-        sys.stderr.write("ChaosEngine: interrupted (exit 130).\n")
-        sys.stderr.flush()
-        return 130
-    except Exception as error:  # noqa: BLE001 - doctor/lifecycle never raises raw tracebacks (#477 C-1)
-        if getattr(args, "command", None) == "doctor" and "ownership drift" in str(error):
-            import runtime.user_overlay as user_overlay
+        args, extra = parser().parse_known_args()
+        _apply_ui_flags(args)
+        install_snapshot_trap()
+        show_doctor_progress = (
+            getattr(args, "command", None) == "doctor"
+            and not getattr(args, "json", False)
+            and not getattr(args, "quiet", False)
+            and _stderr_is_live_tty()
+        )
+        if show_doctor_progress:
+            sys.stderr.write("\rRunning ChaosEngine doctor\u2026")
+            sys.stderr.flush()
+        try:
+            result = _command_result(args, extra)
+        except KeyboardInterrupt:
+            if _stderr_is_live_tty():
+                sys.stderr.write("\r\x1b[2K\x1b[?25h")
+            sys.stderr.write("ChaosEngine: interrupted (exit 130).\n")
+            sys.stderr.flush()
+            return 130
+        except Exception as error:  # noqa: BLE001 - doctor/lifecycle never raises raw tracebacks (#477 C-1)
+            if getattr(args, "command", None) == "doctor" and "ownership drift" in str(error):
+                import runtime.user_overlay as user_overlay
 
-            project = Path(getattr(args, "project", Path(".")))
-            # Warn only when every drifted receipt path is a hash mismatch of a
-            # file that is still on disk. A missing or extra file stays blocked,
-            # including when another file is also edited.
-            if content_edit_only(project):
-                print("ChaosEngine doctor: warn")
-                print(user_overlay.doctor_lines(project), end="")
-                return 0
+                project = Path(getattr(args, "project", Path(".")))
+                # Warn only when every drifted receipt path is a hash mismatch of a
+                # file that is still on disk. A missing or extra file stays blocked,
+                # including when another file is also edited.
+                if content_edit_only(project):
+                    print("ChaosEngine doctor: warn")
+                    print(user_overlay.doctor_lines(project), end="")
+                    return 0
+            if show_doctor_progress:
+                sys.stderr.write("\r\x1b[2K")
+                sys.stderr.flush()
+            return _report_blocked(args, error)
         if show_doctor_progress:
             sys.stderr.write("\r\x1b[2K")
             sys.stderr.flush()
-        return _report_blocked(args, error)
-    if show_doctor_progress:
-        sys.stderr.write("\r\x1b[2K")
-        sys.stderr.flush()
-    if result is _HANDLED:
-        return 0
-    return _emit_result(args, result)
+        if result is _HANDLED:
+            return 0
+        return _emit_result(args, result)
+    finally:
+        for key, previous in saved_env.items():
+            if previous is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = previous
 
 if __name__ == "__main__":
     raise SystemExit(main())

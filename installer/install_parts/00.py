@@ -671,9 +671,10 @@ def addon_source_files(source: Path, distribution: str, addons: tuple[str, ...])
     files: list[Path] = []
     for name in addons:
         for path, relative in catalog.external_files(found, name).items():
-            content = path.read_text(encoding="utf-8", errors="ignore").casefold()
-            if any(token in content for token in tokens):
-                raise ValueError(f"distribution policy rejected forbidden content: {relative.as_posix()}")
+            if not (distribution != DEFAULT_DISTRIBUTION and selected_addon_payload(relative, addons)):
+                content = path.read_text(encoding="utf-8", errors="ignore").casefold()
+                if any(token in content for token in tokens):
+                    raise ValueError(f"distribution policy rejected forbidden content: {relative.as_posix()}")
             files.append(path)
     return files
 

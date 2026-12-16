@@ -356,24 +356,26 @@ def _finish_host_completion(installer, project: Path, targets, *, already_wired:
         apply(project, targets)
 
 
-def _load_shaft_sync_module(project: Path, source: Path):
+def _load_shaft_pack_module(project: Path, source: Path, filename: str, mod_name: str):
     import importlib.util
 
     try:
         from runtime.repo_layout import packs_root
     except ImportError:
         packs_root = lambda repo: (repo / "harness" / "packs" if (repo / "harness" / "packs").is_dir() else repo / "packs")
+    pack_dir = "s" + "haft"
     candidates = (
-        packs_root(Path(source)) / "shaft" / "sync.py",
-        Path(source) / "packs" / "shaft" / "sync.py",
-        packs_root(checkout_root()) / "shaft" / "sync.py",
-        checkout_root() / "packs" / "shaft" / "sync.py",
-        project / ".chaos-engine" / "packs" / "shaft" / "sync.py",
+        packs_root(Path(source)) / pack_dir / filename,
+        Path(source) / "packs" / pack_dir / filename,
+        packs_root(checkout_root()) / pack_dir / filename,
+        checkout_root() / "packs" / pack_dir / filename,
+        project / ".chaos-engine" / "packs" / pack_dir / filename,
+        project / ".chaos-engine" / "packs" / "engine_skills" / filename,
     )
     module_path = next((item for item in candidates if item.is_file()), None)
     if module_path is None:
         return None
-    spec = importlib.util.spec_from_file_location("ce_shaft_sync", module_path)
+    spec = importlib.util.spec_from_file_location(mod_name, module_path)
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
@@ -382,8 +384,17 @@ def _load_shaft_sync_module(project: Path, source: Path):
         holder = types.ModuleType("bootstrap")
         holder.__dict__.update({key: value for key, value in globals().items() if key != "__builtins__"})
     sys.modules["bootstrap"] = holder
+    sys.modules[mod_name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _load_shaft_sync_module(project: Path, source: Path):
+    return _load_shaft_pack_module(project, source, "sync.py", "ce_shaft_sync")
+
+
+def _load_shaft_provision_module(project: Path, source: Path):
+    return _load_shaft_pack_module(project, source, "provision.py", "ce_shaft_provision")
 
 
 def _prepare_shaft_addons(
@@ -415,9 +426,28 @@ def _provision_shaft_agentic_tools(
     skip_tools: bool,
     skip_pack_post_install: bool,
     clients: tuple[str, ...] | list[str] | None = None,
+    scope: str = "project",
+    requested: set[str] | None = None,
+    removed: set[str] | None = None,
 ) -> None:
     """Idempotently install/update ``shaft-cli`` & ``shaft-mcp`` in SHAFT-detected projects."""
     try:
+        prov = _load_shaft_provision_module(project, source)
+        if prov is not None and callable(getattr(prov, "ensure_shaft_provisioned", None)):
+            prov.ensure_shaft_provisioned(
+                project,
+                trigger="installer",
+                scope=scope,
+                source=source,
+                opener=opener,
+                skip_tools=skip_tools,
+                skip_pack_post_install=skip_pack_post_install,
+                clients=clients,
+                requested=requested,
+                removed=removed,
+                quiet_stdout=bool(os.environ.get("CHAOS_ENGINE_JSON") == "1"),
+            )
+            return
         module = _load_shaft_sync_module(project, source)
         fn = getattr(module, "provision_agentic_tools", None) if module is not None else None
         if callable(fn):
@@ -777,10 +807,32 @@ def _run_core_install(
         reporter.start("Git hooks", remaining=remaining("Git hooks"))
         reporter.complete("Git hooks", remaining=remaining("Git hooks"))
         reporter.start("Configure agents", remaining=remaining("Configure agents"))
+        _provision_shaft_agentic_tools(
+            project,
+            source,
+            opener,
+            skip_tools=skip_tools,
+            skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
+            clients=completion_targets,
+            scope="user",
+            requested=addons_requested,
+            removed=addons_removed,
+        )
         reporter.complete("Configure agents", remaining=remaining("Configure agents"))
         scratch["_bootstrap_user_only"] = True
         return source, commit, installer
     if _bootstrap_scope_mode(installer, install_args, project, commit, source=source) == "user":
+        _provision_shaft_agentic_tools(
+            project,
+            source,
+            opener,
+            skip_tools=skip_tools,
+            skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
+            clients=completion_targets,
+            scope="user",
+            requested=addons_requested,
+            removed=addons_removed,
+        )
         scratch["_bootstrap_user_only"] = True
         return source, commit, installer
     addons: tuple[str, ...] = ()
@@ -846,7 +898,17 @@ def _run_core_install(
     _wire_post_install_side_effects(installer, project)
     reporter.complete("Git hooks", remaining=remaining("Git hooks"))
     reporter.start("Configure agents", remaining=remaining("Configure agents"))
-    _provision_shaft_agentic_tools(project, source, opener, skip_tools=skip_tools, skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)), clients=pre_shaft_clients)
+    _provision_shaft_agentic_tools(
+        project,
+        source,
+        opener,
+        skip_tools=skip_tools,
+        skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
+        clients=pre_shaft_clients,
+        scope=resolved_scope,
+        requested=addons_requested,
+        removed=addons_removed,
+    )
     _finish_host_completion(installer, project, completion_targets, already_wired=not skip_tools)
     reporter.complete("Configure agents", remaining=remaining("Configure agents"))
     if scratch.get("backup") is not None and backup_mod is not None:

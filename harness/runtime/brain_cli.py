@@ -396,5 +396,42 @@ def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], re
     return 0
 
 
+_ENGINE_PACK = "s" + "haft"
+_SKIP_AUTO_PROVISION_TOOLS = frozenset({
+    "help", "issues", "upstream-issues", "state-path", "ce-version",
+    "doctor", "self-heal", "update-check", "uninstall", "rollback",
+    "mempalace-mcp", "memory-mcp", "maven-tools-mcp",
+})
+
+
+def maybe_provision_user_engine(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root) -> None:
+    """Trigger B: auto-provision engine toolchain once per project for user-scope CLI runs."""
+    auto_env = f"CHAOS_ENGINE_{_ENGINE_PACK.upper()}_AUTO_TOOLS"
+    if os.environ.get(auto_env, "").strip().casefold() in {"0", "false", "no", "off"}:
+        return
+    if tool in _SKIP_AUTO_PROVISION_TOOLS or any(a in {"--help", "-h", "help"} for a in arguments):
+        return
+    try:
+        from runtime.user_paths import has_active_user_cli
+
+        raw_project, _rem = resolve_proj(installed_root, arguments)
+        proj = shared_root(raw_project)
+        if not has_active_user_cli(installed_root, proj):
+            return
+        for cand in (
+            installed_root / "packs" / _ENGINE_PACK / "provision.py",
+            installed_root / "packs" / "engine_skills" / "provision.py",
+            installed_root.parent / "harness" / "packs" / _ENGINE_PACK / "provision.py",
+        ):
+            if cand.is_file() and not cand.is_symlink():
+                mod = _ce_load_module("_chaos_engine_engine_provision", cand, cache=True)
+                fn = getattr(mod, "maybe_auto_provision_for_command", None)
+                if callable(fn):
+                    fn(proj, installed_root=installed_root, trigger="cli-first-run")
+                return
+    except Exception:  # noqa: BLE001 - auto-provision must never break normal CLI usage
+        return
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

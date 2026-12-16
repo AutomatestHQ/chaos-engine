@@ -319,7 +319,7 @@ def external_files(found: dict[str, dict[str, object]], name: str) -> dict[Path,
     """Source files of a repository-shipped add-on mapped to ``addons/<name>/...``."""
     entry = found[name]
     manifest = entry["manifest"]
-    if entry["internal"] or manifest.get("distribution"):  # type: ignore[union-attr]
+    if entry["internal"] or (manifest.get("distribution") and entry.get("origin") != "paths"):  # type: ignore[union-attr]
         return {}
     root = Path(entry["root"])  # type: ignore[arg-type]
     base = Path(DIRECTORY) / name
