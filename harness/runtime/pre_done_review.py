@@ -770,6 +770,36 @@ def _docs_drift_findings(obs: dict) -> list[str]:
     return [str(item) for item in found]
 
 
+def _parity_ledger_findings(obs: dict) -> list[str]:
+    """Optional parity ledger check when obs supplies parity_ledger or parity_ledger_path."""
+    if not isinstance(obs, dict):
+        return []
+    if "parity_ledger" not in obs and "parity_ledger_path" not in obs:
+        return []
+    module_path = (
+        Path(__file__).resolve().parents[1]
+        / "skills"
+        / "test-engineering"
+        / "scripts"
+        / "parity_ledger_check.py"
+    )
+    if not module_path.is_file():
+        return []
+    module = _ce_load_module("ce_parity_ledger_check", module_path)
+    payload = obs.get("parity_ledger")
+    if payload is None and obs.get("parity_ledger_path"):
+        raw_path = Path(str(obs["parity_ledger_path"]))
+        if not raw_path.is_absolute() and (obs.get("project_root") or obs.get("root")):
+            raw_path = Path(str(obs.get("project_root") or obs.get("root"))) / raw_path
+        if not raw_path.is_file():
+            return [f"parity-ledger: file not found: {raw_path}"]
+        try:
+            payload = json.loads(raw_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            return [f"parity-ledger: bad JSON: {exc}"]
+    return [f"parity-ledger: {err}" for err in module.validate_ledger(payload)]
+
+
 def mechanical_problems(obs: dict) -> list[str]:
     """Named misses. Empty means the mechanical rules that apply were not skipped.
 
@@ -895,6 +925,7 @@ def mechanical_problems(obs: dict) -> list[str]:
             pass
     found.extend(_plan_evidence_findings(obs))
     found.extend(_docs_drift_findings(obs))
+    found.extend(_parity_ledger_findings(obs))
     found.extend(_review_model_findings(obs))
     found.extend(_ceremony_findings(obs))
     found.extend(_runtime_sibling("credits").pre_done_credits_problems(obs, Path(str(root)) if root else None))

@@ -6,10 +6,10 @@ Synchronize skills and L2 cards cleanly between ChaosEngine and external agent s
 
 ```bash
 # Inspect and dry-run import with subtract-before-add deduplication
-python3 .chaos-engine/tool.py skill-sync --import-from /path/to/ext-skills --verify-privacy --dry-run
+chaos-engine tool skill-sync --import-from /path/to/ext-skills --verify-privacy --dry-run
 
 # Export verified ChaosEngine cards/skills to a companion skill pack behind the privacy gate
-python3 .chaos-engine/tool.py skill-sync --export-to /path/to/pack --verify-privacy
+chaos-engine tool skill-sync --export-to /path/to/pack --verify-privacy
 ```
 
 ## Subtract-Before-Add & Exit-2 Privacy Firewall

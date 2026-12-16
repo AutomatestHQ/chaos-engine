@@ -74,7 +74,10 @@ class TechnicalPresentationsParityTest(unittest.TestCase):
 
     def test_on_demand_only_never_in_the_always_loaded_router(self) -> None:
         self.assertNotIn("technical-presentations", ROUTER.read_text(encoding="utf-8"))
-        self.assertIn("../skills/technical-presentations/SKILL.md", _text("references/level-1-catalog.md"), )
+        entries = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))["entries"]
+        row = next(e for e in entries if e["name"] == "technical-presentations")
+        self.assertEqual("on-demand", row["family"])
+        self.assertEqual("skills/technical-presentations/SKILL.md", row["path"])
 
     def test_skill_opens_with_both_retrieves(self) -> None:
         body = _text(SKILL).split("## Card index", 1)[0]

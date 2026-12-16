@@ -40,9 +40,9 @@ class OverlayOnlyHostPointerTests(unittest.TestCase):
 
     def test_copilot_rewrite_does_not_mangle_nested_skill_segment(self):
         block = self.hosts.copilot_instruction_block()
-        self.assertIn("../.chaos-engine/skills/chaos-engine/SKILL.md", block, )
-        self.assertIn("`../.chaos-engine/tool.py`", block)
-        self.assertIn("`../.chaos-engine/identity.md`", block)
+        self.assertIn("../AGENTS.md", block)
+        self.assertLessEqual(len(block.splitlines()), 10)
+        self.assertNotIn("SKILL.md", block)
         self.assertNotIn("skills/../chaos-engine", block)
         self.assertNotIn("../chaos-engine/", block.replace("../.chaos-engine/", ""))
 
@@ -76,7 +76,9 @@ class OverlayOnlyHostPointerTests(unittest.TestCase):
             adapter = after[".agents/skills/chaos-engine/SKILL.md"].decode("utf-8")
             self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", agents)
             self.assertNotIn("(chaos-engine/", agents)
-            self.assertIn("../.chaos-engine/skills/chaos-engine/SKILL.md", copilot)
+            self.assertIn("../AGENTS.md", copilot)
+            self.assertLessEqual(len(copilot.splitlines()), 10)
+            self.assertNotIn("SKILL.md", copilot)
             self.assertNotIn("skills/../chaos-engine", copilot)
             self.assertIn("../../../.chaos-engine/skills/chaos-engine/SKILL.md", adapter)
             self.assertIn("packs/shaft/entrypoint.md", adapter)

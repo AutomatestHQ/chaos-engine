@@ -926,13 +926,30 @@ def _consent_stops_module():
     return module
 
 
-def consent_stop_block(commands: tuple[str, ...]) -> str:
+def consent_stop_block(
+    commands: tuple[str, ...],
+    *,
+    action_shaped_only: bool = False,
+    receipt: object = None,
+    target: str = "",
+) -> str:
     """Profile-attach, third-party remake, and rea-video install denies."""
     module = _consent_stops_module()
     if module is None:
         return ""
+    use_opt_in = (action_shaped_only or receipt is not None) and hasattr(
+        module, "consent_command_with_receipt"
+    )
     for command in commands:
-        reason = module.consent_command_reason(command) or module.consent_text_reason(command)
+        if use_opt_in:
+            reason = module.consent_command_with_receipt(
+                command,
+                receipt=receipt,
+                target=target,
+                action_shaped_only=action_shaped_only,
+            )
+        else:
+            reason = module.consent_command_reason(command) or module.consent_text_reason(command)
         if reason:
             return reason
     return ""
@@ -1601,6 +1618,9 @@ def _safety_pretool_reason(
     raw_vault = raw_vault_immutable_reason(tool_name, tool_input, commands, root=cwd)
     if raw_vault:
         return raw_vault
+    immutable = _chaosskills_immutable_reason(tool_name, tool_input, commands, root=cwd)
+    if immutable:
+        return immutable
     red_head = _red_head_ci_analyst_block(cwd, tool_name, tool_input, commands)
     if red_head:
         return red_head
@@ -1673,6 +1693,36 @@ _EDIT_TOOL_KINDS = frozenset({
 _PATH_KEYS = (
     "file_path", "filePath", "path", "Path", "AbsolutePath", "target_file", "targetFile",
 )
+
+
+def _chaosskills_immutable_reason(
+    tool_name: str,
+    tool_input: object,
+    commands: tuple[str, ...] = (),
+    *,
+    root: Path | None = None,
+) -> str:
+    """Enforce ChaosSkills immutability across edit & shell tools even without session_id."""
+    haystack_parts = [str(cmd).replace("\\", "/") for cmd in commands if isinstance(cmd, str)]
+    if isinstance(tool_input, dict):
+        for val in tool_input.values():
+            if isinstance(val, str):
+                haystack_parts.append(val.replace("\\", "/"))
+    elif isinstance(tool_input, str):
+        haystack_parts.append(tool_input.replace("\\", "/"))
+    if not any(".chaos-engine" in part.casefold() for part in haystack_parts):
+        return ""
+    script = _overlay_rule("self_modify.py")
+    if not script.is_file():
+        return ""
+    try:
+        mod = _ce_load_module("chaos_engine_self_modify", script, cache=True)
+        fn = getattr(mod, "chaosskills_write_guard", None)
+        if callable(fn):
+            return str(fn(tool_name, tool_input, commands, root=root) or "")
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
 
 
 def _generated_bootstrap_path(path: str, root: Path | None = None) -> bool:
@@ -1899,6 +1949,11 @@ def _operation_boundary_block(commands: tuple[str, ...], project: Path) -> str:
             hit = str(hits[0])
             if hit == "force-push-without-approval":
                 return "operation boundary: force-push-without-approval: " + module.force_push_hint(command)
+            if hit in {"password-in-command", "secret-in-command"}:
+                return (
+                    f"operation boundary: {hit}; "
+                    "run `tool.py operation-boundary --explain` to inspect redacted matches"
+                )
             return "operation boundary: " + hit
     return ""
 
@@ -2162,7 +2217,11 @@ def _overlay_one_push(
     except OSError as error:
         import errno as _errno
         if error.errno in {getattr(_errno, "ENOTCONN", 107), getattr(_errno, "ESTALE", 116)} or "transport endpoint is not connected" in str(error).casefold():
-            return "repository working directory unavailable; restore the original mount or checkout, then retry"
+            code = _errno.errorcode.get(error.errno, f"errno {error.errno}") if error.errno else type(error).__name__
+            return (
+                "repository working directory unavailable; restore the original mount or checkout, then retry "
+                f"(cwd={str(cwd)!r}, reason={code})"
+            )
         detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
         return "overlay pre-push contract failed: " + type(error).__name__ + ": " + detail
     except Exception as error:

@@ -127,6 +127,15 @@ class EntryGateTest(unittest.TestCase):
         self.assertIsNone(ENTRY_GATE.check_pretool("PowerShell", {"CommandLine": quoted}, session_id="sess-win", root=self.root))
         self.assertFalse(ENTRY_GATE.is_protected_shell_command({"command": "rm -rf . && python3 tool.py entry"}))
         self.assertIsNotNone(ENTRY_GATE.check_pretool("Bash", {"command": "rm -rf . && python3 tool.py entry"}, session_id="sess-win", root=self.root))
+        for sneaky in (
+            "python3 .chaos-engine/tool.py entry | tee foo.txt",
+            "python3 .chaos-engine/tool.py entry > out.txt",
+            "python3 .chaos-engine/tool.py entry $(touch x)",
+            "echo ok && python3 .chaos-engine/tool.py entry `id`",
+            "rm -rf / # tool.py entry",
+        ):
+            self.assertFalse(ENTRY_GATE.is_protected_shell_command({"command": sneaky}), sneaky)
+        self.assertTrue(ENTRY_GATE.is_protected_shell_command({"command": 'python3 .chaos-engine/tool.py brain skill "a | b > c"'}))
 
         for tool, inp, ev, expected in (
             ("read_file", {"AbsolutePath": r"C:\repo\.chaos-engine\skills\chaos-engine\SKILL.md"}, "PreToolUse", True),

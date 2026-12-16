@@ -13,6 +13,7 @@ from pathlib import Path
 
 CURSOR_HOOKS = ".cursor/hooks.json"
 OPENCODE_PLUGIN = ".opencode/plugins/chaos-engine/index.js"
+OPENCODE_SKILL_MIRROR = ".opencode/skills/chaos-engine/SKILL.md"
 _OPENCODE_LEGACY_PLUGIN = ".opencode/plugins/chaos-engine-receipt.js"
 ANTIGRAVITY_HOOKS = ".agents/hooks.json"
 CLAUDE_HOOKS = ".claude/settings.json"
@@ -700,13 +701,22 @@ def _drop_owned_js(path: Path) -> bool:
     return True
 
 
-def install_opencode(project: Path) -> Path:
+def install_opencode(project: Path, *, mirror_skills: bool | None = None) -> Path:
     target = project / OPENCODE_PLUGIN
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f"{target.name}.tmp-{os.getpid()}")
     temporary.write_text(opencode_plugin_source(), encoding="utf-8")
     temporary.replace(target)
     _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN)
+    should_mirror = (os.name == "nt") if mirror_skills is None else bool(mirror_skills)
+    if should_mirror:
+        from runtime.hosts import INSTALLED_TREE, skill_adapter_bytes
+
+        mirror = project / OPENCODE_SKILL_MIRROR
+        mirror.parent.mkdir(parents=True, exist_ok=True)
+        tmp_skill = mirror.with_name(f"{mirror.name}.tmp-{os.getpid()}")
+        tmp_skill.write_bytes(skill_adapter_bytes(INSTALLED_TREE, profile=None))
+        tmp_skill.replace(mirror)
     return target
 
 
@@ -755,12 +765,98 @@ def uninstall_cursor(project: Path) -> bool:
 def uninstall_opencode(project: Path) -> bool:
     removed = _drop_owned_js(project / OPENCODE_PLUGIN)
     removed = _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN) or removed
+    mirror = project / OPENCODE_SKILL_MIRROR
+    if mirror.is_file() and not mirror.is_symlink():
+        mirror.unlink()
+        removed = True
     directory = (project / OPENCODE_PLUGIN).parent
     try:
         directory.rmdir()
     except OSError:
         pass
     return removed
+
+
+PROVIDER_SPECS_2026: dict[str, dict[str, object]] = {
+    "claude": {
+        "hook_surface": CLAUDE_HOOKS,
+        "hook_output": "hookSpecificOutput",
+        "rules_pattern": ".claude/rules/*.md",
+        "rules_frontmatter_key": "paths",
+    },
+    "codex": {
+        "hook_surface": CODEX_HOOKS,
+        "min_version": "0.176.0",
+        "skill_naming": "verb-domain",
+        "skill_manifest": "agents/openai.yaml",
+    },
+    "cursor": {
+        "hook_surface": CURSOR_HOOKS,
+        "fail_closed": True,
+        "rules_pattern": ".cursor/rules/*.mdc",
+        "rules_frontmatter_key": "globs",
+    },
+    "gemini": {
+        "hook_surface": GEMINI_HOOKS,
+        "stdout_policy": "silent-json",
+        "consolidated_export_host": "gemini-consolidated",
+        "max_skill_packages": 22,
+    },
+    "copilot": {
+        "hook_surface": COPILOT_HOOKS,
+        "os_split_keys": ("bash", "powershell"),
+        "session_end_max_ms": 1000,
+        "rules_pattern": ".github/instructions/*.instructions.md",
+    },
+    "opencode": {
+        "hook_surface": OPENCODE_PLUGIN,
+        "plugin_format": "esm-js",
+        "windows_skill_mirror": OPENCODE_SKILL_MIRROR,
+    },
+    "grok": {
+        "hook_surface": GROK_HOOKS,
+        "fail_closed": True,
+        "rules_pattern": ".grok/rules/*.md",
+        "rules_frontmatter_key": "paths",
+    },
+    "antigravity": {
+        "hook_surface": ANTIGRAVITY_HOOKS,
+        "fallback_event": "PreInvocation",
+        "rules_pattern": ".agents/rules/*.md",
+        "rules_frontmatter_key": "trigger",
+    },
+}
+
+
+def compile_host_bundle(host: str, *, windows: bool = False) -> dict[str, object]:
+    """Return compiled 2026 ChaosHooks + ChaosSkills specification bundle for `host`."""
+    key = host.strip().casefold()
+    if key not in PROVIDER_SPECS_2026:
+        raise ValueError(f"unsupported provider host: {host}")
+    from runtime import hosts as _hosts
+
+    spec = dict(PROVIDER_SPECS_2026[key])
+    if key == "cursor":
+        hook_doc: object = cursor_hooks_document()
+    elif key == "antigravity":
+        hook_doc = antigravity_hooks_document()
+    elif key == "opencode":
+        hook_doc = opencode_plugin_source()
+    elif key == "copilot":
+        hook_doc = json.loads(_hosts.copilot_hooks_document().decode("utf-8"))
+    elif key == "gemini":
+        hook_doc = json.loads(_hosts.gemini_hooks_document().decode("utf-8"))
+    elif key in {"claude", "codex", "grok"}:
+        hook_doc = json.loads(_hosts.lifecycle_hooks_document(key).decode("utf-8"))
+    else:
+        hook_doc = {}
+    return {
+        "host": key,
+        "windows": windows,
+        "spec": spec,
+        "hooks_document": hook_doc,
+        "skill_mirror": OPENCODE_SKILL_MIRROR if (key == "opencode" and windows) else None,
+    }
 
 
 def uninstall_antigravity(project: Path) -> bool:

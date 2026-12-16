@@ -293,6 +293,8 @@ def _validate_guided_choice(args: argparse.Namespace) -> dict[str, str] | None:
 def _guided_pin(args: argparse.Namespace) -> tuple[Path, str]:
     """Resolve a 40-hex pin. The string HEAD is refused."""
     raw_source = getattr(args, "source", None)
+    if raw_source is not None:
+        _reject_url_install_source(raw_source)
     source = normalize_install_source(
         Path(raw_source) if raw_source is not None else checkout_root()
     )
@@ -367,8 +369,23 @@ def _write_thin_entries(project: Path, hosts) -> None:
     )
 
 
-def _publish_guided_overlay(project: Path, source: Path, commit: str, tool: str | None) -> Path:
-    target = install(project, source, commit, distribution=DEFAULT_DISTRIBUTION)
+def _publish_guided_overlay(
+    project: Path,
+    source: Path,
+    commit: str,
+    tool: str | None,
+    *,
+    requested: set[str] | None = None,
+    removed: set[str] | None = None,
+) -> Path:
+    planned, addons = plan_install(project, source, requested, removed)
+    target = install(
+        project,
+        source,
+        commit,
+        distribution=planned,
+        addons=addons,
+    )
     _write_thin_entries(project, load_installed_controller(target, "hosts"))
     if tool is not None:
         apply_install_host_completion(project, (tool,))
@@ -525,18 +542,24 @@ def _repair_graphify_extra_after_upgrade(project: Path) -> None:
         controller = load_dependency_controller(target)
     except (OSError, RuntimeError, ValueError, ImportError):
         return
-    repair = getattr(controller, "repair_graphify_extra_if_present", None)
+    spec_obj = None
     load_spec = getattr(controller, "load_specification", None)
-    if not callable(repair) or not callable(load_spec):
+    if not callable(load_spec):
         return
-    spec = load_spec(spec_path)
-    repair(Path(project), spec)
-    repair_mp = getattr(controller, "repair_mempalace_extra_if_present", None)
-    if callable(repair_mp):
-        repair_mp(Path(project), spec)
+    for attr in ("repair_graphify_extra_if_present", "repair_mempalace_extra_if_present"):
+        repair = getattr(controller, attr, None)
+        if callable(repair):
+            if spec_obj is None:
+                spec_obj = load_spec(spec_path)
+            repair(Path(project), spec_obj)
 
 
-def _run_guided_upgrade(args: argparse.Namespace) -> dict[str, object]:
+def _run_guided_upgrade(
+    args: argparse.Namespace,
+    *,
+    requested: set[str] | None = None,
+    removed: set[str] | None = None,
+) -> dict[str, object]:
     project = Path(args.project)
     _apply_install_config(args)
     replaced = _instruction_replace(args)
@@ -548,12 +571,22 @@ def _run_guided_upgrade(args: argparse.Namespace) -> dict[str, object]:
     if _bundle_flags_set(args):
         write_bundle_options(project, bundle_from_install_args(args))
     source, commit = _guided_pin(args)
-    target = _publish_guided_overlay(project, source, commit, _read_guided_tool(project))
+    target = _publish_guided_overlay(
+        project,
+        source,
+        commit,
+        _read_guided_tool(project),
+        requested=requested,
+        removed=removed,
+    )
     with contextlib.suppress(OSError):
         _strip_retired_mcp(project)
     _repair_graphify_extra_after_upgrade(project)
     migrate_legacy_paths(project)
     _rebind_contract_drift(project)
+    consumer = _consumer_mode_module()
+    if consumer is not None and consumer.enabled(project):
+        consumer.write_exclude(project, load_installed_controller(target, "hosts").managed_paths())
     payload: dict[str, object] = {"status": "installed", "root": str(target), "commit": commit}
     if getattr(args, "_user_scope_also", False):
         user = _install_user_scope(args)

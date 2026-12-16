@@ -601,7 +601,21 @@ def validate(root: Path = ROOT, include_untracked: bool = False) -> list[str]:
         if retired in lowered:
             errors.append(f"retired startup retrieval language remains: {retired}")
     errors.extend(_ghost_findings(root))
+    errors.extend(_llms_findings(root))
     return errors
+
+
+def _llms_findings(root: Path) -> list[str]:
+    gen_path = root / "scripts" / "docs" / "gen_reference.py"
+    if not gen_path.is_file():
+        return []
+    spec = importlib.util.spec_from_file_location("ce_gen_reference_llms", gen_path)
+    if spec is None or spec.loader is None:
+        return ["gen_reference.py missing"]
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    fn = getattr(module, "validate_llms_txt", None)
+    return list(fn(root)) if callable(fn) else []
 
 
 def _ghost_findings(root: Path) -> list[str]:
@@ -630,6 +644,7 @@ def write_generated(root: Path = ROOT, include_untracked: bool = False) -> None:
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("--root", type=Path, default=ROOT)
+    result.add_argument("--check", action="store_true", help="validate generated inventory and llms.txt (default)")
     result.add_argument("--render", action="store_true")
     result.add_argument(
         "--write",

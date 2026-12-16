@@ -5,8 +5,8 @@ Record repeatable UI flows once (`ce-web-flow/v1`) and emit synchronized video, 
 ## CLI Workflow
 
 1. Author a `ce-web-flow/v1` YAML/JSON spec using `${ENV_VAR}` placeholders for passwords/tokens and `redactSelectors` for PII DOM elements.
-2. Review/edit narration copy first: `python3 .chaos-engine/tool.py guide-video flow.yaml --out-dir dist/guide --script-only`.
-3. Render screenshots, captions, `-16 LUFS` audio muxing, and Markdown guide: `python3 .chaos-engine/tool.py guide-video flow.yaml --out-dir dist/guide --script dist/guide/narration-script.json`.
+2. Review/edit narration copy first: `chaos-engine tool guide-video flow.yaml --out-dir dist/guide --script-only`.
+3. Render screenshots, captions, `-16 LUFS` audio muxing, and Markdown guide: `chaos-engine tool guide-video flow.yaml --out-dir dist/guide --script dist/guide/narration-script.json`.
 
 ## Guardrails
 

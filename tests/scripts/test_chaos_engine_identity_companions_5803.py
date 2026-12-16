@@ -66,14 +66,15 @@ class IdentityMdTests(unittest.TestCase):
 
 class CompanionPolicyTests(unittest.TestCase):
     def test_skill_requires_companions_on_implement(self):
-        contract = (references_root(ROOT) / "router-contract.md").read_text(encoding="utf-8")
-        self.assertIn("companions/style-card.md", contract)
-        self.assertIn("Caveman", contract)
-        self.assertIn("Ponytail", contract)
-        self.assertIn("loaded before the first edit", contract)
-        self.assertIn("--without-caveman", contract)
+        hooks = (references_root(ROOT) / "lifecycle-hooks.md").read_text(encoding="utf-8")
+        self.assertIn("companions/style-card.md", hooks)
+        self.assertIn("Caveman", hooks)
+        self.assertIn("Ponytail", hooks)
+        self.assertIn("loaded before the first edit", hooks)
+        self.assertIn("--without-caveman", hooks)
         skill = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("router-contract.md", skill)
+        self.assertIn("caveman=ultra", skill)
+        self.assertIn("ponytail=ultra", skill)
         self.assertIn("companions/style-card.md", skill)
 
     def test_implementer_role_mentions_companions(self):

@@ -5,7 +5,8 @@
 
 ## Supported hosts
 
-Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, Antigravity, Cursor, Gemini CLI.
+8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets.
+Hook-integrated hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, Antigravity, Cursor, Gemini CLI.
 Instruction-only bots: Grok Bot, OpenBot.
 
 ## User-level install (default)
@@ -46,7 +47,7 @@ A project-scope install also adds a daily per-user store-refresh timer; `--no-st
 
 Verify: `python3 install.py doctor --project .`
 
-Activate the contract: `python3 .chaos-engine/tool.py entry` (source checkout: `python3 harness/tool.py entry`).
+Activate the contract: `chaos-engine tool entry` (project/source fallback: `python3 .chaos-engine/tool.py entry` / `python3 harness/tool.py entry`).
 
 Plan tracker defaults on: `plan.sticky_checklist`, `plan.auto_pane`, `plan.pane_mode=auto`.
 Execution defaults to `single` mode (opt into orchestration with `--orchestrated`). Domain Vault (`raw/` + `wiki/`) bridges with MemPalace and Graphify via `tool.py retrieve`.

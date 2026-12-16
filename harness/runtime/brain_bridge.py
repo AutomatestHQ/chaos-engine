@@ -327,8 +327,27 @@ def _vault_anchor_notes(project: Path, symbol: str) -> list[dict[str, str]]:
         if not path.is_file() or path.name in {"index.md", "log.md"}:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
+        rel = path.relative_to(overlay).as_posix()
         if anchor in text or (short_sym and f"::{short_sym}" in text):
-            notes.append({"path": path.relative_to(overlay).as_posix()})
+            notes.append({"path": rel})
+        elif path.relative_to(wiki).as_posix().startswith("technology/"):
+            file_part = anchor.split("::", 1)[0]
+            if (file_part and file_part in text) or (short_sym and short_sym.casefold() in text.casefold()):
+                notes.append({"path": rel})
+            elif file_part:
+                for ln in text.splitlines():
+                    if ln.startswith("code_areas:") or ln.startswith("subprojects:"):
+                        try:
+                            vals = json.loads(ln.split(":", 1)[1].strip())
+                        except ValueError:
+                            vals = []
+                        if any(
+                            isinstance(v, str) and v.strip() and v.strip() != "."
+                            and (file_part == v.strip() or file_part.startswith(v.strip().rstrip("/") + "/"))
+                            for v in (vals if isinstance(vals, list) else [])
+                        ):
+                            notes.append({"path": rel})
+                            break
     return notes
 
 
@@ -361,6 +380,23 @@ def sync_vault_links(project: Path) -> dict[str, Any]:
             rows.append((rel_wiki, "links_to", target, "wiki-vault", room))
         for raw_anchor in dict.fromkeys(_VAULT_ANCHOR_RE.findall(text)):
             rows.append((rel_wiki, "anchors", canonical_anchor(raw_anchor), "wiki-vault", room))
+        if rel_wiki.startswith("technology/"):
+            for ln in text.splitlines():
+                if ln.startswith("dependency:"):
+                    dep = ln.split(":", 1)[1].strip()
+                    if dep:
+                        rows.append((rel_wiki, "documents_dependency", dep, "wiki-vault", room))
+                elif ln.startswith("subprojects:") or ln.startswith("code_areas:"):
+                    pred = "applies_to_subproject" if ln.startswith("subprojects:") else "applies_to_code_area"
+                    raw_val = ln.split(":", 1)[1].strip()
+                    try:
+                        vals = json.loads(raw_val)
+                        if isinstance(vals, list):
+                            for val in vals:
+                                if str(val).strip():
+                                    rows.append((rel_wiki, pred, str(val).strip(), "wiki-vault", room))
+                    except ValueError:
+                        pass
     try:
         connection = _connect(Path(project))
         try:
@@ -411,6 +447,13 @@ def explain_with_context(project: Path, symbol: str, *, wing: str | None = None,
             decisions = {**decisions, "degraded": True}
     degraded = bool(structural.get("degraded") or decisions.get("degraded"))
     return {"structural": structural, "decisions": decisions, "tunnels": tunnels, "vault_notes": _vault_anchor_notes(project, symbol), "degraded": degraded}
+
+
+def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> dict[str, Any]:
+    """Delegate transactional 4-pillar retrospective write-back to ``runtime.chaosbrain_heal``."""
+    from runtime import chaosbrain_heal
+
+    return chaosbrain_heal.chaosbrain_writeback(project, retro_summary)
 
 
 def _print(payload: dict[str, Any]) -> int:

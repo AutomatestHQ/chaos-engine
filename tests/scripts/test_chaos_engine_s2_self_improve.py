@@ -136,10 +136,10 @@ class S2SelfImproveTests(unittest.TestCase):
     def test_skill_compress_cli_and_docs(self):
         self.assertTrue(SIG_DOC.is_file())
         self.assertTrue(COMPRESS_DOC.is_file())
-        catalog = CATALOG.read_text(encoding="utf-8")
-        self.assertIn("significance.py", catalog)
-        self.assertIn("skill_compress_audit.py", catalog)
-        self.assertIn("Task Observer", catalog)
+        proc_doc = (ROOT / "harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
+        self.assertIn("significance.py", proc_doc)
+        self.assertIn("skill_compress_audit.py", proc_doc)
+        self.assertIn("Task Observer", proc_doc)
         completed = subprocess.run(  # nosec B603
             [sys.executable, str(runtime_root(ROOT) / "skill_compress_audit.py"), "audit", "--skill", "self-improve", "--project", str(ROOT), ],
             cwd=ROOT,

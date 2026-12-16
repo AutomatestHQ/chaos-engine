@@ -50,18 +50,18 @@ def test_session_start_launches_plan_pane(monkeypatch, tmp_path):
 def test_host_roster_and_docs():
     skill = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
     roster = next(line for line in skill.splitlines() if line.startswith("Hosts:"))
-    contract = (ROOT / "harness/references/router-contract.md").read_text(encoding="utf-8")
+    matrix = (ROOT / "harness/references/host-parity-matrix.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     llms = (ROOT / "llms.txt").read_text(encoding="utf-8")
     block = (ROOT / "harness/runtime/hosts_parts/02.py").read_text(encoding="utf-8")
     assert "plan.sticky_checklist" in block and "plan.auto_pane" in block
-    assert "host-parity-matrix.md" in contract
+    assert "8 hook-integrated hosts" in matrix
     assert "Ask Your AI Agent to Install ChaosEngine" in readme
     assert len(llms.encode()) <= 4096
     assert "--scope project" in llms and "--without-caveman" in llms and "--no-optimize" in llms
     assert "doctor --project ." in llms and "tool.py entry" in llms and "install.ps1" in llms
     for name in HOSTS:
-        assert name in roster and name in contract and name in readme and name in llms
+        assert name in roster and name in matrix and name in readme and name in llms
 
 def test_companion_brief_stamp():
     gate = _load(hooks_root(ROOT) / "delegation_gate.py", "ce_gate_609")

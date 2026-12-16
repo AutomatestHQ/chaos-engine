@@ -414,8 +414,27 @@ def install_collection_route() -> None:
         palace.get_collection = routed
 
 
+def _shim_tokenizers_truncation() -> None:
+    """Restore Tokenizer.enable_truncation removed in tokenizers>=1.0 for chromadb==1.5.9."""
+    try:
+        from tokenizers import Tokenizer as _Tokenizer
+    except ImportError:
+        return
+    if hasattr(_Tokenizer, "enable_truncation"):
+        return
+
+    def _enable_truncation(self, max_length=256, stride=0, strategy="longest_first", direction="right"):
+        set_trunc = getattr(self, "set_truncation", None)
+        if callable(set_trunc):
+            return set_trunc(max_length=max_length, stride=stride, strategy=strategy, direction=direction)
+        return None
+
+    _Tokenizer.enable_truncation = _enable_truncation  # type: ignore[attr-defined]
+
+
 def install() -> bool:
     """Patch MemPalace in this process; False (unpatched) for any unexpected shape."""
+    _shim_tokenizers_truncation()
     try:
         install_collection_route()
     except (ImportError, OSError, RuntimeError, TypeError, ValueError):

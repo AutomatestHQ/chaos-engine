@@ -1322,7 +1322,7 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         for tok in ("description:", "adb devices", "max-time", 'MSYS2_ARG_CONV_EXCL="--base-path"', "unsupported OS", "getent"):
             self.assertIn(tok, text)
         self.assertIn("never", text.casefold())
-        self.assertIn("windows-mobile-start.md", (references_root(ROOT) / "level-1-catalog.md").read_text(encoding="utf-8"))
+        self.assertIn("windows-mobile-start.md", (references_root(ROOT) / "execution-workflows.md").read_text(encoding="utf-8"))  # router-index
         durable = (references_root(ROOT) / "durable-jobs.md").read_text(encoding="utf-8")
         self.assertIn("bounded timeout", durable)
         self.assertIn("windows-mobile-start.md", durable)

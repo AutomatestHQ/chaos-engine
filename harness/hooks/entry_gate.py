@@ -291,6 +291,35 @@ def _write_entry_state(path: Path, state: dict) -> None:
     os.replace(temporary, path)
 
 
+def _chaosbrain_heal_module():
+    for parent_idx in (1, 2):
+        parents = Path(__file__).resolve().parents
+        if parent_idx < len(parents):
+            cand = parents[parent_idx] / "runtime" / "chaosbrain_heal.py"
+            if cand.is_file():
+                return _ce_load_module("_ce_chaosbrain_heal_eg", cand)
+    return None
+
+
+def ensure_first_prompt_chaosbrain(
+    root: Path | None = None,
+    *,
+    auto_heal: bool = True,
+    post_pillar_heal: object = None,
+) -> dict:
+    """Probe and self-heal the 4 ChaosBrain pillars (Memory, MemPalace, Graphify, 3-arm DSL/Wiki) on first prompt."""
+    base = resolve_entry_root(root)
+    if not base.is_dir():
+        return {"status": "skipped-missing-root", "pillars": {}, "healed": []}
+    try:
+        mod = _chaosbrain_heal_module()
+        if mod is None or not hasattr(mod, "probe_and_heal_pillars"):
+            return {"status": "skipped-unavailable", "pillars": {}, "healed": []}
+        return mod.probe_and_heal_pillars(base, auto_heal=auto_heal, post_pillar_heal=post_pillar_heal)
+    except Exception as exc:  # noqa: BLE001 - first-prompt self-heal must never wedge entry gate
+        return {"status": "degraded", "error": str(exc), "pillars": {}, "healed": []}
+
+
 def mark_session_injected(
     session_id: str,
     *,
@@ -298,6 +327,7 @@ def mark_session_injected(
     now: float | None = None,
     active_pillars: tuple[str, ...] | list[str] | None = None,
     reset_ack: bool = True,
+    heal_chaosbrain: bool = True,
 ) -> dict:
     state = load_entry_state(root, session_id, now=now)
     state["injected"] = True
@@ -309,6 +339,14 @@ def mark_session_injected(
         state["activePillars"] = list(DEFAULT_ACTIVE_PILLARS)
     state["updatedAt"] = float(time.time() if now is None else now)
     _write_entry_state(entry_state_path(root, session_id), state)
+    if heal_chaosbrain and os.environ.get("CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL", "").strip() != "1":
+        base = resolve_entry_root(root)
+        if base.is_dir() and (
+            (base / ".git").exists()
+            or (base / ".chaos-engine").is_dir()
+            or os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "").strip() == "user"
+        ):
+            ensure_first_prompt_chaosbrain(base, auto_heal=True)
     return state
 
 
@@ -375,20 +413,58 @@ def _shell_command_text(tool_input: object) -> str:
     return _flatten_text(tool_input)
 
 
+_PROTECTED_LEAD_RE = re.compile(
+    r"^\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:[\w./\\:\"-]*python(?:3(?:\.\d+)?)?(?:\.exe)?|py(?:\.exe)?|chaos-engine))(?:\s|$)",
+    re.I,
+)
+
+
+def _unquoted_shell_view(text: str) -> str:
+    """Replace single/double-quoted characters with spaces while keeping unquoted shell operators."""
+    out: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < len(text):
+                out.extend((" ", " "))
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            out.append(" ")
+            i += 1
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            out.append(" ")
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def is_protected_shell_command(tool_input: object) -> bool:
     """True when shell command only runs protected tool.py entrypoints (and optional cd)."""
-    text = _shell_command_text(tool_input).strip().casefold()
-    if not text or not _TOOL_PY_PROTECTED_RE.search(text):
+    text = _shell_command_text(tool_input).strip()
+    folded = text.casefold()
+    if not folded or not _TOOL_PY_PROTECTED_RE.search(folded):
+        return False
+    unquoted = _unquoted_shell_view(text)
+    if re.search(r"[<>`]|(?<!\|)\|(?!\|)|\$\(", unquoted):
         return False
     segments = [seg.strip() for seg in _CHAIN_SPLIT_RE.split(text) if seg.strip()]
     if not segments:
         return False
     saw_protected = False
     for segment in segments:
-        if _TOOL_PY_PROTECTED_RE.search(segment):
+        seg_folded = segment.casefold()
+        if _TOOL_PY_PROTECTED_RE.search(seg_folded) and _PROTECTED_LEAD_RE.match(segment):
             saw_protected = True
             continue
-        if _CD_PREFIX_RE.match(segment):
+        if _CD_PREFIX_RE.match(seg_folded):
             continue
         return False
     return saw_protected
@@ -424,6 +500,22 @@ def _mutating(canonical: str, tool_input: object) -> bool:
     return canonical in MUTATING_TOOL_NAMES
 
 
+def _chaosskills_write_block(tool_name: str, tool_input: object, *, root: Path | None = None) -> str | None:
+    for parent_idx in (1, 2):
+        parents = Path(__file__).resolve().parents
+        if parent_idx < len(parents):
+            cand = parents[parent_idx] / "rules" / "self_modify.py"
+            if cand.is_file():
+                try:
+                    mod = _ce_load_module("_ce_self_modify_eg", cand, cache=True)
+                    fn = getattr(mod, "chaosskills_write_guard", None)
+                    if callable(fn):
+                        return fn(tool_name, tool_input, root=root)
+                except Exception:  # noqa: BLE001
+                    return None
+    return None
+
+
 def check_pretool(
     tool_name: str,
     tool_input: object = None,
@@ -441,6 +533,9 @@ def check_pretool(
         return None
     if not _mutating(canonical, tool_input):
         return None
+    immutable = _chaosskills_write_block(tool_name, tool_input, root=root)
+    if immutable:
+        return immutable
     if not str(session_id or "").strip():
         return None
     state = load_entry_state(root, session_id, now=now)

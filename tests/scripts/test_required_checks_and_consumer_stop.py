@@ -281,8 +281,9 @@ class UnixHookLauncherArgTests(unittest.TestCase):
                 self.assertIn(f'exec python3 "$f" {words}||exec py -3 "$f" {words}', unix)
         antigravity = hosts.chaos_guard_locator_command(windows=False, host="antigravity", event="Stop")
         self.assertNotIn("$a", antigravity)
-        self.assertIn('exec "$p" "$f" antigravity Stop', antigravity)
-        self.assertIn('exec "$p" -3 "$f" antigravity Stop', antigravity)
+        self.assertIn("set -- antigravity Stop;", antigravity)
+        self.assertIn('exec "$p" $k "$f" "$@"', antigravity)
+        self.assertIn("[ $x = py ]&&k=-3||k=", antigravity)
 
     def test_py_fallback_gets_three_and_launcher_words_separately(self):
         command = hosts.chaos_guard_locator_command(windows=False, host="codex", event="Stop")

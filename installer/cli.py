@@ -91,9 +91,126 @@ def discover_python() -> list[str] | None:
     return None
 
 
+def _user_data_dir() -> Path:
+    override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
+    if override:
+        return Path(os.path.expandvars(os.path.expanduser(override)))
+    home_raw = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+    home = Path(os.path.expandvars(os.path.expanduser(home_raw))) if home_raw else Path.home()
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA", "").strip()
+        root = Path(os.path.expandvars(os.path.expanduser(base))) if base else home / "AppData" / "Local"
+        return root / "chaos-engine"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "chaos-engine"
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    root = Path(os.path.expandvars(os.path.expanduser(xdg))) if xdg else home / ".local" / "share"
+    return root / "chaos-engine"
+
+
+def _project_from_tool_args(argv: list[str]) -> Path | None:
+    for idx, arg in enumerate(argv):
+        if arg == "--project" and idx + 1 < len(argv) and argv[idx + 1].strip():
+            return Path(argv[idx + 1]).expanduser().resolve()
+        if arg.startswith("--project=") and arg.split("=", 1)[1].strip():
+            return Path(arg.split("=", 1)[1]).expanduser().resolve()
+    env_proj = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
+    if env_proj:
+        cand = Path(env_proj).expanduser().resolve()
+        if cand.is_dir():
+            return cand
+    return None
+
+
+def _git_main_root(start: Path) -> Path | None:
+    git_exe = shutil.which("git")
+    if not git_exe:
+        return None
+    res = subprocess.run([git_exe, "-C", str(start), "rev-parse", "--git-common-dir"], capture_output=True, text=True, check=False)
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    common = Path(res.stdout.strip())
+    if not common.is_absolute():
+        common = (start / common).resolve()
+    return common.parent.resolve()
+
+
+def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) -> Path | None:
+    """Resolve `tool.py` along project `.chaos-engine/tool.py` -> git_main_root -> active_user_payload."""
+    start = (project or Path.cwd()).resolve()
+    for cand in (start, *start.parents):
+        overlay_tool = cand / ".chaos-engine" / "tool.py"
+        if overlay_tool.is_file():
+            return overlay_tool
+    for cand in (start, *start.parents):
+        src_tool = cand / "harness" / "tool.py"
+        if src_tool.is_file():
+            return src_tool
+    main_root = _git_main_root(start)
+    if main_root is not None:
+        for rel in ((".chaos-engine", "tool.py"), ("harness", "tool.py")):
+            cand = main_root.joinpath(*rel)
+            if cand.is_file():
+                return cand
+    env_tool = os.environ.get("CHAOS_ENGINE_TOOL_PY", "").strip()
+    if env_tool:
+        p = Path(env_tool).expanduser()
+        if p.is_file():
+            return p
+    env_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+    if env_payload:
+        p = Path(env_payload).expanduser() / "tool.py"
+        if p.is_file():
+            return p
+    udata = _user_data_dir()
+    current = udata / "current" / "tool.py"
+    if current.is_file():
+        return current
+    receipt = udata / "user-receipt.json"
+    if receipt.is_file():
+        try:
+            raw_receipt = receipt.read_text(encoding="utf-8")
+            marker = '"commit"'
+            pos = raw_receipt.find(marker)
+            if pos != -1:
+                colon = raw_receipt.find(":", pos + len(marker))
+                q1 = raw_receipt.find('"', colon + 1) if colon != -1 else -1
+                q2 = raw_receipt.find('"', q1 + 1) if q1 != -1 else -1
+                commit = raw_receipt[q1 + 1 : q2].strip() if q1 != -1 and q2 != -1 else ""
+                if commit and (udata / "payload" / commit / "tool.py").is_file():
+                    return udata / "payload" / commit / "tool.py"
+        except OSError:
+            pass
+    payload_dir = udata / "payload"
+    if payload_dir.is_dir():
+        ranked = sorted(
+            ((p.stat().st_mtime, p / "tool.py") for p in payload_dir.iterdir() if p.is_dir() and (p / "tool.py").is_file()),
+            key=lambda item: item[0],
+            reverse=True,
+        )
+        if ranked:
+            return ranked[0][1]
+    if here is not None:
+        repo_tool = here.parent / "harness" / "tool.py"
+        if repo_tool.is_file():
+            return repo_tool
+    return None
+
+
 def main() -> int:
     here = Path(__file__).resolve().parent
     argv = sys.argv[1:]
+    if argv and argv[0] == "tool":
+        tool_args = argv[1:]
+        tool_py = resolve_tool_py(_project_from_tool_args(tool_args), here=here)
+        if tool_py is None:
+            sys.stderr.write("ChaosEngine tool.py not found in .chaos-engine/, git main root, or active user payload. fix-next: run chaos-engine install.\n")
+            return 1
+        py = discover_python()
+        if py is None:
+            sys.stderr.write("ChaosEngine requires Python 3.14 or newer. fix-next: install Python 3.14+ or rerun the ChaosEngine installer.\n")
+            return 1
+        return int(subprocess.run([*py, str(tool_py), *tool_args], check=False).returncode)
     name = target_for(argv)
     target = here / name
     if not target.is_file():

@@ -23,4 +23,5 @@ Keep ChaosEngine's coverage matrix, schema conformance, security checks, and rev
 | Testcontainers, WireMock, rollback, nightly k6 | [environments](environments.md) |
 | Expand-contract, flags, backward compatibility | [compatibility](compatibility-and-migrations.md) |
 | Pact consumer/provider, OpenAPI diffs, Kafka/SQS/webhooks | [consumer-contracts-and-async](consumer-contracts-and-async.md) |
+| Scrubbed HAR to inferred OpenAPI draft & replay hygiene | [traffic-to-spec](traffic-to-spec.md) |
 | pytest/httpx, REST Assured, Playwright, httptest, Specmatic/Microcks | [tooling](tooling.md) |

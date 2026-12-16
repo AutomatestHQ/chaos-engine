@@ -151,30 +151,33 @@ def check_harness_map_and_l1_catalog_parity(root: Path = ROOT) -> list[str]:
     l1_path = hroot / "references" / "level-1-catalog.md"
     cat_path = hroot / "references" / "catalog.md"
     map_path = hroot / "references" / "harness-map.md"
-    if idx_path.is_file() and l1_path.is_file() and cat_path.is_file():
+    if idx_path.is_file():
         try:
             index_doc = json.loads(idx_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             index_doc = {}
-        by_path = {
-            str(entry.get("path") or ""): entry
+        indexed_paths = {
+            str(entry.get("path") or "")
             for entry in (index_doc.get("entries") or [])
             if isinstance(entry, dict)
         }
-        l1_text = l1_path.read_text(encoding="utf-8")
-        cat_text = cat_path.read_text(encoding="utf-8")
         sroot = skills_root(root)
         if sroot.is_dir():
             for sk in sorted(sroot.glob("*/SKILL.md")):
                 rel = sk.relative_to(hroot).as_posix()
-                if rel == "skills/chaos-engine/SKILL.md":
-                    continue
-                entry = by_path.get(rel, {})
-                if entry.get("family") == "on-demand" and entry.get("name") != "security-audit":
-                    if f"../{rel}" not in l1_text:
-                        findings.append(f"on-demand skill missing from level-1-catalog.md: {rel}")
-                    if f"../{rel}" not in cat_text:
-                        findings.append(f"on-demand skill missing from catalog.md: {rel}")
+                if rel not in indexed_paths:
+                    findings.append(f"skill missing from harness-index.json: {rel}")
+    for stub_rel in (
+        "references/level-1-catalog.md",
+        "references/catalog.md",
+        "references/harness-map.md",
+        "references/router-contract.md",
+        "references/zero-llm-catalog.md",
+        "skills/chaos-engine/route-table.md",
+    ):
+        stub = hroot / stub_rel
+        if stub.is_file() and len(stub.read_bytes()) > 600:
+            findings.append(f"dispositioned catalog exceeds 600B stub cap: {stub_rel}")
     if map_path.is_file() and (hroot / "runtime" / "harness_map.py").is_file():
         from runtime import harness_map
 
@@ -184,6 +187,131 @@ def check_harness_map_and_l1_catalog_parity(root: Path = ROOT) -> list[str]:
         overflow = harness_map.overflow_finding(root, rendered)
         if overflow:
             findings.append(overflow)
+    return findings
+
+
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_RAW_CE_PATH_RE = re.compile(r"(?:python3\s+\.chaos-engine/|\.chaos-engine/|\.chaos-engine-state/)")
+
+
+def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | None]:
+    if not text.startswith("---\n"):
+        return None, text, "missing YAML frontmatter opening '---'"
+    marker = text.find("\n---\n", 4)
+    if marker < 0:
+        return None, text, "unclosed YAML frontmatter"
+    raw_fm = text[4:marker]
+    body = text[marker + 5 :]
+    try:
+        import yaml  # type: ignore[import-untyped]
+
+        parsed = yaml.safe_load(raw_fm)
+    except ImportError:
+        from scripts.ci.validate_agent_guidance import parse_frontmatter
+
+        parsed = parse_frontmatter(text)
+    except Exception as exc:  # noqa: BLE001
+        return None, body, f"invalid YAML frontmatter: {exc}"
+    if not isinstance(parsed, dict):
+        return None, body, "YAML frontmatter must be a mapping"
+    return parsed, body, None
+
+
+def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
+    """Phase-5 gate: strict yaml.safe_load + agentskills.io frontmatter/body & registration across harness/skills/** and addons/**."""
+    findings: list[str] = []
+    hroot = harness_root(root)
+    idx_path = hroot / "manifests" / "harness-index.json"
+    if not idx_path.is_file():
+        idx_path = root / "manifests" / "harness-index.json"
+    indexed_paths: set[str] = set()
+    if idx_path.is_file():
+        try:
+            doc = json.loads(idx_path.read_text(encoding="utf-8"))
+            indexed_paths = {str(e.get("path") or "") for e in (doc.get("entries") or []) if isinstance(e, dict)}
+        except (OSError, ValueError):
+            pass
+
+    skill_files: list[Path] = []
+    for base in (hroot / "skills", root / "addons"):
+        if base.is_dir():
+            skill_files.extend(sorted(base.rglob("SKILL.md")))
+    for skill_md in skill_files:
+        rel = skill_md.relative_to(root).as_posix()
+        text = skill_md.read_text(encoding="utf-8", errors="replace")
+        fm, body, err = _parse_yaml_frontmatter_strict(text)
+        if err is not None or fm is None:
+            findings.append(f"agentskills: {rel}: {err}")
+            continue
+        name = fm.get("name")
+        desc = fm.get("description")
+        if not isinstance(name, str) or not name.strip():
+            findings.append(f"agentskills: {rel}: missing frontmatter 'name'")
+        else:
+            if len(name) > 64:
+                findings.append(f"agentskills: {rel}: name exceeds 64 chars ({len(name)})")
+            if not _SLUG_RE.fullmatch(name):
+                findings.append(f"agentskills: {rel}: invalid slug name {name!r}")
+        if not isinstance(desc, str) or not desc.strip():
+            findings.append(f"agentskills: {rel}: missing frontmatter 'description'")
+        elif len(desc) > 1024:
+            findings.append(f"agentskills: {rel}: description exceeds 1024 chars ({len(desc)})")
+        body_lines = len(body.splitlines())
+        if body_lines >= 500:
+            findings.append(f"agentskills: {rel}: body has {body_lines} lines (must be < 500)")
+        if rel == "harness/skills/chaos-engine/SKILL.md":
+            words = len(body.split())
+            if words >= 500:
+                findings.append(f"agentskills: {rel}: startup router has {words} words (must be < 500)")
+
+        # Registration check
+        if skill_md.is_relative_to(hroot / "skills"):
+            h_rel = skill_md.relative_to(hroot).as_posix()
+            if indexed_paths and h_rel not in indexed_paths:
+                findings.append(f"agentskills: {rel}: unregistered in harness-index.json")
+        elif skill_md.is_relative_to(root / "addons"):
+            a_rel = skill_md.relative_to(root / "addons")
+            addon_dir = root / "addons" / a_rel.parts[0]
+            if len(a_rel.parts) == 2:
+                addon_json = addon_dir / "addon.json"
+                registered = (f"addons/{a_rel.as_posix()}" in indexed_paths) or addon_json.is_file()
+                if not registered:
+                    findings.append(f"agentskills: {rel}: unregistered in harness-index.json or addon.json")
+            else:
+                parent_skill = addon_dir / "SKILL.md"
+                addon_json = addon_dir / "addon.json"
+                ctl_blobs = "\n".join(
+                    p.read_text(encoding="utf-8", errors="replace")
+                    for p in sorted((addon_dir / "scripts").glob("*_ctl.py"))
+                    if p.is_file()
+                ) if (addon_dir / "scripts").is_dir() else ""
+                sub_rel = a_rel.relative_to(a_rel.parts[0]).as_posix()
+                registered = (
+                    (f"addons/{a_rel.as_posix()}" in indexed_paths)
+                    or (parent_skill.is_file() and sub_rel in parent_skill.read_text(encoding="utf-8", errors="replace"))
+                    or (addon_json.is_file() and (a_rel.parts[-2] in addon_json.read_text(encoding="utf-8", errors="replace") or sub_rel in addon_json.read_text(encoding="utf-8", errors="replace")))
+                    or (a_rel.parts[-2] in ctl_blobs)
+                )
+                if not registered:
+                    findings.append(f"agentskills: {rel}: unregistered in parent SKILL.md, addon.json, or *_ctl.py")
+    return findings
+
+
+def check_portable_skill_path_hygiene(root: Path = ROOT) -> list[str]:
+    """Phase-5 gate: reject raw `python3 .chaos-engine/` or hardcoded `.chaos-engine/` runtime paths in portable SKILL.md."""
+    findings: list[str] = []
+    sroot = skills_root(root)
+    if not sroot.is_dir():
+        return findings
+    for skill_md in sorted(sroot.glob("*/SKILL.md")):
+        rel = skill_md.relative_to(root).as_posix()
+        for lineno, line in enumerate(skill_md.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            lowered = line.casefold()
+            if "external-example" in lowered or "repo-only" in lowered:
+                continue
+            m = _RAW_CE_PATH_RE.search(line)
+            if m:
+                findings.append(f"path-hygiene: {rel}:{lineno}: hardcoded {m.group(0)!r} in portable SKILL.md")
     return findings
 
 
@@ -197,6 +325,8 @@ def main(argv: list[str] | None = None) -> int:
         *check_l2_index_and_links(),
         *check_docs_sync_and_links(),
         *check_harness_map_and_l1_catalog_parity(),
+        *check_agentskills_frontmatter_and_body(),
+        *check_portable_skill_path_hygiene(),
     ]
     for item in findings:
         print(item, file=sys.stderr)

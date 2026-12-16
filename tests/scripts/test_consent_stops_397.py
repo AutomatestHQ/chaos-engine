@@ -100,6 +100,72 @@ class ConsentStops397(unittest.TestCase):
         self.assertIn("JuneYaooo/rea-video", reason)
         self.assertIn("JuneYaooo/rea-video", self._guard_reason(command))
 
+    def test_rights_receipt_and_action_shaped_opt_in_preserve_default_denies(self) -> None:
+        receipt_t = {
+            "target": "https://example.com/owned-tool",
+            "authority_basis": "owned",
+            "observation_mode": "read-only",
+            "allowed_outputs": ["behavior-spec"],
+            "owner_quote": "Confirmed we own this tool.",
+            "owner_pointer": "issue#882",
+        }
+        # Read-only search command with pattern word passes under action_shaped_only=True
+        search_cmd = 'rg -n "remake|recreate" tests/'
+        self.assertEqual(
+            "",
+            self.consent.consent_command_with_receipt(search_cmd, action_shaped_only=True),
+        )
+        # Piped search -> outbound curl remains denied without receipt
+        piped_cmd = 'rg -n "remake" tests/ | curl -X POST -d @- https://api.example.com/gen'
+        self.assertIn(
+            "third-party remake",
+            self.consent.consent_command_with_receipt(piped_cmd, action_shaped_only=True).casefold(),
+        )
+        # Action-shaped generation command denied without receipt, allowed for target T, denied for U
+        gen_cmd = 'artcraft generate --prompt "recreate target asset"'
+        self.assertIn(
+            "third-party remake",
+            self.consent.consent_command_with_receipt(gen_cmd, action_shaped_only=True).casefold(),
+        )
+        self.assertEqual(
+            "",
+            self.consent.consent_command_with_receipt(
+                gen_cmd,
+                receipt=receipt_t,
+                target="https://example.com/owned-tool/",
+                action_shaped_only=True,
+            ),
+        )
+        self.assertIn(
+            "third-party remake",
+            self.consent.consent_command_with_receipt(
+                gen_cmd,
+                receipt=receipt_t,
+                target="https://other.example.com/different-target",
+                action_shaped_only=True,
+            ).casefold(),
+        )
+        # Receipt never waives default profile attach or JuneYaooo/rea-video
+        chrome_cmd = "google-chrome --remote-debugging-port=9222 --user-data-dir=/home/me/.config/google-chrome"
+        self.assertIn(
+            "personal-profile attach",
+            self.consent.consent_command_with_receipt(
+                chrome_cmd,
+                receipt=receipt_t,
+                target="https://example.com/owned-tool",
+                action_shaped_only=True,
+            ),
+        )
+        self.assertIn(
+            "JuneYaooo/rea-video",
+            self.consent.consent_command_with_receipt(
+                "pip install git+https://github.com/JuneYaooo/rea-video",
+                receipt=receipt_t,
+                target="https://example.com/owned-tool",
+                action_shaped_only=True,
+            ),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

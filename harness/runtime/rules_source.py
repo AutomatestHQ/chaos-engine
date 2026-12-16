@@ -25,7 +25,8 @@ GENERATED_ENTRY_FILES = (
     ".grok/hooks/lifecycle.json",
 )
 POINTER_FILES = frozenset({"CLAUDE.md", "GEMINI.md"})
-POLICY_FILES = frozenset({"AGENTS.md", ".github/copilot-instructions.md"})
+COPILOT_POINTER_FILE = ".github/copilot-instructions.md"
+POLICY_FILES = frozenset({"AGENTS.md"})
 MECHANICAL_FILES = frozenset({
     ".codex/config.toml",
     ".codex/hooks.json",
@@ -131,6 +132,11 @@ def policy_drift(files: dict[str, str] | None = None) -> list[str]:
                 errors.append(f"{relative}: not a thin @AGENTS.md pointer")
             if _POLICY_SENTENCE in text and hosts.normalize_marker_policy(text) != expected:
                 errors.append(f"{relative}: policy sentence drifted")
+        elif relative == COPILOT_POINTER_FILE:
+            if _POLICY_SENTENCE in text:
+                errors.append(f"{relative}: copied policy sentence")
+            if len(text.splitlines()) > 10 or "AGENTS.md" not in text:
+                errors.append(f"{relative}: not a thin AGENTS.md pointer")
         elif relative in POLICY_FILES:
             if hosts.normalize_marker_policy(text) != expected:
                 errors.append(f"{relative}: policy sentence drifted")

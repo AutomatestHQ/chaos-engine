@@ -292,13 +292,14 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
             (fx / "harness/identity.md").write_text("# id\n", encoding="utf-8")
             (fx / "harness/skills/demo-skill/SKILL.md").write_text("---\nname: demo-skill\ndescription: Demo\n---\n", encoding="utf-8")
             (fx / "harness/manifests/harness-index.json").write_text(
-                json.dumps({"entries": [{"name": "demo-skill", "path": "skills/demo-skill/SKILL.md", "family": "on-demand"}]}),
+                json.dumps({"entries": []}),
                 encoding="utf-8",
             )
-            (fx / "harness/references/level-1-catalog.md").write_text("# Catalog\n", encoding="utf-8")
+            (fx / "harness/references/level-1-catalog.md").write_text("# Catalog\n" + ("x" * 620), encoding="utf-8")
             (fx / "harness/references/catalog.md").write_text("# Catalog\n", encoding="utf-8")
             hits = vs.check_harness_map_and_l1_catalog_parity(fx)
-            self.assertTrue(any("level-1-catalog.md: skills/demo-skill/SKILL.md" in h for h in hits), hits)
+            self.assertTrue(any("skill missing from harness-index.json: skills/demo-skill/SKILL.md" in h for h in hits), hits)
+            self.assertTrue(any("exceeds 600B stub cap: references/level-1-catalog.md" in h for h in hits), hits)
 
 
     def test_antigravity_stop_transcript_fallback_and_merge_queue_delete_branch_guard(self):

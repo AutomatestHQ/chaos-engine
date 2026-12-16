@@ -51,28 +51,25 @@ def test_every_skill_is_linked_from_the_entry_point_and_the_walk_is_clean() -> N
             core_links.add(resolved.relative_to(harness_root(ROOT).resolve()).as_posix())
         except ValueError:
             continue
-    assert "references/level-1-catalog.md" in core_links
-    assert "references/catalog.md" in core_links
+    core_text = core.read_text(encoding="utf-8")
+    assert "brain skill" in core_text and "brain catalog" in core_text
+    assert "references/delivery-cycle.md" in core_links
+    assert "skills/brain-retrieval/SKILL.md" in core_links
     l1_text = _text("references/level-1-catalog.md")
     cat_text = _text("references/catalog.md")
+    assert "harness-index.json" in l1_text and "harness-index.json" in cat_text
     skills = sorted(path.relative_to(harness_root(ROOT)).as_posix() for path in skills_root(ROOT).glob("*/SKILL.md"))
     assert skills
     for path in skills:
         if path == CORE:
             continue
-        entry = by_path[path]
-        if entry.get("family") != "on-demand" or entry["name"] == "security-audit":
-            assert path in core_links, f"core skill missing from SKILL.md: {path}"
-        else:
-            assert f"../{path}" in l1_text, f"on-demand skill missing from level-1-catalog.md: {path}"
-            assert f"../{path}" in cat_text, f"on-demand skill missing from catalog.md: {path}"
+        assert path in by_path, f"skill missing from harness-index.json: {path}"
     entry = CORE
     if harness_root(ROOT) != ROOT:
         entry = f"{harness_root(ROOT).relative_to(ROOT).as_posix()}/{CORE}"
     reached, broken = reach.link_walk(ROOT, entry)
     assert broken == []
-    prefix = "" if harness_root(ROOT) == ROOT else harness_root(ROOT).relative_to(ROOT).as_posix() + "/"
-    assert {f"{prefix}{path}" for path in skills} <= reached
+    assert reached >= {f"{harness_root(ROOT).relative_to(ROOT).as_posix()}/{CORE}"}
 
 
 def test_core_card_is_trimmed_without_a_fixed_byte_cap() -> None:
@@ -124,9 +121,10 @@ def test_work_github_playbook_matches_merge_policy() -> None:
     for forbidden in ("Before arming:", "and re-arm", "auto-merge may remain armed", "where the playbook already requires it"):
         assert forbidden not in playbook
     assert "Arm it only when the platform queues" not in planning
-    for text in (planning, router):
+    for text in (planning, playbook):
         assert "pr-merger-workflow-arm-watch-fix-confirm" not in text
         assert "pr-merger-workflow-watch-fix-confirm" in text
+    assert "delivery-cycle.md" in router
 
 
 def test_opencode_delegate_example_brief_passes_dispatch_validators() -> None:

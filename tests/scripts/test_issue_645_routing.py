@@ -163,22 +163,32 @@ class TestIssue645Routing(unittest.TestCase):
         self.assertIn("escalation_reason", problem or "")
 
     def test_policy_copies_name_epic_skip_and_post_report_fixer(self) -> None:
-        paragraph_tokens = ("epic-skips-free", "epic-no-second-free", "follows-adv-or-ci-report", "quota miss stays at `high`", )
-        files = (ROOT / "harness/skills/chaos-engine/SKILL.md", ROOT / "harness/references/workflows/02-delegation.md", ROOT / "harness/references/preserved-decisions.md", ROOT / "harness/references/roles.md", )
+        paragraph_tokens = ("epic-skips-free", "epic-no-second-free", "follows-adv-or-ci-report", "quota miss stays at `high`")
+        files = (
+            ROOT / "harness/references/delivery-cycle.md",
+            ROOT / "harness/runtime/model_routing.py",
+            ROOT / "harness/references/workflows/02-delegation.md",
+            ROOT / "harness/references/preserved-decisions.md",
+            ROOT / "harness/references/roles.md",
+        )
         for path in files:
             text = path.read_text(encoding="utf-8")
             for token in paragraph_tokens:
                 self.assertIn(token, text, path.name)
-        skill = files[0].read_text(encoding="utf-8")
-        self.assertEqual(skill.count("lowest viable tier"), 1)
-        self.assertEqual(skill.count("### Delegation ladder"), 1)
-        roles = files[3].read_text(encoding="utf-8")
+        skill_text = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
+        for token in paragraph_tokens:
+            self.assertNotIn(token, skill_text)
+        self.assertIn("lowest viable tier", skill_text)
+        self.assertIn("### Delegation ladder", skill_text)
+        self.assertEqual(skill_text.count("lowest viable tier"), 1)
+        self.assertEqual(skill_text.count("### Delegation ladder"), 1)
+        roles = (ROOT / "harness/references/roles.md").read_text(encoding="utf-8")
         for token in ("initial-low", "escalated-after-fail", "complex-scope", "never `xhigh`"):
             self.assertIn(token, roles)
         routing = (ROOT / "harness/runtime/model_routing.py").read_text(encoding="utf-8")
         self.assertIn("adversarial", routing)
         self.assertNotIn("advisory or CI report", routing)
-        workflow = files[1].read_text(encoding="utf-8")
+        workflow = (ROOT / "harness/references/workflows/02-delegation.md").read_text(encoding="utf-8")
         self.assertIn("epic or high-complexity stall does not try another free model", workflow)
         self.assertIn("non-epic stall may still try another reachable free model", workflow)
 

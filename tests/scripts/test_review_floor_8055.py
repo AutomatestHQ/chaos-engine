@@ -140,5 +140,7 @@ def test_reviews_run_one_after_another():
     else:
         raise AssertionError("a zero-review path was accepted")
     card = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
+    cycle = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
     assert "review 1 with the self-accept push" in card
-    assert "Do not start both reviewers in one step" in card
+    assert "hard-to-reverse: 2 sequential" in card
+    assert "Do not start both reviewers in one step" in cycle

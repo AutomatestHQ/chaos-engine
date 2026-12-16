@@ -20,6 +20,7 @@ Scientific debugging loop. Load ONE card.
 | Postmortem and prevention | [postmortem-and-prevention.md](references/postmortem-and-prevention.md) |
 | 5-layer forensic pipeline audit | [pipeline-forensic-audit.md](references/pipeline-forensic-audit.md) |
 | Local repro, rewind & blast radius | [repro-artifacts-rewind-and-blast-radius.md](references/repro-artifacts-rewind-and-blast-radius.md) |
+| Variant search after confirmed bug | [variant-search.md](references/variant-search.md) |
 
 ## Rules
 

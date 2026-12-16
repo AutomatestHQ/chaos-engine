@@ -123,8 +123,11 @@ class IcmArchitectPhraseGates(unittest.TestCase):
         notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
         self.assertIn("RinDig/icm-architect", notices)
         skill = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-        # The thin router points at the design loop, which still names ICM Architect.
-        self.assertIn("design-loop.md", skill)
+        roles = (references_root(ROOT) / "roles.md").read_text(encoding="utf-8")
+        index_text = (ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8")
+        self.assertIn("chaos-engine tool brain catalog", skill)
+        self.assertIn("design-loop.md", roles)
+        self.assertIn("references/design-loop.md", index_text)
         design = (references_root(ROOT) / "design-loop.md").read_text(encoding="utf-8")
         self.assertIn("ICM Architect", design)
 

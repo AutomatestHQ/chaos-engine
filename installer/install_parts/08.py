@@ -202,6 +202,22 @@ def _run_install_command(args, requested, removed) -> object:
         return _HANDLED
     if getattr(args, "_user_scope", False):
         user_result = _install_user_scope(args)
+        if not bool(getattr(args, "dry_run", False)):
+            proj_dir = Path(args.project)
+            if bool(getattr(args, "migrate_to_user", False)) and (proj_dir / ".chaos-engine").is_dir():
+                if _migrate_project_to_user(sys.modules[__name__], proj_dir) and isinstance(user_result, dict):
+                    user_result["migratedFromProject"] = True
+                    user_result.pop("coexistence", None)
+            if not (proj_dir / ".chaos-engine").is_dir():
+                import runtime.setup_optimizer as _so
+
+                healed = _so.heal_orphaned_project_hooks(proj_dir)
+                if healed and isinstance(user_result, dict):
+                    existing = list(user_result.get("healedOrphanHooks") or [])
+                    for item in healed:
+                        if item not in existing:
+                            existing.append(item)
+                    user_result["healedOrphanHooks"] = existing
         _maybe_run_build_dsl(args, user_result)
         return user_result
     args.project = lift_consumer_project(Path(args.project))
@@ -415,7 +431,7 @@ def _doctor_result(project: Path) -> dict:
 def _command_result(args, extra) -> object:
     """Dispatch one subcommand; ``_HANDLED`` when it already printed its own output."""
     requested, removed, unknown = addon_catalog().split_flags(extra)
-    if unknown or ((requested or removed) and args.command != "install"):
+    if unknown or ((requested or removed) and args.command not in {"install", "upgrade"}):
         parser().parse_args()  # argparse reports the unrecognized arguments and exits
     validate_install_options(args)
     if args.command == "config":
@@ -520,11 +536,23 @@ def _command_result(args, extra) -> object:
     elif args.command == "init":
         result = _run_guided_init(args)
     elif args.command == "upgrade":
-        result = _run_guided_upgrade(args)
+        result = _run_guided_upgrade(args, requested=requested, removed=removed)
     elif args.command == "verify":
         result = verify_payload_report(args.project)
         if isinstance(result, dict) and not (result.get("drifted") or []):
-            names = _contract_blockers(Path(args.project))
+            project_path = Path(args.project)
+            names = _contract_blockers(project_path)
+            if fresh_tracked_overlay_without_hosts_receipt(project_path):
+                if names is not None and account_dependency_receipt_missing(project_path):
+                    names = [item for item in names if item not in {"graphify", "mempalace"}]
+                if not names:
+                    cli = _doctor_python_cli()
+                    print(
+                        "advisory: fresh checkout without local host receipt; run "
+                        f"`{cli} .chaos-engine/install.py repair --project . --component hosts` "
+                        "to initialize machine-local receipts",
+                        file=sys.stderr,
+                    )
             if names is None or names:
                 result = _needs_repair_payload(result, names or [])
     elif args.command == "restore-edits":
@@ -661,10 +689,10 @@ def _http_blocked_reason(error: urllib.error.HTTPError) -> str:
     return helpers.http_error_detail(error)
 
 
-def _visible_failure_text(message: str) -> str:
+def _visible_failure_text(message: str, *, root: Path | None = None) -> str:
     """Redact user-visible failure text. A redaction error withholds the original."""
     try:
-        return ce_ui.redact(message)
+        return ce_ui.redact(message, root=root)
     except Exception:
         return ce_ui._REDACTION_FAILED
 
@@ -695,7 +723,11 @@ def _report_blocked(args, error: BaseException) -> int:
     message, diagnostic_code = _blocked_diagnostic_code(args, error)
     if isinstance(error, urllib.error.HTTPError):
         message = _http_blocked_reason(error)
-    message = _visible_failure_text(message)
+    project_arg = getattr(args, "project", None)
+    message = _visible_failure_text(
+        message,
+        root=Path(project_arg) if project_arg is not None else None,
+    )
     if getattr(args, "json", False):
         print(
             json.dumps(

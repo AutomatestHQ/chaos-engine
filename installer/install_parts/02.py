@@ -16,7 +16,81 @@ def _ce_win_fs():
     return win_fs
 
 
+SKILLS_INTEGRITY_MANIFEST_REL = "manifests/skills-integrity.sha256"
+
+
+def _chaosskills_sealed_files(tree: Path) -> list[Path]:
+    """Return non-symlink immutable ChaosSkills/Identity files under `tree`."""
+    files: list[Path] = []
+    if not tree.is_dir() or tree.is_symlink():
+        return files
+    for sub in ("skills", "companions"):
+        base = tree / sub
+        if base.is_dir() and not base.is_symlink():
+            for path in sorted(base.rglob("*")):
+                if path.is_file() and not path.is_symlink():
+                    files.append(path)
+    for extra in (tree / "identity.md", tree / SKILLS_INTEGRITY_MANIFEST_REL):
+        if extra.is_file() and not extra.is_symlink():
+            files.append(extra)
+    return files
+
+
+def _set_chaosskills_readonly(tree: Path, *, readonly: bool) -> None:
+    """Toggle OS read-only permissions on ChaosSkills/Identity files without locking dirs."""
+    import stat
+
+    for path in _chaosskills_sealed_files(Path(tree)):
+        try:
+            mode = path.stat().st_mode
+            if os.name == "nt":
+                os.chmod(path, stat.S_IREAD if readonly else (stat.S_IWRITE | stat.S_IREAD))
+            else:
+                if readonly:
+                    os.chmod(path, mode & ~0o222)
+                else:
+                    os.chmod(path, mode | 0o200)
+        except OSError:
+            continue
+
+
+def _emit_skills_integrity_manifest(tree: Path) -> Path | None:
+    """Write `.chaos-engine/manifests/skills-integrity.sha256` inside atomic install/upgrade."""
+    target = Path(tree)
+    if not target.is_dir() or target.is_symlink():
+        return None
+    _set_chaosskills_readonly(target, readonly=False)
+    lines: list[str] = []
+    entries: list[tuple[str, Path]] = []
+    for sub in ("skills", "companions"):
+        base = target / sub
+        if base.is_dir() and not base.is_symlink():
+            for path in sorted(base.rglob("*")):
+                if path.is_file() and not path.is_symlink():
+                    entries.append((path.relative_to(target).as_posix(), path))
+    identity = target / "identity.md"
+    if identity.is_file() and not identity.is_symlink():
+        entries.append(("identity.md", identity))
+    for rel, path in sorted(entries, key=lambda item: item[0]):
+        try:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            lines.append(f"{digest}  {rel}")
+        except OSError:
+            continue
+    out = target / SKILLS_INTEGRITY_MANIFEST_REL
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f".{out.name}.tmp.{secrets.token_hex(4)}")
+    try:
+        tmp.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        tmp.replace(out)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+    return out
+
+
 def _ce_safe_rmtree(path, ignore_errors: bool = False) -> None:
+    _set_chaosskills_readonly(Path(path), readonly=False)
     try:
         _ce_win_fs().safe_rmtree(Path(path))
     except Exception:
@@ -629,6 +703,7 @@ def sync_repository_overlay_from_source(project: Path, commit: str | None = None
     When ``commit`` is a git object and local SOURCE bytes are not that commit,
     keep the published payload (#6121).
     """
+    _set_chaosskills_readonly(project / INSTALL_DIRECTORY, readonly=False)
     match_path = runtime_module(checkout_root(), "overlay_match.py")
     if not match_path.is_file():
         return
@@ -841,6 +916,8 @@ def _upgrade_same_commit_in_place(
     sync_repository_overlay_from_source(project, commit)
     migrate_legacy_paths(project)
     precompile_hook_bytecode(project)
+    _emit_skills_integrity_manifest(target)
+    _set_chaosskills_readonly(target, readonly=True)
     return target
 
 
@@ -949,6 +1026,8 @@ def install(  # noqa: MC0001 - publication and compensation form one transaction
     ensure_cached_part_loader(target, source)
     precompile_hook_bytecode(project)
     _settle_user_overlay(project)
+    _emit_skills_integrity_manifest(target)
+    _set_chaosskills_readonly(target, readonly=True)
     return target
 
 
@@ -1478,6 +1557,8 @@ def rollback(  # noqa: MC0001 - cross-resource rollback is one journaled state m
             else:
                 previous_hosts.clear_rollback_intent(project, desired_commit, prior_commit)
             _reconcile_rollback_client_plugins(project, previous_hosts)
+            _emit_skills_integrity_manifest(target)
+            _set_chaosskills_readonly(target, readonly=True)
             return target
     with (nullcontext() if _locked else project_lock(project)):
         _recover_transaction(project)
@@ -1499,6 +1580,8 @@ def rollback(  # noqa: MC0001 - cross-resource rollback is one journaled state m
         verify_install(backup)
         journal.unlink()
         del current
+    _emit_skills_integrity_manifest(target)
+    _set_chaosskills_readonly(target, readonly=True)
     return target
 
 
@@ -1606,6 +1689,7 @@ def restore_kept_edits(project: Path, stamp: str) -> dict[str, object]:
         raise ValueError(f"kept edits not found: {stamp}")
     copied: list[str] = []
     target = project / INSTALL_DIRECTORY
+    _set_chaosskills_readonly(target, readonly=False)
     for path in sorted(root.rglob("*")):
         if path.is_symlink() or not path.is_file():
             continue
@@ -1616,6 +1700,8 @@ def restore_kept_edits(project: Path, stamp: str) -> dict[str, object]:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, destination)
         copied.append(rel)
+    _emit_skills_integrity_manifest(target)
+    _set_chaosskills_readonly(target, readonly=True)
     return {"status": "restored", "stamp": stamp, "files": copied}
 
 

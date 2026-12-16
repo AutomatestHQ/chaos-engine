@@ -29,6 +29,7 @@ Graph and memory first, when it pays. Before broad discovery in a task area,
 run one bounded retrieve (`--store graphify` for what calls or depends on this;
 `--store mempalace` for what happened around this).
 One retrieve per task area, not per file. A cheap read does not wait for a store. A broad search is allowed and owes one retrieve for that session.
+One bounded attempt is enough; never retry, repair, refresh, mine, checkpoint, poll, or watch a store for an ordinary task, and never treat an index as authority over a live file.
 Skip it for harness files (everything in
 [harness-index.json](../manifests/harness-index.json)), for running a script, for files
 you named or that are already in the diff, and when the store is empty or

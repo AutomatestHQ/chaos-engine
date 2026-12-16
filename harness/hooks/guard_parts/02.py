@@ -327,6 +327,30 @@ def _needs_delete_guard(command: str) -> bool:
     return False
 
 
+def _positional_shell_bodies(commands: tuple[str, ...], cwd: Path) -> set[str]:
+    """Raw bodies of positional shell scripts already covered directly by *commands*."""
+    bodies: set[str] = set()
+    for cmd in commands:
+        parsed = tokens(cmd)
+        if not parsed:
+            continue
+        head, arguments = command_head(parsed)
+        lang = head.removesuffix(".exe")
+        if lang not in _SHELL_LANGS:
+            continue
+        if _flag_value(arguments, ("-c", "--command", "-Command", "-C")) is not None:
+            continue
+        script = _flag_value(arguments, ("-File", "-f")) if lang in {"pwsh", "powershell"} else None
+        if script is None:
+            script = _positional_script(arguments, ())
+        if not script:
+            continue
+        text = _read_script(script, cwd)
+        if text:
+            bodies.add(text)
+    return bodies
+
+
 def delete_guard_reason(commands: tuple[str, ...], cwd: Path) -> str:
     """Refuse deletes of untracked, dirty, or unpushed work (#7251); unsure parse refuses."""
     if not any(_needs_delete_guard(command) for command in commands):
@@ -334,7 +358,10 @@ def delete_guard_reason(commands: tuple[str, ...], cwd: Path) -> str:
     guard = _delete_guard()
     if guard is None:
         return ""
+    skip_bodies = _positional_shell_bodies(commands, cwd) if len(commands) > 1 else set()
     for command in commands:
+        if command in skip_bodies:
+            continue
         reason = guard.block_reason(command, cwd, cwd)
         if reason:
             return reason

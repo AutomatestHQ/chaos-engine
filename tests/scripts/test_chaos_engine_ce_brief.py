@@ -85,10 +85,15 @@ class CeBriefTests(unittest.TestCase):
         blob = str(payload).lower()
         for banned in ("token", "password", "api_key", "bearer"):
             self.assertNotIn(banned, blob)
+        from runtime.repo_layout import skills_root
+        brief_doc = (skills_root(ROOT) / "local-agency/references/brief-and-preflight.md").read_text(encoding="utf-8")
+        coach_doc = (skills_root(ROOT) / "local-agency/references/coach-loop.md").read_text(encoding="utf-8")
+        self.assertIn("ce_brief.py", brief_doc)
+        self.assertIn("dispatch.py", brief_doc)
+        self.assertIn("ce_brief.py", coach_doc)
         for cat in ("level-1-catalog.md", "zero-llm-catalog.md"):
-            text = (references_root(ROOT) / cat).read_text(encoding="utf-8")
-            for tok in ("ce_brief.py", "Dispatch CE brief", "dispatch.py"):
-                self.assertIn(tok, text)
+            text = (references_root(ROOT) / cat).read_text(encoding="utf-8")  # router-index
+            self.assertIn("tool.py catalog", text)
 
 if __name__ == "__main__":
     unittest.main()

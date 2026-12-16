@@ -16,7 +16,8 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
     sys.path.insert(0, str(_HARNESS))
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import vendor_root, hooks_root, runtime_root, skills_root, references_root  # noqa: E402
+from runtime.repo_layout import vendor_root, hooks_root, manifest_path, runtime_root, skills_root, references_root  # noqa: E402
+from runtime import harness_index  # noqa: E402
 
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
@@ -56,20 +57,17 @@ def load(path: Path, name: str):
 
 
 def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
-    """Parse `| name | description | path |` rows under ## Catalog."""
-    section = re.search(r"(?ms)^## Catalog\n(.*?)(?=^## |\Z)", skill_text)
-    if section is None:
-        raise ValueError("router missing ## Catalog")
+    """Parse `| name | kind | family | path | description |` rows from render_brain_catalog."""
     rows: dict[str, dict[str, str]] = {}
-    for line in section.group(1).splitlines():
+    for line in skill_text.splitlines():
         if not line.startswith("|"):
             continue
         if re.match(r"^\|\s*name\s*\|", line, re.I) or line.startswith("| ---"):
             continue
         parts = [part.strip() for part in line.strip().strip("|").split("|")]
-        if len(parts) < 3:
+        if len(parts) < 5:
             continue
-        name, description, path = parts[0], parts[1], parts[2]
+        name, _kind, _family, path, description = parts[0], parts[1], parts[2], parts[3].strip("`"), parts[4]
         if name.casefold() in {"name", "----", ""}:
             continue
         rows[name] = {"description": description, "path": path}
@@ -83,11 +81,12 @@ class HostParity5698Tests(unittest.TestCase):
         cls.hosts = load(runtime_root(ROOT) / "hosts.py", "ce_hosts_5698")
         cls.kernel = load(hooks_root(ROOT) / "kernel.py", "ce_kernel_5698")
         cls.skill = CANONICAL.read_text(encoding="utf-8")
-        cls.catalog = CATALOG.read_text(encoding="utf-8")
-        cls.contract = ROUTER_CONTRACT.read_text(encoding="utf-8")
+        cls.index = json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8"))
+        cls.catalog = harness_index.render_brain_catalog(cls.index)
+        cls.hooks_doc = (references_root(ROOT) / "lifecycle-hooks.md").read_text(encoding="utf-8")
 
     def test_router_catalog_lists_every_skill_and_role(self):
-        self.assertIn("references/catalog.md", self.skill)
+        self.assertIn("chaos-engine tool brain catalog", self.skill)
         rows = catalog_rows(self.catalog)
         skill_dirs = sorted(path.parent.name for path in SKILLS_ROOT.glob("*/SKILL.md"))
         for name in skill_dirs:
@@ -104,7 +103,7 @@ class HostParity5698Tests(unittest.TestCase):
             self.assertTrue(any(slug in key.casefold() or heading.casefold() in key.casefold() for key in rows), f"role missing from catalog: {heading}", )
 
     def test_companions_are_cataloged_not_body_loaded_by_default(self):
-        lowered = (self.skill + "\n" + self.contract).casefold()
+        lowered = (self.skill + "\n" + self.hooks_doc).casefold()
         self.assertNotIn("load both companion skills at the start of every task", lowered)
         self.assertIn("do not load companion skill bodies by default", lowered)
         rows = catalog_rows(self.catalog)

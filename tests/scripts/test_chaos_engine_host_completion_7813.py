@@ -822,10 +822,16 @@ class InstallCommandDocsTests(unittest.TestCase):
                 self.assertIn(token, section, f"{relative} missing {token}")
 
     def test_harness_routes_docs_follow_the_change(self):
+        from runtime import harness_index
+        from runtime.repo_layout import manifest_path
         skill = (skills_root(CE) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
+        playbook = (references_root(CE) / "work-github-playbook.md").read_text(encoding="utf-8")
         reference = (references_root(CE) / "docs-follow-change.md").read_text(encoding="utf-8")
-        self.assertIn("references/docs-follow-change.md", skill)
-        self.assertIn("docs follow the change", skill.casefold())
+        catalog = harness_index.render_brain_catalog(json.loads(manifest_path(CE, "harness-index.json").read_text(encoding="utf-8")))
+        self.assertIn("chaos-engine tool brain catalog", skill)
+        self.assertIn("references/docs-follow-change.md", catalog)
+        self.assertIn("docs-follow-change.md", playbook)
+        self.assertIn("docs follow the change", playbook.casefold())
         self.assertIn("external-services inventory", reference)
         self.assertIn("docs/agentic/chaos-engine.mdx", reference)
         portable_body = reference.casefold().split("\n## proof", 1)[0]

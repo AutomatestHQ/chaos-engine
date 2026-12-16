@@ -145,7 +145,9 @@ class PortableLearn5847Tests(unittest.TestCase):
         self.assertIn("Do not vendor a Grok TUI learn-traces workflow", traces)
         self.assertNotIn("learn-traces.rhai", traces)
         self.assertIn("learn_traces.py learn", harness)
-        self.assertIn("learn --out", catalog)
+        self.assertIn("learn --out", harness)
+        self.assertIn("harness-learn.md", catalog)
+        self.assertIn("tool.py catalog", catalog)
         overlay = ROOT
         hits = list(overlay.rglob("*learn-traces.rhai"))
         self.assertEqual([], hits)

@@ -12,19 +12,19 @@ Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](refe
 
 | Question | Move |
 | --- | --- |
-| Gate p90 >10m or open-to-merge median >15m | Measure; move slowest leg off PR tier |
-| Leg >5m, no PR-only regression in ~20–30 runs, main runs it | Push-to-main or nightly |
-| Unused quality layer | Keep unless repeated waste |
+| Gate p90 >10m or open->merge >15m | Measure; move slowest leg off PR tier |
+| Leg >5m, 0 PR-only breaks (~20-30 runs), main runs it | Push-to-main/nightly |
+| Unused layer | Keep unless repeated waste |
 | Post-merge red | Roll forward. One tracker. Never auto-revert |
-| Release publishes | Hard gate before publish. `continue-on-error` only after |
+| Release publish | Hard gate before; `continue-on-error` only after |
 | Privileged workflow | `pull_request_target`/`workflow_run` never check out PR code |
 
 ## Tiers
 
 | Tier | Runs | Rule |
 | --- | --- | --- |
-| PR | path-filtered build, unit, lint, required governance | only what must block |
-| Push to main | same filters, never cancelled, plus slow OS/E2E | tracker on red, auto-close on green |
+| PR | path-filtered build, unit, lint, governance | blockers only |
+| Push main | same filters, never cancelled, slow OS/E2E | 1 tracker, auto-close |
 | Nightly | full cross-OS, live, security, EAP | tracker, no `Closes` |
 | Release | full verify | never weakened |
 
@@ -33,12 +33,13 @@ Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](refe
 - Measure first: p50, p90, max, open-to-merge median.
 - Checks may move, not drop (keep ≥ coverage).
 - New gate: one real pass and one real fail.
-- Never move/loosen a gate without its log; pre-done flags advisory `GATE-*` leads (waive via `gate-justified: <reason>`).
-- **2-tier fast-loop:** Tier-1 `<30s` (targeted module + edited `test_*.py`; `-Djacoco.skip=true`, keep `@{argLine}` in `pom.xml`; no inner coverage/clean/upstream/serial matrix); Tier-2: `#600` splits/CI.
+- Never drop/loosen a gate without its log; pre-done flags advisory `GATE-*` (waive: `gate-justified: <reason>`).
+- **2-tier loop:** Tier-1 `<30s` (target module + `test_*.py`; `-Djacoco.skip=true`, keep `@{argLine}` in `pom.xml`; no coverage/clean/upstream/serial matrix); Tier-2: `#600` splits/CI.
 - Skill/ref edit: `overlay_pre_push.py --skill-doc`; one command owner.
 - Topic split (#600): run `python -m pytest -q -p no:cacheprovider -n auto tests` or workflow-pin suite pre-push (cmd + exit code). Installer-contract green != Harness; skip `watch_pr_checks.py` on mass-fail; offline: `blocking: unverifiable` + cmd.
-- One PR at a time; babysit to merged (`mergeQueueEntry`, not `autoMergeRequest`).
-- PR wait: event-wake (`watch_pr_checks.py --wake-file`), `--adaptive`, or `--interval` ≥15s; must not poll CI.
+- Remote-first PR routing (#881): run `git remote get-url origin` (`dev.azure.com` vs GitHub) + check repo-local PR helpers before `gh pr create`.
+- One PR at a time; babysit to merge (`mergeQueueEntry`, not `autoMergeRequest`).
+- PR wait: `watch_pr_checks.py --wake-file`, `--adaptive`, or `--interval` ≥15s; must not poll CI.
 - Required checks: concurrency group `github.run_id`, `cancel-in-progress: false`.
 - Empty cancelled `installer-contract` = reclaim: rerun once.
 - Pin actions to full SHA. Floor: `permissions: contents: read`.
@@ -46,4 +47,4 @@ Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](refe
 
 ## Report
 
-Before/after p50/p90 wait, open-to-merge median, PRs merged, admin items.
+Before/after p50/p90 wait, open->merge median, PRs merged, admin items.

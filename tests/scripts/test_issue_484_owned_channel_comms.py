@@ -260,10 +260,14 @@ class TestAC5IndexParityAndCatalog(unittest.TestCase):
         self.assertEqual(failures, [], f"Catalog failures: {failures}")
 
     def test_harness_optimization_invariants(self):
-        """The owned-channel-comms on-demand skill must be linked from level-1-catalog.md."""
+        """owned-channel-comms stays indexed in harness-index.json as on-demand without a markdown link in level-1-catalog.md."""
         l1_path = references_root(ROOT) / "level-1-catalog.md"
-        l1_text = l1_path.read_text(encoding="utf-8")
-        assert_owned_channel_catalog_predicate(l1_text)
+        l1_text = l1_path.read_text(encoding="utf-8")  # router-index
+        self.assertNotIn("](../addons/owned-channel-comms/SKILL.md)", l1_text)
+        index = json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8"))
+        row = next(e for e in index["entries"] if e["name"] == "owned-channel-comms")
+        self.assertEqual("addons/owned-channel-comms/SKILL.md", row["path"])
+        self.assertEqual("on-demand", row["family"])
 
     def test_owned_channel_comms_is_on_demand(self):
         """owned-channel-comms must have family 'on-demand' in harness-index.json."""

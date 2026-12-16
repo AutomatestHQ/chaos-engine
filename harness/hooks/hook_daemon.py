@@ -17,8 +17,29 @@ import secrets
 import socket
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+
+_TERMINAL_ENV_EXACT = frozenset({
+    "TMUX",
+    "TMUX_PANE",
+    "WEZTERM_PANE",
+    "WT_SESSION",
+    "ITERM_SESSION_ID",
+    "TERM_PROGRAM",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+})
+_TERMINAL_ENV_PREFIXES = ("ZELLIJ", "KITTY_", "CHAOS_ENGINE_PLAN_")
+
+
+def _is_forwarded_terminal_env(key: str) -> bool:
+    return key in _TERMINAL_ENV_EXACT or key.startswith(_TERMINAL_ENV_PREFIXES)
+
+
+def _caller_terminal_env(environ: Mapping[str, str] | None = None) -> dict[str, str]:
+    source = os.environ if environ is None else environ
+    return {str(k): str(v) for k, v in source.items() if _is_forwarded_terminal_env(str(k))}
 
 def _ce_loader_mod():
     try:
@@ -124,6 +145,7 @@ class _GuardDispatcher:
         cwd: str | None = None,
         host: str = "",
         event: str = "",
+        env_overrides: Mapping[str, str] | None = None,
     ) -> tuple[int, str, str]:
         if cwd:
             project = Path(cwd)
@@ -147,14 +169,23 @@ class _GuardDispatcher:
             old_cwd: str | None = os.getcwd()
         except OSError:
             old_cwd = None
-        old_env = {
-            k: os.environ.get(k)
-            for k in ("CHAOS_ENGINE_HOST", "CHAOS_ENGINE_HOOK_EVENT")
-        }
+        tracked_keys = {"CHAOS_ENGINE_HOST", "CHAOS_ENGINE_HOOK_EVENT"}
+        if env_overrides is not None:
+            tracked_keys.update(_TERMINAL_ENV_EXACT)
+            tracked_keys.update(k for k in os.environ if _is_forwarded_terminal_env(k))
+            tracked_keys.update(str(k) for k in env_overrides)
+        old_env = {k: os.environ.get(k) for k in tracked_keys}
         code = 0
         try:
             if cwd and Path(cwd).is_dir():
                 os.chdir(cwd)
+            if env_overrides is not None:
+                for key in list(os.environ):
+                    if _is_forwarded_terminal_env(key) and key not in env_overrides:
+                        os.environ.pop(key, None)
+                for key, val in env_overrides.items():
+                    if _is_forwarded_terminal_env(str(key)):
+                        os.environ[str(key)] = str(val)
             if host:
                 os.environ["CHAOS_ENGINE_HOST"] = host
             if event:
@@ -257,11 +288,14 @@ class Worker:
             cwd = doc.get("cwd")
             host = str(doc.get("host") or "")
             event = str(doc.get("event") or "")
+            raw_env = doc.get("env")
+            env_overrides = raw_env if isinstance(raw_env, dict) else None
         elif "hook_event_name" in doc or "hookEventName" in doc:
             raw_payload = payload
             cwd = doc.get("cwd")
             host = ""
             event = str(doc.get("hook_event_name") or doc.get("hookEventName") or "")
+            env_overrides = None
         else:
             return payload
         code, stdout, stderr = self.dispatcher.run(
@@ -269,6 +303,7 @@ class Worker:
             cwd=str(cwd) if isinstance(cwd, str) and cwd else None,
             host=host,
             event=event,
+            env_overrides=env_overrides,
         )
         return json.dumps({"exit_code": code, "stdout": stdout, "stderr": stderr})
 
@@ -490,6 +525,7 @@ def dispatch_via_daemon(
             "cwd": str(cwd) if cwd is not None else _safe_cwd_str(),
             "host": host or os.environ.get("CHAOS_ENGINE_HOST", ""),
             "event": event or os.environ.get("CHAOS_ENGINE_HOOK_EVENT", ""),
+            "env": _caller_terminal_env(),
         }
     )
     answer = ask(path, envelope)

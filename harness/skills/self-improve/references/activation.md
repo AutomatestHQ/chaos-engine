@@ -37,7 +37,7 @@ Activate the full protocol:
    that lesson into chat.
 4. A product lesson may use `python3 .chaos-engine/runtime/learning.py queue --track product`.
    Submit confirmed product candidates with `learning.py submit`.
-5. Persist durable Memory knowledge with `<python> .chaos-engine/tool.py memory save --stdin` (portable wrapper for `memory`) only — never
+5. Persist durable Memory knowledge with `chaos-engine tool memory save --stdin` only — never
    hand-edit `.memory/**` sidecars. If a body changed outside
    `tool.py memory save`, run `python3 .chaos-engine/skills/local-agency/scripts/tip_preflight.py --rehash <sidecar>`
    before push ([tip-churn preflight](../../../references/execution-workflows.md#tip-churn-preflight-batch-micro-fixes)).

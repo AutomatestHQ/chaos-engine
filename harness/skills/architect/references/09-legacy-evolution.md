@@ -25,7 +25,7 @@ Characterize before changing. Strangler over big bang.
 
 ## Checklist
 
-- [ ] Characterization tests
+- [ ] Characterization tests ([characterization-and-parity.md](../../test-engineering/references/characterization-and-parity.md))
 - [ ] Seams identified
 - [ ] Rollback plan
-- [ ] Retirement criteria stated
+- [ ] Retirement criteria & evidence stated (window, source, coverage)

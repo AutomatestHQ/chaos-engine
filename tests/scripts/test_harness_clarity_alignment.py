@@ -116,7 +116,7 @@ def test_f7_nine_host_gap_exit2_and_cursor_posttooluse_fail_open():
 
 
 def test_f8_implementation_batch_is_not_interrupted_for_consolidated_check():
-    block = _read("references/router-contract.md").split("4. Implement the full approved scope", 1)[1].split("\n5. ", 1)[0]
+    block = _read("references/delivery-cycle.md").split("4. Implement the full approved scope", 1)[1].split("\n  5. ", 1)[0]
     assert "test," not in block
     assert "consolidated Check" in block
     for word in ("review", "commit", "push"):

@@ -1067,6 +1067,19 @@
       "since": "1.20261206.1"
     },
     {
+      "name": "CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "1",
+      "optin": "opt-in",
+      "effect": "Set to 1 to force OpenCode `.opencode/skills/` mirror on non-Windows hosts (#893).",
+      "read_at": [
+        "runtime/user_layer.py:1324"
+      ],
+      "since": "1.20261216.0"
+    },
+    {
       "name": "CHAOS_ENGINE_ORG_HUB",
       "class": "user",
       "type": "str",
@@ -1104,6 +1117,19 @@
         "runtime/task_ledger.py:101"
       ],
       "since": "unknown"
+    },
+    {
+      "name": "CHAOS_ENGINE_PLAN_",
+      "class": "internal",
+      "type": "str",
+      "default": "unset",
+      "values": "",
+      "optin": "prefix",
+      "effect": "Prefix for CHAOS_ENGINE_PLAN_* terminal/pane env vars forwarded across hook_daemon (#903).",
+      "read_at": [
+        "hooks/hook_daemon.py:33"
+      ],
+      "since": "1.20261216.0"
     },
     {
       "name": "CHAOS_ENGINE_PLAN_MUX",
@@ -1503,6 +1529,19 @@
         "runtime/significance.py:241"
       ],
       "since": "unknown"
+    },
+    {
+      "name": "CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "1",
+      "optin": "opt-out",
+      "effect": "Set to 1 to skip first-prompt ChaosBrain 4-pillar self-heal in entry_gate (#892).",
+      "read_at": [
+        "hooks/entry_gate.py:342"
+      ],
+      "since": "1.20261216.0"
     },
     {
       "name": "CHAOS_ENGINE_SKIP_UPDATE_CHECK",

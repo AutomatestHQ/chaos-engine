@@ -408,6 +408,231 @@ def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
     return "\n".join(kept_lines), unquoted_subs
 
 
+_SAFE_BUILD_DIRS = frozenset({"target", "build", "dist", "out", ".build", "_build"})
+_VAR_REF_RE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+_MKTEMP_DIR_RE = re.compile(r"^(?:\$\(|`)mktemp\b")
+_PWD_CMD_RE = re.compile(r"^(?:\$\(|`)(?:pwd(?:\s+-[PL])?|git\s+rev-parse\s+--show-toplevel)(?:\)|`)$")
+
+
+def _positional_shell_script_with_subcommand(rest: list[str], cwd: Path) -> tuple[Path | None, str]:
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        if token == "--":
+            index += 1
+            break
+        if token in {"-o", "+o"}:
+            index += 2
+            continue
+        if token.startswith(("-", "+")) and len(token) > 1:
+            index += 1
+            continue
+        break
+    if index >= len(rest):
+        return None, ""
+    candidate = rest[index]
+    if not candidate or candidate == "-" or any(ch in candidate for ch in "$`*?\n"):
+        return None, ""
+    raw = Path(os.path.expanduser(candidate))
+    path = raw if raw.is_absolute() else (cwd / raw)
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None, ""
+        if path.stat().st_size > 256 * 1024:
+            return None, ""
+    except OSError:
+        return None, ""
+    subcmd = next((arg for arg in rest[index + 1:] if arg and not arg.startswith("-")), "")
+    return path, subcmd
+
+
+def _positional_shell_script(rest: list[str], cwd: Path) -> Path | None:
+    return _positional_shell_script_with_subcommand(rest, cwd)[0]
+
+
+def _scope_shell_subcommand_body(text: str, subcmd: str) -> str | None:
+    if not subcmd:
+        return None
+    match = re.search(rf"(?:function\s+)?{re.escape(subcmd)}\s*(?:\(\))?\s*\{{", text, re.MULTILINE)
+    if match is not None:
+        start = match.end() - 1
+        depth = 0
+        body_start = -1
+        for idx in range(start, len(text)):
+            if text[idx] == "{":
+                depth += 1
+                if body_start < 0:
+                    body_start = idx + 1
+            elif text[idx] == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[body_start:idx]
+    case_match = re.search(rf"^\s*{re.escape(subcmd)}\s*\)", text, re.MULTILINE)
+    if case_match is not None:
+        body = text[case_match.end():]
+        semi = body.find(";;")
+        return (body[:semi] if semi >= 0 else body).strip()
+    if subcmd.casefold() in {"show", "list", "status", "view", "get", "check", "diff", "log", "info", "help", "version"}:
+        cleaned = re.sub(
+            r"(?:function\s+)?\w+\s*(?:\(\))?\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",
+            "",
+            text,
+            flags=re.MULTILINE,
+        )
+        return cleaned if cleaned.strip() else ""
+    return None
+
+
+def _positional_shell_targets(pos_script: Path, subcmd: str, cwd: Path, *, cwd_computed: bool) -> list[tuple[str, bool, int]]:
+    try:
+        pos_text = pos_script.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    if not pos_text:
+        return []
+    if subcmd:
+        scoped = _scope_shell_subcommand_body(pos_text, subcmd)
+        if scoped is not None:
+            if not scoped.strip():
+                return []
+            pos_text = scoped
+    is_clean = _is_clean_tracked_repo_script(pos_script, cwd)
+    sub_found, _ = _command_targets(
+        pos_text,
+        cwd,
+        cwd_computed=cwd_computed,
+        clean_tracked=is_clean,
+        script_path=pos_script,
+    )
+    return sub_found
+
+
+def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
+    try:
+        if script_path.is_symlink() or not script_path.is_file():
+            return False
+        resolved = script_path.resolve()
+    except OSError:
+        return False
+    probe = _git(script_path.parent, "rev-parse", "--show-toplevel")
+    if probe.returncode != 0 or not probe.stdout.strip():
+        return False
+    try:
+        top = Path(probe.stdout.strip()).resolve()
+        rel = resolved.relative_to(top).as_posix()
+    except (OSError, ValueError):
+        return False
+    tracked = _git(top, "ls-files", "--error-unmatch", "--", rel)
+    if tracked.returncode != 0:
+        return False
+    status = _git(top, "status", "--porcelain", "--", rel)
+    if status.returncode != 0 or status.stdout.strip():
+        return False
+    diff_head = _git(top, "diff", "--quiet", "HEAD", "--", rel)
+    return diff_head.returncode == 0
+
+
+def _is_safe_build_output_target(target: Path, cwd: Path) -> bool:
+    try:
+        rel = target.resolve().relative_to(cwd.resolve())
+    except (OSError, ValueError):
+        return False
+    if not rel.parts or rel.parts[0] not in _SAFE_BUILD_DIRS:
+        return False
+    probe = _git(cwd, "rev-parse", "--show-toplevel")
+    if probe.returncode != 0 or not probe.stdout.strip():
+        return False
+    try:
+        top = Path(probe.stdout.strip()).resolve()
+        git_rel = target.resolve().relative_to(top).as_posix()
+    except (OSError, ValueError):
+        return False
+    tracked = _git(top, "ls-files", "--", git_rel)
+    return tracked.returncode == 0 and not tracked.stdout.strip()
+
+
+def _expand_script_vars(
+    value: str,
+    vars_map: dict[str, str],
+    cwd: Path,
+    script_path: Path | None,
+) -> str | None:
+    stripped = value.strip()
+    if _PWD_CMD_RE.match(stripped):
+        return str(cwd)
+    if script_path is not None and re.match(
+        r"""^\$\(\s*cd\s+["']?\$\(\s*dirname\s+["']?\$0["']?\s*\)(?P<rel>(?:/\.\.)*)["']?\s*&&\s*pwd(?:\s+-[PL])?\s*\)$""",
+        stripped,
+    ):
+        m = re.match(
+            r"""^\$\(\s*cd\s+["']?\$\(\s*dirname\s+["']?\$0["']?\s*\)(?P<rel>(?:/\.\.)*)["']?\s*&&\s*pwd(?:\s+-[PL])?\s*\)$""",
+            stripped,
+        )
+        base = script_path.parent
+        rel = (m.group("rel") or "") if m else ""
+        for _ in range(rel.count("..")):
+            base = base.parent
+        return str(base.resolve())
+    norm = re.sub(r"\$\(\s*pwd(?:\s+-[PL])?\s*\)|`pwd(?:\s+-[PL])?`", lambda _m: str(cwd), value)
+
+    def _sub(match: re.Match[str]) -> str:
+        name = match.group(1) or match.group(2)
+        if name in vars_map:
+            return vars_map[name]
+        return match.group(0)
+
+    expanded = _VAR_REF_RE.sub(_sub, norm)
+    if UNSURE.search(expanded) or glob.has_magic(expanded):
+        return None
+    return expanded
+
+
+def _is_mktemp_var_operand(operand: str, mktemp_vars: set[str]) -> bool:
+    m = re.fullmatch(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))(?:/(.*))?", operand)
+    if not m:
+        return False
+    name = m.group(1) or m.group(2)
+    if name not in mktemp_vars:
+        return False
+    sub = m.group(3) or ""
+    if ".." in sub.split("/") or UNSURE.search(sub):
+        return False
+    return True
+
+
+def _apply_clean_script_assignments(
+    words: list[str],
+    vars_map: dict[str, str],
+    mktemp_vars: set[str],
+    cwd: Path,
+    script_path: Path | None,
+) -> bool:
+    """If *words* is pure variable assignment(s), update *vars_map* / *mktemp_vars* and return True."""
+    if not words:
+        return False
+    idx = 0
+    if words[0] in {"export", "local", "readonly", "declare", "typeset"}:
+        idx = 1
+        while idx < len(words) and words[idx].startswith("-"):
+            idx += 1
+    if idx >= len(words) or not all(ENV_ASSIGNMENT.match(w) for w in words[idx:]):
+        return False
+    for item in words[idx:]:
+        name, rhs = item.split("=", 1)
+        if _MKTEMP_DIR_RE.match(rhs.strip()):
+            mktemp_vars.add(name)
+            vars_map.pop(name, None)
+            continue
+        expanded = _expand_script_vars(rhs, vars_map, cwd, script_path)
+        if expanded is not None and expanded not in {"", "/"}:
+            vars_map[name] = expanded
+            mktemp_vars.discard(name)
+        else:
+            vars_map.pop(name, None)
+            mktemp_vars.discard(name)
+    return True
+
+
 def _command_targets(
     command: str,
     cwd: Path,
@@ -415,6 +640,10 @@ def _command_targets(
     cwd_computed: bool = False,
     stdin_bodies: list[str] | None = None,
     stdin_computed: bool = False,
+    clean_tracked: bool = False,
+    script_path: Path | None = None,
+    vars_map: dict[str, str] | None = None,
+    mktemp_vars: set[str] | None = None,
 ) -> tuple[list[tuple[Path, bool]], Path]:
     """Every (path, follow_symlinks) a shell command would delete, against a tracked cwd.
 
@@ -423,6 +652,10 @@ def _command_targets(
     """
     found: list[tuple[Path, bool]] = []
     inherited_bodies = list(stdin_bodies or [])
+    local_vars = dict(vars_map or {})
+    if clean_tracked and "PWD" not in local_vars:
+        local_vars["PWD"] = str(cwd)
+    local_mktemp = set(mktemp_vars or ())
     try:
         events = _parse_shell(command)
     except ValueError as error:
@@ -504,6 +737,26 @@ def _command_targets(
         head, rest = _head(cmd.words)
         rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
         _refuse_computed_head(head, cmd.words)
+        if clean_tracked and _apply_clean_script_assignments(cmd.words, local_vars, local_mktemp, cwd, script_path):
+            continue
+        if clean_tracked and head == "trap" and rest:
+            trap_idx = 0
+            while trap_idx < len(rest) and rest[trap_idx].startswith("-") and rest[trap_idx] != "--":
+                trap_idx += 1
+            if trap_idx < len(rest) and rest[trap_idx] == "--":
+                trap_idx += 1
+            if trap_idx < len(rest) and rest[trap_idx]:
+                sub_found, _ = _command_targets(
+                    rest[trap_idx],
+                    cwd,
+                    cwd_computed=cwd_computed,
+                    clean_tracked=True,
+                    script_path=script_path,
+                    vars_map=local_vars,
+                    mktemp_vars=local_mktemp,
+                )
+                found.extend(sub_found)
+            continue
         if head == "eval":
             scripts: list[str] = []
             script = " ".join(rest)
@@ -616,7 +869,18 @@ def _command_targets(
                     continue
                 sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
                 found.extend(sub_found)
+            if not shell_scripts and not cwd_computed:
+                pos_script, subcmd = _positional_shell_script_with_subcommand(rest, cwd)
+                if pos_script is not None:
+                    found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed))
             continue
+
+        if head.endswith(".sh") and not cwd_computed and not cmd.heredocs and not cmd.here_strings:
+            pos_script = _positional_shell_script([head], cwd)
+            if pos_script is not None:
+                subcmd = next((arg for arg in rest if arg and not arg.startswith("-")), "")
+                found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed))
+                continue
 
         if head == "git":
             seg_cwd, seg_computed = _git_effective_cwd(rest, cwd, cwd_computed)
@@ -625,6 +889,54 @@ def _command_targets(
                 if seg_computed and _needs_computed_cwd([item for item, _mask in raw]):
                     raise Unsure("cd to a computed path before a delete")
                 found.extend(_expand_entries([(item, False, mask) for item, mask in raw], seg_cwd))
+            continue
+
+        if clean_tracked and head in {"rm", "unlink", "shred"}:
+            filtered_words: list[str] = []
+            filtered_masks: list[str] = []
+            saw_operand = False
+            after_opts = False
+            for w, m in zip(cmd.words, cmd.word_masks):
+                if w == head and not filtered_words:
+                    filtered_words.append(w)
+                    filtered_masks.append(m)
+                    continue
+                if not after_opts:
+                    if w == "--":
+                        after_opts = True
+                        filtered_words.append(w)
+                        filtered_masks.append(m)
+                        continue
+                    if w.startswith("-") and len(w) > 1:
+                        filtered_words.append(w)
+                        filtered_masks.append(m)
+                        continue
+                    after_opts = True
+                saw_operand = True
+                if _is_mktemp_var_operand(w, local_mktemp):
+                    continue
+                expanded = _expand_script_vars(w, local_vars, cwd, script_path)
+                if expanded is not None:
+                    filtered_words.append(expanded)
+                    filtered_masks.append("0" * len(expanded))
+                else:
+                    filtered_words.append(w)
+                    filtered_masks.append(m)
+            if saw_operand and not any(
+                (w != head and not w.startswith("-")) for w in filtered_words
+            ):
+                continue
+            seg_found = _segment_targets(
+                filtered_words,
+                cwd,
+                cwd_computed=cwd_computed,
+                quote_masks=filtered_masks,
+            )
+            found.extend(
+                (p, follow)
+                for p, follow in seg_found
+                if not _is_safe_build_output_target(p, cwd)
+            )
             continue
 
         found.extend(

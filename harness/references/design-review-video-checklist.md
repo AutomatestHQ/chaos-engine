@@ -13,11 +13,11 @@ design-skills add-on lesson index; load them on demand from that add-on.
 1. **Plan** first (options, riskiest assumption + check). Live/external: think-first.
 2. **Do** — one implementer.
 3. **Self-check** against the gates below. Stop at most 3 PDCA iterations, then escalate. A complex video or audio edit does not stop after one accepted cycle. It follows [Complex video or audio editing](#complex-video-or-audio-editing).
-4. **Independent adversarial reviews**: Adversarial review 1 starts with the push of the self-accepted head (not the implementer). Do not start both reviewers in one step. Develop, test, and accept the first review's findings before the second review starts. The author is neither reviewer. A complex video or audio edit does not sign off, publish, or share on that single pair.
-5. **Orchestrator SIGN** after the two adversarial reviews in [delivery cycle](delivery-cycle.md) pass, plus gate JSON.
+4. **Independent adversarial review**: Follow the 1-vs-2 review floor in [delivery cycle](delivery-cycle.md) (1 fresh-context adversarial review for ordinary reversible work; 2 sequential independent reviews for public-contract, hard-to-reverse, irreversible, or outbound work — never start both in one step; the author is neither reviewer).
+5. **Orchestrator SIGN** after the required adversarial review(s) in [delivery cycle](delivery-cycle.md) pass, plus gate JSON.
 6. **Publish / schedule** only after SIGN — upload owners only; design lane never uploads. A complex video or audio edit is not uploaded while a cycle is failed.
 7. **Retro** defects → ChaosEngine gate + review-brief block.
-8. **Share only approved deliverables** — after the two independent adversarial reviews + owner approval (named acceptance gate when applicable). A complex video or audio edit is shared only after the standing section is satisfied. Minimal reporting = results, decisions, blockers; no WIP samples or progress chatter (L65).
+8. **Share only approved deliverables** — after the required independent adversarial review(s) + owner approval (named acceptance gate when applicable). A complex video or audio edit is shared only after the standing section is satisfied. Minimal reporting = results, decisions, blockers; no WIP samples or progress chatter (L65).
 
 ### Video / caption (build + review + SIGN)
 - Ear-lock title to kept speech; spoken-lock keeps **scope words** (design L41);
@@ -89,7 +89,7 @@ An owner recording used as a spoken token is the pronunciation. An automatic tra
 Do not alter copied samples from an accepted recording to meet a silence floor.
 A spoken introduction follows [narration-review.md](design-review-video-checklist.md#narration-review).
 
-Before a spoken introduction is repaired, ask the owner whether to regenerate the whole file or patch the bad spans. The standing preference is to regenerate so the read stays consistent. The two adversarial reviewers apply the narration review checklist and this section. They do not pass an item they did not measure. Do not spell a dropped word in another writing system to force the token.
+Before a spoken introduction is repaired, ask the owner whether to regenerate the whole file or patch the bad spans. The standing preference is to regenerate so the read stays consistent. Independent adversarial reviewer(s) per [delivery cycle](delivery-cycle.md) apply the narration review checklist and this section. They do not pass an item they did not measure. Do not spell a dropped word in another writing system to force the token.
 
 A spoken introduction is one synthesis of the whole script.
 Do not splice a louder take into it.
@@ -378,7 +378,7 @@ performance stays one consistent read.
 
 Patch only after the owner says to patch.
 
-The two adversarial reviewers load this file and the standing section of
+Independent adversarial reviewer(s) per [delivery cycle](delivery-cycle.md) load this file and the standing section of
 the design review checklist. They measure every item they pass. A reviewer
 who cannot run the command does not pass the item.
 

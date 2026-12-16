@@ -221,7 +221,9 @@ class CeremonyTierTest(unittest.TestCase):
         text = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("# ChaosEngine", text)
         self.assertIn("## Iron laws", text)
-        self.assertIn("Do not read `.chaos-engine/hooks/*.py` or `runtime/*.py` to satisfy a gate; " "run the gate command or `--explain`.", text, )
+        self.assertIn("# ChaosEngine", text)
+        self.assertIn("chaos-engine tool pre-done", text)
+        self.assertNotIn("Do not read `.chaos-engine/hooks/*.py`", text)
 
 
 if __name__ == "__main__":

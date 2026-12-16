@@ -23,13 +23,17 @@ if INSTALLER_SPEC is None or INSTALLER_SPEC.loader is None:
 INSTALLER = importlib.util.module_from_spec(INSTALLER_SPEC)
 INSTALLER_SPEC.loader.exec_module(INSTALLER)
 CANONICAL_SKILL = skills_root(CORE) / "chaos-engine/SKILL.md"
-# #6176: the router card links the router contract that owns every moved section.
-ROUTER_CONTRACT = references_root(CORE) / "router-contract.md"
+DELIVERY_CYCLE = references_root(CORE) / "delivery-cycle.md"
+LIFECYCLE_HOOKS = references_root(CORE) / "lifecycle-hooks.md"
+HOST_PARITY = references_root(CORE) / "host-parity-matrix.md"
 
 
 def router_text() -> str:
-    """The router card plus the contract it always links, as one corpus."""
-    return CANONICAL_SKILL.read_text(encoding="utf-8") + "\n\n" + ROUTER_CONTRACT.read_text(encoding="utf-8")
+    """The router card plus canonical behavioral references."""
+    return "\n\n".join(
+        path.read_text(encoding="utf-8")
+        for path in (CANONICAL_SKILL, DELIVERY_CYCLE, LIFECYCLE_HOOKS, HOST_PARITY)
+    )
 
 CLEANUP_SCOPES = references_root(CORE) / "execution-workflows.md"
 TASK_ISOLATION = references_root(CORE) / "execution-workflows.md"
@@ -77,22 +81,37 @@ POSIX_ABSOLUTE_PATH = _MachinePathPattern()
 
 class ChaosEnginePortableCoreTest(unittest.TestCase):
     def test_validation_scope_recommends_balanced_and_ci_reruns_only_changed_tests(self):
-        guidance = router_text()
+        skill_text = CANONICAL_SKILL.read_text(encoding="utf-8")
+        cycle_text = DELIVERY_CYCLE.read_text(encoding="utf-8")
+        guidance = "\n\n".join(
+            (
+                skill_text,
+                cycle_text,
+                (references_root(CORE) / "token-budget-modes.md").read_text(encoding="utf-8"),
+                (references_root(CORE) / "context-firewall.md").read_text(encoding="utf-8"),
+            )
+        )
 
-        self.assertIn("balanced default", guidance)
-        self.assertIn("only tests created or edited", guidance)
-        self.assertIn("Do not rerun an entire test suite merely because CI failed", guidance)
-        self.assertNotIn("shaft", guidance.casefold())
-        self.assertIn("license: MIT", guidance)
-        self.assertNotIn("load both vendor skills", guidance.casefold())
-        self.assertLessEqual(len(guidance.splitlines()), 500)
+        self.assertIn("balanced default", cycle_text)
+        self.assertIn("only tests created or edited", cycle_text)
+        self.assertIn("Do not rerun an entire test suite merely because CI failed", cycle_text)
+        self.assertNotIn("shaft", skill_text.casefold())
+        self.assertNotIn("shaft", cycle_text.split("Validation scope and CI failures", 1)[1].split("\nMerge:", 1)[0].casefold())
+        self.assertIn("license: MIT", skill_text)
+        self.assertNotIn("load both vendor skills", skill_text.casefold())
+        self.assertLessEqual(len(skill_text.splitlines()), 500)
+        licenses_corpus = "\n".join(
+            (references_root(CORE) / name).read_text(encoding="utf-8")
+            for name in ("preserved-decisions.md", "work-github-playbook.md", "roles.md")
+        )
         for relative, disk_path in (
             ("work-github-playbook.md#context-economy", "references/work-github-playbook.md"),
             ("harness-learn.md#script-first", "references/harness-learn.md"),
             ("LICENSE", "LICENSE"),
             ("THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"),
         ):
-            self.assertIn(relative, guidance.replace("\\", "/"))
+            target_corpus = guidance if "#" in relative else licenses_corpus
+            self.assertIn(relative, target_corpus.replace("\\", "/"))
             located = references_root(CORE) / disk_path.removeprefix("references/") if disk_path.startswith("references/") else CORE / disk_path
             self.assertTrue(located.is_file(), disk_path)
 
@@ -136,11 +155,11 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertIn("references/routing.md", profile.read_text(encoding="utf-8"))
 
     def test_router_reads_selected_profile_when_portable_entrypoint_is_omitted(self):
-        skill = " ".join(router_text().split())
+        profiles_readme = " ".join((harness_root(CORE) / "profiles/README.md").read_text(encoding="utf-8").split())
         identity = " ".join((harness_root(CORE) / "identity.md").read_text(encoding="utf-8").split())
-        self.assertIn("profiles/<id>/entrypoint.md", skill)
-        self.assertIn("portable entrypoint on purpose", skill)
-        self.assertIn("A 404 on the portable link is not a skipped load.", skill)
+        self.assertIn("profiles/<id>/entrypoint.md", profiles_readme)
+        self.assertIn("portable entrypoint on purpose", profiles_readme)
+        self.assertIn("A 404 on the portable link is not a skipped load.", profiles_readme)
         self.assertIn("measure thrice, cut once", identity)
         truth = identity.split("<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->", 1)[1]
         truth = truth.split("<!-- CHAOSENGINE-IDENTITY-TRUTH:END -->", 1)[0]
@@ -349,10 +368,9 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertIn("silently no-ops the others", lowered)
 
     def test_canonical_cleanup_policy_is_portable_and_has_three_scopes(self):
-        canonical = router_text()
-        task_isolation_router = canonical.split("## Task isolation", 1)[1].split("## Operating contract", 1)[0]
+        perm = (references_root(CORE) / "permanent-rules.md").read_text(encoding="utf-8")
         cleanup_scopes = _cleanup_scopes_section()
-        self.assertIn("execution-workflows.md#cleanup-scopes)", task_isolation_router)  # #6176: section lives in references/router-contract.md
+        self.assertIn("execution-workflows.md#cleanup-scopes)", perm)
 
         for heading in ("#### Task scope (default)", "#### Repository scope (explicit)", "#### Machine scope (approval-gated)", ):
             self.assertIn(heading, cleanup_scopes)
@@ -404,7 +422,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         }
         for label, pattern in forbidden.items():
             with self.subTest(forbidden=label):
-                self.assertIsNone(pattern.search(task_isolation_router + cleanup_scopes))
+                self.assertIsNone(pattern.search(perm + cleanup_scopes))
 
         recipe = cleanup_scopes.split("##### Authorized default-branch reset recipe", 1)[1]
         compact_recipe = " ".join(recipe.split()).casefold()
@@ -418,9 +436,8 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertIn("no `--force-with-lease` to the configured default", compact_recipe)
 
     def test_task_isolation_gates_planning_on_a_clean_primary_checkout(self):
-        canonical = router_text()
-        task_isolation_router = canonical.split("## Task isolation", 1)[1].split("## Operating contract", 1)[0]
-        self.assertIn("execution-workflows.md#task-isolation)", task_isolation_router)  # #6176: section lives in references/router-contract.md
+        perm = (references_root(CORE) / "permanent-rules.md").read_text(encoding="utf-8")
+        self.assertIn("execution-workflows.md#task-isolation)", perm)
         task_isolation = _task_isolation_section()
         normalized = " ".join(task_isolation.split())
 
@@ -675,11 +692,11 @@ class OrchestratorModeContractTest(unittest.TestCase):
         self.assertIn("context_length_exceeded", delegation)
 
     def test_entrypoint_auto_switches_and_forbids_self_work_with_serial_default(self):
-        skill = self._skill()
-        self.assertIn("Select exactly one mode from [execution workflows]", skill)
-        self.assertIn("sole owner of workflow names, selection, switching, capacity fallback, and writer limits", skill)
-        self.assertIn("A missing peer does not weaken the workflow", skill)  # #6216 wording
         workflows = execution_workflows_corpus(CORE)
+        workflows_compact = re.sub(r"\s+", " ", workflows)
+        self.assertIn("## Select one workflow", workflows_compact)
+        self.assertIn("sole normative owner of execution-workflow selection", workflows_compact)
+        self.assertIn("A missing peer does not weaken the workflow", workflows_compact)  # #6216 wording
         self.assertIn("`ORCHESTRATOR + SINGLE IMPLEMENTER` stays valid when there is only one unit", workflows, )
         self.assertIn("Sequential orchestrated mode (`ORCHESTRATOR + SINGLE IMPLEMENTER`) is the default", workflows, )
         self.assertNotIn("Default to `ORCHESTRATOR + SINGLE IMPLEMENTER`", workflows)
@@ -706,15 +723,15 @@ class OrchestratorModeContractTest(unittest.TestCase):
     def test_portable_delegation_sentences_live_in_their_owning_files(self):
         delegation = execution_workflows_corpus(CORE)
         cleanup = execution_workflows_corpus(CORE)
-        contract = (references_root(CORE) / "router-contract.md").read_text(encoding="utf-8")
+        cycle = (references_root(CORE) / "delivery-cycle.md").read_text(encoding="utf-8")
         streams = (references_root(CORE) / "parallel-streams.md").read_text(encoding="utf-8")
         self.assertIn("same entry path as the main agent", delegation)
         self.assertIn("end-of-stream retrospective", delegation)
         self.assertIn("returns durable lessons to the root and does not open the terminal Learning Session pull request", delegation, )
         self.assertIn("one delegation retrospective", delegation)
         self.assertIn("clean only artifacts", cleanup)
-        self.assertIn("two independent adversarial reviews", contract)
-        self.assertIn("before orchestrator sign-off", contract)
+        self.assertIn("two independent adversarial reviews", cycle)
+        self.assertIn("before orchestrator sign-off", cycle)
         self.assertIn("fewest non-overlapping streams", streams)
         self.assertIn("one subagent per stream", streams)
         self.assertIn("disk, RAM, GPU", streams)

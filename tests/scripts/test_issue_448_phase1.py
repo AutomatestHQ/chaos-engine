@@ -58,6 +58,7 @@ def _isolated_env(tmp: Path) -> dict[str, str]:
     env["CHAOS_ENGINE_STORE_REGISTRY"] = str(tmp / "registry")
     env["CHAOS_ENGINE_TASKS_DIR"] = str(tmp / "tasks")
     env["CHAOS_ENGINE_HOST"] = "claude"
+    env["CHAOS_ENGINE_USER_OVERLAY"] = str(tmp / "user-overlay-absent")
     env.pop("CHAOS_ENGINE_CONTEXT_WINDOW", None)
     env.pop("CHAOS_ENGINE_HOST_CONFIG", None)
     env["TMPDIR"] = str(tmp)
@@ -160,17 +161,24 @@ def test_always_loaded_sum_routes_and_self_accept(tmp_path: Path) -> None:
     budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
     # 9500 matches BUNDLE_CAP. It holds the hookless bot-entry rules and the
     # issue 570 reply marks that did not fit in the previous 8000 ceiling.
-    assert measured <= 9500
+    assert measured <= 7200
     assert budget["bytes"] == measured
     assert "not a target" in budget["note"]
     assert "26635" in (manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8")
     skill = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-    block = re.search(r"<!-- HARNESS-ROUTES:START -->(.*)<!-- HARNESS-ROUTES:END -->", skill, re.S, )
-    assert block is not None
-    body = block.group(1)
+    assert "HARNESS-ROUTES" not in skill
+    assert "brain skill" in skill
+    assert "brain catalog" in skill
+    from runtime import harness_index as hi
+    body = hi.render_brain_catalog(json.loads((manifest_path(ROOT, "harness-index.json")).read_text(encoding="utf-8")))
     for target in ROUTES:
-        assert target in body
-    assert re.search(r"\[[a-r]\]", body) is None
+        resolved = (skills_root(ROOT) / "chaos-engine" / target).resolve()
+        assert resolved.is_file()
+        assert (
+            resolved.relative_to(harness_root(ROOT)).as_posix() in body
+            or len(resolved.read_bytes()) <= 600
+        )
+    assert re.search(r"\[[a-r]\]", skill) is None
     assert skill.count("review 1 with the self-accept push") == 1
     assert "(review 1 with the self-accept push)" not in skill
     assert "Read one of those" not in agents

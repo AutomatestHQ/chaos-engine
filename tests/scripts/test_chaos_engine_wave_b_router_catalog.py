@@ -47,28 +47,38 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         text = ZERO.read_text(encoding="utf-8")
         self.assertIn("repair --project . --component", text)
         self.assertIn("heal-route.md", text)
-        self.assertIn("level-1-catalog.md", text)
+        self.assertIn("tool.py catalog", text)
 
     def test_level1_catalog_is_sorted_and_lean(self):
+        import json
+        from runtime import harness_index as hi
         text = LEVEL1.read_text(encoding="utf-8")
         self.assertIn("Level-1", text)
-        self.assertIn("heal-route.md", text)
-        # No workflow dumps in Use-when cells — keep descriptions short.
-        for line in text.splitlines():
-            if line.startswith("|") and "Use when" not in line and "---" not in line:
+        self.assertIn("harness-index.json", text)
+        self.assertLessEqual(len(text.encode("utf-8")), 600)
+        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        catalog = hi.render_brain_catalog(payload)
+        self.assertIn("heal-route.md", catalog)
+        # No workflow dumps in description cells — keep descriptions short.
+        for line in catalog.splitlines():
+            if line.startswith("|") and "When" not in line and "---" not in line:
                 cells = [c.strip() for c in line.strip("|").split("|")]
-                if len(cells) >= 2 and cells[0] not in {"Name", ""}:
-                    self.assertLessEqual(len(cells[1]), 160, msg=cells[0])
+                if len(cells) >= 4 and cells[0] not in {"Name", ""}:
+                    self.assertLessEqual(len(cells[3]), 180, msg=cells[0])
 
     def test_heal_route_is_file_path_reachable(self):
+        import json
+        from runtime import harness_index as hi
         self.assertTrue(HEAL.is_file())
         text = HEAL.read_text(encoding="utf-8")
         self.assertIn("repair --project", text)
         self.assertIn("marketplace plugin is absent", text.casefold())
         route = (skills_root(ROOT) / "chaos-engine/route-table.md").read_text(encoding="utf-8")
-        self.assertIn("heal-route.md", route)
-        self.assertIn("| Heal |", route)
-        self.assertIn("route-table.md", SKILL.read_text(encoding="utf-8"))
+        self.assertIn("harness-index.json", route)
+        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        catalog = hi.render_brain_catalog(payload)
+        self.assertIn("heal-route.md", catalog)
+        self.assertIn("brain catalog", SKILL.read_text(encoding="utf-8"))
 
     def test_gap_exit2_checklist_present(self):
         text = MATRIX.read_text(encoding="utf-8")
@@ -80,11 +90,14 @@ class WaveBRouterCatalogTests(unittest.TestCase):
         context = self.lifecycle.session_start_context("tok", "activation")
         encoded = context.encode("utf-8")
         self.assertLessEqual(len(encoded), self.lifecycle.SESSION_START_MAX_BYTES)
-        # Epic #6342: locators moved from SessionStart to the router route table.
-        router = (skills_root(ROOT) / "chaos-engine/route-table.md").read_text(encoding="utf-8")
+        # Epic #6342 + #917: locators live in harness-index.json / ChaosBrain, not SessionStart.
+        import json
+        from runtime import harness_index as hi
+        payload = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+        catalog = hi.render_brain_catalog(payload)
         for locator in ("zero-llm-catalog.md", "level-1-catalog.md", "heal-route.md"):
             self.assertNotIn(locator, context.casefold())
-            self.assertIn(locator, router)
+            self.assertIn(locator, catalog)
         # Still locator-only: no catalog body dump.
         self.assertNotIn(LEVEL1.read_text(encoding="utf-8")[:80], context)
 

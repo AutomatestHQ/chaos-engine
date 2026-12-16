@@ -16,7 +16,7 @@ from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
 _INLINE_CODE_RE = re.compile(r"(?<!`)(`+)([^`\n]+?)\1(?!`)")
-_TOOL_INVOCATION_RE = re.compile(r"\btool\.py\s+\S")
+_TOOL_INVOCATION_RE = re.compile(r"(?:\btool\.py|chaos-?engine(?:-harness)?\s+tool)\s+\S")
 _TOKEN_RE = re.compile(r"^[\w.<>|{}/:-]+$")
 
 
@@ -62,6 +62,7 @@ def _parse_brain_subcommands(root: Path) -> set[str]:
     cli_src = _read(root / "harness" / "runtime" / "brain_cli.py")
     found = set(re.findall(r'command\s*==\s*"([a-z0-9-]+)"', bridge_src))
     found.update(re.findall(r'\[\s*"([a-z0-9-]+)"\s*\]', cli_src))
+    found.update(m for m in re.findall(r'\bcmd\s*==\s*"([a-z0-9-]+)"', cli_src) if m != "state-path")
     return found or {"map", "kg-query", "kg-add", "tunnel", "explain", "status"}
 
 
@@ -155,7 +156,10 @@ def citation_findings(root: Path = _REPO) -> list[str]:
                 expr = match.group(2)
                 if not _TOOL_INVOCATION_RE.search(expr):
                     continue
-                after = expr.split("tool.py", 1)[1].strip()
+                if "tool.py" in expr:
+                    after = expr.split("tool.py", 1)[1].strip()
+                else:
+                    after = re.split(r"chaos-?engine(?:-harness)?\s+tool\b", expr, maxsplit=1)[1].strip()
                 tokens = after.split()
                 if not tokens:
                     continue

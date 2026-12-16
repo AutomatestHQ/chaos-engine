@@ -54,8 +54,14 @@ class InstallReporter:
             and (self._tty or terminal_color_enabled(tty=False, environ=self._env))
         )
         self.cursor = self._tty and self._caps.cursor
-        # JetBrains and very narrow panes duplicate cursor-up redraws.
-        if self._env.get("TERM_PROGRAM") == "JetBrains-JediTerm" or self._width() < 50:
+        # JetBrains, tmux/screen, and very narrow panes duplicate cursor-up redraws.
+        term_name = str(self._env.get("TERM") or "")
+        if (
+            self._env.get("TERM_PROGRAM") == "JetBrains-JediTerm"
+            or bool(self._env.get("TMUX"))
+            or term_name.startswith(("tmux", "screen"))
+            or self._width() < 50
+        ):
             self.cursor = False
         # Dim and bold are intensity, not colour. A TTY keeps them when colour
         # is off. Dumb, JSON, quiet, a failed VT enable, and a plain log do not.
@@ -69,6 +75,8 @@ class InstallReporter:
         self._last_heartbeat: float | None = None
         self._last_progress_at = self.started
         self.failed_operation: str | None = None
+        self._failed_at_index: int | None = None
+        self._last_rendered_lines: list[str] | None = None
         self.failure_cause: str | None = None
         self.commit_label: str | None = None
         self.commit_full: str | None = None
@@ -278,14 +286,21 @@ class InstallReporter:
     def fail(self, cause: str | None = None) -> None:
         """Mark the running step failed so the last frame never says `running` (#6325)."""
         with self._lock:
-            if cause:
+            if cause and not (self.failed_operation and self.failure_cause):
                 self.failure_cause = " ".join(str(cause).split())
             self._last_progress_at = self.clock()
+            if self.failed_operation is not None:
+                return
             operation = self.current_operation or (self._in_flight[-1] if self._in_flight else None)
             if operation is None:
                 return
             self._pause_current(self.clock())
+            if self.current_operation == operation:
+                self.current_operation = None
+            if operation in self._in_flight:
+                self._in_flight.remove(operation)
             self.failed_operation = operation
+            self._failed_at_index = len(self.completed_operations)
             self.history.append((self.clock() - self.started, "FAIL", operation, 0.0))
             self.traces.append((self.clock() - self.started, f"FAIL {operation}"))
             self.trace_count += 1
@@ -388,10 +403,18 @@ class InstallReporter:
         self.stream.flush()
 
     def _operations(self) -> list[str]:
+        completed = list(self.completed_operations)
+        if self.failed_operation and self.failed_operation not in completed:
+            idx = (
+                len(completed)
+                if self._failed_at_index is None
+                else max(0, min(self._failed_at_index, len(completed)))
+            )
+            completed.insert(idx, self.failed_operation)
         return list(
             dict.fromkeys(
                 [
-                    *self.completed_operations,
+                    *completed,
                     *self._in_flight,
                     *([self.current_operation] if self.current_operation else []),
                     *self.remaining_operations,
@@ -657,6 +680,9 @@ class InstallReporter:
             else fit_visible_cells(line, budget, unicode=self._unicode)
             for line in lines
         ]
+        if self.cursor and self._lines and self._last_rendered_lines == lines:
+            return
+        self._last_rendered_lines = list(lines)
         self._hide_cursor()
         if self.cursor and self._env.get("TERM") != "dumb":
             self.stream.write("\x1b]9;4;1;50\x07")
