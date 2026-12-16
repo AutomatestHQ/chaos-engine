@@ -822,6 +822,170 @@ def _reprobe_managed_account_runtimes(
 
     return local, commands
 
+_WINDOWS_UV_BINARIES = ("uv.exe", "uvx.exe", "uvw.exe")
+_WINDOWS_UV_STALE_MARKER = ".ce-stale-"
+
+
+def _is_windows_system(system: str) -> bool:
+    return system.strip().casefold() in {"windows", "nt", "win32"}
+
+
+def _uv_install_dir() -> Path:
+    return _user_home() / ".local" / "bin"
+
+
+def _is_windows_file_in_use_error(error: BaseException) -> bool:
+    """True when Windows blocked overwriting an executable held open by another process."""
+    if getattr(error, "winerror", None) == 32:
+        return True
+    chunks = [
+        str(error),
+        str(getattr(error, "stderr", "") or ""),
+        str(getattr(error, "stdout", "") or ""),
+        str(getattr(error, "full_output", "") or ""),
+    ]
+    blob = "\n".join(chunks).casefold()
+    return any(
+        marker in blob
+        for marker in (
+            "being used by another process",
+            "sharing violation",
+            "winerror 32",
+            "os error 32",
+        )
+    )
+
+
+def _cleanup_stale_windows_uv_backups(install_dir: Path) -> None:
+    """Best-effort cleanup of prior rename-aside backups once processes release them."""
+    if not install_dir.is_dir():
+        return
+    for name in _WINDOWS_UV_BINARIES:
+        for candidate in install_dir.glob(f"{name}{_WINDOWS_UV_STALE_MARKER}*"):
+            try:
+                if not is_link_or_reparse(candidate) and candidate.is_file():
+                    candidate.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _restore_windows_uv_backups(renamed: list[tuple[Path, Path]]) -> bool:
+    """Restore rename-aside backups; return False if any backup failed to restore."""
+    restored_all = True
+    for source, backup in reversed(renamed):
+        if backup.exists():
+            try:
+                backup.replace(source)
+            except OSError:
+                restored_all = False
+    return restored_all
+
+
+def _rename_aside_windows_uv_binaries(install_dir: Path) -> list[tuple[Path, Path]]:
+    """Rename existing uv binaries aside so Windows uv-installer.ps1 can write fresh ones."""
+    if not install_dir.is_dir():
+        return []
+    renamed: list[tuple[Path, Path]] = []
+    suffix = f"{_WINDOWS_UV_STALE_MARKER}{os.getpid()}-{secrets.token_hex(4)}"
+    for name in _WINDOWS_UV_BINARIES:
+        source = install_dir / name
+        try:
+            is_regular = source.exists() and not is_link_or_reparse(source) and source.is_file()
+        except OSError:
+            is_regular = False
+        if not is_regular:
+            continue
+        backup = install_dir / f"{name}{suffix}"
+        try:
+            source.replace(backup)
+        except OSError:
+            _restore_windows_uv_backups(renamed)
+            return []
+        renamed.append((source, backup))
+    return renamed
+
+
+def _run_windows_uv_install_command(
+    command: list[str],
+    project: Path,
+    actions: dict[str, dict[str, object]],
+    commands: dict[str, str],
+    local: dict[str, dict[str, object]],
+    prerequisite_actions: dict[str, str],
+    *,
+    runner,
+) -> bool:
+    """Install/upgrade uv on Windows; return True if installed, False if healthy uv reused."""
+    install_dir = _uv_install_dir()
+    _cleanup_stale_windows_uv_backups(install_dir)
+    try:
+        _run_account_command(command, project, runner=runner)
+        return True
+    except (_AccountCommandError, OSError) as error:
+        if not _is_windows_file_in_use_error(error):
+            raise
+        active_error: BaseException = error
+        restore_ok = True
+        renamed = _rename_aside_windows_uv_binaries(install_dir)
+        if renamed:
+            try:
+                _run_account_command(command, project, runner=runner)
+            except BaseException as retry_error:
+                restore_ok = _restore_windows_uv_backups(renamed)
+                if (
+                    not isinstance(retry_error, (_AccountCommandError, OSError))
+                    or not _is_windows_file_in_use_error(retry_error)
+                ):
+                    raise
+                active_error = retry_error
+            else:
+                for _, backup in renamed:
+                    try:
+                        backup.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                return True
+        local_uv = local.get("uv") if isinstance(local.get("uv"), dict) else {}
+        existing_uv = commands.get("uv")
+        if (
+            restore_ok
+            and local_uv.get("healthy") is True
+            and isinstance(existing_uv, str)
+            and bool(existing_uv.strip())
+        ):
+            prerequisite_actions["uv"] = "reused"
+            uv_action = actions.get("uv")
+            resolved_uv = (
+                str(uv_action.get("resolvedVersion") or "latest")
+                if isinstance(uv_action, dict)
+                else "latest"
+            )
+            installed_uv = (
+                str(local_uv.get("version") or "existing")
+                if local_uv.get("version")
+                else "existing"
+            )
+            if isinstance(uv_action, dict):
+                uv_action["action"] = "reused"
+                uv_action["upgradeDeferredReason"] = "executable-in-use"
+            display_uv = _display_managed_path(install_dir / "uv.exe", project)
+            _stderr_note(
+                f"chaos-engine: uv upgrade to {resolved_uv} deferred because "
+                f"{display_uv} is in use by another process; "
+                f"reusing healthy uv {installed_uv}"
+            )
+            return False
+        display_uv = _display_managed_path(install_dir / "uv.exe", project)
+        redacted_error = _redact_probe_text(active_error)
+        raise _AccountCommandError(
+            f"uv installation failed because {display_uv} is locked by another process "
+            f"({redacted_error}). fix-next: close terminals, IDEs, or background uv/MCP processes "
+            f"using uv.exe and rerun the ChaosEngine installer",
+            stderr=_redact_probe_text(getattr(active_error, "stderr", "")),
+            stdout=_redact_probe_text(getattr(active_error, "stdout", "")),
+        ) from active_error
+
+
 def _install_non_reused_account_prerequisites(
     project: Path,
     specification: dict[str, object],
@@ -866,6 +1030,18 @@ def _install_non_reused_account_prerequisites(
         for command in prerequisite_commands[name]:
             if command[0] == "uv" and commands.get("uv"):
                 command = [commands["uv"], *command[1:]]
+            if name == "uv" and _is_windows_system(selected_system):
+                if not _run_windows_uv_install_command(
+                    command,
+                    project,
+                    actions,
+                    commands,
+                    local,
+                    prerequisite_actions,
+                    runner=runner,
+                ):
+                    break
+                continue
             try:
                 _run_account_command(command, project, runner=runner)
             except _AccountCommandError as error:
@@ -1087,6 +1263,8 @@ def _ensure_account_prerequisites(
     selected_system = system or (
         "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
     )
+    if _is_windows_system(selected_system):
+        selected_system = "windows"
     prerequisite_actions = {
         name: str(actions[name]["action"])
         for name in ("uv", "python", "node", "java")
