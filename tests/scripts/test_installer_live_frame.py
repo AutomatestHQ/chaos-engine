@@ -135,7 +135,7 @@ def _play(width: int, *, environ: dict[str, str] | None = None, stream=None):
 
 
 def _drive(reporter, tty, shots, shot, width):
-    reporter.announce(Path("/tmp/ce-frame-project"), "ShaftHQ/chaosengine-harness", "main")
+    reporter.announce(Path("/tmp/ce-frame-project"), "ShaftHQ/chaos-engine", "main")
     reporter.start("Resolve source", remaining=_remaining("Resolve source"))
     shot("start")
     reporter.note_commit(COMMIT)
@@ -266,7 +266,7 @@ def test_log_pipe_dumb_and_json_have_no_cursor_moves(kind: str) -> None:
         stream = io.StringIO()
     with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
         reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=env)
-        reporter.announce(Path("/tmp/ce-frame-project"), "ShaftHQ/chaosengine-harness", "main")
+        reporter.announce(Path("/tmp/ce-frame-project"), "ShaftHQ/chaos-engine", "main")
         reporter.start("Resolve source", remaining=("Download source",))
         reporter.complete("Resolve source", remaining=())
         reporter.complete("Resolve source", remaining=())

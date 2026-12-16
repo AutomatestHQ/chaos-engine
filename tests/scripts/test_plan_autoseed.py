@@ -221,7 +221,7 @@ def test_smart_matching_explicit_plan_delegation_and_post_tool_sync(tmp_path, mo
         guard = importlib.import_module("guard")
 
     guard._sync_plan_post_tool(
-        {"cwd": str(tmp_path), "tool_name": "Bash", "tool_response": {"stdout": "https://github.com/ShaftHQ/chaosengine-harness/pull/654\n"}, },
+        {"cwd": str(tmp_path), "tool_name": "Bash", "tool_response": {"stdout": "https://github.com/ShaftHQ/chaos-engine/pull/654\n"}, },
         "Bash",
         {"command": "gh pr create --draft"},
         ("gh pr create --draft",),

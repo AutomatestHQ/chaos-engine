@@ -167,7 +167,7 @@ HELD_BACK: dict[str, tuple[str, str, str]] = {
     "artcraft-suite-skills": (
         "e44d3a1ac48b8e3336741469a6e0c6cd2dd1ffc1",
         "145a4f1c9c6bdee4dc08fea5b7f8396ca11940f3",
-        "https://github.com/ShaftHQ/chaosengine-harness/issues/777",
+        "https://github.com/ShaftHQ/chaos-engine/issues/777",
     ),
 }
 
@@ -1199,7 +1199,7 @@ def main(
         action="store_true",
         help="Rewrite dependencies.json, install.sh, and install.ps1 together when a published stable release moves a linked pin. The weekly workflow does not pass this flag.",
     )
-    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "ShaftHQ/chaosengine-harness"))
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "ShaftHQ/chaos-engine"))
     args = parser.parse_args(argv)
     try:
         pins = load_pins(args.root)

@@ -11,7 +11,7 @@ from pathlib import Path
 INSTALL_COMMANDS = frozenset(
     {"install", "status", "doctor", "rollback", "uninstall", "repair", "addons", "init", "upgrade", "bundle", "cache", "explain", "verify", "restore-edits"}
 )
-DEFAULT_REPOSITORY = "ShaftHQ/chaosengine-harness"
+DEFAULT_REPOSITORY = "ShaftHQ/chaos-engine"
 
 
 def _is_migrate_request(argv: list[str]) -> bool:

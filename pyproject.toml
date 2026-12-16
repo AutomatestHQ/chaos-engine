@@ -5,11 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chaosengine-harness"
 dynamic = ["version"]
-description = "Local ChaosEngine harness CLI. This tree does not publish to PyPI."
+description = "ChaosEngine by Automatest — local SDLC agentic harness CLI. This tree does not publish to PyPI."
+authors = [{name = "Automatest"}]
 requires-python = ">=3.14"
 readme = "README.md"
 
+[project.urls]
+Homepage = "https://www.automatest.org/"
+Repository = "https://github.com/ShaftHQ/chaos-engine"
+Documentation = "https://shafthq.github.io/chaos/"
+
 [project.scripts]
+chaos-engine = "installer.cli:main"
 chaosengine-harness = "installer.cli:main"
 
 [tool.setuptools]

@@ -446,7 +446,7 @@ def _apply_upstream(receipt: dict) -> None:
         receipt["upstreamIssueUrls"] = (existing if isinstance(existing, list) else []) + urls
 
 
-HARNESS_UPSTREAM_REPO = "ShaftHQ/chaosengine-harness"
+HARNESS_UPSTREAM_REPO = "ShaftHQ/chaos-engine"
 
 
 def _default_gh(argv: list[str]):
@@ -472,7 +472,7 @@ def _issue_body(item: dict[str, str]) -> str:
     fields = {
         "Date": item.get("date") or "unrecorded",
         "Tip SHA": item.get("tip") or "0000000",
-        "PR/issue URLs": item.get("proof") or "https://github.com/ShaftHQ/chaosengine-harness",
+        "PR/issue URLs": item.get("proof") or "https://github.com/ShaftHQ/chaos-engine",
         "CI run/job URLs": item.get("ci") or "unrecorded",
         "Representative log excerpt": item.get("log") or item.get("proof") or "unrecorded",
         "Checkpoint": item.get("checkpoint") or "none",
@@ -501,7 +501,7 @@ def _same_open_issue(item: dict[str, str], issue: dict) -> str:
 
 
 def file_abstractable_upstream(note: str, *, runner) -> dict[str, object]:
-    """Search ShaftHQ/chaosengine-harness, then file or cite. Does not implement the change."""
+    """Search ShaftHQ/chaos-engine, then file or cite. Does not implement the change."""
     if runner is None:
         raise ValueError("runner required")
     checker = _load_sibling("enhancement_disposition.py")

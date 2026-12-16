@@ -32,7 +32,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 COMMIT = "1" * 40
-REPOSITORY = "ShaftHQ/chaosengine-harness"
+REPOSITORY = "ShaftHQ/chaos-engine"
 
 
 def load(name: str):
@@ -101,7 +101,7 @@ def tree_sha_of(files: dict[str, bytes]) -> str:
     return BOOT.source_directory_tree_sha({k: (v, False) for k, v in files.items()})
 
 
-def tarball(files: dict[str, bytes], top: str = "ShaftHQ-chaosengine-harness-1111111") -> bytes:
+def tarball(files: dict[str, bytes], top: str = "ShaftHQ-chaos-engine-1111111") -> bytes:
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w") as archive:
         for path, content in files.items():

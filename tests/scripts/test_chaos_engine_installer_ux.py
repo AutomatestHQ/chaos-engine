@@ -261,7 +261,7 @@ class InstallerUxTests(unittest.TestCase):
         # #135 / #706: unified 9x15 half-block mark rendered horizontally >= 64, stacked 32..63.
         wide = BOOTSTRAP.brand_lines(width=80, color=False, unicode=True)
         stacked = BOOTSTRAP.brand_lines(width=50, color=False, unicode=True)
-        narrow = BOOTSTRAP.brand_lines(width=30, color=False, unicode=True, repository="ShaftHQ/chaosengine-harness", ref="main", sha="0123456789abcdef0123456789abcdef01234567", )
+        narrow = BOOTSTRAP.brand_lines(width=30, color=False, unicode=True, repository="ShaftHQ/chaos-engine", ref="main", sha="0123456789abcdef0123456789abcdef01234567", )
         for index, (glyphs, _mask) in enumerate(BOOTSTRAP.BRAND_MARK_WIDE):
             self.assertTrue(wide[index].startswith("  " + glyphs), wide[index])
         for index, (glyphs, _mask) in enumerate(BOOTSTRAP.BRAND_MARK_STACK):
@@ -270,9 +270,9 @@ class InstallerUxTests(unittest.TestCase):
         self.assertTrue(narrow[0].startswith("[ChaosEngine "))
         self.assertLessEqual(len(narrow[0]), 30)
         self.assertTrue(narrow[0].endswith("…"))
-        full = BOOTSTRAP.brand_lines(width=120, color=False, unicode=False, repository="ShaftHQ/chaosengine-harness", ref="main", sha="0123456789abcdef0123456789abcdef01234567", )
+        full = BOOTSTRAP.brand_lines(width=120, color=False, unicode=False, repository="ShaftHQ/chaos-engine", ref="main", sha="0123456789abcdef0123456789abcdef01234567", )
         self.assertEqual(1, len(full))
-        self.assertIn("ShaftHQ/chaosengine-harness@main", full[0])
+        self.assertIn("ShaftHQ/chaos-engine@main", full[0])
         self.assertIn("(0123456789ab)", full[0])
         self.assertNotIn("…", full[0])
         colored = "\n".join(BOOTSTRAP.brand_lines(width=120, color=True, unicode=True, truecolor=True))
@@ -1118,7 +1118,7 @@ class InstallerUxTests(unittest.TestCase):
         self.assertIn("python3 .chaos-engine/install.py repair --project . --component <name>", filed)
         self.assertIn("python3 .chaos-engine/install.py doctor --project . --json", filed, )
         missing = BOOTSTRAP.heal_handoff_prompt("not available", "not a github url")
-        self._assert_fixed_issue_prompt(missing, "ShaftHQ/chaosengine-harness")
+        self._assert_fixed_issue_prompt(missing, "ShaftHQ/chaos-engine")
         self.assertIn("run doctor --json until required components are healthy", missing)
         self.assertNotIn("python3 .chaos-engine/install.py repair", missing)
         with unittest.mock.patch.object(BOOTSTRAP.os, "name", "nt"):
@@ -1969,7 +1969,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
                 unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), \
                 unittest.mock.patch.object(BOOTSTRAP, "detect_install_hosts", return_value=detected):
             reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
-            reporter.success(project, {"commit": "e" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"claude": {"status": "healthy"}}, repository="ShaftHQ/chaosengine-harness", )
+            reporter.success(project, {"commit": "e" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"claude": {"status": "healthy"}}, repository="ShaftHQ/chaos-engine", )
         visible = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", stream.getvalue())
         lines = visible.splitlines()
         starts = [index for index, line in enumerate(lines) if "Installed in" in line]
@@ -2012,9 +2012,9 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
                 unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), \
                 unittest.mock.patch.object(BOOTSTRAP, "detect_install_hosts", return_value=[("grok", "Grok", True)], ):
             reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
-            reporter.announce(project, "ShaftHQ/chaosengine-harness", "main")
+            reporter.announce(project, "ShaftHQ/chaos-engine", "main")
             reporter.start("Resolve source", remaining=())
-            reporter.success(project, {"commit": "a" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"grok": {"status": "healthy"}}, repository="ShaftHQ/chaosengine-harness", )
+            reporter.success(project, {"commit": "a" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"grok": {"status": "healthy"}}, repository="ShaftHQ/chaos-engine", )
         final = re.split(r"\x1b\[\d+F", stream.getvalue())[-1]
         plain = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", final)
         plain = re.sub(r"\x1b\[\?[0-9;]*[hl]", "", plain)
@@ -2036,7 +2036,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
                 total=1,
                 commit="f" * 40,
                 clients={"codex": {"status": "healthy"}},
-                repository="ShaftHQ/chaosengine-harness",
+                repository="ShaftHQ/chaos-engine",
                 source_label=None,
                 elapsed="00:01",
                 unicode=True,
@@ -2062,7 +2062,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ, self._clean_env(), clear=True), \
                 unittest.mock.patch.object(BOOTSTRAP, "detect_install_hosts", return_value=[("claude", "Claude Code", True)], ):
             reporter = BOOTSTRAP.InstallReporter(stream=stream)
-            reporter.success(project, {"commit": commit, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"claude": {"status": "healthy"}}, repository="ShaftHQ/chaosengine-harness", )
+            reporter.success(project, {"commit": commit, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"claude": {"status": "healthy"}}, repository="ShaftHQ/chaos-engine", )
         output = stream.getvalue()
         trace = (project / ".chaos-engine-state" / "install-trace.json").as_posix()
         self.assertIn(f"Resolved commit: {commit}", output)
@@ -2383,18 +2383,18 @@ class InstallerUxPolish594Test(unittest.TestCase):
             def isatty(self) -> bool: return True
 
         with unittest.mock.patch.object(boot, "detect_install_hosts", return_value=[]):
-            rep0 = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=1, total=1, commit="a" * 40, clients={}, repository="ShaftHQ/chaosengine-harness", source_label=None, elapsed="00:01")
+            rep0 = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=1, total=1, commit="a" * 40, clients={}, repository="ShaftHQ/chaos-engine", source_label=None, elapsed="00:01")
         self.assertIn("No supported AI agent", rep0)
         self.assertNotIn("Traceback", rep0)
 
-        rep_deg = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=19, total=20, commit="b" * 40, clients={"claude": {"status": "healthy"}}, attention=(("mempalace-config", "degraded", "disagree", "python3 .chaos-engine/install.py repair --project . --component mempalace"),), repository="ShaftHQ/chaosengine-harness", source_label=None, elapsed="00:02", unicode=True)
+        rep_deg = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=19, total=20, commit="b" * 40, clients={"claude": {"status": "healthy"}}, attention=(("mempalace-config", "degraded", "disagree", "python3 .chaos-engine/install.py repair --project . --component mempalace"),), repository="ShaftHQ/chaos-engine", source_label=None, elapsed="00:02", unicode=True)
         self.assertNotIn("Doctor healthy", rep_deg)
         self.assertIn("19/20", rep_deg)
         self.assertIn("Fix:", rep_deg)
         self.assertIn("repair --project . --component mempalace", rep_deg)
 
         with unittest.mock.patch.object(boot, "detect_install_hosts", return_value=[("claude", "Claude Code", True), ("grok", "Grok", True)]):
-            rep_grok = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=1, total=1, commit="c" * 40, clients={"claude": {"status": "healthy"}}, repository="ShaftHQ/chaosengine-harness", source_label=None, elapsed="00:01", probes={"grok": {"status": "healthy"}}, show_receipt_lines=False, width=100)
+            rep_grok = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=1, total=1, commit="c" * 40, clients={"claude": {"status": "healthy"}}, repository="ShaftHQ/chaos-engine", source_label=None, elapsed="00:01", probes={"grok": {"status": "healthy"}}, show_receipt_lines=False, width=100)
         self.assertIn("grok", rep_grok[rep_grok.index("Next"):])
         self.assertIn(".chaos-engine-state/install-trace.json", rep_grok)
         self.assertNotIn("/project/.chaos-engine-state/install-trace.json", rep_grok)
@@ -2422,7 +2422,7 @@ class InstallerUxPolish594Test(unittest.TestCase):
             self.assertLess(visible_len(line), 60, line)
 
         with mock.patch.object(boot, "detect_install_hosts", return_value=[("claude", "Claude Code", True), ("codex", "Codex", True), ("grok", "Grok", True)]):
-            rep_nar = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=1, total=1, commit="d" * 40, clients={"claude": {}, "codex": {}, "grok": {}}, repository="ShaftHQ/chaosengine-harness", source_label=None, elapsed="00:01", width=60, unicode=False)
+            rep_nar = boot.format_install_report(project=Path("/project"), doctor_status="healthy", healthy=1, total=1, commit="d" * 40, clients={"claude": {}, "codex": {}, "grok": {}}, repository="ShaftHQ/chaos-engine", source_label=None, elapsed="00:01", width=60, unicode=False)
         for line in rep_nar.splitlines():
             self.assertLessEqual(len(line), 60, line)
         self.assertIn("claude (active)", rep_nar)

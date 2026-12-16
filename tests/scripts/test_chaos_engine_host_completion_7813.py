@@ -801,7 +801,7 @@ class AddonSeparationTests(unittest.TestCase):
 class InstallCommandDocsTests(unittest.TestCase):
     """The one-liner is followed by the client inference contract (#7813)."""
 
-    ONE_LINER = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/' 'install.sh" | bash')
+    ONE_LINER = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/' 'install.sh" | bash')
     HEADING = "## Clients this command can complete"
     REQUIRED = (*HOST_IDS, *IMPLICIT_ENV, *NOT_IMPLICIT_ENV, "--hosts", "-Hosts", "--interactive", "Which clients should this install complete?", ".cursor/hooks.json", ".opencode/plugins/chaos-engine/index.js", )
 

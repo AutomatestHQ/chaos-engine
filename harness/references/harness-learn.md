@@ -987,10 +987,10 @@ Start: print `reason` and exit non-zero for `skipped` and `blocked` repair resul
 
 ### Proof
 
-- Merged delivery: https://github.com/ShaftHQ/chaosengine-harness/pull/457
+- Merged delivery: https://github.com/ShaftHQ/chaos-engine/pull/457
 - Merge commit: `c004ac1b8bf3ba39bd752b22bfd57f5f402eae18`
-- Closed issue: https://github.com/ShaftHQ/chaosengine-harness/issues/451
-- Surviving rule: https://github.com/ShaftHQ/chaosengine-harness/issues/458
+- Closed issue: https://github.com/ShaftHQ/chaos-engine/issues/451
+- Surviving rule: https://github.com/ShaftHQ/chaos-engine/issues/458
 - Printer: `install_parts/08.py` `_emit_result` for `command == repair`
 - Config write that landed in the same delivery: `install_parts/05.py` mempalace repair calls `ensure_mempalace_project_config` and sets payload `reason` when the write is skipped
 

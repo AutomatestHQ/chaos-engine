@@ -8,12 +8,12 @@ ChaosEngine installs a project-local harness core (`.chaos-engine/`) alongside t
 
 ```bash
 # Linux / macOS / WSL (user-scoped default; add --scope project for shared repo hooks)
-curl -fsSL https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh | bash
 ```
 
 ```powershell
 # Windows PowerShell 5.1 / 7+
-irm https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1 | iex
 ```
 
 On Windows, the installer filters out 0-byte `Microsoft\WindowsApps` stubs before selecting CPython 3.14+ and wraps staged swaps with file-lock retries (`WinError 5/32/145`). On Linux/macOS with `noexec /tmp`, staging falls back automatically to `${XDG_CACHE_HOME:-$HOME/.cache}/chaos-engine/tmp` while preserving corporate proxy (`HTTPS_PROXY`) and CA (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`) variables.

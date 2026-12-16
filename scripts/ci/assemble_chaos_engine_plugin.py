@@ -20,9 +20,9 @@ if str(_REPO) not in sys.path:
 from runtime.repo_layout import agent_plugins_root, manifest_path, skills_root  # noqa: E402
 
 SCHEMA_URL = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
-REPOSITORY = "https://github.com/ShaftHQ/chaosengine-harness"
+REPOSITORY = "https://github.com/ShaftHQ/chaos-engine"
 DESCRIPTION = "Neutral project-local software agent working harness."
-AUTHOR = {"name": "ChaosEngine contributors", "url": REPOSITORY}
+AUTHOR = {"name": "Automatest", "url": "https://www.automatest.org/"}
 # SHAFT scripts/agents/*.py are not in this repo. Do not copy them.
 # The zipapp is tool.py plus distributions.json portable runtimeFiles.
 RUNTIME_ENTRY = Path("tool.py")

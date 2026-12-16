@@ -207,8 +207,8 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         """#5253: adjacent literals in the documented POSIX one-liner go red."""
         source = Path(__file__).read_text(encoding="utf-8")
         snippet = source_segment_for_function(source, "test_documented_posix_one_liner_uses_explicit_concatenation")
-        posix_command = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"' + " | bash")
-        windows_command = ('irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1" | iex')
+        posix_command = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"' + " | bash")
+        windows_command = ('irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex')
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         install = install_doc(ROOT).read_text(encoding="utf-8")
         self.assertIn(posix_command, readme)
@@ -1772,7 +1772,7 @@ class Issue657BootstrapOrderAndUxTests(unittest.TestCase):
             project = Path(temporary)
             result = module._verify_and_activate(
                 project,
-                repository="ShaftHQ/chaosengine-harness",
+                repository="ShaftHQ/chaos-engine",
                 commit="a" * 40,
                 target=project / ".chaos-engine",
                 installer=installer,
@@ -1799,10 +1799,10 @@ class Issue657BootstrapOrderAndUxTests(unittest.TestCase):
             module.emit_install_failure(
                 "CE-INSTALL-FAILED",
                 module.InstallHealthError("Verify installation", doctor),
-                "ShaftHQ/chaosengine-harness",
+                "ShaftHQ/chaos-engine",
                 reporter=reporter,
                 project=project,
-                published_url="https://github.com/ShaftHQ/chaosengine-harness/issues/new",
+                published_url="https://github.com/ShaftHQ/chaos-engine/issues/new",
             )
         rendered = stream.getvalue()
         self.assertEqual(1, rendered.count("Doctor recovery-required (18/19)"))
@@ -1952,7 +1952,7 @@ spec.loader.exec_module(boot)
 inst = runpy.run_path(str(root / "installer" / "install.py"))
 rep = boot.InstallReporter(stream=io.StringIO(), environ={{"TERM": "dumb"}})
 assert rep.cursor is False
-rep.announce(Path({str(project)!r}), "ShaftHQ/chaosengine-harness", "main")
+rep.announce(Path({str(project)!r}), "ShaftHQ/chaos-engine", "main")
 rep.start("Download source", remaining=("Install core",), detail="downloading tarball")
 inst["_LIVE_SNAPSHOTS"].add(Path({str(snap_dir)!r}))
 inst["install_snapshot_trap"]()
@@ -1988,7 +1988,7 @@ sys.modules["boot818u"] = boot
 spec.loader.exec_module(boot)
 rep = boot.InstallReporter(stream=io.StringIO(), environ={{"CHAOS_ENGINE_QUIET": "1"}})
 rep.user_scope = True
-rep.announce(Path({str(user_proj)!r}), "ShaftHQ/chaosengine-harness", "main")
+rep.announce(Path({str(user_proj)!r}), "ShaftHQ/chaos-engine", "main")
 rep.start("Install core")
 os.kill(os.getpid(), signal.SIGTERM)
 """

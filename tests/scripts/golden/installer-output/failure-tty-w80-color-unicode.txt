@@ -4,7 +4,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -15,7 +15,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -30,7 +30,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -44,7 +44,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -59,7 +59,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -73,7 +73,7 @@
   ▄███▀▀   █ ▀███
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m /tmp/ce-golden-failure/failure-tty-w80-color-uni…
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main
   ▀███▄▄   █  ███
     ▀█████ █ ██▀ 
       ▀▀▀▀ █     
@@ -85,7 +85,7 @@
 
   [1;91m✗[0m [1;91mInstallation failed at step 2/3: Download source[0m
 
-  1. Report upstream: https://github.com/ShaftHQ/chaosengine-harness/issues/new?template=chaos-engine-installer.yml
+  1. Report upstream: https://github.com/ShaftHQ/chaos-engine/issues/new?template=chaos-engine-installer.yml
      <project>/.chaos-engine-state/failure-report-20261215T000000Z-golden.txt
   2. Fix locally with your agent · paste
      <project>/.chaos-engine-state/agent-prompt-20261215T000000Z-golden.md

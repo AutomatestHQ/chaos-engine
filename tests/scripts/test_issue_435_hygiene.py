@@ -420,7 +420,7 @@ def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -
     sys.path.insert(0, str(ROOT / "harness"))
     from runtime import credits, pre_done_review  # noqa: E402
 
-    doc = credits.collect_issue_credits("ShaftHQ/chaosengine-harness", [697], root=ROOT, offline_only=True)
+    doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", [697], root=ROOT, offline_only=True)
     trailers = credits.render_coauthor_trailers(doc)
     assert any("115443056+OmarElsheikh1@users.noreply.github.com" in t for t in trailers)
     assert credits.pre_done_credits_problems({"linked_issues": [697], "pr_body": "Closes #697", "commit_trailers": []}, root=ROOT, )
@@ -464,7 +464,7 @@ def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -
         if ep.startswith("users/"):
             return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 101 if "alice" in ep else 202, "name": ep.split("/")[-1].title()}), "")
         return subprocess.CompletedProcess(argv, 1, "", "err")
-    bulk = credits.collect_issue_credits("ShaftHQ/chaosengine-harness", [720, 719, 9999], root=ROOT, runner=fake_gh)
+    bulk = credits.collect_issue_credits("ShaftHQ/chaos-engine", [720, 719, 9999], root=ROOT, runner=fake_gh)
     logins = {c["login"] for c in bulk["contributors"]}
     assert {"alice", "bob"} <= logins and "prbot" not in logins and "ignored" not in logins
     assert len([c for c in calls if "issues?" in c[-1] or "comments?" in c[-1]]) == 2
@@ -500,7 +500,7 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     assert suspects and suspects[0][2] == "handle-stem-match"
 
     merged_doc = credits.collect_issue_credits(
-        "ShaftHQ/chaosengine-harness",
+        "ShaftHQ/chaos-engine",
         [697],
         root=ROOT,
         runner=lambda argv, **_kw: subprocess.CompletedProcess(

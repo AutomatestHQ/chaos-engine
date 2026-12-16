@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Install or upgrade ChaosEngine into the current directory.
 # Run this from the target project folder:
-#   curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh" | bash
+#   curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash
 # A fork passes its own raw install.sh URL as the first argument:
 #   curl -fsSL "$url" | bash -s -- "$url"
 set -eu
@@ -115,7 +115,7 @@ clear_quarantine() {
 prepend_homebrew_path
 
 # Latest-from-main channel. The receipt still pins the resolved 40-hex commit.
-DEFAULT_REPOSITORY=ShaftHQ/chaosengine-harness
+DEFAULT_REPOSITORY=ShaftHQ/chaos-engine
 DEFAULT_REF=main
 
 # Brand and live progress belong to bootstrap.py so curl|bash cannot double-paint.
@@ -487,7 +487,8 @@ assert_maven_tools_jdk_preflight() {
 resolve_ce_tmpdir() {
   for _cand in "${TMPDIR:-}" /tmp; do
     [ -n "$_cand" ] || continue
-    [ -d "$_cand" ] && [ -w "$_cand" ] || continue
+    [ -d "$_cand" ] || continue
+    [ -w "$_cand" ] || continue
     _probe="$_cand/.ce-exec-probe.$$"
     if (printf '#!/bin/sh\nexit 0\n' >"$_probe" && chmod +x "$_probe" && "$_probe" >/dev/null 2>&1); then
       rm -f "$_probe"
@@ -1318,7 +1319,7 @@ _ce_first_run_card() {
 }
 
 if [ -n "$_ce_show_card" ]; then
-  _ce_first_run_card
+  _ce_first_run_card "$@"
 fi
 
 if [ -n "$interactive" ]; then

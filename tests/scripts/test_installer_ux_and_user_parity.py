@@ -156,7 +156,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             ):
                 res = boot.install_latest(
                     proj,
-                    repository="ShaftHQ/chaosengine-harness",
+                    repository="ShaftHQ/chaos-engine",
                     branch="main",
                     skip_tools=True,
                     reporter=reporter,
@@ -176,8 +176,8 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             total=1,
             commit="a" * 40,
             clients={},
-            repository="ShaftHQ/chaosengine-harness",
-            source_label="ShaftHQ/chaosengine-harness@main",
+            repository="ShaftHQ/chaos-engine",
+            source_label="ShaftHQ/chaos-engine@main",
             elapsed="00:01",
             scope="project",
         )
@@ -188,8 +188,8 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
             total=1,
             commit="a" * 40,
             clients={},
-            repository="ShaftHQ/chaosengine-harness",
-            source_label="ShaftHQ/chaosengine-harness@main",
+            repository="ShaftHQ/chaos-engine",
+            source_label="ShaftHQ/chaos-engine@main",
             elapsed="00:01",
             scope="both",
         )

@@ -185,7 +185,7 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
         canonical_install_sh = (ROOT / "install.sh").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
-            init_origin(project, "https://github.com/ShaftHQ/chaosengine-harness.git")
+            init_origin(project, "https://github.com/ShaftHQ/chaos-engine.git")
             ce_dir = project / ".chaos-engine"
             ce_dir.mkdir(parents=True, exist_ok=True)
             (ce_dir / "install.sh").write_text(canonical_install_sh, encoding="utf-8")
@@ -203,7 +203,7 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
         canonical_install_sh = (ROOT / "install.sh").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
-            init_origin(project, "https://github.com/ShaftHQ/chaosengine-harness.git")
+            init_origin(project, "https://github.com/ShaftHQ/chaos-engine.git")
             ce_dir = project / ".chaos-engine"
             ce_dir.mkdir(parents=True, exist_ok=True)
             install_path = ce_dir / "install.sh"
@@ -246,6 +246,16 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
                 install_path.write_text(canonical_install_sh + "\n" + line + "\n", encoding="utf-8")
                 code, out = self._run_guarded_pretool("sh .chaos-engine/install.sh --yes --allow-dirty", project)
                 self.assertEqual(code, 0, (line, out))
+
+
+    def test_both_canonical_and_legacy_published_consumer_oneliners_allowed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            other = Path(td)
+            init_origin(other, "https://github.com/example/unrelated-app.git")
+            for slug in ("ShaftHQ/chaos-engine", "ShaftHQ/chaosengine-harness"):
+                url = f"https://raw.githubusercontent.com/{slug}/main/install.sh"
+                cmd = f'curl -fsSL "{url}" | bash -s -- "{url}"'
+                self.assertEqual("", self.reason(cmd, other), slug)
 
 
 if __name__ == "__main__":

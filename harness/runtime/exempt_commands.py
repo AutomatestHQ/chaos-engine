@@ -151,6 +151,9 @@ def _verify_executable(exec_tok: str, data_root: Path) -> tuple[bool, bool]:
         return False, False
 
     shims = (
+        data_root / "bin" / "chaos-engine",
+        data_root / "bin" / "chaos-engine.cmd",
+        data_root / "bin" / "chaos-engine.exe",
         data_root / "bin" / "chaosengine-harness",
         data_root / "bin" / "chaosengine-harness.cmd",
         data_root / "bin" / "chaosengine-harness.exe",

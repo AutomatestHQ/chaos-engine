@@ -40,11 +40,11 @@ class SourceCheckoutTest(unittest.TestCase):
 
     def test_url_present(self):
         code, out, err = self._capture([])
-        self.assertIn("https://github.com/ShaftHQ/chaosengine-harness/issues", out)
+        self.assertIn("https://github.com/ShaftHQ/chaos-engine/issues", out)
 
     def test_gh_issue_create_present(self):
         code, out, err = self._capture([])
-        self.assertIn("gh issue create --repo ShaftHQ/chaosengine-harness", out)
+        self.assertIn("gh issue create --repo ShaftHQ/chaos-engine", out)
 
     def test_posix_cd_tmpdir(self):
         code, out, err = self._capture([])
@@ -102,11 +102,11 @@ class InstalledConsumerCheckoutTest(unittest.TestCase):
 
     def test_url_present(self):
         code, out, err = self._capture([])
-        self.assertIn("https://github.com/ShaftHQ/chaosengine-harness/issues", out)
+        self.assertIn("https://github.com/ShaftHQ/chaos-engine/issues", out)
 
     def test_gh_issue_create_present(self):
         code, out, err = self._capture([])
-        self.assertIn("gh issue create --repo ShaftHQ/chaosengine-harness", out)
+        self.assertIn("gh issue create --repo ShaftHQ/chaos-engine", out)
 
     def test_posix_cd_tmpdir(self):
         code, out, err = self._capture([])

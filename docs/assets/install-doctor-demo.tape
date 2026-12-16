@@ -3,7 +3,7 @@ Set Theme "Catppuccin Mocha"
 Set FontSize 14
 Set Width 960
 Set Height 520
-Type "curl -fsSL https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh | bash"
+Type "curl -fsSL https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh | bash"
 Enter
 Sleep 4s
 Type "python3 .chaos-engine/install.py doctor --project ."

@@ -55,7 +55,7 @@ class FlagParityTests(unittest.TestCase):
         self.assertIn("--mode", bootstrap)
 
     def test_unset_choice_is_not_a_cli_value(self):
-        args = BOOTSTRAP.parser().parse_args(["--repository", "ShaftHQ/chaosengine-harness"])
+        args = BOOTSTRAP.parser().parse_args(["--repository", "ShaftHQ/chaos-engine"])
         self.assertIsNone(args.maven_tools_mode)
         self.assertIsNone(getattr(args, "channel", None))
         self.assertIsNone(getattr(args, "scope", None))
@@ -78,7 +78,7 @@ class FlagParityTests(unittest.TestCase):
             target = Path(temporary) / "bootstrap.py"
             target.write_bytes((installer_entry(ROOT, "bootstrap.py")).read_bytes())
             copied = load(target, "copied_bootstrap_config")
-            args = copied.parser().parse_args(["--repository", "ShaftHQ/chaosengine-harness", "--without-icm-architect"])
+            args = copied.parser().parse_args(["--repository", "ShaftHQ/chaos-engine", "--without-icm-architect"])
         self.assertTrue(args.without_icm_architect)
 
     def test_upgrade_persists_a_configured_component_opt_out(self):
@@ -135,7 +135,7 @@ class PrecedenceTests(unittest.TestCase):
             self.assertEqual(resolved.values["hosts.enabled"], ("gemini",))
             self.assertTrue(str(resolved.sources["hosts.enabled"]).startswith("env:"))
             parser = BOOTSTRAP.parser()
-            args = parser.parse_args(["--repository", "ShaftHQ/chaosengine-harness", "--hosts", "cursor"])
+            args = parser.parse_args(["--repository", "ShaftHQ/chaos-engine", "--hosts", "cursor"])
             flagged = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
             self.assertEqual(flagged.values["hosts.enabled"], ("cursor",))
             self.assertEqual(flagged.sources["hosts.enabled"], "cli")
@@ -154,7 +154,7 @@ class PrecedenceTests(unittest.TestCase):
                 copied = load(target, "copied_bootstrap_flag_beats_env")
                 project = root / "project"
                 project.mkdir()
-                args = copied.parser().parse_args(["--repository", "ShaftHQ/chaosengine-harness", "--project", str(project), "--hosts", "cursor", ])
+                args = copied.parser().parse_args(["--repository", "ShaftHQ/chaos-engine", "--project", str(project), "--hosts", "cursor", ])
                 previous = sys.modules.get("ce_install_config")
                 for name in module_keys:
                     sys.modules.pop(name, None)
@@ -334,7 +334,7 @@ class PrecedenceTests(unittest.TestCase):
             if not row.flags:
                 return
             flag = row.flags[0]
-            argv = ["--repository", "ShaftHQ/chaosengine-harness", flag]
+            argv = ["--repository", "ShaftHQ/chaos-engine", flag]
             if row.action not in {"store_true", "secret_guard_off"}:
                 argv.append(self._raw(row, 0))
             args = BOOTSTRAP.parser().parse_args(argv)

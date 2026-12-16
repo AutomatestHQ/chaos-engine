@@ -701,7 +701,7 @@ class AntigravitySupportTests(unittest.TestCase):
         guard = _load("ce_agy_guard_published", hooks_root(ROOT) / "guard.py")
         source = _module_text(hooks_root(ROOT) / "guard.py")
         self.assertNotIn('"sha" + "fthq', source)
-        command = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"' " | bash -s -- " '"https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.sh"')
+        command = ('curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"' " | bash -s -- " '"https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"')
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             subprocess.run(["git", "init"], cwd=project, check=True, capture_output=True)

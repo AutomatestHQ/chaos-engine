@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-REPO = "ShaftHQ/chaosengine-harness"
+REPO = "ShaftHQ/chaos-engine"
 PROOF = "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/8107"
 TEXT = "scan the surviving tip text for committed secrets"
 

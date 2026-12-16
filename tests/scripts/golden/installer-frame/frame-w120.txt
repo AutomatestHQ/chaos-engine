@@ -5,7 +5,7 @@
   ▄███▀▀   █ ▀███
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4
   ███    ██ █ ▀▀   Project    /tmp/ce-frame-project
-  ███▄     ▄█ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███▄     ▄█ ▀▀   Source     ShaftHQ/chaos-engine@main
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
       ▀▀▀▀ █
@@ -24,7 +24,7 @@
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -44,7 +44,7 @@
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -63,7 +63,7 @@
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -84,7 +84,7 @@
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -105,7 +105,7 @@
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -124,7 +124,7 @@
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -143,7 +143,7 @@
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -165,7 +165,7 @@ injected-provision-note
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -187,7 +187,7 @@ injected-provision-note
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -207,7 +207,7 @@ injected-provision-note
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀
@@ -228,7 +228,7 @@ injected-provision-note
     ▄█████ █ ▄▄▄
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   Project    /tmp/ce-frame-project
-  ███    ██ █ ▀▀   Source     ShaftHQ/chaosengine-harness@main
+  ███    ██ █ ▀▀   Source     ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   Commit     abababababab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀

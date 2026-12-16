@@ -137,7 +137,7 @@ def test_stage0_install_sh_and_ps1_guard_and_removed_whole_tree_snapshots(tmp_pa
 
     # Stage-0 bootstrap.py main also refuses empty dir with zero writes
     boot_proc = subprocess.run(
-        [sys.executable, str(ROOT / "installer" / "bootstrap.py"), "--project", str(empty), "--repository", "ShaftHQ/chaosengine-harness", "--scope", "project"],
+        [sys.executable, str(ROOT / "installer" / "bootstrap.py"), "--project", str(empty), "--repository", "ShaftHQ/chaos-engine", "--scope", "project"],
         cwd=empty,
         env=env,
         capture_output=True,
@@ -309,7 +309,7 @@ def test_rollback_runs_on_every_phase_failure_and_signals(tmp_path):
             mock.patch.object(boot, "install_user_layer", create=True),
         ):
             with pytest.raises(BaseException):
-                boot.install_latest(proj, repository="ShaftHQ/chaosengine-harness", branch="main", opener=mock.Mock(), reporter=boot.InstallReporter(stream=mock.MagicMock()), install_args=args, check_project=True)
+                boot.install_latest(proj, repository="ShaftHQ/chaos-engine", branch="main", opener=mock.Mock(), reporter=boot.InstallReporter(stream=mock.MagicMock()), install_args=args, check_project=True)
         assert agents.read_text(encoding="utf-8") == "# original\n"
 
 
@@ -396,7 +396,7 @@ def test_backup_security_traversal_low_disk_scheduled_job_and_real_sigterm(tmp_p
     (sig_proj / "package.json").write_text("{}\n", encoding="utf-8")
     (sig_proj / "AGENTS.md").write_text("# sig-orig\n", encoding="utf-8")
     ready_flag, script = tmp_path / "sig-ready", tmp_path / "sig_driver.py"
-    script.write_text(f"import importlib.util,io,pathlib,sys,threading\nfrom unittest import mock\nsys.path.insert(0,{str(ROOT)!r})\nspec=importlib.util.spec_from_file_location('ce_boot_sig',{str(ROOT/'installer'/'bootstrap.py')!r})\nboot=importlib.util.module_from_spec(spec);spec.loader.exec_module(boot)\nproj=pathlib.Path({str(sig_proj)!r})\ninstaller=mock.Mock()\ndef slow_install(p,*_a,**_k):\n    (pathlib.Path(p)/'AGENTS.md').write_text('# mutated-sigterm\\n',encoding='utf-8')\n    pathlib.Path({str(ready_flag)!r}).write_text('1',encoding='utf-8')\n    threading.Event().wait(30)\ninstaller.install_with_dependencies.side_effect=slow_install\nargs=mock.Mock(_resolved_scope='project',allow_non_project=False,allow_downgrade=False,keep_backup=False,overwrite_edits=False,skip_pack_post_install=True,_resolved_hosts=('grok',),_user_scope=False)\nwith mock.patch.object(boot,'resolve_latest',return_value=('a'*40,'main')),mock.patch.object(boot,'download_source',return_value=pathlib.Path({str(ROOT)!r})),mock.patch.object(boot,'load_installer',return_value=installer),mock.patch.object(boot,'install_user_layer',create=True):\n    try: boot.install_latest(proj,repository='ShaftHQ/chaosengine-harness',branch='main',opener=mock.Mock(),reporter=boot.InstallReporter(stream=io.StringIO()),install_args=args,check_project=True)\n    except KeyboardInterrupt as exc: raise SystemExit(getattr(exc,'signal_exit_code',130))\n", encoding="utf-8")
+    script.write_text(f"import importlib.util,io,pathlib,sys,threading\nfrom unittest import mock\nsys.path.insert(0,{str(ROOT)!r})\nspec=importlib.util.spec_from_file_location('ce_boot_sig',{str(ROOT/'installer'/'bootstrap.py')!r})\nboot=importlib.util.module_from_spec(spec);spec.loader.exec_module(boot)\nproj=pathlib.Path({str(sig_proj)!r})\ninstaller=mock.Mock()\ndef slow_install(p,*_a,**_k):\n    (pathlib.Path(p)/'AGENTS.md').write_text('# mutated-sigterm\\n',encoding='utf-8')\n    pathlib.Path({str(ready_flag)!r}).write_text('1',encoding='utf-8')\n    threading.Event().wait(30)\ninstaller.install_with_dependencies.side_effect=slow_install\nargs=mock.Mock(_resolved_scope='project',allow_non_project=False,allow_downgrade=False,keep_backup=False,overwrite_edits=False,skip_pack_post_install=True,_resolved_hosts=('grok',),_user_scope=False)\nwith mock.patch.object(boot,'resolve_latest',return_value=('a'*40,'main')),mock.patch.object(boot,'download_source',return_value=pathlib.Path({str(ROOT)!r})),mock.patch.object(boot,'load_installer',return_value=installer),mock.patch.object(boot,'install_user_layer',create=True):\n    try: boot.install_latest(proj,repository='ShaftHQ/chaos-engine',branch='main',opener=mock.Mock(),reporter=boot.InstallReporter(stream=io.StringIO()),install_args=args,check_project=True)\n    except KeyboardInterrupt as exc: raise SystemExit(getattr(exc,'signal_exit_code',130))\n", encoding="utf-8")
     proc = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         import threading
