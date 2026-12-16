@@ -330,19 +330,19 @@ def _schedule_home_problems(before: dict[str, bytes | None], after: dict[str, by
 def _real_user_data_dir(home: Path) -> Path:
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA", "").strip()
-        root = Path(base).expanduser() if base else home / "AppData" / "Local"
+        root = Path(os.path.expandvars(os.path.expanduser(base))) if base else home / "AppData" / "Local"
         return root / "chaos-engine"
     if sys.platform == "darwin":
         return home / "Library" / "Application Support" / "chaos-engine"
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
-    root = Path(xdg).expanduser() if xdg else home / ".local" / "share"
+    root = Path(os.path.expandvars(os.path.expanduser(xdg))) if xdg else home / ".local" / "share"
     return root / "chaos-engine"
 
 
 def _user_data_snapshot(data_root: Path) -> dict[str, bytes | None]:
     return {
         name: _read(data_root / name)
-        for name in ("user-install-manifest.json", "user-receipt.json", "user-receipt.prev.json")
+        for name in ("user-install-manifest.json", "user-receipt.json", "user-receipt.prev.json", "user.properties")
     }
 
 
@@ -358,10 +358,14 @@ def _user_data_problems(before: dict[str, bytes | None], after: dict[str, bytes 
 
 def pytest_configure(config):
     real_user_home = _real_user_home()
-    real_user_data = _real_user_data_dir(real_user_home)
-    user_data_before = _user_data_snapshot(real_user_data)
     schedule_before = _schedule_home_snapshot(real_user_home)
     strip_ambient_harness_env(os.environ)
+    try:
+        user_data_home = Path.home()
+    except RuntimeError:
+        user_data_home = real_user_home
+    real_user_data = _real_user_data_dir(user_data_home)
+    user_data_before = _user_data_snapshot(real_user_data)
     if os.environ.get("CHAOS_ENGINE_ALLOW_TEST_STORE_SCHEDULE") != "1":
         os.environ["CHAOS_ENGINE_STORE_SCHEDULE"] = "0"
     fast_env = select_fast_temp_and_pycache(create=False)
