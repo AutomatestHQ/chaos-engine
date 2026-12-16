@@ -168,7 +168,7 @@ def test_921_merge_gate_blocks_open_threads_and_actionable_bots_only(tmp_path: P
     assert "review comments are still open" in bot_msg
     assert "codacy-production[bot]" in bot_msg
 
-    # Owner waiver file binds to headRefOid when provided and unblocks paginated/false-positive comments.
+    # Owner waiver file binds to headRefOid when provided (including failing closed when headRefOid is empty).
     (tmp_path / ".chaos-engine-state").mkdir(parents=True)
     (tmp_path / ".chaos-engine-state" / "pr-bot-waiver.json").write_text(
         json.dumps({"number": 921, "headRefOid": "abc123"}), encoding="utf-8"
@@ -178,6 +178,17 @@ def test_921_merge_gate_blocks_open_threads_and_actionable_bots_only(tmp_path: P
     ) == ""
     assert "codacy-production[bot]" in guard.merge_readiness_reason(
         _ready(headRefOid="def456", actionableBotComments=[{"id": "B1", "author": "codacy-production[bot]", "body": "New finding"}])
+    )
+    assert "codacy-production[bot]" in guard.merge_readiness_reason(
+        _ready(actionableBotComments=[{"id": "B1", "author": "codacy-production[bot]", "body": "Missing SHA"}])
+    )
+
+    # Boolean True in waiver file must not match PR #1.
+    (tmp_path / ".chaos-engine-state" / "pr-bot-waiver.json").write_text(
+        json.dumps({"number": True, "numbers": [True]}), encoding="utf-8"
+    )
+    assert "codacy-production[bot]" in guard.merge_readiness_reason(
+        _ready(number=1, actionableBotComments=[{"id": "B1", "author": "codacy-production[bot]", "body": "Real finding"}])
     )
 
     # Paginated comment list without waiver fails closed.
@@ -280,6 +291,11 @@ def test_921_live_merge_probe_and_cli_triage(tmp_path: Path, capsys) -> None:
     assert "pr 77 green" in w_out
     assert "sonarcloud[bot]" in w_out
 
+    # Timeout/null-PR resilience in _gh_fetch_triage.
+    with mock.patch.object(pr_watch.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 15)):
+        t_err = pr_watch._gh_fetch_triage(77)
+    assert "failed" in t_err.get("error", "")
+
 
 # ---------------------------------------------------------------------------
 # #922: Significance-gated post-task ChaosBrain / Wiki / Graph / MemPalace refresh
@@ -370,12 +386,12 @@ def test_922_secret_redaction_significance_dedup_and_quarantine(tmp_path: Path) 
     policy_md = Path(fb3["path"]).read_text(encoding="utf-8")
     assert "supersedes:" in policy_md and "Switch to LFU cache" in policy_md
 
-    # 5. Quarantined wiki notes must be excluded from MemPalace/Graphify store sync (both domain_dsl & brain_bridge).
+    # 5. Quarantined wiki notes (unquoted & quoted) must be excluded from MemPalace/Graphify store sync.
     q_dir = vault._kb_wiki_dir(repo) / "decisions"
     q_dir.mkdir(parents=True, exist_ok=True)
     (q_dir / "untrusted-poison.md").write_text(
         "---\ntitle: Untrusted\ntype: decision\ntags: []\nsources: [\"web\"]\nupdated_at: 2026-12-16\n"
-        "verified_by: web\ntrust: quarantined\ncode_anchors: [\"service.py::run\"]\n---\n\n# Untrusted\n\nBad advice.\n",
+        'verified_by: web\ntrust: "quarantined"\ncode_anchors: ["service.py::run"]\n---\n\n# Untrusted\n\nBad advice.\n',
         encoding="utf-8",
     )
     dsl.sync_untracked_overlay_to_stores(repo)

@@ -57,12 +57,13 @@ def _bot_comments_waived(snapshot: Mapping) -> bool:
         if not isinstance(doc, Mapping):
             continue
         bound_sha = str(doc.get("headRefOid") or "").strip()
-        if bound_sha and head_sha and bound_sha != head_sha:
+        if bound_sha and bound_sha != head_sha:
             continue
-        if doc.get("number") == number:
+        waived_num = doc.get("number")
+        if not isinstance(waived_num, bool) and waived_num == number:
             return True
         numbers = doc.get("numbers")
-        if isinstance(numbers, list) and number in numbers:
+        if isinstance(numbers, list) and any(not isinstance(x, bool) and x == number for x in numbers):
             return True
     return False
 

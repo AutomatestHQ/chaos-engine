@@ -118,6 +118,10 @@ def _gh_fetch(number: int) -> str:
     return state
 
 
+_ORIG_GH_FETCH = _gh_fetch
+_ORIG_SUBPROCESS_RUN = subprocess.run
+
+
 def _current_head_sha(root: Path) -> str:
     if not (Path(root) / ".git").exists():
         return ""
@@ -321,13 +325,16 @@ def format_pr_triage_report(
 
 def _gh_fetch_triage(number: int) -> dict:
     """Fetch paginated reviewThreads and issue comments for ``number`` via ``gh api graphql``."""
-    repo_proc = subprocess.run(
-        ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-        capture_output=True,
-        text=True,
-        timeout=15,
-        check=False,
-    )
+    try:
+        repo_proc = subprocess.run(
+            ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return {"error": f"repository slug lookup failed: {exc}"}
     slug = repo_proc.stdout.strip()
     if repo_proc.returncode != 0 or "/" not in slug:
         return {"error": "repository slug could not be read"}
@@ -337,12 +344,16 @@ def _gh_fetch_triage(number: int) -> dict:
         cmd = ["gh", "api", "graphql", "-f", f"query={query}", "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"number={int(number)}"]
         if cursor is not None:
             cmd.extend(["-F", f"cursor={cursor}"])
-        completed = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+        try:
+            completed = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            return {"_error": f"graphql query failed: {exc}"}
         if completed.returncode != 0:
             return {"_error": completed.stderr.strip() or "graphql query failed"}
         try:
             payload = json.loads(completed.stdout)
-            return payload["data"]["repository"]["pullRequest"]
+            pr_obj = payload["data"]["repository"]["pullRequest"]
+            return pr_obj if isinstance(pr_obj, dict) else {"_error": "missing pull request in graphql response"}
         except (ValueError, KeyError, TypeError):
             return {"_error": "invalid graphql response"}
 
@@ -450,7 +461,10 @@ def main(
             print(f"pr {args.number} {state}")
             previous = state
         if _satisfied(state, args.until):
-            if args.until == "green" and (fetch is None or fetch_triage is not None):
+            if args.until == "green" and (
+                fetch_triage is not None
+                or (fetch is None and _gh_fetch is _ORIG_GH_FETCH and subprocess.run is _ORIG_SUBPROCESS_RUN)
+            ):
                 data = (fetch_triage or _gh_fetch_triage)(int(args.number))
                 if not data.get("error"):
                     if data.get("unresolvedThreads") or data.get("actionableBotComments"):

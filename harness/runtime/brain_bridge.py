@@ -393,7 +393,7 @@ def sync_vault_links(project: Path) -> dict[str, Any]:
         text = path.read_text(encoding="utf-8", errors="ignore")
         if text.startswith("---"):
             fm_block = text.split("\n---", 1)[0]
-            if re.search(r"(?im)^trust\s*:\s*quarantined\b", fm_block):
+            if re.search(r"(?im)^trust\s*:\s*(?:[\"']?)quarantined(?:[\"']?)\s*(?:#.*)?$", fm_block):
                 continue
         for target in dict.fromkeys(m.strip() for m in _VAULT_WIKILINK_RE.findall(text) if m.strip()):
             rows.append((rel_wiki, "links_to", target, "wiki-vault", room))
