@@ -836,7 +836,7 @@ _SHELL_MUTATOR_RE = re.compile(
     r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
     r"|set-content|add-content|out-file|new-item|remove-item)(?![a-z0-9_-])"
     r"|(?:^|[\s;|&/])py(?:\s+-3(?:\.\d+)?)?(?=\s|$)"
-    r"|-(?:delete|exec(?:dir)?|ok(?:dir)?|fprintf?0?|fls)\b|git\s+(?:checkout|restore|apply)|open\s*\()",
+    r"|-(?:delete|exec(?:dir)?|ok(?:dir)?|fprintf?0?|fls)\b|(?:^|\s)sort\b[^\n;|&]*\s(?:-o\b|--output(?:=|\s|$))|git\s+(?:checkout|restore|apply)|open\s*\()",
     re.IGNORECASE,
 )
 _GIT_GLOBAL_FLAGS = r"(?:\s+(?:-C\s+\S+|-c\s+\S+|--no-pager|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)))*"
@@ -1055,6 +1055,8 @@ def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -
         if _READONLY_CMD_RE.match(seg):
             seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
             if seg_cmd.startswith("find ") and _FIND_MUTATOR_RE.search(seg_cmd):
+                return False
+            if seg_cmd.startswith("sort ") and re.search(r"(?:^|\s)(?:-o\b|--output(?:=|\s|$))", seg_cmd):
                 return False
             if seg_cmd.startswith("gh ") and unquoted_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
                 return False

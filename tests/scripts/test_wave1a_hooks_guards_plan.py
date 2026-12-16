@@ -260,12 +260,20 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         )
         cmds_j, hidden_j = guard._js_process_commands(js_var)
         self.assertIn("rm -rf /", " ".join(cmds_j) + " " + hidden_j)
+        js_spawn_var = (
+            "const { spawnSync } = require('child_process');\n"
+            "const args = ['reset', '--hard'];\n"
+            "spawnSync('git', args);\n"
+        )
+        cmds_js, hidden_js = guard._js_process_commands(js_spawn_var)
+        self.assertIn("git reset", " ".join(cmds_js) + " " + hidden_js)
         with tempfile.TemporaryDirectory() as td_r:
             rt = Path(td_r)
             for mut in (
                 "awk '{print > \".chaos-engine/hooks/guard.py\"}' /etc/hosts",
                 "find . -fprintf .chaos-engine/hooks/guard.py '%p\\n'",
                 "find . -fls .claude/settings.json",
+                "sort -o .chaos-engine/hooks/guard.py /etc/hosts",
             ):
                 self.assertIn("Refusing", guard._anti_bypass_target_reason("Bash", {"command": mut}, (mut,), rt), mut)
             safe_refl = "python3 harness/tool.py reflection receipt --session-id s1 --assumption a --alternative b --change c --proof p --outcome o"

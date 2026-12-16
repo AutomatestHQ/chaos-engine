@@ -146,7 +146,7 @@ def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: P
     assert reindexed["cache_key"] != cold["cache_key"]
 
 
-def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path) -> None:
+def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     proj = tmp_path / "repo"
     proj.mkdir()
     commit = "a" * 40
@@ -214,6 +214,31 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path) 
         root=proj,
     )
     assert path_write_blocks is not None and "tool.py dsl override-skill" in path_write_blocks
+    # Round 2 regressions: relative '..' traversal and user-layer/no-session guard._guarded_event
+    rel_trav = self_modify.chaosskills_write_guard(
+        "Write",
+        {"file_path": ".chaos-engine/state/../identity.md"},
+        root=proj,
+    )
+    assert rel_trav is not None and "tool.py dsl override-skill" in rel_trav
+    guard_ns = __import__("importlib.util").util.spec_from_file_location("ce_guard_r2_893", HARNESS / "hooks" / "guard.py")
+    assert guard_ns is not None and guard_ns.loader is not None
+    guard_mod = __import__("importlib.util").util.module_from_spec(guard_ns)
+    guard_ns.loader.exec_module(guard_mod)
+    old_layer = os.environ.get("CHAOS_ENGINE_HOOK_LAYER")
+    os.environ["CHAOS_ENGINE_HOOK_LAYER"] = "user"
+    try:
+        rc = guard_mod._guarded_event(
+            {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": ".chaos-engine/skills/explore/SKILL.md"}, "cwd": str(proj)},
+            "claude",
+        )
+        captured = capsys.readouterr().out
+        assert rc == 2 and "ChaosSkills immutable" in captured
+    finally:
+        if old_layer is None:
+            os.environ.pop("CHAOS_ENGINE_HOOK_LAYER", None)
+        else:
+            os.environ["CHAOS_ENGINE_HOOK_LAYER"] = old_layer
 
     # DSL override path itself must remain writable!
     assert self_modify.chaosskills_write_guard("Write", {"file_path": ".chaos-engine-user/wiki/dsl/skill-overrides/explore.yaml"}, root=proj) is None

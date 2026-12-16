@@ -1618,6 +1618,9 @@ def _safety_pretool_reason(
     raw_vault = raw_vault_immutable_reason(tool_name, tool_input, commands, root=cwd)
     if raw_vault:
         return raw_vault
+    immutable = _chaosskills_immutable_reason(tool_name, tool_input, commands, root=cwd)
+    if immutable:
+        return immutable
     red_head = _red_head_ci_analyst_block(cwd, tool_name, tool_input, commands)
     if red_head:
         return red_head
@@ -1690,6 +1693,36 @@ _EDIT_TOOL_KINDS = frozenset({
 _PATH_KEYS = (
     "file_path", "filePath", "path", "Path", "AbsolutePath", "target_file", "targetFile",
 )
+
+
+def _chaosskills_immutable_reason(
+    tool_name: str,
+    tool_input: object,
+    commands: tuple[str, ...] = (),
+    *,
+    root: Path | None = None,
+) -> str:
+    """Enforce ChaosSkills immutability across edit & shell tools even without session_id."""
+    haystack_parts = [str(cmd).replace("\\", "/") for cmd in commands if isinstance(cmd, str)]
+    if isinstance(tool_input, dict):
+        for val in tool_input.values():
+            if isinstance(val, str):
+                haystack_parts.append(val.replace("\\", "/"))
+    elif isinstance(tool_input, str):
+        haystack_parts.append(tool_input.replace("\\", "/"))
+    if not any(".chaos-engine" in part.casefold() for part in haystack_parts):
+        return ""
+    script = _overlay_rule("self_modify.py")
+    if not script.is_file():
+        return ""
+    try:
+        mod = _ce_load_module("chaos_engine_self_modify", script, cache=True)
+        fn = getattr(mod, "chaosskills_write_guard", None)
+        if callable(fn):
+            return str(fn(tool_name, tool_input, commands, root=root) or "")
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
 
 
 def _generated_bootstrap_path(path: str, root: Path | None = None) -> bool:

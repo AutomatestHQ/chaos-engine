@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 import shlex
 from pathlib import Path
@@ -64,7 +65,7 @@ _PROTECTED_RE = re.compile(
     r"(?:^|/)\.chaos-engine/(?:(skills/[^/\s\"']+)(?:/.*)?|(companions/.*)|(identity\.md))$"
 )
 _INLINE_WRITE_RE = re.compile(
-    r"""\.chaos-engine/(?:skills/[^\s"'`),;]+|companions/[^\s"'`),;]+|identity\.md(?=$|[^A-Za-z0-9_.-]))""",
+    r"""\.chaos-engine/[^\s"'`),;]+""",
     re.I,
 )
 _MUTATION_HINT_RE = re.compile(
@@ -81,10 +82,14 @@ def _normalize_rel(raw: str, root: Path | None = None) -> str:
         try:
             resolved_root = Path(root).resolve()
             p = Path(text)
-            if p.is_absolute():
-                text = p.resolve().relative_to(resolved_root).as_posix()
+            candidate = p if p.is_absolute() else (resolved_root / text)
+            return candidate.resolve().relative_to(resolved_root).as_posix()
         except (OSError, ValueError):
             pass
+    if text:
+        normalized = posixpath.normpath(text)
+        if not text.startswith("/") and normalized != ".":
+            return normalized.lstrip("./") if normalized.startswith("./") else normalized
     return text
 
 

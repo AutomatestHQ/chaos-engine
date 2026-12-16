@@ -808,6 +808,7 @@ def install(
             account_commands=account_commands,
             maven_docker=maven_docker,
             project=project,
+            keep_edits=keep_edits,
         ),
         project=project,
         before=before,

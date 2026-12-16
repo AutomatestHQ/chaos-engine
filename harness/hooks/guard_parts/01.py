@@ -2770,7 +2770,7 @@ def _js_string_literals(source: str) -> list[str]:
     return found
 
 
-def _js_command_from(name: str, first: object, second: object) -> str | None:
+def _js_command_from(name: str, first: object, second: object, *, has_second_arg: bool = False) -> str | None:
     shell_names = {"execSync", "exec", "execaCommand", "execaCommandSync"}
     if name in shell_names and isinstance(first, str):
         return first
@@ -2779,6 +2779,8 @@ def _js_command_from(name: str, first: object, second: object) -> str | None:
     if isinstance(first, str) and isinstance(second, list):
         return shlex.join([first, *second])
     if isinstance(first, str) and name in {"spawn", "spawnSync", "execFile", "execFileSync", "fork", "execa", "execaSync"}:
+        if has_second_arg and second is None:
+            return None
         return first
     return None
 
@@ -2818,15 +2820,16 @@ def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
         first, index = _read_js_value(source, match.end())
         second = None
         comma = _skip_js_ws(source, index)
-        if comma < len(source) and source[comma] == ",":
+        has_second_arg = comma < len(source) and source[comma] == ","
+        if has_second_arg:
             second, _index = _read_js_value(source, comma + 1)
-        command = _js_command_from(name, first, second)
+        command = _js_command_from(name, first, second, has_second_arg=has_second_arg)
         if command is None:
             call_slice = _js_call_slice(source, match.end())
             call_literals = _js_string_literals(call_slice)
             head_hint = Path(first).name.casefold() if isinstance(first, str) and first else ""
             matched = _destructive_literals(call_literals, head_hint=head_hint)
-            if not matched and (first is None or not call_literals):
+            if not matched and (first is None or not call_literals or (isinstance(first, str) and second is None and head_hint in {"git", "gh", "rm"})):
                 matched = _destructive_literals(literals, head_hint=head_hint)
             hidden = hidden or "; ".join(matched)
         elif command:
