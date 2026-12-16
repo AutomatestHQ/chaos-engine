@@ -1347,8 +1347,7 @@ def generation_install_plan(
             python_version,
             "--link-mode",
             "copy",
-            "--with",
-            str(mempalace["with"][0]),
+            *graphify_with_flags(mempalace.get("with")),
             str(mempalace["package"]),
         ]],
         "graphify": [[
