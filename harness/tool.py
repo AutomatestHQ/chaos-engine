@@ -971,7 +971,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
 
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
-    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
+    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
 
@@ -1569,10 +1569,68 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         return maintain(installed_root)
     if tool == "upgrade":
         return upgrade(installed_root, arguments)
+    if tool in {"pre-push", "operation-boundary"}:
+        if arguments and arguments[0] in HELP_FLAGS:
+            print(f"usage: tool.py {tool} [--explain] [--json] [--project DIR]")
+            return 0
+        raw_project, rem = _resolve_invocation_project(installed_root, arguments)
+        proj = shared_project_root(raw_project)
+        policy_path = overlay_file(installed_root, "rules/operation_boundary_pkg/policy.py")
+        if not policy_path.is_file():
+            policy_path = installed_root.parent / "harness" / "rules" / "operation_boundary_pkg" / "policy.py"
+        if not policy_path.is_file():
+            print("operation_boundary_pkg/policy.py missing", file=sys.stderr)
+            return 1
+        boundary_path = overlay_file(installed_root, "rules/operation_boundary.py")
+        if not boundary_path.is_file():
+            boundary_path = installed_root.parent / "harness" / "rules" / "operation_boundary.py"
+        bmod = _ce_load_module("_chaos_engine_operation_boundary_cli", boundary_path)
+        explain_fn = getattr(bmod, "explain_pre_push", None)
+        if explain_fn is None:
+            policy_mod_name = getattr(getattr(bmod, "disk_blocks", None), "__module__", "")
+            policy_mod = sys.modules.get(policy_mod_name) if policy_mod_name else None
+            explain_fn = getattr(policy_mod, "explain_pre_push", None)
+        if not callable(explain_fn):
+            print("explain_pre_push unavailable", file=sys.stderr)
+            return 1
+        report = explain_fn(proj)
+        if "--json" in rem:
+            import json as _json
+
+            print(_json.dumps(report, sort_keys=True))
+        else:
+            status = "pass" if report.get("ok") else "fail"
+            print(f"{tool}: {status} (root={report.get('root')})")
+            for item in report.get("secrets") or ():
+                print(f"  {item.get('rule')} {item.get('file')}:{item.get('line')} [{item.get('scope')}] {item.get('hint')}")
+            for item in report.get("pdca") or ():
+                print(f"  pdca: {item}")
+            for item in report.get("watchers") or ():
+                print(f"  watcher: {item}")
+            if report.get("secret_error"):
+                print(f"  error: {report.get('secret_error')}")
+        return 0 if report.get("ok") else 1
     if tool == "self-heal":
         raw_project, rem = _resolve_invocation_project(installed_root, arguments)
         p = runtime_module(installed_root, "git_hooks.py")
         return int(_runpy(p, "_chaos_engine_git_hooks")["self_heal_cli"](shared_project_root(raw_project), rem, runtime_module(installed_root, "secret_guard.py"))) if p.is_file() else 1
+    if tool == "doctor":
+        raw_project, rem = _resolve_invocation_project(installed_root, arguments)
+        proj = shared_project_root(raw_project)
+        rc = 0
+        for inst in (installed_root / "install.py", installed_root.parent / "installer" / "install.py"):
+            if inst.is_file():
+                rc = subprocess.call([sys.executable, str(inst), "doctor", "--project", str(proj), *rem])  # nosec B603
+                break
+        pane_mod = runtime_module(installed_root, "plan_pane.py")
+        if pane_mod.is_file():
+            try:
+                line = _ce_load_module("_chaos_engine_plan_pane_doc", pane_mod).doctor_line(proj)
+                if line:
+                    print(line)
+            except Exception:
+                pass
+        return rc
     if tool == "update-check":
         raw_project, rem = _resolve_invocation_project(installed_root, arguments)
         p = runtime_module(installed_root, "update_check.py")

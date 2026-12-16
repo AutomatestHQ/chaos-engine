@@ -1297,6 +1297,8 @@ def validate_install_options(args: argparse.Namespace) -> None:
         raise ValueError("--fix-next-only cannot be combined with --json")
     if getattr(args, "json", False) and getattr(args, "agent_summary", False):
         raise ValueError("--agent-summary cannot be combined with --json")
+    if getattr(args, "source", None) is not None:
+        _reject_url_install_source(args.source)
     commit = getattr(args, "commit", None)
     if isinstance(commit, str):
         lowered = commit.strip().casefold()
@@ -1396,7 +1398,30 @@ _HANDLED = object()
 
 
 
-def normalize_install_source(source: Path) -> Path:
+_SOURCE_URL_PREFIX_RE = re.compile(r"^(?:https?|ssh|git|file):/+", re.IGNORECASE)
+
+
+def _reject_url_install_source(source: object) -> None:
+    """Reject remote/file URLs passed to ``--source`` before Path resolution (#911)."""
+    candidates = [str(source).strip()]
+    if hasattr(source, "as_posix"):
+        candidates.append(source.as_posix().strip())
+    for raw in candidates:
+        if _SOURCE_URL_PREFIX_RE.match(raw) or raw.casefold().startswith("git@"):
+            display = re.sub(
+                r"^(https?|ssh|git|file):/(?!/)",
+                r"\1://",
+                raw,
+                flags=re.IGNORECASE,
+            )
+            raise ValueError(
+                f"--source requires a local directory path, not a URL ({display}); "
+                "clone or create a detached worktree locally and pass --source <local-path>, "
+                "or run the remote install.sh / bootstrap.py upgrade command"
+            )
+
+
+def normalize_install_source(source: Path | str) -> Path:
     """Accept ``<repo>/chaos-engine`` or the clone root that contains it.
 
     Coordinator: ``--source`` pointed at the clone root raised FileNotFoundError for
@@ -1404,6 +1429,7 @@ def normalize_install_source(source: Path) -> Path:
     when it is a repo root with ``chaos-engine/install.py`` + ``VERSION``, use the
     nested directory.
     """
+    _reject_url_install_source(source)
     source = Path(source).expanduser().resolve()
     if (source / "install.py").is_file() and (source / "VERSION").is_file():
         return source

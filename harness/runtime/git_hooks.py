@@ -72,7 +72,49 @@ run_chained() {
 }
 """
 # An empty "$PY" is the ": command not found" failure on the guard line.
-_PY = """PY=$(command -v python3 || command -v python)
+_PY = """_ce_is_winapps() {
+  case "$1" in
+    *[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]/[Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss]*|*[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\\\\[Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss]*) return 0 ;;
+  esac
+  return 1
+}
+_ce_check_py3() {
+  [ -n "$1" ] && ! _ce_is_winapps "$1" && "$1" -c "import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)" >/dev/null 2>&1
+}
+_ce_pick_py() {
+  for _name in python3 python; do
+    _cand=$(command -v "$_name" 2>/dev/null || true)
+    if _ce_check_py3 "$_cand"; then
+      printf '%s' "$_cand"
+      return 0
+    fi
+  done
+  _old_ifs=$IFS
+  IFS=:
+  for _dir in $PATH; do
+    [ -n "$_dir" ] || continue
+    _ce_is_winapps "$_dir" && continue
+    for _name in python3 python3.exe python python.exe; do
+      _cand="$_dir/$_name"
+      if [ -x "$_cand" ] && _ce_check_py3 "$_cand"; then
+        IFS=$_old_ifs
+        printf '%s' "$_cand"
+        return 0
+      fi
+    done
+  done
+  IFS=$_old_ifs
+  _py_launcher=$(command -v py 2>/dev/null || true)
+  if [ -n "$_py_launcher" ] && ! _ce_is_winapps "$_py_launcher"; then
+    _cand=$("$_py_launcher" -3 -c "import sys; print(sys.executable.replace(chr(92), '/'))" 2>/dev/null || true)
+    if _ce_check_py3 "$_cand"; then
+      printf '%s' "$_cand"
+      return 0
+    fi
+  fi
+  return 1
+}
+PY=$(_ce_pick_py || true)
 if [ -z "$PY" ]; then
   printf '%s\\n' 'ChaosEngine hook: python3 or python not found' >&2
   exit 1

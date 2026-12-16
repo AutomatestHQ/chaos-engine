@@ -176,19 +176,206 @@ def orphan_host_anchors_without_core(project: Path) -> bool:
     return bool(_iter_host_anchors(project))
 
 
+def _core_tracked_in_git(project: Path) -> bool:
+    """True when `.chaos-engine/` has at least one tracked file in Git (#910)."""
+    git = shutil.which("git")
+    if not git or not project.is_dir():
+        return False
+    try:
+        completed = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
+            [git, "-C", str(project), "ls-files", "-z", "--", INSTALL_DIRECTORY],
+            capture_output=True,
+            text=False,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if completed.returncode != 0:
+        return False
+    return any(entry for entry in (completed.stdout or b"").split(b"\0") if entry)
+
+
+def _has_provision_journal(project: Path) -> bool:
+    """True when an install or rollback transaction journal is present on disk."""
+    for name in (
+        JOURNAL_NAME,
+        CROSS_ROLLBACK_JOURNAL_NAME,
+        ACCOUNT_ROLLBACK_JOURNAL_NAME,
+    ):
+        path = project / name
+        if path.exists() or is_link_or_reparse(path):
+            return True
+    return False
+
+
+def _gitignored_paths(project: Path, relatives: tuple[str, ...] | list[str]) -> set[str]:
+    """Return subset of ``relatives`` ignored by Git in ``project``."""
+    git = shutil.which("git")
+    if not git or not relatives or not project.is_dir():
+        return set()
+    try:
+        completed = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
+            [git, "-C", str(project), "check-ignore", "-z", "--stdin"],
+            input="\0".join(relatives).encode("utf-8") + b"\0",
+            capture_output=True,
+            check=False,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if completed.returncode not in {0, 1}:
+        return set()
+    return {
+        entry.decode("utf-8", errors="ignore")
+        for entry in (completed.stdout or b"").split(b"\0")
+        if entry
+    }
+
+
+def _host_adapter_bytes_match(
+    host_controller: object,
+    relative: str,
+    current_bytes: bytes,
+    expected_candidates: list[bytes | None],
+) -> bool:
+    matcher = getattr(host_controller, "_images_match", None)
+    for expected_bytes in expected_candidates:
+        if expected_bytes is None:
+            continue
+        if callable(matcher) and matcher(relative, current_bytes, expected_bytes):
+            return True
+        if current_bytes == expected_bytes:
+            return True
+        if relative.endswith(".json"):
+            try:
+                if json.loads(current_bytes.decode("utf-8")) == json.loads(
+                    expected_bytes.decode("utf-8")
+                ):
+                    return True
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                pass
+    return False
+
+
+def _committed_host_adapters_intact(
+    project: Path, target: Path, manifest: dict[str, object]
+) -> bool:
+    """True when committed host adapters verify against the installed core (#910)."""
+    try:
+        host_controller = load_installed_controller(target, "hosts")
+        before = host_controller.current_images(project)
+        validate_live = getattr(host_controller, "validate_live_persistent_images", None)
+        if callable(validate_live):
+            validate_live(before)
+        core_commit = str((manifest.get("source") or {}).get("commit") or "")  # type: ignore[union-attr]
+        version_fn = getattr(host_controller, "plugin_cache_version", None)
+        plugin_version = version_fn(core_commit) if callable(version_fn) else "1.0.0"
+        name_fn = getattr(host_controller, "project_identity_name", None)
+        project_name = name_fn(project) if callable(name_fn) else project.name
+        ensure_launch = getattr(host_controller, "ensure_launch_py_after", None)
+        desired_plans: list[dict[str, bytes]] = []
+        for maven_opt in (False, None):
+            plan = host_controller.desired_content(
+                before,
+                maven_runtime=maven_opt,
+                project_name=project_name,
+                plugin_version=plugin_version,
+                project=project,
+            )
+            if callable(ensure_launch):
+                plan = ensure_launch(plan, project=project, before=before)
+            desired_plans.append(plan)
+        owned = host_controller.receipt_owned_paths()
+        ignored = _gitignored_paths(project, owned)
+        for relative in owned:
+            if relative in ignored:
+                continue
+            current_bytes = before.get(relative)
+            if current_bytes is None:
+                return False
+            candidates: list[bytes | None] = [plan.get(relative) for plan in desired_plans]
+            if relative in {".mcp.json", ".codex/config.toml", ".gemini/settings.json"}:
+                discover_fn = getattr(host_controller, "discover_maven_tools_runtime", None)
+                mvn_choices: list[object] = [None, (Path("."), Path("."))]
+                if callable(discover_fn):
+                    discovered = discover_fn()
+                    if discovered is not None:
+                        mvn_choices.append(discovered)
+                for mvn in mvn_choices:
+                    for with_mcp_opt in (False, True):
+                        try:
+                            if relative == ".mcp.json":
+                                candidates.append(
+                                    host_controller.json_content(
+                                        before[relative], mvn, None, None, None,
+                                        relative=".mcp.json", with_mcp=with_mcp_opt, project=project,
+                                    )
+                                )
+                            elif relative == ".codex/config.toml":
+                                candidates.append(
+                                    host_controller.codex_content(
+                                        before[relative], maven_runtime=mvn,
+                                        managed_python=None, account_commands=None,
+                                        maven_docker=None, with_mcp=with_mcp_opt, project=project,
+                                    )
+                                )
+                            else:
+                                gemini_base = host_controller.json_content(
+                                    before[relative], mvn, None, None, None,
+                                    relative=".gemini/settings.json", with_mcp=with_mcp_opt, project=project,
+                                )
+                                candidates.append(
+                                    host_controller.hook_content(
+                                        host_controller.without_chaos_hooks(gemini_base, "Gemini"),
+                                        host_controller.gemini_hooks_document(None),
+                                        "Gemini",
+                                    )
+                                )
+                        except Exception:
+                            pass
+            if not _host_adapter_bytes_match(host_controller, relative, current_bytes, candidates):
+                return False
+        return True
+    except (OSError, RuntimeError, ValueError, TypeError, ImportError):
+        return False
+
+
+def fresh_tracked_overlay_without_hosts_receipt(project: Path) -> bool:
+    """True for a clean fresh clone of a tracked-overlay repo lacking machine-local receipts (#910)."""
+    target = project / INSTALL_DIRECTORY
+    if not target.exists() or is_link_or_reparse(target):
+        return False
+    manifest = try_verify_install(target)
+    if manifest is None:
+        return False
+    receipt = project / ".chaos-engine-hosts.json"
+    if receipt.exists() or is_link_or_reparse(receipt):
+        return False
+    if _has_provision_journal(project):
+        return False
+    if not _core_tracked_in_git(project):
+        return False
+    return _committed_host_adapters_intact(project, target, manifest)
+
+
 def orphan_core_without_hosts_receipt(project: Path) -> bool:
-    """True when portable core verifies but hosts receipt is absent (#5636)."""
+    """True when portable core verifies but hosts receipt is absent (#5636, #910)."""
     target = project / INSTALL_DIRECTORY
     if not target.exists() or is_link_or_reparse(target):
         return False
     if try_verify_install(target) is None:
         return False
     receipt = project / ".chaos-engine-hosts.json"
-    return not receipt.exists() and not is_link_or_reparse(receipt)
+    if receipt.exists() or is_link_or_reparse(receipt):
+        return False
+    if fresh_tracked_overlay_without_hosts_receipt(project):
+        return False
+    return True
 
 
 def missing_hosts_receipt_recovery_status(project: Path) -> dict[str, object]:
-    """Doctor/status payload for keep-core without hosts receipt (#5636)."""
+    """Doctor/status payload for keep-core without hosts receipt (#5636, #910)."""
     target = project / INSTALL_DIRECTORY
     commit = "missing-hosts-receipt"
     distribution = "missing-hosts-receipt"
@@ -199,6 +386,23 @@ def missing_hosts_receipt_recovery_status(project: Path) -> dict[str, object]:
             commit = str(manifest["source"]["commit"])  # type: ignore[index]
             distribution = str(manifest["distribution"]["id"])  # type: ignore[index]
             policy = str(manifest["distribution"]["policySha256"])  # type: ignore[index]
+    tracked_fresh = _core_tracked_in_git(project) and not _has_provision_journal(project)
+    cli = _doctor_python_cli()
+    if tracked_fresh:
+        detail = (
+            "`.chaos-engine/` is present but `.chaos-engine-hosts.json` is "
+            "missing (fresh checkout without local host receipt); run "
+            f"`{cli} .chaos-engine/install.py repair --project . --component hosts` "
+            "to bind hosts from the current core"
+        )
+    else:
+        detail = (
+            "`.chaos-engine/` is present but `.chaos-engine-hosts.json` is "
+            "missing (kept core after a provision failure); rerun the "
+            "ChaosEngine install one-liner or "
+            f"`{cli} .chaos-engine/install.py repair --project . --component hosts` "
+            "to bind hosts from the current core"
+        )
     return {
         "status": "recovery-required",
         "commit": commit,
@@ -212,13 +416,7 @@ def missing_hosts_receipt_recovery_status(project: Path) -> dict[str, object]:
                 "status": "recovery-required",
                 "code": "CE_HOSTS_RECEIPT_MISSING",
                 "taskImpact": "required",
-                "detail": (
-                    "`.chaos-engine/` is present but `.chaos-engine-hosts.json` is "
-                    "missing (kept core after a provision failure); rerun the "
-                    "ChaosEngine install one-liner or "
-                    f"`{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component hosts` "
-                    "to bind hosts from the current core"
-                ),
+                "detail": detail,
             }
         },
     }

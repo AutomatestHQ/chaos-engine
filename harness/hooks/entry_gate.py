@@ -291,6 +291,35 @@ def _write_entry_state(path: Path, state: dict) -> None:
     os.replace(temporary, path)
 
 
+def _chaosbrain_heal_module():
+    for parent_idx in (1, 2):
+        parents = Path(__file__).resolve().parents
+        if parent_idx < len(parents):
+            cand = parents[parent_idx] / "runtime" / "chaosbrain_heal.py"
+            if cand.is_file():
+                return _ce_load_module("_ce_chaosbrain_heal_eg", cand)
+    return None
+
+
+def ensure_first_prompt_chaosbrain(
+    root: Path | None = None,
+    *,
+    auto_heal: bool = True,
+    post_pillar_heal: object = None,
+) -> dict:
+    """Probe and self-heal the 4 ChaosBrain pillars (Memory, MemPalace, Graphify, 3-arm DSL/Wiki) on first prompt."""
+    base = resolve_entry_root(root)
+    if not base.is_dir():
+        return {"status": "skipped-missing-root", "pillars": {}, "healed": []}
+    try:
+        mod = _chaosbrain_heal_module()
+        if mod is None or not hasattr(mod, "probe_and_heal_pillars"):
+            return {"status": "skipped-unavailable", "pillars": {}, "healed": []}
+        return mod.probe_and_heal_pillars(base, auto_heal=auto_heal, post_pillar_heal=post_pillar_heal)
+    except Exception as exc:  # noqa: BLE001 - first-prompt self-heal must never wedge entry gate
+        return {"status": "degraded", "error": str(exc), "pillars": {}, "healed": []}
+
+
 def mark_session_injected(
     session_id: str,
     *,
@@ -298,6 +327,7 @@ def mark_session_injected(
     now: float | None = None,
     active_pillars: tuple[str, ...] | list[str] | None = None,
     reset_ack: bool = True,
+    heal_chaosbrain: bool = True,
 ) -> dict:
     state = load_entry_state(root, session_id, now=now)
     state["injected"] = True
@@ -309,6 +339,14 @@ def mark_session_injected(
         state["activePillars"] = list(DEFAULT_ACTIVE_PILLARS)
     state["updatedAt"] = float(time.time() if now is None else now)
     _write_entry_state(entry_state_path(root, session_id), state)
+    if heal_chaosbrain and os.environ.get("CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL", "").strip() != "1":
+        base = resolve_entry_root(root)
+        if base.is_dir() and (
+            (base / ".git").exists()
+            or (base / ".chaos-engine").is_dir()
+            or os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "").strip() == "user"
+        ):
+            ensure_first_prompt_chaosbrain(base, auto_heal=True)
     return state
 
 

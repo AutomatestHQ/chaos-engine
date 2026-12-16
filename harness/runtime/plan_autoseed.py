@@ -174,6 +174,27 @@ def _session_or_watcher_active(root: Path, root_sid: str, *, terminal_key: str =
     return False
 
 
+def _maybe_launch_watch_pane_for_plan(root: Path, *, session_id: str = "") -> None:
+    """Idempotently ensure a live plan watch pane exists for the current terminal."""
+    try:
+        import plan_pane
+
+        prev_sid = os.environ.get("CHAOS_ENGINE_SESSION_ID")
+        set_sid = bool(session_id and not (prev_sid or "").strip())
+        if set_sid:
+            os.environ["CHAOS_ENGINE_SESSION_ID"] = session_id
+        try:
+            plan_pane.maybe_launch_watch_pane(root)
+        finally:
+            if set_sid:
+                if prev_sid is None:
+                    os.environ.pop("CHAOS_ENGINE_SESSION_ID", None)
+                else:
+                    os.environ["CHAOS_ENGINE_SESSION_ID"] = prev_sid
+    except Exception:
+        return
+
+
 def seed_prompt_plan(
     project: Path | None,
     *,
@@ -195,7 +216,7 @@ def seed_prompt_plan(
     if not plan_model._sticky_checklist_enabled(root):
         return None
     tkey = str(terminal_key or "").strip() or plan_model.current_terminal_key(root)
-    if not force and not _session_or_watcher_active(root, root_sid, terminal_key=tkey):
+    if not force and not _session_or_watcher_active(root, root_sid, terminal_key=tkey) and not root_sid:
         return None
     task = resolve_active_plan(root, session_id=root_sid, terminal_key=tkey)
     lock_path = plan_model.plan_path(task).with_suffix(".lock")
@@ -231,6 +252,7 @@ def seed_prompt_plan(
                     saved = _save_atomic(existing, root=root)
                     plan_model._status_row(task, s1, now=moment)
                     _bind_if_needed(task, root=root, session_id=root_sid, terminal_key=tkey, force=True, now=moment)
+                    _maybe_launch_watch_pane_for_plan(root, session_id=root_sid)
                     return saved
         step = plan_model.blank_step("s1", summary, "in_progress")
         step["intent"] = AUTOSEED_INTENT
@@ -238,6 +260,7 @@ def seed_prompt_plan(
         saved = _save_atomic(fresh, root=root)
         plan_model.seed_ledger(saved, now=moment)
         _bind_if_needed(task, root=root, session_id=root_sid, terminal_key=tkey, force=True, now=moment)
+        _maybe_launch_watch_pane_for_plan(root, session_id=root_sid)
         return saved
 
 

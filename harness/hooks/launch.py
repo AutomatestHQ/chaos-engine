@@ -61,6 +61,7 @@ HOOK_PAYLOAD_ENV = "CHAOS_ENGINE_HOOK_PAYLOAD"
 HOOK_PYTHON_POINTER = ".chaos-engine-state/hook-python"
 HOOK_PYTHON_FLOOR = (3, 14)
 
+_CWD_UNAVAILABLE_PREFIX = "repository working directory unavailable"
 CWD_UNAVAILABLE = (
     "repository working directory unavailable; restore the original mount or checkout, then retry"
 )
@@ -88,6 +89,30 @@ _E_CODES = {
 
 
 _STOP_EVENT_NAMES = frozenset({"stop", "subagentstop", "agentstop", "afteragent"})
+_CWD_WARN_EXIT0_EVENTS = _STOP_EVENT_NAMES | frozenset({
+    "sessionstart",
+    "posttooluse",
+    "posttoolusefailure",
+    "aftertool",
+    "precompact",
+    "postcompact",
+    "notification",
+    "instructionsloaded",
+    "postinvocation",
+})
+
+
+def _is_cwd_unavailable(message: str) -> bool:
+    return str(message or "").startswith(_CWD_UNAVAILABLE_PREFIX)
+
+
+def _format_cwd_unavailable(cwd_hint: str = "", reason: str = "", project_dir: str = "") -> str:
+    if not (cwd_hint or reason or project_dir):
+        return CWD_UNAVAILABLE
+    cwd_label = cwd_hint or "<getcwd failed>"
+    reason_label = reason or "unavailable"
+    proj_label = project_dir or "<unset>"
+    return f"{CWD_UNAVAILABLE} (cwd={cwd_label!r}, reason={reason_label}, project_dir={proj_label!r})"
 
 
 def _antigravity_deny_payload(message: str, event: str | None) -> dict[str, object]:
@@ -98,7 +123,7 @@ def _antigravity_deny_payload(message: str, event: str | None) -> dict[str, obje
             "terminationBehavior": "terminate",
         }
     if ev in _STOP_EVENT_NAMES:
-        if message == CWD_UNAVAILABLE:
+        if _is_cwd_unavailable(message):
             return {}
         return {"decision": "continue", "reason": message} if ev == "stop" else {"decision": "deny", "reason": message}
     if event in {"PostToolUse", "SessionStart", "PostInvocation"}:
@@ -123,9 +148,13 @@ def _payload_event_name(data: str | None) -> str:
 def deny(message: str, *, host: str | None = None, event: str | None = None) -> None:
     resolved_host = (host or os.environ.get("CHAOS_ENGINE_HOST", "")).strip().lower()
     resolved_event = event if event is not None else os.environ.get("CHAOS_ENGINE_HOOK_EVENT") or None
-    if message == CWD_UNAVAILABLE and str(resolved_event or "").strip().casefold() in _STOP_EVENT_NAMES:
+    ev_fold = str(resolved_event or "").strip().casefold()
+    if _is_cwd_unavailable(message) and ev_fold in _CWD_WARN_EXIT0_EVENTS:
         print(message, file=sys.stderr)
-        print(json.dumps({}))
+        if resolved_host == "antigravity" or ev_fold in _STOP_EVENT_NAMES:
+            print(json.dumps({}))
+        else:
+            print(json.dumps({"systemMessage": message}))
         raise SystemExit(0)
     if resolved_host == "antigravity":
         print(json.dumps(_antigravity_deny_payload(message, resolved_event)))
@@ -157,22 +186,90 @@ def locate(start: pathlib.Path):
     return None
 
 
-def usable_cwd() -> pathlib.Path:
+def _errno_label(err: OSError) -> str:
+    code = getattr(err, "errno", None)
+    if code is None:
+        return type(err).__name__
+    return errno.errorcode.get(code, f"errno {code}")
+
+
+def _safe_probe_dir(candidate: pathlib.Path) -> tuple[bool, str]:
+    try:
+        if not candidate.exists():
+            return False, "ENOENT"
+        if not candidate.is_dir():
+            return False, "ENOTDIR"
+        return True, ""
+    except OSError as error:
+        if error.errno in _E_CODES or error.errno == getattr(errno, "ENOTDIR", 20):
+            return False, _errno_label(error)
+        raise
+
+
+def _cwd_fallback_candidates(data: str | None) -> list[str]:
+    candidates: list[str] = []
+    for env_key in ("CLAUDE_PROJECT_DIR", "GEMINI_PROJECT_DIR"):
+        val = os.environ.get(env_key, "").strip()
+        if val:
+            candidates.append(val)
+    if data:
+        try:
+            parsed = json.loads(data)
+        except ValueError:
+            parsed = {}
+        if isinstance(parsed, dict):
+            raw_cwd = parsed.get("cwd")
+            if isinstance(raw_cwd, str) and raw_cwd.strip():
+                candidates.append(raw_cwd.strip())
+            workspaces = parsed.get("workspacePaths")
+            if isinstance(workspaces, list):
+                for ws in workspaces:
+                    if isinstance(ws, str) and ws.strip():
+                        candidates.append(ws.strip())
+    return candidates
+
+
+def usable_cwd(
+    data: str | None = None,
+    *,
+    host: str | None = None,
+    event: str | None = None,
+) -> pathlib.Path:
+    cwd_hint = ""
+    cwd_reason = ""
     try:
         start = pathlib.Path.cwd()
     except OSError as error:
         if error.errno in _E_CODES:
-            deny(CWD_UNAVAILABLE)
-        raise
-    try:
-        missing = not start.exists()
-    except OSError as error:
-        if error.errno in _E_CODES:
-            deny(CWD_UNAVAILABLE)
-        raise
-    if missing:
-        deny(CWD_UNAVAILABLE)
-    return start
+            cwd_reason = _errno_label(error)
+            start = None
+        else:
+            raise
+    if start is not None:
+        ok, reason = _safe_probe_dir(start)
+        if ok:
+            return start
+        cwd_hint = str(start)
+        cwd_reason = reason
+    for raw_candidate in _cwd_fallback_candidates(data):
+        candidate = pathlib.Path(raw_candidate)
+        ok, reason = _safe_probe_dir(candidate)
+        if ok:
+            return candidate
+        if not cwd_hint:
+            cwd_hint = raw_candidate
+        if not cwd_reason:
+            cwd_reason = reason
+    proj_hint = (
+        os.environ.get("CLAUDE_PROJECT_DIR", "").strip()
+        or os.environ.get("GEMINI_PROJECT_DIR", "").strip()
+    )
+    deny(
+        _format_cwd_unavailable(cwd_hint=cwd_hint, reason=cwd_reason, project_dir=proj_hint),
+        host=host,
+        event=event,
+    )
+    raise AssertionError("unreachable")
 
 
 def read_payload(event: str | None) -> str | None:
@@ -191,12 +288,12 @@ def read_payload(event: str | None) -> str | None:
     return data
 
 
-def find_guard(data: str | None):
+def find_guard(data: str | None, *, host: str | None = None, event: str | None = None):
     try:
-        found = locate(usable_cwd())
+        found = locate(usable_cwd(data, host=host, event=event))
     except OSError as error:
         if error.errno in _E_CODES:
-            deny(CWD_UNAVAILABLE)
+            deny(_format_cwd_unavailable(reason=_errno_label(error)), host=host, event=event)
         raise
     if found is not None:
         base, path = found
@@ -267,8 +364,8 @@ def wait_budget_s() -> float:
     return max(0.0, min(value, 600000.0)) / 1000.0
 
 
-def wait_for_guard(data: str | None):
-    start = usable_cwd()
+def wait_for_guard(data: str | None, *, host: str | None = None, event: str | None = None):
+    start = usable_cwd(data, host=host, event=event)
     if not installing(start):
         return None, data
     deadline = time.monotonic() + wait_budget_s()
@@ -276,10 +373,10 @@ def wait_for_guard(data: str | None):
     while found is None and time.monotonic() < deadline:
         time.sleep(0.2)
         try:
-            found = locate(usable_cwd())
+            found = locate(usable_cwd(data, host=host, event=event))
         except OSError as error:
             if error.errno in _E_CODES:
-                deny(CWD_UNAVAILABLE)
+                deny(_format_cwd_unavailable(reason=_errno_label(error)), host=host, event=event)
             raise
         if found is not None:
             base, path = found
@@ -649,7 +746,14 @@ def _reexec_with_python(py: str, argv: list[str], data: str | None = None, extra
     os.execv(py, [py, *argv])  # nosec B606 - resolved managed python + fixed entrypoint
 
 
-def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None) -> None:
+def _safe_cwd() -> pathlib.Path | None:
+    try:
+        return pathlib.Path.cwd()
+    except OSError:
+        return None
+
+
+def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None, *, cwd: pathlib.Path | None = None) -> None:
     if os.environ.get("CE_HOOK_DAEMON") == "1" and data:
         daemon_path = path.with_name("hook_daemon.py")
         if daemon_path.is_file():
@@ -659,7 +763,7 @@ def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None) -> None:
                 dmod = _ce_load_module("_ce_hook_daemon_launch", daemon_path)
                 res = dmod.dispatch_via_daemon(
                     data,
-                    cwd=pathlib.Path.cwd(),
+                    cwd=cwd or _safe_cwd() or base,
                     host=os.environ.get("CHAOS_ENGINE_HOST", ""),
                     event=os.environ.get("CHAOS_ENGINE_HOOK_EVENT", ""),
                 )
@@ -685,7 +789,7 @@ def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None) -> None:
             _reexec_with_python(py, [str(path)], data=data, extra_pythonpath=overlay_roots)
     except OSError as error:
         if error.errno in _E_CODES:
-            deny(CWD_UNAVAILABLE)
+            deny(_format_cwd_unavailable(reason=_errno_label(error)))
         raise
     for r in reversed(overlay_roots):
         if r not in sys.path:
@@ -699,7 +803,7 @@ def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None) -> None:
         exec(compile(path.read_bytes(), str(path), "exec"), main_globals)  # noqa: S102 - guard entry, not a part shim
     except OSError as error:
         if error.errno in _E_CODES:
-            deny(CWD_UNAVAILABLE)
+            deny(_format_cwd_unavailable(reason=_errno_label(error)))
         raise
 
 
@@ -1208,7 +1312,7 @@ def main(argv: list[str]) -> None:
     data = read_payload(event)
     if sys.version_info < HOOK_PYTHON_FLOOR:
         try:
-            probe_base = usable_cwd()
+            probe_base = usable_cwd(data, host=host, event=event)
         except SystemExit:
             probe_base = None
         py314 = _find_python_314(probe_base)
@@ -1256,7 +1360,7 @@ def main(argv: list[str]) -> None:
         _early_exit_ok(host, event)
     if _foreign_host_guard(host, os.environ, data):
         _early_exit_ok(host, event)
-    start = usable_cwd()
+    start = usable_cwd(data, host=host, event=event)
     if layer == "user" and _project_owns_host_hook(start, host, _host_hook_roots(start, data)):
         _defer_host_hook(host, event)
     if layer == "user" and _user_should_defer(start, data):
@@ -1267,16 +1371,16 @@ def main(argv: list[str]) -> None:
         has_local_guard = (start / ".chaos-engine" / "hooks" / "guard.py").is_file() or (start / "harness" / "hooks" / "guard.py").is_file()
     except OSError as error:
         if error.errno in _E_CODES:
-            deny(CWD_UNAVAILABLE, host=host, event=event)
+            deny(_format_cwd_unavailable(cwd_hint=str(start), reason=_errno_label(error)), host=host, event=event)
         raise
     if not has_local_guard and not installing(start):
         try:
             seed_delegate_hooks_if_guard_missing(start)
         except (OSError, RuntimeError):
             pass  # seed refusal must not replace the guard deny below
-    found, data = find_guard(data)
+    found, data = find_guard(data, host=host, event=event)
     if found is None:
-        found, data = wait_for_guard(data)
+        found, data = wait_for_guard(data, host=host, event=event)
     if found is None and layer == "user":
         found = _user_payload_guard()
     if found is None:
@@ -1286,7 +1390,7 @@ def main(argv: list[str]) -> None:
         # means this directory is outside ChaosEngine, so do not deny.
         _early_exit_ok(host, event)
     if found is None:
-        start = usable_cwd()
+        start = usable_cwd(data, host=host, event=event)
         deny(
             GUARD_TEMPORARILY_UNAVAILABLE if installing(start) else GUARD_UNAVAILABLE,
             host=host,
@@ -1302,7 +1406,7 @@ def main(argv: list[str]) -> None:
         _preventive_allow()
     if resolved_identity is None:
         _resolve_and_export_identity(host, data, layer)
-    run_guard(base, path, data)
+    run_guard(base, path, data, cwd=start)
 
 
 if __name__ == "__main__":

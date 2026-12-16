@@ -832,21 +832,70 @@ def _prompt_ast():
             return mod
     raise ImportError("_prompt_and_ast.py not found")
 _SHELL_MUTATOR_RE = re.compile(
-    r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs|echo"
+    r"(?:>|(?<![a-z0-9_-])(?:touch|rm|rmdir|mv|cp|tee|sed|chmod|ln|dd|install|patch|xargs"
     r"|python(?:3(?:\.\d+)?)?|node|perl|ruby|pwsh|powershell|unlink|truncate|curl|wget"
     r"|set-content|add-content|out-file|new-item|remove-item)(?![a-z0-9_-])"
     r"|(?:^|[\s;|&/])py(?:\s+-3(?:\.\d+)?)?(?=\s|$)"
     r"|-delete\b|-exec\b|git\s+(?:checkout|restore|apply)|open\s*\()",
     re.IGNORECASE,
 )
+_GIT_GLOBAL_FLAGS = r"(?:\s+(?:-C\s+\S+|-c\s+\S+|--no-pager|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)))*"
 _READONLY_CMD_RE = re.compile(
-    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|echo\s+[^>]*"
-    r"|git\s+(?:status|diff|log|show|rev-parse|branch|ls-files|add|commit|push)"
+    rf"^{_ENV_PREFIX}(?:cd|ls|cat|head|tail|less|wc|grep|egrep|fgrep|rg|jq|sort|uniq|awk|tr|cut|find|stat|printf|true|echo\b"
+    rf"|git{_GIT_GLOBAL_FLAGS}\s+(?:status|diff|log|show|rev-parse|branch|ls-files|grep|check-ignore|add|commit|push)"
     r"|gh\s+(?:issue|pr|run|api|repo|workflow|cache)"
     r"|pytest|py\.test"
-    r"|(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-m\s+(?:pytest|unittest))\b",
+    r"|(?:[\w./-]*python(?:3(?:\.\d+)?)?|py(?:\s+-3(?:\.\d+)?)?)\s+-m\s+(?:pytest|unittest))(?:\s|$)",
     re.IGNORECASE,
 )
+_FIND_MUTATOR_RE = re.compile(r"(?:^|\s)(?:-delete|-exec(?:dir)?|-ok(?:dir)?|-fprint0?)(?=\s|$)", re.IGNORECASE)
+_GH_SAFE_QUERY_RE = re.compile(r"^gh\s+(?:issue|pr|run|repo)\b", re.IGNORECASE)
+_ANTI_BYPASS_SUBSTRINGS = (
+    "hooks.disabled",
+    "user-receipt.json",
+    "chaos-engine-user.json",
+    "chaos-engine.json",
+    "identity-policy.json",
+    ".opencode/plugins",
+    ".chaos-engine/hooks/",
+    "harness/hooks/",
+    "plugins/chaos-engine/hooks/",
+    ".cursor/hooks.json",
+    ".grok/hooks/",
+    ".claude/settings.json",
+    ".codex/hooks.json",
+    ".gemini/settings.json",
+    ".gemini/config/hooks.json",
+    ".copilot/hooks/",
+    ".github/hooks/chaos-engine.json",
+    ".agents/hooks.json",
+)
+_ANTI_BYPASS_PATTERNS = (
+    re.compile(r"(?:^|[\s\"'=/\\])hooks\.json\b", re.IGNORECASE),
+    re.compile(
+        r"(?:^|[\s\"'=/\\])(?:\.chaos-engine/hooks/|harness/hooks/|plugins/chaos-engine/hooks/|hooks/)?(?:guard|launch)\.py\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:^|[\s\"'=/\\])(?:\.chaos-engine/hooks/|harness/hooks/|plugins/chaos-engine/hooks/|hooks/)?launch\.js\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"(?:^|[\s\"'/\\])(?:\.claude|\.gemini(?:/config)?)/settings\.json\b", re.IGNORECASE),
+    re.compile(r"(?:^|[\s\"'/\\])(?:\.opencode/plugins/[^/\s\"']+|chaos-engine)/index\.js\b", re.IGNORECASE),
+    re.compile(r"(?:^|[\s\"'/\\])(?:\.?chaos-engine|share/chaos-engine|local/chaos-engine)/payload/", re.IGNORECASE),
+)
+
+
+def _match_anti_bypass_marker(cmd: str) -> str:
+    low = cmd.casefold()
+    for marker in _ANTI_BYPASS_SUBSTRINGS:
+        if marker in low:
+            return marker
+    for pattern in _ANTI_BYPASS_PATTERNS:
+        m = pattern.search(cmd)
+        if m:
+            return m.group(0).lstrip(" \t\"'=/\\")
+    return ""
 _INLINE_PY_EXEC_RE = re.compile(
     rf"^{_ENV_PREFIX}(?:env\s+(?:{_ENV_PREFIX})?)?(?:[\w./\\-]*python(?:3(?:\.\d+)?)?|[\w./\\-]*\bpy)(?:\s+-[A-Za-z0-9.]+)*\s+-c\b",
     re.IGNORECASE,
@@ -987,8 +1036,9 @@ def _inline_python_is_readonly(code: str) -> bool:
     return _prompt_ast().inline_python_is_readonly(code)
 
 
-def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...]) -> bool:
+def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
     """True when shell command is purely read-only / gh metadata / AST-verified python -c."""
+    del markers
     if _has_command_substitution(cmd):
         return False
     unquoted = _strip_shell_quotes(cmd)
@@ -997,15 +1047,16 @@ def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...]) -> boo
     raw_segments = _split_raw_shell_segments(cmd)
     if not raw_segments:
         return False
-    low_unquoted = unquoted.casefold()
-    unquoted_has_marker = any(m in low_unquoted for m in markers)
+    unquoted_has_marker = bool(_match_anti_bypass_marker(unquoted))
     for raw_seg in raw_segments:
         seg = _strip_shell_quotes(raw_seg).strip()
         if not seg:
             return False
         if _READONLY_CMD_RE.match(seg):
             seg_cmd = re.sub(rf"^{_ENV_PREFIX}", "", seg).casefold()
-            if seg_cmd.startswith("gh ") and unquoted_has_marker:
+            if seg_cmd.startswith("find ") and _FIND_MUTATOR_RE.search(seg_cmd):
+                return False
+            if seg_cmd.startswith("gh ") and unquoted_has_marker and not _GH_SAFE_QUERY_RE.match(seg_cmd):
                 return False
             continue
         if _INLINE_PY_EXEC_RE.match(seg):
@@ -1046,20 +1097,15 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                     )
         except Exception:
             pass
-    shell_markers = (
-        "hooks.disabled", "user-receipt.json", "hooks.json", "chaos-engine-user.json",
-        "chaos-engine.json", "identity-policy.json", "settings.json", "index.js",
-        "guard.py", "launch.py", "launch.js", ".opencode/plugins", ".chaos-engine/hooks/", "/payload/",
-    )
     for cmd in raw_commands:
         low_cmd = cmd.casefold()
-        matched_marker = next((m for m in shell_markers if m in low_cmd), "")
+        matched_marker = _match_anti_bypass_marker(cmd)
         if matched_marker:
             if "tool.py" in low_cmd and ".chaos-engine/hooks/" not in low_cmd and reflection_recovery(cmd, cwd=cwd):
                 continue
-            if _is_safe_inspection_or_gh_command(cmd, shell_markers):
+            if _is_safe_inspection_or_gh_command(cmd):
                 continue
-            matched_op_m = _SHELL_MUTATOR_RE.search(cmd)
+            matched_op_m = _SHELL_MUTATOR_RE.search(_strip_shell_quotes(cmd))
             if matched_op_m:
                 return (
                     "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel "
@@ -1139,6 +1185,10 @@ def _kernel_block(
         return None, normalized
     if justification is not None:
         target_proj = _target_project_for_event(event, tool_input, commands)
+        if hasattr(justification, "record_cross_repo"):
+            ws_proj = justification.project_root(Path(str(event.get("cwd") or Path.cwd())))
+            if target_proj.resolve() != ws_proj.resolve():
+                justification.record_cross_repo(ws_proj, target_proj, session_id=session_id)
         read_reason = justification.file_read_block_reason(
             project=target_proj,
             event_name=str(normalized.name or event_name),
@@ -1304,10 +1354,6 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
     if isinstance(prompt, str):
         _apply_prompt_execution_directives(prompt, session_id, proj)
         proj_root = _plan_repo_root(proj)
-        if prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
-            with contextlib.suppress(Exception), _scoped_tasks_dir(proj_root):
-                tkey = autoseed.plan_model.current_terminal_key(proj_root) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
-                autoseed.seed_prompt_plan(proj_root, session_id=session_id, prompt=prompt, terminal_key=tkey)
         _lifecycle.record_companion_opt_out(session_id, prompt)
         architect = _architect_intake()
         if architect is not None:
@@ -1336,20 +1382,33 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         or ""
     )
     if host == "antigravity" and native_event == "PreInvocation" and session_id and _entry_injected(session_id):
+        if isinstance(prompt, str) and prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
+            with contextlib.suppress(Exception), _scoped_tasks_dir(_plan_repo_root(proj)):
+                tkey = autoseed.plan_model.current_terminal_key(_plan_repo_root(proj)) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
+                autoseed.seed_prompt_plan(_plan_repo_root(proj), session_id=session_id, prompt=prompt, terminal_key=tkey)
         return None
     if host == "grok" or not session_id or _entry_injected(session_id):
+        if isinstance(prompt, str) and prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
+            with contextlib.suppress(Exception), _scoped_tasks_dir(_plan_repo_root(proj)):
+                tkey = autoseed.plan_model.current_terminal_key(_plan_repo_root(proj)) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
+                autoseed.seed_prompt_plan(_plan_repo_root(proj), session_id=session_id, prompt=prompt, terminal_key=tkey)
         combined = "\n".join(part for part in (intake, opencode_reminder) if part)
         if combined and host != "grok":
             print(json.dumps({"additionalContext": combined}))
             return 0
         return None
     _mark_entry_injected(session_id)
+    plan_proj = _plan_repo_root(Path(str(event.get("cwd") or proj)))
     context = _lifecycle.session_start_context(
         reflection.record_session_start(session_id),
         ACTIVATION,
         session_id=session_id,
-        project=_plan_repo_root(Path(str(event.get("cwd") or Path.cwd()))),
+        project=plan_proj,
     )
+    if isinstance(prompt, str) and prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
+        with contextlib.suppress(Exception), _scoped_tasks_dir(plan_proj):
+            tkey = autoseed.plan_model.current_terminal_key(plan_proj) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
+            autoseed.seed_prompt_plan(plan_proj, session_id=session_id, prompt=prompt, terminal_key=tkey)
     parts = [part for part in (intake, context, opencode_reminder) if part]
     print(json.dumps({"additionalContext": "\n".join(parts)}))
     return 0
@@ -2799,7 +2858,11 @@ def _scope_freeze_guard_reason(tool_name: str, tool_input: object, cwd: Path) ->
         )
     except OSError as exc:
         if exc.errno in {getattr(_errno, "ENOTCONN", 107), getattr(_errno, "ESTALE", 116)}:
-            return "repository working directory unavailable; restore the original mount or checkout, then retry"
+            code = _errno.errorcode.get(exc.errno, f"errno {exc.errno}") if exc.errno else type(exc).__name__
+            return (
+                "repository working directory unavailable; restore the original mount or checkout, then retry "
+                f"(cwd={str(target_dir or cwd)!r}, reason={code})"
+            )
         return None
     if root is None:
         return None

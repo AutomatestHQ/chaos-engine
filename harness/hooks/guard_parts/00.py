@@ -1899,6 +1899,11 @@ def _operation_boundary_block(commands: tuple[str, ...], project: Path) -> str:
             hit = str(hits[0])
             if hit == "force-push-without-approval":
                 return "operation boundary: force-push-without-approval: " + module.force_push_hint(command)
+            if hit in {"password-in-command", "secret-in-command"}:
+                return (
+                    f"operation boundary: {hit}; "
+                    "run `tool.py operation-boundary --explain` to inspect redacted matches"
+                )
             return "operation boundary: " + hit
     return ""
 
@@ -2162,7 +2167,11 @@ def _overlay_one_push(
     except OSError as error:
         import errno as _errno
         if error.errno in {getattr(_errno, "ENOTCONN", 107), getattr(_errno, "ESTALE", 116)} or "transport endpoint is not connected" in str(error).casefold():
-            return "repository working directory unavailable; restore the original mount or checkout, then retry"
+            code = _errno.errorcode.get(error.errno, f"errno {error.errno}") if error.errno else type(error).__name__
+            return (
+                "repository working directory unavailable; restore the original mount or checkout, then retry "
+                f"(cwd={str(cwd)!r}, reason={code})"
+            )
         detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
         return "overlay pre-push contract failed: " + type(error).__name__ + ": " + detail
     except Exception as error:

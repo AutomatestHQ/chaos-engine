@@ -17,7 +17,7 @@ for _p in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1])
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from runtime import brain_bridge, deep_research, domain_vault, explore, user_overlay  # noqa: E402
+from runtime import brain_bridge, deep_research, domain_technology, domain_vault, explore, user_overlay  # noqa: E402
 from runtime.domain_layers import (  # noqa: E402
     _ID_RE,
     _STOPWORDS,
@@ -550,13 +550,29 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
 
         dnid = f"docs:{frel}"
         layer = meta.get("layer") or (rw.split("/", 1)[0] if "/" in rw else "domain")
-        wing = f"kb_{layer}" if layer in {"product", "business", "dsl"} else "kb_domain"
-        room = meta.get("bounded_context") or Path(rw).parent.name or "root"
+        wing = f"kb_{layer}" if layer in {"product", "business", "dsl", "technology"} else "kb_domain"
+        room = meta.get("bounded_context") or (meta.get("category") if layer == "technology" else "") or Path(rw).parent.name or "root"
         stem = Path(rw).with_suffix("").as_posix()
         for anc in _pfield(meta, "code_anchors"):
             ca = brain_bridge.canonical_anchor(anc)
             cedges.append({"source": dnid, "target": ca, "kind": "anchors_code", "confidence": "EXTRACTED"})
             triples.append((stem, "anchors_code", ca, wing, room))
+        if layer == "technology":
+            dep_name = str(meta.get("dependency") or "").strip()
+            dep_ver = str(meta.get("version") or "").strip().strip('"')
+            if dep_name:
+                triples.append((stem, "documents_dependency", dep_name, wing, room))
+                if dep_ver:
+                    triples.append((dep_name, "pinned_version", dep_ver, wing, room))
+            for sp in _pfield(meta, "subprojects"):
+                triples.append((stem, "applies_to_subproject", sp, wing, room))
+                tunnels.append((f"technology:{dep_name or room}", f"product:{sp}", "uses_technology", "domain-layers"))
+                cedges.append({"source": dnid, "target": f"subproject:{sp}", "kind": "uses_technology", "confidence": "EXTRACTED"})
+            for area in _pfield(meta, "code_areas"):
+                triples.append((stem, "applies_to_code_area", area, wing, room))
+                cedges.append({"source": dnid, "target": brain_bridge.canonical_anchor(area), "kind": "anchors_code", "confidence": "EXTRACTED"})
+            for src_url in _pfield(meta, "official_sources"):
+                triples.append((stem, "official_source", src_url, wing, room))
         for bd in _pfield(meta, "business_domains"):
             triples.append((stem, "touches_business_domain", bd, wing, room))
             tunnels.append((f"product:{room}", f"business:{bd}", "bidirectional_domain_scope", "domain-layers"))
@@ -572,7 +588,7 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
     gjson = gout / "graph.json"
     mgraph = stores.merge_documentation_graph(gjson, combined)
     ekey = "links" if "edges" not in mgraph and "links" in mgraph else "edges"
-    mgraph[ekey] = [e for e in (mgraph.get(ekey) or []) if not (isinstance(e, dict) and e.get("kind") == "anchors_code")] + cedges
+    mgraph[ekey] = [e for e in (mgraph.get(ekey) or []) if not (isinstance(e, dict) and e.get("kind") in {"anchors_code", "uses_technology"})] + cedges
     gjson.write_text(json.dumps(mgraph, indent=2) + "\n", encoding="utf-8")
     stores.write_documentation_filing(gout, combined)
 
@@ -582,7 +598,7 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
     conn = sqlite3.connect(palace / "knowledge_graph.sqlite3", timeout=5.0)
     try:
         brain_bridge.ensure_kg_schema(conn)
-        conn.execute("DELETE FROM triples WHERE wing IN ('kb_product', 'kb_business', 'kb_dsl')")
+        conn.execute("DELETE FROM triples WHERE wing IN ('kb_product', 'kb_business', 'kb_dsl', 'kb_technology')")
         conn.execute("DELETE FROM tunnels WHERE wing = 'domain-layers'")
         if triples:
             conn.executemany("INSERT INTO triples (subject, predicate, object, wing, room, valid_to) VALUES (?, ?, ?, ?, ?, NULL)", list(dict.fromkeys(triples)))
@@ -612,11 +628,12 @@ def generate_resident_skill(project: Path, *, skill_name: str = "") -> dict[str,
         f'---\nname: {slug}\ndescription: "Use for {project.name} Product Owner, Business Consultant, or DSL Steward decisions and pre-code briefs."\n'
         f"license: MIT\nverifiedBy: chaos-engine-kb\nverifiedAt: {date.today().isoformat()}\n---\n\n"
         f"# Resident Product Owner, Domain Consultant & DSL Steward — `{project.name}`\n\n"
-        f"1. **Product L0:** `{orel}/wiki/product/l0-product-map.md`\n"
-        f"2. **Business L0:** `{orel}/wiki/business/l0-domain-landscape.md`\n"
-        f"3. **Context Map & DSL:** `{orel}/wiki/dsl/context-map.cml.md` & `{orel}/wiki/dsl/spec.json`\n"
-        f"4. **Traceability Matrix:** `{orel}/wiki/traceability-matrix.md`\n"
-        "5. **Pre-Code Brief:** `python3 .chaos-engine/tool.py kb brief \"<feature-or-path>\"` + `tool.py kb lint-dsl`.\n\n"
+        f"1. **Technology L0 & Index:** `{orel}/wiki/technology/l0-technology-landscape.md` & `{orel}/wiki/technology/INDEX.md`\n"
+        f"2. **Product L0:** `{orel}/wiki/product/l0-product-map.md`\n"
+        f"3. **Business L0:** `{orel}/wiki/business/l0-domain-landscape.md`\n"
+        f"4. **Context Map & DSL:** `{orel}/wiki/dsl/context-map.cml.md` & `{orel}/wiki/dsl/spec.json`\n"
+        f"5. **Traceability Matrix:** `{orel}/wiki/traceability-matrix.md`\n"
+        "6. **Pre-Code Brief & Tech Blast Radius:** `python3 .chaos-engine/tool.py kb brief \"<feature-or-path>\"` + `tool.py kb tech-impact \"<dep-or-path>\"` + `tool.py kb lint-dsl`.\n\n"
         "| Context | Path | Domain | Audience | Terms |\n| :--- | :--- | :--- | :--- | :--- |\n" + "\n".join(rows) + "\n"
     ))
     user_overlay.write_pointer(project)
@@ -637,7 +654,7 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
         or any(tk in c["domain_id"] for tk in toks)
     ] or contexts[:1]
 
-    bus, prod, dsl, deltas, preqs = [], [], [], [], []
+    bus, prod, tech, dsl, deltas, preqs = [], [], [], [], [], []
     if wiki.is_dir():
         for note in sorted(wiki.rglob("*.md")):
             if note.name in {"index.md", "log.md"}:
@@ -651,19 +668,30 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
                 bus.append(rel)
             elif rel.startswith("product/"):
                 prod.append(rel)
+            elif rel.startswith("technology/"):
+                tech.append(rel)
             elif rel.startswith("dsl/"):
                 dsl.append(rel)
             elif rel.startswith("changes/") and meta.get("lifecycle") != "archived":
                 deltas.append(rel)
             elif rel.startswith("requirements/") and meta.get("status") in {"planned-unimplemented", "partial-divergent"}:
                 preqs.append(rel)
+    for hit in domain_technology.resolve_technology_for_path(project, query_or_path):
+        rel = str(hit.get("note") or "")
+        if rel and rel not in tech:
+            tech.append(rel)
+    for mc in mctxs:
+        for hit in domain_technology.resolve_technology_for_path(project, mc["id"]):
+            rel = str(hit.get("note") or "")
+            if rel and rel not in tech:
+                tech.append(rel)
     imp = domain_vault.kb_impact(project, query_or_path)
     ov = user_overlay.project_overlay(project)
     skills = [p.relative_to(project).as_posix() for p in sorted((ov / "skills").glob("*/SKILL.md"))] if (ov / "skills").is_dir() else []
     return {
         "query": query_or_path, "resident_po_skills": skills,
         "bounded_contexts": [{k: c[k] for k in ("id", "path", "domain_id", "audience", "ubiquitous_terms", "dsl_verbs", "avoid_aliases", "forbid_patterns")} for c in mctxs],
-        "business_knowledge": bus[:12], "product_knowledge": prod[:12], "dsl_specs": dsl[:8],
+        "technology_knowledge": tech[:12], "business_knowledge": bus[:12], "product_knowledge": prod[:12], "dsl_specs": dsl[:8],
         "open_bau_deltas": deltas[:10], "planned_unimplemented_requirements": preqs[:10],
         "code_entrypoints": imp["code_entrypoints"], "existing_tests": imp["existing_tests"],
     }
@@ -728,10 +756,15 @@ def eval_comprehension(project: Path) -> dict[str, Any]:
         p1, b1, gy = wiki / f"product/l1-{c['id']}/overview.md", wiki / f"business/l1-{c['domain_id']}/overview.md", wiki / f"dsl/{c['id']}-glossary.yaml"
         ok = p1.is_file() and b1.is_file() and gy.is_file() and c["audience"] in p1.read_text(encoding="utf-8", errors="replace")
         cchecks.append({"context": c["id"], "domain": c["domain_id"], "ok": ok})
-    t2 = bool(cchecks) and all(x["ok"] for x in cchecks)
+    tech_arm_ok = (
+        (wiki / "technology" / "l0-technology-landscape.md").is_file()
+        and (wiki / "technology" / "INDEX.md").is_file()
+        and (wiki / "technology" / "index.json").is_file()
+    )
+    t2 = bool(cchecks) and all(x["ok"] for x in cchecks) and tech_arm_ok
     pq = f"{contexts[0]['id']} {contexts[0]['ubiquitous_terms'][0]}"
     br = pre_code_brief(project, pq)
-    t3 = bool(br["business_knowledge"] and br["product_knowledge"] and br["dsl_specs"] and br["resident_po_skills"])
+    t3 = bool(br["business_knowledge"] and br["product_knowledge"] and br["dsl_specs"] and br["resident_po_skills"] and br["technology_knowledge"])
     leaks = [
         r["requirement_id"] for r in recs
         if r.get("status") == "planned-unimplemented" and (rn := wiki / f"{r['requirement_note']}.md").is_file()
@@ -742,15 +775,15 @@ def eval_comprehension(project: Path) -> dict[str, Any]:
         "ok": t1 and t2 and t3 and t4,
         "tiers": {
             "tier1_zero_row_invariants": {"ok": t1, "vault_lint_findings": len(v_find), "dsl_violations": dsl_c["violations_count"], "asymmetric_links": asym, "unanchored_implemented": unanc},
-            "tier2_ground_truth_competency": {"ok": t2, "contexts": cchecks},
-            "tier3_blast_radius_recall": {"ok": t3, "probe_query": pq, "resident_skills": br["resident_po_skills"]},
+            "tier2_ground_truth_competency": {"ok": t2, "contexts": cchecks, "technology_arm": tech_arm_ok},
+            "tier3_blast_radius_recall": {"ok": t3, "probe_query": pq, "resident_skills": br["resident_po_skills"], "technology_knowledge": br["technology_knowledge"]},
             "tier4_planned_delta_quarantine": {"ok": t4, "leaks": leaks},
         },
     }
 
 
 def bootstrap_layers(project: Path, *, skill_name: str = "", ratchet_dsl: bool = True, seed_scouts: bool = True) -> dict[str, Any]:
-    """End-to-end built-in pipeline automating Product L0-L2, DSL Studio, Reconciliation, Scout Syllabus, Business L0-L2, Skill & Eval."""
+    """End-to-end built-in pipeline automating Product L0-L2, Technology L0-L2, DSL Studio, Reconciliation, Scout Syllabus, Business L0-L2, Skill & Eval."""
     project = Path(project).resolve()
     excl = ensure_git_excluded(project)
     ispec = init_dsl_spec(project, overwrite=False)
@@ -761,6 +794,7 @@ def bootstrap_layers(project: Path, *, skill_name: str = "", ratchet_dsl: bool =
     rtm = reconcile_truth(project)
     syl = build_syllabus(project, seed_scouts=seed_scouts)
     bus = build_business_kb(project)
+    tech = domain_technology.build_technology_kb(project, seed_scouts=seed_scouts, sync_stores=False)
     links = link_bidirectional(project)
     skill = generate_resident_skill(project, skill_name=skill_name)
     bridges = domain_vault.sync_bridges(project)
@@ -768,6 +802,7 @@ def bootstrap_layers(project: Path, *, skill_name: str = "", ratchet_dsl: bool =
     return {
         "ok": ev["ok"], "git_exclusion": excl, "dsl_spec": ispec,
         "product_kb": {"contexts": prod["contexts"], "files": len(prod["written"])},
+        "technology_kb": {"counts": tech["counts"], "files": len(tech["written"]), "manifest_fingerprint": tech["manifest_fingerprint"]},
         "dsl_layer": {"files": len(dsl["written"])}, "reconciliation": rtm["counts"],
         "syllabus": {"domains": syl["domains"], "tracks": syl["tracks"], "seeded_scouts": bool(syl.get("seeded_scouts"))},
         "business_kb": {"domains": bus["domains"], "files": len(bus["written"])},

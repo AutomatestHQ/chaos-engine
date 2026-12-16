@@ -329,11 +329,11 @@ def _command_target_paths(commands: tuple[str, ...]) -> list[str]:
         idx = 0
         while idx < len(tokens):
             tok = tokens[idx]
-            if tok in {"-C", "--project"} and idx + 1 < len(tokens):
+            if tok in {"-C", "--project", "--repo"} and idx + 1 < len(tokens):
                 found.append(tokens[idx + 1])
                 idx += 2
                 continue
-            if tok.startswith("--project="):
+            if tok.startswith(("--project=", "--repo=")):
                 found.append(tok.split("=", 1)[1])
             elif not tok.startswith("-") and ("/" in tok or "\\" in tok):
                 found.append(tok)
@@ -910,13 +910,33 @@ def retrieve_blocked(project: Path, session_id: str | None) -> bool:
     return isinstance(row, dict) and bool(row.get("retrieveBlocked")) and not row.get("retrieved")
 
 
-def session_retrieve_gap(project: Path, session_id: str) -> str | None:
-    """Retrieve command while this session owes one, else None.
+def record_cross_repo(workspace_root: Path, target_repo: Path, session_id: str | None = None) -> None:
+    """Link a sibling repository touched during this session to *workspace_root*'s ledger (#905)."""
+    try:
+        ws_resolved = Path(workspace_root).resolve()
+        target_resolved = Path(target_repo).resolve()
+    except OSError:
+        return
+    if ws_resolved == target_resolved:
+        return
+    now = time.time()
+    payload = _load_payload(ws_resolved)
+    sessions = _live_sessions(payload, now)
+    key = _session_key(session_id)
+    row = dict(sessions.get(key) or {})
+    existing = [str(item) for item in (row.get("crossRepos") or []) if isinstance(item, str) and item.strip()]
+    target_str = str(target_resolved)
+    if target_str not in existing:
+        existing.append(target_str)
+    row["crossRepos"] = existing[-16:]
+    row["updated"] = now
+    sessions[key] = row
+    payload["sessions"] = sessions
+    payload.setdefault("schemaVersion", 1)
+    _write_payload(ws_resolved, payload)
 
-    No broad search means ``retrieveOwed`` is absent, so Stop does not ask.
-    A denied project retrieve clears the ask until a later successful retrieve.
-    Invalid JSON or a non-object denies Stop. A missing file does not.
-    """
+
+def _single_project_retrieve_gap(project: Path, session_id: str) -> str | None:
     corrupt = corrupt_payload_reason(project)
     if corrupt:
         return corrupt
@@ -927,6 +947,32 @@ def session_retrieve_gap(project: Path, session_id: str) -> str | None:
     if row.get("retrieveBlocked") or row.get("retrieveDemanded"):
         return None
     return _rewrite_cli_rj(RETRIEVE_COMMAND, project)
+
+
+def session_retrieve_gap(project: Path, session_id: str) -> str | None:
+    """Retrieve command while this session owes one, else None.
+
+    No broad search means ``retrieveOwed`` is absent, so Stop does not ask.
+    A denied project retrieve clears the ask until a later successful retrieve.
+    Invalid JSON or a non-object denies Stop. A missing file does not.
+    Checks both *project* and any recorded sibling ``crossRepos`` (#905).
+    """
+    direct = _single_project_retrieve_gap(project, session_id)
+    if direct:
+        return direct
+    sessions = _live_sessions(_load_payload(project))
+    row = sessions.get(_session_key(session_id))
+    if isinstance(row, dict):
+        for raw_repo in row.get("crossRepos") or ():
+            if not isinstance(raw_repo, str) or not raw_repo.strip():
+                continue
+            repo_path = Path(raw_repo)
+            if not repo_path.is_dir():
+                continue
+            gap = _single_project_retrieve_gap(repo_path, session_id)
+            if gap:
+                return f"{gap} --repo {repo_path}"
+    return None
 
 
 def retrieved_since(project: Path, since: float) -> bool:

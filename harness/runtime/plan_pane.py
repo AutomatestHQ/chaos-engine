@@ -837,6 +837,52 @@ def _tool_entry_for_project(root: _Path) -> _Path:
     return resolved / ".chaos-engine" / "tool.py"
 
 
+def _last_diag_path(project: _Path) -> _Path:
+    return user_paths.workspace_state_dir(_Path(project)) / "plan-pane-last.json"
+
+
+def _record_launch_diagnostic(
+    project: _Path,
+    *,
+    status: str,
+    terminal_key: str,
+    mode: str,
+    reason: str = "",
+) -> None:
+    try:
+        path = _last_diag_path(project)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "status": status,
+            "terminal_key": terminal_key,
+            "mode": mode,
+            "reason": reason,
+            "updated_at": time.time(),
+        }
+        path.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+    except Exception:
+        return
+
+
+def last_launch_diagnostic(project: _Path) -> dict[str, object] | None:
+    try:
+        doc = json.loads(_last_diag_path(project).read_text(encoding="utf-8"))
+        return doc if isinstance(doc, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def doctor_line(project: _Path) -> str:
+    diag = last_launch_diagnostic(_Path(project))
+    if not diag:
+        return "plan-pane: no-launch-recorded"
+    status = str(diag.get("status") or "unknown")
+    tkey = str(diag.get("terminal_key") or "none")
+    mode = str(diag.get("mode") or "auto")
+    reason = str(diag.get("reason") or "ok")
+    return f"plan-pane: {status} (terminal_key={tkey}, mode={mode}, reason={reason})"
+
+
 def maybe_launch_watch_pane(
     project: _Path,
     *,
@@ -853,6 +899,7 @@ def maybe_launch_watch_pane(
         current = os.environ if env is None else env
         cfg = _resolved(root, current)
         if not explicit_user and _disabled(root, current, cfg):
+            _record_launch_diagnostic(root, status="disabled", terminal_key="", mode="auto", reason="disabled-by-config-or-env")
             return "disabled"
         raw_m = str(mode_override or current.get("CHAOS_ENGINE_PLAN_PANE_MODE") or cfg.get("plan.pane_mode") or "").strip().casefold()
         mode = mode_override if mode_override in PANE_MODES else (raw_m if raw_m in PANE_MODES else ("window" if str(cfg.get("plan.auto_pane_mode") or "") == "window" else _pane_mode(root, current, cfg)))
@@ -872,6 +919,7 @@ def maybe_launch_watch_pane(
                     _q(fcntl.flock, fd, fcntl.LOCK_EX)
                 _, mux_ctl = _resolve_mux_target(root, current, strict_tab=True)
                 if (not force and _already(sentinel, key)) or (current.get("CHAOS_ENGINE_PLAN_MUX") and mode != "window" and _ctl_alive(mux_ctl)):
+                    _record_launch_diagnostic(root, status="already-running", terminal_key=key, mode=mode, reason="live-sentinel")
                     return "already-running"
                 _write_lock(sentinel, key, position=pos, size=dim)
             finally:
@@ -896,8 +944,16 @@ def maybe_launch_watch_pane(
         )
         if result != "launched":
             _clear_lock(sentinel, key)
+        _record_launch_diagnostic(
+            root,
+            status=result,
+            terminal_key=key,
+            mode=mode,
+            reason="ok" if result == "launched" else result,
+        )
         return result
-    except Exception:
+    except Exception as exc:
+        _record_launch_diagnostic(_Path(project), status="skipped", terminal_key="", mode="auto", reason=type(exc).__name__)
         return "skipped"
 
 

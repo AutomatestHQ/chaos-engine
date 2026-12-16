@@ -32,15 +32,16 @@ def _unix_antigravity_command(args: str, event: str | None) -> str:
     else:
         miss = f'[ -n "$d" ]&&[ -f "$d/$h" ]||{{ echo \'{missing_json}\';exit 0;}}'
     return (
-        'h=.chaos-engine/hooks/launch.py;d=$(pwd);while [ ! -f "$d/$h" ]&&[ -n "$d" ];do d=${d%/*};done;'
-        '[ -f "$d/$h" ]||{ p=$(git rev-parse --path-format=absolute --git-common-dir 2>&1);p=${p%/.git};'
-        'o=worktree_overlay.py;for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do '
-        '[ -f "$p/$n/$r$o" ]&&python3 "$p/$n/$r$o" adopt&&break 2;done;done;'
+        'h=.chaos-engine/hooks/launch.py;d=$(pwd 2>/dev/null);while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
+        '[ -f "$d/$h" ]||d=${CLAUDE_PROJECT_DIR-};'
+        '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir 2>&1);p=${p%/.git};'
+        'for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do '
+        '[ -f "$p/$n/${r}worktree_overlay.py" ]&&python3 "$p/$n/${r}worktree_overlay.py" adopt&&break 2;done;done;'
         'd=$(git rev-parse --show-toplevel 2>&1);};'
         + miss
         + f';f="$d/$h";i=$(cat "$d/.chaos-engine-state/hook-python" 2>/dev/null);[ -x "$i" ]&&exec "$i" "$f"{suffix};'
-        + f'p=$(command -v python3)&&exec "$p" "$f"{suffix};'
-        f'p=$(command -v py)&&exec "$p" -3 "$f"{suffix};'
+        + f'for x in python3 python;do p=$(command -v $x);[ "$p" ]&&case $p in *WindowsApps*);;*)"$p" -c "import sys;exit(sys.version<chr(51))" 2>/dev/null&&exec "$p" "$f"{suffix};esac;done;'
+        + f'p=$(command -v py);[ "$p" ]&&"$p" -3 -c "import sys" 2>/dev/null&&exec "$p" -3 "$f"{suffix};'
         f"echo '{no_python_json}';exit 0"
     )
 
@@ -149,6 +150,7 @@ def chaos_guard_locator_command(
             block,
             probe,
             consumer_stop=event is not None and event.casefold() == "stop",
+            project_env="GEMINI_PROJECT_DIR" if host == "gemini" else "CLAUDE_PROJECT_DIR",
         )
     targets = powershell_out_file_targets(command)
     if targets:
@@ -229,11 +231,11 @@ def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, w
             "$a[0]=(Join-Path $d $a[0]);"
         )
     launch = (
-        "foreach($n in 'python3','py','python'){$c=Get-Command $n -ea 0;if($c){"
-        "if($n -eq 'py'){& $c -3 @a}else{& $c @a};if($LASTEXITCODE -ne 9009){exit $LASTEXITCODE}}}"
+        "'python3','py','python'|%{if(($c=gcm $_ -ea 0)){"
+        "if($_ -eq'py'){&$c -3 @a}else{&$c @a};if($LASTEXITCODE-9009){exit $LASTEXITCODE}}}"
     )
     if not walk:
-        return f"$a={arr};{parent}{launch};Write-Output '{block}';exit 2"
+        return f"$a={arr};{parent}{launch};'{block}';exit 2"
     picker = (
         "function u($p){foreach($i in 'python3','py','python'){$c=Get-Command $i -ea 0;"
         "if($c){if($i -eq 'py'){if($z){$z|& $c -3 @p}else{& $c -3 @p}}"
@@ -247,7 +249,14 @@ def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, w
     )
 
 
-def _unix_powershell_polyglot(target: str, block: str, probe: str, *, consumer_stop: bool = False) -> str:
+def _unix_powershell_polyglot(
+    target: str,
+    block: str,
+    probe: str,
+    *,
+    consumer_stop: bool = False,
+    project_env: str = "CLAUDE_PROJECT_DIR",
+) -> str:
     """One command: bash exec-chain, PowerShell foreach. No file Out-File target.
 
     ``<#`` is a bash syntax error, so the comment starts after ``echo``.
@@ -277,32 +286,33 @@ def _unix_powershell_polyglot(target: str, block: str, probe: str, *, consumer_s
         raise ValueError(f"unsafe hook launch path: {launcher!r}")
     words = _unix_hook_arg_words(args)
     suffix = f" {words}" if words else ""
-    opener = "echo `# <#`>/dev/null\n" if consumer_stop else "echo `# <#` >&2\n"
+    opener = "echo `# <#`>/dev/null\n"
     if consumer_stop:
         # stderr is the receipt. A new file would mutate a consumer checkout.
         miss = (
-            '[ -n "$d" ]&&[ -f "$d/$h" ]||{ [ -d "$d/.chaos-engine" ]||'
+            '[ -f "$d/$h" ]||{ [ -d "$d/.chaos-engine" ]||'
             '{ echo no-harness-runtime>&2;exit 0;};'
-            'echo "missing $h" >&2;exit 2;}\n'
+            'echo missing $h>&2;exit 2;}\n'
         )
     else:
-        miss = '[ -n "$d" ]&&[ -f "$d/$h" ]||{ echo "missing $h" >&2; exit 2; }\n'
+        miss = '[ -f "$d/$h" ]||{ echo missing $h>&2;exit 2;}\n'
     return (
         opener
         + "LASTEXITCODE=\n"
         "n=\n"
         "r=\n"
-        'h=.chaos-engine/hooks/launch.py;d=$(pwd);while [ ! -f "$d/$h" ]&&[ -n "$d" ];do d=${d%/*};done;'
-        '[ -f "$d/$h" ]||{ p=$(git rev-parse --path-format=absolute --git-common-dir);p=${p%/.git};'
-        'o=worktree_overlay.py;for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do python3 "$p/$n/$r$o" adopt 2>/dev/null&&break 2;done;done;'
-        'd=$(git rev-parse --show-toplevel); };'
+        "_=\n"
+        'h=.chaos-engine/hooks/launch.py;d=$(pwd 2>/dev/null);while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
+        f'[ -f "$d/$h" ]||d=${{{project_env}-}};'
+        '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir);p=${p%/.git};'
+        'for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do python3 "$p/$n/${r}worktree_overlay.py" adopt 2>/dev/null&&break 2;done;done;'
+        'd=$(git rev-parse --show-toplevel);};'
         + miss
-        + '[ -n "${BASH_VERSION-}" ]&&shopt -s execfail\n'
+        + '[ "${BASH_VERSION-}" ]&&shopt -s execfail\n'
         + f'f="$d/$h";i=$(cat "$d/.chaos-engine-state/hook-python" 2>/dev/null);[ -x "$i" ]&&exec "$i" "$f"{suffix};'
-        + f'exec python3 "$f"{suffix}||exec py -3 "$f"{suffix}'
-        + f"||{{ echo '{block}'; exit 2; }}\n"
+        + f'exec python3 "$f"{suffix}||exec py -3 "$f"{suffix}||{{ echo \'{block}\';exit 2;}}\n'
         ": <<'#'\n"
-        "#> > $null\n"
+        "#> >$null\n"
         f"{probe}\n"
         "#\n"
     )
@@ -911,6 +921,7 @@ def gitignore_content(before: bytes | None) -> bytes:
         ".memory/index/\n.memory/context/\n.memory/exports/\n"
         ".memory/recovery/\n.memory/.backup/\n.memory/.lock\n.memory/private/\n"
         ".chaos-engine/**/__pycache__/\n"
+        ".chaos-engine/runtime/entry-stamp\n"
         "!.agents/\n!.agents/plugins/\n!.agents/plugins/marketplace.json\n"
         "!.agents/skills/\n!.agents/skills/README.md\n"
         "!.agents/skills/chaos-engine/\n!.agents/skills/chaos-engine/**\n"
@@ -994,6 +1005,7 @@ def gitattributes_content(before: bytes | None) -> bytes:
         f"{GITATTRIBUTES_START}\n"
         f"{repository_root_anchor}.agents/** text eol=lf\n"
         f"{repository_root_anchor}.chaos-engine/** text eol=lf\n"
+        f"{repository_root_anchor}.chaos-engine/evals/live-tasks/002-stray-cr/environment/script.sh -text\n"
         f"{repository_root_anchor}.claude-plugin/** text eol=lf\n"
         f"{repository_root_anchor}.claude/** text eol=lf\n"
         f"{repository_root_anchor}.codex/** text eol=lf\n"

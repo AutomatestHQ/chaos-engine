@@ -531,7 +531,7 @@ class AntigravitySupportTests(unittest.TestCase):
         (overlay / "references" / "token-budget-modes.md").write_text("budget\n", encoding="utf-8")
         (overlay / "identity.md").write_text("# Identity\n## Truth\n- Speak truth.\n## Principles\n- Lean.\n", encoding="utf-8", )
         (overlay / "skills" / "chaos-engine" / "SKILL.md").write_text("---\nname: chaos-engine\n---\n", encoding="utf-8")
-        (overlay / "tool.py").write_text("import subprocess\n" "def go(argv):\n" "    subprocess.run(argv)\n" "WORDS = ('git', 'push', 'reset', 'merge')\n", encoding="utf-8", )
+        (overlay / "tool.py").write_text("import subprocess\n" "def go(argv):\n" "    subprocess.run(['git', 'push', *argv])\n", encoding="utf-8", )
         (overlay / "install.py").write_text("# stub\n", encoding="utf-8")
         evil = project / "evil"
         evil.mkdir()
