@@ -12,6 +12,12 @@ _PROBE={"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_pa
 READ,SESSION=json.dumps(_PROBE),json.dumps({"session_id":"sess-1",**_PROBE})
 STAGES=("Resolve source","Download source","Install core","Activate clients","Verify installation")
 _CLEAR=("CI","CE_HOOK_TRACE",*(f"CHAOS_ENGINE_{n}"for n in"MODE SCOPE VERSION BRANCH REPOSITORY DRY_RUN NO_INPUT SKIP_TOOLS CONSUMER HOST JSON QUIET USER_HOSTS HOOK_LAYER USER_PAYLOAD OFFLINE".split()))
+def _rmtree_ro(path):
+ if path.exists():
+  def _on_err(fn,p,exc):
+   os.chmod(p,0o700)
+   fn(p)
+  shutil.rmtree(path,onexc=_on_err)if sys.version_info>=(3,12)else shutil.rmtree(path,onerror=_on_err)
 def _load(name,path):
  import importlib.util
  spec=importlib.util.spec_from_file_location(name,path)
@@ -421,7 +427,7 @@ def test_issue_915_absent_core_self_heal_all_eight_hosts_and_doctor(bootstrap,in
     assert rc==0,(out,err)
     installer.install(c.p,src,PROJECT)
     _seed_all_eight_host_hooks(c.p,hosts,surfaces)
-    shutil.rmtree(c.p/".chaos-engine")
+    _rmtree_ro(c.p/".chaos-engine")
     before_doc=user_layer.doctor_user_scope(project=c.p,probe_hooks=False)
     assert before_doc["status"]=="recovery-required"
     assert"orphan-project-hooks"in before_doc["components"]
@@ -433,7 +439,7 @@ def test_issue_915_absent_core_self_heal_all_eight_hosts_and_doctor(bootstrap,in
    else:
     installer.install(c.p,src,PROJECT)
     _seed_all_eight_host_hooks(c.p,hosts,surfaces)
-    shutil.rmtree(c.p/".chaos-engine")
+    _rmtree_ro(c.p/".chaos-engine")
     args=installer.parser().parse_args(["install","--project",str(c.p),"--source",str(src),"--commit",A,"--scope","user","--skip-tools","--yes","--json"])
     res=installer._run_install_command(args,None,None)
     assert isinstance(res,dict)and res["status"]=="installed"and"coexistence"not in res
@@ -445,7 +451,7 @@ def test_issue_915_install_uninstall_absent_core_prepares_and_heals_hosts(instal
  subprocess.run(["git","init","-q",str(proj)],check=True,capture_output=True)
  installer.install(proj,src,PROJECT)
  _seed_all_eight_host_hooks(proj,hosts,surfaces)
- shutil.rmtree(proj/".chaos-engine")
+ _rmtree_ro(proj/".chaos-engine")
  assert json.loads((proj/".chaos-engine-hosts.json").read_text(encoding=U))["phase"]=="installed"
  installer.uninstall_with_dependencies(proj)
  _assert_foreign_hooks_kept_and_ce_gone(proj)

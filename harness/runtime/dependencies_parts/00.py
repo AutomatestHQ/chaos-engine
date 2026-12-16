@@ -792,19 +792,20 @@ def graphify_import_action(
 
 
 def apply_graphify_extra_repair(actions: dict[str, dict[str, object]]) -> None:
-    """Reinstall a present graphify when anyio failed, even if the registry is down.
+    """Reinstall graphify/mempalace when an extra import failed, even if the registry is down.
 
     ``graphify_import_action`` keeps that unverified row reused. The installer
     still has to put the pinned extras back before verification.
     """
-    record = actions.get("graphify")
-    if not isinstance(record, dict):
-        return
-    if record.get("healthy") is not True or record.get("extraImport") is not False:
-        return
-    if record.get("action") != "reused":
-        return
-    record["action"] = "repaired"
+    for name in ("graphify", "mempalace"):
+        record = actions.get(name)
+        if not isinstance(record, dict):
+            continue
+        if record.get("healthy") is not True or record.get("extraImport") is not False:
+            continue
+        if record.get("action") != "reused":
+            continue
+        record["action"] = "repaired"
 
 
 def _user_path_publish_enabled() -> bool:

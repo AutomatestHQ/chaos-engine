@@ -542,11 +542,16 @@ def _repair_graphify_extra_after_upgrade(project: Path) -> None:
         controller = load_dependency_controller(target)
     except (OSError, RuntimeError, ValueError, ImportError):
         return
-    repair = getattr(controller, "repair_graphify_extra_if_present", None)
+    spec_obj = None
     load_spec = getattr(controller, "load_specification", None)
-    if not callable(repair) or not callable(load_spec):
+    if not callable(load_spec):
         return
-    repair(Path(project), load_spec(spec_path))
+    for attr in ("repair_graphify_extra_if_present", "repair_mempalace_extra_if_present"):
+        repair = getattr(controller, attr, None)
+        if callable(repair):
+            if spec_obj is None:
+                spec_obj = load_spec(spec_path)
+            repair(Path(project), spec_obj)
 
 
 def _run_guided_upgrade(

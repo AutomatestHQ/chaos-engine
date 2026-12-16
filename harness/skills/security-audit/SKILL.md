@@ -11,7 +11,7 @@ License check 2026-11-10: studied Cloudflare skill was MIT; original file, no co
 
 ## Scope
 
-Brain first: trace call paths and trust boundaries with Graphify (`tool.py brain explain`) and invariants via `tool.py memory query`.
+Brain first: trace call paths and trust boundaries with Graphify (`tool.py graphify path|explain`) and invariants via `tool.py memory query`.
 Audit only an owner-named repository we may change. Stop if unowned; never emit attack steps, exploit payloads, or covert access procedures.
 
 ## Mode

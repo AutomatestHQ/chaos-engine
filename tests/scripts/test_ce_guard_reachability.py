@@ -189,7 +189,11 @@ class GuardReachabilityTest(unittest.TestCase):
             for path in emitted:
                 with self.subTest(host=host, path=path):
                     if not path.startswith(".chaos-engine-state/"):  # runtime artifacts are generated
-                        self.assertIn(path.removeprefix(".chaos-engine/"), layout)
+                        rel = path.removeprefix(".chaos-engine/")
+                        if rel.startswith("addons/"):
+                            self.assertTrue((SOURCE / rel).is_file(), f"missing emitted addon path: {rel}")
+                        else:
+                            self.assertIn(rel, layout)
                     self.assertTrue(self.allowed(path))
 
     def test_role_adapters_point_at_installed_allowed_paths(self):

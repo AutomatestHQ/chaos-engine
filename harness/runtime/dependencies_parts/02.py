@@ -1423,7 +1423,7 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
         if isinstance(actions.get(name, {}).get("resolvedVersion"), str) else None
         for name in (*tool_actions, "python")
     }
-    if tool_actions.get("graphify") == "repaired" and not resolved_versions.get("python"):
+    if any(tool_actions.get(name) == "repaired" for name in ("graphify", "mempalace")) and not resolved_versions.get("python"):
         python_record = actions.get("python")
         installed_python = None
         if isinstance(python_record, dict):
@@ -1522,8 +1522,9 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
         for name in ("uv", "python", "node", "java", "mempalace", "graphify", "memory", "context7")
         if name not in disabled and local.get(name, {}).get("healthy") is not True
     ]
-    if local.get("graphify", {}).get("extraImport") is False and "graphify" not in unhealthy:
-        unhealthy.append("graphify")
+    for extra_tool in ("graphify", "mempalace"):
+        if extra_tool not in disabled and local.get(extra_tool, {}).get("extraImport") is False and extra_tool not in unhealthy:
+            unhealthy.append(extra_tool)
     gh_record = actions.get("gh")
     if (
         isinstance(gh_record, dict)

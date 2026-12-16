@@ -3051,6 +3051,44 @@ class MempalaceTokenizersConstraintTest(unittest.TestCase):
                 self.assertNotIn("UV_CONSTRAINT", os.environ)
             self.assertEqual(["tokenizers<1.0\n"], observed_constraint)
 
+    def test_repair_mempalace_extra_if_present_reinstalls_broken_tokenizers(self):
+        module = load_controller()
+        specification = json.loads(SPECIFICATION.read_text(encoding="utf-8"))
+        pinned = specification["tools"]["mempalace"]["package"].split("==", 1)[1]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            py = root / "mempalace-venv" / "bin" / "python"
+            py.parent.mkdir(parents=True)
+            py.write_text("#!/bin/sh\n", encoding="utf-8")
+            launcher = root / "mempalace"
+            launcher.write_text(f"#!{py}\n", encoding="utf-8")
+            uv = root / "uv"
+            uv.write_text("#!/bin/sh\n", encoding="utf-8")
+            repaired = {"done": False}
+            seen_commands: list[list[str]] = []
+
+            def runner(command, **_kwargs):
+                seen_commands.append(list(command))
+                if len(command) >= 3 and command[1] == "-c" and "enable_truncation" in command[2]:
+                    return SimpleNamespace(returncode=0 if repaired["done"] else 1, stdout="", stderr="")
+                if command[:3] == [str(uv), "tool", "install"]:
+                    repaired["done"] = True
+                    return SimpleNamespace(returncode=0, stdout="", stderr="")
+                if len(command) >= 2 and command[1] == "--version":
+                    return SimpleNamespace(returncode=0, stdout=f"mempalace {pinned}\n", stderr="")
+                if len(command) >= 3 and command[1] == "-c" and "sys.version_info" in command[2]:
+                    return SimpleNamespace(returncode=0, stdout="3.14.2\n", stderr="")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            def which(name: str):
+                return {"mempalace": str(launcher), "uv": str(uv)}.get(name)
+
+            status = module.repair_mempalace_extra_if_present(root, specification, runner=runner, which=which)
+        self.assertEqual("repaired", status)
+        install_cmds = [cmd for cmd in seen_commands if cmd[:3] == [str(uv), "tool", "install"]]
+        self.assertEqual(1, len(install_cmds))
+        self.assertIn("tokenizers==0.23.3", install_cmds[0])
+
 
 if __name__ == "__main__":
     unittest.main()

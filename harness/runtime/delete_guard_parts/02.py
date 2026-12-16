@@ -414,7 +414,7 @@ _MKTEMP_DIR_RE = re.compile(r"^(?:\$\(|`)mktemp\b")
 _PWD_CMD_RE = re.compile(r"^(?:\$\(|`)(?:pwd(?:\s+-[PL])?|git\s+rev-parse\s+--show-toplevel)(?:\)|`)$")
 
 
-def _positional_shell_script(rest: list[str], cwd: Path) -> Path | None:
+def _positional_shell_script_with_subcommand(rest: list[str], cwd: Path) -> tuple[Path | None, str]:
     index = 0
     while index < len(rest):
         token = rest[index]
@@ -429,20 +429,82 @@ def _positional_shell_script(rest: list[str], cwd: Path) -> Path | None:
             continue
         break
     if index >= len(rest):
-        return None
+        return None, ""
     candidate = rest[index]
     if not candidate or candidate == "-" or any(ch in candidate for ch in "$`*?\n"):
-        return None
+        return None, ""
     raw = Path(os.path.expanduser(candidate))
     path = raw if raw.is_absolute() else (cwd / raw)
     try:
         if path.is_symlink() or not path.is_file():
-            return None
+            return None, ""
         if path.stat().st_size > 256 * 1024:
-            return None
-        return path
+            return None, ""
     except OSError:
+        return None, ""
+    subcmd = next((arg for arg in rest[index + 1:] if arg and not arg.startswith("-")), "")
+    return path, subcmd
+
+
+def _positional_shell_script(rest: list[str], cwd: Path) -> Path | None:
+    return _positional_shell_script_with_subcommand(rest, cwd)[0]
+
+
+def _scope_shell_subcommand_body(text: str, subcmd: str) -> str | None:
+    if not subcmd:
         return None
+    match = re.search(rf"(?:function\s+)?{re.escape(subcmd)}\s*(?:\(\))?\s*\{{", text, re.MULTILINE)
+    if match is not None:
+        start = match.end() - 1
+        depth = 0
+        body_start = -1
+        for idx in range(start, len(text)):
+            if text[idx] == "{":
+                depth += 1
+                if body_start < 0:
+                    body_start = idx + 1
+            elif text[idx] == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[body_start:idx]
+    case_match = re.search(rf"^\s*{re.escape(subcmd)}\s*\)", text, re.MULTILINE)
+    if case_match is not None:
+        body = text[case_match.end():]
+        semi = body.find(";;")
+        return (body[:semi] if semi >= 0 else body).strip()
+    if subcmd.casefold() in {"show", "list", "status", "view", "get", "check", "diff", "log", "info", "help", "version"}:
+        cleaned = re.sub(
+            r"(?:function\s+)?\w+\s*(?:\(\))?\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}",
+            "",
+            text,
+            flags=re.MULTILINE,
+        )
+        return cleaned if cleaned.strip() else ""
+    return None
+
+
+def _positional_shell_targets(pos_script: Path, subcmd: str, cwd: Path, *, cwd_computed: bool) -> list[tuple[str, bool, int]]:
+    try:
+        pos_text = pos_script.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    if not pos_text:
+        return []
+    if subcmd:
+        scoped = _scope_shell_subcommand_body(pos_text, subcmd)
+        if scoped is not None:
+            if not scoped.strip():
+                return []
+            pos_text = scoped
+    is_clean = _is_clean_tracked_repo_script(pos_script, cwd)
+    sub_found, _ = _command_targets(
+        pos_text,
+        cwd,
+        cwd_computed=cwd_computed,
+        clean_tracked=is_clean,
+        script_path=pos_script,
+    )
+    return sub_found
 
 
 def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
@@ -808,42 +870,17 @@ def _command_targets(
                 sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
                 found.extend(sub_found)
             if not shell_scripts and not cwd_computed:
-                pos_script = _positional_shell_script(rest, cwd)
+                pos_script, subcmd = _positional_shell_script_with_subcommand(rest, cwd)
                 if pos_script is not None:
-                    try:
-                        pos_text = pos_script.read_text(encoding="utf-8", errors="replace")
-                    except OSError:
-                        pos_text = ""
-                    if pos_text:
-                        is_clean = _is_clean_tracked_repo_script(pos_script, cwd)
-                        sub_found, _ = _command_targets(
-                            pos_text,
-                            cwd,
-                            cwd_computed=cwd_computed,
-                            clean_tracked=is_clean,
-                            script_path=pos_script,
-                        )
-                        found.extend(sub_found)
+                    found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed))
             continue
 
         if head.endswith(".sh") and not cwd_computed and not cmd.heredocs and not cmd.here_strings:
             pos_script = _positional_shell_script([head], cwd)
             if pos_script is not None:
-                try:
-                    pos_text = pos_script.read_text(encoding="utf-8", errors="replace")
-                except OSError:
-                    pos_text = ""
-                if pos_text:
-                    is_clean = _is_clean_tracked_repo_script(pos_script, cwd)
-                    sub_found, _ = _command_targets(
-                        pos_text,
-                        cwd,
-                        cwd_computed=cwd_computed,
-                        clean_tracked=is_clean,
-                        script_path=pos_script,
-                    )
-                    found.extend(sub_found)
-                    continue
+                subcmd = next((arg for arg in rest if arg and not arg.startswith("-")), "")
+                found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed))
+                continue
 
         if head == "git":
             seg_cwd, seg_computed = _git_effective_cwd(rest, cwd, cwd_computed)

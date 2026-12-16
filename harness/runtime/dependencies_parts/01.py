@@ -500,36 +500,32 @@ def _locate_repair_command(project: Path, name: str, which, search_path: str) ->
     return None
 
 
-def repair_graphify_extra_if_present(
+def _repair_account_tool_extra_if_present(
+    tool_name: str,
     project: Path,
     specification: dict[str, object],
     *,
     runner=subprocess.run,
     which=shutil.which,
 ) -> str:
-    """Reinstall graphify extras when the tool is present and anyio does not import.
-
-    File upgrade does not revisit account tools. An unverified registry still
-    installs the pinned package plus ``--with`` extras. A missing graphify
-    stays absent so upgrade does not bootstrap every account tool.
-    """
+    """Reinstall pinned extras for an already-installed tool when its extraImport probe fails."""
     validate_runtime_specification(specification)
     search_path = _account_search_path()
-    executable = _locate_repair_command(project, "graphify", which, search_path)
+    executable = _locate_repair_command(project, tool_name, which, search_path)
     if not isinstance(executable, str) or not executable:
         return "absent"
     contracts = specification.get("dependencies")
-    contract = contracts.get("graphify") if isinstance(contracts, dict) else None
+    contract = contracts.get(tool_name) if isinstance(contracts, dict) else None
     if not isinstance(contract, dict):
         return "absent"
-    probed = probe_account_dependency("graphify", executable, contract, runner=runner)
+    probed = probe_account_dependency(tool_name, executable, contract, runner=runner)
     if probed.get("classification") == "code-integrity-blocked":
         raise DependencyVerificationError(
-            "dependency verification failed: graphify: broken "
+            f"dependency verification failed: {tool_name}: broken "
             "(App Control block) at " + _redact_probe_text(executable),
-            unhealthy=("graphify",),
+            unhealthy=(tool_name,),
             components={
-                "graphify": {
+                tool_name: {
                     key: probed.get(key)
                     for key in (
                         "status", "detail", "exitCode", "executable",
@@ -546,13 +542,17 @@ def repair_graphify_extra_if_present(
         return "current"
     uv = _locate_repair_command(project, "uv", which, search_path)
     if not isinstance(uv, str) or not uv:
-        raise RuntimeError("dependency verification failed: graphify")
-    python = _graphify_tool_python(executable)
+        raise RuntimeError(f"dependency verification failed: {tool_name}")
+    python = (
+        _graphify_tool_python(executable)
+        if tool_name == "graphify"
+        else _mempalace_tool_python(executable)
+    )
     python_version = _cpython_version_token(python, runner) if python else None
     if not python_version:
         python_version = _pinned_runtime_version(specification, "python")
     if not python_version:
-        raise RuntimeError("dependency verification failed: graphify")
+        raise RuntimeError(f"dependency verification failed: {tool_name}")
     npm = _locate_repair_command(project, "npm", which, search_path) or "npm"
     python_executable, _python_status, python_preference = _resolve_account_python(
         specification
@@ -560,21 +560,47 @@ def repair_graphify_extra_if_present(
     plan = account_tool_plan(
         project,
         specification,
-        actions={"graphify": "repaired"},
+        actions={tool_name: "repaired"},
         executables={"uv": uv, "npm": npm},
-        resolved_versions={"python": python_version, "graphify": None},
+        resolved_versions={"python": python_version, tool_name: None},
         python_executable=python_executable,
         python_preference=python_preference,
     )
-    for command in plan.get("graphify", []):
+    for command in plan.get(tool_name, []):
         if is_uv_tool_install_command(command):
             run_uv_tool_install_with_lock(command, project, runner=runner)
         else:
             _run_account_command(command, project, runner=runner)
-    checked = probe_account_dependency("graphify", executable, contract, runner=runner)
+    checked = probe_account_dependency(tool_name, executable, contract, runner=runner)
     if checked.get("extraImport") is False:
-        raise RuntimeError("dependency verification failed: graphify")
+        raise RuntimeError(f"dependency verification failed: {tool_name}")
     return "repaired"
+
+
+def repair_graphify_extra_if_present(
+    project: Path,
+    specification: dict[str, object],
+    *,
+    runner=subprocess.run,
+    which=shutil.which,
+) -> str:
+    """Reinstall graphify extras when the tool is present and anyio does not import."""
+    return _repair_account_tool_extra_if_present(
+        "graphify", project, specification, runner=runner, which=which
+    )
+
+
+def repair_mempalace_extra_if_present(
+    project: Path,
+    specification: dict[str, object],
+    *,
+    runner=subprocess.run,
+    which=shutil.which,
+) -> str:
+    """Reinstall mempalace extras when the tool is present and tokenizers lacks enable_truncation."""
+    return _repair_account_tool_extra_if_present(
+        "mempalace", project, specification, runner=runner, which=which
+    )
 
 
 def _mempalace_tool_python(executable_path: str) -> str | None:
