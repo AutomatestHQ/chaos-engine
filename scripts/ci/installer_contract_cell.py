@@ -213,7 +213,7 @@ def _install(
         "--commit",
         commit,
     ]
-    if extra and assert_output:
+    if extra:
         argv.extend(extra)
     if assert_output and output == "json":
         argv.append("--json")
@@ -389,6 +389,24 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
             t.mkdir(parents=True, exist_ok=True)
             _FACTOR_ENV[ek] = str(t)
 
+
+
+def _pinned_install_extra(pinned: Path, scope: str, context: str) -> list[str]:
+    probe = subprocess.run(
+        [sys.executable, str(pinned / "install.py"), "install", "--help"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    help_out = (probe.stdout or '') + (probe.stderr or '')
+    flags: list[str] = []
+    if "--scope" in help_out:
+        flags.extend(["--scope", scope])
+    if "--allow-non-project" in help_out and context in {"empty", "non-maven"}:
+        flags.append("--allow-non-project")
+    return flags
 
 def _checkout_extra(scope: str, instructions_mode: str) -> list[str]:
     # Always pass --scope: install.scope default is user (#595).
@@ -674,6 +692,7 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
                     budget,
                     args.output,
                     assert_output=False,
+                    extra=_pinned_install_extra(pinned, args.scope, args.context),
                 )
             _write_sentinel(project)
             if saved and args.instructions_mode == "replace":
@@ -739,10 +758,11 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
 
         def _merge_again() -> None:
             if args.mode == "upgrade":
-                _upgrade(workspace, _commit(workspace, 60), project, budget, args.output)
+                _upgrade(workspace, _commit(workspace, 60), project, budget, args.output, extra=["--scope", args.scope])
                 _assert_sentinel(project)
             else:
-                _install(workspace, _commit(workspace, 60), project, budget, args.output)
+                again_extra = ["--scope", args.scope] + (["--allow-non-project"] if args.context in {"empty", "non-maven"} and args.pre_existing == "none" else [])
+                _install(workspace, _commit(workspace, 60), project, budget, args.output, extra=again_extra)
 
         def _agents() -> bytes:
             path = project / "AGENTS.md"
@@ -757,7 +777,7 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
                 project,
                 budget,
                 args.output,
-                extra=["--skip-tools"],
+                extra=["--scope", args.scope, "--skip-tools"],
             )
             if stable != _agents():
                 raise SystemExit("second merge rewrote AGENTS.md")
