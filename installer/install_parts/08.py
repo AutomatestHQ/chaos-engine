@@ -130,6 +130,61 @@ def relocate_wsl_cache(project: Path) -> None:
         print(corners.wsl_cache_path_hint(str(project)), file=sys.stderr)
 
 
+def _load_engine_provision(source: Path | None, project: Path | None = None):
+    candidates: list[Path] = []
+    for base in [source, checkout_root(), project / INSTALL_DIRECTORY if project is not None else None]:
+        if base is None:
+            continue
+        for pdir in (packs_root(Path(base)), Path(base) / "packs"):
+            for sub in (_ENGINE_PACK, "engine_skills"):
+                cand = pdir / sub / "provision.py"
+                if cand.is_file():
+                    candidates.append(cand)
+    mod_path = next(iter(candidates), None)
+    if mod_path is None:
+        return None
+    spec = importlib.util.spec_from_file_location("ce_engine_provision", mod_path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["ce_engine_provision"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _provision_engine_on_install(args, project: Path, *, scope: str, requested=None, removed=None) -> None:
+    if bool(getattr(args, "dry_run", False)):
+        return
+    try:
+        mod = _load_engine_provision(getattr(args, "source", None), project)
+        fn = getattr(mod, "ensure_provisioned", None) if mod is not None else None
+        if callable(fn):
+            fn(
+                project,
+                trigger="installer",
+                scope=scope,
+                source=getattr(args, "source", None),
+                skip_tools=bool(getattr(args, "skip_tools", False) or os.environ.get("CHAOS_ENGINE_SKIP_TOOLS") == "1"),
+                skip_pack_post_install=bool(getattr(args, "skip_pack_post_install", False)),
+                clients=completion_targets_from_args(args),
+                requested=set(requested or ()),
+                removed=set(removed or ()),
+                quiet_stdout=bool(getattr(args, "json", False) or os.environ.get("CHAOS_ENGINE_JSON") == "1"),
+            )
+    except Exception as error:  # noqa: BLE001 - optional toolchain auto-provision must not break core install
+        print(f"warning: agentic toolchain provisioning skipped ({error}).", file=sys.stderr)
+
+
+def _clear_engine_sentinel(project: Path, *, scope: str) -> None:
+    try:
+        mod = _load_engine_provision(None, project)
+        fn = getattr(mod, "clear_project_sentinel", None) if mod is not None else None
+        if callable(fn):
+            fn(project, scope=scope)
+    except Exception:
+        pass
+
+
 def _maybe_run_build_dsl(args, result: object) -> None:
     want_dsl = bool(getattr(args, "build_dsl", False)) or os.environ.get("CHAOS_ENGINE_BUILD_DSL", "").strip().casefold() in {"1", "true", "yes"}
     if not want_dsl or not isinstance(result, dict):
@@ -218,6 +273,7 @@ def _run_install_command(args, requested, removed) -> object:
                         if item not in existing:
                             existing.append(item)
                     user_result["healedOrphanHooks"] = existing
+        _provision_engine_on_install(args, proj_dir, scope="user", requested=requested, removed=removed)
         _maybe_run_build_dsl(args, user_result)
         return user_result
     args.project = lift_consumer_project(Path(args.project))
@@ -381,6 +437,7 @@ def _run_install_command(args, requested, removed) -> object:
         sys.stderr.write(
             ux_wizard.next_60_card(str(host), project=str(getattr(args, "project", ".")))
         )
+    _provision_engine_on_install(args, Path(args.project), scope="project", requested=requested, removed=removed)
     _maybe_run_build_dsl(args, result)
     return result
 
@@ -466,7 +523,7 @@ def _command_result(args, extra) -> object:
             and (user_layer.data_dir() / "user-receipt.json").is_file()
         )
         if user_only:
-            result = user_layer.doctor_user_scope(proj, probe_hooks=False)
+            result = attach_engine_doctor(user_layer.doctor_user_scope(proj, probe_hooks=False), proj)
         else:
             result = status_json(args.project)
     elif args.command == "doctor":
@@ -480,7 +537,7 @@ def _command_result(args, extra) -> object:
             and (user_layer.data_dir() / "user-receipt.json").is_file()
         )
         if user_only:
-            return user_layer.doctor_user_scope(proj, probe_hooks=True)
+            return attach_engine_doctor(user_layer.doctor_user_scope(proj, probe_hooks=True), proj)
         result = attach_engine_doctor(_doctor_result(args.project), args.project)
         followups = runtime_module(checkout_root(), "harness_mindset.py")
         followup_spec = importlib.util.spec_from_file_location(
@@ -602,6 +659,7 @@ def _command_result(args, extra) -> object:
         if scope != "user":
             if not reviewed:
                 uninstall_with_dependencies(args.project)
+        _clear_engine_sentinel(Path(args.project), scope=scope)
         result = {"status": "uninstalled", "scope": scope}
     else:
         raise RuntimeError(f"unknown command {args.command}")

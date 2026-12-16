@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 NAMES = ("shaft-engine-users", "shaft-core-developers")
@@ -159,6 +161,120 @@ def _known(token: str) -> bool:
     return token in {"latest", "main"} or TAG.fullmatch(token or "") is not None
 
 
+def _parent_coordinate(text: str, props: dict[str, str], rules: dict[str, object]) -> tuple[str, str, str] | None:
+    allowed_groups = {str(item) for item in rules.get("groupIds", [])}
+    allowed_artifacts = {str(item) for item in rules.get("coreArtifactIds", [])}
+    for block in re.findall(r"<parent\b[^>]*>(.*?)</parent>", text, flags=re.S):
+        group = _tag(block, "groupId")
+        artifact = _tag(block, "artifactId")
+        version = _tag(block, "version")
+        if group in allowed_groups and (artifact in allowed_artifacts or _artifact_matches(artifact, rules)):
+            return group, artifact, _resolve_token(version, props) or version
+    return None
+
+
+def _gradle_properties(project: Path) -> dict[str, str]:
+    props: dict[str, str] = {}
+    path = Path(project) / "gradle.properties"
+    if not path.is_file() or path.is_symlink():
+        return props
+    try:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return props
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", "!")):
+            continue
+        if "=" in stripped:
+            key, _, val = stripped.partition("=")
+            props[key.strip()] = val.strip()
+    return props
+
+
+def _resolve_gradle_version(version: str, versions: dict[str, str], gradle_props: dict[str, str]) -> str:
+    raw = (version or "").strip().strip('"').strip("'")
+    if raw in versions:
+        return versions[raw]
+    match = re.fullmatch(r"\$\{?([A-Za-z0-9_.-]+)\}?", raw)
+    if match is not None:
+        return gradle_props.get(match.group(1), "")
+    return raw
+
+
+def _iter_gradle_files(project: Path) -> list[Path]:
+    """Root Gradle files, version catalog, and bounded settings.gradle(.kts) modules (depth<=3, max 50)."""
+    project = Path(project)
+    found: list[Path] = []
+    seen: set[Path] = set()
+
+    def add(path: Path) -> None:
+        if len(found) >= 50 or path in seen or not path.is_file() or path.is_symlink():
+            return
+        try:
+            resolved = path.resolve()
+            if not resolved.is_relative_to(project.resolve()):
+                return
+        except OSError:
+            return
+        seen.add(path)
+        found.append(path)
+
+    for rel in ("build.gradle", "build.gradle.kts", "gradle/libs.versions.toml"):
+        add(project / rel)
+
+    for settings_name in ("settings.gradle", "settings.gradle.kts"):
+        settings_path = project / settings_name
+        if not settings_path.is_file() or settings_path.is_symlink():
+            continue
+        try:
+            text = _strip_line_comments(settings_path.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        for inc in re.findall(r"include\s*\(([^)]+)\)|include\s+([^\r\n;]+)", text):
+            raw_arg = inc[0] or inc[1]
+            for mod in re.findall(r"['\"]([^'\"]+)['\"]", raw_arg):
+                rel_parts = [p for p in mod.lstrip(":").split(":") if p and p not in {".", ".."}]
+                if not rel_parts or len(rel_parts) > 2:
+                    continue
+                sub = project.joinpath(*rel_parts)
+                add(sub / "build.gradle")
+                add(sub / "build.gradle.kts")
+    return found
+
+
+def _toml_inline_tables(text: str, versions: dict[str, str], rules: dict[str, object]) -> list[tuple[int, str]]:
+    """Parse [libraries] entries with separate group/name fields in libs.versions.toml."""
+    found: list[tuple[int, str]] = []
+    allowed_groups = {str(item).casefold() for item in rules.get("groupIds", [])}
+    in_libraries = False
+    buf = ""
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not buf and stripped.startswith("[") and stripped.endswith("]"):
+            in_libraries = stripped == "[libraries]"
+            continue
+        if not in_libraries or not stripped:
+            continue
+        buf = f"{buf} {stripped}".strip() if buf else stripped
+        if "{" in buf and "}" not in buf:
+            continue
+        entry = buf
+        buf = ""
+        grp = re.search(r'group\s*=\s*["\']([^"\']+)["\']', entry)
+        nam = re.search(r'name\s*=\s*["\']([^"\']+)["\']', entry)
+        if grp and nam and grp.group(1).strip().casefold() in allowed_groups:
+            artifact = nam.group(1).strip()
+            if not _artifact_matches(artifact, rules):
+                continue
+            ref_m = re.search(r'version\.ref\s*=\s*["\']([^"\']+)["\']', entry)
+            ver_m = re.search(r'(?<!\.)version\s*=\s*["\']([^"\']+)["\']', entry)
+            ver = versions.get(ref_m.group(1), "") if ref_m else (ver_m.group(1).strip() if ver_m else "")
+            if ver:
+                found.append((0 if _known(ver) else 1, ver))
+    return found
+
+
 def detect(project: Path) -> dict[str, object]:
     """Return kind core|user|none, the winning version, where it was found, and add-on names."""
     project = Path(project)
@@ -185,38 +301,40 @@ def detect(project: Path) -> dict[str, object]:
             resolved = _resolve_token(version, props)
             rank = 0 if _known(resolved) else 1
             candidates.append((rank, resolved or version, path.name))
-    for path in (
-        project / "build.gradle",
-        project / "build.gradle.kts",
-        project / "gradle" / "libs.versions.toml",
-    ):
-        if not path.is_file():
-            continue
+        parent_coord = _parent_coordinate(text, props, rules)
+        if parent_coord is not None:
+            _pg, _pa, pver = parent_coord
+            rank = 0 if _known(pver) else 1
+            candidates.append((rank, pver, path.name))
+    gradle_props = _gradle_properties(project)
+    for path in _iter_gradle_files(project):
         text = _strip_line_comments(
             path.read_text(encoding="utf-8", errors="replace"),
             hash_comment=path.suffix == ".toml",
         )
         versions = _toml_versions(text) if path.suffix == ".toml" else {}
+        rel_origin = path.relative_to(project).as_posix()
         for match in COORD.finditer(text):
-            artifact, version = match.group(1), (match.group(2) or "").strip().strip('"').strip("'")
+            artifact, raw_ver = match.group(1), (match.group(2) or "")
             if not _artifact_matches(artifact, rules):
                 continue
-            if version in versions:
-                version = versions[version]
+            version = _resolve_gradle_version(raw_ver, versions, gradle_props)
             rank = 0 if _known(version) else 1
-            candidates.append((rank, version, path.relative_to(project).as_posix()))
+            candidates.append((rank, version, rel_origin))
         if path.suffix == ".toml":
             for line in text.splitlines():
                 if "io.github.shafthq" not in line.lower():
                     continue
-                ref_match = re.search(r'version\.ref\s*=\s*"([^"]+)"', line)
+                ref_match = re.search(r'version\.ref\s*=\s*["\']([^"\']+)["\']', line)
                 if ref_match is None:
                     continue
                 version = versions.get(ref_match.group(1), "")
                 if not version:
                     continue
                 rank = 0 if _known(version) else 1
-                candidates.append((rank, version, path.relative_to(project).as_posix()))
+                candidates.append((rank, version, rel_origin))
+            for rank, version in _toml_inline_tables(text, versions, rules):
+                candidates.append((rank, version, rel_origin))
     if not candidates:
         return {"kind": "none", "version": "", "detectedFrom": "", "addons": [], "distribution": ""}
     candidates.sort(key=lambda item: (item[0], 0 if _known(item[1]) else 1))
@@ -227,6 +345,35 @@ def detect(project: Path) -> dict[str, object]:
         "detectedFrom": origin,
         "addons": [USER],
         "distribution": "portable",
+    }
+
+
+def project_fingerprint(project: Path, *, info: dict[str, object] | None = None) -> dict[str, object]:
+    """Return canonical root and deterministic SHAFT component/version digest."""
+    resolved = Path(project)
+    try:
+        canonical = Path(os.path.realpath(str(resolved)))
+    except OSError:
+        canonical = resolved.resolve()
+    canonical_norm = os.path.normcase(canonical.as_posix())
+    detected = info if info is not None else detect(resolved)
+    kind = str(detected.get("kind") or "none")
+    version = str(detected.get("version") or "")
+    origin = str(detected.get("detectedFrom") or "")
+    payload = {
+        "root": canonical_norm,
+        "kind": kind,
+        "version": version,
+        "components": ["maven-deps", "shaft-cli", "shaft-mcp", "shaft-skills"],
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return {
+        "canonicalRoot": canonical.as_posix(),
+        "canonicalKey": canonical_norm,
+        "kind": kind,
+        "version": version,
+        "detectedFrom": origin,
+        "digest": digest,
     }
 
 
@@ -357,13 +504,89 @@ def doctor_note(project: Path) -> dict[str, str] | None:
     return {"warning": warning, "fixNext": fix}
 
 
-def _receipt(project: Path) -> dict[str, object]:
+def _ce_user_data_root(environ: dict[str, str] | None = None) -> Path:
+    env = os.environ if environ is None else environ
+    override = (env.get("CHAOS_ENGINE_USER_DIR") or "").strip()
+    if override:
+        return Path(os.path.expandvars(os.path.expanduser(override)))
+    home_override = (env.get("CHAOS_ENGINE_USER_HOME") or "").strip()
+    user_home = Path(os.path.expanduser(home_override)) if home_override else Path.home()
+    if os.name == "nt":
+        raw_base = str(env.get("LOCALAPPDATA") or "").strip()
+        base = Path(os.path.expandvars(os.path.expanduser(raw_base))) if raw_base else (user_home / "AppData" / "Local")
+        return base / "chaos-engine"
+    if sys.platform == "darwin":
+        return user_home / "Library" / "Application Support" / "chaos-engine"
+    base = Path(env.get("XDG_DATA_HOME") or (user_home / ".local" / "share"))
+    return base / "chaos-engine"
+
+
+def shared_cache_root(environ: Mapping[str, str] | None = None) -> Path:
+    """Return shared user-level SHAFT cache root across projects on this host."""
+    env = os.environ if environ is None else environ
+    env_dict = {str(k): str(v) for k, v in env.items()}
+    if (
+        str(env_dict.get("CHAOS_ENGINE_USER_DIR") or "").strip()
+        or str(env_dict.get("CHAOS_ENGINE_USER_HOME") or "").strip()
+        or str(env_dict.get("XDG_DATA_HOME") or "").strip()
+        or not str(env_dict.get("CHAOS_ENGINE_CACHE_DIR") or "").strip()
+    ):
+        return _ce_user_data_root(env_dict) / "cache" / "shaft"
+    cache_override = str(env_dict.get("CHAOS_ENGINE_CACHE_DIR") or "").strip()
+    return Path(os.path.expandvars(os.path.expanduser(cache_override))) / "shaft-shared"
+
+
+def _ce_user_state_root(environ: dict[str, str] | None = None) -> Path:
+    env = os.environ if environ is None else environ
+    override = (env.get("CHAOS_ENGINE_STATE_DIR") or "").strip()
+    if override:
+        return Path(os.path.expandvars(os.path.expanduser(override)))
+    home_override = (env.get("CHAOS_ENGINE_USER_HOME") or "").strip()
+    user_home = Path(home_override).expanduser() if home_override else Path.home()
+    if os.name == "nt":
+        base = Path(env.get("LOCALAPPDATA") or (user_home / "AppData" / "Local"))
+        return base / "chaos-engine" / "state"
+    if sys.platform == "darwin":
+        return user_home / "Library" / "Application Support" / "chaos-engine" / "state"
+    base = Path(env.get("XDG_STATE_HOME") or (user_home / ".local" / "state"))
+    return base / "chaos-engine"
+
+
+def _user_sentinel(project: Path, *, environ: dict[str, str] | None = None) -> dict[str, object]:
+    resolved = Path(project).resolve()
+    if (resolved / ".chaos-engine").is_dir():
+        cand = resolved / ".chaos-engine-state" / "shaft-provision.json"
+    else:
+        slug = re.sub(r"[^A-Za-z0-9._-]+", "-", resolved.name or "workspace").strip("-")[:32] or "workspace"
+        digest = hashlib.sha256(os.path.normcase(str(resolved)).encode("utf-8")).hexdigest()[:12]
+        cand = _ce_user_state_root(environ) / "workspaces" / f"{slug}-{digest}" / "shaft-provision.json"
+    try:
+        doc = json.loads(cand.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def _receipt(project: Path, *, environ: dict[str, str] | None = None) -> dict[str, object]:
     path = Path(project) / ".chaos-engine" / "addons" / USER / "receipt.json"
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(document, dict) and document:
+            return document
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return {}
-    return document if isinstance(document, dict) else {}
+        pass
+    sentinel = _user_sentinel(Path(project), environ=environ)
+    tag = str(sentinel.get("tag") or "")
+    if tag and sentinel.get("status") == "provisioned":
+        shared_receipt = _ce_user_data_root(environ) / "cache" / "shaft" / "skills" / tag / "receipt.json"
+        try:
+            doc = json.loads(shared_receipt.read_text(encoding="utf-8"))
+            if isinstance(doc, dict) and doc:
+                return doc
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass
+        return {"tag": tag, "version": str(sentinel.get("version") or tag), "scope": "user"}
+    return {}
 
 
 def shaft_agentic_data_root(environ: dict[str, str] | None = None) -> Path:
@@ -401,7 +624,7 @@ def doctor_readiness(
     if kind == "none":
         return None
     expected_version = str(info.get("version") or "")
-    skills_receipt = _receipt(project)
+    skills_receipt = _receipt(project, environ=environ)
     skills_tag = str(skills_receipt.get("tag") or "")
     if USER in denied(project):
         skills_row: dict[str, object] = {"status": "opt-out"}
@@ -477,10 +700,19 @@ def doctor_readiness(
             "fixNext": "run scripts/mcp/install_shaft_agentic_tools.py --client <host>",
         }
 
-    return {
+    out: dict[str, object] = {
         "kind": kind,
         "version": expected_version,
         "shaft-skills": skills_row,
         "shaft-cli": cli_row,
         "shaft-mcp": mcp_row,
     }
+    sentinel = _user_sentinel(project, environ=environ)
+    if sentinel:
+        out["provisioning"] = {
+            "status": str(sentinel.get("status") or ""),
+            "scope": str(sentinel.get("scope") or ""),
+            "trigger": str(sentinel.get("trigger") or ""),
+            "tag": str(sentinel.get("tag") or ""),
+        }
+    return out

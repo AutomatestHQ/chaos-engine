@@ -663,6 +663,8 @@ class DoctorNoteTests(unittest.TestCase):
 
             def bad_blob_opener(req, timeout=60):
                 url = req.full_url if hasattr(req, "full_url") else str(req)
+                if url.endswith(f"/git/trees/{mcp_sha}"):
+                    return io.BytesIO(json.dumps({"tree": [{"path": "install_shaft_agentic_tools.py", "type": "blob", "sha": "f" * 40}]}).encode())
                 if "raw.githubusercontent.com" in url:
                     return io.BytesIO(b"print('tampered')\n")
                 return fake_opener(req, timeout=timeout)
@@ -712,13 +714,19 @@ class DoctorNoteTests(unittest.TestCase):
             self.assertEqual("missing-blob-sha", res_missing_blob["error"])
             self.assertEqual(3, len(calls))
 
-            # Non-TTY stdin without CHAOS_ENGINE_SHAFT_AUTO_TOOLS=1 skips safely without runner.
-            non_tty_env = {"CHAOS_ENGINE_USER_HOME": str(home)}
+            # CI skips without CHAOS_ENGINE_SHAFT_AUTO_TOOLS=1; non-TTY local stdin auto-provisions.
+            ci_env = {"CHAOS_ENGINE_USER_HOME": str(home), "CI": "true"}
+            res_ci = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=ci_env)
+            self.assertEqual("skipped", res_ci["status"])
+            self.assertEqual("ci", res_ci["reason"])
+            self.assertEqual(3, len(calls))
+
+            non_tty_env = {"CHAOS_ENGINE_USER_HOME": str(home), "CHAOS_ENGINE_NO_INPUT": "1"}
             with mock.patch.object(self.sync.sys, "stdin", io.StringIO("")):
                 res_non_tty = self.sync.provision_agentic_tools(shaft_proj, fake_opener, runner=fake_runner, environ=non_tty_env)
-            self.assertEqual("skipped", res_non_tty["status"])
-            self.assertEqual("ci", res_non_tty["reason"])
-            self.assertEqual(3, len(calls))
+            self.assertEqual("installed", res_non_tty["status"])
+            self.assertEqual(4, len(calls))
+            calls.pop()
 
             # Opt-outs & offline honor skips (including CHAOS_ENGINE_SHAFT_AUTO_TOOLS=0).
             for flag_env in ({**env, "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "0"}, {**env, "CHAOS_ENGINE_NO_AUTO_ADDONS": "1"}, {**env, "CHAOS_ENGINE_SKIP_TOOLS": "1"}, {**env, "CHAOS_ENGINE_OFFLINE": "1"}, ):

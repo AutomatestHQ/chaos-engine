@@ -1671,6 +1671,8 @@ def _configure_utf8_streams() -> None:
 
 
 def _dispatch_any(installed_root: Path, tool: str, arguments: list[str]) -> int:
+    from runtime.brain_cli import maybe_provision_user_engine
+    maybe_provision_user_engine(installed_root, tool, arguments, _resolve_invocation_project, shared_project_root)
     local = _dispatch_core(installed_root, tool, arguments)
     return local if local is not None else _dispatch_process(installed_root, tool, arguments)
 

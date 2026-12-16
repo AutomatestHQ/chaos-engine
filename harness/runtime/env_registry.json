@@ -1483,12 +1483,39 @@
       "default": "unset",
       "values": "1|0",
       "optin": "value",
-      "effect": "When 1, allow automatic SHAFT agentic tool provisioning (shaft-cli and shaft-mcp) in non-interactive/CI installs; when 0, skip it.",
+      "effect": "When 1, allow automatic SHAFT agentic tool provisioning (shaft-cli and shaft-mcp) even in CI; when 0, skip automatic SHAFT toolchain provisioning.",
       "read_at": [
-        "packs/shaft/sync.py:685",
-        "packs/shaft/sync.py:756"
+        "packs/shaft/sync.py",
+        "packs/shaft/provision.py",
+        "runtime/brain_cli.py"
       ],
       "since": "1.20261206.15"
+    },
+    {
+      "name": "CHAOS_ENGINE_SHAFT_FORCE",
+      "class": "user",
+      "type": "bool",
+      "default": "unset",
+      "values": "1|0",
+      "optin": "opt-in",
+      "effect": "When 1, bypass the O(1) per-project SHAFT provisioning sentinel and re-verify toolchain installation.",
+      "read_at": [
+        "packs/shaft/provision.py"
+      ],
+      "since": "1.20261216"
+    },
+    {
+      "name": "CHAOS_ENGINE_SHAFT_LOCK_TIMEOUT",
+      "class": "maint",
+      "type": "str",
+      "default": "120",
+      "values": "float seconds",
+      "optin": "value",
+      "effect": "Override bounded lock wait timeout in seconds for concurrent SHAFT cache and provisioning operations.",
+      "read_at": [
+        "packs/shaft/sync.py"
+      ],
+      "since": "1.20261216"
     },
     {
       "name": "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN",
