@@ -13,7 +13,7 @@ flow resolves a configured upstream branch to an immutable commit, downloads
 only that commit's validated `chaos-engine/` subtree, and installs ChaosEngine
 inside the target project.
 
-The canonical one-liners below use the official `ShaftHQ/SHAFT_ENGINE` upstream.
+The canonical one-liners below use the official `ShaftHQ/shaft` upstream.
 Source identity is not copied into the adopter payload.
 `CHAOS_ENGINE_REPOSITORY` remains a local-file override when the invocation URL
 cannot be parsed. Change into the target project or folder first; both scripts
@@ -166,8 +166,8 @@ servers via loopback `--url`). Local OpenCode dispatch uses ephemeral
 `OPENCODE_CONFIG` with `enabled_providers` limited to the READY local runtime —
 never `ft launch`, never silent OmniRoute. OpenCode still merges global config;
 the allowlist is what keeps other providers out of that process. See epic
-[#5867](https://github.com/ShaftHQ/SHAFT_ENGINE/issues/5867) and
-[#5872](https://github.com/ShaftHQ/SHAFT_ENGINE/issues/5872).
+[#5867](https://github.com/ShaftHQ/shaft/issues/5867) and
+[#5872](https://github.com/ShaftHQ/shaft/issues/5872).
 
 ### Recommended add-on: OmniRoute
 
@@ -584,10 +584,10 @@ caches, runtime indexes, or `graphify-out/`.
 The full offline harness suite (`tests/scripts/test_chaos_engine_*.py`) and
 the `scripts/ci` gates (for example `harness_pr_gate.py` and
 `validate_agent_setup.py`) still live in
-[ShaftHQ/SHAFT_ENGINE](https://github.com/ShaftHQ/SHAFT_ENGINE). They run only
+[ShaftHQ/shaft](https://github.com/ShaftHQ/shaft). They run only
 from a checkout of that repository, against its nested `chaos-engine/` copy.
 They move here under
-[ShaftHQ/SHAFT_ENGINE#8057](https://github.com/ShaftHQ/SHAFT_ENGINE/issues/8057)
+[ShaftHQ/shaft#8057](https://github.com/ShaftHQ/shaft/issues/8057)
 (R2). Until then, do not expect those commands to work in this checkout.
 
 ## Read next
@@ -621,7 +621,7 @@ They move here under
 
 ## Entry coverage
 
-Rules, hooks, skills, and tools must stay linked from [bot entry](../../harness/references/bot-entry.md) and from the generated host skills index `.agents/skills/README.md`. Its unit gate (`tests/scripts/test_ce_entry_coverage.py`) still lives in ShaftHQ/SHAFT_ENGINE until the test move in ShaftHQ/SHAFT_ENGINE#8057 R2.
+Rules, hooks, skills, and tools must stay linked from [bot entry](../../harness/references/bot-entry.md) and from the generated host skills index `.agents/skills/README.md`. Its unit gate (`tests/scripts/test_ce_entry_coverage.py`) still lives in ShaftHQ/shaft until the test move in ShaftHQ/shaft#8057 R2.
 
 ## Brain node
 

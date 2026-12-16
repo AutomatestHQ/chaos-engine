@@ -260,3 +260,7 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_shaft_monorepo_slug_is_published_installer(self) -> None:
+        self.assertIn("shafthq/shaft", self.guard._PUBLISHED_INSTALLERS)
+        self.assertIn("shafthq/shaft_engine", self.guard._PUBLISHED_INSTALLERS)
