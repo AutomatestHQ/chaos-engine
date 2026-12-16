@@ -58,7 +58,7 @@ class Issue621SelfHealTests(unittest.TestCase):
         with mock.patch.object(BOOT, "final_install_doctor", return_value=_doctor("healthy")):
             result = BOOT._verify_and_activate(
                 project,
-                repository="ShaftHQ/chaosengine-harness",
+                repository="ShaftHQ/chaos-engine",
                 commit="b" * 40,
                 target=project / ".chaos-engine",
                 installer=installer,
@@ -96,7 +96,7 @@ class Issue621SelfHealTests(unittest.TestCase):
         with mock.patch.object(BOOT, "final_install_doctor", return_value=_doctor("healthy")):
             result = BOOT._verify_and_activate(
                 project,
-                repository="ShaftHQ/chaosengine-harness",
+                repository="ShaftHQ/chaos-engine",
                 commit="b" * 40,
                 target=project / ".chaos-engine",
                 installer=installer,
@@ -161,7 +161,7 @@ class Issue621SelfHealTests(unittest.TestCase):
             ):
                 result = BOOT._verify_and_activate(
                     project,
-                    repository="ShaftHQ/chaosengine-harness",
+                    repository="ShaftHQ/chaos-engine",
                     commit="b" * 40,
                     target=project / ".chaos-engine",
                     installer=installer,
@@ -183,7 +183,7 @@ class Issue621SelfHealTests(unittest.TestCase):
                 with self.assertRaises(BOOT.InstallHealthError):
                     BOOT._verify_and_activate(
                         project2,
-                        repository="ShaftHQ/chaosengine-harness",
+                        repository="ShaftHQ/chaos-engine",
                         commit="b" * 40,
                         target=project2 / ".chaos-engine",
                         installer=installer,
@@ -209,8 +209,8 @@ class Issue621SelfHealTests(unittest.TestCase):
             step_total=6,
             step_name="Verify",
             cause="Doctor recovery-required",
-            repository="ShaftHQ/chaosengine-harness",
-            issue_url="https://github.com/ShaftHQ/chaosengine-harness/issues/new",
+            repository="ShaftHQ/chaos-engine",
+            issue_url="https://github.com/ShaftHQ/chaos-engine/issues/new",
             prompt="fix",
             project=Path("/tmp/demo"),
             copied=False,

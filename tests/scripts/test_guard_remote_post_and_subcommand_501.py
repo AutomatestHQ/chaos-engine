@@ -32,7 +32,7 @@ class TestGhRemotePostPolish(unittest.TestCase):
     """#501 / #508: gh issue create with --body should pass when no subshell."""
 
     def test_gh_issue_create_remote_post_not_blocked_by_body_verbs(self):
-        cmd = ('gh issue create --repo ShaftHQ/chaosengine-harness ' '--title "force push" ' '--body "tool.py force-push-approve records rm -rf and git reset --hard"')
+        cmd = ('gh issue create --repo ShaftHQ/chaos-engine ' '--title "force push" ' '--body "tool.py force-push-approve records rm -rf and git reset --hard"')
         with tempfile.TemporaryDirectory() as td:
             self.assertFalse(guard.mutation_command(cmd))
             self.assertFalse(guard._command_is_destructive(cmd))

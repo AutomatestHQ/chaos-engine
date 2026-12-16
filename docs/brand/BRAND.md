@@ -1,5 +1,7 @@
 # ChaosEngine identity — Quantum Mandate
 
+**ChaosEngine** (*by [Automatest](https://www.automatest.org/)*) uses the **Quantum Mandate** visual identity across the Chaos engineering suite.
+
 Quantum Mandate is an engineered maker's seal for disciplined
 superintelligence. Four optical armor strokes orbit an offset data spine and a
 cybernetic-red core. From a distance the counterform reads as an

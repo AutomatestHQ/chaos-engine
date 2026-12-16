@@ -165,7 +165,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
             _commit_document(prev_day, "2026-11-25T23:59:59Z", parents=[]),
         ]
         fetcher, calls = _api_fetcher(commit, commits)
-        self.assertEqual("1.20261126.2", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaosengine-harness", sha, fetcher=fetcher), )
+        self.assertEqual("1.20261126.2", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher), )
         self.assertTrue(any("since=2026-11-25T00:00:00Z" in call for call in calls))
         self.assertTrue(any("until=2026-11-26T03:00:00Z" in call for call in calls))
         self.assertTrue(any("per_page=100" in call for call in calls))
@@ -174,14 +174,14 @@ class RemoteCommitVersion253Test(unittest.TestCase):
         sha = "d" * 40
         commit = _commit_document(sha, "2026-11-26T01:00:00Z")
         fetcher, _calls = _api_fetcher(commit, [commit])
-        self.assertEqual("1.20261126.0", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaosengine-harness", sha, fetcher=fetcher), )
+        self.assertEqual("1.20261126.0", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher), )
 
     def test_remote_derivation_network_error_is_graceful(self):
         def broken(_request, timeout=None):
             raise OSError("offline")
 
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertIsNone(BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaosengine-harness", "e" * 40, fetcher=broken))
+            self.assertIsNone(BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", "e" * 40, fetcher=broken))
             with tempfile.TemporaryDirectory() as temporary:
                 repo = _repository(Path(temporary) / "harness")
                 self.assertEqual(EXPECTED_DAY + ".0", BOOTSTRAP.product_version(repo))
@@ -397,7 +397,7 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
             try:
                 self.assertEqual("1.20261123.4", os.environ["CHAOS_ENGINE_DERIVED_VERSION"])
                 self.assertFalse(BOOTSTRAP._DERIVED_VERSION_FROM_STARTUP)
-                BOOTSTRAP._resolve_remote_install_version("ShaftHQ/chaosengine-harness", "f" * 40, urllib.request.urlopen)
+                BOOTSTRAP._resolve_remote_install_version("ShaftHQ/chaos-engine", "f" * 40, urllib.request.urlopen)
                 derive.assert_not_called()
                 self.assertEqual("1.20261123.4", os.environ["CHAOS_ENGINE_DERIVED_VERSION"])
             finally:
@@ -412,8 +412,8 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
                 try:
                     self.assertEqual("1.20261126.0", os.environ["CHAOS_ENGINE_DERIVED_VERSION"])
                     self.assertTrue(BOOTSTRAP._DERIVED_VERSION_FROM_STARTUP)
-                    BOOTSTRAP._resolve_remote_install_version("ShaftHQ/chaosengine-harness", "a" * 40, urllib.request.urlopen)
-                    derive.assert_called_once_with("ShaftHQ/chaosengine-harness", "a" * 40, fetcher=urllib.request.urlopen)
+                    BOOTSTRAP._resolve_remote_install_version("ShaftHQ/chaos-engine", "a" * 40, urllib.request.urlopen)
+                    derive.assert_called_once_with("ShaftHQ/chaos-engine", "a" * 40, fetcher=urllib.request.urlopen)
                     self.assertEqual("1.20261127.0", os.environ["CHAOS_ENGINE_DERIVED_VERSION"])
                 finally:
                     BOOTSTRAP.restore_install_flags(previous)
@@ -421,7 +421,7 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
                 previous = BOOTSTRAP.apply_install_flags(argparse.Namespace())
                 try:
                     self.assertEqual("1.20261126.0", os.environ["CHAOS_ENGINE_DERIVED_VERSION"])
-                    BOOTSTRAP._resolve_remote_install_version("ShaftHQ/chaosengine-harness", "b" * 40, urllib.request.urlopen)
+                    BOOTSTRAP._resolve_remote_install_version("ShaftHQ/chaos-engine", "b" * 40, urllib.request.urlopen)
                     self.assertNotIn("CHAOS_ENGINE_DERIVED_VERSION", os.environ)
                 finally:
                     BOOTSTRAP.restore_install_flags(previous)
@@ -462,28 +462,28 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
         ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "", "CHAOS_ENGINE_QUIET": "", "NO_COLOR": "1", }, ):
-            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaosengine-harness", None, urllib.request.urlopen, argparse.Namespace())
-            derive.assert_called_once_with("ShaftHQ/chaosengine-harness", "main", fetcher=urllib.request.urlopen)
+            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", None, urllib.request.urlopen, argparse.Namespace())
+            derive.assert_called_once_with("ShaftHQ/chaos-engine", "main", fetcher=urllib.request.urlopen)
             stream = io.StringIO()
             reporter = BOOTSTRAP.InstallReporter(stream=stream)
-            reporter.announce(Path("/project"), "ShaftHQ/chaosengine-harness", "main")
+            reporter.announce(Path("/project"), "ShaftHQ/chaos-engine", "main")
             self.assertIn("1.20261127.0", stream.getvalue())
 
     def test_announce_skips_remote_lookup_offline_external_and_bundle(self):
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
         ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "1"}, ):
-            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaosengine-harness", "main", urllib.request.urlopen, argparse.Namespace())
+            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", "main", urllib.request.urlopen, argparse.Namespace())
             derive.assert_not_called()
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", "1.20261126.0"), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
         ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "1.20261126.0", "CHAOS_ENGINE_OFFLINE": "", }, ):
-            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaosengine-harness", "main", urllib.request.urlopen, argparse.Namespace())
+            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", "main", urllib.request.urlopen, argparse.Namespace())
             derive.assert_not_called()
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
         ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": ""}, ):
-            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaosengine-harness", "main", urllib.request.urlopen, argparse.Namespace(from_bundle="bundle.tar.gz"), )
+            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", "main", urllib.request.urlopen, argparse.Namespace(from_bundle="bundle.tar.gz"), )
             derive.assert_not_called()
 
     def test_truncated_remote_page_fails_closed(self):

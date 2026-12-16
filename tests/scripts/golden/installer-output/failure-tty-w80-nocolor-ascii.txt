@@ -1,34 +1,34 @@
 [?25l]9;4;1;50[?2026h[K
-[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaos-engine@main[K
 [K
 [J[?2026l]9;4;1;50[?2026h[3F[K
-[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaos-engine@main[K
 [K
   [-] Resolve source   running[K
       +- 0/3 | Elapsed 00:03[K
 [2m  [ ] Download source[0m[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[7F[K
-[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaos-engine@main[K
 [K
   [+] Resolve source   00:02[K
 [2m  [ ] Download source[0m[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[6F[K
-[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaos-engine@main[K
 [K
   [+] Resolve source   00:02[K
   [-] Download source  running[K
       +- 1/3 | Elapsed 00:07[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[7F[K
-[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main[K
+[ChaosEngine 1.20261214.4] ShaftHQ/chaos-engine@main[K
 [K
   [+] Resolve source   00:02[K
   [x] Download source  failed[K
       +- Command failed: download timed out[K
 [2m  [ ] Install core[0m[K
-[J[?2026l]9;4;0[7F[J[?25h[ChaosEngine 1.20261214.4] ShaftHQ/chaosengine-harness@main
+[J[?2026l]9;4;0[7F[J[?25h[ChaosEngine 1.20261214.4] ShaftHQ/chaos-engine@main
 
   [+] Resolve source   00:02
   [x] Download source  failed
@@ -37,7 +37,7 @@
 
   x Installation failed at step 2/3: Download source
 
-  1. Report upstream: https://github.com/ShaftHQ/chaosengine-harness/issues/new?template=chaos-engine-installer.yml
+  1. Report upstream: https://github.com/ShaftHQ/chaos-engine/issues/new?template=chaos-engine-installer.yml
      <project>/.chaos-engine-state/failure-report-20261215T000000Z-golden.txt
   2. Fix locally with your agent | paste
      <project>/.chaos-engine-state/agent-prompt-20261215T000000Z-golden.md

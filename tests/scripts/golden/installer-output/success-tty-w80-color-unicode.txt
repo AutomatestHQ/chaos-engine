@@ -4,7 +4,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -15,7 +15,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -30,7 +30,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -44,7 +44,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -59,7 +59,7 @@
   ▄███▀▀   █ ▀███[K
   ███▀     ▀█ ▄▄   ChaosEngine 1.20261214.4[K
   ███    [38;5;197m██[0m █ ▀▀   [2mProject   [0m <project>[K
-  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main[K
+  ███▄     ▄█ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main[K
   ▀███▄▄   █  ███[K
     ▀█████ █ ██▀ [K
       ▀▀▀▀ █     [K
@@ -70,7 +70,7 @@
     ▄█████ █ ▄▄▄ 
   ▄███▀▀   █ ▀███  ChaosEngine 1.20261214.4
   ███▀     ▀█ ▄▄   [2mProject   [0m <project>
-  ███    [38;5;197m██[0m █ ▀▀   [2mSource    [0m ShaftHQ/chaosengine-harness@main
+  ███    [38;5;197m██[0m █ ▀▀   [2mSource    [0m ShaftHQ/chaos-engine@main
   ███▄     ▄█ ▀▀   [2mCommit    [0m 0123456789ab
   ▀███▄▄   █  ███
     ▀█████ █ ██▀ 

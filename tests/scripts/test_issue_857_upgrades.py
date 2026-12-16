@@ -310,14 +310,14 @@ def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path,
 
     args = types.SimpleNamespace(_resolved_scope="project", allow_non_project=False, allow_downgrade=False, keep_backup=False, overwrite_edits=False, skip_pack_post_install=True, _resolved_hosts=None, _user_scope=False, _user_scope_also=False)
     with mock.patch.object(boot, "resolve_latest", return_value=("2" * 40, "main")), mock.patch.object(boot, "download_source", return_value=ROOT):
-        boot.install_latest(proj, repository="ShaftHQ/chaosengine-harness", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
+        boot.install_latest(proj, repository="ShaftHQ/chaos-engine", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
     assert "# developer custom edit" in (proj / owned_rel).read_text(encoding="utf-8")
     assert (proj / ".chaos-engine-state" / "upgrade-report.md").is_file()
 
     monkeypatch.setenv("CHAOS_ENGINE_OVERWRITE_EDITS", "1")
     args.overwrite_edits = True
     with mock.patch.object(boot, "resolve_latest", return_value=("3" * 40, "main")), mock.patch.object(boot, "download_source", return_value=ROOT):
-        boot.install_latest(proj, repository="ShaftHQ/chaosengine-harness", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
+        boot.install_latest(proj, repository="ShaftHQ/chaos-engine", branch="main", skip_tools=True, opener=mock.Mock(), reporter=boot.InstallReporter(stream=io.StringIO()), install_args=args, check_project=True)
     assert "# developer custom edit" not in (proj / owned_rel).read_text(encoding="utf-8")
 
 
@@ -333,7 +333,7 @@ def test_step_ux_16char_labels_substeps_and_header_dedup():
     import io
     stream = io.StringIO()
     rep = boot.InstallReporter(stream=stream, environ={"CHAOS_ENGINE_HEADER_SHOWN": "1", "TERM": "xterm-256color"})
-    rep.announce(ROOT, "ShaftHQ/chaosengine-harness", "main")
+    rep.announce(ROOT, "ShaftHQ/chaos-engine", "main")
     rep.start("Plan changes", remaining=("Back up",))
     rep.note_substep("Plan changes", "+3 ~1 -0")
     assert any("STEP Plan changes: +3 ~1 -0" in line for _t, line in rep.traces)
@@ -371,7 +371,7 @@ def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
             )
             rep._unicode = True
             rep.scope = "project"
-            rep.announce(ROOT, "ShaftHQ/chaosengine-harness", "main")
+            rep.announce(ROOT, "ShaftHQ/chaos-engine", "main")
             lines = rep._brand_header()
         rendered = "\n".join(lines)
         assert any(ch in rendered for ch in ("▀", "▄", "█")), f"missing logo mark at width={cols}: {rendered}"
@@ -384,7 +384,7 @@ def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
         environ={"CHAOS_ENGINE_BRAND_SHOWN": "1", "TERM": "xterm-256color", "LANG": "C.UTF-8"},
     )
     rep_sup._unicode = True
-    rep_sup.announce(ROOT, "ShaftHQ/chaosengine-harness", "main")
+    rep_sup.announce(ROOT, "ShaftHQ/chaos-engine", "main")
     suppressed = "\n".join(rep_sup._brand_header())
     assert not any(ch in suppressed for ch in ("▀", "▄", "█"))
     assert "Project" in suppressed and "Source" in suppressed

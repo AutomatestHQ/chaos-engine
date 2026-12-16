@@ -1998,7 +1998,7 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  if callable(getattr(reporter,"success",None)):
   doctor=_user_doctor_for_summary(project,pay,source,commit)
   activated=_user_activated_hosts(data)
-  reporter.success(project,doctor,activated,repository=repository or ("S"+"haftHQ/chaosengine-harness"),scope="user",state_root=_state,coexistence=str(result.get("coexistence")or""))
+  reporter.success(project,doctor,activated,repository=repository or ("S"+"haftHQ/chaos-engine"),scope="user",state_root=_state,coexistence=str(result.get("coexistence")or""))
  else:
   reporter.close()
  return result

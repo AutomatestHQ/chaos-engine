@@ -1,4 +1,4 @@
-"""Issue #597: delegates pick up ShaftHQ/chaosengine-harness by default."""
+"""Issue #597: delegates pick up ShaftHQ/chaos-engine by default."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def _load_dispatch():
 class DefaultPickup597Test(unittest.TestCase):
     def test_default_repo_constant(self) -> None:
         mod = _load_dispatch()
-        self.assertEqual(mod.DEFAULT_DELEGATE_REPO, "ShaftHQ/chaosengine-harness")
+        self.assertEqual(mod.DEFAULT_DELEGATE_REPO, "ShaftHQ/chaos-engine")
 
     def test_explicit_project_wins(self) -> None:
         mod = _load_dispatch()
@@ -37,7 +37,7 @@ class DefaultPickup597Test(unittest.TestCase):
         text = POLICY.read_text(encoding="utf-8")
         self.assertIn("Quota-exhaustion failover", text)
         self.assertIn("Default pickup", text)
-        self.assertIn("`ShaftHQ/chaosengine-harness`", text)
+        self.assertIn("`ShaftHQ/chaos-engine`", text)
         quota_at = text.index("Quota-exhaustion failover")
         pickup_at = text.index("Default pickup")
         self.assertLess(quota_at, pickup_at)

@@ -497,7 +497,7 @@ class InstallReporter:
             if not self._verbose and len(shown) > 12:
                 shown = shown[:12]
             root = (self.project_root or "").rstrip("/\\")
-            if root.endswith("chaosengine-harness"):
+            if root.endswith(("chaos-engine", "chaosengine-harness")):
                 shown = f"{shown} (self-host)"
             lines.append(self._aligned_live_row("Commit", shown, indent=""))
         return lines

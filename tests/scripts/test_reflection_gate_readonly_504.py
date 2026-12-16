@@ -393,7 +393,7 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
         _receipt, _mutation, reason = self.guard._command_guard_state(event, "PreToolUse", ("gh pr merge 544 --merge",), "Bash", {"command": "gh pr merge 544 --merge"}, "", "", self.sid, )
         self.assertIn("residual", reason.casefold())
         self.assertIn("refused gh pr merge", reason.casefold())
-        verdict.write_text("residual: awaiting-approval draft\n" "filed: https://github.com/ShaftHQ/chaosengine-harness/issues/544\n", encoding="utf-8", )
+        verdict.write_text("residual: awaiting-approval draft\n" "filed: https://github.com/ShaftHQ/chaos-engine/issues/544\n", encoding="utf-8", )
         _receipt, _mutation, allowed = self.guard._command_guard_state(event, "PreToolUse", ("gh pr merge 544 --merge",), "Bash", {"command": "gh pr merge 544 --merge"}, "", "", self.sid, )
         self.assertNotIn("residual", allowed.casefold())
         verdict.write_text("residual: known limit\naccepted-by-owner: owner accepted the limit\n", encoding="utf-8", )

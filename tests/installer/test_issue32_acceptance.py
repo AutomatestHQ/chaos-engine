@@ -103,7 +103,7 @@ def test_noop_rerun_prints_779_unchanged_and_keeps_mtimes(tmp_path, capfd):
     (installed / "manifest.json").write_text(json.dumps({"files": {path: boot.payload_sha256(raw) for path, raw in files.items()}}) + "\n", encoding="utf-8", )
     before = (installed / "skills/chaos-engine/SKILL.md").stat().st_mtime_ns
     opener = _opener({})
-    _source, actions = boot.materialize_manifest_sync(project, tmp_path / "dest", manifest, opener=opener, repository="ShaftHQ/chaosengine-harness")
+    _source, actions = boot.materialize_manifest_sync(project, tmp_path / "dest", manifest, opener=opener, repository="ShaftHQ/chaos-engine")
     assert boot.format_sync_counts(actions) == "0 updated, 0 added, 779 unchanged"
     assert opener.calls == []
     assert (installed / "skills/chaos-engine/SKILL.md").stat().st_mtime_ns == before
@@ -278,7 +278,7 @@ def test_release_sha256_is_checked_before_blobs():
         raise AssertionError(url)
 
     with pytest.raises(ValueError, match="CE-INSTALL-FAILED: release manifest sha256"):
-        boot.verify_release_manifest("ShaftHQ/chaosengine-harness", "0.4.20261115.5", opener)
+        boot.verify_release_manifest("ShaftHQ/chaos-engine", "0.4.20261115.5", opener)
     assert not any("/payload/" in call or call.endswith(".py") for call in calls)
     assert digest != "0" * 64
 
@@ -290,7 +290,7 @@ def test_version_pin_hex_does_not_use_the_network():
     def opener(*_args, **_kwargs):
         raise AssertionError("network")
 
-    assert boot.resolve_version_pin("ShaftHQ/chaosengine-harness", pin, opener) == pin
+    assert boot.resolve_version_pin("ShaftHQ/chaos-engine", pin, opener) == pin
 
 
 def test_banner_source_link_and_no_color_spinner(monkeypatch):
@@ -352,7 +352,7 @@ def test_from_bundle_does_not_open_a_url(tmp_path, monkeypatch):
         raise AssertionError("network")
 
     monkeypatch.setattr(boot.urllib.request, "urlopen", opener)
-    monkeypatch.setattr("sys.argv", ["bootstrap.py", "--from-bundle", str(bundle), "--project", str(tmp_path / "project"), "--repository", "ShaftHQ/chaosengine-harness", ], )
+    monkeypatch.setattr("sys.argv", ["bootstrap.py", "--from-bundle", str(bundle), "--project", str(tmp_path / "project"), "--repository", "ShaftHQ/chaos-engine", ], )
     assert boot.main() == 0
 
 
@@ -375,7 +375,7 @@ def test_shell_and_wrappers_forward_flags_and_shaft_shims():
         check=False,
     )
     assert shaft.returncode == 0
-    assert shaft.stdout.strip() == ("ShaftHQ/chaosengine-harness|main||" "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/bootstrap.py")
+    assert shaft.stdout.strip() == ("ShaftHQ/chaos-engine|main||" "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/bootstrap.py")
     other = subprocess.run(
         [posix_bash(), str(ROOT / "install.sh"), "https://raw.githubusercontent.com/Other/SHAFT_ENGINE/main/chaos-engine/install.sh", ],
         cwd=ROOT,
@@ -390,7 +390,7 @@ def test_shell_and_wrappers_forward_flags_and_shaft_shims():
     argv = json.loads(module.stdout)
     for flag in flags:
         assert flag in argv
-    assert "--repository" in argv and "ShaftHQ/chaosengine-harness" in argv
+    assert "--repository" in argv and "ShaftHQ/chaos-engine" in argv
     node = subprocess.run(["node", str(installer_root(ROOT) / "bin" / "chaosengine-harness.js"), *flags], cwd=ROOT, env={**os.environ, "CHAOS_ENGINE_ARGV_ONLY": "1"}, capture_output=True, text=True, check=False, )
     assert node.returncode == shell.returncode
     node_argv = json.loads(node.stdout)
@@ -402,7 +402,7 @@ def test_shell_and_wrappers_forward_flags_and_shaft_shims():
     assert "NoModifyPath" in ps1
     assert "-not $NoModifyPath" in ps1 or "-not $NoModifyPath" in ps1.replace(" ", "")
     invocation = "Invoke-Expression (irm https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/main/chaos-engine/install.ps1)"
-    assert _powershell_rewrite(invocation) == ("ShaftHQ/chaosengine-harness", "main", "", "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/bootstrap.py", )
+    assert _powershell_rewrite(invocation) == ("ShaftHQ/chaos-engine", "main", "", "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/bootstrap.py", )
     assert _powershell_switch("-WithDesignSkills") == "--with-designskills"
     assert _powershell_switch("-WithoutShaftEngineUsers") == "--without-shaftengineusers"
 
@@ -421,7 +421,7 @@ def _powershell_rewrite(text: str):
         prefix = ""
     digest = hashlib.sha256(repository.lower().encode()).hexdigest()
     if digest == "784908b613872582bc8185e13b6132a40ace924b406c1b60fa86c1d45eebd135" and prefix == "chaos-engine":
-        repository = "ShaftHQ/chaosengine-harness"
+        repository = "ShaftHQ/chaos-engine"
         ref = "main"
         prefix = ""
     bootstrap = "bootstrap.py" if not prefix else f"{prefix}/bootstrap.py"
@@ -466,7 +466,7 @@ def test_shell_argv_and_probe_ignore_a_store_python3_alias(tmp_path):
     argv = subprocess.run([posix_bash(), str(ROOT / "install.sh"), "--dry-run", "--hosts", "grok"], cwd=ROOT, env=argv_env, capture_output=True, check=False, )
     assert argv.returncode == 0, argv.stderr
     assert b"\x00" not in argv.stdout
-    assert b"ShaftHQ/chaosengine-harness|main|" in argv.stdout
+    assert b"ShaftHQ/chaos-engine|main|" in argv.stdout
     assert b"--dry-run --hosts grok" in argv.stdout
     probe_env = {**os.environ, "PATH": path, "CHAOS_ENGINE_PYTHON_PROBE_ONLY": "1", }
     probe_env.pop("CHAOS_ENGINE_ARGV_ONLY", None)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exact ShaftHQ/chaosengine-harness self-review & enhancement invariant engine (#732).
+"""Exact ShaftHQ/chaos-engine self-review & enhancement invariant engine (#732).
 
 Origin-only maintenance gate (``installer.is_origin_only() == True``).
 Enforces 8 deterministic invariants across workflows, skills, budgets, config paths,

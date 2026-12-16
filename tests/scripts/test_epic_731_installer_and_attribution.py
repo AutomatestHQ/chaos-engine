@@ -92,8 +92,8 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             step_name="Verify installation",
             cause="boom",
             cause_on_checklist=False,
-            issue_url="https://github.com/ShaftHQ/chaosengine-harness/issues/new?template=chaos-engine-installer.yml",
-            repository="ShaftHQ/chaosengine-harness",
+            issue_url="https://github.com/ShaftHQ/chaos-engine/issues/new?template=chaos-engine-installer.yml",
+            repository="ShaftHQ/chaos-engine",
             project=None,
             prompt="fix",
             unicode=True,
@@ -121,7 +121,7 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
     def test_quiet_pack_post_install_and_migrate_to_user_pipe_ux(self):
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_731_ux")
         with mock.patch.object(boot.shutil, "which", return_value=None):
-            hint = boot._format_migrate_to_user_hint("ShaftHQ/chaosengine-harness")
+            hint = boot._format_migrate_to_user_hint("ShaftHQ/chaos-engine")
         if os.name == "nt":
             self.assertIn("$env:CHAOS_ENGINE_MIGRATE_TO_USER=1", hint)
         else:
@@ -148,7 +148,7 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
             with redirect_stderr(stderr):
                 code = boot.run_pack_post_install(
                     project,
-                    "ShaftHQ/chaosengine-harness",
+                    "ShaftHQ/chaos-engine",
                     "a" * 40,
                     entry,
                     capture=True,
@@ -204,7 +204,7 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 1, "", "err")
 
         targets = list(range(180, 195))  # 15 >= BULK_ISSUE_THRESHOLD
-        doc = credits.collect_issue_credits("ShaftHQ/chaosengine-harness", targets, root=ROOT, runner=fake_gh)
+        doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", targets, root=ROOT, runner=fake_gh)
         logins = {c["login"] for c in doc["contributors"]}
         self.assertIn("u6", logins)  # issue 194
         self.assertNotIn("u7", logins)  # PR 193 excluded
@@ -238,7 +238,7 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
 
         targets = list(range(800, 830))  # 30 >= BULK_ISSUE_THRESHOLD -> 2 GraphQL chunks
         with unittest.mock.patch("subprocess.run", side_effect=fake_subproc):
-            doc = credits.collect_issue_credits("ShaftHQ/chaosengine-harness", targets, root=ROOT)
+            doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", targets, root=ROOT)
         self.assertEqual(2, len(gql_calls))
         self.assertEqual(["MohabMohie"], [c["login"] for c in doc["contributors"]])
 
@@ -261,7 +261,7 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
                 return subprocess.CompletedProcess(argv, 0, "[]", "")
             return subprocess.CompletedProcess(argv, 1, "", "err")
 
-        doc2 = credits.collect_issue_credits("ShaftHQ/chaosengine-harness", [644], root=ROOT, runner=fake_rest)
+        doc2 = credits.collect_issue_credits("ShaftHQ/chaos-engine", [644], root=ROOT, runner=fake_rest)
         self.assertEqual({"MohabMohie", "Abdelrahman984"}, {c["login"] for c in doc2["contributors"]})
         self.assertEqual(1, sum("issues?state=all" in c for c in rest_calls))
         self.assertEqual(1, sum("issues/comments" in c for c in rest_calls))
@@ -345,7 +345,7 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
                 )
             return subprocess.CompletedProcess(argv, 0, "[]", "")
 
-        doc = credits.collect_issue_credits("ShaftHQ/chaosengine-harness", [644], root=ROOT, runner=fake_gh)
+        doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", [644], root=ROOT, runner=fake_gh)
         logins = {c["login"] for c in doc["contributors"]}
         self.assertEqual({"Abdelrahman984", "AfnanElnomrosy", "MohabMohie"}, logins)
         trailers = credits.render_coauthor_trailers(doc, exclude_logins={"MohabMohie"})
@@ -410,7 +410,7 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
 
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_mig_hint_fix")
         with mock.patch.object(boot.shutil, "which", return_value="/usr/local/bin/chaosengine-harness"):
-            both_hint = boot._format_migrate_to_user_hint("ShaftHQ/chaosengine-harness")
+            both_hint = boot._format_migrate_to_user_hint("ShaftHQ/chaos-engine")
         self.assertIn("chaosengine-harness --migrate-to-user", both_hint)
         self.assertNotIn("chaosengine-harness install --migrate-to-user", both_hint)
         if os.name != "nt":

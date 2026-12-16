@@ -65,6 +65,12 @@ def _load_hook_mod(installed_root: Path, filename: str, mod_name: str):
     return mod
 
 
+def _is_installed_overlay_dir(path: Path) -> bool:
+    return path.name == ".chaos-engine" or (
+        path.name == "chaos-engine" and not ((path / "harness").is_dir() or (path / ".git").exists())
+    )
+
+
 def entry_command(installed_root, arguments, runpy, runtime_module, load_stores, entry_cli, entry_output) -> int:
     # shortcut: harness/tool.py line ceiling is 1700, move this branch back when the file has room
     if arguments[:1] == ["--bot-paste"]:
@@ -75,7 +81,7 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         spawn = stores.get("maybe_spawn_refresh")
         if callable(spawn):
             project = installed_root.resolve()
-            if project.name in {".chaos-engine", "chaos-engine"}:
+            if _is_installed_overlay_dir(project):
                 project = project.parent
             spawn(project)
     except (OSError, RuntimeError, ValueError, TypeError):
@@ -97,7 +103,7 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         role=role,
     )
     overlay_project = project_path or (
-        installed_root.parent if installed_root.name in {".chaos-engine", "chaos-engine"} else Path.cwd()
+        installed_root.parent if _is_installed_overlay_dir(installed_root.resolve()) else Path.cwd()
     )
     gate_mod = None
     try:

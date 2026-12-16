@@ -21,7 +21,7 @@ from pathlib import Path
 
 # SHAFT_ENGINE#8056 was transferred here. GraphQL does not follow that redirect.
 EPIC_OWNER = "ShaftHQ"
-EPIC_REPO = "chaosengine-harness"
+EPIC_REPO = "chaos-engine"
 EPIC_NUMBER = 41
 ROADMAP = Path("ROADMAP.md")
 GENERATED_PREFIX = "Generated on "

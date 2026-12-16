@@ -174,7 +174,7 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
     # 1. Ref parsing + needs-auth fail-safe without tokens
     assert intake.parse_work_item_ref("https://acme.atlassian.net/browse/PAY-42")["provider"] == "jira"
     assert intake.parse_work_item_ref("AB#99")["provider"] == "azure-boards"
-    assert intake.parse_work_item_ref("ShaftHQ/chaosengine-harness#698")["provider"] == "github"
+    assert intake.parse_work_item_ref("ShaftHQ/chaos-engine#698")["provider"] == "github"
     assert intake.parse_work_item_ref("gl#17")["provider"] == "gitlab"
     for var in ("JIRA_API_TOKEN", "JIRA_BASE_URL", "AZURE_DEVOPS_EXT_PAT", "ADO_PAT", "GITLAB_TOKEN"):
         monkeypatch.delenv(var, raising=False)

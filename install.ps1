@@ -1,6 +1,6 @@
 # Install or upgrade ChaosEngine into the current directory.
 # Run this from the target project folder:
-#   irm "https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/install.ps1" | iex
+#   irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$ParseOnly,
@@ -775,7 +775,7 @@ function Test-ChaosEngineRepository([string]$Repository) {
     return $Repository -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
 }
 
-$script:ChaosEngineDefaultRepository = "ShaftHQ/chaosengine-harness"
+$script:ChaosEngineDefaultRepository = "ShaftHQ/chaos-engine"
 
 function Resolve-ChaosEngineSource {
     param([string[]]$Texts)

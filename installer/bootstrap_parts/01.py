@@ -1,4 +1,4 @@
-_DEFAULT_ISSUE_REPOSITORY = "ShaftHQ/chaosengine-harness"
+_DEFAULT_ISSUE_REPOSITORY = "ShaftHQ/chaos-engine"
 
 
 def _failure_repository(issue_url: str) -> str:

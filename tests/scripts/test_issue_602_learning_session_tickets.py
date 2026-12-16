@@ -32,8 +32,8 @@ def _load(name: str):
 FIELDS = {
     "Date": "2026-12-06",
     "Tip SHA": "8e99a3ca1b198c27c39d920600987aea5c541658",
-    "PR/issue URLs": "https://github.com/ShaftHQ/chaosengine-harness/pull/598",
-    "CI run/job URLs": "https://github.com/ShaftHQ/chaosengine-harness/actions/runs/47625501459",
+    "PR/issue URLs": "https://github.com/ShaftHQ/chaos-engine/pull/598",
+    "CI run/job URLs": "https://github.com/ShaftHQ/chaos-engine/actions/runs/47625501459",
     "Representative log excerpt": "Harness job failed on the required check",
     "Checkpoint": "checkpoints/mega-open-progress.md",
 }
@@ -66,7 +66,7 @@ class Issue602TicketsTest(unittest.TestCase):
             "- nothing actionable\n"
             "start doing\n"
             "- file novel start lines as enhancement drafts\n"
-            "- already tracked: https://github.com/ShaftHQ/chaosengine-harness/issues/417\n"
+            "- already tracked: https://github.com/ShaftHQ/chaos-engine/issues/417\n"
             "next action: one change\n"
         )
         drafts = self.pack.stop_start_drafts(note, FIELDS)
