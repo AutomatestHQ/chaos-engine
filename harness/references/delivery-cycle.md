@@ -43,7 +43,8 @@ Merge:
 
 - Never arm `gh pr merge --auto`.
 - When the base branch ruleset includes a `merge_queue` rule, enqueue with `gh pr merge` and pass no strategy flag (`--merge`, `--squash`, or `--rebase`) and no `-d` / `--delete-branch` flag. The merge queue owns the merge method.
-- Otherwise, including this repository, merge with `gh pr merge --merge` only after required checks are green and review threads are resolved.
+- Otherwise, including this repository, merge with `gh pr merge --merge` only after required checks are green, review threads are resolved, and actionable code-quality bot comments are triaged and addressed.
+- **Batched PR feedback triage & resolution:** After CI settles (or via `tool.py pr triage <n>`), collect unresolved GraphQL `reviewThreads`, actionable code-quality bot issue comments, CI failures, and adversarial review findings together; dismiss only proven false positives or informational status/coverage badges; apply genuine fixes in ONE batch commit/push, reply referencing the commit SHA, and resolve every addressed thread via GraphQL `resolveReviewThread` before merging.
 - A pending check is not success.
 - A skipped required check is not success.
 - A skipped or neutral check outside the required set does not block.

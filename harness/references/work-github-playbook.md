@@ -240,8 +240,7 @@ PR. Non-overlapping paths may merge in parallel once each is green and reviewed.
    is unit red ([gate](execution-workflows.md#static-analysis-action_required-gate),
    [Complexity](complexity-gate.md)); never merge on it.
 
-Unresolved `reviewThreads` block merge. Fix or answer, reply, and
-`resolveReviewThread` before returning to the watch.
+Unresolved `reviewThreads` and actionable code-quality bot comments (`tool.py pr triage <n>`) block merge. Triage all threads, bot findings, and CI checks in one batch; apply genuine fixes in a single commit/push, reply with the commit SHA, and run `resolveReviewThread` before returning to the watch. Purely informational status/coverage badges (`codecov`, zero-finding summaries) do not block merge.
 8. **Confirm** remotely that `mergedAt` is non-null; queued is not merged.
    Learning Session runs only after that `mergedAt`.
 

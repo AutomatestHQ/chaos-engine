@@ -390,17 +390,51 @@ def _open_refresh_log(cwd: Path, max_bytes: int = 256 * 1024):
         return None
 
 
+_DELTA_CODE_DEF_RE = re.compile(
+    r"^\s*(?:export\s+)?(?:public\s+|private\s+|protected\s+)?(?:async\s+)?(?:class|interface|struct|enum|trait|record|function|func|fn|def)\s+([A-Za-z_][A-Za-z0-9_]*)",
+    re.MULTILINE,
+)
+_DELTA_MD_HEADING_RE = re.compile(r"^#{1,3}\s+(.+?)\s*$", re.MULTILINE)
+_DELTA_WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
+
+
+def _safe_delta_rel(root: Path, raw: object) -> str:
+    rel = str(raw or "").strip().replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    if not rel or rel.startswith("/"):
+        return ""
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts:
+        return ""
+    try:
+        resolved_root = root.resolve()
+        candidate = root / rel
+        if candidate.exists() or candidate.is_symlink():
+            if not candidate.resolve().is_relative_to(resolved_root):
+                return ""
+    except OSError:
+        return ""
+    return rel
+
+
 def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
-    """Build a lightweight AST/file graph delta overlay for changed worktree files."""
+    """Build a lightweight AST/doc/code graph delta overlay for changed and deleted worktree files."""
     root, nodes, edges = Path(cwd).resolve(), [], []
+    safe_kept: list[str] = []
     for raw in kept:
-        rel = str(raw).replace("\\", "/").lstrip("./")
+        rel = _safe_delta_rel(root, raw)
+        if not rel:
+            continue
+        safe_kept.append(rel)
         target = root / rel
         if not target.is_file() or target.is_symlink():
+            # Deleted/absent files still stay in `files` so load_graph_json prunes stale base nodes.
             continue
         fid = f"file:{rel}"
         nodes.append({"id": fid, "label": target.name, "source_file": rel, "kind": "file"})
-        if target.suffix == ".py":
+        suf = target.suffix.casefold()
+        if suf == ".py":
             try:
                 tree = ast.parse(target.read_text(encoding="utf-8", errors="ignore"), filename=rel)
             except (OSError, SyntaxError, ValueError):
@@ -414,11 +448,37 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
                     edges.extend({"source": fid, "target": a.name, "relation": "imports"} for a in n.names if a.name)
                 elif isinstance(n, ast.ImportFrom) and n.module:
                     edges.append({"source": fid, "target": n.module, "relation": "imports"})
+        elif suf == ".md":
+            try:
+                text = target.read_text(encoding="utf-8", errors="ignore")[:32768]
+            except OSError:
+                continue
+            for idx, m in enumerate(_DELTA_MD_HEADING_RE.finditer(text)):
+                if idx >= 8:
+                    break
+                heading = m.group(1).strip()[:80]
+                sid = f"{rel}::h:{heading}"
+                nodes.append({"id": sid, "label": heading, "source_file": rel, "line": text[: m.start()].count("\n") + 1, "kind": "heading"})
+                edges.append({"source": fid, "target": sid, "relation": "documents"})
+            for wl in list(dict.fromkeys(m.group(1).strip() for m in _DELTA_WIKILINK_RE.finditer(text)))[:16]:
+                edges.append({"source": fid, "target": f"docs:{wl}", "relation": "links_to"})
+        elif suf in {".ts", ".tsx", ".js", ".jsx", ".java", ".kt", ".go", ".rs", ".cs"}:
+            try:
+                text = target.read_text(encoding="utf-8", errors="ignore")[:32768]
+            except OSError:
+                continue
+            for idx, m in enumerate(_DELTA_CODE_DEF_RE.finditer(text)):
+                if idx >= 20:
+                    break
+                sym = m.group(1).strip()
+                sid = f"{rel}::{sym}"
+                nodes.append({"id": sid, "label": sym, "source_file": rel, "line": text[: m.start()].count("\n") + 1, "kind": "symbol"})
+                edges.append({"source": fid, "target": sid, "relation": "defines"})
     state = root / ".chaos-engine-state"
     state.mkdir(parents=True, exist_ok=True)
     delta_path = state / "graph-delta.json"
     tmp = state / f".graph-delta.json.{os.getpid()}.tmp"
-    tmp.write_text(json.dumps({"schemaVersion": 1, "updatedAt": int(time.time()), "files": list(kept), "nodes": nodes, "edges": edges}, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps({"schemaVersion": 1, "updatedAt": int(time.time()), "files": safe_kept, "nodes": nodes, "edges": edges}, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, delta_path)
     return delta_path
 
@@ -426,7 +486,7 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
 def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None = None) -> dict[str, object]:
     """Refresh diff-scoped Graphify delta & staleness metadata without requiring the graphify CLI."""
     root = Path(cwd).resolve()
-    kept = [str(p).replace("\\", "/").lstrip("./") for p in (changed_paths or []) if str(p or "").strip()][:50]
+    kept = [r for r in (_safe_delta_rel(root, p) for p in (changed_paths or [])) if r][:50]
     delta_path = _write_worktree_graph_delta(root, kept)
     state = root / ".chaos-engine-state"
     state.mkdir(parents=True, exist_ok=True)

@@ -266,6 +266,43 @@ def _append_log(overlay: Path, entry: str) -> None:
     _atomic_write(log_path, existing + f"- `{stamp}` {entry}\n")
 
 
+_VAULT_SECRET_RE = re.compile(
+    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}"
+    r"|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,}"
+    r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----"
+    r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
+)
+_VAULT_ASSIGN_RE = re.compile(
+    r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
+    re.IGNORECASE,
+)
+
+
+def _scrub_wiki_text(text: str) -> str:
+    cleaned = _VAULT_SECRET_RE.sub("[REDACTED]", str(text or ""))
+    cleaned = _VAULT_ASSIGN_RE.sub(r"\1[REDACTED]", cleaned)
+    try:
+        from runtime import secret_guard
+        if hasattr(secret_guard, "_env_values"):
+            for raw_val in secret_guard._env_values():
+                s = raw_val.decode("utf-8", errors="ignore")
+                if len(s) >= 8 and s in cleaned:
+                    cleaned = cleaned.replace(s, "[REDACTED]")
+    except Exception:
+        pass
+    return cleaned
+
+
+def _norm_body_fingerprint(body: str) -> str:
+    kept = []
+    for ln in str(body or "").splitlines():
+        s = ln.strip()
+        if not s or s.startswith("- **Episode:**") or s.startswith("## Links") or s.startswith("[["):
+            continue
+        kept.append(" ".join(s.split()).casefold())
+    return "\n".join(kept)
+
+
 def file_back(
     project: Path,
     *,
@@ -276,44 +313,87 @@ def file_back(
     tags: list[str] | tuple[str, ...] = (),
     links: list[str] | tuple[str, ...] = (),
     verified_by: str = "chaos-engine",
+    trust: str = "verified",
+    supersedes: str = "",
+    deduplicate: bool = True,
+    sync: bool = True,
 ) -> dict[str, object]:
     """Compile or file back a new Q&A analysis, ADR, concept, or domain rule into ``wiki/``."""
     project = Path(project)
     overlay = user_overlay.project_overlay(project)
     user_overlay.ensure_skeleton(overlay)
+    safe_title = _scrub_wiki_text(title)
+    safe_body = _scrub_wiki_text(body)
     subdir = _KIND_DIRS.get(kind.strip().casefold(), "decisions")
-    note_path = overlay / "wiki" / subdir / f"{_slugify(title)}.md"
+    note_path = overlay / "wiki" / subdir / f"{_slugify(safe_title)}.md"
     today = date.today().isoformat()
+    merged_tags = list(tags)
+    merged_sources = list(sources)
+    note_body = safe_body.strip() or "Domain analysis filed from verified investigation."
+    status = "active"
+    sup_note = supersedes.strip()
+    if deduplicate and note_path.is_file() and not note_path.is_symlink():
+        old_raw = note_path.read_text(encoding="utf-8", errors="replace")
+        old_meta, old_body = _parse_frontmatter(old_raw)
+        try:
+            old_tags = json.loads(old_meta.get("tags") or "[]")
+            if isinstance(old_tags, list):
+                merged_tags = list(dict.fromkeys([*old_tags, *merged_tags]))
+        except ValueError:
+            pass
+        try:
+            old_srcs = json.loads(old_meta.get("sources") or "[]")
+            if isinstance(old_srcs, list):
+                merged_sources = list(dict.fromkeys([*old_srcs, *merged_sources]))
+        except ValueError:
+            pass
+        old_clean = old_body.split("\n## Links", 1)[0].strip()
+        if old_clean.startswith("# "):
+            old_clean = "\n".join(old_clean.splitlines()[1:]).strip()
+        old_latest = old_clean.split("\n## Prior History", 1)[0].strip()
+        if _norm_body_fingerprint(old_latest) == _norm_body_fingerprint(note_body):
+            rel = note_path.relative_to(overlay).as_posix()
+            return {"path": str(note_path), "relative": rel, "index_pages": len(_wiki_note_paths(overlay)), "deduplicated": True}
+        if old_clean and note_body:
+            prior_tag = old_meta.get("updated_at") or "prior"
+            note_body = f"{note_body}\n\n## Prior History ({prior_tag})\n\n{old_clean}"
+            if not sup_note:
+                sup_note = f"{note_path.stem}@{prior_tag}"
     link_targets = list(dict.fromkeys([*links, "index"]))
     if len(link_targets) < 2 and subdir != "decisions":
         link_targets.append("decisions")
-    seen_tags = json.dumps(list(tags))
-    seen_sources = json.dumps(list(sources))
+    seen_tags = json.dumps(merged_tags)
+    seen_sources = json.dumps(merged_sources)
     lines = [
         "---",
-        f"title: {title}",
+        f"title: {safe_title}",
         f"type: {subdir.rstrip('s') if subdir != 'entities' else 'entity'}",
         f"tags: {seen_tags}",
         f"sources: {seen_sources}",
         f"updated_at: {today}",
         f"verified_by: {verified_by}",
-        "status: active",
+        f"trust: {trust}",
+        f"status: {status}",
+    ]
+    if sup_note:
+        lines.append(f"supersedes: {sup_note}")
+    lines.extend([
         "---",
         "",
-        f"# {title}",
+        f"# {safe_title}",
         "",
-        body.strip() or "Domain analysis filed from verified investigation.",
+        note_body,
         "",
         "## Links",
         "",
         " ".join(f"[[{item}]]" for item in link_targets),
         "",
-    ]
+    ])
     _atomic_write(note_path, "\n".join(lines))
     rel = note_path.relative_to(overlay).as_posix()
     _append_log(overlay, f"file-back `{rel}` from sources={seen_sources}")
-    idx = rebuild_index(project)
-    return {"path": str(note_path), "relative": rel, "index_pages": idx["pages"]}
+    idx = rebuild_index(project, sync=sync)
+    return {"path": str(note_path), "relative": rel, "index_pages": idx["pages"], "deduplicated": False}
 
 
 def ingest(project: Path, *, name: str, content: str) -> dict[str, object]:

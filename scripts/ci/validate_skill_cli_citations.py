@@ -108,7 +108,7 @@ def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str
         "mempalace": {"search", "mine", "wake-up", "status", "doctor"},
         "prompt": {"prefix-hash"},
         "usage": {"report"},
-        "pr": {"watch"},
+        "pr": {"watch", "triage"},
         "delegation": {"report"},
     }
     return top, subs

@@ -541,6 +541,8 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
         nf = wiki / rw
         txt = nf.read_text(encoding="utf-8", errors="replace") if nf.is_file() else ""
         meta, _ = domain_vault._parse_frontmatter(txt)
+        if str(meta.get("trust") or "").strip().casefold() == "quarantined":
+            continue
         mlinks = list(pg.get("links") or [])
         ndir = Path(rw).parent
         for wl in domain_vault._WIKILINK_RE.findall(txt):

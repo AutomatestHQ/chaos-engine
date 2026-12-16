@@ -2068,19 +2068,25 @@ def _capture_scratch(event: dict, event_name: str) -> None:
 
 
 def _session_end_retrospective(event: dict, event_name: str) -> int | None:
-    """Every SessionEnd writes the prevention report.
-
-    Enhancement and prevention notes are filed only after the session
-    exceeded one hour. A later SessionEnd files a note still missing from
-    filed.txt. A pass that left nothing unfiled does not file again.
-    """
-    if event_name != "SessionEnd" or session_scratch is None:
+    """Every SessionEnd writes the prevention report and runs bounded knowledge refresh (#922)."""
+    if event_name not in {"SessionEnd", "TaskCompleted"}:
         return None
-    root = _scratch_root(event)
-    if not root:
-        return 0
     project = _scratch_project(event)
     if project is None or _is_protected_scratch_project(project):
+        return 0
+    root = _scratch_root(event)
+    if event_name == "TaskCompleted":
+        with contextlib.suppress(Exception):
+            heal_path = _overlay_module("chaosbrain_heal.py")
+            if heal_path.is_file():
+                heal_mod = _ce_load_module("ce_chaosbrain_heal_g03", heal_path)
+                if hasattr(heal_mod, "post_task_knowledge_refresh"):
+                    msg = str(event.get("last_assistant_message") or event.get("lastAssistantMessage") or event.get("summary") or "")
+                    heal_mod.post_task_knowledge_refresh(project, session_id=root, message=msg, trigger="TaskCompleted", allow_background=False)
+        return 0
+    if session_scratch is None:
+        return None
+    if not root:
         return 0
     try:
         report = session_scratch.retrospective(
@@ -2090,6 +2096,13 @@ def _session_end_retrospective(event: dict, event_name: str) -> int | None:
         )
     except Exception:
         return 0
+    with contextlib.suppress(Exception):
+        heal_path = _overlay_module("chaosbrain_heal.py")
+        if heal_path.is_file():
+            heal_mod = _ce_load_module("ce_chaosbrain_heal_g03", heal_path)
+            if hasattr(heal_mod, "post_task_knowledge_refresh"):
+                msg = str(event.get("last_assistant_message") or event.get("lastAssistantMessage") or "")
+                heal_mod.post_task_knowledge_refresh(project, session_id=root, message=msg, trigger="SessionEnd", allow_background=True)
     if report:
         print(json.dumps({"additionalContext": report}))
     return 0

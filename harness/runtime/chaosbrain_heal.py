@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
@@ -582,10 +583,140 @@ def _restore_snapshot(snap: dict[Path, bytes | None]) -> None:
             pass
 
 
-def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> dict[str, Any]:
-    """Transactionally persist retrospective lessons across all 4 ChaosBrain pillars (#892 W3, #897)."""
+_SIG_FILLER = frozenset({
+    "",
+    "nothing-durable",
+    "nothing actionable",
+    "none",
+    "n/a",
+    "retro-session",
+    "retrospective summary",
+    "retrospective write-back",
+    "session end",
+    "task completed",
+    "no durable lesson",
+})
+_SECRET_TOKEN_RE = re.compile(
+    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}"
+    r"|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,}"
+    r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----"
+    r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
+)
+_SECRET_ASSIGN_RE = re.compile(
+    r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
+    re.IGNORECASE,
+)
+
+
+def _scrub_secrets(text: str, *, project: Path | None = None) -> str:
+    """Redact credential/token patterns and known env secret values before knowledge persistence."""
+    cleaned = _SECRET_TOKEN_RE.sub("[REDACTED]", str(text or ""))
+    cleaned = _SECRET_ASSIGN_RE.sub(r"\1[REDACTED]", cleaned)
+    sg = _sibling_module("secret_guard")
+    if sg is not None and hasattr(sg, "_env_values"):
+        try:
+            for raw_val in sg._env_values():
+                s = raw_val.decode("utf-8", errors="ignore")
+                if len(s) >= 8 and s in cleaned:
+                    cleaned = cleaned.replace(s, "[REDACTED]")
+        except Exception:
+            pass
+    return cleaned
+
+
+def _scrub_norm(norm: dict[str, Any], *, project: Path | None = None) -> dict[str, Any]:
+    out = dict(norm)
+    out["title"] = _scrub_secrets(str(norm.get("title") or ""), project=project)
+    for k in ("lessons", "gotchas", "domain_rules"):
+        out[k] = [_scrub_secrets(str(x), project=project) for x in (norm.get(k) or []) if str(x).strip()]
+    scrubbed_tech = []
+    for tg in norm.get("technology_gotchas") or []:
+        if isinstance(tg, dict):
+            scrubbed_tech.append({
+                "dependency": _scrub_secrets(str(tg.get("dependency") or ""), project=project),
+                "title": _scrub_secrets(str(tg.get("title") or ""), project=project),
+                "body": _scrub_secrets(str(tg.get("body") or ""), project=project),
+            })
+    out["technology_gotchas"] = scrubbed_tech
+    return out
+
+
+def _has_durable_signal(norm: dict[str, Any]) -> bool:
+    """Reject empty, placeholder, or trivial summaries to keep ChaosBrain noise-free (#922)."""
+    if norm.get("gotchas") or norm.get("domain_rules") or norm.get("technology_gotchas"):
+        return True
+    for lesson in norm.get("lessons") or []:
+        folded = " ".join(str(lesson).split()).casefold()
+        if folded in _SIG_FILLER:
+            continue
+        words = [w for w in re.split(r"\W+", folded) if len(w) >= 2]
+        if len(folded) >= 12 and len(words) >= 3:
+            return True
+    return False
+
+
+def _safe_repo_rel(root: Path, raw: object) -> str:
+    rel = str(raw or "").strip().replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    if not rel or rel.startswith("/"):
+        return ""
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts:
+        return ""
+    try:
+        resolved_root = root.resolve()
+        candidate = root / rel
+        if candidate.exists() or candidate.is_symlink():
+            if not candidate.resolve().is_relative_to(resolved_root):
+                return ""
+    except OSError:
+        return ""
+    return rel
+
+
+def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
+    if not (root / ".git").exists():
+        return []
+    try:
+        import subprocess
+        proc = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=normal"],
+            capture_output=True, text=True, timeout=2.0, check=False,
+        )
+        if proc.returncode != 0:
+            return []
+        ignore_prefixes = (".chaos-engine-state/", ".memory/", ".mempalace/", "graphify-out/")
+        found: list[str] = []
+        for raw in proc.stdout.splitlines():
+            if len(raw) < 4:
+                continue
+            rel = _safe_repo_rel(root, raw[3:].strip().split(" -> ")[-1].strip('"'))
+            if not rel or rel.startswith(ignore_prefixes):
+                continue
+            found.append(rel)
+            if len(found) >= limit:
+                break
+        return found
+    except Exception:
+        return []
+
+
+def chaosbrain_writeback(
+    project: Path,
+    retro_summary: dict[str, Any] | str,
+    *,
+    allow_protected: bool = False,
+    force_full: bool = False,
+    lightweight: bool = False,
+) -> dict[str, Any]:
+    """Transactionally persist retrospective lessons across all 4 ChaosBrain pillars (#892 W3, #897, #922)."""
     root = Path(project).resolve()
-    norm = _normalize_retro_summary(retro_summary)
+    if not allow_protected and _is_protected_checkout(root):
+        return {"ok": True, "skipped": True, "reason": "protected-checkout", "episode_id": "retro-session"}
+    norm = _scrub_norm(_normalize_retro_summary(retro_summary), project=root)
+    if not _has_durable_signal(norm):
+        return {"ok": True, "skipped": True, "reason": "insignificant-signal", "episode_id": norm["episode_id"]}
     fp = hashlib.sha256(json.dumps(norm, sort_keys=True).encode("utf-8")).hexdigest()
 
     state_dir = _stamp_dir(root)
@@ -609,14 +740,19 @@ def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> 
             "pillars": recorded[fp],
         }
 
-    # Ensure all 4 pillars exist first, then snapshot mutable targets for transactional rollback.
-    probe_and_heal_pillars(root, auto_heal=True)
+    # Ensure baseline pillars exist (skipping heavy layer bootstrap under lightweight hook budgets).
+    if not lightweight:
+        probe_and_heal_pillars(root, auto_heal=True)
+    else:
+        (root / ".memory").mkdir(parents=True, exist_ok=True)
     wiki_dir = _resolve_wiki_dir(root)
     palace_dir = _resolve_palace_dir(root)
     graph_dir = _resolve_graph_dir(root)
     snap = _snapshot_files([
         root / ".memory" / "events.jsonl",
         palace_dir / "knowledge_graph.sqlite3",
+        palace_dir / "knowledge_graph.sqlite3-wal",
+        palace_dir / "knowledge_graph.sqlite3-shm",
         graph_dir / "graph.json",
         root / ".chaos-engine-state" / "graph-delta.json",
         root / ".chaos-engine-state" / "graph-staleness.json",
@@ -735,14 +871,18 @@ def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> 
                 tags=["retrospective", "chaosbrain-writeback", *norm["subprojects"][:3]],
                 links=["index", "technology/INDEX"],
                 verified_by="chaosbrain-writeback",
+                sync=not lightweight,
             )
             filed_path = str(fb.get("path") or "")
-        if dd is not None and hasattr(dd, "build_dsl"):
+        manifest_names = {"pyproject.toml", "package.json", "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml", "go.mod"}
+        touched_manifests = any(Path(f).name in manifest_names for f in norm["changed_files"])
+        tech_stale = bool(not lightweight and dt is not None and dt.technology_drift_status(root).get("stale"))
+        if not lightweight and dd is not None and hasattr(dd, "build_dsl") and (force_full or norm["domain_rules"] or not (wiki_dir / "dsl").is_dir()):
             dd.build_dsl(root)
-        if dt is not None:
+        if not lightweight and dt is not None and (force_full or norm["technology_gotchas"] or touched_manifests or tech_stale):
             dt.rebuild_technology_index(root, sync=False)
         if dv is not None:
-            dv.rebuild_index(root, sync=True, wiki_dir=wiki_dir)
+            dv.rebuild_index(root, sync=not lightweight, wiki_dir=wiki_dir)
 
         # 3. Graphify: refresh staleness & diff-scoped metadata for referenced modules
         stores = _sibling_module("stores")
@@ -750,7 +890,7 @@ def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> 
         if stores is not None and hasattr(stores, "refresh_graph_staleness_metadata"):
             graph_meta = stores.refresh_graph_staleness_metadata(root, norm["changed_files"])
         explore_mod = _sibling_module("explore")
-        if explore_mod is not None and hasattr(explore_mod, "reindex"):
+        if not lightweight and explore_mod is not None and hasattr(explore_mod, "reindex") and (force_full or norm["domain_rules"] or norm["technology_gotchas"] or touched_manifests):
             explore_mod.reindex(root)
 
         pillar_receipt = {
@@ -772,6 +912,103 @@ def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> 
     except Exception as exc:
         _restore_snapshot(snap)
         raise RuntimeError(f"chaosbrain_writeback rolled back: {exc}") from exc
+
+
+def post_task_knowledge_refresh(
+    project: Path,
+    *,
+    session_id: str = "",
+    changed_files: list[str] | None = None,
+    summary: dict[str, Any] | str | None = None,
+    message: str = "",
+    trigger: str = "task-completed",
+    time_budget_ms: float = 250.0,
+    allow_background: bool = True,
+) -> dict[str, Any]:
+    """Bounded, significance-gated post-task/retrospective ChaosBrain delta refresh (#922)."""
+    started = time.monotonic()
+    root = Path(project).resolve()
+    if _is_protected_checkout(root):
+        return {"ok": True, "skipped": True, "reason": "protected-checkout", "trigger": trigger}
+    files = list(dict.fromkeys(r for r in (_safe_repo_rel(root, p) for p in (changed_files if changed_files is not None else _discover_changed_files(root))) if r))[:50]
+    candidate_summary: dict[str, Any] | str | None = summary
+    if candidate_summary is None and message and message.strip():
+        rp = _sibling_module("retro_parser")
+        parsed_lessons: list[str] = []
+        if rp is not None and hasattr(rp, "parse_retrospective"):
+            try:
+                parsed = rp.parse_retrospective(message)
+                has_structured_retro = bool(parsed.get("valid_sections")) or bool(
+                    re.search(r"(?im)^\s*(?:[-*]\s*)?(?:KEEP|STOP|START|WHY)\s*:", message)
+                )
+                if has_structured_retro:
+                    for row in parsed.get("rules") or ():
+                        if isinstance(row, dict) and str(row.get("canonical_text") or "").strip():
+                            parsed_lessons.append(f"[{row.get('polarity', 'KEEP')}] {row['canonical_text']}")
+            except Exception:
+                pass
+        if parsed_lessons:
+            candidate_summary = {
+                "episode_id": f"{trigger}-{(session_id or 'cli')[:20]}",
+                "session_id": session_id,
+                "title": parsed_lessons[0][:100],
+                "lessons": parsed_lessons,
+                "changed_files": files,
+            }
+    norm_cand = _scrub_norm(_normalize_retro_summary(candidate_summary), project=root) if candidate_summary is not None else None
+    has_signal = bool(norm_cand is not None and _has_durable_signal(norm_cand))
+    if not files and not has_signal:
+        return {"ok": True, "skipped": True, "reason": "no-delta-or-signal", "trigger": trigger}
+
+    sig_key = hashlib.sha256(
+        json.dumps({"session": session_id, "files": files, "summary": norm_cand if has_signal else None}, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    state_dir = _stamp_dir(root)
+    stamp_path = state_dir / "post-task-refresh.json"
+    if stamp_path.is_file() and not stamp_path.is_symlink():
+        try:
+            prev = json.loads(stamp_path.read_text(encoding="utf-8"))
+            if isinstance(prev, dict) and prev.get("key") == sig_key:
+                return {"ok": True, "deduplicated": True, "key": sig_key, "trigger": trigger}
+        except (OSError, ValueError):
+            pass
+
+    graph_meta: dict[str, Any] = {}
+    stores = _sibling_module("stores")
+    if stores is not None and (files or (root / "graphify-out" / "graph.json").is_file()):
+        if hasattr(stores, "refresh_graph_staleness_metadata"):
+            graph_meta = dict(stores.refresh_graph_staleness_metadata(root, files))
+        if allow_background and (time.monotonic() - started) * 1000.0 < time_budget_ms and hasattr(stores, "maybe_spawn_refresh"):
+            try:
+                stores.maybe_spawn_refresh(root)
+            except Exception:
+                pass
+
+    writeback_res: dict[str, Any] = {"skipped": True, "reason": "insignificant-signal"}
+    hook_lightweight = trigger in {"TaskCompleted", "SessionEnd", "retrospective-paid"} or not allow_background
+    if has_signal and norm_cand is not None:
+        if files and not norm_cand.get("changed_files"):
+            norm_cand["changed_files"] = files
+        try:
+            writeback_res = chaosbrain_writeback(root, norm_cand, lightweight=hook_lightweight)
+        except Exception as exc:
+            writeback_res = {"ok": False, "error": str(exc)}
+
+    elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+    payload = {
+        "schemaVersion": 1,
+        "key": sig_key,
+        "trigger": trigger,
+        "changedCount": len(files),
+        "hasSignal": has_signal,
+        "updatedAt": int(time.time()),
+        "elapsedMs": elapsed_ms,
+    }
+    try:
+        _write_stamp(stamp_path, payload)
+    except OSError:
+        pass
+    return {"ok": True, "deduplicated": False, "trigger": trigger, "changedCount": len(files), "graphDelta": graph_meta, "writeback": writeback_res, "elapsedMs": elapsed_ms}
 
 
 def _resolve_launcher_and_hosts(
