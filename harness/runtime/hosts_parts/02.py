@@ -335,6 +335,7 @@ TESTING_RULE_PATHS = (
     ".claude/rules/testing.md",
     ".cursor/rules/testing.mdc",
     ".grok/rules/testing.md",
+    ".agents/rules/testing.md",
 )
 
 
@@ -351,6 +352,14 @@ def testing_rule_text(relative: str) -> str:
     scope = 'tests/**,src/test/**,*test*.*'
     if relative.endswith("testing.instructions.md"):
         front = f'---\napplyTo: "{scope}"\n---\n\n'
+    elif relative.startswith(".agents/rules/"):
+        front = (
+            "---\n"
+            "trigger: glob\n"
+            f'globs: "{scope}"\n'
+            "description: Path-scoped testing rules\n"
+            "---\n\n"
+        )
     elif relative.endswith("testing.md"):
         front = (
             "---\npaths:\n"

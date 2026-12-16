@@ -360,6 +360,23 @@ def _cache_still_valid(root: Path, cached: dict[str, Any]) -> bool:
     return True
 
 
+def _default_post_pillar_heal(root: Path, report: dict[str, object]) -> dict[str, object]:
+    """Ensure ChaosBrain skill index (`chaos_skills` + Graphify `skill:` nodes) stays fresh."""
+    mod = _sibling_module("skill_brain_index")
+    if mod is None or not hasattr(mod, "ensure_skills_indexed"):
+        return {"ok": False, "reason": "skill_brain_index_unavailable"}
+    try:
+        res = mod.ensure_skills_indexed(root)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+    return {
+        "ok": bool(res.get("ok", True)),
+        "cached": bool(res.get("cached", False)),
+        "skill_count": int(res.get("skill_count", 0) or 0),
+        "elapsed_ms": float(res.get("elapsed_ms", 0.0) or 0.0),
+    }
+
+
 def probe_and_heal_pillars(
     project: Path,
     *,
@@ -375,13 +392,16 @@ def probe_and_heal_pillars(
         cached_status = str(cached.get("status", ""))
         cached_pillars = cached.get("pillars") if isinstance(cached.get("pillars"), dict) else {}
         if cached_status == "healthy" or (not auto_heal and cached_status == "partial"):
-            return {
+            out: dict[str, object] = {
                 "status": cached_status,
                 "cached": True,
                 "pillars": cached_pillars,
                 "arms": cached.get("arms", {}),
                 "healed": [],
             }
+            if auto_heal and post_pillar_heal is None and not (_stamp_dir(root) / "skill-brain-index.json").is_file():
+                out["postPillarHeal"] = _default_post_pillar_heal(root, out)
+            return out
 
     states, arms = _pillar_states(root)
     healed: list[str] = []
@@ -411,9 +431,10 @@ def probe_and_heal_pillars(
         "manifestFingerprint": str(arms.get("manifest_fingerprint") or ""),
         "pillarPaths": [str(p) for p in paths.values() if p.is_file()],
     }
-    if post_pillar_heal is not None:
+    hook = post_pillar_heal if post_pillar_heal is not None else (_default_post_pillar_heal if auto_heal else None)
+    if hook is not None:
         try:
-            report["postPillarHeal"] = post_pillar_heal(root, report)
+            report["postPillarHeal"] = hook(root, report)
         except Exception as exc:  # noqa: BLE001 - extension callback must never wedge SessionStart
             report["postPillarHealError"] = str(exc)
     if status == "healthy" or healed:

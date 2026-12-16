@@ -93,6 +93,10 @@ def _pdca() -> Any:
     return _load(_FACADE.with_name("pdca_cap.py"), "ce_boundary_pdca")
 
 
+def _self_modify() -> Any:
+    return _load(_FACADE.with_name("self_modify.py"), "ce_boundary_self_modify")
+
+
 def _approval_root(root: Path) -> Path:
     """Git toplevel, so a subdirectory tool call sees the recorded approval."""
     current = Path(root)
@@ -1167,6 +1171,21 @@ def _pdca_stage_hits(root: Path, stages: dict[str, Any]) -> list[str]:
     return hits
 
 
+def write_blocks(
+    root: Path,
+    tool_name: str,
+    tool_input: object = None,
+    commands: tuple[str, ...] = (),
+) -> list[str]:
+    """Return ChaosSkills immutability denials for direct writes or edits."""
+    sm_path = _FACADE.with_name("self_modify.py")
+    if not sm_path.is_file():
+        return []
+    sm = _self_modify()
+    hit = sm.chaosskills_write_guard(tool_name, tool_input, commands, root=root)
+    return [hit] if hit else []
+
+
 def command_blocks(root: Path, command: str, *, attempt_token: str = "") -> list[str]:
     """Guards that read the command about to run and the files already on disk."""
     hits: list[str] = []
@@ -1178,6 +1197,7 @@ def command_blocks(root: Path, command: str, *, attempt_token: str = "") -> list
     ):
         if item:
             hits.append(item)
+    hits.extend(write_blocks(root, "Bash", {"command": command}, (command,)))
     hits.extend(secret_failures(command, kind="command"))
     if _is_credential_helper_command(command) and not _prints_or_logs_secret(command):
         hits = [h for h in hits if h != "password-in-command"]
@@ -1258,3 +1278,22 @@ def explain_pre_push(root: Path, changed: list[str] | None = None) -> dict[str, 
         "secret_error": secret_err,
         "watchers": watchers,
     }
+
+
+def explain_pre_push_cli(root: Path, tool: str, args: list[str]) -> int:
+    """Format ``tool.py pre-push|operation-boundary --explain`` output."""
+    report = explain_pre_push(root)
+    if "--json" in args:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        status = "pass" if report.get("ok") else "fail"
+        print(f"{tool}: {status} (root={report.get('root')})")
+        for item in report.get("secrets") or ():
+            print(f"  {item.get('rule')} {item.get('file')}:{item.get('line')} [{item.get('scope')}] {item.get('hint')}")
+        for item in report.get("pdca") or ():
+            print(f"  pdca: {item}")
+        for item in report.get("watchers") or ():
+            print(f"  watcher: {item}")
+        if report.get("secret_error"):
+            print(f"  error: {report.get('secret_error')}")
+    return 0 if report.get("ok") else 1

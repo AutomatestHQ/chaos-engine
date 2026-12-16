@@ -777,7 +777,7 @@ def _path_allowed_for_hosts(rel: str, sel: frozenset[str]) -> bool:
         return "copilot" in sel
     if rel.startswith(".cursor/"):
         return "cursor" in sel
-    if rel == ".agents/hooks.json":
+    if rel == ".agents/hooks.json" or rel.startswith(".agents/rules/"):
         return "antigravity" in sel
     if rel.startswith(".agents/"):
         return bool(sel & {"codex", "cursor", "antigravity", "opencode"})

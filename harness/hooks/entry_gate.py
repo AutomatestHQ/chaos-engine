@@ -462,6 +462,22 @@ def _mutating(canonical: str, tool_input: object) -> bool:
     return canonical in MUTATING_TOOL_NAMES
 
 
+def _chaosskills_write_block(tool_name: str, tool_input: object, *, root: Path | None = None) -> str | None:
+    for parent_idx in (1, 2):
+        parents = Path(__file__).resolve().parents
+        if parent_idx < len(parents):
+            cand = parents[parent_idx] / "rules" / "self_modify.py"
+            if cand.is_file():
+                try:
+                    mod = _ce_load_module("_ce_self_modify_eg", cand, cache=True)
+                    fn = getattr(mod, "chaosskills_write_guard", None)
+                    if callable(fn):
+                        return fn(tool_name, tool_input, root=root)
+                except Exception:  # noqa: BLE001
+                    return None
+    return None
+
+
 def check_pretool(
     tool_name: str,
     tool_input: object = None,
@@ -479,6 +495,9 @@ def check_pretool(
         return None
     if not _mutating(canonical, tool_input):
         return None
+    immutable = _chaosskills_write_block(tool_name, tool_input, root=root)
+    if immutable:
+        return immutable
     if not str(session_id or "").strip():
         return None
     state = load_entry_state(root, session_id, now=now)

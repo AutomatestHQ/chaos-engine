@@ -926,13 +926,30 @@ def _consent_stops_module():
     return module
 
 
-def consent_stop_block(commands: tuple[str, ...]) -> str:
+def consent_stop_block(
+    commands: tuple[str, ...],
+    *,
+    action_shaped_only: bool = False,
+    receipt: object = None,
+    target: str = "",
+) -> str:
     """Profile-attach, third-party remake, and rea-video install denies."""
     module = _consent_stops_module()
     if module is None:
         return ""
+    use_opt_in = (action_shaped_only or receipt is not None) and hasattr(
+        module, "consent_command_with_receipt"
+    )
     for command in commands:
-        reason = module.consent_command_reason(command) or module.consent_text_reason(command)
+        if use_opt_in:
+            reason = module.consent_command_with_receipt(
+                command,
+                receipt=receipt,
+                target=target,
+                action_shaped_only=action_shaped_only,
+            )
+        else:
+            reason = module.consent_command_reason(command) or module.consent_text_reason(command)
         if reason:
             return reason
     return ""

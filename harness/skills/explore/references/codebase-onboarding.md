@@ -11,6 +11,7 @@
 | Runtime, config, lifecycle | [runtime-and-lifecycle.md](runtime-and-lifecycle.md) |
 | Tests, CI, quality gates | [test-and-ci-discovery.md](test-and-ci-discovery.md) |
 | Synthesize onboarding map | [product-map-synthesis.md](product-map-synthesis.md) |
+| Legacy/authorized recovery evidence & unknowns | [recovery-evidence.md](recovery-evidence.md) |
 | Build Product/Business `L0-L2` & custom Business DSL layer | [domain-business-dsl-layers.md](../../../references/domain-business-dsl-layers.md) |
 | Standalone SE craft, perf & portability | [engineering-craft](../../engineering-craft/SKILL.md), [architect](../../architect/SKILL.md) |
 

@@ -14,6 +14,10 @@ reviewer, or write a handoff note, run this review on the repository artifact
 `python3 .chaos-engine/tool.py retrieve --store graphify "<task> standing rules"` and
 `python3 .chaos-engine/tool.py retrieve --store mempalace "<task> standing rules"` first.
 
+## Cross-cutting consultant gate (#881)
+
+Before flipping shared execution defaults (e.g., Cloud -> Local), pruning tracked visual baselines/assets (`dynamicObjectRepository/*/*/`), or refactoring multi-OS shell/PowerShell harnesses, run a read-only `owner-consult` subagent to surface hidden profile overrides, active reference hashes, and platform breakages upfront.
+
 ## Steps
 
 1. **Rules reconcile.** List every standing rule that applies: user memory,

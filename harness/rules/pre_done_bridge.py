@@ -119,6 +119,18 @@ def _remote(module, payload):
 
 
 def _consent(module, payload):
+    if isinstance(payload, dict):
+        text = str(payload.get("command") or payload.get("text") or "")
+        if hasattr(module, "consent_command_with_receipt"):
+            reason = module.consent_command_with_receipt(
+                text,
+                receipt=payload.get("receipt"),
+                target=str(payload.get("target") or ""),
+                action_shaped_only=bool(payload.get("action_shaped_only", False)),
+            )
+        else:
+            reason = module.consent_command_reason(text) or module.consent_text_reason(text)
+        return {"ok": reason == "", "hits": [reason] if reason else []}
     text = payload if isinstance(payload, str) else ""
     reason = module.consent_command_reason(text) or module.consent_text_reason(text)
     return {"ok": reason == "", "hits": [reason] if reason else []}

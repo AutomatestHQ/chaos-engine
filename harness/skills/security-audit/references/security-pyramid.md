@@ -36,3 +36,5 @@ Each layer assumes the one above it. A gap at a lower layer is not a reason to s
 ## Confirmation
 
 `classify` returns `confirmed` only when the repository is owned, the verifier is not the writer, and the second pass verified the finding. Otherwise the finding stays `unconfirmed` or the task `stop`s.
+
+For manual code-reading invariants, logic/tenant deltas, and auth/agent checks, load [review-method.md](review-method.md), [review-logic-and-data.md](review-logic-and-data.md), and [review-auth-and-agents.md](review-auth-and-agents.md).

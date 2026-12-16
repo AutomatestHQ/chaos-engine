@@ -13,6 +13,7 @@ Register the route before the action that fires the request.
 - `page.waitForResponse` (or `waitForRequest`) is registered before the click. After the click is a race.
 - GraphQL: branch on `operationName` in the JSON body. One route can stub several operations. Do not key only on the URL.
 - `routeFromHAR` replays a recorded session. Update the HAR when the contract changes. Do not hand-edit one entry and leave the rest stale.
+- Recovering an OpenAPI draft from a scrubbed HAR: see [traffic-to-spec.md](traffic-to-spec.md) (never retain cookies, auth values, body values, or PII).
 - `serviceWorkers: "block"` on the context so a worker cannot answer around the route.
 - WebSockets: `page.routeWebSocket` (or the driver's socket mock). An HTTP route does not see the socket.
 

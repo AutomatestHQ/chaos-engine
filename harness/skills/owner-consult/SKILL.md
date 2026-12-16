@@ -12,7 +12,7 @@ Read-only product decision. The consultant does not edit, commit, push, or post.
 
 ## When
 
-Load this when the owner asks for a consultant or a product owner, or a scope cut is not already decided.
+Load this when the owner asks for a consultant or a product owner, or a scope cut is not already decided. Also run a read-only consultant subagent gate (#881) before flipping shared cross-cutting execution defaults (e.g., Cloud -> Local in `custom.properties`), pruning tracked visual baselines/assets (`dynamicObjectRepository/*/*/`), or refactoring multi-OS shell/PowerShell harnesses so hidden profile overrides, active asset hashes, and cross-OS breakages surface upfront.
 
 ## Rules
 

@@ -971,7 +971,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
 
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
-    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
+    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
 
@@ -1540,8 +1540,14 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         from runtime.hooks_cli import main as hooks_main
         return hooks_main(arguments)
     if tool == "brain":
+        if arguments[:1] == ["skill"]:
+            from runtime.skill_brain_index import main_brain_skill
+            return main_brain_skill(arguments[1:])
         from runtime.brain_cli import main as brain_main
         return brain_main(arguments)
+    if tool == "dsl":
+        from runtime.skill_overrides import main_dsl
+        return main_dsl(arguments)
     if tool == "pr" and arguments[:1] == ["watch"]:
         from runtime.pr_watch import main as pr_main
         return pr_main(arguments[1:])
@@ -1585,30 +1591,19 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         if not boundary_path.is_file():
             boundary_path = installed_root.parent / "harness" / "rules" / "operation_boundary.py"
         bmod = _ce_load_module("_chaos_engine_operation_boundary_cli", boundary_path)
-        explain_fn = getattr(bmod, "explain_pre_push", None)
-        if explain_fn is None:
+        cli_fn = getattr(bmod, "explain_pre_push_cli", None)
+        if cli_fn is None:
             policy_mod_name = getattr(getattr(bmod, "disk_blocks", None), "__module__", "")
             policy_mod = sys.modules.get(policy_mod_name) if policy_mod_name else None
-            explain_fn = getattr(policy_mod, "explain_pre_push", None)
+            cli_fn = getattr(policy_mod, "explain_pre_push_cli", None)
+        if callable(cli_fn):
+            return int(cli_fn(proj, tool, rem))
+        explain_fn = getattr(bmod, "explain_pre_push", None)
         if not callable(explain_fn):
             print("explain_pre_push unavailable", file=sys.stderr)
             return 1
         report = explain_fn(proj)
-        if "--json" in rem:
-            import json as _json
-
-            print(_json.dumps(report, sort_keys=True))
-        else:
-            status = "pass" if report.get("ok") else "fail"
-            print(f"{tool}: {status} (root={report.get('root')})")
-            for item in report.get("secrets") or ():
-                print(f"  {item.get('rule')} {item.get('file')}:{item.get('line')} [{item.get('scope')}] {item.get('hint')}")
-            for item in report.get("pdca") or ():
-                print(f"  pdca: {item}")
-            for item in report.get("watchers") or ():
-                print(f"  watcher: {item}")
-            if report.get("secret_error"):
-                print(f"  error: {report.get('secret_error')}")
+        print(json.dumps(report, sort_keys=True) if "--json" in rem else f"{tool}: {'pass' if report.get('ok') else 'fail'} (root={report.get('root')})")
         return 0 if report.get("ok") else 1
     if tool == "self-heal":
         raw_project, rem = _resolve_invocation_project(installed_root, arguments)
@@ -1655,6 +1650,9 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         return 0
     if tool in SCRIPT_TOOLS:
         return script_tool(installed_root, tool, arguments)
+    if tool == "retrieve" and ("--store=skills" in arguments or any(arguments[i] == "--store" and i + 1 < len(arguments) and arguments[i + 1] == "skills" for i in range(len(arguments)))):
+        from runtime.skill_brain_index import main_retrieve_skills
+        return main_retrieve_skills(arguments)
     if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze"}:
         mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py"}[tool]
         path = runtime_module(installed_root, mod_name)

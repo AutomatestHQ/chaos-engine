@@ -353,6 +353,16 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
             "test-env-setup/references/browserstack.md",
             "test-env-setup/references/lambdatest.md",
             "ci-cd/references/github-actions-workflows.md",
+            "security-audit/references/review-method.md",
+            "security-audit/references/review-logic-and-data.md",
+            "security-audit/references/review-auth-and-agents.md",
+            "engineering-craft/references/change-review-method.md",
+            "engineering-craft/references/finding-contract.md",
+            "engineering-craft/references/bug-hunt-delta.md",
+            "incident-rca/references/variant-search.md",
+            "explore/references/recovery-evidence.md",
+            "test-engineering/references/characterization-and-parity.md",
+            "test-engineering/references/traffic-to-spec.md",
         )
         link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
         linked_files: set[Path] = set()

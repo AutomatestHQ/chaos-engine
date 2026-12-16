@@ -18,4 +18,8 @@ Iron Law 7: get an explicit yes from the owner before installing a tool, pulling
 
 ## 3. OS commands
 
-Load [env-matrix](references/env-matrix.md) for pinned Linux, macOS, and Windows setup. Cloud grids: [BrowserStack](references/browserstack.md) and [LambdaTest](references/lambdatest.md). Run only the rows the owner approved, then re-run doctor and report new states.
+Load [env-matrix](references/env-matrix.md) for pinned Linux, macOS, and Windows setup (plus cross-OS macOS/Windows portability rules `#879`). Cloud grids: [BrowserStack](references/browserstack.md) and [LambdaTest](references/lambdatest.md). Run only the rows the owner approved, then re-run doctor and report new states.
+
+## 4. Self-healing setup UI (#880)
+
+When building local runner setup UIs, expose structured `GET /api/system` `diagnostics` (`{id, severity, scope, title, detail, fixType, fixAction, fixLabel, fixCommand}`), idempotent `POST /api/setup/action` 1-click fixes (privileged commands like `sudo xcode-select` stay `fixType: "command"`), a dismissible `role="alert"` top-of-shell banner with SSE auto-clear, and a copyable one-line AI agentic setup prompt (`LOCAL-SETUP-GUIDE.md`). See [env-matrix](references/env-matrix.md#self-healing-diagnostics--1-click-setup-880).

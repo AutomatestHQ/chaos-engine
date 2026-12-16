@@ -251,7 +251,7 @@ def _skill_text() -> str:
     return unified_user_skill_markdown(data / "current" / "tool.py", data)
 
 
-def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | None = None) -> str:
+def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | None = None, windows: bool | None = None) -> str:
     if data_root is not None:
         root = data_root
     else:
@@ -259,7 +259,8 @@ def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | No
             root = launch.parents[1]
         except (IndexError, NotImplementedError):
             root = launch
-    if os.name == "nt":
+    is_win = (os.name == "nt") if windows is None else bool(windows)
+    if is_win:
         py = resolve_managed_python(root, is_windows=True, fallback="py")
         try:
             has_py = py != "py" and Path(py).is_file()
@@ -320,6 +321,8 @@ def _merge_json_hooks(
         handler: dict[str, object] = {"type": "command", "command": text}
         if name == "SessionEnd" and host in {"codex", "grok"}:
             handler["timeout"] = 3
+        if host == "grok" and name == "PreToolUse":
+            handler["failClosed"] = True
         entry: dict[str, object] = {"hooks": [handler]}
         if name in ("PreToolUse", "BeforeTool"):
             entry["matcher"] = "*"
@@ -362,13 +365,17 @@ def _merge_cursor_hooks(
 def _copilot_document(launch: Path) -> bytes:
     hooks = {}
     for event, name in COPILOT_EVENTS.items():
-        text = _stable_command(launch, "copilot", event)
-        hooks[name] = [{
+        bash_cmd = _stable_command(launch, "copilot", event, windows=False)
+        ps_cmd = _stable_command(launch, "copilot", event, windows=True)
+        entry: dict[str, object] = {
             "type": "command",
-            "bash": text,
-            "powershell": text,
-            "timeoutSec": 30,
-        }]
+            "bash": bash_cmd,
+            "powershell": ps_cmd,
+            "timeoutSec": 1 if name == "sessionEnd" else 30,
+        }
+        if name == "sessionEnd":
+            entry["timeoutMs"] = 900
+        hooks[name] = [entry]
     return (json.dumps({"version": 1, "hooks": hooks}, indent=2, sort_keys=True) + "\n").encode()
 
 
@@ -1314,6 +1321,9 @@ def install_user_layer(
     if "opencode" in selected:
         opencode = _host_dir(home, "opencode")
         _put(opencode / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
+        if os.name == "nt" or os.environ.get("CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR") == "1":
+            # Upstream OpenCode bug #17007 on Windows reads ~/.opencode/skills/ directly.
+            _put(home / ".opencode" / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
         _put(opencode / "commands" / f"{CANONICAL_SKILL_NAME}.md", cmd_md_bytes, records, prior)
         agents = opencode / "AGENTS.md"
         if not (agents.is_file() or (_host_dir(home, "claude") / "CLAUDE.md").is_file()):

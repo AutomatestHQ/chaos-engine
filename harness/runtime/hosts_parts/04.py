@@ -610,6 +610,8 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
         ):
             # SessionEnd and Interrupt accept at most 3 seconds.
             command["timeout"] = 3
+        if host == "grok" and native == "PreToolUse":
+            command["failClosed"] = True
         group = {"hooks": [command]}
         if native == "PreToolUse":
             group["matcher"] = PRE_TOOL_MATCHER
@@ -653,13 +655,16 @@ def copilot_hooks_document(managed_node: Path | None = None) -> bytes:
             "errorOccurred",
             "notification",
     ):
-        hooks[event] = [{
+        entry: dict[str, object] = {
             "type": "command",
             "bash": chaos_guard_locator_command(windows=False, host="copilot", event=event),
             "powershell": chaos_guard_locator_command(windows=True, host="copilot", event=event),
             "cwd": ".",
             "timeoutSec": 30,
-        }]
+        }
+        if event == "sessionEnd":
+            entry["timeoutMs"] = 900
+        hooks[event] = [entry]
     return (json.dumps({"version": 1, "hooks": hooks}, indent=2, sort_keys=True) + "\n").encode()
 
 
@@ -925,6 +930,7 @@ def gitignore_content(before: bytes | None) -> bytes:
         "!.agents/\n!.agents/plugins/\n!.agents/plugins/marketplace.json\n"
         "!.agents/skills/\n!.agents/skills/README.md\n"
         "!.agents/skills/chaos-engine/\n!.agents/skills/chaos-engine/**\n"
+        "!.agents/rules/\n!.agents/rules/testing.md\n"
         "!.claude/\n!.claude/**\n.claude/settings.local.json\n!.codex/\n!.codex/**\n"
         "!.grok/\n!.grok/hooks/\n!.grok/hooks/*.json\n"
         ".grok/rules/session-scratch.md\n"

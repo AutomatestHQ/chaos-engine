@@ -34,4 +34,12 @@ Do not include exploit procedures, payloads, or covert access steps.
 
 Classifier: `classify(repo_owned, verifier_is_writer, second_pass_verified)` in [verify.py](verify.py).
 
+## Cards
+
+| Need | Load |
+| --- | --- |
+| Code-reading invariants, trust levels, false-positive & sabotage checks | [review-method.md](references/review-method.md) |
+| Payment/workflow logic & tenant/data-lifecycle delta | [review-logic-and-data.md](references/review-logic-and-data.md) |
+| Web auth/ASVS boundaries & AI agent/MCP permissions | [review-auth-and-agents.md](references/review-auth-and-agents.md) |
+
 Standards and the control stack: [security pyramid](references/security-pyramid.md); dynamic scanning & fuzzing: [dast-and-fuzzing](references/dast-and-fuzzing.md); zero-trust tunnels, CGNAT beacons & hardware locks: [zero-trust-tunnels-and-hardware-locks](references/zero-trust-tunnels-and-hardware-locks.md); supply-chain/CVE/release hygiene: [ci-cd/release-and-dependency-hygiene.md](../ci-cd/references/release-and-dependency-hygiene.md).
