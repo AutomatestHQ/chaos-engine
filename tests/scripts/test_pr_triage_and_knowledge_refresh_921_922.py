@@ -71,6 +71,24 @@ def test_921_classify_and_extract_bots_and_threads() -> None:
                 "isMinimized": False,
             },
             {
+                "id": "C_NO_ACTIONABLE",
+                "author": {"login": "coderabbitai[bot]"},
+                "body": "No actionable comments were generated in the reviewed files.",
+                "isMinimized": False,
+            },
+            {
+                "id": "C_GH_ACTIONS",
+                "author": {"login": "github-actions[bot]"},
+                "body": "Build log: no error detected; see coverage report.",
+                "isMinimized": False,
+            },
+            {
+                "id": "C_MIXED_INFO_WARN",
+                "author": {"login": "reviewdog[bot]"},
+                "body": "0 vulnerabilities. Warning: unused variable detected.",
+                "isMinimized": False,
+            },
+            {
                 "id": "C_HUMAN",
                 "author": {"login": "maintainer"},
                 "body": "Looks promising overall, thanks!",
@@ -80,8 +98,8 @@ def test_921_classify_and_extract_bots_and_threads() -> None:
     }
     actionable, ignored, has_next = pr_watch.extract_actionable_bot_comments(comments_conn)
     assert has_next is False
-    assert [c["id"] for c in actionable] == ["C_CODACY", "C_GH_CQ"]
-    assert {c["id"] for c in ignored} == {"C_CODECOV", "C_CLEAN_CQ"}
+    assert [c["id"] for c in actionable] == ["C_CODACY", "C_GH_CQ", "C_MIXED_INFO_WARN"]
+    assert {c["id"] for c in ignored} == {"C_CODECOV", "C_CLEAN_CQ", "C_NO_ACTIONABLE", "C_GH_ACTIONS"}
 
     threads_conn = {
         "pageInfo": {"hasNextPage": False},
@@ -150,15 +168,38 @@ def test_921_merge_gate_blocks_open_threads_and_actionable_bots_only(tmp_path: P
     assert "review comments are still open" in bot_msg
     assert "codacy-production[bot]" in bot_msg
 
-    # Owner waiver file unblocks after triage proves false positive.
+    # Owner waiver file binds to headRefOid when provided and unblocks paginated/false-positive comments.
     (tmp_path / ".chaos-engine-state").mkdir(parents=True)
-    (tmp_path / ".chaos-engine-state" / "pr-bot-waiver.json").write_text(json.dumps({"number": 921}), encoding="utf-8")
+    (tmp_path / ".chaos-engine-state" / "pr-bot-waiver.json").write_text(
+        json.dumps({"number": 921, "headRefOid": "abc123"}), encoding="utf-8"
+    )
     assert guard.merge_readiness_reason(
-        _ready(actionableBotComments=[{"id": "B1", "author": "codacy-production[bot]", "body": "False positive"}])
+        _ready(headRefOid="abc123", commentsHasNextPage=True, actionableBotComments=[{"id": "B1", "author": "codacy-production[bot]", "body": "False positive"}])
     ) == ""
+    assert "codacy-production[bot]" in guard.merge_readiness_reason(
+        _ready(headRefOid="def456", actionableBotComments=[{"id": "B1", "author": "codacy-production[bot]", "body": "New finding"}])
+    )
 
-    # Paginated comment list fails closed.
-    assert "did not fit in one page" in guard.merge_readiness_reason(_ready(commentsHasNextPage=True))
+    # Paginated comment list without waiver fails closed.
+    assert "did not fit in one page" in guard.merge_readiness_reason(_ready(headRefOid="def456", commentsHasNextPage=True))
+
+    # Fallback when pr_watch.py helper is unavailable still fails closed on bot comments.
+    with mock.patch.object(guard, "_pr_watch_triage_helpers", return_value=None):
+        def fake_gh_fallback(args, cwd=None):
+            if args[:2] == ["pr", "view"]:
+                return {"number": 88, "url": "https://github.com/ShaftHQ/chaos-engine/pull/88", "id": "PR_88", "mergeStateStatus": "CLEAN", "statusCheckRollup": [{"name": "CI", "status": "COMPLETED", "conclusion": "SUCCESS"}], "files": []}, ""
+            if args[:2] == ["api", "graphql"]:
+                q = next((a for a in args if "query=" in a), "")
+                if "comments(first: 100, after:" in q:
+                    return {"data": {"repository": {"pullRequest": {"comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [{"id": "B2", "author": {"__typename": "Bot", "login": "codacy-app"}, "body": "Issue found", "isMinimized": False}]}}}}}, ""
+                if "reviewThreads" in q:
+                    return {"data": {"repository": {"pullRequest": {"files": {"pageInfo": {"hasNextPage": False}, "nodes": []}, "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []}, "comments": {"pageInfo": {"hasNextPage": True, "endCursor": "CUR1"}, "nodes": []}}}}}, ""
+            return None, ""
+
+        with mock.patch.object(guard, "_call_gh_json", side_effect=fake_gh_fallback):
+            fb_snap = guard.live_merge_probe(88, repo="ShaftHQ/chaos-engine", cwd=tmp_path)
+    assert fb_snap["commentsHasNextPage"] is False
+    assert len(fb_snap["actionableBotComments"]) == 1
 
 
 def test_921_live_merge_probe_and_cli_triage(tmp_path: Path, capsys) -> None:
@@ -329,7 +370,7 @@ def test_922_secret_redaction_significance_dedup_and_quarantine(tmp_path: Path) 
     policy_md = Path(fb3["path"]).read_text(encoding="utf-8")
     assert "supersedes:" in policy_md and "Switch to LFU cache" in policy_md
 
-    # 5. Quarantined wiki notes must be excluded from MemPalace/Graphify store sync.
+    # 5. Quarantined wiki notes must be excluded from MemPalace/Graphify store sync (both domain_dsl & brain_bridge).
     q_dir = vault._kb_wiki_dir(repo) / "decisions"
     q_dir.mkdir(parents=True, exist_ok=True)
     (q_dir / "untrusted-poison.md").write_text(
@@ -338,8 +379,14 @@ def test_922_secret_redaction_significance_dedup_and_quarantine(tmp_path: Path) 
         encoding="utf-8",
     )
     dsl.sync_untracked_overlay_to_stores(repo)
-    kg_q = bridge.kg_query(repo, "untrusted-poison")
-    assert kg_q["triples"] == []
+    bridge.sync_vault_links(repo)
+    assert bridge.kg_query(repo, "untrusted-poison")["triples"] == []
+    assert bridge.kg_query(repo, "service.py::run")["triples"] == []
+
+    # Active summary is placed first in updated wiki notes and github_pat_ is scrubbed.
+    fb4 = vault.file_back(repo, title="Token Check", kind="decision", body="Reject github_pat_1234567890abcdefghijklmnop leaks.", sync=False)
+    assert "github_pat_" not in Path(fb4["path"]).read_text(encoding="utf-8")
+    assert "Prior History" in policy_md and policy_md.index("Switch to LFU cache") < policy_md.index("Use LRU cache")
 
 
 def test_922_graph_delta_md_nonpy_delete_pruning_and_task_hook(tmp_path: Path) -> None:
@@ -362,12 +409,18 @@ def test_922_graph_delta_md_nonpy_delete_pruning_and_task_hook(tmp_path: Path) -
         encoding="utf-8",
     )
 
-    stores.refresh_graph_staleness_metadata(repo, ["docs/guide.md", "widget.ts", "deleted.py"])
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+    stores.refresh_graph_staleness_metadata(repo, ["docs/guide.md", "widget.ts", "deleted.py", ".github/workflows/ci.yml", "../outside.py", "docs/../../etc/passwd"])
     loaded = bridge.load_graph_json(repo)
     node_ids = {str(n.get("id")) for n in loaded["nodes"]}
     assert "deleted.py::Ghost" not in node_ids
     assert "docs/guide.md::h:Setup Guide" in node_ids
     assert "widget.ts::WidgetBox" in node_ids
+    assert "file:.github/workflows/ci.yml" in node_ids
+    delta_raw = json.loads((repo / ".chaos-engine-state" / "graph-delta.json").read_text(encoding="utf-8"))
+    assert "../outside.py" not in delta_raw["files"] and "outside.py" not in delta_raw["files"]
+    assert "docs/../../etc/passwd" not in delta_raw["files"]
 
     # post_task_knowledge_refresh writes delta once and deduplicates repeat calls.
     r1 = heal.post_task_knowledge_refresh(

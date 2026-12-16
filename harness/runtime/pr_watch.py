@@ -36,15 +36,20 @@ INFORMATIONAL_BOTS = frozenset({
     "dependabot",
     "renovate",
 })
+CI_INFO_BOTS = frozenset({"github-actions"})
 _INFO_ONLY_RE = re.compile(
-    r"(?:\b(?:0|no)\s+(?:new\s+)?(?:code[- ]quality\s+)?(?:issues?|findings?|problems?|vulnerabilities)\b"
-    r"|\bno\s+issues\s+found\b|\blooks\s+good\s+to\s+me\b|\bquality\s+gate\s+passed\b"
+    r"(?:\b(?:0|no)\s+(?:new\s+|actionable\s+)?(?:code[- ]quality\s+)?(?:issues?|findings?|problems?|warnings?|vulnerabilities|comments?)\b"
+    r"|\bno\s+(?:issues|actionable\s+comments)\s+(?:found|were\s+generated)\b|\blooks\s+good\s+to\s+me\b|\bquality\s+gate\s+passed\b"
     r"|\bcoverage\s+(?:stayed|increased|remained|summary)\b)",
     re.IGNORECASE,
 )
 _ACTIONABLE_FINDING_RE = re.compile(
     r"(?:\b(?:issue|finding|warning|error|bug|vulnerability|smell|complexity|unused|refactor|suggestion|fix|replace|avoid|redundant)\b"
     r"|```suggestion\b)",
+    re.IGNORECASE,
+)
+_CODE_QUALITY_SIGNAL_RE = re.compile(
+    r"\b(?:code[- ]quality|codacy|sonar|vulnerability|security\s+finding|complexity|unused\s+(?:import|variable)|lint\s+error)\b",
     re.IGNORECASE,
 )
 
@@ -202,11 +207,12 @@ def classify_bot_comment(comment: dict) -> str:
         return "informational"
     author_obj = comment.get("author")
     login = author_obj.get("login") if isinstance(author_obj, dict) else comment.get("author")
+    typename = str(author_obj.get("__typename") or "") if isinstance(author_obj, dict) else ""
     raw_login = str(login or "").strip()
     norm_login = _normalize_bot_login(raw_login)
     if not norm_login:
         return "human"
-    is_bot = raw_login.casefold().endswith("[bot]") or norm_login in CODE_QUALITY_BOTS or norm_login in INFORMATIONAL_BOTS
+    is_bot = typename == "Bot" or raw_login.casefold().endswith("[bot]") or norm_login in CODE_QUALITY_BOTS or norm_login in INFORMATIONAL_BOTS or norm_login in CI_INFO_BOTS
     if not is_bot:
         return "human"
     if comment.get("isMinimized") is True or norm_login in INFORMATIONAL_BOTS:
@@ -214,13 +220,15 @@ def classify_bot_comment(comment: dict) -> str:
     body = str(comment.get("body") or "").strip()
     if not body:
         return "informational"
+    cleaned_body = _INFO_ONLY_RE.sub(" ", body)
+    has_actionable = bool(_ACTIONABLE_FINDING_RE.search(cleaned_body))
+    if norm_login in CI_INFO_BOTS:
+        return "actionable" if _CODE_QUALITY_SIGNAL_RE.search(cleaned_body) else "informational"
     if norm_login in CODE_QUALITY_BOTS:
-        if _INFO_ONLY_RE.search(body) and not _ACTIONABLE_FINDING_RE.search(body):
+        if _INFO_ONLY_RE.search(body) and not has_actionable:
             return "informational"
         return "actionable"
-    if _ACTIONABLE_FINDING_RE.search(body) and not _INFO_ONLY_RE.search(body):
-        return "actionable"
-    return "informational"
+    return "actionable" if has_actionable else "informational"
 
 
 def extract_unresolved_threads(threads_conn: object) -> tuple[list[dict], bool]:
@@ -312,39 +320,81 @@ def format_pr_triage_report(
 
 
 def _gh_fetch_triage(number: int) -> dict:
-    """Fetch reviewThreads and issue comments for ``number`` via ``gh api graphql``."""
+    """Fetch paginated reviewThreads and issue comments for ``number`` via ``gh api graphql``."""
     repo_proc = subprocess.run(
         ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
         capture_output=True,
         text=True,
+        timeout=15,
         check=False,
     )
     slug = repo_proc.stdout.strip()
     if repo_proc.returncode != 0 or "/" not in slug:
         return {"error": "repository slug could not be read"}
     owner, name = slug.split("/", 1)
-    query = (
+
+    def _run_gql(query: str, cursor: str | None = None) -> dict:
+        cmd = ["gh", "api", "graphql", "-f", f"query={query}", "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"number={int(number)}"]
+        if cursor is not None:
+            cmd.extend(["-F", f"cursor={cursor}"])
+        completed = subprocess.run(cmd, capture_output=True, text=True, timeout=15, check=False)
+        if completed.returncode != 0:
+            return {"_error": completed.stderr.strip() or "graphql query failed"}
+        try:
+            payload = json.loads(completed.stdout)
+            return payload["data"]["repository"]["pullRequest"]
+        except (ValueError, KeyError, TypeError):
+            return {"_error": "invalid graphql response"}
+
+    base_q = (
         "query($owner: String!, $name: String!, $number: Int!) { "
         "repository(owner: $owner, name: $name) { pullRequest(number: $number) { "
-        "reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { id isResolved path line comments(first: 1) { nodes { author { login } body } } } } "
-        "comments(first: 100) { pageInfo { hasNextPage } nodes { id author { login } body isMinimized } } "
+        "reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body } } } } "
+        "comments(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { __typename login } body isMinimized } } "
         "} } }"
     )
-    completed = subprocess.run(
-        ["gh", "api", "graphql", "-f", f"query={query}", "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"number={int(number)}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if completed.returncode != 0:
-        return {"error": completed.stderr.strip() or "graphql query failed"}
-    try:
-        payload = json.loads(completed.stdout)
-        pr = payload["data"]["repository"]["pullRequest"]
-    except (ValueError, KeyError, TypeError):
-        return {"error": "invalid graphql response"}
-    threads, threads_next = extract_unresolved_threads(pr.get("reviewThreads"))
-    actionable, ignored, comments_next = extract_actionable_bot_comments(pr.get("comments"))
+    pr = _run_gql(base_q)
+    if "_error" in pr:
+        return {"error": pr["_error"]}
+
+    t_conn = dict(pr.get("reviewThreads") or {})
+    t_nodes = list(t_conn.get("nodes") or [])
+    t_page = dict(t_conn.get("pageInfo") or {})
+    for _ in range(10):
+        if t_page.get("hasNextPage") is not True or not t_page.get("endCursor"):
+            break
+        nxt = _run_gql(
+            "query($owner: String!, $name: String!, $number: Int!, $cursor: String!) { "
+            "repository(owner: $owner, name: $name) { pullRequest(number: $number) { "
+            "reviewThreads(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body } } } } } } }",
+            cursor=str(t_page["endCursor"]),
+        )
+        sub = nxt.get("reviewThreads") if isinstance(nxt, dict) and "_error" not in nxt else None
+        if not isinstance(sub, dict):
+            break
+        t_nodes.extend(sub.get("nodes") or [])
+        t_page = dict(sub.get("pageInfo") or {})
+
+    c_conn = dict(pr.get("comments") or {})
+    c_nodes = list(c_conn.get("nodes") or [])
+    c_page = dict(c_conn.get("pageInfo") or {})
+    for _ in range(10):
+        if c_page.get("hasNextPage") is not True or not c_page.get("endCursor"):
+            break
+        nxt = _run_gql(
+            "query($owner: String!, $name: String!, $number: Int!, $cursor: String!) { "
+            "repository(owner: $owner, name: $name) { pullRequest(number: $number) { "
+            "comments(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id author { __typename login } body isMinimized } } } } }",
+            cursor=str(c_page["endCursor"]),
+        )
+        sub = nxt.get("comments") if isinstance(nxt, dict) and "_error" not in nxt else None
+        if not isinstance(sub, dict):
+            break
+        c_nodes.extend(sub.get("nodes") or [])
+        c_page = dict(sub.get("pageInfo") or {})
+
+    threads, threads_next = extract_unresolved_threads({"pageInfo": t_page, "nodes": t_nodes})
+    actionable, ignored, comments_next = extract_actionable_bot_comments({"pageInfo": c_page, "nodes": c_nodes})
     return {
         "number": int(number),
         "unresolvedThreads": threads,
@@ -402,12 +452,15 @@ def main(
         if _satisfied(state, args.until):
             if args.until == "green" and (fetch is None or fetch_triage is not None):
                 data = (fetch_triage or _gh_fetch_triage)(int(args.number))
-                if not data.get("error") and (data.get("unresolvedThreads") or data.get("actionableBotComments")):
-                    print(format_pr_triage_report(
-                        int(args.number),
-                        list(data.get("unresolvedThreads") or []),
-                        list(data.get("actionableBotComments") or []),
-                        list(data.get("ignoredBotComments") or ()),
-                    ))
+                if not data.get("error"):
+                    if data.get("unresolvedThreads") or data.get("actionableBotComments"):
+                        print(format_pr_triage_report(
+                            int(args.number),
+                            list(data.get("unresolvedThreads") or []),
+                            list(data.get("actionableBotComments") or []),
+                            list(data.get("ignoredBotComments") or ()),
+                        ))
+                    if data.get("threadsHasNextPage") or data.get("commentsHasNextPage"):
+                        print(f"pr {args.number} warning: triage results truncated (hasNextPage=true); inspect remaining pages via gh api graphql.")
             return 0
         pause_for(pause)

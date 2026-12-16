@@ -597,7 +597,10 @@ _SIG_FILLER = frozenset({
     "no durable lesson",
 })
 _SECRET_TOKEN_RE = re.compile(
-    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
+    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}"
+    r"|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,}"
+    r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----"
+    r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
 )
 _SECRET_ASSIGN_RE = re.compile(
     r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
@@ -652,6 +655,26 @@ def _has_durable_signal(norm: dict[str, Any]) -> bool:
     return False
 
 
+def _safe_repo_rel(root: Path, raw: object) -> str:
+    rel = str(raw or "").strip().replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    if not rel or rel.startswith("/"):
+        return ""
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts:
+        return ""
+    try:
+        resolved_root = root.resolve()
+        candidate = root / rel
+        if candidate.exists() or candidate.is_symlink():
+            if not candidate.resolve().is_relative_to(resolved_root):
+                return ""
+    except OSError:
+        return ""
+    return rel
+
+
 def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
     if not (root / ".git").exists():
         return []
@@ -668,7 +691,7 @@ def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
         for raw in proc.stdout.splitlines():
             if len(raw) < 4:
                 continue
-            rel = raw[3:].strip().split(" -> ")[-1].strip('"').replace("\\", "/")
+            rel = _safe_repo_rel(root, raw[3:].strip().split(" -> ")[-1].strip('"'))
             if not rel or rel.startswith(ignore_prefixes):
                 continue
             found.append(rel)
@@ -685,6 +708,7 @@ def chaosbrain_writeback(
     *,
     allow_protected: bool = False,
     force_full: bool = False,
+    lightweight: bool = False,
 ) -> dict[str, Any]:
     """Transactionally persist retrospective lessons across all 4 ChaosBrain pillars (#892 W3, #897, #922)."""
     root = Path(project).resolve()
@@ -716,14 +740,19 @@ def chaosbrain_writeback(
             "pillars": recorded[fp],
         }
 
-    # Ensure all 4 pillars exist first, then snapshot mutable targets for transactional rollback.
-    probe_and_heal_pillars(root, auto_heal=True)
+    # Ensure baseline pillars exist (skipping heavy layer bootstrap under lightweight hook budgets).
+    if not lightweight:
+        probe_and_heal_pillars(root, auto_heal=True)
+    else:
+        (root / ".memory").mkdir(parents=True, exist_ok=True)
     wiki_dir = _resolve_wiki_dir(root)
     palace_dir = _resolve_palace_dir(root)
     graph_dir = _resolve_graph_dir(root)
     snap = _snapshot_files([
         root / ".memory" / "events.jsonl",
         palace_dir / "knowledge_graph.sqlite3",
+        palace_dir / "knowledge_graph.sqlite3-wal",
+        palace_dir / "knowledge_graph.sqlite3-shm",
         graph_dir / "graph.json",
         root / ".chaos-engine-state" / "graph-delta.json",
         root / ".chaos-engine-state" / "graph-staleness.json",
@@ -842,17 +871,18 @@ def chaosbrain_writeback(
                 tags=["retrospective", "chaosbrain-writeback", *norm["subprojects"][:3]],
                 links=["index", "technology/INDEX"],
                 verified_by="chaosbrain-writeback",
+                sync=not lightweight,
             )
             filed_path = str(fb.get("path") or "")
         manifest_names = {"pyproject.toml", "package.json", "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml", "go.mod"}
         touched_manifests = any(Path(f).name in manifest_names for f in norm["changed_files"])
-        tech_stale = bool(dt is not None and dt.technology_drift_status(root).get("stale"))
-        if dd is not None and hasattr(dd, "build_dsl") and (force_full or norm["domain_rules"] or not (wiki_dir / "dsl").is_dir()):
+        tech_stale = bool(not lightweight and dt is not None and dt.technology_drift_status(root).get("stale"))
+        if not lightweight and dd is not None and hasattr(dd, "build_dsl") and (force_full or norm["domain_rules"] or not (wiki_dir / "dsl").is_dir()):
             dd.build_dsl(root)
-        if dt is not None and (force_full or norm["technology_gotchas"] or touched_manifests or tech_stale):
+        if not lightweight and dt is not None and (force_full or norm["technology_gotchas"] or touched_manifests or tech_stale):
             dt.rebuild_technology_index(root, sync=False)
         if dv is not None:
-            dv.rebuild_index(root, sync=True, wiki_dir=wiki_dir)
+            dv.rebuild_index(root, sync=not lightweight, wiki_dir=wiki_dir)
 
         # 3. Graphify: refresh staleness & diff-scoped metadata for referenced modules
         stores = _sibling_module("stores")
@@ -860,7 +890,7 @@ def chaosbrain_writeback(
         if stores is not None and hasattr(stores, "refresh_graph_staleness_metadata"):
             graph_meta = stores.refresh_graph_staleness_metadata(root, norm["changed_files"])
         explore_mod = _sibling_module("explore")
-        if explore_mod is not None and hasattr(explore_mod, "reindex") and (force_full or norm["domain_rules"] or norm["technology_gotchas"] or touched_manifests):
+        if not lightweight and explore_mod is not None and hasattr(explore_mod, "reindex") and (force_full or norm["domain_rules"] or norm["technology_gotchas"] or touched_manifests):
             explore_mod.reindex(root)
 
         pillar_receipt = {
@@ -900,7 +930,7 @@ def post_task_knowledge_refresh(
     root = Path(project).resolve()
     if _is_protected_checkout(root):
         return {"ok": True, "skipped": True, "reason": "protected-checkout", "trigger": trigger}
-    files = list(dict.fromkeys(str(p).replace("\\", "/").lstrip("./") for p in (changed_files if changed_files is not None else _discover_changed_files(root)) if str(p or "").strip()))[:50]
+    files = list(dict.fromkeys(r for r in (_safe_repo_rel(root, p) for p in (changed_files if changed_files is not None else _discover_changed_files(root))) if r))[:50]
     candidate_summary: dict[str, Any] | str | None = summary
     if candidate_summary is None and message and message.strip():
         rp = _sibling_module("retro_parser")
@@ -908,9 +938,13 @@ def post_task_knowledge_refresh(
         if rp is not None and hasattr(rp, "parse_retrospective"):
             try:
                 parsed = rp.parse_retrospective(message)
-                for row in parsed.get("rules") or ():
-                    if isinstance(row, dict) and str(row.get("canonical_text") or "").strip():
-                        parsed_lessons.append(f"[{row.get('polarity', 'KEEP')}] {row['canonical_text']}")
+                has_structured_retro = bool(parsed.get("valid_sections")) or bool(
+                    re.search(r"(?im)^\s*(?:[-*]\s*)?(?:KEEP|STOP|START|WHY)\s*:", message)
+                )
+                if has_structured_retro:
+                    for row in parsed.get("rules") or ():
+                        if isinstance(row, dict) and str(row.get("canonical_text") or "").strip():
+                            parsed_lessons.append(f"[{row.get('polarity', 'KEEP')}] {row['canonical_text']}")
             except Exception:
                 pass
         if parsed_lessons:
@@ -951,11 +985,12 @@ def post_task_knowledge_refresh(
                 pass
 
     writeback_res: dict[str, Any] = {"skipped": True, "reason": "insignificant-signal"}
+    hook_lightweight = trigger in {"TaskCompleted", "SessionEnd", "retrospective-paid"} or not allow_background
     if has_signal and norm_cand is not None:
         if files and not norm_cand.get("changed_files"):
             norm_cand["changed_files"] = files
         try:
-            writeback_res = chaosbrain_writeback(root, norm_cand)
+            writeback_res = chaosbrain_writeback(root, norm_cand, lightweight=hook_lightweight)
         except Exception as exc:
             writeback_res = {"ok": False, "error": str(exc)}
 

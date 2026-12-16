@@ -398,13 +398,35 @@ _DELTA_MD_HEADING_RE = re.compile(r"^#{1,3}\s+(.+?)\s*$", re.MULTILINE)
 _DELTA_WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
 
 
+def _safe_delta_rel(root: Path, raw: object) -> str:
+    rel = str(raw or "").strip().replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    if not rel or rel.startswith("/"):
+        return ""
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts:
+        return ""
+    try:
+        resolved_root = root.resolve()
+        candidate = root / rel
+        if candidate.exists() or candidate.is_symlink():
+            if not candidate.resolve().is_relative_to(resolved_root):
+                return ""
+    except OSError:
+        return ""
+    return rel
+
+
 def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
     """Build a lightweight AST/doc/code graph delta overlay for changed and deleted worktree files."""
     root, nodes, edges = Path(cwd).resolve(), [], []
+    safe_kept: list[str] = []
     for raw in kept:
-        rel = str(raw).replace("\\", "/").lstrip("./")
-        if not rel or rel.startswith(".."):
+        rel = _safe_delta_rel(root, raw)
+        if not rel:
             continue
+        safe_kept.append(rel)
         target = root / rel
         if not target.is_file() or target.is_symlink():
             # Deleted/absent files still stay in `files` so load_graph_json prunes stale base nodes.
@@ -456,7 +478,7 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
     state.mkdir(parents=True, exist_ok=True)
     delta_path = state / "graph-delta.json"
     tmp = state / f".graph-delta.json.{os.getpid()}.tmp"
-    tmp.write_text(json.dumps({"schemaVersion": 1, "updatedAt": int(time.time()), "files": list(kept), "nodes": nodes, "edges": edges}, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps({"schemaVersion": 1, "updatedAt": int(time.time()), "files": safe_kept, "nodes": nodes, "edges": edges}, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, delta_path)
     return delta_path
 
@@ -464,7 +486,7 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
 def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None = None) -> dict[str, object]:
     """Refresh diff-scoped Graphify delta & staleness metadata without requiring the graphify CLI."""
     root = Path(cwd).resolve()
-    kept = [str(p).replace("\\", "/").lstrip("./") for p in (changed_paths or []) if str(p or "").strip()][:50]
+    kept = [r for r in (_safe_delta_rel(root, p) for p in (changed_paths or [])) if r][:50]
     delta_path = _write_worktree_graph_delta(root, kept)
     state = root / ".chaos-engine-state"
     state.mkdir(parents=True, exist_ok=True)

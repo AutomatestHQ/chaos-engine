@@ -267,7 +267,10 @@ def _append_log(overlay: Path, entry: str) -> None:
 
 
 _VAULT_SECRET_RE = re.compile(
-    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
+    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}"
+    r"|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,}"
+    r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----"
+    r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
 )
 _VAULT_ASSIGN_RE = re.compile(
     r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
@@ -277,7 +280,17 @@ _VAULT_ASSIGN_RE = re.compile(
 
 def _scrub_wiki_text(text: str) -> str:
     cleaned = _VAULT_SECRET_RE.sub("[REDACTED]", str(text or ""))
-    return _VAULT_ASSIGN_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _VAULT_ASSIGN_RE.sub(r"\1[REDACTED]", cleaned)
+    try:
+        from runtime import secret_guard
+        if hasattr(secret_guard, "_env_values"):
+            for raw_val in secret_guard._env_values():
+                s = raw_val.decode("utf-8", errors="ignore")
+                if len(s) >= 8 and s in cleaned:
+                    cleaned = cleaned.replace(s, "[REDACTED]")
+    except Exception:
+        pass
+    return cleaned
 
 
 def _norm_body_fingerprint(body: str) -> str:
@@ -337,13 +350,15 @@ def file_back(
         old_clean = old_body.split("\n## Links", 1)[0].strip()
         if old_clean.startswith("# "):
             old_clean = "\n".join(old_clean.splitlines()[1:]).strip()
-        if _norm_body_fingerprint(old_clean) == _norm_body_fingerprint(note_body):
+        old_latest = old_clean.split("\n## Prior History", 1)[0].strip()
+        if _norm_body_fingerprint(old_latest) == _norm_body_fingerprint(note_body):
             rel = note_path.relative_to(overlay).as_posix()
             return {"path": str(note_path), "relative": rel, "index_pages": len(_wiki_note_paths(overlay)), "deduplicated": True}
         if old_clean and note_body:
-            note_body = f"{old_clean}\n\n## Update ({today})\n\n{note_body}"
+            prior_tag = old_meta.get("updated_at") or "prior"
+            note_body = f"{note_body}\n\n## Prior History ({prior_tag})\n\n{old_clean}"
             if not sup_note:
-                sup_note = f"{note_path.stem}@{old_meta.get('updated_at', 'prior')}"
+                sup_note = f"{note_path.stem}@{prior_tag}"
     link_targets = list(dict.fromkeys([*links, "index"]))
     if len(link_targets) < 2 and subdir != "decisions":
         link_targets.append("decisions")
