@@ -185,7 +185,7 @@ class UpgradeCommandTest(unittest.TestCase):
                 self.tool.os.environ.pop("CHAOS_ENGINE_BRANCH", None)
                 code = self.tool.upgrade(installed, [], runner=runner)
             self.assertEqual(0, code)
-            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "ShaftHQ/chaos-engine", "--branch", "main", ], cwd=project.resolve(), check=False, )
+            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "AutomatestHQ/chaos-engine", "--branch", "main", ], cwd=project.resolve(), check=False, )
 
 
 class RunpyTest(unittest.TestCase):
