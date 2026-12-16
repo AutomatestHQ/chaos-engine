@@ -153,6 +153,8 @@ def test_every_worker_gets_its_own_sandbox_and_byte_changes_fail():
     assert first["GROK_HOME"] != second["GROK_HOME"]
     assert grok.grok_byte_problems(b"before", b"after", b"")
     assert grok.grok_byte_problems(b"same", b"same", b"") == []
+    assert grok._user_data_problems({"user-install-manifest.json": b"a"}, {"user-install-manifest.json": b"b"}, Path("/real"))
+    assert grok._user_data_problems({"user-install-manifest.json": b"a"}, {"user-install-manifest.json": b"a"}, Path("/real")) == []
     env = {}
     one = scripts.assign_test_sandbox(env, "gw0")
     two = scripts.assign_test_sandbox(env, "gw1")

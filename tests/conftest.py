@@ -327,8 +327,39 @@ def _schedule_home_problems(before: dict[str, bytes | None], after: dict[str, by
     return problems
 
 
+def _real_user_data_dir(home: Path) -> Path:
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA", "").strip()
+        root = Path(base).expanduser() if base else home / "AppData" / "Local"
+        return root / "chaos-engine"
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / "chaos-engine"
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    root = Path(xdg).expanduser() if xdg else home / ".local" / "share"
+    return root / "chaos-engine"
+
+
+def _user_data_snapshot(data_root: Path) -> dict[str, bytes | None]:
+    return {
+        name: _read(data_root / name)
+        for name in ("user-install-manifest.json", "user-receipt.json", "user-receipt.prev.json")
+    }
+
+
+def _user_data_problems(before: dict[str, bytes | None], after: dict[str, bytes | None], data_root: Path) -> list[str]:
+    problems: list[str] = []
+    for name, prior in before.items():
+        curr = after.get(name)
+        if curr != prior:
+            state = "created" if prior is None else ("deleted" if curr is None else "modified")
+            problems.append(f"real user data file {state} during pytest: {data_root / name}")
+    return problems
+
+
 def pytest_configure(config):
     real_user_home = _real_user_home()
+    real_user_data = _real_user_data_dir(real_user_home)
+    user_data_before = _user_data_snapshot(real_user_data)
     schedule_before = _schedule_home_snapshot(real_user_home)
     strip_ambient_harness_env(os.environ)
     if os.environ.get("CHAOS_ENGINE_ALLOW_TEST_STORE_SCHEDULE") != "1":
@@ -378,6 +409,8 @@ def pytest_configure(config):
                 log=Path(updated["CHAOS_ENGINE_PROTECTED_GROK_HOME_LOG"]),
                 before=_read(real / "config.toml"),
                 real_user_home=real_user_home,
+                real_user_data=real_user_data,
+                user_data_before=user_data_before,
                 schedule_before=schedule_before,
                 overlay_session_id=os.environ.get("CE_OVERLAY_SESSION_ID", ""),
                 run_tmp=run_tmp,
@@ -406,6 +439,13 @@ def pytest_sessionfinish(session, exitstatus):
         if sched_problems:
             session.config._store_schedule_problems = sched_problems
             session.exitstatus = 1
+    user_data_dir = _STATE.get("real_user_data")
+    user_data_before = _STATE.get("user_data_before")
+    if isinstance(user_data_dir, Path) and isinstance(user_data_before, dict):
+        ud_problems = _user_data_problems(user_data_before, _user_data_snapshot(user_data_dir), user_data_dir)
+        if ud_problems:
+            session.config._user_data_problems = ud_problems
+            session.exitstatus = 1
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
@@ -418,6 +458,11 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     if sched_problems:
         terminalreporter.section("store-refresh home sandbox (#806)", red=True)
         for item in sched_problems:
+            terminalreporter.line(f"  {item}", red=True)
+    ud_problems = getattr(config, "_user_data_problems", None)
+    if ud_problems:
+        terminalreporter.section("user data sandbox (#933)", red=True)
+        for item in ud_problems:
             terminalreporter.line(f"  {item}", red=True)
 
 
