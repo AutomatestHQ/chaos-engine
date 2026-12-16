@@ -6366,7 +6366,7 @@ def resolve_local_clone(explicit: str | Path | None = None) -> Path | None:
             # Allow pointing straight at chaos-engine/
             nested_install = (root / "install.py").is_file() or (root / "installer" / "install.py").is_file()
             if nested_install and (root / "VERSION").is_file():
-                return root.parent if root.name == "chaos-engine" else root
+                return root.parent if (root.name == "chaos-engine" and not (root / ".git").exists() and not (root / "harness").is_dir()) else root
             continue
         if (ce / "install.py").is_file() or (ce / "installer" / "install.py").is_file():
             if (ce / "VERSION").is_file() or (root / "VERSION").is_file():

@@ -378,7 +378,7 @@ def _load_wake_pack(installed_root: Path):
 
 
 def _env_memory_project(installed_root: Path) -> Path:
-    if installed_root.name in {".chaos-engine", "harness", "chaos-engine"}:
+    if installed_root.name in {".chaos-engine", "harness"} or (installed_root.name == "chaos-engine" and not (installed_root / ".git").exists() and not (installed_root / "harness").is_dir()):
         return installed_root.parent
     return _resolve_invocation_project(installed_root)[0]
 

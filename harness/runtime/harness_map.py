@@ -70,7 +70,7 @@ def mapped_files(root: Path = HERE) -> list[tuple[str, str]]:
         refs = root / "references"
     for name in _files_named(refs, ".md"):
         add("References", f"references/{name}")
-    repo = root.parent if root.name in {"harness", "chaos-engine", ".chaos-engine"} else root
+    repo = root.parent if (root.name in {"harness", ".chaos-engine"} or (root.name == "chaos-engine" and not (root / ".git").exists() and not (root / "harness").is_dir())) else root
     for name in _files_named(base / "hooks", ".py"):
         add("Hooks", f"hooks/{name}")
     for name in ("bootstrap.py", "chaosengine_harness.py", "install.py", "tool.py"):
@@ -93,7 +93,7 @@ def _listed_source(root: Path, relative: str) -> Path:
     direct = root / relative
     if direct.is_file():
         return direct
-    repo = root.parent if root.name in {"harness", "chaos-engine", ".chaos-engine"} else root
+    repo = root.parent if (root.name in {"harness", ".chaos-engine"} or (root.name == "chaos-engine" and not (root / ".git").exists() and not (root / "harness").is_dir())) else root
     if relative in {"bootstrap.py", "install.py"}:
         for candidate in (repo / "installer" / relative, repo / relative, root / relative):
             if candidate.is_file():

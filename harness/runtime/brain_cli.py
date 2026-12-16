@@ -75,7 +75,7 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         spawn = stores.get("maybe_spawn_refresh")
         if callable(spawn):
             project = installed_root.resolve()
-            if project.name in {".chaos-engine", "chaos-engine"}:
+            if project.name == ".chaos-engine" or (project.name == "chaos-engine" and not (project / ".git").exists() and not (project / "harness").is_dir()):
                 project = project.parent
             spawn(project)
     except (OSError, RuntimeError, ValueError, TypeError):
@@ -97,7 +97,7 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         role=role,
     )
     overlay_project = project_path or (
-        installed_root.parent if installed_root.name in {".chaos-engine", "chaos-engine"} else Path.cwd()
+        installed_root.parent if (installed_root.name == ".chaos-engine" or (installed_root.name == "chaos-engine" and not (installed_root / ".git").exists() and not (installed_root / "harness").is_dir())) else Path.cwd()
     )
     gate_mod = None
     try:
