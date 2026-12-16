@@ -860,6 +860,21 @@ def finalize(
     with contextlib.suppress(Exception):
         counters = _load_sibling("learning_counters.py")
         counters.record_learning_session_digest(digest, project=Path.cwd())
+    if disposition != "no-durable":
+        with contextlib.suppress(Exception):
+            heal_mod = _load_sibling("chaosbrain_heal.py")
+            if hasattr(heal_mod, "post_task_knowledge_refresh"):
+                refresh_note = note or ""
+                if not refresh_note and isinstance(plan.get("project"), list):
+                    lessons = [str(it.get("lesson") or "").strip() for it in plan["project"] if isinstance(it, dict) and str(it.get("lesson") or "").strip()]
+                    if lessons:
+                        refresh_note = "\n".join(f"- KEEP: {x}" for x in lessons[:8])
+                receipt["knowledgeRefresh"] = heal_mod.post_task_knowledge_refresh(
+                    Path.cwd(),
+                    session_id=session_id.strip(),
+                    message=refresh_note,
+                    trigger="learning-session",
+                )
     return receipt
 
 

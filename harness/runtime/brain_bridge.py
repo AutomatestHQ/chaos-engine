@@ -101,41 +101,56 @@ def kg_invalidate(project: Path, entity: str) -> dict[str, Any]:
 
 
 def kg_record(
-    project: Path, *, subject: str, predicate: str, obj: str, wing: str, room: str, supersedes: str | None = None,
+    project: Path, *, subject: str, predicate: str, obj: str, wing: str, room: str, supersedes: str | None = None, deduplicate: bool = True,
 ) -> dict[str, Any]:
     """Write one temporal triple. ``supersedes`` invalidates the old entity first."""
-    fields = {"subject": subject, "predicate": predicate, "object": obj, "wing": wing, "room": room}
-    if any(not str(v or "").strip() for v in fields.values()):
+    fields = {"subject": str(subject).strip(), "predicate": str(predicate).strip(), "object": str(obj).strip(), "wing": str(wing).strip(), "room": str(room).strip()}
+    if any(not v for v in fields.values()):
         return {"ok": False, "reason": "empty-field"}
     if supersedes:
         kg_invalidate(project, supersedes)
     connection = _connect(project)
     try:
+        if deduplicate and not supersedes:
+            existing = connection.execute(
+                "SELECT 1 FROM triples WHERE subject = ? AND predicate = ? AND object = ? AND wing = ? AND room = ? AND (valid_to IS NULL OR valid_to = '') LIMIT 1",
+                (fields["subject"], fields["predicate"], fields["object"], fields["wing"], fields["room"]),
+            ).fetchone()
+            if existing is not None:
+                return {"ok": True, "triple": fields, "supersedes": supersedes, "deduplicated": True}
         connection.execute(
             "INSERT INTO triples (subject, predicate, object, wing, room, valid_to) VALUES (?, ?, ?, ?, ?, NULL)",
-            (subject.strip(), predicate.strip(), obj.strip(), wing.strip(), room.strip()),
+            (fields["subject"], fields["predicate"], fields["object"], fields["wing"], fields["room"]),
         )
         connection.commit()
     finally:
         connection.close()
-    return {"ok": True, "triple": fields, "supersedes": supersedes}
+    return {"ok": True, "triple": fields, "supersedes": supersedes, "deduplicated": False}
 
 
 def tunnel_link(
-    project: Path, *, source_room: str, target_room: str, label: str, wing: str | None = None,
+    project: Path, *, source_room: str, target_room: str, label: str, wing: str | None = None, deduplicate: bool = True,
 ) -> dict[str, Any]:
     if not all(str(v or "").strip() for v in (source_room, target_room, label)):
         return {"ok": False, "reason": "empty-field"}
+    s_room, t_room, lbl = source_room.strip(), target_room.strip(), label.strip()
     connection = _connect(project)
     try:
+        if deduplicate:
+            existing = connection.execute(
+                "SELECT 1 FROM tunnels WHERE source_room = ? AND target_room = ? AND label = ? AND COALESCE(wing, '') = COALESCE(?, '') LIMIT 1",
+                (s_room, t_room, lbl, wing),
+            ).fetchone()
+            if existing is not None:
+                return {"ok": True, "source": source_room, "target": target_room, "label": label, "wing": wing, "deduplicated": True}
         connection.execute(
             "INSERT INTO tunnels (source_room, target_room, label, wing) VALUES (?, ?, ?, ?)",
-            (source_room.strip(), target_room.strip(), label.strip(), wing),
+            (s_room, t_room, lbl, wing),
         )
         connection.commit()
     finally:
         connection.close()
-    return {"ok": True, "source": source_room, "target": target_room, "label": label, "wing": wing}
+    return {"ok": True, "source": source_room, "target": target_room, "label": label, "wing": wing, "deduplicated": False}
 
 
 def _resolve_graph_path(project: Path) -> Path:

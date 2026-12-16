@@ -499,8 +499,34 @@ def import_git_tracked_retro(project: Path | None) -> dict[str, int]:
     return {"rules_imported": rules_imported, "episodes_imported": episodes_imported}
 
 
+def _is_protected_checkout_retro(root: Path) -> bool:
+    items = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
+    if not items:
+        return False
+    try:
+        resolved = root.resolve()
+    except OSError:
+        resolved = root
+    for item in items:
+        cand = Path(item)
+        if root == cand:
+            return True
+        try:
+            cand_resolved = cand.resolve()
+        except OSError:
+            continue
+        if resolved == cand_resolved or cand_resolved in resolved.parents:
+            return True
+    return False
+
+
 def _maybe_export_git_tracked(project: Path | None) -> None:
     root = _repo_root_for_retro(project)
+    if _is_protected_checkout_retro(root):
+        return
+    cm = _sibling("consumer_mode.py")
+    if cm is not None and cm.enabled(root):
+        return
     if (root / ".chaos-engine").is_dir():
         with contextlib.suppress(OSError):
             export_git_tracked_retro(project)

@@ -1551,9 +1551,9 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "dsl":
         from runtime.skill_overrides import main_dsl
         return main_dsl(arguments)
-    if tool == "pr" and arguments[:1] == ["watch"]:
+    if tool == "pr" and arguments[:1] in (["watch"], ["triage"]):
         from runtime.pr_watch import main as pr_main
-        return pr_main(arguments[1:])
+        return pr_main(arguments if arguments[:1] == ["triage"] else arguments[1:])
     if tool == "delegation" and arguments[:1] == ["report"]:
         from runtime.delegation_receipt import main as receipt_main
         return receipt_main(arguments[1:])

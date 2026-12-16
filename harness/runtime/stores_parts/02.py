@@ -390,17 +390,29 @@ def _open_refresh_log(cwd: Path, max_bytes: int = 256 * 1024):
         return None
 
 
+_DELTA_CODE_DEF_RE = re.compile(
+    r"^\s*(?:export\s+)?(?:public\s+|private\s+|protected\s+)?(?:async\s+)?(?:class|interface|struct|enum|trait|record|function|func|fn|def)\s+([A-Za-z_][A-Za-z0-9_]*)",
+    re.MULTILINE,
+)
+_DELTA_MD_HEADING_RE = re.compile(r"^#{1,3}\s+(.+?)\s*$", re.MULTILINE)
+_DELTA_WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
+
+
 def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
-    """Build a lightweight AST/file graph delta overlay for changed worktree files."""
+    """Build a lightweight AST/doc/code graph delta overlay for changed and deleted worktree files."""
     root, nodes, edges = Path(cwd).resolve(), [], []
     for raw in kept:
         rel = str(raw).replace("\\", "/").lstrip("./")
+        if not rel or rel.startswith(".."):
+            continue
         target = root / rel
         if not target.is_file() or target.is_symlink():
+            # Deleted/absent files still stay in `files` so load_graph_json prunes stale base nodes.
             continue
         fid = f"file:{rel}"
         nodes.append({"id": fid, "label": target.name, "source_file": rel, "kind": "file"})
-        if target.suffix == ".py":
+        suf = target.suffix.casefold()
+        if suf == ".py":
             try:
                 tree = ast.parse(target.read_text(encoding="utf-8", errors="ignore"), filename=rel)
             except (OSError, SyntaxError, ValueError):
@@ -414,6 +426,32 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
                     edges.extend({"source": fid, "target": a.name, "relation": "imports"} for a in n.names if a.name)
                 elif isinstance(n, ast.ImportFrom) and n.module:
                     edges.append({"source": fid, "target": n.module, "relation": "imports"})
+        elif suf == ".md":
+            try:
+                text = target.read_text(encoding="utf-8", errors="ignore")[:32768]
+            except OSError:
+                continue
+            for idx, m in enumerate(_DELTA_MD_HEADING_RE.finditer(text)):
+                if idx >= 8:
+                    break
+                heading = m.group(1).strip()[:80]
+                sid = f"{rel}::h:{heading}"
+                nodes.append({"id": sid, "label": heading, "source_file": rel, "line": text[: m.start()].count("\n") + 1, "kind": "heading"})
+                edges.append({"source": fid, "target": sid, "relation": "documents"})
+            for wl in list(dict.fromkeys(m.group(1).strip() for m in _DELTA_WIKILINK_RE.finditer(text)))[:16]:
+                edges.append({"source": fid, "target": f"docs:{wl}", "relation": "links_to"})
+        elif suf in {".ts", ".tsx", ".js", ".jsx", ".java", ".kt", ".go", ".rs", ".cs"}:
+            try:
+                text = target.read_text(encoding="utf-8", errors="ignore")[:32768]
+            except OSError:
+                continue
+            for idx, m in enumerate(_DELTA_CODE_DEF_RE.finditer(text)):
+                if idx >= 20:
+                    break
+                sym = m.group(1).strip()
+                sid = f"{rel}::{sym}"
+                nodes.append({"id": sid, "label": sym, "source_file": rel, "line": text[: m.start()].count("\n") + 1, "kind": "symbol"})
+                edges.append({"source": fid, "target": sid, "relation": "defines"})
     state = root / ".chaos-engine-state"
     state.mkdir(parents=True, exist_ok=True)
     delta_path = state / "graph-delta.json"

@@ -1172,6 +1172,9 @@ def record_technology_gotcha(
     today = date.today().isoformat()
     bullet = f"- **{today} (`{source_ref}`):** **{title}** — {body.strip()}"
     if target is not None:
+        title = domain_vault._scrub_wiki_text(title)
+        body = domain_vault._scrub_wiki_text(body)
+        bullet = f"- **{today} ({source_ref}) — {title}**: {body.strip()}"
         orig = target.read_text(encoding="utf-8", errors="replace")
         if bullet in orig or (title in orig and body.strip() in orig):
             return {"path": target.as_posix(), "updated": False}
@@ -1187,6 +1190,9 @@ def record_technology_gotcha(
         domain_vault._atomic_write(target, updated)
         return {"path": target.as_posix(), "updated": True}
 
+    title = domain_vault._scrub_wiki_text(title)
+    body = domain_vault._scrub_wiki_text(body)
+    bullet = f"- **{today} ({source_ref}) — {title}**: {body.strip()}"
     gpath = tech_dir / "gotchas" / f"{_slug(dependency or title)}.md"
     fm = [
         "---",
@@ -1206,6 +1212,7 @@ def record_technology_gotcha(
         f"sources: {_jlist([source_ref])}",
         f"updated_at: {today}",
         "verified_by: retrospective",
+        "trust: verified",
         "status: active",
         "---",
     ]

@@ -537,6 +537,19 @@ def _remember_retrospective_paid(
                     disposition = "persisted"
         except Exception:
             pass
+    if disposition == "persisted":
+        with contextlib.suppress(Exception):
+            heal_path = _overlay_module("chaosbrain_heal.py")
+            if heal_path.is_file():
+                heal_mod = _ce_load_module("ce_chaosbrain_heal_g00", heal_path)
+                if hasattr(heal_mod, "post_task_knowledge_refresh"):
+                    heal_mod.post_task_knowledge_refresh(
+                        project or Path.cwd(),
+                        session_id=session_id,
+                        message=message,
+                        trigger="retrospective-paid",
+                        allow_background=False,
+                    )
     if _RETROSPECTIVE_PAID not in _task_activities(session_id):
         reflection.record_activity(session_id, _RETROSPECTIVE_PAID)
     with contextlib.suppress(Exception):

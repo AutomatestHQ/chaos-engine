@@ -24,6 +24,60 @@ class _LazyPattern:
 
 
 
+def _pr_watch_triage_helpers():
+    try:
+        mod_path = _overlay_module("pr_watch.py")
+        if mod_path.is_file():
+            return _ce_load_module("ce_pr_watch_g01", mod_path, cache=True)
+    except Exception:
+        pass
+    return None
+
+
+def _bot_comments_waived(snapshot: Mapping) -> bool:
+    if snapshot.get("waiveBotComments") is True:
+        return True
+    state_dir = snapshot.get("stateDir")
+    number = snapshot.get("number")
+    if not state_dir or not isinstance(number, int) or isinstance(number, bool):
+        return False
+    waiver = Path(str(state_dir)) / "pr-bot-waiver.json"
+    if not waiver.is_file() or waiver.is_symlink():
+        return False
+    try:
+        doc = json.loads(waiver.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(doc, Mapping):
+        return False
+    if doc.get("number") == number:
+        return True
+    numbers = doc.get("numbers")
+    return isinstance(numbers, list) and number in numbers
+
+
+def _format_triage_lines(threads: object, bots: object) -> str:
+    lines: list[str] = []
+    if isinstance(threads, list):
+        for item in threads[:5]:
+            if not isinstance(item, Mapping):
+                continue
+            loc = str(item.get("path") or "<unknown>")
+            if item.get("line"):
+                loc += f":{item['line']}"
+            who = f" (@{item['author']})" if item.get("author") else ""
+            snip = f": {item['body']}" if item.get("body") else ""
+            lines.append(f"- thread {loc}{who}{snip}")
+    if isinstance(bots, list):
+        for item in bots[:5]:
+            if not isinstance(item, Mapping):
+                continue
+            who = f"@{item.get('author') or 'bot'}"
+            snip = f": {item['body']}" if item.get("body") else ""
+            lines.append(f"- bot {who}{snip}")
+    return ("\n" + "\n".join(lines)) if lines else ""
+
+
 def merge_readiness_reason(snapshot: Mapping) -> str:
     """Empty when merge is allowed. A denial when checks or review threads are not ready.
 
@@ -62,11 +116,21 @@ def merge_readiness_reason(snapshot: Mapping) -> str:
         )
     if snapshot.get("hasNextPage") is True:
         return "ChaosEngine refused gh pr merge: review threads did not fit in one page."
+    if snapshot.get("commentsHasNextPage") is True:
+        return "ChaosEngine refused gh pr merge: PR comments did not fit in one page."
     unresolved = snapshot.get("unresolved")
     if isinstance(unresolved, bool) or not isinstance(unresolved, int) or unresolved < 0:
         return "ChaosEngine refused gh pr merge: review threads could not be read."
     if unresolved:
-        return "ChaosEngine refused gh pr merge: review comments are still open."
+        detail = _format_triage_lines(snapshot.get("unresolvedThreads"), ())
+        return "ChaosEngine refused gh pr merge: review comments are still open." + detail
+    actionable_bots = snapshot.get("actionableBotComments")
+    if isinstance(actionable_bots, list) and actionable_bots and not _bot_comments_waived(snapshot):
+        detail = _format_triage_lines((), actionable_bots)
+        return (
+            "ChaosEngine refused gh pr merge: review comments are still open "
+            "(actionable code-quality bot feedback)." + detail
+        )
     checks = snapshot.get("checks")
     if not isinstance(checks, list) or not checks:
         if isinstance(checks, list) and state == "CLEAN" and snapshot.get("repoHasWorkflows") is False:
@@ -492,7 +556,8 @@ def live_merge_probe(
         "workflowsDir: object(expression: \"HEAD:.github/workflows\") { __typename ... on Tree { entries { name } } } "
         "pullRequest(number: %d) "
         "{ files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } } "
-        "reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } } } } }"
+        "reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { id isResolved path line comments(first: 1) { nodes { author { login } body } } } } "
+        "comments(first: 100) { pageInfo { hasNextPage } nodes { id author { login } body isMinimized } } } } }"
         % (owner, name, int(number))
     )
     graph, graph_error = _call_gh_json(["api", "graphql", "-f", "query=" + query], cwd=cwd)
@@ -535,10 +600,20 @@ def live_merge_probe(
                 files_complete = True
     if not isinstance(nodes, list) or not isinstance(page, dict):
         return {"error": "review threads could not be read."}
-    unresolved = 0
-    for node in nodes:
-        if not isinstance(node, dict) or node.get("isResolved") is not True:
-            unresolved += 1
+    triage_mod = _pr_watch_triage_helpers()
+    if triage_mod is not None:
+        unresolved_threads, _ = triage_mod.extract_unresolved_threads({"pageInfo": page, "nodes": nodes})
+        actionable_bots, ignored_bots, comments_next = triage_mod.extract_actionable_bot_comments(
+            pull.get("comments") if isinstance(pull, dict) else None
+        )
+        unresolved = len(unresolved_threads)
+    else:
+        unresolved_threads = []
+        unresolved = 0
+        for node in nodes:
+            if not isinstance(node, dict) or node.get("isResolved") is not True:
+                unresolved += 1
+        actionable_bots, ignored_bots, comments_next = [], [], False
     checks = payload.get("statusCheckRollup")
     if not isinstance(checks, list):
         checks = []
@@ -587,7 +662,11 @@ def live_merge_probe(
         "url": str(payload.get("url") or "").strip(),
         "checks": checks,
         "unresolved": unresolved,
+        "unresolvedThreads": unresolved_threads,
+        "actionableBotComments": actionable_bots,
+        "ignoredBotComments": ignored_bots,
         "hasNextPage": page.get("hasNextPage") is True,
+        "commentsHasNextPage": comments_next,
         "mergeStateStatus": str(payload.get("mergeStateStatus") or ""),
         "baseHasMergeQueue": base_has_merge_queue,
         "reviewDecision": review_decision,
