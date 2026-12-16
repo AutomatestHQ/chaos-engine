@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 HERE = Path(__file__).resolve().parent
-REPOSITORY = "ShaftHQ/chaos-engine"
+REPOSITORY = "AutomatestHQ/chaos-engine"
 CURRENT_CAP = 7800
 PROBE_START = 4096
 PROBE_END = 16384

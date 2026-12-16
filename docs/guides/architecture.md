@@ -13,7 +13,7 @@ flow resolves a configured upstream branch to an immutable commit, downloads
 only that commit's validated `chaos-engine/` subtree, and installs ChaosEngine
 inside the target project.
 
-The canonical one-liners below use the official `ShaftHQ/shaft` upstream.
+The canonical one-liners below use the official `AutomatestHQ/shaft` upstream.
 Source identity is not copied into the adopter payload.
 `CHAOS_ENGINE_REPOSITORY` remains a local-file override when the invocation URL
 cannot be parsed. Change into the target project or folder first; both scripts
@@ -22,13 +22,13 @@ install into the current working directory.
 Windows PowerShell:
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash -s -- "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"
 ```
 
 ## Clients this command can complete
@@ -54,12 +54,12 @@ Valid ids: `claude`, `codex`, `grok`, `gemini`, `copilot`, `opencode`,
 `cursor`, `grok-bot`. Unknown ids stop the install.
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
+url="https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"
 curl -fsSL "$url" | bash -s -- "$url" --hosts grok
 ```
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Hosts grok
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"))) -Hosts grok
 ```
 
 `--interactive` (PowerShell `-Interactive`) asks
@@ -166,8 +166,8 @@ servers via loopback `--url`). Local OpenCode dispatch uses ephemeral
 `OPENCODE_CONFIG` with `enabled_providers` limited to the READY local runtime —
 never `ft launch`, never silent OmniRoute. OpenCode still merges global config;
 the allowlist is what keeps other providers out of that process. See epic
-[#5867](https://github.com/ShaftHQ/shaft/issues/5867) and
-[#5872](https://github.com/ShaftHQ/shaft/issues/5872).
+[#5867](https://github.com/AutomatestHQ/shaft/issues/5867) and
+[#5872](https://github.com/AutomatestHQ/shaft/issues/5872).
 
 ### Recommended add-on: OmniRoute
 
@@ -261,7 +261,7 @@ like OmniRoute or FreeToken:
 | [`prerequisites.py`](../../harness/runtime/prerequisites.py) | after install: report or provision git, mvn, gh, Node.js, winget, PowerShell 7; add-on `post-install.json` framework steps |
 | [`learning.py`](../../harness/runtime/learning.py) | Privacy-gated queue for reusable improvement candidates |
 | [`RESEARCH.md`](../research.md) | Dated adoption decisions and their local proof owners |
-| [`STANDALONE.md`](../standalone.md) | Origin-only spec for the move to the standalone ShaftHQ/chaos-engine repository |
+| [`STANDALONE.md`](../standalone.md) | Origin-only spec for the move to the standalone AutomatestHQ/chaos-engine repository |
 | [`docs/brand/`](../brand) | Origin identity masters; not copied into adopter installs. External logo skills are [declined](../research.md#logo-design-skill) |
 
 The installer records provenance and per-file ownership in the consumer
@@ -586,10 +586,10 @@ caches, runtime indexes, or `graphify-out/`.
 The full offline harness suite (`tests/scripts/test_chaos_engine_*.py`) and
 the `scripts/ci` gates (for example `harness_pr_gate.py` and
 `validate_agent_setup.py`) still live in
-[ShaftHQ/shaft](https://github.com/ShaftHQ/shaft). They run only
+[AutomatestHQ/shaft](https://github.com/AutomatestHQ/shaft). They run only
 from a checkout of that repository, against its nested `chaos-engine/` copy.
 They move here under
-[ShaftHQ/shaft#8057](https://github.com/ShaftHQ/shaft/issues/8057)
+[AutomatestHQ/shaft#8057](https://github.com/AutomatestHQ/shaft/issues/8057)
 (R2). Until then, do not expect those commands to work in this checkout.
 
 ## Read next
@@ -623,7 +623,7 @@ They move here under
 
 ## Entry coverage
 
-Rules, hooks, skills, and tools must stay linked from [bot entry](../../harness/references/bot-entry.md) and from the generated host skills index `.agents/skills/README.md`. Its unit gate (`tests/scripts/test_ce_entry_coverage.py`) still lives in ShaftHQ/shaft until the test move in ShaftHQ/shaft#8057 R2.
+Rules, hooks, skills, and tools must stay linked from [bot entry](../../harness/references/bot-entry.md) and from the generated host skills index `.agents/skills/README.md`. Its unit gate (`tests/scripts/test_ce_entry_coverage.py`) still lives in AutomatestHQ/shaft until the test move in AutomatestHQ/shaft#8057 R2.
 
 ## Brain node
 

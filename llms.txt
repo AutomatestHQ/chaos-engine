@@ -14,13 +14,13 @@ Instruction-only bots: Grok Bot, OpenBot.
 Linux or macOS:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 ## Project-level install
@@ -28,13 +28,13 @@ irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | 
 Linux or macOS:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Scope project
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"))) -Scope project
 ```
 
 A project-scope install also adds a daily per-user store-refresh timer; `--no-store-schedule` turns it off, and `uninstall` removes it.

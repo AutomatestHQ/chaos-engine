@@ -125,7 +125,7 @@ class _DeltaFixtureServer:
                 body: bytes | None = None
                 etag = ""
 
-                repo_prefixes = ("/repos/ShaftHQ/shaft", "/repos/ShaftHQ/SHAFT_ENGINE")
+                repo_prefixes = ("/repos/AutomatestHQ/shaft", "/repos/ShaftHQ/shaft", "/repos/ShaftHQ/SHAFT_ENGINE")
                 matched_repo = next((rp for rp in repo_prefixes if path.startswith(rp + "/")), "")
                 subpath = path[len(matched_repo):] if matched_repo else ""
 
@@ -164,7 +164,7 @@ class _DeltaFixtureServer:
                     else:
                         self.send_error(404, f"fixture-404-tree: {path}")
                         return
-                elif len(parts) >= 4 and parts[0] == "ShaftHQ" and parts[1] in {"shaft", "SHAFT_ENGINE"}:
+                elif len(parts) >= 4 and parts[0] in {"AutomatestHQ", "ShaftHQ"} and parts[1] in {"shaft", "SHAFT_ENGINE"}:
                     commit = parts[2]
                     rel = "/".join(parts[3:])
                     rel_short = rel[len("shaft-skills/") :] if rel.startswith("shaft-skills/") else rel

@@ -275,7 +275,7 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
             "trigger": {"cron": "0 3 * * *"}, "instructions": {"no_change_policy": "quiet", "missing_source_policy": "fail-loud"},
             "execution": {"model": "grok-4-fast", "max_turns": 10}, "state_file": ".chaos-engine-state/r.json", "tools": {"allowed": ["Read"]},
         }))
-        self.assertEqual(("ShaftHQ", "chaos-engine"), ghb.parse_repo("ShaftHQ/chaos-engine"))
+        self.assertEqual(("AutomatestHQ", "chaos-engine"), ghb.parse_repo("AutomatestHQ/chaos-engine"))
         with self.assertRaises(ghb.BodyLengthValidationError):
             ghb.validate_body_length("x" * 65537)
         self.assertIn("Evidence Pack", str(ghb.extract_evidence_pack("A\n\n## Evidence Pack\n- B\n")))

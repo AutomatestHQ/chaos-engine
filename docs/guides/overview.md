@@ -196,17 +196,17 @@ harness. Detail is in the architecture guide.
 Tree version: `0.4.20261115.5` ([VERSION](../../VERSION)). Notes for that version
 are in [CHANGELOG.md](../../CHANGELOG.md).
 
-This repository is ShaftHQ/chaos-engine. The tree sits at the
+This repository is AutomatestHQ/chaos-engine. The tree sits at the
 repository root. It was extracted from `ShaftHQ/SHAFT_ENGINE` `chaos-engine/`,
 and the history was preserved.
 
 - Epic: [ShaftHQ/SHAFT_ENGINE#8056](https://github.com/ShaftHQ/SHAFT_ENGINE/issues/8056)
 - Standalone repository spec: [ShaftHQ/SHAFT_ENGINE#8057](https://github.com/ShaftHQ/SHAFT_ENGINE/issues/8057)
-- Roadmap, generated from the epic: [ROADMAP.md](https://github.com/ShaftHQ/chaos-engine/blob/main/ROADMAP.md)
+- Roadmap, generated from the epic: [ROADMAP.md](https://github.com/AutomatestHQ/chaos-engine/blob/main/ROADMAP.md)
 - Role starts: [tester](start-tester.md), [developer](start-developer.md), [product owner](start-product-owner.md), [scrum master](start-scrum-master.md).
 - Tool pages: [Grok](tools/grok.md), [Claude Code](tools/claude.md), [Codex](tools/codex.md), [Gemini CLI](tools/gemini.md), [Cursor](tools/cursor.md).
 
-Install pins `ShaftHQ/chaos-engine` at a 40-hex commit. The old
+Install pins `AutomatestHQ/chaos-engine` at a 40-hex commit. The old
 `ShaftHQ/SHAFT_ENGINE` one-liner forwards to this repository. This checkout
 already contains the changelog above and
 [.github/workflows/ci.yml](../../.github/workflows/ci.yml). Origin-only migration

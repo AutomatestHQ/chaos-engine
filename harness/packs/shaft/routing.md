@@ -1,6 +1,6 @@
 # SHAFT pack routing
 
-Version-pinned upstream skills from ShaftHQ/shaft (`shaft-skills/`). The add-on receipt tag is the pin. Do not float `main`.
+Version-pinned upstream skills from AutomatestHQ/shaft (`shaft-skills/`). The add-on receipt tag is the pin. Do not float `main`.
 
 ChaosEngine keeps the architecture, triage, coverage matrix, CI/CD, safety gates, schema conformance, security checks, and adversarial review gates (owning its 19 L2 framework/engineering reference cards under `harness/skills/*/references/`). The SHAFT pack owns SHAFT fluent client, assertion, test-data, locator, and properties syntax.
 

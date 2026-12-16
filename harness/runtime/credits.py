@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-DEFAULT_REPO = "ShaftHQ/chaos-engine"
+DEFAULT_REPO = "AutomatestHQ/chaos-engine"
 KNOWN_BOT_LOGINS = frozenset({
     "github-actions",
     "dependabot",

@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         State the problem, the goal, and how we will know the work is done.
-        Specs do not require code. Security vulnerabilities use https://github.com/ShaftHQ/chaos-engine/security/advisories/new — not this form.
+        Specs do not require code. Security vulnerabilities use https://github.com/AutomatestHQ/chaos-engine/security/advisories/new — not this form.
   - type: textarea
     id: problem
     attributes:

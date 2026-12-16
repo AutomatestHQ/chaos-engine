@@ -2303,6 +2303,8 @@ def _origin_slug(project: Path) -> str:
 
 # Published consumer one-liners. Plaintext slugs; both URL shapes are allowed.
 _PUBLISHED_INSTALLERS = frozenset({
+    "AutomatestHQ/shaft".casefold(),
+    "AutomatestHQ/chaos-engine".casefold(),
     "ShaftHQ/shaft".casefold(),
     "ShaftHQ/SHAFT_ENGINE".casefold(),
     "ShaftHQ/chaos-engine".casefold(),

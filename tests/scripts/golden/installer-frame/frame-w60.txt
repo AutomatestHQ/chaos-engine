@@ -11,7 +11,7 @@
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 
   [⠋] Resolve source          running
       └─ 0/6 · Elapsed 00:00
@@ -34,7 +34,7 @@ Source     ShaftHQ/chaos-engine@main
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [⠋] Resolve source          running
@@ -58,7 +58,7 @@ Commit     abababababab
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -81,7 +81,7 @@ Commit     abababababab
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -106,7 +106,7 @@ Commit     abababababab
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -131,7 +131,7 @@ Commit     abababababab
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -154,7 +154,7 @@ Commit     abababababab
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -177,7 +177,7 @@ Commit     abababababab
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -203,7 +203,7 @@ injected-provision-note
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -229,7 +229,7 @@ injected-provision-note
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -253,7 +253,7 @@ injected-provision-note
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00
@@ -278,7 +278,7 @@ injected-provision-note
     ▀▀▀▀ █
 ChaosEngine 1.20261214.4
 Project    /tmp/ce-frame-project
-Source     ShaftHQ/chaos-engine@main
+Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [✓] Resolve source          00:00

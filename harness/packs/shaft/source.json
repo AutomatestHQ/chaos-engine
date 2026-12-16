@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "repository": "ShaftHQ/shaft",
+  "repository": "AutomatestHQ/shaft",
   "path": "shaft-skills/",
   "addons": {
     "shaft-engine-users": ["shaft-*", "references"],
@@ -10,5 +10,5 @@
   "artifactIds": ["SHAFT_ENGINE", "shaft-engine", "shaft-bom"],
   "artifactPrefixes": ["shaft-"],
   "coreArtifactIds": ["shaft-parent"],
-  "coreRepository": "ShaftHQ/shaft"
+  "coreRepository": "AutomatestHQ/shaft"
 }

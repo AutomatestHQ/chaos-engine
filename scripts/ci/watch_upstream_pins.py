@@ -161,13 +161,13 @@ _COMMIT_KINDS = frozenset({"git", "release"})
 # Held only while the pin is exactly the allowed current and upstream is exactly the
 # held latest; a regressed pin or any newer upstream release reports drift again.
 HELD_BACK: dict[str, tuple[str, str, str]] = {
-    "python": ("3.14", "3.15", "https://github.com/ShaftHQ/shaft/issues/7751"),
-    "runtime-python": ("3.14", "3.15", "https://github.com/ShaftHQ/shaft/issues/7751"),
-    "ci-python@3.14": ("3.14", "3.15", "https://github.com/ShaftHQ/shaft/issues/7751"),
+    "python": ("3.14", "3.15", "https://github.com/AutomatestHQ/shaft/issues/7751"),
+    "runtime-python": ("3.14", "3.15", "https://github.com/AutomatestHQ/shaft/issues/7751"),
+    "ci-python@3.14": ("3.14", "3.15", "https://github.com/AutomatestHQ/shaft/issues/7751"),
     "artcraft-suite-skills": (
         "e44d3a1ac48b8e3336741469a6e0c6cd2dd1ffc1",
         "145a4f1c9c6bdee4dc08fea5b7f8396ca11940f3",
-        "https://github.com/ShaftHQ/chaos-engine/issues/777",
+        "https://github.com/AutomatestHQ/chaos-engine/issues/777",
     ),
 }
 
@@ -1199,7 +1199,7 @@ def main(
         action="store_true",
         help="Rewrite dependencies.json, install.sh, and install.ps1 together when a published stable release moves a linked pin. The weekly workflow does not pass this flag.",
     )
-    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "ShaftHQ/chaos-engine"))
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "AutomatestHQ/chaos-engine"))
     args = parser.parse_args(argv)
     try:
         pins = load_pins(args.root)

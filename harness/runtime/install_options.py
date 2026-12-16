@@ -124,7 +124,7 @@ def build_catalog() -> tuple[InstallOption, ...]:
     rows: list[InstallOption] = [
         _opt(
             key="source.repository",
-            default="ShaftHQ/chaos-engine",
+            default="AutomatestHQ/chaos-engine",
             kind="str",
             levels="UP",
             help="GitHub repository owner/name. Also CHAOS_ENGINE_REPOSITORY.",

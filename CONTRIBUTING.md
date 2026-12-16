@@ -92,8 +92,8 @@ Outside skills are not accepted yet. The supply-chain policy is tracked in Shaft
 
 The commands that work today are the ones in [docs/install.md](docs/install.md). They still download:
 
-- `https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh`
-- `https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1`
+- `https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh`
+- `https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1`
 
 Do not publish a different installer URL until docs/install.md does.
 

@@ -52,7 +52,7 @@ def parse_raw_url(text: str) -> dict[str, str] | None:
     folded = repository.casefold().encode()
     # Same digest install.sh / install.ps1 use for the nested forwarder.
     if (hashlib.sha256(folded).hexdigest() == "784908b613872582bc8185e13b6132a40ace924b406c1b60fa86c1d45eebd135" and prefix == "chaos-engine"):
-        repository = "ShaftHQ/chaos-engine"
+        repository = "AutomatestHQ/chaos-engine"
         ref = "main"
         prefix = ""
         bootstrap_path = "bootstrap.py"
@@ -78,7 +78,7 @@ class ChaosEngineInstallWrapperTest(unittest.TestCase):
     def test_python_grammar_extracts_nested_fork_and_root_urls(self):
         nested = parse_raw_url(USER_WINDOWS_COMMAND)
         self.assertEqual(
-            {"repository": "ShaftHQ/chaos-engine", "ref": "main", "prefix": "", "script": "install.ps1", "bootstrap_url": ("https://raw.githubusercontent.com/ShaftHQ/chaos-engine/" "main/bootstrap.py"), },
+            {"repository": "AutomatestHQ/chaos-engine", "ref": "main", "prefix": "", "script": "install.ps1", "bootstrap_url": ("https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/" "main/bootstrap.py"), },
             nested,
         )
         self.assertEqual("Other/SHAFT_ENGINE", parse_raw_url(FORK_WINDOWS_COMMAND)["repository"], )
@@ -146,8 +146,8 @@ foreach ($sample in $samples) {
         lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
         self.assertEqual(
             [
-                "ShaftHQ/chaos-engine|main||"
-                + "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/bootstrap.py",
+                "AutomatestHQ/chaos-engine|main||"
+                + "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/bootstrap.py",
                 "Other/SHAFT_ENGINE|main|chaos-engine|"
                 + "https://raw.githubusercontent.com/Other/SHAFT_ENGINE/main/chaos-engine/bootstrap.py",
                 "Example/chaos-engine|main||"
@@ -181,7 +181,7 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
         finally:
             Path(driver).unlink(missing_ok=True)
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
-        self.assertEqual(["ShaftHQ/chaos-engine|main|"], [line.strip() for line in completed.stdout.splitlines() if line.strip()], )
+        self.assertEqual(["AutomatestHQ/chaos-engine|main|"], [line.strip() for line in completed.stdout.splitlines() if line.strip()], )
 
     def test_powershell_irm_pipeline_uses_url_not_leftover_env(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
@@ -196,7 +196,7 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
         )
         completed = subprocess.run([pwsh, "-NoProfile", "-Command", command], check=False, capture_output=True, text=True, )
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
-        self.assertIn("ShaftHQ/chaos-engine|main|remote|" "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/bootstrap.py", completed.stdout, )
+        self.assertIn("AutomatestHQ/chaos-engine|main|remote|" "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/bootstrap.py", completed.stdout, )
         self.assertNotIn("Evil/Repo", completed.stdout)
 
     def test_legacy_shaft_chaosengine_harness_repo_env_maps_to_root_bootstrap(self):
@@ -306,7 +306,7 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
             completed = subprocess.run([shell, "-c", "CHAOS_ENGINE_RESOLVE_ONLY=1 CHAOS_ENGINE_REPOSITORY=Evil/Repo " + f"'{script}' '{url}'", ], check=False, capture_output=True, text=True, cwd=temporary, )
         self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
-        self.assertEqual("ShaftHQ/chaos-engine|main||" + "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/bootstrap.py", completed.stdout.strip().splitlines()[-1], )
+        self.assertEqual("AutomatestHQ/chaos-engine|main||" + "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/bootstrap.py", completed.stdout.strip().splitlines()[-1], )
 
     def test_python_grammar_keeps_refs_that_contain_slashes(self):
         """#6495: refs/heads/feature/x must not truncate to refs/heads/feature."""

@@ -161,17 +161,17 @@ def _json_dict(text: str) -> dict | None:
 
 def _play(stream, project: Path, outcome: str) -> None:
     reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=_Clock())
-    reporter.announce(project, "ShaftHQ/chaos-engine", "main")
+    reporter.announce(project, "AutomatestHQ/chaos-engine", "main")
     reporter.start("Resolve source", remaining=("Download source", "Install core"))
     reporter.complete("Resolve source", remaining=("Download source", "Install core"))
     reporter.start("Download source", remaining=("Install core",))
     if outcome == "failure":
         reporter.fail("Command failed: download timed out")
         reporter.close()
-        BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("Command failed: download timed out"), "ShaftHQ/chaos-engine", reporter=reporter, project=project, )
+        BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("Command failed: download timed out"), "AutomatestHQ/chaos-engine", reporter=reporter, project=project, )
         return
     reporter.complete("Download source", remaining=())
-    reporter.success(project, {"status": "healthy", "commit": COMMIT, "components": {"core": {"status": "healthy", "taskImpact": "required"}}, }, {"grok": {"status": "activated"}}, repository="ShaftHQ/chaos-engine", )
+    reporter.success(project, {"status": "healthy", "commit": COMMIT, "components": {"core": {"status": "healthy", "taskImpact": "required"}}, }, {"grok": {"status": "activated"}}, repository="AutomatestHQ/chaos-engine", )
 
 
 def _prepare_slave(fd: int, width: int) -> None:
@@ -321,7 +321,7 @@ def test_wrapped_output_stays_within_terminal_width(width):
     def drive(stream) -> None:
         with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch("threading.Thread", _SilentThread):
             reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=_Clock())
-            reporter.announce(PROJECT_ROOT, "ShaftHQ/chaos-engine", "main")
+            reporter.announce(PROJECT_ROOT, "AutomatestHQ/chaos-engine", "main")
             reporter.start("Download source", remaining=(), detail=LONG_DETAIL)
             reporter.complete("Download source", remaining=())
             reporter.close()
@@ -397,7 +397,7 @@ def test_plan_prints_bare_tool_names_on_stderr():
         project = Path(tmp)
         git_dir = project / ".git"
         git_dir.mkdir()
-        (git_dir / "config").write_text('[remote "origin"]\n\turl = https://github.com/ShaftHQ/chaos-engine.git\n', encoding="utf-8", )
+        (git_dir / "config").write_text('[remote "origin"]\n\turl = https://github.com/AutomatestHQ/chaos-engine.git\n', encoding="utf-8", )
         stderr = io.StringIO()
         with unittest.mock.patch("sys.stderr", stderr):
             rows = module.plan(project, windows=False, current_mode="report", cache_file=project / "cache.json", )

@@ -85,7 +85,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 
 | Key | Type | Default | Allowed values | Levels | Flag | Env | Effect | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `source.repository` | str | `ShaftHQ/chaos-engine` |  | UP |  | CHAOS_ENGINE_REPOSITORY | GitHub repository owner/name. Also CHAOS_ENGINE_REPOSITORY. | [owner](../../harness/runtime/install_options.py#L126) |
+| `source.repository` | str | `AutomatestHQ/chaos-engine` |  | UP |  | CHAOS_ENGINE_REPOSITORY | GitHub repository owner/name. Also CHAOS_ENGINE_REPOSITORY. | [owner](../../harness/runtime/install_options.py#L126) |
 | `source.ref` | str | `main` |  | UP | --branch | CHAOS_ENGINE_BRANCH | Git ref to install. Also CHAOS_ENGINE_BRANCH. | [owner](../../harness/runtime/install_options.py#L137) |
 | `source.version` | str | `latest` |  | UP | --version | CHAOS_ENGINE_VERSION | Release 0.4.YYYYMMDD.N or a 40-hex commit. Also CHAOS_ENGINE_VERSION. | [owner](../../harness/runtime/install_options.py#L150) |
 | `source.channel` | choice | `main` | main, release | UP | --channel | CHAOS_ENGINE_CHANNEL | Update channel: main or release. | [owner](../../harness/runtime/install_options.py#L163) |

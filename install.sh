@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Install or upgrade ChaosEngine into the current directory.
 # Run this from the target project folder:
-#   curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash
+#   curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash
 # A fork passes its own raw install.sh URL as the first argument:
 #   curl -fsSL "$url" | bash -s -- "$url"
 set -eu
@@ -115,7 +115,7 @@ clear_quarantine() {
 prepend_homebrew_path
 
 # Latest-from-main channel. The receipt still pins the resolved 40-hex commit.
-DEFAULT_REPOSITORY=ShaftHQ/chaos-engine
+DEFAULT_REPOSITORY=AutomatestHQ/chaos-engine
 DEFAULT_REF=main
 
 # Brand and live progress belong to bootstrap.py so curl|bash cannot double-paint.
@@ -233,7 +233,7 @@ parse_chaos_engine_raw_url() {
   fi
   # Nested forwarder whose folded owner/repository matches this digest
   # installs this repository at the root. Other forks keep their own tree.
-  if [ "$digest" = "784908b613872582bc8185e13b6132a40ace924b406c1b60fa86c1d45eebd135" ] && [ "$prefix" = "chaos-engine" ]; then
+  if { [ "$digest" = "784908b613872582bc8185e13b6132a40ace924b406c1b60fa86c1d45eebd135" ] || [ "$digest" = "3c182968cfeccd4fa251322f2efd50eed4db69ed434173818e83c4c61597bfcb" ] || [ "$digest" = "1d8f1c41bb88945235b448e770f96a7eece5d24457e116d91ef3f02064aa2c92" ]; } && [ "$prefix" = "chaos-engine" ]; then
     repository=$DEFAULT_REPOSITORY
     ref=$DEFAULT_REF
     prefix=
@@ -271,7 +271,7 @@ EOF
     # The standalone repository keeps the source at its root; other repositories
     # keep the legacy nested chaos-engine/ folder. bootstrap.py re-checks the layout.
     env_lower=$(printf '%s' "$env_repository" | tr '[:upper:]' '[:lower:]')
-    if [ "$env_lower" = "$(printf '%s' "$DEFAULT_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] || [ "$env_lower" = "shafthq/chaosengine-harness" ]; then
+    if [ "$env_lower" = "$(printf '%s' "$DEFAULT_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] || [ "$env_lower" = "shafthq/chaos-engine" ] || [ "$env_lower" = "shafthq/chaosengine-harness" ]; then
       printf '%s|%s|%s|%s\n' "$env_repository" "$ref" "" "$(remote_bootstrap_url "$env_repository" "$ref" "")"
     else
       printf '%s|%s|%s|%s\n' "$env_repository" "$ref" "chaos-engine" "$(remote_bootstrap_url "$env_repository" "$ref" "chaos-engine")"
