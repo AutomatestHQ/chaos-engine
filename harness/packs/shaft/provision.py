@@ -449,6 +449,12 @@ def ensure_shaft_provisioned(
             }
             if not is_protected_checkout(canonical, environ=env):
                 _write_sentinel(spath, deferred, sync_mod)
+            if not sync_mod._quiet(environ=env):
+                print(
+                    f"warning: SHAFT provisioning deferred ({deferred['error']}); will retry automatically.",
+                    file=stream,
+                    flush=True,
+                )
             return deferred
 
         tools_res = sync_mod.provision_agentic_tools(

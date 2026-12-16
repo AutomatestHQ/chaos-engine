@@ -355,7 +355,7 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
             quiet_stdout=True,
             environ=env,
         )
-        assert res1["status"] == "provisioned", res1
+        assert res1["status"] == "provisioned", json.dumps(res1, sort_keys=True)
         assert not (proj / ".chaos-engine").exists()
         assert (user_data / "cache" / "shaft" / "skills" / OLD / "shaft-developer" / "SKILL.md").is_file()
         assert (home / ".claude" / "skills" / "shaft-developer" / "SKILL.md").is_file()
@@ -434,7 +434,7 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
         res_a = prov.ensure_shaft_provisioned(
             proj_a, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
         )
-        assert res_a["status"] == "provisioned", res_a
+        assert res_a["status"] == "provisioned", json.dumps(res_a, sort_keys=True)
         assert res_a["skills"]["downloads"] >= 1
 
         res_b = prov.ensure_shaft_provisioned(
@@ -499,7 +499,7 @@ def test_offline_degradation_and_recovery(tmp_path):
         res_ok = prov.ensure_shaft_provisioned(
             proj, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=online_env
         )
-        assert res_ok["status"] == "provisioned", res_ok
+        assert res_ok["status"] == "provisioned", json.dumps(res_ok, sort_keys=True)
         assert len(calls) == 1
     finally:
         server.close()
@@ -946,6 +946,7 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
     )
     (ce_pack / "entrypoint.md").write_text("# Entry\r\n", encoding="utf-8")
     (ce_pack / "references" / "graphify.md").write_text("# Graphify\r\n", encoding="utf-8")
+    (ce_pack / "references" / "self-improve-master-plan.md").write_text("**Owner:** Mohab Mohie\r\n", encoding="utf-8")
     (proj / ".claude").mkdir()
 
     home = tmp_path / "home"
