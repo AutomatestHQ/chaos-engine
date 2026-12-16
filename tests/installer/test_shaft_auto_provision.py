@@ -289,6 +289,20 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
     )
     assert detect.detect(plain_java)["kind"] == "none"
 
+    unrelated_toml = tmp_path / "unrelated-toml"
+    (unrelated_toml / "gradle").mkdir(parents=True)
+    (unrelated_toml / "gradle" / "libs.versions.toml").write_text(
+        '[versions]\nu = "1.0.0"\n'
+        '[libraries]\nhelper = { group = "io.github.shafthq", name = "unrelated-helper", version.ref = "u" }\n',
+        encoding="utf-8",
+    )
+    assert detect.detect(unrelated_toml)["kind"] == "none"
+
+    fp_a = detect.project_fingerprint(toml_proj, info=info_toml, environ={})
+    fp_b = detect.project_fingerprint(toml_proj, info=info_toml, environ={"CHAOS_ENGINE_SHAFT_SKILLS_VERSION": OLD})
+    assert fp_a["digest"] != fp_b["digest"]
+    assert detect.is_auto_tools_disabled({"CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "false"}) is True
+
 
 def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
     boot, detect, _sync, prov = _modules()
@@ -617,6 +631,7 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
         payload = udata / "payload" / ("7" * 40)
         payload.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(ROOT / "harness", payload)
+        shutil.copy2(ROOT / "installer" / "bootstrap.py", payload / "bootstrap.py")
         (udata / "user-receipt.json").write_text(json.dumps({"commit": "7" * 40, "hosts": ["claude"]}), encoding="utf-8")
         (home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
 
@@ -634,6 +649,8 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
             "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
             "CHAOS_ENGINE_QUIET": "1",
         }
+        sys.modules.pop("bootstrap", None)
+        sys.modules.pop("ce_shaft_sync", None)
         lifecycle = _load("ce_lifecycle_e2e", str(payload / "hooks" / "lifecycle.py"))
         prov_in_payload = lifecycle._ce_load_module(
             "ce_engine_provision_ss", payload / "packs" / "shaft" / "provision.py", cache=True
@@ -752,5 +769,40 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
         assert (user_skills := udata / "cache" / "shaft" / "skills" / NEW / "shaft-developer" / "SKILL.md").is_file()
         assert len(calls) == 1
         assert user_skills.read_bytes().startswith(b"---")
+
+        # Also verify `--scope both` installs both project overlay addons AND user-scope cache + both sentinels.
+        both_proj = tmp_path / "sha-both-proj"
+        both_proj.mkdir()
+        (both_proj / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+        (both_proj / ".claude").mkdir()
+        with mock.patch.dict(os.environ, env, clear=False):
+            prov_mod._SESSION_PROVISIONED.clear()
+            with mock.patch.object(subprocess, "run", side_effect=selective_runner), mock.patch.object(
+                urllib.request, "urlopen", side_effect=urllib.request.urlopen
+            ), mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "install.py",
+                    "install",
+                    "--project",
+                    str(both_proj),
+                    "--source",
+                    str(tracked),
+                    "--commit",
+                    "8" * 40,
+                    "--scope",
+                    "both",
+                    "--host",
+                    "claude",
+                    "--skip-tools",
+                    "--yes",
+                ],
+            ):
+                rc_both = install_mod.main()
+        assert rc_both == 0
+        assert (both_proj / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json").is_file()
+        assert (both_proj / ".chaos-engine-state" / "shaft-provision.json").is_file()
+        assert detect.user_workspace_sentinel_path(both_proj, environ=env).is_file()
     finally:
         server.close()

@@ -1508,7 +1508,7 @@
       "name": "CHAOS_ENGINE_SHAFT_LOCK_TIMEOUT",
       "class": "maint",
       "type": "str",
-      "default": "120",
+      "default": "30",
       "values": "float seconds",
       "optin": "value",
       "effect": "Override bounded lock wait timeout in seconds for concurrent SHAFT cache and provisioning operations.",

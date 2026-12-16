@@ -9,9 +9,11 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -131,6 +133,28 @@ def _safe_cache_child(root: Path, relative: str) -> Path:
     return cur
 
 
+def _safe_mkdir(path: Path) -> None:
+    cur = Path(os.path.abspath(path))
+    for anc in (*reversed(cur.parents), cur):
+        if anc.is_symlink():
+            raise ValueError(f"CE-INSTALL-FAILED: symlink cache dir refused: {anc}")
+    cur.mkdir(parents=True, exist_ok=True)
+
+
+def _read_lock_token(lock_path: Path) -> str:
+    try:
+        st = lock_path.lstat()
+    except OSError:
+        return ""
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(f"CE-INSTALL-FAILED: symlink lock file refused: {lock_path}")
+    try:
+        doc = json.loads(lock_path.read_text(encoding="utf-8"))
+        return str(doc.get("token") or "") if isinstance(doc, dict) else ""
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return ""
+
+
 @contextlib.contextmanager
 def _shaft_cache_lock(
     name: str = "provision",
@@ -145,25 +169,31 @@ def _shaft_cache_lock(
     except (TypeError, ValueError):
         limit = 30.0
     locks_dir = _shaft_shared_cache_root(env) / "locks"
-    locks_dir.mkdir(parents=True, exist_ok=True)
+    _safe_mkdir(locks_dir)
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "lock"
     lock_path = _safe_cache_child(locks_dir, f"{safe_name}.lock")
+    lock_token = f"{os.getpid()}:{threading.get_ident()}:{time.monotonic_ns()}"
     deadline = time.monotonic() + limit
     acquired_fd: int | None = None
     attempt = 0
     while True:
         try:
             acquired_fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            payload = json.dumps({"pid": os.getpid(), "created": time.time()}).encode("utf-8")
+            payload = json.dumps({"pid": os.getpid(), "token": lock_token, "created": time.time()}).encode("utf-8")
             os.write(acquired_fd, payload)
             os.close(acquired_fd)
             acquired_fd = None
             break
         except FileExistsError:
             try:
-                st = lock_path.stat()
+                st = lock_path.lstat()
+                if stat.S_ISLNK(st.st_mode):
+                    raise ValueError(f"CE-INSTALL-FAILED: symlink lock file refused: {lock_path}")
                 if (time.time() - st.st_mtime) > 120.0:
-                    lock_path.unlink(missing_ok=True)
+                    seen_token = _read_lock_token(lock_path)
+                    # Only reap the exact stale owner we inspected so concurrent acquirers are not unlinked.
+                    if _read_lock_token(lock_path) == seen_token:
+                        lock_path.unlink(missing_ok=True)
                     continue
             except OSError:
                 pass
@@ -179,15 +209,16 @@ def _shaft_cache_lock(
     try:
         yield
     finally:
-        with contextlib.suppress(OSError):
-            lock_path.unlink(missing_ok=True)
+        with contextlib.suppress(OSError, ValueError):
+            if _read_lock_token(lock_path) == lock_token:
+                lock_path.unlink(missing_ok=True)
 
 
 def _atomic_write_bytes(target: Path, content: bytes) -> None:
     if target.is_symlink():
         raise ValueError(f"CE-INSTALL-FAILED: symlink target refused: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    tmp = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         tmp.write_bytes(content)
         os.replace(tmp, target)
@@ -326,10 +357,12 @@ def _latest_tag(opener, *, environ: Mapping[str, str] | None = None) -> str:
     return tag
 
 
-def _warn_latest(version: str, tag: str) -> None:
+def _warn_latest(version: str, tag: str, *, stream=None) -> None:
+    out = sys.stdout if stream is None else stream
     print(
         f"warning: SHAFT version {version} is not a release tag; using {tag}. "
         "Override with --shaft-skills-version.",
+        file=out,
         flush=True,
     )
 
@@ -361,6 +394,7 @@ def resolve_pin(
     override: str,
     *,
     environ: Mapping[str, str] | None = None,
+    stream=None,
 ) -> tuple[str, str]:
     """Return ``(tag, commit)``. Unknown versions reuse releases/latest until they change."""
     env = os.environ if environ is None else environ
@@ -383,7 +417,7 @@ def resolve_pin(
             tag = str(receipt["tag"])
         else:
             tag = _latest_tag(opener, environ=env)
-            _warn_latest(version or "(missing)", tag)
+            _warn_latest(version or "(missing)", tag, stream=stream)
     if tag != "main":
         try:
             _refuse(tag)
@@ -392,7 +426,7 @@ def resolve_pin(
     commit = _commit_for(opener, tag, environ=env)
     if commit is None:
         fallback = _latest_tag(opener, environ=env)
-        _warn_latest(tag, fallback)
+        _warn_latest(tag, fallback, stream=stream)
         commit = _commit_for(opener, fallback, environ=env)
         if commit is None:
             raise ValueError(f"CE-INSTALL-FAILED: SHAFT tag {tag} does not resolve")
@@ -715,7 +749,7 @@ def prepare(project: Path, source: Path, opener, *, requested: set[str] | None =
     except (OSError, urllib.error.URLError) as error:
         print(f"warning: SHAFT skills were not updated ({error}). The previous add-on tree was kept.", flush=True)
         _copy_previous(project, source, detect.NAMES)
-        return {"status": "kept", "downloads": int(getattr(prepare, "downloads", 0))}
+        return {"status": "kept", "offline": True, "error": str(error), "downloads": int(getattr(prepare, "downloads", 0))}
 
 
 def _install_into(project, source, opener, info, *, dry_run: bool, offline: bool) -> dict[str, object]:
@@ -969,7 +1003,7 @@ def prepare_user_scope(
                 tag, commit = "local", "local"
                 listed = _local_rows(project)
             else:
-                tag, commit = resolve_pin(project, info, opener, override, environ=env_dict)
+                tag, commit = resolve_pin(project, info, opener, override, environ=env_dict, stream=stream)
                 listed = [(relative, blob, b"") for relative, blob in _remote_rows(opener, commit, environ=env_dict)]
             grouped: list[tuple[str, str, bytes, str]] = []
             for relative, blob, content in listed:
@@ -1242,7 +1276,7 @@ def provision_agentic_tools(
     active_runner = subprocess.run if runner is None else runner
     stream = sys.stderr if quiet_stdout else sys.stdout
     if (
-        str(env_dict.get("CHAOS_ENGINE_SHAFT_AUTO_TOOLS", "")).strip() == "0"
+        detect.is_auto_tools_disabled(env_dict)
         or detect.no_auto(env_dict)
         or USER in detect.denied(project)
     ):

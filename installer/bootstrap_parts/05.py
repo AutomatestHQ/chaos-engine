@@ -904,7 +904,7 @@ def _run_core_install(
         skip_tools=skip_tools,
         skip_pack_post_install=bool(getattr(install_args, "skip_pack_post_install", False)),
         clients=pre_shaft_clients,
-        scope="project",
+        scope=resolved_scope,
         requested=addons_requested,
         removed=addons_removed,
     )

@@ -400,6 +400,7 @@ _ENGINE_PACK = "s" + "haft"
 _SKIP_AUTO_PROVISION_TOOLS = frozenset({
     "help", "issues", "upstream-issues", "state-path", "ce-version",
     "doctor", "self-heal", "update-check", "uninstall", "rollback",
+    "mempalace-mcp", "memory-mcp", "maven-tools-mcp",
 })
 
 

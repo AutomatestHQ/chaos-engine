@@ -130,26 +130,62 @@ def relocate_wsl_cache(project: Path) -> None:
         print(corners.wsl_cache_path_hint(str(project)), file=sys.stderr)
 
 
-def _load_engine_provision(source: Path | None, project: Path | None = None):
+def _load_engine_pack_module(source: Path | None, project: Path | None, filename: str, mod_name: str):
     candidates: list[Path] = []
     for base in [source, checkout_root(), project / INSTALL_DIRECTORY if project is not None else None]:
         if base is None:
             continue
         for pdir in (packs_root(Path(base)), Path(base) / "packs"):
             for sub in (_ENGINE_PACK, "engine_skills"):
-                cand = pdir / sub / "provision.py"
+                cand = pdir / sub / filename
                 if cand.is_file():
                     candidates.append(cand)
     mod_path = next(iter(candidates), None)
     if mod_path is None:
         return None
-    spec = importlib.util.spec_from_file_location("ce_engine_provision", mod_path)
+    if filename == "sync.py" and "bootstrap" not in sys.modules:
+        for base in [source, checkout_root()]:
+            if base is None:
+                continue
+            for bcand in (Path(base) / "installer" / "bootstrap.py", Path(base) / "bootstrap.py"):
+                if bcand.is_file():
+                    bspec = importlib.util.spec_from_file_location("bootstrap", bcand)
+                    if bspec is not None and bspec.loader is not None:
+                        bmod = importlib.util.module_from_spec(bspec)
+                        sys.modules["bootstrap"] = bmod
+                        bspec.loader.exec_module(bmod)
+                        break
+            if "bootstrap" in sys.modules:
+                break
+    spec = importlib.util.spec_from_file_location(mod_name, mod_path)
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
-    sys.modules["ce_engine_provision"] = module
+    sys.modules[mod_name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _load_engine_provision(source: Path | None, project: Path | None = None):
+    return _load_engine_pack_module(source, project, "provision.py", "ce_engine_provision")
+
+
+def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, removed=None) -> None:
+    src = getattr(args, "source", None)
+    if src is None or bool(getattr(args, "dry_run", False)):
+        return
+    src_path = Path(src)
+    if (src_path / ".git").exists():
+        return
+    try:
+        mod = _load_engine_pack_module(src_path, project, "sync.py", f"ce_{_ENGINE_PACK}_sync_stage")
+        fn = getattr(mod, "prepare", None) if mod is not None else None
+        if callable(fn):
+            import urllib.request
+
+            fn(project, src_path, urllib.request.urlopen, requested=set(requested or ()), removed=set(removed or ()))
+    except Exception:
+        return
 
 
 def _provision_engine_on_install(args, project: Path, *, scope: str, requested=None, removed=None) -> None:
@@ -330,6 +366,7 @@ def _run_install_command(args, requested, removed) -> object:
         except Exception:
             pass  # non-git project skips the warning
     targets = completion_targets_from_args(args)
+    _prepare_engine_addons_before_plan(args, Path(args.project), requested=requested, removed=removed)
     planned, addons = plan_install(args.project, args.source, requested, removed)
     args.distribution = args.distribution or planned
     if getattr(args, "if_changed", False) and overlay_unchanged(
@@ -437,7 +474,8 @@ def _run_install_command(args, requested, removed) -> object:
         sys.stderr.write(
             ux_wizard.next_60_card(str(host), project=str(getattr(args, "project", ".")))
         )
-    _provision_engine_on_install(args, Path(args.project), scope="project", requested=requested, removed=removed)
+    eff_prov_scope = "both" if getattr(args, "_user_scope_also", False) else "project"
+    _provision_engine_on_install(args, Path(args.project), scope=eff_prov_scope, requested=requested, removed=removed)
     _maybe_run_build_dsl(args, result)
     return result
 

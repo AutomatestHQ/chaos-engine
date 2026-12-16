@@ -235,7 +235,7 @@ def _iter_gradle_files(project: Path) -> list[Path]:
             raw_arg = inc[0] or inc[1]
             for mod in re.findall(r"['\"]([^'\"]+)['\"]", raw_arg):
                 rel_parts = [p for p in mod.lstrip(":").split(":") if p and p not in {".", ".."}]
-                if not rel_parts or len(rel_parts) > 2:
+                if not rel_parts or len(rel_parts) > 3:
                     continue
                 sub = project.joinpath(*rel_parts)
                 add(sub / "build.gradle")
@@ -263,10 +263,14 @@ def _toml_inline_tables(text: str, versions: dict[str, str], rules: dict[str, ob
         buf = ""
         grp = re.search(r'group\s*=\s*["\']([^"\']+)["\']', entry)
         nam = re.search(r'name\s*=\s*["\']([^"\']+)["\']', entry)
+        artifact = ""
         if grp and nam and grp.group(1).strip().casefold() in allowed_groups:
             artifact = nam.group(1).strip()
-            if not _artifact_matches(artifact, rules):
-                continue
+        else:
+            mod_m = re.search(r'module\s*=\s*["\']io\.github\.shafthq\s*:\s*([A-Za-z0-9_.*-]+)["\']', entry, re.IGNORECASE)
+            if mod_m:
+                artifact = mod_m.group(1).strip()
+        if artifact and _artifact_matches(artifact, rules):
             ref_m = re.search(r'version\.ref\s*=\s*["\']([^"\']+)["\']', entry)
             ver_m = re.search(r'(?<!\.)version\s*=\s*["\']([^"\']+)["\']', entry)
             ver = versions.get(ref_m.group(1), "") if ref_m else (ver_m.group(1).strip() if ver_m else "")
@@ -308,8 +312,12 @@ def detect(project: Path) -> dict[str, object]:
             candidates.append((rank, pver, path.name))
     gradle_props = _gradle_properties(project)
     for path in _iter_gradle_files(project):
+        try:
+            raw_gradle = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
         text = _strip_line_comments(
-            path.read_text(encoding="utf-8", errors="replace"),
+            raw_gradle,
             hash_comment=path.suffix == ".toml",
         )
         versions = _toml_versions(text) if path.suffix == ".toml" else {}
@@ -322,17 +330,6 @@ def detect(project: Path) -> dict[str, object]:
             rank = 0 if _known(version) else 1
             candidates.append((rank, version, rel_origin))
         if path.suffix == ".toml":
-            for line in text.splitlines():
-                if "io.github.shafthq" not in line.lower():
-                    continue
-                ref_match = re.search(r'version\.ref\s*=\s*["\']([^"\']+)["\']', line)
-                if ref_match is None:
-                    continue
-                version = versions.get(ref_match.group(1), "")
-                if not version:
-                    continue
-                rank = 0 if _known(version) else 1
-                candidates.append((rank, version, rel_origin))
             for rank, version in _toml_inline_tables(text, versions, rules):
                 candidates.append((rank, version, rel_origin))
     if not candidates:
@@ -348,8 +345,20 @@ def detect(project: Path) -> dict[str, object]:
     }
 
 
-def project_fingerprint(project: Path, *, info: dict[str, object] | None = None) -> dict[str, object]:
+def is_auto_tools_disabled(environ: Mapping[str, str] | None = None) -> bool:
+    """True when CHAOS_ENGINE_SHAFT_AUTO_TOOLS disables automatic provisioning."""
+    env = os.environ if environ is None else environ
+    return str(env.get("CHAOS_ENGINE_SHAFT_AUTO_TOOLS") or "").strip().casefold() in {"0", "false", "no", "off"}
+
+
+def project_fingerprint(
+    project: Path,
+    *,
+    info: dict[str, object] | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, object]:
     """Return canonical root and deterministic SHAFT component/version digest."""
+    env = os.environ if environ is None else environ
     resolved = Path(project)
     try:
         canonical = Path(os.path.realpath(str(resolved)))
@@ -360,10 +369,12 @@ def project_fingerprint(project: Path, *, info: dict[str, object] | None = None)
     kind = str(detected.get("kind") or "none")
     version = str(detected.get("version") or "")
     origin = str(detected.get("detectedFrom") or "")
+    override = str(env.get("CHAOS_ENGINE_SHAFT_SKILLS_VERSION") or "").strip()
     payload = {
         "root": canonical_norm,
         "kind": kind,
         "version": version,
+        "override": override,
         "components": ["maven-deps", "shaft-cli", "shaft-mcp", "shaft-skills"],
     }
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -504,20 +515,29 @@ def doctor_note(project: Path) -> dict[str, str] | None:
     return {"warning": warning, "fixNext": fix}
 
 
-def _ce_user_data_root(environ: dict[str, str] | None = None) -> Path:
+def _expand_env_path(raw: str | None) -> Path | None:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    return Path(os.path.expandvars(os.path.expanduser(text)))
+
+
+def _resolve_user_home(env: Mapping[str, str]) -> Path:
+    return _expand_env_path(env.get("CHAOS_ENGINE_USER_HOME")) or Path.home()
+
+
+def _ce_user_data_root(environ: Mapping[str, str] | None = None) -> Path:
     env = os.environ if environ is None else environ
-    override = (env.get("CHAOS_ENGINE_USER_DIR") or "").strip()
-    if override:
-        return Path(os.path.expandvars(os.path.expanduser(override)))
-    home_override = (env.get("CHAOS_ENGINE_USER_HOME") or "").strip()
-    user_home = Path(os.path.expanduser(home_override)) if home_override else Path.home()
+    override = _expand_env_path(env.get("CHAOS_ENGINE_USER_DIR"))
+    if override is not None:
+        return override
+    user_home = _resolve_user_home(env)
     if os.name == "nt":
-        raw_base = str(env.get("LOCALAPPDATA") or "").strip()
-        base = Path(os.path.expandvars(os.path.expanduser(raw_base))) if raw_base else (user_home / "AppData" / "Local")
+        base = _expand_env_path(env.get("LOCALAPPDATA")) or (user_home / "AppData" / "Local")
         return base / "chaos-engine"
     if sys.platform == "darwin":
         return user_home / "Library" / "Application Support" / "chaos-engine"
-    base = Path(env.get("XDG_DATA_HOME") or (user_home / ".local" / "share"))
+    base = _expand_env_path(env.get("XDG_DATA_HOME")) or (user_home / ".local" / "share")
     return base / "chaos-engine"
 
 
@@ -532,34 +552,45 @@ def shared_cache_root(environ: Mapping[str, str] | None = None) -> Path:
         or not str(env_dict.get("CHAOS_ENGINE_CACHE_DIR") or "").strip()
     ):
         return _ce_user_data_root(env_dict) / "cache" / "shaft"
-    cache_override = str(env_dict.get("CHAOS_ENGINE_CACHE_DIR") or "").strip()
-    return Path(os.path.expandvars(os.path.expanduser(cache_override))) / "shaft-shared"
+    cache_override = _expand_env_path(env_dict.get("CHAOS_ENGINE_CACHE_DIR"))
+    assert cache_override is not None
+    return cache_override / "shaft-shared"
 
 
-def _ce_user_state_root(environ: dict[str, str] | None = None) -> Path:
+def _ce_user_state_root(environ: Mapping[str, str] | None = None) -> Path:
     env = os.environ if environ is None else environ
-    override = (env.get("CHAOS_ENGINE_STATE_DIR") or "").strip()
-    if override:
-        return Path(os.path.expandvars(os.path.expanduser(override)))
-    home_override = (env.get("CHAOS_ENGINE_USER_HOME") or "").strip()
-    user_home = Path(home_override).expanduser() if home_override else Path.home()
+    override = _expand_env_path(env.get("CHAOS_ENGINE_STATE_DIR"))
+    if override is not None:
+        return override
+    user_home = _resolve_user_home(env)
     if os.name == "nt":
-        base = Path(env.get("LOCALAPPDATA") or (user_home / "AppData" / "Local"))
+        base = _expand_env_path(env.get("LOCALAPPDATA")) or (user_home / "AppData" / "Local")
         return base / "chaos-engine" / "state"
     if sys.platform == "darwin":
         return user_home / "Library" / "Application Support" / "chaos-engine" / "state"
-    base = Path(env.get("XDG_STATE_HOME") or (user_home / ".local" / "state"))
+    base = _expand_env_path(env.get("XDG_STATE_HOME")) or (user_home / ".local" / "state")
     return base / "chaos-engine"
 
 
-def _user_sentinel(project: Path, *, environ: dict[str, str] | None = None) -> dict[str, object]:
+def user_workspace_sentinel_path(project: Path, *, environ: Mapping[str, str] | None = None) -> Path:
+    """Return canonical workspace sentinel path under user state root."""
+    try:
+        canonical = Path(os.path.realpath(str(project)))
+    except OSError:
+        canonical = Path(project).resolve()
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", canonical.name or "workspace").strip("-")[:32] or "workspace"
+    digest = hashlib.sha256(os.path.normcase(str(canonical)).encode("utf-8")).hexdigest()[:12]
+    return _ce_user_state_root(environ) / "workspaces" / f"{slug}-{digest}" / "shaft-provision.json"
+
+
+def _user_sentinel(project: Path, *, environ: Mapping[str, str] | None = None) -> dict[str, object]:
+    env = os.environ if environ is None else environ
     resolved = Path(project).resolve()
-    if (resolved / ".chaos-engine").is_dir():
+    explicit_user = str(env.get("CHAOS_ENGINE_SCOPE") or "").strip().casefold() == "user"
+    if (resolved / ".chaos-engine").is_dir() and not explicit_user:
         cand = resolved / ".chaos-engine-state" / "shaft-provision.json"
     else:
-        slug = re.sub(r"[^A-Za-z0-9._-]+", "-", resolved.name or "workspace").strip("-")[:32] or "workspace"
-        digest = hashlib.sha256(os.path.normcase(str(resolved)).encode("utf-8")).hexdigest()[:12]
-        cand = _ce_user_state_root(environ) / "workspaces" / f"{slug}-{digest}" / "shaft-provision.json"
+        cand = user_workspace_sentinel_path(resolved, environ=env)
     try:
         doc = json.loads(cand.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -567,7 +598,7 @@ def _user_sentinel(project: Path, *, environ: dict[str, str] | None = None) -> d
     return doc if isinstance(doc, dict) else {}
 
 
-def _receipt(project: Path, *, environ: dict[str, str] | None = None) -> dict[str, object]:
+def _receipt(project: Path, *, environ: Mapping[str, str] | None = None) -> dict[str, object]:
     path = Path(project) / ".chaos-engine" / "addons" / USER / "receipt.json"
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -578,7 +609,7 @@ def _receipt(project: Path, *, environ: dict[str, str] | None = None) -> dict[st
     sentinel = _user_sentinel(Path(project), environ=environ)
     tag = str(sentinel.get("tag") or "")
     if tag and sentinel.get("status") == "provisioned":
-        shared_receipt = _ce_user_data_root(environ) / "cache" / "shaft" / "skills" / tag / "receipt.json"
+        shared_receipt = shared_cache_root(environ) / "skills" / tag / "receipt.json"
         try:
             doc = json.loads(shared_receipt.read_text(encoding="utf-8"))
             if isinstance(doc, dict) and doc:
@@ -589,17 +620,16 @@ def _receipt(project: Path, *, environ: dict[str, str] | None = None) -> dict[st
     return {}
 
 
-def shaft_agentic_data_root(environ: dict[str, str] | None = None) -> Path:
+def shaft_agentic_data_root(environ: Mapping[str, str] | None = None) -> Path:
     """Match ``install_shaft_agentic_tools.py:application_data_root()`` across OSes."""
     env = os.environ if environ is None else environ
-    home_override = (env.get("CHAOS_ENGINE_USER_HOME") or "").strip()
-    user_home = Path(home_override).expanduser() if home_override else Path.home()
+    user_home = _resolve_user_home(env)
     if os.name == "nt":
-        base = Path(env.get("LOCALAPPDATA") or (user_home / "AppData" / "Local"))
+        base = _expand_env_path(env.get("LOCALAPPDATA")) or (user_home / "AppData" / "Local")
         return base / "ShaftHQ" / "shaft-mcp"
     if sys.platform == "darwin":
         return user_home / "Library" / "Application Support" / "ShaftHQ" / "shaft-mcp"
-    base = Path(env.get("XDG_DATA_HOME") or (user_home / ".local" / "share"))
+    base = _expand_env_path(env.get("XDG_DATA_HOME")) or (user_home / ".local" / "share")
     return base / "shafthq" / "shaft-mcp"
 
 

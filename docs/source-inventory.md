@@ -100,7 +100,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | functools | stdlib | 218,238 | required | all | python | runtime | fails closed |
 | glob | stdlib | 20,146 | required | all | python | runtime | fails closed |
 | grp | stdlib | 335 | required | all | python | runtime | fails closed |
-| hashlib | stdlib | 1,12,13,14,18,20,29,34,60,61,66,67,68,71,74,75,76,78,84,87,88,93,94,95,96,97,100,104,105,107,118,119,120,122,129,133,134,137,138,146,148,152,153,154,155,158,159,160,163,172,174,178,180,186,192,195,202,204,206,219,226,228,233,234,235,241,243,244,245,247,254,262,270,271,274,275,276,278,280,285,288,290,293,295,296,297,299,300,301,302,309,310,321,335,339,345,346,352 | required | all | python | runtime | fails closed |
+| hashlib | stdlib | 1,12,13,14,18,20,29,34,60,61,66,67,68,71,74,75,76,78,84,87,88,93,94,96,97,100,104,105,107,118,119,120,122,129,133,134,137,138,146,148,152,153,154,155,158,159,160,163,172,174,178,180,186,192,195,202,204,206,219,226,228,233,234,235,241,243,244,245,247,254,262,270,271,274,275,276,278,280,285,288,290,293,295,296,297,299,300,301,302,309,310,321,335,339,345,346,352 | required | all | python | runtime | fails closed |
 | hmac | stdlib | 13,75,84,146,178,180 | required | all | python | runtime | fails closed |
 | html | stdlib | 2,24,28,33,39,159,168,196,246 | required | all | python | runtime | fails closed |
 | http | stdlib | 32,210 | required | all | python | runtime | fails closed |
@@ -131,7 +131,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | socket | stdlib | 1,75,127,199,287,314,319,320,345,346 | required | all | python | runtime | fails closed |
 | sqlite3 | stdlib | 124,129,139,148,152,153,180,215,216,235,259,260,278,285,287,293,294 | required | all | python | runtime | fails closed |
 | ssl | stdlib | 148,345,346 | required | all | python | runtime | fails closed |
-| stat | stdlib | 92,93,146,148,165,172,180,187,207,265,286,300,306,335,354 | required | all | python | runtime | fails closed |
+| stat | stdlib | 92,93,96,146,148,165,172,180,187,207,265,286,300,306,335,354 | required | all | python | runtime | fails closed |
 | statistics | stdlib | 17,22,44,51,60,144 | required | all | python | runtime | fails closed |
 | struct | stdlib | 3,17,30,33,35,168,246 | required | all | python | runtime | fails closed |
 | subprocess | stdlib | 1,5,17,20,27,28,32,51,53,60,66,67,71,84,87,88,91,92,93,95,96,97,107,112,122,125,127,130,131,132,135,139,140,146,148,151,153,156,161,164,165,166,168,172,180,187,195,196,199,202,204,205,207,210,211,212,215,218,226,229,235,244,245,247,248,249,250,251,259,265,269,274,277,282,283,285,290,298,300,304,306,307,310,315,317,320,321,326,328,329,335,339,345,346,350,352,356,357 | required | all | python | runtime | fails closed |
@@ -140,7 +140,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | tempfile | stdlib | 1,17,20,28,32,51,55,60,67,72,75,80,87,92,96,136,146,148,166,172,202,205,207,235,242,250,256,285,298,300,302,311,315,317,335,345,346,352,356 | required | all | python | runtime | fails closed |
 | termios | stdlib | 246 | required | all | python | runtime | fails closed |
 | textwrap | stdlib | 51,111,127,246,264,345,346 | required | all | python | runtime | fails closed |
-| threading | stdlib | 78,93,121,202,210,211,245,250,285,287,315,326,335,345,346 | required | all | python | runtime | fails closed |
+| threading | stdlib | 78,93,96,121,202,210,211,245,250,285,287,315,326,335,345,346 | required | all | python | runtime | fails closed |
 | time | stdlib | 20,55,60,67,68,71,74,75,76,78,80,81,83,87,88,90,92,93,95,96,107,119,120,121,122,124,129,140,146,148,156,159,160,166,172,174,180,184,186,187,199,202,203,206,210,211,213,215,217,218,219,223,226,234,240,241,242,243,244,245,246,247,248,250,251,262,269,271,273,274,275,278,282,285,287,290,294,297,299,306,309,310,315,317,326,332,335,339,345,346,352 | required | all | python | runtime | fails closed |
 | tomllib | stdlib | 1,67,134,135,137,153,154,166,188,205,212,235,244,269,274,313 | required | all | python | runtime | fails closed |
 | traceback | stdlib | 191,345,346 | required | all | python | runtime | fails closed |
@@ -148,7 +148,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | typing | stdlib | 4,5,6,7,8,9,10,11,12,13,15,22,24,25,26,28,29,30,31,32,35,37,38,39,42,44,45,48,49,54,57,58,60,63,66,76,78,82,99,101,102,104,107,108,110,111,112,114,115,116,124,129,131,134,137,138,140,141,146,152,153,154,156,159,160,162,163,164,168,172,174,186,196,199,203,205,207,211,213,217,218,219,220,221,225,227,229,230,231,232,233,234,239,240,254,259,260,261,262,263,264,269,270,275,276,277,278,279,280,281,283,285,295,298,304,309,311,315,326,329,330,332,333,335,336 | required | all | python | runtime | fails closed |
 | unicodedata | stdlib | 14,17,23,245,246 | required | all | python | runtime | fails closed |
 | unittest | stdlib | 55,59 | required | all | python | runtime | fails closed |
-| urllib | stdlib | 1,25,28,32,39,60,72,93,95,96,112,127,134,137,146,148,159,168,196,202,210,211,230,250,269,285,297,304,315,317,323,326,329,330,332,335,336,340,341,343,345,346,352 | required | all | python | runtime | fails closed |
+| urllib | stdlib | 1,25,28,32,39,60,72,93,95,96,112,127,134,137,146,148,159,168,196,202,210,211,230,250,269,285,297,304,315,317,323,326,329,330,332,335,336,340,341,343,345,346,352,359 | required | all | python | runtime | fails closed |
 | uuid | stdlib | 51,199,311 | required | all | python | runtime | fails closed |
 | wave | stdlib | 17,30,35,168 | required | all | python | runtime | fails closed |
 | webbrowser | stdlib | 32 | required | all | python | runtime | fails closed |
