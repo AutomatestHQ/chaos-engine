@@ -18,17 +18,6 @@ def _ce_win_fs():
 
 SKILLS_INTEGRITY_MANIFEST_REL = "manifests/skills-integrity.sha256"
 
-_BASE_IS_GENERATED_RUNTIME_FILE = globals().get("is_generated_runtime_file")
-
-
-def is_generated_runtime_file(relative: Path) -> bool:
-    rel = PurePosixPath(relative).as_posix()
-    if rel == SKILLS_INTEGRITY_MANIFEST_REL:
-        return True
-    if callable(_BASE_IS_GENERATED_RUNTIME_FILE):
-        return bool(_BASE_IS_GENERATED_RUNTIME_FILE(relative))
-    return rel == "runtime/entry-stamp"
-
 
 def _chaosskills_sealed_files(tree: Path) -> list[Path]:
     """Return non-symlink immutable ChaosSkills/Identity files under `tree`."""
@@ -98,14 +87,6 @@ def _emit_skills_integrity_manifest(tree: Path) -> Path | None:
         if tmp.exists():
             tmp.unlink(missing_ok=True)
     return out
-
-
-_BASE_REMOVE_REPAIRABLE_TREE = globals().get("remove_repairable_tree")
-if callable(_BASE_REMOVE_REPAIRABLE_TREE):
-
-    def remove_repairable_tree(path: Path) -> None:
-        _set_chaosskills_readonly(Path(path), readonly=False)
-        _BASE_REMOVE_REPAIRABLE_TREE(path)
 
 
 def _ce_safe_rmtree(path, ignore_errors: bool = False) -> None:

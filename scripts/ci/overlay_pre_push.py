@@ -1120,6 +1120,7 @@ def _always_loaded_budget_failures(root: Path, budget_path: Path) -> list[str]:
             path = isolate / name
             path.mkdir(parents=True, exist_ok=True)
             env[key] = str(path)
+        env["CHAOS_ENGINE_USER_OVERLAY"] = str(isolate / "user-overlay-absent")
         home = isolate / "home"
         home.mkdir(parents=True, exist_ok=True)
         env["HOME"] = str(home)

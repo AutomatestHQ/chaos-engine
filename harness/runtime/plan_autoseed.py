@@ -179,18 +179,7 @@ def _maybe_launch_watch_pane_for_plan(root: Path, *, session_id: str = "") -> No
     try:
         import plan_pane
 
-        prev_sid = os.environ.get("CHAOS_ENGINE_SESSION_ID")
-        set_sid = bool(session_id and not (prev_sid or "").strip())
-        if set_sid:
-            os.environ["CHAOS_ENGINE_SESSION_ID"] = session_id
-        try:
-            plan_pane.maybe_launch_watch_pane(root)
-        finally:
-            if set_sid:
-                if prev_sid is None:
-                    os.environ.pop("CHAOS_ENGINE_SESSION_ID", None)
-                else:
-                    os.environ["CHAOS_ENGINE_SESSION_ID"] = prev_sid
+        plan_pane.maybe_launch_watch_pane(root, session_id=session_id)
     except Exception:
         return
 

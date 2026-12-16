@@ -146,6 +146,7 @@ Version 1.20261214.4.
 | `CHAOS_ENGINE_MODEL_SLOTS` | user | value | `unset` | Defers store refresh whil… | [owner](../../harness/runtime/stores_parts/01.py#L910) |
 | `CHAOS_ENGINE_NO_INPUT` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L3535) |
 | `CHAOS_ENGINE_NO_OPTIMIZE` | owner | opt-in | `unset` | Set to 1 to skip the Opti… | [owner](../../installer/bootstrap.py#L7152) |
+| `CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR` | user | opt-in | `unset` | Set to 1 to force OpenCod… | [owner](../../harness/runtime/user_layer.py#L1324) |
 | `CHAOS_ENGINE_ORG_HUB` | user | opt-out | `unset` | Set to off to disable org… | [owner](../../harness/runtime/org_lessons_parts/constants.py#L49) |
 | `CHAOS_ENGINE_OVERWRITE_EDITS` | user | opt-in | `0` | Overwrite user edits on C… | [owner](../../harness/runtime/hosts_parts/06.py#L579) |
 | `CHAOS_ENGINE_OWNER_FINISH_GOAL` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/task_ledger.py#L101) |
@@ -160,6 +161,7 @@ Version 1.20261214.4.
 | `CHAOS_ENGINE_REVIEW_CAP_LIFT` | user | opt-in | `unset` | Owner lift of the two-rev… | [owner](../../harness/hooks/delegation_gate.py#L23) |
 | `CHAOS_ENGINE_SHAFT_AUTO_TOOLS` | user | value | `unset` | When 1, allow automatic S… | [owner](../../harness/packs/shaft/sync.py#L685) |
 | `CHAOS_ENGINE_SIGNIFICANCE_CAPTURE` | user | opt-in | `unset` | Set to 1 to capture signi… | [owner](../../harness/runtime/significance.py#L241) |
+| `CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL` | user | opt-out | `unset` | Set to 1 to skip first-pr… | [owner](../../harness/hooks/entry_gate.py#L342) |
 | `CHAOS_ENGINE_SKIP_UPDATE_CHECK` | user | opt-out | `unset` | Set to 1 to skip unpinned… | [owner](../../harness/hooks/lifecycle.py#L632) |
 | `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | user | opt-in | `unset` | Set to 1 to skip the comp… | [owner](../../harness/hooks/delegation_gate.py#L1524) |
 | `CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD` | user | value | `256000` | Threshold below which sma… | [owner](../../harness/runtime/context_budget.py#L34) |

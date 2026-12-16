@@ -743,10 +743,12 @@ def verify_skill_entrypoints_and_links(repo_root: Path) -> list[str]:
         seen_surfaces.add(resolved_surface)
         if surface == repo_root / "skills" and (repo_root / "harness" / "skills").is_dir():
             continue
-        for skill_dir in sorted(p for p in surface.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        for skill_dir in sorted(p for p in surface.iterdir() if p.is_dir() and not p.name.startswith(".") and p.name != "__pycache__"):
             skill_md = skill_dir / "SKILL.md"
             rel_dir = skill_dir.relative_to(repo_root).as_posix()
             if not skill_md.is_file():
+                if not any(f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc" for f in skill_dir.rglob("*")):
+                    continue
                 problems.append(f"orphan-skill-dir (missing SKILL.md): {rel_dir}")
                 continue
             refs_root, nested_root = skill_dir / "references", skill_dir / "skills"

@@ -892,6 +892,7 @@ def maybe_launch_watch_pane(
     position: str | None = None,
     size: int | None = None,
     mode_override: str | None = None,
+    session_id: str = "",
 ) -> str:
     """Spawn at most one ``plan watch --latest`` pane per terminal tab/window. Never raises."""
     try:
@@ -928,7 +929,7 @@ def maybe_launch_watch_pane(
                         import fcntl
                         _q(fcntl.flock, fd, fcntl.LOCK_UN)
                     _q(os.close, fd)
-        sid = user_paths.resolve_env_session_id(current.get("CHAOS_ENGINE_SESSION_ID"))
+        sid = user_paths.resolve_env_session_id(session_id or current.get("CHAOS_ENGINE_SESSION_ID"))
         cmd = [sys.executable, str(_tool_entry_for_project(root)), "plan", "watch", "--latest", "--sentinel-key", key or "local", *(["--session-id", sid] if sid else []), "--project", str(root)]
         geometry = _estimate_geometry(root, terminal_key=key) if mode == "window" else None
         result = _spawn(

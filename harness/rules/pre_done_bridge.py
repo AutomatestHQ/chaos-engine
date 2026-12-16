@@ -40,6 +40,7 @@ WIRED = (
     "public_facts",
     "remote_credential_guard",
     "quality_gate_tests",
+    "self_modify",
     "verify_dropped",
 )
 
@@ -136,6 +137,18 @@ def _consent(module, payload):
     return {"ok": reason == "", "hits": [reason] if reason else []}
 
 
+def _self_modify(module, payload):
+    if isinstance(payload, dict):
+        reason = module.chaosskills_write_guard(
+            str(payload.get("tool_name") or ""),
+            payload.get("tool_input"),
+            root=Path(payload["root"]) if payload.get("root") else None,
+        )
+    else:
+        reason = module.chaosskills_write_guard("Bash", {"command": str(payload or "")})
+    return {"ok": reason is None, "hits": [] if reason is None else [reason]}
+
+
 _CALLERS = {
     "consent_stops": _consent,
     "ethics_check": _ethics,
@@ -152,6 +165,7 @@ _CALLERS = {
     "public_facts": _evaluate,
     "remote_credential_guard": _remote,
     "quality_gate_tests": _evaluate,
+    "self_modify": _self_modify,
     "verify_dropped": _evaluate,
 }
 

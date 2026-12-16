@@ -33,6 +33,7 @@ CASES = (
     ("public_facts", {"trainee_count": "484", "assert_founded_year": False}, "superseded-trainee-count-484"),
     ("remote_credential_guard", "https://user:secret@example.com/repo", "userinfo-password"),
     ("quality_gate_tests", "time.sleep(1)\n", "sleep"),
+    ("self_modify", {"tool_name": "Write", "tool_input": {"file_path": ".chaos-engine/skills/chaos-engine/SKILL.md"}}, "ChaosSkills immutable"),
     ("verify_dropped", "redo the task", "missing-live-state-receipt"),
 )
 

@@ -720,6 +720,9 @@ def peek_host_token(target: Path) -> str | None:
 
 
 def remove_repairable_tree(path: Path) -> None:
+    unseal = globals().get("_set_chaosskills_readonly")
+    if callable(unseal):
+        unseal(Path(path), readonly=False)
     if path.is_dir():
         shutil.rmtree(path)
     elif path.exists():
