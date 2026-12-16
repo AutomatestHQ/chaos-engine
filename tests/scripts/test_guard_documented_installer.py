@@ -252,7 +252,7 @@ class DocumentedInstallerGuardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             other = Path(td)
             init_origin(other, "https://github.com/example/unrelated-app.git")
-            for slug in ("ShaftHQ/chaos-engine", "ShaftHQ/chaosengine-harness"):
+            for slug in ("AutomatestHQ/chaos-engine", "ShaftHQ/chaos-engine", "ShaftHQ/chaosengine-harness"):
                 url = f"https://raw.githubusercontent.com/{slug}/main/install.sh"
                 cmd = f'curl -fsSL "{url}" | bash -s -- "{url}"'
                 self.assertEqual("", self.reason(cmd, other), slug)
@@ -262,5 +262,7 @@ if __name__ == "__main__":
     unittest.main()
 
     def test_shaft_monorepo_slug_is_published_installer(self) -> None:
+        self.assertIn("automatesthq/shaft", self.guard._PUBLISHED_INSTALLERS)
+        self.assertIn("automatesthq/chaos-engine", self.guard._PUBLISHED_INSTALLERS)
         self.assertIn("shafthq/shaft", self.guard._PUBLISHED_INSTALLERS)
         self.assertIn("shafthq/shaft_engine", self.guard._PUBLISHED_INSTALLERS)

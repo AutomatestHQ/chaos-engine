@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Stories, test plans, and docs are in scope. You do not need to attach code, Java, or Maven.
-        Behavior changes and specs use the Feature or spec form. Security vulnerabilities use https://github.com/ShaftHQ/chaos-engine/security/advisories/new — not this form.
+        Behavior changes and specs use the Feature or spec form. Security vulnerabilities use https://github.com/AutomatestHQ/chaos-engine/security/advisories/new — not this form.
   - type: dropdown
     id: kind
     attributes:

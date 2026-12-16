@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-_RELEASE = "https://api.github.com/repos/ShaftHQ/chaos-engine/releases/latest"
+_RELEASE = "https://api.github.com/repos/AutomatestHQ/chaos-engine/releases/latest"
 _VERSION = re.compile(r"^v?(\d+(?:\.\d+)*)$")
 
 

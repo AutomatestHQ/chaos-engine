@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 _COMMIT_VERSION_RE = re.compile(r"^[1-9]\d*\.\d{8}\.\d+$")
 _DERIVED_VERSION_ENV = "CHAOS_ENGINE_DERIVED_VERSION"
-_DEFAULT_REPOSITORY = "ShaftHQ/chaos-engine"
+_DEFAULT_REPOSITORY = "AutomatestHQ/chaos-engine"
 
 
 class VersionResolution(NamedTuple):

@@ -429,6 +429,7 @@ def _is_core(project: Path, rules: dict[str, object]) -> bool:
             document = {}
         if isinstance(document, dict) and str(document.get("repository") or "").casefold() in {
             str(rules.get("coreRepository") or "").casefold(),
+            "automatesthq/shaft",
             "shafthq/shaft",
             "shafthq/shaft_engine",
         }:

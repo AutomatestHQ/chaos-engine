@@ -1126,7 +1126,7 @@ def _delegate_migrate_to_bootstrap(raw_argv: list[str]) -> int | None:
     if "--migrate-to-user" not in forward:
         forward.append("--migrate-to-user")
     if "--repository" not in forward and not any(a.startswith("--repository=") for a in forward):
-        forward.extend(["--repository", "S" + "haftHQ/chaos-engine"])
+        forward.extend(["--repository", "AutomatestHQ/chaos-engine"])
     if "--project" not in forward and not any(a.startswith("--project=") for a in forward):
         forward.extend(["--project", os.getcwd()])
     candidates: list[Path] = []

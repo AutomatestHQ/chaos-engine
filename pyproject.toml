@@ -12,7 +12,7 @@ readme = "README.md"
 
 [project.urls]
 Homepage = "https://www.automatest.org/"
-Repository = "https://github.com/ShaftHQ/chaos-engine"
+Repository = "https://github.com/AutomatestHQ/chaos-engine"
 Documentation = "https://shafthq.github.io/chaos/"
 
 [project.scripts]

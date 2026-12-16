@@ -1,7 +1,7 @@
 """Choose the GitHub repository for one upstream defect.
 
-A ChaosEngine harness defect is filed on ShaftHQ/chaos-engine.
-A SHAFT_ENGINE product defect is filed on ShaftHQ/shaft.
+A ChaosEngine harness defect is filed on AutomatestHQ/chaos-engine.
+A SHAFT_ENGINE product defect is filed on AutomatestHQ/shaft.
 Naming the other repository as the destination does not move the defect.
 """
 
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import re
 
-HARNESS_REPO = "ShaftHQ/chaos-engine"
-SHAFT_REPO = "ShaftHQ/shaft"
+HARNESS_REPO = "AutomatestHQ/chaos-engine"
+SHAFT_REPO = "AutomatestHQ/shaft"
 
 _DESTINATION = re.compile(
     r"\bon\s+(?:the\s+)?(?:shaft engine|chaosengine harness|chaos engine)\b"

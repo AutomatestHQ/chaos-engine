@@ -2,9 +2,9 @@
 
 ## Reporting
 
-Report a vulnerability in private. Use GitHub **Report a vulnerability** (private vulnerability reporting) on ShaftHQ/chaos-engine:
+Report a vulnerability in private. Use GitHub **Report a vulnerability** (private vulnerability reporting) on AutomatestHQ/chaos-engine:
 
-https://github.com/ShaftHQ/chaos-engine/security/advisories/new
+https://github.com/AutomatestHQ/chaos-engine/security/advisories/new
 
 Do not open a public issue, pull request, or discussion for a vulnerability. Code of conduct reports use the same private form with a title that starts "Conduct report:". See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
@@ -14,7 +14,7 @@ The supported version is the latest `main`. Its version is derived from the inst
 
 ## Scope
 
-Scope wording is owned by ShaftHQ/SHAFT_ENGINE#8032 (R4). This section is that wording for ShaftHQ/chaos-engine. It covers the tree that used to live at `chaos-engine/` inside SHAFT_ENGINE and now lives at this repository root.
+Scope wording is owned by ShaftHQ/SHAFT_ENGINE#8032 (R4). This section is that wording for AutomatestHQ/chaos-engine. It covers the tree that used to live at `chaos-engine/` inside SHAFT_ENGINE and now lives at this repository root.
 
 In scope:
 

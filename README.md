@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ShaftHQ/chaos-engine/actions/workflows/ci.yml"><img src="https://github.com/ShaftHQ/chaos-engine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml"><img src="https://github.com/AutomatestHQ/chaos-engine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="docs/brand/BRAND.md"><img src="https://img.shields.io/badge/brand-Quantum%20Mandate-FF3B4D.svg" alt="Brand: Quantum Mandate"></a>
   <a href="https://www.automatest.org/"><img src="https://img.shields.io/badge/by-Automatest-10141C.svg" alt="By Automatest"></a>
@@ -35,13 +35,13 @@ ChaosEngine sends no usage data. Zero telemetry. Works offline after install.
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 ### Project-Level Install (Teams / CI / committed repo hooks & packs)
@@ -49,13 +49,13 @@ irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | 
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Scope project
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"))) -Scope project
 ```
 
 A project-scope install also adds a daily per-user store-refresh timer; `--no-store-schedule` (`-NoStoreSchedule`) turns it off, and `uninstall` removes it.

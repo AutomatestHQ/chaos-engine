@@ -13,7 +13,7 @@ agents. This page is the installation reference. See [the overview](guides/overv
 
 On a terminal at least 84 columns wide, the installer draws the Quantum Mandate symbol beside the project header. From 60 to 83 columns the symbol sits above the header. Narrower terminals, ASCII mode, and `TERM=dumb` print one line: `[ChaosEngine <version>] <repo>@<ref> (<sha>)`. The symbol's core is Cybernetic Red (`#FF3B4D`) on a truecolor terminal and ANSI red on a 16-color terminal. The rest of the symbol uses the terminal's own foreground.
 
-The install commands on this page download from this repository's `main`. The install receipt pins the resolved 40-hex commit. The older ShaftHQ/shaft `chaos-engine/install.sh` and `chaos-engine/install.ps1` one-liners still work unchanged: since ShaftHQ/shaft#8066 they are forwarding shims that run this repository's installer from `main`.
+The install commands on this page download from this repository's `main`. The install receipt pins the resolved 40-hex commit. The older AutomatestHQ/shaft `chaos-engine/install.sh` and `chaos-engine/install.ps1` one-liners still work unchanged: since AutomatestHQ/shaft#8066 they are forwarding shims that run this repository's installer from `main`.
 
 ## Source vs generated paths
 
@@ -37,7 +37,7 @@ name `.chaos-engine/`. They never point at the source tree. In this checkout
 that tree is the repository root. Implementation modules live in `runtime/`. The entry points `install.sh`, `install.ps1`, `bootstrap.py`, `install.py`, and `tool.py` stay at that root. The bootstrap also accepts a legacy nested
 `chaos-engine/` source tree, so receipts that pin an older commit keep working.
 
-Adopters track generated harness files. ShaftHQ/shaft ignores them after
+Adopters track generated harness files. AutomatestHQ/shaft ignores them after
 the `# CHAOSENGINE-RUNTIME` block so last-match gitignore wins.
 
 ## Golden path (first run)
@@ -51,13 +51,13 @@ the `# CHAOSENGINE-RUNTIME` block so last-match gitignore wins.
 Windows PowerShell, using [install.ps1](../install.ps1):
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 macOS or Linux, using [install.sh](../install.sh):
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash
 ```
 
 ### Project-Level Install (Teams / CI / committed repo hooks & packs)
@@ -65,13 +65,13 @@ curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Scope project
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"))) -Scope project
 ```
 
 macOS or Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash -s -- --scope project
 ```
 
 A project-scope install (`--scope project` or `--scope both`) also adds a daily per-user store-refresh timer (`--no-store-schedule` / `-NoStoreSchedule` turns it off; `uninstall` removes it when the last scheduled project is removed).
@@ -264,26 +264,26 @@ Valid ids: `claude`, `codex`, `grok`, `gemini`, `copilot`, `opencode`,
 macOS or Linux, naming Grok:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
+url="https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"
 curl -fsSL "$url" | bash -s -- "$url" --hosts grok
 ```
 
 The same command with the environment variable:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
+url="https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"
 CHAOS_ENGINE_HOST=claude curl -fsSL "$url" | bash -s -- "$url"
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -Hosts grok
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"))) -Hosts grok
 ```
 
 ```powershell
 $env:CHAOS_ENGINE_HOST = "claude"
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1")))
 ```
 
 `--hosts=codex` is the same as `--hosts codex`. Several ids look like
@@ -346,33 +346,33 @@ not select these packs, and a client id is not an add-on id. See
 | Add-on | For | sh / bootstrap.py / install.py | PowerShell |
 | --- | --- | --- | --- |
 | `design-skills` | Anyone designing web pages, images, motion graphics, or videos: 24 verified design cards and the zero-LLM `design_qc.py` | `--with-design-skills` | `-WithDesignSkills` |
-| `shaft-engine-users` | Projects that use ShaftHQ/shaft: the `shaft-developer` router and its specialist skills | `--with-shaft-engine-users` | `-WithShaftEngineUsers` |
-| `shaft-core-developers` | Contributors to `ShaftHQ/shaft`: repository profile, playbooks, mastery chapters (adds `shaft-engine-users`) | `--with-shaft-core-developers` | `-WithShaftCoreDevelopers` |
+| `shaft-engine-users` | Projects that use AutomatestHQ/shaft: the `shaft-developer` router and its specialist skills | `--with-shaft-engine-users` | `-WithShaftEngineUsers` |
+| `shaft-core-developers` | Contributors to `AutomatestHQ/shaft`: repository profile, playbooks, mastery chapters (adds `shaft-engine-users`) | `--with-shaft-core-developers` | `-WithShaftCoreDevelopers` |
 
 Remove with `--without-<name>` or `-Without<Name>`. Combine any of them.
 
 PowerShell needs the script-block form to pass switches:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"))) -WithDesignSkills -WithShaftEngineUsers
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"))) -WithDesignSkills -WithShaftEngineUsers
 ```
 
 or an environment variable with the plain one-liner (any installer):
 
 ```powershell
-$env:CHAOS_ENGINE_ADDONS = "design-skills,shaft-engine-users"; irm https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1 | iex
+$env:CHAOS_ENGINE_ADDONS = "design-skills,shaft-engine-users"; irm https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1 | iex
 ```
 
 macOS or Linux:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
+url="https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"
 curl -fsSL "$url" | bash -s -- "$url" --with-design-skills --with-shaft-engine-users
 ```
 
 - An explicit `--with-<name>` or `--without-<name>` wins for that run.
   `--without-shaft-engine-users` is remembered until `--with-shaft-engine-users`.
-  On a ShaftHQ/shaft checkout that flag also drops `shaft-core-developers`
+  On a AutomatestHQ/shaft checkout that flag also drops `shaft-core-developers`
   and prints `ChaosEngine: --without-shaft-engine-users also drops shaft-core-developers`.
   `--no-auto-addons` turns detection off and keeps the previous add-on tree.
 - A Maven or Gradle project that depends on `io.github.shafthq` (`SHAFT_ENGINE`,
@@ -380,7 +380,7 @@ curl -fsSL "$url" | bash -s -- "$url" --with-design-skills --with-shaft-engine-u
   version's tag and stays on the `portable` distribution. `${property}` resolves
   from the parent POM. A Gradle literal version wins over an unresolvable property.
   A SNAPSHOT or range uses `releases/latest` once, then reuses that tag.
-  A checkout of ShaftHQ/shaft gets both add-ons and the `repository`
+  A checkout of AutomatestHQ/shaft gets both add-ons and the `repository`
   distribution from the local `shaft-skills` tree, with no request to SHAFT.
   That repository payload may name the project owner. The portable
   distribution still rejects that text in every file, including a selected add-on.
@@ -396,10 +396,10 @@ curl -fsSL "$url" | bash -s -- "$url" --with-design-skills --with-shaft-engine-u
   flag reidentifies again.
 - Sources: the catalog and resolver [addon_catalog.py](../harness/runtime/addon_catalog.py); the
   [design-skills router](../addons/design-skills/SKILL.md) and its
-  [manifest](../addons/design-skills/addon.json); the ShaftHQ/shaft manifests
-  [shaft-skills/ce-addons/shaft-engine-users/addon.json](https://github.com/ShaftHQ/shaft/blob/main/shaft-skills/ce-addons/shaft-engine-users/addon.json)
+  [manifest](../addons/design-skills/addon.json); the AutomatestHQ/shaft manifests
+  [shaft-skills/ce-addons/shaft-engine-users/addon.json](https://github.com/AutomatestHQ/shaft/blob/main/shaft-skills/ce-addons/shaft-engine-users/addon.json)
   and
-  [shaft-skills/ce-pack/addon.json](https://github.com/ShaftHQ/shaft/blob/main/shaft-skills/ce-pack/addon.json);
+  [shaft-skills/ce-pack/addon.json](https://github.com/AutomatestHQ/shaft/blob/main/shaft-skills/ce-pack/addon.json);
   the agent route
   [addons.md](../harness/references/addons.md).
 
@@ -438,17 +438,17 @@ sessions, pass the flag (or set `CHAOS_ENGINE_LEAN_GROK_SKILLS=1`):
 
 ```bash
 # one-liner / bootstrap
-python3 bootstrap.py --repository ShaftHQ/chaos-engine --lean-grok-skills
+python3 bootstrap.py --repository AutomatestHQ/chaos-engine --lean-grok-skills
 
 # or after overlay exists
 python3 .chaos-engine/install.py install --project . --source … --commit … --lean-grok-skills
 ```
 
 Install from this repository. `--source` is a checkout of
-`ShaftHQ/chaos-engine` (this tree, or a detached worktree of one
+`AutomatestHQ/chaos-engine` (this tree, or a detached worktree of one
 commit). `--commit` is that commit's 40-hex SHA. A bare ref such as
 `--commit HEAD` is refused. Do not point `--source` at a
-`ShaftHQ/shaft` checkout; that repository only forwards the public
+`AutomatestHQ/shaft` checkout; that repository only forwards the public
 one-liner.
 
 ```bash
@@ -562,12 +562,12 @@ into the adopter payload. The installer also merges receipt-bound LF attributes 
 so Windows Git checkouts retain the exact owned bytes while unrelated
 `.gitattributes` rules remain untouched.
 
-The canonical one-liners above use the official `ShaftHQ/chaos-engine`
+The canonical one-liners above use the official `AutomatestHQ/chaos-engine`
 URLs. The scripts parse their invocation URL and do not write it into the
 adopter payload. `CHAOS_ENGINE_REPOSITORY` remains a local-file override when
 the invocation URL cannot be parsed (for example when you run `install.sh` from a
 checked-out tree). With neither a parsable URL nor that variable, the scripts
-default to `ShaftHQ/chaos-engine` `main`. Change into the target project or folder first; both scripts
+default to `AutomatestHQ/chaos-engine` `main`. Change into the target project or folder first; both scripts
 install into the current working directory.
 
 Python is not required before either command. The wrapper bootstraps Python as
@@ -600,13 +600,13 @@ cache purge removes only exact receipt-verified cache content.
 POSIX:
 
 ```bash
-url="https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"; curl -fsSL "$url" | bash -s -- "$url" --with-maven-tools
+url="https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"; curl -fsSL "$url" | bash -s -- "$url" --with-maven-tools
 ```
 
 PowerShell:
 
 ```powershell
-$installer = irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1"; & ([scriptblock]::Create($installer)) -WithMavenTools
+$installer = irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1"; & ([scriptblock]::Create($installer)) -WithMavenTools
 ```
 
 Inspect the linked installer and [bootstrap.py](../bootstrap.py) first when policy
@@ -858,9 +858,9 @@ and no prior ChaosEngine install.
    `python3 .chaos-engine/install.py doctor --project .`
 
 Expect install + healthy human doctor within **300 seconds**. CI attaches the
-fresh-account phase stopwatch from ShaftHQ/shaft
-[scripts/ci/chaos_engine_live_installer_acceptance.py](https://github.com/ShaftHQ/shaft/blob/main/scripts/ci/chaos_engine_live_installer_acceptance.py)
-as evidence on that reference profile. Fixture helper in that repository (run from a ShaftHQ/shaft checkout; it is not in this tree):
+fresh-account phase stopwatch from AutomatestHQ/shaft
+[scripts/ci/chaos_engine_live_installer_acceptance.py](https://github.com/AutomatestHQ/shaft/blob/main/scripts/ci/chaos_engine_live_installer_acceptance.py)
+as evidence on that reference profile. Fixture helper in that repository (run from a AutomatestHQ/shaft checkout; it is not in this tree):
 
 `python3 scripts/ci/chaos_engine_empty_project_smoke.py --output /tmp/ce-smoke.json`
 
@@ -869,7 +869,7 @@ issue and paste the full doctor output (including fix-next lines).
 
 ## Self-heal (official install paths)
 
-Required third-party companions, dependencies, skills, and MCPs are **self-healed** by the ChaosEngine installer/doctor using each item's official install or CE vendor publish path (not ad-hoc workarounds). If deterministic heal is impossible, doctor writes an agentic handoff with the exact official command. Policy: [#5811](https://github.com/ShaftHQ/shaft/issues/5811).
+Required third-party companions, dependencies, skills, and MCPs are **self-healed** by the ChaosEngine installer/doctor using each item's official install or CE vendor publish path (not ad-hoc workarounds). If deterministic heal is impossible, doctor writes an agentic handoff with the exact official command. Policy: [#5811](https://github.com/AutomatestHQ/shaft/issues/5811).
 
 ## Troubleshooting
 
@@ -901,8 +901,8 @@ python3 .chaos-engine/install.py repair --project . --component plugins
 
 ### `tool.py` says primary checkout HEAD != origin/main
 
-On ShaftHQ/shaft (or any checkout that ships
-[tools/repository-map/resolve_mempalace.py](https://github.com/ShaftHQ/shaft/blob/main/tools/repository-map/resolve_mempalace.py)), ChaosEngine pins the shared
+On AutomatestHQ/shaft (or any checkout that ships
+[tools/repository-map/resolve_mempalace.py](https://github.com/AutomatestHQ/shaft/blob/main/tools/repository-map/resolve_mempalace.py)), ChaosEngine pins the shared
 **Memory** store to the primary checkout's `origin/main` revision.
 
 - `memory` / `memory-mcp` **hard-fail** when primary `HEAD` is not exactly
@@ -1207,7 +1207,7 @@ so every supported host shares the same outcomes.
 
 ## Latency budgets
 
-CI ([tests/scripts/test_ce_h2_gates.py](https://github.com/ShaftHQ/shaft/blob/main/tests/scripts/test_ce_h2_gates.py)) fails when a per-turn command exceeds its budget:
+CI ([tests/scripts/test_ce_h2_gates.py](https://github.com/AutomatestHQ/shaft/blob/main/tests/scripts/test_ce_h2_gates.py)) fails when a per-turn command exceeds its budget:
 `tool.py entry` under 1 s, `retrieve --store graphify` under 5 s, `install.py doctor --json`
 under 10 s on a fixture project.
 
@@ -1222,7 +1222,7 @@ skipped; the latest-version lookup is cached for 24 h and offline counts as curr
 Selected add-ons may ship `post-install.json`. On a Shaft consumer that file's
 agentic one-liner is an offer (default No, 10 s timeout, never in CI, and never
 without a TTY). Accepting it does not replace the skills add-on. The same
-default applies to the upgrader prompt. A ShaftHQ/shaft checkout does
+default applies to the upgrader prompt. A AutomatestHQ/shaft checkout does
 not use that offer: after the core install it runs the pack `postInstall`
 (`scripts/mcp/install_shaft_agentic_tools.py --install-shaft-skills --install-shaft-cli`)
 unless `--skip-pack-post-install` is set. If that command fails, the core

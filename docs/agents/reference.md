@@ -6,7 +6,7 @@ Version 1.20261214.4.
 
 | Key | Default | Flag or env | Source |
 | --- | --- | --- | --- |
-| `source.repository` | `ShaftHQ/chaos-engine` | CHAOS_ENGINE_REPOSITORY | [owner](../../harness/runtime/install_options.py#L126) |
+| `source.repository` | `AutomatestHQ/chaos-engine` | CHAOS_ENGINE_REPOSITORY | [owner](../../harness/runtime/install_options.py#L126) |
 | `source.ref` | `main` | --branch | [owner](../../harness/runtime/install_options.py#L137) |
 | `source.version` | `latest` | --version | [owner](../../harness/runtime/install_options.py#L150) |
 | `source.channel` | `main` | --channel | [owner](../../harness/runtime/install_options.py#L163) |

@@ -61,7 +61,7 @@ answer with an unneeded live agent is incomplete.
 1. The Architect-Orchestrator is the most capable model at high reasoning. It refines requirements, decides architecture, writes the detailed plan and spec, decomposes tasks, selects model and effort, and oversees verification. It does not implement when it is delegating.
 2. Model and effort follow the delegation ladder in the router. Do not add a second effort rule here.
 3. Quota-exhaustion failover: when the active delegate exhausts usage or quota, checkpoint state and continue on the next cheapest qualified model named by the delegation ladder. Do not open a second fallback ladder.
-4. Default pickup: every ChaosEngine delegate resolves its project to `ShaftHQ/chaos-engine` unless the brief or `--project` names another repository.
+4. Default pickup: every ChaosEngine delegate resolves its project to `AutomatestHQ/chaos-engine` unless the brief or `--project` names another repository.
 5. Plan persistence: record an orchestrated multi-step plan in a GitHub tracking issue so any later agent can resume from that ticket.
 6. PR model attribution: on orchestrated pull requests, report transparently in the PR description or review summary which model and reasoning effort executed each implementation wave and each independent review, with a short field note of what worked and what hit quota or stalled. Do not persist provider or model IDs into machine receipts or vendor-lock policy with this reporting.
 7. Pre-dispatch canary & stall failover: before assigning real work to a free or unproven third-party delegate gateway, run a fast pre-dispatch canary (a short-timeout prompt/tool-call readiness check). When breached, cancel immediately and fail over through the delegation ladder.

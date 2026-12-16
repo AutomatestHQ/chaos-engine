@@ -659,7 +659,7 @@ def _windows_shim_py() -> str:
         "    if '--migrate-to-user' not in argv:\n"
         "        argv.append('--migrate-to-user')\n"
         "    if '--repository' not in argv and not any(a.startswith('--repository=') for a in argv):\n"
-        "        argv.extend(['--repository', 'ShaftHQ/chaos-engine'])\n"
+        "        argv.extend(['--repository', 'AutomatestHQ/chaos-engine'])\n"
         "    if '--project' not in argv and not any(a.startswith('--project=') for a in argv):\n"
         "        argv.extend(['--project', str(Path.cwd())])\n"
         "    receipt = json.loads((root / 'user-receipt.json').read_text(encoding='utf-8'))\n"
@@ -729,7 +729,7 @@ if [ "$migrate" -eq 1 ]; then
   fi
   set -- "$@" --migrate-to-user
   if [ "$has_repo" -eq 0 ]; then
-    set -- "$@" --repository ShaftHQ/chaos-engine
+    set -- "$@" --repository AutomatestHQ/chaos-engine
   fi
   if [ "$has_proj" -eq 0 ]; then
     set -- "$@" --project "$PWD"

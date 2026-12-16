@@ -1118,7 +1118,7 @@ class InstallerUxTests(unittest.TestCase):
         self.assertIn("python3 .chaos-engine/install.py repair --project . --component <name>", filed)
         self.assertIn("python3 .chaos-engine/install.py doctor --project . --json", filed, )
         missing = BOOTSTRAP.heal_handoff_prompt("not available", "not a github url")
-        self._assert_fixed_issue_prompt(missing, "ShaftHQ/chaos-engine")
+        self._assert_fixed_issue_prompt(missing, "AutomatestHQ/chaos-engine")
         self.assertIn("run doctor --json until required components are healthy", missing)
         self.assertNotIn("python3 .chaos-engine/install.py repair", missing)
         with unittest.mock.patch.object(BOOTSTRAP.os, "name", "nt"):

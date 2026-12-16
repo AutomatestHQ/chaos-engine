@@ -1,6 +1,6 @@
 # Install or upgrade ChaosEngine into the current directory.
 # Run this from the target project folder:
-#   irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
+#   irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$ParseOnly,
@@ -713,7 +713,7 @@ function ConvertFrom-ChaosEngineRawUrl([string]$Text) {
     $digest = Get-ChaosEngineRepositoryDigest $repository
     # Nested forwarder whose folded owner/repository matches this digest
     # installs this repository at the root. Other forks keep their own tree.
-    if ($digest -eq "784908b613872582bc8185e13b6132a40ace924b406c1b60fa86c1d45eebd135" -and $prefix -eq "chaos-engine") {
+    if (($digest -in @("784908b613872582bc8185e13b6132a40ace924b406c1b60fa86c1d45eebd135", "3c182968cfeccd4fa251322f2efd50eed4db69ed434173818e83c4c61597bfcb", "1d8f1c41bb88945235b448e770f96a7eece5d24457e116d91ef3f02064aa2c92")) -and $prefix -eq "chaos-engine") {
         $repository = $script:ChaosEngineDefaultRepository
         $ref = "main"
         $prefix = ""
@@ -775,7 +775,7 @@ function Test-ChaosEngineRepository([string]$Repository) {
     return $Repository -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
 }
 
-$script:ChaosEngineDefaultRepository = "ShaftHQ/chaos-engine"
+$script:ChaosEngineDefaultRepository = "AutomatestHQ/chaos-engine"
 
 function Resolve-ChaosEngineSource {
     param([string[]]$Texts)
@@ -799,7 +799,7 @@ function Resolve-ChaosEngineSource {
         }
         # The standalone repository keeps the source at its root; other repositories
         # keep the legacy nested chaos-engine/ folder. bootstrap.py re-checks the layout.
-        if ($envRepository -ieq $script:ChaosEngineDefaultRepository -or $envRepository -ieq "ShaftHQ/chaosengine-harness") {
+        if ($envRepository -ieq $script:ChaosEngineDefaultRepository -or $envRepository -ieq "ShaftHQ/chaos-engine" -or $envRepository -ieq "ShaftHQ/chaosengine-harness") {
             return @{
                 Repository   = $envRepository
                 Ref          = $ref
