@@ -422,3 +422,17 @@ def test_897_additional_ecosystems_and_stubbed_scout_transport(tmp_path: Path) -
     tokio_txt = (domain_vault._kb_wiki_dir(repo) / "technology" / "dev" / "tokio.md").read_text(encoding="utf-8")
     assert "Official guide verified for tokio@1.42.0." in tokio_txt
     assert domain_vault.lint(repo) == []
+
+
+def test_6239_chaosbrain_heal_skips_protected_checkout(tmp_path: Path, monkeypatch) -> None:
+    repo = tmp_path / "protected-repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    monkeypatch.setenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", str(repo))
+    res = chaosbrain_heal.probe_and_heal_pillars(repo, auto_heal=True)
+    assert res["protected"] is True
+    assert res["healed"] == []
+    assert not (repo / ".agents").exists()
+    assert not (repo / ".chaos-engine-user").exists()
+    hooks_res = chaosbrain_heal.ensure_user_scope_project_hooks(repo)
+    assert hooks_res["status"] == "skipped-protected"

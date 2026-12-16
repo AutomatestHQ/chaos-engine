@@ -23,6 +23,28 @@ DEFAULT_STAMP_TTL_S = 3600.0
 _HOOK_HOST_CONFIGS = ("claude", "gemini", "cursor")
 
 
+def _is_protected_checkout(project: Path) -> bool:
+    """Return True when `project` is inside a checkout guarded by CHAOS_ENGINE_PROTECTED_CHECKOUTS (#6239)."""
+    items = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
+    if not items:
+        return False
+    try:
+        resolved = project.resolve()
+    except OSError:
+        resolved = project
+    for item in items:
+        cand = Path(item)
+        if project == cand:
+            return True
+        try:
+            cand_resolved = cand.resolve()
+        except OSError:
+            continue
+        if resolved == cand_resolved or cand_resolved in resolved.parents:
+            return True
+    return False
+
+
 def _sibling_module(name: str) -> Any | None:
     try:
         return __import__(f"runtime.{name}", fromlist=[name])
@@ -397,6 +419,17 @@ def probe_and_heal_pillars(
 ) -> dict[str, object]:
     """Probe Memory, MemPalace, Graphify, and 3-arm DSL/Wiki pillars, auto-healing any missing or drifted pillar."""
     root = Path(project).resolve()
+    if _is_protected_checkout(root):
+        states, arms = _pillar_states(root)
+        status = "healthy" if all(states.values()) else ("partial" if any(states.values()) else "uninitialized")
+        return {
+            "status": status,
+            "cached": False,
+            "protected": True,
+            "pillars": states,
+            "arms": {k: arms[k] for k in ("product", "business", "technology", "technology_stale")},
+            "healed": [],
+        }
     stamp_path = _stamp_dir(root) / CHAOSBRAIN_STAMP_FILE
     cached = _stamp_fresh(stamp_path, expected_key=str(root), ttl_s=stamp_ttl_s)
     if cached is not None and _cache_still_valid(root, cached):
@@ -803,6 +836,8 @@ def ensure_user_scope_project_hooks(
 ) -> dict[str, object]:
     """Idempotently ensure non-destructive per-project hook pointers on first prompt under `--scope user` (#891 S3)."""
     root = Path(project).resolve()
+    if _is_protected_checkout(root):
+        return {"status": "skipped-protected", "created": [], "preserved": []}
     if not (root / ".git").exists():
         return {"status": "skipped-non-project", "created": [], "preserved": []}
 
