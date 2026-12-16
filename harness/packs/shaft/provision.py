@@ -481,7 +481,7 @@ def ensure_shaft_provisioned(
                 _write_sentinel(spath, deferred, sync_mod)
             if not sync_mod._quiet(environ=env):
                 print(
-                    f"warning: SHAFT provisioning deferred (offline/network unavailable); will retry automatically.",
+                    f"warning: SHAFT provisioning deferred ({deferred['error']}); will retry automatically.",
                     file=stream,
                     flush=True,
                 )

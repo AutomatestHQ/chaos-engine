@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
 
@@ -338,6 +338,10 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
             "CHAOS_ENGINE_USER_DIR": str(user_data),
             "CHAOS_ENGINE_STATE_DIR": str(user_state),
             "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+            "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+            "CHAOS_ENGINE_SKIP_TOOLS": "0",
+            "CHAOS_ENGINE_OFFLINE": "0",
+            "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
             "PATH": os.environ.get("PATH", ""),
         }
         calls, fake_runner = _healthy_fake_runner_factory(env, detect)
@@ -351,7 +355,7 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
             quiet_stdout=True,
             environ=env,
         )
-        assert res1["status"] == "provisioned"
+        assert res1["status"] == "provisioned", res1
         assert not (proj / ".chaos-engine").exists()
         assert (user_data / "cache" / "shaft" / "skills" / OLD / "shaft-developer" / "SKILL.md").is_file()
         assert (home / ".claude" / "skills" / "shaft-developer" / "SKILL.md").is_file()
@@ -413,6 +417,10 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
             "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
             "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
             "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+            "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+            "CHAOS_ENGINE_SKIP_TOOLS": "0",
+            "CHAOS_ENGINE_OFFLINE": "0",
+            "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
             "PATH": os.environ.get("PATH", ""),
         }
         proj_a = tmp_path / "proj-a"
@@ -426,7 +434,7 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
         res_a = prov.ensure_shaft_provisioned(
             proj_a, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
         )
-        assert res_a["status"] == "provisioned"
+        assert res_a["status"] == "provisioned", res_a
         assert res_a["skills"]["downloads"] >= 1
 
         res_b = prov.ensure_shaft_provisioned(
@@ -455,6 +463,10 @@ def test_offline_degradation_and_recovery(tmp_path):
         "CHAOS_ENGINE_USER_HOME": str(home),
         "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
         "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
+        "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+        "CHAOS_ENGINE_SKIP_TOOLS": "0",
+        "CHAOS_ENGINE_OFFLINE": "0",
+        "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
         "PATH": os.environ.get("PATH", ""),
     }
     proj = tmp_path / "offline-proj"
@@ -487,7 +499,7 @@ def test_offline_degradation_and_recovery(tmp_path):
         res_ok = prov.ensure_shaft_provisioned(
             proj, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=online_env
         )
-        assert res_ok["status"] == "provisioned"
+        assert res_ok["status"] == "provisioned", res_ok
         assert len(calls) == 1
     finally:
         server.close()
@@ -512,6 +524,10 @@ def test_concurrency_lock_double_checked_once(tmp_path):
             "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
             "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
             "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+            "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+            "CHAOS_ENGINE_SKIP_TOOLS": "0",
+            "CHAOS_ENGINE_OFFLINE": "0",
+            "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
             "PATH": os.environ.get("PATH", ""),
         }
         proj = tmp_path / "conc-proj"
@@ -601,9 +617,9 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
             {"CHAOS_ENGINE_USER_HOME": "C:/Users/dev", "LOCALAPPDATA": "C:/Users/dev/AppData/Local"}
         )
         assert "AppData" in str(win_root) and str(win_root).endswith("chaos-engine")
-    with mock.patch.object(detect.os, "name", "posix"), mock.patch.object(detect.sys, "platform", "darwin"):
+    with mock.patch.object(detect.os, "name", "posix"), mock.patch.object(detect.sys, "platform", "darwin"), mock.patch.object(detect, "Path", PurePosixPath):
         mac_root = detect._ce_user_data_root({"CHAOS_ENGINE_USER_HOME": "/Users/dev"})
-        assert mac_root == Path("/Users/dev/Library/Application Support/chaos-engine")
+        assert mac_root == PurePosixPath("/Users/dev/Library/Application Support/chaos-engine")
 
     spath = prov.sentinel_path(protected, scope="project", environ={})
     spath.parent.mkdir(parents=True, exist_ok=True)
@@ -647,6 +663,8 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
             "CHAOS_ENGINE_HOOK_LAYER": "user",
             "CHAOS_ENGINE_PROJECT_DIR": str(proj),
             "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+            "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+            "CHAOS_ENGINE_SKIP_TOOLS": "0",
             "CHAOS_ENGINE_QUIET": "1",
         }
         sys.modules.pop("bootstrap", None)
@@ -728,6 +746,8 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
             "CHAOS_ENGINE_USER_DIR": str(udata),
             "CHAOS_ENGINE_STATE_DIR": str(ustate),
             "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+            "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+            "CHAOS_ENGINE_SKIP_TOOLS": "0",
             "CHAOS_ENGINE_QUIET": "1",
         }
         calls, fake_runner = _healthy_fake_runner_factory(env, detect)

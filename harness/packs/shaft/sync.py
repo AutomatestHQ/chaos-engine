@@ -709,7 +709,7 @@ def _write_addon(source: Path, name: str, files: dict[str, bytes], receipt: dict
 
 def _quiet(*, environ: Mapping[str, str] | None = None) -> bool:
     env = os.environ if environ is None else environ
-    return str(env.get("CHAOS_ENGINE_QUIET") or "") == "1"
+    return str(env.get("CHAOS_ENGINE_QUIET") or "") == "1" or str(env.get("CHAOS_ENGINE_JSON") or "") == "1"
 
 
 def prepare(project: Path, source: Path, opener, *, requested: set[str] | None = None, removed: set[str] | None = None) -> dict[str, object]:
@@ -759,7 +759,13 @@ def _install_into(project, source, opener, info, *, dry_run: bool, offline: bool
         tag, commit = "local", "local"
         listed = _local_rows(project)
     else:
-        tag, commit = resolve_pin(project, info, opener, override)
+        tag, commit = resolve_pin(
+            project,
+            info,
+            opener,
+            override,
+            stream=(sys.stderr if _quiet() else sys.stdout),
+        )
         listed = [(relative, blob, b"") for relative, blob in _remote_rows(opener, commit)]
     grouped: dict[str, list[tuple[str, str, bytes, str]]] = {USER: [], CORE: []}
     core = info["kind"] == "core"

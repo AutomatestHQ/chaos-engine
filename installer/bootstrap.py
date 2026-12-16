@@ -8267,6 +8267,7 @@ def _provision_shaft_agentic_tools(
                 clients=clients,
                 requested=requested,
                 removed=removed,
+                quiet_stdout=bool(os.environ.get("CHAOS_ENGINE_JSON") == "1"),
             )
             return
         module = _load_shaft_sync_module(project, source)
