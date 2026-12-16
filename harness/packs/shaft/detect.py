@@ -427,7 +427,11 @@ def _is_core(project: Path, rules: dict[str, object]) -> bool:
             document = json.loads(profile.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             document = {}
-        if isinstance(document, dict) and document.get("repository") == rules.get("coreRepository"):
+        if isinstance(document, dict) and str(document.get("repository") or "").casefold() in {
+            str(rules.get("coreRepository") or "").casefold(),
+            "shafthq/shaft",
+            "shafthq/shaft_engine",
+        }:
             return True
     pom = project / "pom.xml"
     if not pom.is_file():

@@ -39,7 +39,7 @@ def _load_detect():
 
 detect = _load_detect()
 
-REPOSITORY = "ShaftHQ/SHAFT_ENGINE"
+REPOSITORY = "ShaftHQ/shaft"
 TREE_PREFIX = "shaft-skills"
 USER = detect.USER
 CORE = detect.CORE
@@ -56,7 +56,7 @@ ADDON_JSON = {
         "schemaVersion": 1,
         "kind": "addon",
         "name": CORE,
-        "description": "SHAFT skills for a checkout of ShaftHQ/SHAFT_ENGINE.",
+        "description": "SHAFT skills for a checkout of ShaftHQ/shaft.",
         "useWhen": "This directory is the SHAFT_ENGINE repository.",
         "requires": [USER],
         "distribution": "repository",

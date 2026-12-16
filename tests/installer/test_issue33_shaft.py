@@ -32,7 +32,7 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry, packs_root  # noqa: E402
 OLD = "10.4.20261108"
 NEW = "10.4.20261112"
-REPO = "ShaftHQ/SHAFT_ENGINE"
+REPO = "ShaftHQ/shaft"
 
 
 def _modules():
@@ -58,7 +58,7 @@ def _files(tag: str) -> dict[str, bytes]:
     files["shaft-cli/SKILL.md"] = f"skill {tag}\n".encode()
     files["shaft-assertions/SKILL.md"] = f"assert {tag}\n".encode()
     files["references/guide.md"] = f"guide {tag}\n".encode()
-    files["ce-pack/profile.json"] = b'{"repository":"ShaftHQ/SHAFT_ENGINE"}\n'
+    files["ce-pack/profile.json"] = b'{"repository":"ShaftHQ/shaft"}\n'
     files["ce-pack/entrypoint.md"] = b"entrypoint\n"
     files["scripts/mcp/install.sh"] = b"nope\n"
     files["scripts/mcp/install.ps1"] = b"nope\n"
@@ -530,7 +530,7 @@ def test_harness_fixture_origin_does_not_capture_shaft_downloads(monkeypatch):
     token_fn = lambda: ("shaft-test-token", "test")
     monkeypatch.setattr(sync.bootstrap, "github_request_token", token_fn)
     monkeypatch.setitem(sync.bootstrap._read_url_bytes.__globals__, "github_request_token", token_fn)
-    url = ("https://raw.githubusercontent.com/ShaftHQ/SHAFT_ENGINE/" "10.4.20261108/shaft-skills/ce-addons/shaft-engine-users/addon.json")
+    url = ("https://raw.githubusercontent.com/ShaftHQ/shaft/" "10.4.20261108/shaft-skills/ce-addons/shaft-engine-users/addon.json")
     with pytest.raises(urllib.error.URLError):
         sync._read(opener, url)
     assert seen == [url]
