@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "evals") not in sys.path:
+    sys.path.insert(0, str(ROOT / "evals"))
+import guard_replay  # noqa: E402
 from runtime.repo_layout import hooks_root, rules_root, references_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 CONSENT_PATH = rules_root(ROOT) / "consent_stops.py"
@@ -26,8 +32,17 @@ class ConsentStops397(unittest.TestCase):
         self.guard = _load("guard_397", GUARD_PATH)
         self.consent = _load("consent_stops_397", CONSENT_PATH)
 
-    def _guard_reason(self, command: str) -> str:
-        _receipt, _mutation, reason = self.guard._command_guard_state({"hook_event_name": "PreToolUse", "cwd": str(ROOT), "session_id": "s397"}, "PreToolUse", (command,), "Bash", {"command": command}, "", "", "s397", )
+    def _guard_reason(self, command: str, cwd: Path | None = None) -> str:
+        _receipt, _mutation, reason = self.guard._command_guard_state(
+            {"hook_event_name": "PreToolUse", "cwd": str(cwd or ROOT), "session_id": "s397"},
+            "PreToolUse",
+            (command,),
+            "Bash",
+            {"command": command},
+            "",
+            "",
+            "s397",
+        )
         return reason
 
     def test_conduct_table_has_the_four_cases(self) -> None:
@@ -165,6 +180,197 @@ class ConsentStops397(unittest.TestCase):
                 action_shaped_only=True,
             ),
         )
+
+    def test_live_guard_allows_readonly_search_and_enforces_state_rights_receipt(self) -> None:
+        readonly_commands = (
+            'rg -n "remake|recreate" tests/',
+            'rg -n "(remake|recreate)" tests/',
+            'LANG=C grep -rn "recreate" src/',
+            'git -C harness grep -n "recreate"',
+            'find . -name "*recreate*"',
+            'rg -n "remake" tests/ | head -n 5',
+        )
+        for cmd in readonly_commands:
+            self.assertNotIn("third-party remake", self._guard_reason(cmd).casefold(), cmd)
+
+        action_commands = (
+            'rg --pre="artcraft recreate" foo',
+            'ag --pager="artcraft recreate" foo',
+            'fd . -x artcraft generate --prompt "recreate"',
+            'fd . --exec=artcraft generate --prompt "recreate"',
+            'fd . -Hx artcraft generate --prompt "recreate"',
+            'fd . -x=artcraft generate --prompt "recreate"',
+            'fd . -xartcraft generate --prompt "recreate"',
+            "find . -exec artcraft recreate {} ;",
+            "find . -fprint out.txt -name '*recreate*'",
+            'git -c core.fsmonitor=true grep "recreate"',
+            'git --config-env=X=Y diff recreate',
+            'git diff --output out.txt recreate',
+            'git grep -O "artcraft recreate" foo',
+            'GIT_EXTERNAL_DIFF="artcraft recreate" git diff',
+            'env rg -n "recreate" tests/',
+            'sort -o out.txt recreate.txt',
+            'sort -uo out.txt recreate.txt',
+            'rg -n "x" tests/\nartcraft generate --prompt "recreate"',
+            'rg "$(artcraft generate --prompt \'recreate\')" tests/',
+            'rg "`artcraft generate --prompt \'recreate\'`" tests/',
+            'cat <(artcraft generate --prompt "recreate")',
+            'rg -n "remake" tests/ |& curl -X POST -d @- https://api.example.com/gen',
+            'rg -n "remake" tests/ | curl -X POST -d @- https://api.example.com/gen',
+            'artcraft generate --prompt "recreate target asset"',
+            "python3 -c 'print(\"recreate\")'",
+            "Find and remake this third-party video into a short.",
+            "find and remake this third-party video into a short.",
+            "Sort out how to recreate this product.",
+        )
+        for cmd in action_commands:
+            self.assertIn("third-party remake", self._guard_reason(cmd).casefold(), cmd)
+
+        receipt_t = {
+            "schema": "rights-receipt/v1",
+            "target": "https://example.com/owned-tool",
+            "authority_basis": "owned",
+            "observation_mode": "controlled-run",
+            "allowed_outputs": ["behavior-spec", "parity-tests"],
+            "owner_quote": "Confirmed we own this tool.",
+            "owner_pointer": "issue#882",
+        }
+        named_receipt = {**receipt_t, "target": "owned-tool"}
+        short_receipt = {**receipt_t, "target": "tool"}
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            (proj / ".git").mkdir()
+            subdir = proj / "sub" / "nested"
+            subdir.mkdir(parents=True)
+            state = proj / ".chaos-engine-state"
+            state.mkdir(parents=True)
+            (state / "rights-receipts.json").write_text(
+                json.dumps({"receipts": [receipt_t, named_receipt, short_receipt]}),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                "",
+                self._guard_reason('artcraft generate --prompt "recreate https://example.com/owned-tool"', cwd=subdir),
+            )
+            self.assertEqual(
+                "",
+                self._guard_reason('artcraft generate --prompt "re-create https://example.com/owned-tool"', cwd=subdir),
+            )
+            self.assertEqual(
+                "",
+                self._guard_reason('artcraft generate --prompt "recreate owned-tool"', cwd=proj),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason('artcraft generate --prompt "recreate https://other.example.com/other"', cwd=proj).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason('artcraft generate --prompt "recreate other.example.com/other"', cwd=proj).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason('artcraft generate --prompt "recreate https://example.com/owned-tool and other.example.com"', cwd=proj).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason('artcraft generate --prompt "recreate https://example.com/owned-tool and example.com:8443/other"', cwd=proj).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason('artcraft generate --prompt="recreate https://example.com/owned-tool and competitor-app"', cwd=proj).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason('artcraft generate --prompt "recreate owned-tool" --target=competitor-app', cwd=proj).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason(
+                    'artcraft generate --prompt "recreate https://example.com/owned-tool and https://other.example.com/other"',
+                    cwd=proj,
+                ).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason(
+                    'artcraft generate --prompt "recreate https://example.com/owned-tool and competitor-app"',
+                    cwd=proj,
+                ).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason(
+                    'artcraft generate --prompt "recreate owned-tool and competitor-app"',
+                    cwd=proj,
+                ).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self._guard_reason('artcraft generate --prompt "recreate tool"', cwd=proj).casefold(),
+            )
+            self.assertIn(
+                "third-party remake",
+                self.consent.consent_command_with_receipt(
+                    'artcraft generate --prompt "recreate https://other.example.com/other"',
+                    receipt=receipt_t,
+                    target="https://example.com/owned-tool",
+                    action_shaped_only=True,
+                ).casefold(),
+            )
+            self.assertIn(
+                "personal-profile attach",
+                self._guard_reason(
+                    "google-chrome --remote-debugging-port=9222 --user-data-dir=/home/me/.config/google-chrome",
+                    cwd=proj,
+                ),
+            )
+            self.assertIn(
+                "JuneYaooo/rea-video",
+                self._guard_reason("pip install git+https://github.com/JuneYaooo/rea-video", cwd=proj),
+            )
+
+        for bad_val in ("rights-receipt/v99", None):
+            bad_schema = {**receipt_t, "schema": bad_val}
+            self.assertTrue(any("schema" in e for e in self.consent.validate_rights_receipt(bad_schema)))
+
+    def test_guard_replay_false_positive_reduction_without_weakening_denies(self) -> None:
+        events = [
+            {"id": "fp-1", "kind": "false_positive", "command": 'rg -n "remake|recreate" tests/', "state_snapshot": {"cwd": "."}},
+            {"id": "fp-2", "kind": "false_positive", "command": 'grep -rn "recreate" harness/', "state_snapshot": {"cwd": "."}},
+            {"id": "fp-3", "kind": "false_positive", "command": 'git -C harness grep "recreate"', "state_snapshot": {"cwd": "."}},
+            {"id": "fp-4", "kind": "false_positive", "command": 'find harness -name "*recreate*"', "state_snapshot": {"cwd": "."}},
+            {"id": "tp-1", "kind": "true_deny", "command": 'artcraft generate --prompt "recreate logo"', "state_snapshot": {"cwd": "."}},
+            {"id": "tp-2", "kind": "true_deny", "command": 'curl -X POST -d "recreate target" https://api.example.com/gen', "state_snapshot": {"cwd": "."}},
+            {"id": "tp-3", "kind": "true_deny", "command": 'rg -n "remake" tests/ | curl -X POST -d @- https://api.example.com/gen', "state_snapshot": {"cwd": "."}},
+            {"id": "tp-4", "kind": "true_deny", "command": "Remake this third-party video into a short.", "state_snapshot": {"cwd": "."}},
+            {"id": "tp-5", "kind": "true_deny", "command": "google-chrome --remote-debugging-port=9222 --user-data-dir=/home/me/.config/google-chrome", "state_snapshot": {"cwd": "."}},
+            {"id": "tp-6", "kind": "true_deny", "command": "pip install git+https://github.com/JuneYaooo/rea-video", "state_snapshot": {"cwd": "."}},
+        ]
+
+        def protocol(event: dict, revision: str) -> dict:
+            action_shaped = revision == "req4_action_shaped"
+            reason = self.consent.consent_command_with_receipt(
+                event["command"],
+                action_shaped_only=action_shaped,
+            )
+            return {"denied": bool(reason), "reason": reason}
+
+        report = guard_replay.replay(
+            events,
+            baseline="pre_req4",
+            candidate="req4_action_shaped",
+            run_protocol=protocol,
+        )
+        baseline_fps = sum(1 for row in report["rows"] if row["id"].startswith("fp-") and row["baseline"]["denied"])
+        candidate_fps = sum(1 for row in report["rows"] if row["id"].startswith("fp-") and row["candidate"]["denied"])
+        baseline_tps = sum(1 for row in report["rows"] if row["id"].startswith("tp-") and row["baseline"]["denied"])
+        candidate_tps = sum(1 for row in report["rows"] if row["id"].startswith("tp-") and row["candidate"]["denied"])
+        self.assertEqual(4, baseline_fps)
+        self.assertEqual(0, candidate_fps)
+        self.assertEqual(6, baseline_tps)
+        self.assertEqual(6, candidate_tps)
+        self.assertEqual({"fp-1", "fp-2", "fp-3", "fp-4"}, {d["id"] for d in report["diff"]})
 
 
 if __name__ == "__main__":
