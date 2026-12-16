@@ -2977,6 +2977,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             host_token = json.loads((installed / "manifest.json").read_text(encoding="utf-8"))["hostToken"]
             for path in installed.rglob("*"):
                 if path.is_file():
+                    path.chmod(path.stat().st_mode | 0o200)
                     data = path.read_bytes()
                     path.write_bytes(data.replace(b"\n", b"\r\n"))
 

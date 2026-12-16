@@ -482,41 +482,29 @@ def inventory_python(path: str, *, harness: bool) -> bool:
 
 
 def skill_catalog_failures(root: Path, paths: list[str]) -> list[str]:
-    """Fail when a changed on-demand skill is absent from the level-1 catalog.
-
-    Core and delivery skills are linked elsewhere. Only ``family: on-demand``
-    rows in ``harness-index.json`` must appear as ``../skills/<name>/SKILL.md``.
-    """
-    catalog = root / "references" / "level-1-catalog.md"
-    if not catalog.is_file():
-        catalog = root / "harness" / "references" / "level-1-catalog.md"
+    """Fail when a changed portable skill is absent from ``harness-index.json``."""
     index_path = root / "harness" / "manifests" / "harness-index.json"
     if not index_path.is_file():
         index_path = root / "manifests" / "harness-index.json"
     if not index_path.is_file():
         index_path = root / "harness-index.json"
-    if not catalog.is_file() or not index_path.is_file():
+    if not index_path.is_file():
         return []
     try:
-        text = catalog.read_text(encoding="utf-8")
         entries = json.loads(index_path.read_text(encoding="utf-8")).get("entries")
     except (OSError, UnicodeError, json.JSONDecodeError):
-        return ["level-1 catalog or harness index is unreadable"]
+        return ["harness index is unreadable"]
     if not isinstance(entries, list):
         return []
-    on_demand = {
-        str(entry.get("path"))
-        for entry in entries
-        if isinstance(entry, dict) and entry.get("family") == "on-demand"
-    }
+    indexed = {str(entry.get("path")) for entry in entries if isinstance(entry, dict) and entry.get("path")}
     failures: list[str] = []
     for path in paths:
         normalized = path.replace("\\", "/")
-        match = re.fullmatch(r"(?:chaos-engine/)?(skills/[^/]+/SKILL\.md)", normalized)
-        if match is None or match.group(1) not in on_demand:
+        match = re.fullmatch(r"(?:(?:harness|chaos-engine)/)?(skills/[^/]+/SKILL\.md)", normalized)
+        if match is None:
             continue
-        if f"../{match.group(1)}" not in text:
-            failures.append(f"on-demand skill missing from level-1-catalog.md: {match.group(1)}")
+        if match.group(1) not in indexed:
+            failures.append(f"skill missing from harness-index.json: {match.group(1)}")
     return failures
 
 

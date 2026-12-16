@@ -188,8 +188,10 @@ def test_identity_keeps_the_truth_block_and_adds_step_back():
     peer = text.index("- Peer:")
     assert lean < step < peer
     assert "## Identity: step back before patching" in execution_workflows_corpus(ROOT)
-    harness_map = (references_root(ROOT) / "harness-map.md").read_text(encoding="utf-8")
-    assert "`references/execution-workflows.md`" in harness_map
+    harness_map_text = (references_root(ROOT) / "harness-map.md").read_text(encoding="utf-8")
+    assert "harness-index.json" in harness_map_text
+    from runtime import harness_map as _hm
+    assert "references/execution-workflows.md" in {p for _, p in _hm.mapped_files(harness_root(ROOT))}
 
 
 def _published_grok_project(tmp_path: Path) -> Path:

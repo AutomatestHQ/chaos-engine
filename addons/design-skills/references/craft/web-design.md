@@ -82,9 +82,10 @@ Score each deliverable against these anchors; quote the evidence (frame, check o
   homepage specs before handoff and update them with the text unchanged.
 - Install from the repository's lockfile: `yarn.lock` means
   `yarn install --frozen-lockfile`; `npm ci` needs `package-lock.json`.
-- Before merge, follow the delivery cycle: two independent adversarial reviews
-  on the green head. On a landing page a review caught a reduced-motion blocker
-  and a PR gate that filtered out the new tests.
+- Before merge, follow the 1-vs-2 adversarial review floor in `delivery-cycle.md`
+  (1 fresh-context review for reversible changes; 2 sequential reviews for
+  public-contract, irreversible, or outbound work). On a landing page a review
+  caught a reduced-motion blocker and a PR gate that filtered out the new tests.
 
 - Renaming a locked name ships on every surface in one release (decks,
   docs, site chips, aria labels); grep for the old name before sign-off.

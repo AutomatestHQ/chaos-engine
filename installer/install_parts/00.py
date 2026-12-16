@@ -1514,11 +1514,11 @@ def is_generated_python_cache(relative: Path) -> bool:
 
 
 def is_generated_runtime_file(relative: Path) -> bool:
-    """The entry stamp under runtime/ is not packaged ownership (#6532).
+    """Generated runtime files under .chaos-engine/ are not packaged ownership (#6532, #893).
 
-    Packaged modules live in that directory too. Only the stamp is generated.
+    Packaged modules live in that directory too. Only generated runtime files/manifests are exempt.
     """
-    return relative.as_posix() == "runtime/entry-stamp"
+    return relative.as_posix() in {"runtime/entry-stamp", "manifests/skills-integrity.sha256"}
 
 
 def is_addon_receipt(relative: Path) -> bool:

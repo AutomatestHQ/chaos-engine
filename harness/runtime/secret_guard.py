@@ -76,6 +76,7 @@ MIN_ENTROPY_LENGTH = 20
 _WEBDRIVER_SESSION_UUID_OR_HEX = re.compile(
     rb"^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32,40})$"
 )
+_SHA256_HEX = re.compile(rb"^[0-9a-fA-F]{64}$")
 _FRAMEWORK_TRACE_CONTEXT = re.compile(
     rb"(?i)(?:Capabilities\s*\{|Build info:|Driver info:|RemoteWebDriver|WebDriverException|"
     rb"org\.openqa\.selenium|io\.appium|bstack:options|browserstack|allure)"
@@ -247,7 +248,7 @@ def _has_high_entropy_generic_key(
         raw_val = match.group(1)
         if len(raw_val) < MIN_ENTROPY_LENGTH:
             continue
-        if _WEBDRIVER_SESSION_UUID_OR_HEX.fullmatch(raw_val) is not None:
+        if _WEBDRIVER_SESSION_UUID_OR_HEX.fullmatch(raw_val) is not None or _SHA256_HEX.fullmatch(raw_val) is not None:
             continue
         if not (re.search(rb"\d", raw_val) and re.search(rb"[A-Za-z]", raw_val)):
             continue
@@ -287,6 +288,7 @@ def findings(
     if any(
         re.search(rb"\d", match.group(2))
         and re.search(rb"[A-Za-z]", match.group(2))
+        and _SHA256_HEX.fullmatch(match.group(2).rstrip(b".,;)")) is None
         and not _is_benign_framework_session_id(path, data, match)
         and not any(pat.search(match.group(2).decode("utf-8", errors="ignore")) for pat in gl_regexes)
         for match in ASSIGNMENT.finditer(data)

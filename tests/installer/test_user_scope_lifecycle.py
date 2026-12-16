@@ -12,6 +12,12 @@ _PROBE={"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_pa
 READ,SESSION=json.dumps(_PROBE),json.dumps({"session_id":"sess-1",**_PROBE})
 STAGES=("Resolve source","Download source","Install core","Activate clients","Verify installation")
 _CLEAR=("CI","CE_HOOK_TRACE",*(f"CHAOS_ENGINE_{n}"for n in"MODE SCOPE VERSION BRANCH REPOSITORY DRY_RUN NO_INPUT SKIP_TOOLS CONSUMER HOST JSON QUIET USER_HOSTS HOOK_LAYER USER_PAYLOAD OFFLINE".split()))
+def _rmtree_ro(path):
+ if path.exists():
+  def _on_err(fn,p,exc):
+   os.chmod(p,0o700)
+   fn(p)
+  shutil.rmtree(path,onexc=_on_err)if sys.version_info>=(3,12)else shutil.rmtree(path,onerror=_on_err)
 def _load(name,path):
  import importlib.util
  spec=importlib.util.spec_from_file_location(name,path)
@@ -342,3 +348,110 @@ def test_issue_769_doctor_user_scope_reports_origin_drift_only_in_harness_checko
  subprocess.run(["git","-C",str(consumer_repo),"update-ref","refs/remotes/origin/main",c_sha],check=True)
  c_doc=user_layer.doctor_user_scope(project=consumer_repo,probe_hooks=False)
  assert"origin-drift"not in c_doc["components"]
+def _seed_all_eight_host_hooks(project,hosts,surfaces):
+ agy=project/".agents/hooks.json"
+ agy.parent.mkdir(parents=True,exist_ok=True)
+ agy.write_text(json.dumps({"my-linter":{"PostToolUse":[{"matcher":"edit_file","hooks":[{"type":"command","command":"./lint.sh"}]}]}},indent=2)+"\n",encoding=U)
+ cur=project/".cursor/hooks.json"
+ cur.parent.mkdir(parents=True,exist_ok=True)
+ cur.write_text(json.dumps({"version":1,"hooks":{"preToolUse":[{"command":"./foreign-cursor.sh"}]}},indent=2)+"\n",encoding=U)
+ foreign_oc=project/".opencode/plugins/foreign.js"
+ foreign_oc.parent.mkdir(parents=True,exist_ok=True)
+ foreign_oc.write_text("// foreign plugin\n",encoding=U)
+ for rel,ev in((".claude/settings.json","PreToolUse"),(".codex/hooks.json","Stop"),(".grok/hooks/lifecycle.json","PreToolUse"),(".gemini/settings.json","BeforeTool")):
+  fp=project/rel
+  fp.parent.mkdir(parents=True,exist_ok=True)
+  doc={"hooks":{ev:[{"hooks":[{"type":"command","command":f"./foreign-{ev}.sh"}]}]}}
+  if rel==".claude/settings.json":
+   doc["permissions"]={"allow":["Read"]}
+  fp.write_text(json.dumps(doc,indent=2)+"\n",encoding=U)
+ gh_foreign=project/".github/hooks/foreign.json"
+ gh_foreign.parent.mkdir(parents=True,exist_ok=True)
+ gh_foreign.write_text('{"keep":true}\n',encoding=U)
+ hosts.install(project,core_commit=PROJECT)
+ surfaces.install_cursor(project)
+ surfaces.install_opencode(project,mirror_skills=False)
+ surfaces.install_antigravity(project)
+ (project/".opencode/plugins/chaos-engine-receipt.js").write_text("// ChaosEngine research-receipt shim\n",encoding=U)
+def _assert_foreign_hooks_kept_and_ce_gone(project):
+ from runtime import hook_surfaces as hs,hosts as ho
+ assert not(project/".chaos-engine-hosts.json").exists()
+ assert not(project/".github/hooks/chaos-engine.json").exists()
+ assert(project/".github/hooks/foreign.json").is_file()
+ assert not(project/".opencode/plugins/chaos-engine/index.js").exists()
+ assert not(project/".opencode/plugins/chaos-engine-receipt.js").exists()
+ assert(project/".opencode/plugins/foreign.js").is_file()
+ agy_doc=json.loads((project/".agents/hooks.json").read_text(encoding=U))
+ assert set(agy_doc)=={"my-linter"}
+ cur_doc=json.loads((project/".cursor/hooks.json").read_text(encoding=U))
+ assert[e["command"]for e in cur_doc["hooks"]["preToolUse"]]==["./foreign-cursor.sh"]
+ for rel,ev in((".claude/settings.json","PreToolUse"),(".codex/hooks.json","Stop"),(".grok/hooks/lifecycle.json","PreToolUse"),(".gemini/settings.json","BeforeTool")):
+  raw=(project/rel).read_bytes()
+  doc=json.loads(raw.decode(U))
+  assert not any(ho.chaos_hook_command(h.get("command"))for gs in doc.get("hooks",{}).values()for g in gs for h in g.get("hooks",[]))
+  assert any(h.get("command")==f"./foreign-{ev}.sh"for g in doc["hooks"][ev]for h in g["hooks"])
+  if rel==".claude/settings.json":
+   assert doc["permissions"]=={"allow":["Read"]}
+ assert not any(hs._owned_command(e)for e in cur_doc["hooks"].get("preToolUse",[]))
+def test_issue_915_install_py_migrate_to_user_tears_down_project_and_clears_coexistence(bootstrap,installer,hosts,src,tmp_path):
+ from runtime import hook_surfaces as surfaces
+ life,c=Life(),_Cell(tmp_path)
+ subprocess.run(["git","init","-q",str(c.p)],check=True,capture_output=True)
+ installer.install(c.p,src,PROJECT)
+ hosts.install(c.p,core_commit=PROJECT)
+ surfaces.install_antigravity(c.p)
+ cu=c.p/".chaos-engine-user/custom.md"
+ cu.parent.mkdir(parents=True,exist_ok=True)
+ cu.write_text("keep-me\n",encoding=U)
+ args=installer.parser().parse_args(["install","--project",str(c.p),"--source",str(src),"--commit",A,"--migrate-to-user","--skip-tools","--yes","--json"])
+ with life.isolated(bootstrap,c):
+  r=installer._run_install_command(args,None,None)
+ assert isinstance(r,dict)
+ assert r["status"]=="installed"and r["scope"]=="user"
+ assert args._resolved_scope=="user"and args._user_scope is True and args._explicit_scope is True
+ assert r.get("migratedFromProject")is True and"coexistence"not in r
+ assert not(c.p/".chaos-engine").exists()
+ assert not(c.p/".chaos-engine-hosts.json").exists()
+ assert not(c.p/".agents/hooks.json").exists()
+ assert not(c.p/".claude/settings.json").exists()
+ assert cu.read_text(encoding=U)=="keep-me\n"
+def test_issue_915_absent_core_self_heal_all_eight_hosts_and_doctor(bootstrap,installer,hosts,src,tmp_path):
+ from runtime import git_hooks,hook_surfaces as surfaces,user_layer
+ for mode in("self-heal","scope-user"):
+  sub=tmp_path/mode;sub.mkdir()
+  life,c=Life(),_Cell(sub)
+  subprocess.run(["git","init","-q",str(c.p)],check=True,capture_output=True)
+  with life.isolated(bootstrap,c):
+   if mode=="self-heal":
+    rc,out,err=life.run(bootstrap,_argv(c.p,"--scope","user"),commit=A,source=src)
+    assert rc==0,(out,err)
+    installer.install(c.p,src,PROJECT)
+    _seed_all_eight_host_hooks(c.p,hosts,surfaces)
+    _rmtree_ro(c.p/".chaos-engine")
+    before_doc=user_layer.doctor_user_scope(project=c.p,probe_hooks=False)
+    assert before_doc["status"]=="recovery-required"
+    assert"orphan-project-hooks"in before_doc["components"]
+    assert before_doc["components"]["orphan-project-hooks"]["status"]=="recovery-required"
+    assert git_hooks.self_heal_cli(c.p,["--json"],ROOT/"harness/runtime/secret_guard.py")==0
+    after_doc=user_layer.doctor_user_scope(project=c.p,probe_hooks=False)
+    assert"orphan-project-hooks"not in after_doc["components"]
+    assert after_doc["status"]=="healthy"
+   else:
+    installer.install(c.p,src,PROJECT)
+    _seed_all_eight_host_hooks(c.p,hosts,surfaces)
+    _rmtree_ro(c.p/".chaos-engine")
+    args=installer.parser().parse_args(["install","--project",str(c.p),"--source",str(src),"--commit",A,"--scope","user","--skip-tools","--yes","--json"])
+    res=installer._run_install_command(args,None,None)
+    assert isinstance(res,dict)and res["status"]=="installed"and"coexistence"not in res
+    assert res.get("healedOrphanHooks")
+   _assert_foreign_hooks_kept_and_ce_gone(c.p)
+def test_issue_915_install_uninstall_absent_core_prepares_and_heals_hosts(installer,hosts,src,tmp_path):
+ from runtime import hook_surfaces as surfaces
+ proj=tmp_path/"proj";proj.mkdir()
+ subprocess.run(["git","init","-q",str(proj)],check=True,capture_output=True)
+ installer.install(proj,src,PROJECT)
+ _seed_all_eight_host_hooks(proj,hosts,surfaces)
+ _rmtree_ro(proj/".chaos-engine")
+ assert json.loads((proj/".chaos-engine-hosts.json").read_text(encoding=U))["phase"]=="installed"
+ installer.uninstall_with_dependencies(proj)
+ _assert_foreign_hooks_kept_and_ce_gone(proj)

@@ -14,17 +14,17 @@ services:
     ports: ["4444:4444"]
 ```
 
-For Hub + Node set `SE_NODE_MAX_SESSIONS` and `SE_NODE_OVERRIDE_MAX_SESSIONS=true` on the node. Dynamic Grid mounts the Docker socket (root-equivalent RCE risk if untrusted) — run only on trusted hosts. On arm64, pick `node-chromium`/`node-firefox` tags publishing arm64 manifests. Probe `GET /status` (`value.ready == true`; fallback `/wd/hub/status`) and `GET /graphql`. Video uses a `selenium/video` sidecar aimed at the node. Offline Selenium Manager uses `SE_OFFLINE=true` and `SE_CACHE_PATH`.
+For Hub+Node set `SE_NODE_MAX_SESSIONS` and `SE_NODE_OVERRIDE_MAX_SESSIONS=true`. Dynamic Grid mounts Docker socket (trusted hosts only). Pick arm64 `node-chromium`/`node-firefox` manifests on arm64. Probe `GET /status` (`value.ready == true`; fallback `/wd/hub/status`), `GET /graphql`. Video: `selenium/video` sidecar. Offline: `SE_OFFLINE=true`, `SE_CACHE_PATH`.
 
 ## Appium 3 and 4
 
-Node floors: Appium 3 `^20.19 || ^22.12 || >=24`, Appium 4 `^22.22.2 || ^24.15 || >=26` (`class=appium4` prefers `appium@4`, else `appium@3`). Listen on `http://127.0.0.1:4723/` (`/status`; `/wd/hub` only for legacy clients).
+Node floors: Appium 3 `^20.19 || ^22.12 || >=24`, Appium 4 `^22.22.2 || ^24.15 || >=26` (`class=appium4` -> `appium@4`, else `appium@3`). Listen on `http://127.0.0.1:4723/` (`/status`; `/wd/hub` legacy).
 
-After approval: `appium driver install uiautomator2` and `xcuitest`, verify with `appium driver doctor uiautomator2` and `appium driver list --installed --json` (or `npx --no-install`). Missing tarball: [appium-driver-npm-recover](../../../references/appium-driver-npm-recover.md) (`--source=npm <pkg>@<ver>`). Keep `execute-driver` disabled on shared servers.
+After approval: `appium driver install uiautomator2` and `xcuitest`; verify via `appium driver doctor uiautomator2` and `appium driver list --installed --json` (`npx --no-install`). Missing tarball: [appium-driver-npm-recover](../../../references/appium-driver-npm-recover.md) (`--source=npm <pkg>@<ver>`). Disable `execute-driver` on shared servers.
 
 ## Android SDK and AVD
 
-`ANDROID_HOME` and `ANDROID_SDK_ROOT` must match (mismatch = `unready`). Prefer `android sdk --version` / `android emulator list` when present; else legacy `cmdline-tools/latest/bin` (`sdkmanager`, `avdmanager`).
+`ANDROID_HOME` == `ANDROID_SDK_ROOT` (else `unready`). Prefer `android sdk --version` / `android emulator list`; fallback `cmdline-tools/latest/bin` (`sdkmanager`, `avdmanager`).
 
 | OS | Accel | ABI |
 | --- | --- | --- |
@@ -47,8 +47,19 @@ Stop with `adb emu kill`.
 
 ## iOS Simulator
 
-macOS only (`ios-sim` = `skipped` on Linux/Windows). Requires full Xcode (`xcode-select -p` -> Xcode) and a signing identity for XCUITest WebDriverAgent: `xcrun simctl boot <udid> && xcrun simctl bootstatus <udid> -b`.
+macOS only (`ios-sim`=`skipped` on Linux/Windows). Needs full Xcode (`xcode-select -p`) + WebDriverAgent signing: `xcrun simctl boot <udid> && xcrun simctl bootstatus <udid> -b`.
 
 ## Playwright, Testcontainers & Grids
 
-After approval, `npx playwright install`. Avoid `npx playwright install --with-deps` behind restricted proxies or rootless containers (it installs OS packages); bake OS libs into the image first and set `PLAYWRIGHT_BROWSERS_PATH` for `npx --no-install playwright --version`. Testcontainers needs `docker info` (`DOCKER_HOST` on Colima/OrbStack/rootless; `TESTCONTAINERS_RYUK_DISABLED=true` when Ryuk cannot reach containers). Deep guides: [appium-server-drivers.md](../../test-engineering/references/appium-server-drivers.md), [mobile-devices-emulators.md](../../test-engineering/references/mobile-devices-emulators.md), [browserstack.md](browserstack.md), [lambdatest.md](lambdatest.md).
+After approval, `npx playwright install`. Avoid `npx playwright install --with-deps` behind restricted proxies/rootless containers (installs OS libs); bake libs first and set `PLAYWRIGHT_BROWSERS_PATH` for `npx --no-install playwright --version`. Testcontainers needs `docker info` (`DOCKER_HOST` on Colima/OrbStack/rootless; `TESTCONTAINERS_RYUK_DISABLED=true` when Ryuk cannot reach containers). Guides: [appium-server-drivers.md](../../test-engineering/references/appium-server-drivers.md), [mobile-devices-emulators.md](../../test-engineering/references/mobile-devices-emulators.md), [browserstack.md](browserstack.md), [lambdatest.md](lambdatest.md).
+
+## Self-healing diagnostics & 1-click setup (#880)
+
+- **`GET /api/system` `diagnostics`:** `{id, severity, scope, title, detail, fixType, fixAction, fixLabel, fixCommand}` (`error|warn`, `global|android|ios`, `action|command|tab`) + `checks`.
+- **`POST /api/setup/action`:** idempotent `install-appium`, `install-appium-drivers`, `appium-start`, `create-default-avd`, `boot-emulator`, `xcode-first-launch`, `download-ios-runtime`, `build-ios-sim-app`, session refresh; `sudo xcode-select` stays `fixType: "command"`.
+- **Banner + prompt:** dismissible `role="alert"` banner, setup badge, inline Fix, SSE auto-clear after `setup`, copyable 1-line AI prompt (`LOCAL-SETUP-GUIDE.md`) auditing JDK/Maven/Node/Appium/SDK/Xcode.
+
+## Cross-OS macOS & Windows (#879)
+
+- **macOS (BSD/Apple Silicon):** GUI `PATH` strips `/opt/homebrew/bin`, `/usr/local/bin`, NVM/Volta/asdf/mise, `~/Library/Android/sdk`, `JAVA_HOME`. Avoid `xargs -r`, `setsid -f`, `mktemp -d -p`, `readlink -f`, `ps -C`/`--sort`, `free -g`, `ip route`, `getent hosts`; use `route -n get default`, `dscacheutil`/Python `socket`, `16384` `vm_stat`, `qemu-system-aarch64`, `-gpu auto`.
+- **Windows (`pwsh`/Git Bash):** `HttpResponseMessage` lacks `GetResponseStream()` (`$_.ErrorDetails.Message` / `Content.ReadAsStringAsync()`, `$resp.Headers[...]` `string[]` `-join ","`). Use `Get-Process`/`Get-CimInstance` vs `pgrep` (`qemu-system-*.exe`); scope `MSYS_NO_PATHCONV=1` to `--base-path /` (never global `MSYS2_ARG_CONV_EXCL="*"` breaking `mvn`); `.exe`/`.cmd`/`.bat` > extensionless npm shims.

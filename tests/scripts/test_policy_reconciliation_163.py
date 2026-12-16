@@ -34,26 +34,25 @@ def test_c1_routine_work_proceeds_and_irreversible_work_needs_approval():
     assert "explicit owner approval" in rules
     for word in ("irreversible", "destructive", "paid-campaign", "externally visible"):
         assert word in rules
-    for relative in ("references/router-contract.md", "skills/chaos-engine/SKILL.md"):
+    for relative in ("references/delivery-cycle.md", "skills/chaos-engine/SKILL.md"):
         text = _read(relative)
         assert "never for approval" not in text
 
 
 def test_c2_review_floor_is_one_or_two_not_both_always():
-    for relative in ("references/router-contract.md", "references/delivery-cycle.md"):
-        text = _read(relative)
-        assert "one fresh-context adversarial review" in text
-        assert "two independent adversarial reviews" in text
-        assert "hard-to-reverse" in text or "hard to reverse" in text
-        assert "before orchestrator sign-off" in text or relative.endswith("delivery-cycle.md")
-        assert "Run two independent adversarial reviews before orchestrator sign-off." not in text
-        assert "Review is the two adversarial" not in text
-        assert "always two" not in text.casefold()
-        assert "always one" not in text.casefold()
+    cycle = _read("references/delivery-cycle.md")
+    assert "one fresh-context adversarial review" in cycle
+    assert "two independent adversarial reviews" in cycle
+    assert "hard-to-reverse" in cycle or "hard to reverse" in cycle
+    assert "before orchestrator sign-off" in cycle
+    assert "Do not start both reviewers in one step" in cycle
+    assert "Run two independent adversarial reviews before orchestrator sign-off." not in cycle
+    assert "Review is the two adversarial" not in cycle
+    assert "always two" not in cycle.casefold()
+    assert "always one" not in cycle.casefold()
     skill = _read("skills/chaos-engine/SKILL.md")
     assert "one fresh-context adversarial review" in skill
-    assert "hard-to-reverse" in skill
-    assert "Do not start both reviewers in one step" in skill
+    assert "hard-to-reverse: 2 sequential" in skill
     assert "review 1 with the self-accept push" in skill
 
 
@@ -102,7 +101,7 @@ def test_c5_failure_caps_and_pr_babysit_coexist():
 
 
 def test_c6_never_arm_auto_merge():
-    for relative in ("references/router-contract.md", "references/delivery-cycle.md", "references/bot-entry.md", "references/permanent-rules.md", ):
+    for relative in ("references/delivery-cycle.md", "references/bot-entry.md", "references/permanent-rules.md", ):
         text = _read(relative)
         assert "Never arm `gh pr merge --auto`" in text
         assert "gh pr merge --merge" in text

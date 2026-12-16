@@ -143,7 +143,7 @@ def choose_post_report_fixer_tier() -> dict[str, str]:
 
 
 def reviewer_or_ci_tier(*, quota_miss: bool = False) -> str:
-    """Review and CI stay on the high tier. A quota miss does not drop or raise it."""
+    """Review and CI stay on the high tier (quota miss stays at `high`)."""
     del quota_miss
     return REVIEWER_TIER
 

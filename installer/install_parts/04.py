@@ -541,6 +541,18 @@ def _verify_hosts_into_doctor_result(
     pending_rollback: object | None,
 ) -> None:
     """Populate result['hosts']; on healable drift mark recovery-required and continue."""
+    if pending_rollback is None and fresh_tracked_overlay_without_hosts_receipt(project):
+        cli = _doctor_python_cli()
+        result["hosts"] = {
+            "status": "sync-advisory",
+            "code": "CE_HOSTS_RECEIPT_MISSING",
+            "detail": "fresh checkout without local host receipt",
+            "fixNext": (
+                f"Run `{cli} .chaos-engine/install.py repair --project . --component hosts` "
+                "to initialize machine-local host receipts."
+            ),
+        }
+        return
     try:
         if pending_rollback is not None:
             result["hosts"] = host_controller.verify(project)

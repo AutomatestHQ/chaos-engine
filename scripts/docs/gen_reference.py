@@ -21,7 +21,7 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from runtime.harness_index import ROLES, ROUTES  # noqa: E402
+from runtime.harness_index import HOSTS, ROLES, ROUTES  # noqa: E402
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 from runtime.install_options import CATALOG  # noqa: E402
 
@@ -487,7 +487,8 @@ def render_llms(root: Path) -> str:
         "",
         "## Supported hosts",
         "",
-        "Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, Antigravity, Cursor, Gemini CLI.",
+        "8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets.",
+        "Hook-integrated hosts: Claude Code, Codex, Grok CLI / Grok Build, GitHub Copilot CLI, OpenCode, Antigravity, Cursor, Gemini CLI.",
         "Instruction-only bots: Grok Bot, OpenBot.",
         "",
         "## User-level install (default)",
@@ -528,7 +529,7 @@ def render_llms(root: Path) -> str:
         "",
         "Verify: `python3 install.py doctor --project .`",
         "",
-        "Activate the contract: `python3 .chaos-engine/tool.py entry` (source checkout: `python3 harness/tool.py entry`).",
+        "Activate the contract: `chaos-engine tool entry` (project/source fallback: `python3 .chaos-engine/tool.py entry` / `python3 harness/tool.py entry`).",
         "",
         "Plan tracker defaults on: `plan.sticky_checklist`, `plan.auto_pane`, `plan.pane_mode=auto`.",
         "Execution defaults to `single` mode (opt into orchestration with `--orchestrated`). Domain Vault (`raw/` + `wiki/`) bridges with MemPalace and Graphify via `tool.py retrieve`.",
@@ -549,9 +550,61 @@ def rendered(root: Path) -> dict[str, str]:
     }
 
 
+_LLMS_HOST_TOKENS = {
+    "claude": "claude code",
+    "codex": "codex",
+    "copilot": "github copilot cli",
+    "gemini": "gemini cli",
+    "grok": "grok cli",
+    "opencode": "opencode",
+    "cursor": "cursor",
+    "antigravity": "antigravity",
+    "grok-bot": "grok bot",
+    "openbot": "openbot",
+}
+
+
+def validate_llms_txt(root: Path) -> list[str]:
+    """Verify llms.txt version, 10-host roster, and documented installer flags."""
+    path = root / LLMS
+    if not path.is_file():
+        return [f"{LLMS} is missing"]
+    text = path.read_text(encoding="utf-8")
+    folded = text.casefold()
+    errors: list[str] = []
+    version = _version(root)
+    if f"Version {version}." not in text:
+        errors.append(f"{LLMS}: missing Version {version}.")
+    expected_phrase = "8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets"
+    if expected_phrase not in folded:
+        errors.append(f"{LLMS}: missing standardized '{expected_phrase}' wording")
+    for host in HOSTS:
+        token = _LLMS_HOST_TOKENS.get(host, host.replace("-", " "))
+        if token not in folded:
+            errors.append(f"{LLMS}: missing host {host} ({token})")
+    known_flags: set[str] = set()
+    for row in CATALOG:
+        known_flags.update(getattr(row, "flags", ()))
+        known_flags.update(getattr(row, "enable_flags", ()))
+    required_flags = (
+        "--scope",
+        "--no-store-schedule",
+        "--without-caveman",
+        "--without-ponytail",
+        "--without-icm-architect",
+        "--no-optimize",
+    )
+    for flag in required_flags:
+        if flag not in known_flags:
+            errors.append(f"{LLMS}: required flag {flag} missing from install_options.CATALOG")
+        elif flag not in text:
+            errors.append(f"{LLMS}: missing documented flag {flag}")
+    return errors
+
+
 def check(root: Path) -> list[str]:
     """Return one line per drifted output. Empty means the tree matches."""
-    drifted: list[str] = []
+    drifted: list[str] = validate_llms_txt(root)
     for rel, text in rendered(root).items():
         path = root / rel
         current = path.read_text(encoding="utf-8") if path.is_file() else ""

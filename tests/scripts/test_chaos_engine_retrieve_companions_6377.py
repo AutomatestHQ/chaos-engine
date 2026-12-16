@@ -519,7 +519,7 @@ class MaintainTest(unittest.TestCase):
 
     def test_kanban_dod_runs_maintain(self):
         kanban = (skills_root(SOURCE) / "kanban/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("tool.py maintain", kanban)
+        self.assertTrue("tool.py maintain" in kanban or "tool maintain" in kanban, kanban)
 
     def test_maintain_from_source_harness_root_uses_installed_overlay(self):
         repo = self.tmp / "dual-repo"

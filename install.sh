@@ -270,7 +270,8 @@ EOF
     ref=${CHAOS_ENGINE_BRANCH:-main}
     # The standalone repository keeps the source at its root; other repositories
     # keep the legacy nested chaos-engine/ folder. bootstrap.py re-checks the layout.
-    if [ "$(printf '%s' "$env_repository" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$DEFAULT_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ]; then
+    env_lower=$(printf '%s' "$env_repository" | tr '[:upper:]' '[:lower:]')
+    if [ "$env_lower" = "$(printf '%s' "$DEFAULT_REPOSITORY" | tr '[:upper:]' '[:lower:]')" ] || [ "$env_lower" = "shafthq/chaosengine-harness" ]; then
       printf '%s|%s|%s|%s\n' "$env_repository" "$ref" "" "$(remote_bootstrap_url "$env_repository" "$ref" "")"
     else
       printf '%s|%s|%s|%s\n' "$env_repository" "$ref" "chaos-engine" "$(remote_bootstrap_url "$env_repository" "$ref" "chaos-engine")"

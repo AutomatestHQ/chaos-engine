@@ -30,7 +30,8 @@ Name the configured default branch from the remote HEAD or the selected profile.
 
 ## Post-merge session close
 
-On `merge_queue` base branches, never pass `-d` / `--delete-branch` to `gh pr merge` (enqueue without `--delete-branch` and clean up after merge). When a session ends with a merged PR, removing temporary worktrees and local branches created for that delivery (`git worktree remove <path>` and `git branch -d <branch>` after verifying `git branch --merged origin/<default>`) is mandatory and pre-authorized without pausing for delete confirmation. Strict boundaries: never delete worktrees or branches created by other sessions, never use `git branch -D` on unmerged commits, and never touch dirty user files in the primary checkout.
+- **Remote-first PR routing (#881):** before running `gh pr create` or `gh pr merge`, inspect `git remote get-url origin` (e.g., Azure DevOps `dev.azure.com` vs GitHub) and check repo-local PR helpers first; do not assume GitHub or invoke `gh` against non-GitHub remotes.
+- On `merge_queue` base branches, never pass `-d` / `--delete-branch` to `gh pr merge` (enqueue without `--delete-branch` and clean up after merge). When a session ends with a merged PR, removing temporary worktrees and local branches created for that delivery (`git worktree remove <path>` and `git branch -d <branch>` after verifying `git branch --merged origin/<default>`) is mandatory and pre-authorized without pausing for delete confirmation. Strict boundaries: never delete worktrees or branches created by other sessions, never use `git branch -D` on unmerged commits, and never touch dirty user files in the primary checkout.
 
 ## Done
 

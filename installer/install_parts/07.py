@@ -1297,6 +1297,8 @@ def validate_install_options(args: argparse.Namespace) -> None:
         raise ValueError("--fix-next-only cannot be combined with --json")
     if getattr(args, "json", False) and getattr(args, "agent_summary", False):
         raise ValueError("--agent-summary cannot be combined with --json")
+    if getattr(args, "source", None) is not None:
+        _reject_url_install_source(args.source)
     commit = getattr(args, "commit", None)
     if isinstance(commit, str):
         lowered = commit.strip().casefold()
@@ -1396,7 +1398,30 @@ _HANDLED = object()
 
 
 
-def normalize_install_source(source: Path) -> Path:
+_SOURCE_URL_PREFIX_RE = re.compile(r"^(?:https?|ssh|git|file):/+", re.IGNORECASE)
+
+
+def _reject_url_install_source(source: object) -> None:
+    """Reject remote/file URLs passed to ``--source`` before Path resolution (#911)."""
+    candidates = [str(source).strip()]
+    if hasattr(source, "as_posix"):
+        candidates.append(source.as_posix().strip())
+    for raw in candidates:
+        if _SOURCE_URL_PREFIX_RE.match(raw) or raw.casefold().startswith("git@"):
+            display = re.sub(
+                r"^(https?|ssh|git|file):/(?!/)",
+                r"\1://",
+                raw,
+                flags=re.IGNORECASE,
+            )
+            raise ValueError(
+                f"--source requires a local directory path, not a URL ({display}); "
+                "clone or create a detached worktree locally and pass --source <local-path>, "
+                "or run the remote install.sh / bootstrap.py upgrade command"
+            )
+
+
+def normalize_install_source(source: Path | str) -> Path:
     """Accept ``<repo>/chaos-engine`` or the clone root that contains it.
 
     Coordinator: ``--source`` pointed at the clone root raised FileNotFoundError for
@@ -1404,6 +1429,7 @@ def normalize_install_source(source: Path) -> Path:
     when it is a repo root with ``chaos-engine/install.py`` + ``VERSION``, use the
     nested directory.
     """
+    _reject_url_install_source(source)
     source = Path(source).expanduser().resolve()
     if (source / "install.py").is_file() and (source / "VERSION").is_file():
         return source
@@ -1581,8 +1607,12 @@ def _apply_install_config(args) -> None:
     placement = resolved.values.get("instructions.placement")
     if placement in {"top", "bottom"} and resolved.sources.get("instructions.placement") != "default":
         os.environ["CHAOS_ENGINE_INSTRUCTIONS_PLACEMENT"] = str(placement)
+    migrate = bool(getattr(args, "migrate_to_user", False)) or bool(resolved.values.get("install.migrate_to_user"))
+    if migrate:
+        args.migrate_to_user = True
+        args._resolved_scope = "user"
     scope = args._resolved_scope
-    scope_source = resolved.sources.get("install.scope") or "default"
+    scope_source = "cli" if migrate else (resolved.sources.get("install.scope") or "default")
     args._explicit_scope = scope_source != "default"
     mode = args._resolved_mode
     if mode == "replace" and scope == "user" and scope_source == "default":
@@ -1815,15 +1845,19 @@ def _optimize_user_scope(project,home,pay,*,migrate,reporter,remaining,backup_di
   mod=_optim(project,(pay,))
   if mod is None:
    reporter.detail="skipped (no setup_optimizer)"
+   healed_orphans=[]
   else:
    _call(mod,"_stamp_user_hook_layer",home,dry_run=False)
+   healed_orphans=_call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=backup_dir,post_verify=True) or []
    if migrate:
     _call(mod,"heal_upgrade_debris",Path(project),home=home,backup_dir=backup_dir,post_verify=True)
     _call(mod,"convert_host_mcps_to_cli",Path(project),home=home,scope="user",backup_dir=backup_dir)
    reporter.detail="user layer"
  except Exception as error:
   reporter.detail=f"skipped: {error}"
+  healed_orphans=[]
  reporter.complete(label,remaining=rem)
+ return list(healed_orphans) if isinstance(healed_orphans,(list,tuple)) else []
 def _publish_user_shim(shim,args):
  if args is not None and getattr(args,"no_modify_path",False):
   return
@@ -1924,15 +1958,25 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  verify=getattr(installer,"_verify_user_scope_install",None)or _verify_user_scope_install
  checked=verify(project,pay,data,source,skip_tools=skip_tools,provisioner=provisioner,controller=ctl)
  reporter.complete(rep_ver,remaining=rem)
+ migrated=False
+ if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):
+  migrated=True
+ healed_orphans=[]
  if not skip_tools:
-  _optimize_user_scope(project,home,pay,migrate=migrate,reporter=reporter,remaining=remaining,backup_dir=getattr(install_args,"_backup_dir",None))
+  healed_orphans=_optimize_user_scope(project,home,pay,migrate=migrate,reporter=reporter,remaining=remaining,backup_dir=getattr(install_args,"_backup_dir",None)) or []
+ elif not(project/".chaos-engine").is_dir():
+  mod=_optim(project,(pay,))
+  if mod is not None:
+   healed_orphans=list(_call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=getattr(install_args,"_backup_dir",None),post_verify=True) or [])
  shim=str(checked.get("shim")or"")
  if shim:
   _publish_user_shim(shim,install_args)
  result={"status":"installed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or"")}
- if checked.get("coexistence")=="project-wins":
+ if healed_orphans:
+  result["healedOrphanHooks"]=healed_orphans
+ if checked.get("coexistence")=="project-wins"and not migrated and(project/".chaos-engine").is_dir():
   result["coexistence"]="project-wins"
- if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):
+ if migrated:
   result["migratedFromProject"]=True
  clean_rem=_step(reporter,remaining,"Clean up")
  if isinstance(layer,dict)and layer.get("deferred_finalize"):

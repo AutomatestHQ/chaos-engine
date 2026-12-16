@@ -305,10 +305,7 @@ def agents_md_block(tree: str = INSTALLED_TREE, project: Path | None = None) -> 
         "",
         "## Testing",
         "",
-        "- Map every acceptance criterion to a check that can fail.",
-        "- An input needs an invalid partition or a boundary check.",
-        "- Do not overwrite a human-edited test unless the owner named that file.",
-        "- A generated test may cite only symbols that exist in the tree.",
+        "- Path-scoped testing rules apply on test files (`.claude/rules/testing.md`, `.github/instructions/testing.instructions.md`); technique notes: `.chaos-engine/references/test-design.md`.",
         "",
         "## Boundaries",
         "",
@@ -335,6 +332,7 @@ TESTING_RULE_PATHS = (
     ".claude/rules/testing.md",
     ".cursor/rules/testing.mdc",
     ".grok/rules/testing.md",
+    ".agents/rules/testing.md",
 )
 
 
@@ -351,6 +349,14 @@ def testing_rule_text(relative: str) -> str:
     scope = 'tests/**,src/test/**,*test*.*'
     if relative.endswith("testing.instructions.md"):
         front = f'---\napplyTo: "{scope}"\n---\n\n'
+    elif relative.startswith(".agents/rules/"):
+        front = (
+            "---\n"
+            "trigger: glob\n"
+            f'globs: "{scope}"\n'
+            "description: Path-scoped testing rules\n"
+            "---\n\n"
+        )
     elif relative.endswith("testing.md"):
         front = (
             "---\npaths:\n"
@@ -370,9 +376,11 @@ def testing_rule_text(relative: str) -> str:
     return front + shared
 
 
-def testing_rule_bytes(relative: str, before: bytes | None) -> bytes:
-    """Write the generated rule, or leave an owner-edited file untouched."""
+def testing_rule_bytes(relative: str, before: bytes | None, *, keep_edits: bool = True) -> bytes:
+    """Write the generated rule, or leave an owner-edited file untouched unless overwriting."""
     desired = testing_rule_text(relative).encode()
+    if not keep_edits:
+        return desired
     if before in (None, b""):
         return desired
     if before == desired:
@@ -382,11 +390,12 @@ def testing_rule_bytes(relative: str, before: bytes | None) -> bytes:
 
 
 def copilot_instruction_block(tree: str = INSTALLED_TREE) -> str:
-    """Prefix overlay paths for files under `.github/`; never rewrite nested names."""
-    tree = INSTALLED_TREE
-    block = instruction_block(tree)
-    return block.replace(f"]({tree}/", f"](../{tree}/").replace(
-        f"`{tree}/", f"`../{tree}/"
+    """Thin single-load pointer to root `AGENTS.md` under `.github/` (<= 10 lines)."""
+    del tree
+    return (
+        f"{START}\n"
+        "See [AGENTS.md](../AGENTS.md) for the ChaosEngine contract, commands, and skills.\n"
+        f"{END}\n"
     )
 
 
@@ -636,6 +645,21 @@ def competing_policy_errors(project: Path) -> list[str]:
         text = path.read_text(encoding="utf-8")
         if consumer_mode and START not in text:
             # #6237: consumer mode leaves tracked instruction files untouched.
+            continue
+        if relative == ".github/copilot-instructions.md":
+            expected_copilot = normalize_marker_policy(copilot_instruction_block())
+            normalized = normalize_marker_policy(text)
+            if canonical in normalized or "before every task, follow the canonical" in normalized.casefold():
+                errors.append(f"{relative}: duplicates AGENTS.md policy")
+            elif START in text and normalized != expected_copilot and "agents.md" not in normalized.casefold():
+                errors.append(f"{relative}: policy pointer drifted")
+            outside = text
+            if START in text and END in text:
+                begin = text.index(START)
+                finish = text.index(END, begin) + len(END)
+                outside = text[:begin] + text[finish:]
+            if EXTRA_POLICY_LOAD.search(outside):
+                errors.append(f"{relative}: extra ChaosEngine Load outside marker")
             continue
         if relative in IMPORT_POINTER_FILES and START not in text:
             if EXTRA_POLICY_LOAD.search(text):
@@ -1449,6 +1473,7 @@ def _is_current_or_recognized_legacy_owned_span(
             or "before every task, follow the canonical" in folded
             or "chaos-engine/skills/chaos-engine/skill.md" in folded
             or "chaos-engine/identity.md" in folded
+            or "[agents.md](../agents.md)" in folded
         )
     if start == GITIGNORE_START and end == GITIGNORE_END:
         return (

@@ -179,6 +179,8 @@ SessionStart injects locators for those vendor skills and does not paste full ve
 
 ## Companions
 
+Caveman and Ponytail run at **ultra** through [companions/style-card.md](../companions/style-card.md), loaded before the first edit. Do not load companion skill bodies by default. Vendor bodies load only on explicit invocation. Exempt only with `--without-caveman` / `--without-ponytail`; doctor flags gaps.
+
 Caveman and Ponytail remain pinned vendor files. Do not rewrite or truncate
 them. Startup injects workspace-resolvable locators instead of duplicating
 their full contents. Discovering a file under a nested harness root but

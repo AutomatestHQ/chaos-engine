@@ -186,20 +186,27 @@ class S4SelfImproveTests(unittest.TestCase):
         self.assertIn("auto-merge", draft.lower())
         self.assertIn("never", draft.lower())
 
-        catalog = CATALOG.read_text(encoding="utf-8")
-        self.assertIn("meta_optimize.py", catalog)
-        self.assertIn("draft_skill_pr.py", catalog)
+        from runtime import harness_index
+        from runtime.repo_layout import manifest_path
+        proc_doc = (ROOT / "harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
+        self.assertIn("meta_optimize.py", proc_doc)
+        self.assertIn("draft_skill_pr.py", proc_doc)
 
-        level1 = LEVEL1.read_text(encoding="utf-8")
-        self.assertIn("meta-optimize.md", level1)
-        self.assertIn("draft-skill-pr.md", level1)
+        brain_catalog = harness_index.render_brain_catalog(json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8")))
+        self.assertIn("meta-optimize.md", brain_catalog)
+        self.assertIn("draft-skill-pr.md", brain_catalog)
 
-        agents = (references_root(ROOT) / "catalog.md").read_text(encoding="utf-8")  # epic #6342
-        self.assertIn("meta-optimize.md", agents)
-        self.assertIn("draft-skill-pr.md", agents)
+        level1 = LEVEL1.read_text(encoding="utf-8")  # router-index
+        self.assertIn("harness-index.json", level1)
+        self.assertIn("tool.py catalog", level1)
+
+        agents = (references_root(ROOT) / "catalog.md").read_text(encoding="utf-8")  # router-index
+        self.assertIn("harness-index.json", agents)
+        self.assertIn("tool.py catalog", agents)
 
         ce = CE_SKILL.read_text(encoding="utf-8")
-        self.assertIn("../self-improve/SKILL.md", ce)
+        self.assertIn("chaos-engine tool brain catalog", ce)
+        self.assertIn("skills/self-improve/SKILL.md", brain_catalog)
 
         si = SI_SKILL.read_text(encoding="utf-8")
         self.assertIn("meta-optimize.md", si)

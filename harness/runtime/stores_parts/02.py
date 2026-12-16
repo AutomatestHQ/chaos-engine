@@ -421,3 +421,26 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
     tmp.write_text(json.dumps({"schemaVersion": 1, "updatedAt": int(time.time()), "files": list(kept), "nodes": nodes, "edges": edges}, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, delta_path)
     return delta_path
+
+
+def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None = None) -> dict[str, object]:
+    """Refresh diff-scoped Graphify delta & staleness metadata without requiring the graphify CLI."""
+    root = Path(cwd).resolve()
+    kept = [str(p).replace("\\", "/").lstrip("./") for p in (changed_paths or []) if str(p or "").strip()][:50]
+    delta_path = _write_worktree_graph_delta(root, kept)
+    state = root / ".chaos-engine-state"
+    state.mkdir(parents=True, exist_ok=True)
+    stale_path = state / "graph-staleness.json"
+    fresh, detail = graph_freshness(root)
+    payload = {
+        "schemaVersion": 1,
+        "updatedAt": int(time.time()),
+        "fresh": bool(fresh),
+        "detail": str(detail),
+        "changedFiles": kept,
+        "deltaPath": delta_path.as_posix(),
+    }
+    tmp = state / f".graph-staleness.json.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, stale_path)
+    return payload

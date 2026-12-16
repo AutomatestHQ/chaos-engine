@@ -41,3 +41,15 @@ Verdict, counts (passed, failed, quarantined), the first failure (name, oracle, 
 ## Executed tests ledger
 
 `hooks/test_run_recorder.py` appends one JSONL row per test command to `<tasks_root>/<TASK>.test-runs.jsonl`, outside the worktree. Parse order is CTRF JSON, then JUnit XML, then the stdout summary. `render_session_report` prints the Executed Tests Summary table (about 150 tokens) and a `Not executed / Not measured` line. `pre_done_review.py --gate` flags `stale-test-evidence` when the working-tree fingerprint changed after the last row. `tool.py test-report TASK` prints that table.
+
+## Zero-tests-ran is not green
+
+A run that collects or executes `0` tests is **not** a passing check; require a verified executed count `> 0` in CI and pre-done evidence. Do not rely on exit code `0` alone across runners:
+
+| Runner | Default on 0 tests | CI guard (per runner docs) |
+| --- | --- | --- |
+| **pytest** | Exits `5` (*No tests were collected*) | Forbid masking exit code `5` or plugins like `pytest-custom_exit_code` that turn empty collection green. |
+| **Jest / Vitest** | Exits `1` (*No tests found*) | Forbid `--passWithNoTests` / `passWithNoTests: true` in CI unless explicitly waived. |
+| **Go (`go test`)** | Exits `0` with `[no test files]` or `no tests to run` | Parse `-json` output or check test count `> 0`; exit `0` alone hides unmatched `-run` filters. |
+| **Maven Surefire / Failsafe** | Exits `0` (`failIfNoTests` defaults to `false`) | Pass `-DfailIfNoTests=true` (`-Dsurefire.failIfNoTests=true` / `-Dfailsafe.failIfNoTests=true`) on targeted runs. |
+| **Gradle Test** | May pass on empty `--tests` filter unless configured | Set `filter.setFailOnNoMatchingTests(true)` / `failOnNoDiscoveredTests` per Gradle Test task docs. |

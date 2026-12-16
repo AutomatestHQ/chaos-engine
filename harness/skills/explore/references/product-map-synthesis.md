@@ -9,8 +9,10 @@ Synthesize findings into one decision-ready map.
 3. Domain model and data
 4. Runtime and lifecycle
 5. Verification and CI
-6. Risk map (top 5 risks + mitigation)
-7. Open questions
+6. Boundaries and contracts
+7. Risk map (top 5 risks + mitigation)
+8. Unknowns with probes ([recovery-evidence.md](recovery-evidence.md))
+9. Open questions
 
 ## Rules
 

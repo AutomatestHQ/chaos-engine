@@ -32,8 +32,12 @@ class SkillOsPortabilityTests(unittest.TestCase):
             "DIR=$(mktemp -d -p /tmp)",
             "readlink -f ./target",
             "ps --sort=-%mem -C java",
+            "ps -eo pid --sort=-%mem",
+            "ps -o pid= -C java",
             "free -g",
             "ip route show",
+            "getent hosts localhost",
+            'export MSYS2_ARG_CONV_EXCL="*"',
             "sed -i 's/a/b/' config.txt",
             "sed -i.bak 's/x/y/' other.txt",
             "cat /tmp/out.log",
@@ -52,11 +56,15 @@ class SkillOsPortabilityTests(unittest.TestCase):
             "OS-GNU-PS",
             "OS-GNU-FREE",
             "OS-GNU-IP-ROUTE",
+            "OS-GNU-GETENT",
+            "OS-MSYS-GLOBAL-EXCL",
             "OS-GNU-SED-INPLACE",
             "OS-POSIX-TMP",
             "OS-PS7-WEB-RESPONSE",
         ):
             self.assertIn(expected, codes)
+        ps_hits = [f for f in findings if f["code"] == "OS-GNU-PS"]
+        self.assertEqual(3, len(ps_hits), ps_hits)
 
     def test_allows_guarded_os_checks_exempt_fences_and_portable_alternatives(self) -> None:
         mod = _load()

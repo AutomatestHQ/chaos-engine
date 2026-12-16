@@ -17,3 +17,7 @@ Prefer a fresh container when tests mutate data. When the suite shares one datab
 ## Nightly k6 latency smoke
 
 A nightly k6 smoke checks latency, not capacity. Compare the sample with the project's latency budget. A missing budget means record the sample and do not invent a threshold. Keep the run short and off the request path of any deployed environment the owner has not named.
+
+## Temp directories (POSIX TMPDIR vs NTFS artifact storage)
+
+On WSL or Linux hosts with mounted NTFS data drives, export `TMPDIR=/tmp` (a POSIX filesystem) when running Python unit tests so temporary filenames containing colons (for example `box:0.png`) or POSIX mode bits do not fail with NTFS invalid-filename errors. Keep large media, render outputs, and multi-GB test artifacts under `<AI_DATA>` on the data drive rather than `/tmp`.

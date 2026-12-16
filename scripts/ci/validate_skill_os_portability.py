@@ -16,14 +16,16 @@ _SHELL_FENCE_LANGS = frozenset({"sh", "bash", "zsh", "shell", "powershell", "pws
 _FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 
 _GNU_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
-    ("OS-GNU-XARGS", re.compile(r"\bxargs\s+-[a-zA-Z]*r\b"), "xargs -r fails on macOS BSD xargs"),
+    ("OS-GNU-XARGS", re.compile(r"\bxargs\b[^\n;|&]*(?:\s-[a-zA-Z]*r\b|--no-run-if-empty)"), "xargs -r fails on macOS BSD xargs"),
     ("OS-GNU-SETSID", re.compile(r"\bsetsid\s+-f\b"), "setsid -f is missing on macOS BSD userland"),
-    ("OS-GNU-MKTEMP", re.compile(r"\bmktemp\s+-d\s+-p\b"), "mktemp -d -p fails on macOS; use mktemp -d or tempfile"),
+    ("OS-GNU-MKTEMP", re.compile(r"\bmktemp\b[^\n;|&]*\s-(?:d\s+-p|p\s+\S+\s+-d|dp|pd)\b"), "mktemp -d -p fails on macOS; use mktemp -d or tempfile"),
     ("OS-GNU-READLINK", re.compile(r"\breadlink\s+-f\b"), "readlink -f fails on older macOS; use Python Path.resolve()"),
-    ("OS-GNU-PS", re.compile(r"\bps\s+(?:--sort|-C)\b"), "ps --sort / ps -C are GNU procps-only flags"),
+    ("OS-GNU-PS", re.compile(r"\bps\b[^\n;|&]*(?:\s--sort(?:=|\s)|\s-C\b)"), "ps --sort / ps -C are GNU procps-only flags"),
     ("OS-GNU-FREE", re.compile(r"\bfree\s+-g\b"), "free -g is Linux-only; use vm_stat / Python psutil/os"),
     ("OS-GNU-IP-ROUTE", re.compile(r"\bip\s+route\b"), "ip route is Linux-only; use route -n get default on macOS"),
+    ("OS-GNU-GETENT", re.compile(r"\bgetent\s+hosts\b"), "getent hosts is missing on macOS; use dscacheutil or Python socket"),
     ("OS-GNU-SED-INPLACE", re.compile(r"(?:^|[;&|]\s*|\s)sed\b[^\n;|&]*\s-i(?:\S*)?(?=\s|$)"), "sed -i differs between GNU and BSD; guard or use Python"),
+    ("OS-MSYS-GLOBAL-EXCL", re.compile(r"\b(?:export\s+)?MSYS2_ARG_CONV_EXCL=[\"']?\*[\"']?(?:\s*$|\s*[;#])"), 'global MSYS2_ARG_CONV_EXCL="*" breaks mvn; scope MSYS_NO_PATHCONV=1 per command'),
 )
 _SCAN_SUFFIXES = frozenset({".md", ".sh", ".bash", ".zsh", ".ps1"})
 _PS7_RESPONSE_RE = re.compile(r"\bGetResponseStream\s*\(")

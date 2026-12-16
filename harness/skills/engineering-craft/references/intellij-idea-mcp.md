@@ -16,7 +16,7 @@ JetBrains IDEs (2025.2+ / 2026.x) bundle an integrated MCP Server exposing proje
 Prefer CLI mediation over loading raw MCP schemas into every turn (`tool.py mcp`):
 
 ```bash
-python3 .chaos-engine/tool.py mcp call <intellij-server> <tool-name> '<json-args>'
+chaos-engine tool mcp call <intellij-server> <tool-name> '<json-args>'
 ```
 
 Use IDE MCP selectively where grep falls short:

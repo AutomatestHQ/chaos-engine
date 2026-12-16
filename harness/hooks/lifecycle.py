@@ -771,7 +771,7 @@ def session_start_context(
                 )
                 if hasattr(gate, "persist_latest_session"):
                     gate.persist_latest_session(session_id, root=root)
-    if effective_event == "SessionStart":
+    if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} or not effective_event:
         with contextlib.suppress(Exception):
             prev_sid = os.environ.get("CHAOS_ENGINE_SESSION_ID")
             set_sid = bool(session_id and not (prev_sid or "").strip())
@@ -1095,10 +1095,21 @@ def _is_mount_unavailable(error: BaseException) -> bool:
     return "transport endpoint is not connected" in low or "stale file handle" in low
 
 
+def _format_cwd_unavailable_reason(error: BaseException | None = None) -> str:
+    import errno as _errno
+
+    if isinstance(error, OSError):
+        code = _errno.errorcode.get(error.errno, f"errno {error.errno}") if error.errno else type(error).__name__
+        filename = getattr(error, "filename", None)
+        cwd_label = str(filename) if filename else "<unavailable>"
+        return f"{_CWD_UNAVAILABLE_REASON} (cwd={cwd_label!r}, reason={code})"
+    return _CWD_UNAVAILABLE_REASON
+
+
 def _protocol_failure_reason(event_name: str, error: BaseException) -> str:
     """Name a delete-guard or mount-disconnect failure before the callback returns JSON."""
     if _is_mount_unavailable(error):
-        return _CWD_UNAVAILABLE_REASON
+        return _format_cwd_unavailable_reason(error)
     if event_name != "PreToolUse" or type(error).__name__ != "Unsure":
         return ""
     detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
@@ -1217,8 +1228,8 @@ def run_hook_protocol(
             if not isinstance(fallback_output, dict):
                 fallback_output = {}
             named = _protocol_failure_reason(event_name, error)
-            if mount_drop and event_name in {"Stop", "SubagentStop"}:
-                fallback_output = {}
+            if mount_drop and event_name in {"Stop", "SubagentStop", "SessionStart", "PostToolUse", "PostToolUseFailure", "PreCompact", "PostCompact"}:
+                fallback_output = {"systemMessage": named} if (event_name == "SessionStart" and host != "antigravity") else {}
             elif named:
                 fallback_output = dict(fallback_output)
                 fallback_output["decision"] = "block"
@@ -1230,14 +1241,14 @@ def run_hook_protocol(
         except (Exception, KeyboardInterrupt, SystemExit) as fallback_error:
             print(f"Hook fallback error: {fallback_error}", file=sys.stderr)
             output = {}
-        # PreToolUse protocol errors fail closed on every host. Stop/SubagentStop
-        # on an unrecoverable mount drop allow cleanly so the host never loops.
-        if mount_drop and event_name in {"Stop", "SubagentStop"}:
+        # PreToolUse protocol errors fail closed on every host. Startup/observational
+        # events on an unrecoverable mount drop warn cleanly and exit 0.
+        if mount_drop and event_name in {"Stop", "SubagentStop", "SessionStart", "PostToolUse", "PostToolUseFailure", "PreCompact", "PostCompact"}:
             result = 0
         elif event_name == "PreToolUse" or (host == "claude" and event_name in _CLAUDE_DENY_EXIT):
             result = 2
             if not output:
-                output = {"decision": "block", "reason": _CWD_UNAVAILABLE_REASON if mount_drop else HOOK_PROTOCOL_ERROR}
+                output = {"decision": "block", "reason": _format_cwd_unavailable_reason(error) if mount_drop else HOOK_PROTOCOL_ERROR}
         else:
             result = 0
     _emit_hook_output(output, result, host)

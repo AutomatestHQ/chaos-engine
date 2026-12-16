@@ -17,3 +17,4 @@ routes, branch names, permissions, or companion-project facts.
   [java pack](../packs/java/pack.md)) and stay inert unless the project needs them.
 - Hard cut: the old `.chaos-engine/profiles/<name>/` layout is no longer read.
   Install and doctor print the migration notice until a reinstall replaces it.
+- Profile loading: load the adapter-selected profile before task work (`profiles/<id>/entrypoint.md` on legacy installs or `packs/<name>/entrypoint.md` on pack installs). The portable profile is the default only when it is the profile present. A repository-profile install omits the portable entrypoint on purpose; read the selected entrypoint. A 404 on the portable link is not a skipped load.

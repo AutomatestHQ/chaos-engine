@@ -31,6 +31,14 @@ Sequence:
 5. Develop, test, and accept review 2's findings before that push.
 6. Finalize. The last push starts the final CI. Do not open a third review for a CI-only repair that only makes the failing check pass. A CI-only repair on the final watch does not start a third reviewer.
 
+### Execution, validation scope, and Learning Session confirm
+
+- **Planning vs execution:** Planning phase: ask only questions whose answer changes the plan. Execution phase (after approval): go unattended; stop only for a genuine owner decision.
+- **Consolidated implementation batch:** 4. Implement the full approved scope as one coherent batch. Fix root owner of an invariant, not each symptom; do not interrupt implementation for review, commit, push, or consolidated Check (`RED-GREEN` stays inside PDCA Do).
+  5. Public-contract or hard-to-reverse changes get two independent adversarial reviews before orchestrator sign-off, one after another. Do not start both reviewers in one step.
+- **Validation scope and CI failures:** Validation scope (balanced default): tests created or edited by the task plus directly impacted tests; the owner may pick only tests created or edited, or the full suite. When a CI job fails, inspect the failing job and isolate its exact failing test first. Fix the cause, run only tests created or edited for that cause, and push after they pass. Do not rerun an entire test suite merely because CI failed; the CI matrix supplies the broader confirmation.
+- **Learning Session confirm rules:** Learning Session after every final delivery. A final delivery is confirmed when the owner approves a deliverable, a publish (release, deploy, upload) completes, or the final pull request of a task merges. Then, without the owner asking, the root session runs one Learning Session immediately before the final report: 1. Diff session lessons against existing skills and references; drop duplicates. 2. File one spec issue (problem, evidence, rule, acceptance criteria, test). 3. Open ONE pull request with `skip-release-notes`, using the MERGE method in this cycle, and babysit it to merged (never arm `gh pr merge --auto`). 4. When nothing new survives, write one line naming the file that holds each lesson. The Learning Session pull request's own merge never starts another Learning Session.
+
 Merge:
 
 - Never arm `gh pr merge --auto`.

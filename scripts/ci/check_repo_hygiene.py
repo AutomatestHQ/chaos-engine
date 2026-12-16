@@ -80,7 +80,11 @@ BUNDLE_CAP = 9500
 # pruning verification (0 dead_modules, 0 consolidated redundant test files; tests appended to
 # existing suites); +256 KiB covers upstream ponytail 4b36f09c refresh, eval worker HOME/XDG
 # isolation, and craft-anything capability probe + regression tests.
-SIZE_CAP = 15 * 1024 * 1024 + 2892 * 1024
+# 2026-12-16 (Mega PR: #879-#883, #892-#893, #897-#899, #901-#903, #905, #909-#917):
+# Measured census 19224157 after pruning verification (0 dead_modules, 0 consolidated redundant
+# test files); +64 KiB covers Wave 1-3 (#915-#917, #916 merge), Round 1/2 security fixes,
+# L2 policy owners, and regenerated bootstrap/source-inventory.
+SIZE_CAP = 15 * 1024 * 1024 + 3468 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {

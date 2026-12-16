@@ -378,7 +378,10 @@ def _load_wake_pack(installed_root: Path):
 
 
 def _env_memory_project(installed_root: Path) -> Path:
-    if installed_root.name in {".chaos-engine", "harness"} or (installed_root.name == "chaos-engine" and not (installed_root / ".git").exists() and not (installed_root / "harness").is_dir()):
+    if installed_root.name in {".chaos-engine", "harness"} or (
+        installed_root.name == "chaos-engine"
+        and not ((installed_root / "harness").is_dir() or (installed_root / ".git").exists())
+    ):
         return installed_root.parent
     return _resolve_invocation_project(installed_root)[0]
 
@@ -971,7 +974,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
 
 def tool_help_text() -> str:
     """One usage text for every host. There is no per-host help."""
-    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
+    names = ", ".join(sorted(TOOLS | {"architect", "retrieve", "entry", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt"}))
     render_fn = _load_help_renderer()
     return render_fn(names)
 
@@ -1542,6 +1545,12 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "brain":
         from runtime.brain_cli import main as brain_main
         return brain_main(arguments)
+    if tool in {"catalog", "state-path"}:
+        from runtime.brain_cli import main as brain_main
+        return brain_main([tool, *arguments])
+    if tool == "dsl":
+        from runtime.skill_overrides import main_dsl
+        return main_dsl(arguments)
     if tool == "pr" and arguments[:1] == ["watch"]:
         from runtime.pr_watch import main as pr_main
         return pr_main(arguments[1:])
@@ -1569,34 +1578,25 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         return maintain(installed_root)
     if tool == "upgrade":
         return upgrade(installed_root, arguments)
-    if tool == "self-heal":
-        raw_project, rem = _resolve_invocation_project(installed_root, arguments)
-        p = runtime_module(installed_root, "git_hooks.py")
-        return int(_runpy(p, "_chaos_engine_git_hooks")["self_heal_cli"](shared_project_root(raw_project), rem, runtime_module(installed_root, "secret_guard.py"))) if p.is_file() else 1
-    if tool == "update-check":
-        raw_project, rem = _resolve_invocation_project(installed_root, arguments)
-        p = runtime_module(installed_root, "update_check.py")
-        return int(_ce_load_module("_chaos_engine_update_check_cli", p).update_check_cli(installed_root, shared_project_root(raw_project), rem)) if p.is_file() else 0
+    if tool in {"pre-push", "operation-boundary"}:
+        from runtime.brain_cli import pre_push_command
+        return pre_push_command(installed_root, tool, arguments, _resolve_invocation_project, shared_project_root, overlay_file, _ce_load_module)
+    if tool in {"self-heal", "update-check", "siblings"}:
+        from runtime.brain_cli import extra_tool_command
+        return extra_tool_command(installed_root, tool, arguments, _resolve_invocation_project, shared_project_root, runtime_module, _runpy, _ce_load_module)
+    if tool == "doctor":
+        from runtime.brain_cli import doctor_command
+        return doctor_command(installed_root, arguments, _resolve_invocation_project, shared_project_root, runtime_module, _ce_load_module)
     if tool == "delegation":
         from runtime.delegation_cli import main as delegation_main
         return delegation_main(arguments, installed_root=installed_root)
     if tool == "tools":
         return tools_command(installed_root, arguments)
-    if tool == "siblings":
-        if not arguments:
-            print("usage: tool.py siblings nightly-failure:<workflow>", file=sys.stderr)
-            return 2
-        mindset = _runpy(runtime_module(installed_root, "harness_mindset.py"), "_chaos_engine_harness_mindset")
-        signature = arguments[0]
-        print(mindset["sibling_tracker_query"](signature))
-        rows = mindset["sibling_trackers"](signature)
-        if rows:
-            import json
-
-            print(json.dumps(rows, sort_keys=True))
-        return 0
     if tool in SCRIPT_TOOLS:
         return script_tool(installed_root, tool, arguments)
+    if tool == "retrieve" and ("--store=skills" in arguments or any(arguments[i] == "--store" and i + 1 < len(arguments) and arguments[i + 1] == "skills" for i in range(len(arguments)))):
+        from runtime.skill_brain_index import main_retrieve_skills
+        return main_retrieve_skills(arguments)
     if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze"}:
         mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py"}[tool]
         path = runtime_module(installed_root, mod_name)

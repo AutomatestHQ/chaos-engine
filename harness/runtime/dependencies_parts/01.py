@@ -221,6 +221,8 @@ def probe_account_dependency(
     extra_import = None
     if name == "graphify" and result.returncode == 0:
         extra_import = _probe_graphify_extra_import(executable_path, runner, environment)
+    elif name == "mempalace" and result.returncode == 0:
+        extra_import = _probe_mempalace_extra_import(executable_path, runner, environment)
     detail = "passed" if result.returncode == 0 else f"exit-{result.returncode}"
     if extra_import is False:
         detail = "extra-import-failed"
@@ -498,36 +500,32 @@ def _locate_repair_command(project: Path, name: str, which, search_path: str) ->
     return None
 
 
-def repair_graphify_extra_if_present(
+def _repair_account_tool_extra_if_present(
+    tool_name: str,
     project: Path,
     specification: dict[str, object],
     *,
     runner=subprocess.run,
     which=shutil.which,
 ) -> str:
-    """Reinstall graphify extras when the tool is present and anyio does not import.
-
-    File upgrade does not revisit account tools. An unverified registry still
-    installs the pinned package plus ``--with`` extras. A missing graphify
-    stays absent so upgrade does not bootstrap every account tool.
-    """
+    """Reinstall pinned extras for an already-installed tool when its extraImport probe fails."""
     validate_runtime_specification(specification)
     search_path = _account_search_path()
-    executable = _locate_repair_command(project, "graphify", which, search_path)
+    executable = _locate_repair_command(project, tool_name, which, search_path)
     if not isinstance(executable, str) or not executable:
         return "absent"
     contracts = specification.get("dependencies")
-    contract = contracts.get("graphify") if isinstance(contracts, dict) else None
+    contract = contracts.get(tool_name) if isinstance(contracts, dict) else None
     if not isinstance(contract, dict):
         return "absent"
-    probed = probe_account_dependency("graphify", executable, contract, runner=runner)
+    probed = probe_account_dependency(tool_name, executable, contract, runner=runner)
     if probed.get("classification") == "code-integrity-blocked":
         raise DependencyVerificationError(
-            "dependency verification failed: graphify: broken "
+            f"dependency verification failed: {tool_name}: broken "
             "(App Control block) at " + _redact_probe_text(executable),
-            unhealthy=("graphify",),
+            unhealthy=(tool_name,),
             components={
-                "graphify": {
+                tool_name: {
                     key: probed.get(key)
                     for key in (
                         "status", "detail", "exitCode", "executable",
@@ -544,13 +542,17 @@ def repair_graphify_extra_if_present(
         return "current"
     uv = _locate_repair_command(project, "uv", which, search_path)
     if not isinstance(uv, str) or not uv:
-        raise RuntimeError("dependency verification failed: graphify")
-    python = _graphify_tool_python(executable)
+        raise RuntimeError(f"dependency verification failed: {tool_name}")
+    python = (
+        _graphify_tool_python(executable)
+        if tool_name == "graphify"
+        else _mempalace_tool_python(executable)
+    )
     python_version = _cpython_version_token(python, runner) if python else None
     if not python_version:
         python_version = _pinned_runtime_version(specification, "python")
     if not python_version:
-        raise RuntimeError("dependency verification failed: graphify")
+        raise RuntimeError(f"dependency verification failed: {tool_name}")
     npm = _locate_repair_command(project, "npm", which, search_path) or "npm"
     python_executable, _python_status, python_preference = _resolve_account_python(
         specification
@@ -558,21 +560,105 @@ def repair_graphify_extra_if_present(
     plan = account_tool_plan(
         project,
         specification,
-        actions={"graphify": "repaired"},
+        actions={tool_name: "repaired"},
         executables={"uv": uv, "npm": npm},
-        resolved_versions={"python": python_version, "graphify": None},
+        resolved_versions={"python": python_version, tool_name: None},
         python_executable=python_executable,
         python_preference=python_preference,
     )
-    for command in plan.get("graphify", []):
+    for command in plan.get(tool_name, []):
         if is_uv_tool_install_command(command):
             run_uv_tool_install_with_lock(command, project, runner=runner)
         else:
             _run_account_command(command, project, runner=runner)
-    checked = probe_account_dependency("graphify", executable, contract, runner=runner)
+    checked = probe_account_dependency(tool_name, executable, contract, runner=runner)
     if checked.get("extraImport") is False:
-        raise RuntimeError("dependency verification failed: graphify")
+        raise RuntimeError(f"dependency verification failed: {tool_name}")
     return "repaired"
+
+
+def repair_graphify_extra_if_present(
+    project: Path,
+    specification: dict[str, object],
+    *,
+    runner=subprocess.run,
+    which=shutil.which,
+) -> str:
+    """Reinstall graphify extras when the tool is present and anyio does not import."""
+    return _repair_account_tool_extra_if_present(
+        "graphify", project, specification, runner=runner, which=which
+    )
+
+
+def repair_mempalace_extra_if_present(
+    project: Path,
+    specification: dict[str, object],
+    *,
+    runner=subprocess.run,
+    which=shutil.which,
+) -> str:
+    """Reinstall mempalace extras when the tool is present and tokenizers lacks enable_truncation."""
+    return _repair_account_tool_extra_if_present(
+        "mempalace", project, specification, runner=runner, which=which
+    )
+
+
+def _mempalace_tool_python(executable_path: str) -> str | None:
+    """Interpreter from a mempalace uv tool shim, if a local Python binary is identifiable."""
+    path = Path(executable_path)
+    if path.suffix.casefold() in {".cmd", ".bat"}:
+        return None
+    try:
+        with path.open("rb") as handle:
+            first = handle.readline(512)
+    except OSError:
+        first = b""
+    if first.startswith(b"#!"):
+        line = first[2:].decode("utf-8", "replace").strip()
+        if line:
+            parts = shlex.split(line)
+            if parts:
+                cand = parts[-1] if Path(parts[0]).name in {"env", "env.exe"} and len(parts) >= 2 else parts[0]
+                if Path(cand).is_file():
+                    return cand
+    if path.suffix.casefold() != ".exe":
+        return None
+    try:
+        roots = _graphify_uv_tool_roots()
+    except (OSError, NotImplementedError, ValueError):
+        return None
+    for root in roots:
+        found = _graphifyy_venv_python(root / "mempalace")
+        if found:
+            return found
+    return None
+
+
+def _probe_mempalace_extra_import(
+    executable_path: str, runner, environment: dict[str, str]
+) -> bool | None:
+    """Return False when mempalace's venv has tokenizers>=1.0 without Tokenizer.enable_truncation."""
+    python = _mempalace_tool_python(executable_path)
+    if not python:
+        return None
+    try:
+        result = runner(
+            [
+                python,
+                "-c",
+                "import importlib.util, sys; "
+                "sys.exit(1 if importlib.util.find_spec('tokenizers') is not None "
+                "and not hasattr(__import__('tokenizers').Tokenizer, 'enable_truncation') else 0)",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+            env=environment,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return getattr(result, "returncode", 0) == 0
 
 
 def _probe_graphify_extra_import(
@@ -969,7 +1055,7 @@ def resolve_account_actions(
         )
         extra_import = record.get("extraImport")
         extra_import_ok = extra_import if isinstance(extra_import, bool) else None
-        if name == "graphify":
+        if name in {"graphify", "mempalace"}:
             action = graphify_import_action(
                 action,
                 installed_version=installed,
@@ -977,7 +1063,7 @@ def resolve_account_actions(
                 extra_import_ok=extra_import_ok,
             )
         probe = record.get("detail", "not-run")
-        if name == "graphify" and extra_import_ok is False:
+        if name in {"graphify", "mempalace"} and extra_import_ok is False:
             probe = "extra-import-failed"
         resolved[name] = {
             **record,
@@ -1119,6 +1205,104 @@ def mempalace_project_palace(project: Path) -> Path:
     return project.resolve() / ".chaos-engine-state/mempalace"
 
 
+def _display_managed_path(path: Path, project: Path) -> str:
+    """Format ``path`` as ``<project>/...`` or ``<home>/...`` for warnings."""
+    abs_path = Path(os.path.abspath(path))
+    project_abs = Path(os.path.abspath(project))
+    try:
+        rel = abs_path.relative_to(project_abs)
+        return f"<project>/{rel.as_posix()}" if rel.parts else "<project>"
+    except ValueError:
+        pass
+    try:
+        home_abs = Path(os.path.abspath(_user_home()))
+        rel = abs_path.relative_to(home_abs)
+        return f"<home>/{rel.as_posix()}" if rel.parts else "<home>"
+    except ValueError:
+        return abs_path.name
+
+
+def _managed_palace_root(project: Path, palace_abs: Path) -> Path:
+    """Return the deepest managed container root enclosing ``palace_abs``."""
+    project_abs = Path(os.path.abspath(project))
+    candidates: list[Path] = [project_abs / ".chaos-engine-state"]
+    try:
+        stores = _stores_namespace("_chaos_engine_stores_managed_root")
+        resolve_common = stores.get("resolve_common_dir")
+        if callable(resolve_common):
+            common = resolve_common(project)
+            if common is not None:
+                candidates.append(Path(os.path.abspath(common)) / "chaos-engine")
+    except Exception:
+        pass
+    try:
+        from runtime.user_paths import data_dir as _user_data_dir
+
+        candidates.append(Path(os.path.abspath(_user_data_dir())))
+    except Exception:
+        pass
+    for root in candidates:
+        try:
+            palace_abs.relative_to(root)
+            return root
+        except ValueError:
+            continue
+    return palace_abs
+
+
+def preflight_mempalace_palace_path(project: Path) -> Path:
+    """Ensure ``palace`` and its ancestors can hold directories before invoking ``mempalace`` (#901/#902)."""
+    project_abs = Path(os.path.abspath(project))
+    if os.path.lexists(project_abs) and not project_abs.is_dir():
+        raise RuntimeError(
+            f"MemPalace palace ancestor is not a directory: "
+            f"{_display_managed_path(project_abs, project)} "
+            f"(expected project directory)"
+        )
+    for ancestor in reversed(project_abs.parents):
+        if ancestor == ancestor.parent:
+            continue
+        if os.path.lexists(ancestor) and not ancestor.is_dir():
+            raise RuntimeError(
+                f"MemPalace palace ancestor is not a directory: "
+                f"{_display_managed_path(ancestor, project)} "
+                f"(expected directory)"
+            )
+    palace = mempalace_project_palace(project)
+    palace_abs = Path(os.path.abspath(palace))
+    managed_root = _managed_palace_root(project, palace_abs)
+    for ancestor in reversed(managed_root.parents):
+        if ancestor == ancestor.parent:
+            continue
+        if os.path.lexists(ancestor) and not ancestor.is_dir():
+            raise RuntimeError(
+                f"MemPalace palace ancestor is not a directory: "
+                f"{_display_managed_path(ancestor, project)} "
+                f"(cannot prepare {_display_managed_path(palace_abs, project)})"
+            )
+    rel = palace_abs.relative_to(managed_root)
+    walk = [managed_root]
+    cur = managed_root
+    for part in rel.parts:
+        cur = cur / part
+        walk.append(cur)
+    for comp in walk:
+        if os.path.lexists(comp) and not comp.is_dir():
+            base = f"{comp.name}.pre-dir-backup.{time.strftime('%Y%m%d%H%M%S')}"
+            backup = comp.with_name(base)
+            if os.path.lexists(backup):
+                backup = comp.with_name(f"{base}-{secrets.token_hex(3)}")
+            comp.parent.mkdir(parents=True, exist_ok=True)
+            comp.replace(backup)
+            _stderr_note(
+                f"chaos-engine: moved colliding MemPalace path "
+                f"{_display_managed_path(comp, project)} aside to "
+                f"{_display_managed_path(backup, project)}"
+            )
+            break
+    return palace
+
+
 def mempalace_project_cli(executable: str, action: str, project: Path) -> list[str]:
     """Pin init/mine to sqlite_exact at the exact project palace (#5854).
 
@@ -1130,7 +1314,7 @@ def mempalace_project_cli(executable: str, action: str, project: Path) -> list[s
     """
     if action not in {"init", "mine"}:
         raise ValueError(f"unsupported MemPalace project action: {action}")
-    palace = str(mempalace_project_palace(project))
+    palace = str(preflight_mempalace_palace_path(project))
     command = [
         executable,
         "--palace",
@@ -1292,6 +1476,13 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
     creating the empty exact schema next to any allowed sidecar files.
     """
     palace = mempalace_project_palace(project)
+    for ancestor in reversed(Path(os.path.abspath(palace)).parents):
+        if ancestor == ancestor.parent:
+            continue
+        if os.path.lexists(ancestor) and not ancestor.is_dir():
+            raise RuntimeError(
+                f"MemPalace init did not create the exact target: ancestor is a symlink or non-directory ({ancestor})"
+            )
     database = palace / "sqlite_exact.sqlite3"
     if database.is_file() and not is_link_or_reparse(database):
         return database
@@ -1399,6 +1590,7 @@ def adopt_mempalace_default_palace(project: Path) -> None:
 
 def prepare_mempalace_project_target(project: Path) -> Path:
     """Adopt or create the exact palace so retrieval works before any mine."""
+    preflight_mempalace_palace_path(project)
     adopt_mempalace_default_palace(project)
     palace = mempalace_project_palace(project)
     if not (palace / "sqlite_exact.sqlite3").is_file():
@@ -1561,7 +1753,15 @@ def mempalace_mine_decision(project: Path, command: list[str] | None = None,
 def set_aside_mempalace_index(project: Path) -> Path | None:
     """Before a full mine, keep the old index and leftover entries beside the palace (never delete)."""
     palace = mempalace_project_palace(project)
-    if not palace.is_dir() or is_link_or_reparse(palace):
+    if os.path.lexists(palace) and (not palace.is_dir() or is_link_or_reparse(palace)):
+        base_name = f"{palace.name}.previous-{time.strftime('%Y%m%d%H%M%S')}"
+        aside = palace.with_name(base_name)
+        if aside.exists() or is_link_or_reparse(aside):
+            aside = palace.with_name(f"{base_name}-{secrets.token_hex(3)}")
+        palace.replace(aside)
+        _remove_empty_mempalace_previous(palace.parent)
+        return aside
+    if not palace.is_dir():
         _remove_empty_mempalace_previous(palace.parent)
         return None
     present: list[Path] = []
@@ -1794,6 +1994,7 @@ def prune_after_install(project: Path) -> None:
 
 def prepare_mempalace_mine(project: Path, command: list[str]) -> tuple[str, str]:
     """Skip nested repos, pick full vs incremental, and log the mode and reason."""
+    preflight_mempalace_palace_path(project)
     nested = apply_nested_repository_excludes(project)
     _LAST_MINE_EMBEDDER[str(project.resolve())] = mempalace_embedder_version(command[0] if command else None)
     mode, reason = mempalace_mine_decision(project, command)

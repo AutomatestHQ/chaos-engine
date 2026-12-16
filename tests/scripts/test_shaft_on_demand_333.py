@@ -47,9 +47,9 @@ class ShaftOnDemand333Tests(unittest.TestCase):
         cls.routing = ROUTING.read_text(encoding="utf-8")
 
     def route_block(self) -> str:
-        match = re.search(re.escape(ROUTE_START) + r"(.*?)" + re.escape(ROUTE_END), self.skill, re.S, )
-        self.assertIsNotNone(match)
-        return match.group(1)
+        self.assertIn("# ChaosEngine", self.skill)
+        self.assertNotIn(ROUTE_START, self.skill)
+        return self.skill
 
     def test_installer_contract_paths_and_flags(self):
         for item in (
@@ -114,9 +114,11 @@ class ShaftOnDemand333Tests(unittest.TestCase):
         block = self.route_block()
         self.assertNotIn("shaft", block.casefold())
         self.assertNotIn(RELATIVE, block)
-        harness_map = HARNESS_MAP.read_text(encoding="utf-8")
-        self.assertNotIn("shaft-on-demand", harness_map)
-        self.assertNotIn("automation-on-demand", harness_map)
+        from runtime import harness_map as _hm
+        harness_map_entries = "\n".join(p for _, p in _hm.mapped_files(ROOT / "harness"))
+        self.assertIn("harness-index.json", HARNESS_MAP.read_text(encoding="utf-8"))
+        self.assertNotIn("shaft-on-demand", harness_map_entries)
+        self.assertNotIn("automation-on-demand", harness_map_entries)
 
     def test_reference_stays_out_of_the_portable_payload(self):
         installer = load_installer()

@@ -1307,6 +1307,24 @@ def redact(text: str, root: Path | None = None) -> str:
     text = _replace_env_values(text)
     for token in sorted(_denylist_tokens(root), key=len, reverse=True):
         text = re.sub(re.escape(token), "<redacted:client-name>", text, flags=re.IGNORECASE)
+    if root is not None:
+        try:
+            raw_root = str(root).strip()
+            res_root = str(Path(root).resolve()).strip()
+        except OSError:
+            raw_root = str(root).strip()
+            res_root = raw_root
+        candidates = sorted(
+            {p for p in (raw_root, res_root) if p and len(p) > 1 and p != "/"},
+            key=len,
+            reverse=True,
+        )
+        for cand in candidates:
+            text = re.sub(
+                rf"(?<![A-Za-z0-9_.-]){re.escape(cand)}(?=$|[/\\\s\"'`<>\[\]{{}},;:])",
+                "<project>",
+                text,
+            )
     for pattern in _HOME_PATTERNS:
         text = pattern.sub("<home>", text)
     text = _OTHER_ABS.sub("[path]", text)

@@ -7,6 +7,7 @@ markdown this workstream owns.
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -286,10 +287,122 @@ def mandated_chain_errors(root: Path, budget: dict) -> list[str]:
     ]
 
 
+def root_and_host_entry_cap_findings(root: Path) -> list[str]:
+    """Phase-5 gate: root/host entry line & byte caps plus <=7,200B always-loaded budget."""
+    findings: list[str] = []
+    agents = root / "AGENTS.md"
+    if agents.is_file():
+        raw = agents.read_bytes()
+        lines = raw.decode("utf-8", errors="replace").splitlines()
+        if len(lines) > 100:
+            findings.append(f"cap: AGENTS.md has {len(lines)} lines (limit 100)")
+        if len(raw) >= 4096:
+            findings.append(f"cap: AGENTS.md is {len(raw)} bytes (limit < 4096)")
+    claude = root / "CLAUDE.md"
+    if claude.is_file():
+        n = len(claude.read_text(encoding="utf-8", errors="replace").splitlines())
+        if n > 20:
+            findings.append(f"cap: CLAUDE.md has {n} lines (limit 20)")
+    gemini = root / "GEMINI.md"
+    if gemini.is_file():
+        n = len(gemini.read_text(encoding="utf-8", errors="replace").splitlines())
+        if n > 10:
+            findings.append(f"cap: GEMINI.md has {n} lines (limit 10)")
+    copilot_disk = root / ".github" / "copilot-instructions.md"
+    if copilot_disk.is_file():
+        n = len(copilot_disk.read_text(encoding="utf-8", errors="replace").splitlines())
+        if n > 10:
+            findings.append(f"cap: .github/copilot-instructions.md has {n} lines (limit 10)")
+    hosts_mod = _load_hosts_module(root)
+    if hosts_mod is not None:
+        cop_gen = hosts_mod.copilot_instruction_block()
+        n = len(cop_gen.splitlines())
+        if n > 10:
+            findings.append(f"cap: generated copilot_instruction_block() has {n} lines (limit 10)")
+    budget_file = manifest_path(root, "always-loaded-budget.json")
+    if budget_file.is_file():
+        try:
+            recorded = int(json.loads(budget_file.read_text(encoding="utf-8"))["bytes"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            findings.append(f"always-loaded-budget.json invalid: {exc}")
+        else:
+            if recorded > 7200:
+                findings.append(f"cap: always-loaded-budget.json bytes={recorded} exceeds 7200")
+    return findings
+
+
+def _load_hosts_module(root: Path):
+    import importlib.util
+
+    hosts_path = harness_root(root) / "runtime" / "hosts.py"
+    if not hosts_path.is_file():
+        hosts_path = root / "runtime" / "hosts.py"
+    if not hosts_path.is_file():
+        return None
+    h_parent = str(hosts_path.parents[1])
+    inserted = h_parent not in sys.path
+    if inserted:
+        sys.path.insert(0, h_parent)
+    try:
+        spec = importlib.util.spec_from_file_location("ce_guidance_hosts_gate", hosts_path)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except (OSError, ImportError, SyntaxError, RuntimeError):
+        return None
+    finally:
+        if inserted and h_parent in sys.path:
+            sys.path.remove(h_parent)
+
+
+def cross_host_duplication_findings(root: Path) -> list[str]:
+    """Phase-5 gate: reject duplicated universal policy paragraphs across host entry surfaces."""
+    findings: list[str] = []
+    hosts_mod = _load_hosts_module(root)
+    policy_marker = "before every task, follow the canonical"
+    for rel in ("CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"):
+        p = root / rel
+        if p.is_file() and policy_marker in p.read_text(encoding="utf-8", errors="replace").casefold():
+            findings.append(f"duplication: {rel} repeats universal policy sentence")
+    if hosts_mod is not None:
+        cop_gen = hosts_mod.copilot_instruction_block()
+        if policy_marker in cop_gen.casefold():
+            findings.append("duplication: generated copilot_instruction_block() repeats universal policy sentence")
+        agents_gen = hosts_mod.agents_md_block(project=root)
+        testing_body = hosts_mod.testing_rule_text(".claude/rules/testing.md")
+        for line in testing_body.splitlines():
+            s = line.strip()
+            if not s or s.startswith(("#", "---", "paths:", "- \"", "```")):
+                continue
+            if len(s) >= 24 and s in agents_gen:
+                findings.append(f"duplication: agents_md_block() repeats testing_rule_text() clause: {s[:60]}")
+    agents_file = root / "AGENTS.md"
+    bot_file = references_root(root) / "bot-entry.md"
+    if agents_file.is_file() and bot_file.is_file():
+        def _long_clauses(text: str) -> set[str]:
+            out: set[str] = set()
+            for raw in text.splitlines():
+                s = " ".join(raw.strip().lstrip("-* ").split())
+                if len(s) >= 50 and not s.startswith(("#", "<!--", "Build:", "Test:", "Lint:", "Single test:")):
+                    out.add(s)
+            return out
+
+        overlap = sorted(_long_clauses(agents_file.read_text(encoding="utf-8", errors="replace")) & _long_clauses(bot_file.read_text(encoding="utf-8", errors="replace")))
+        for clause in overlap:
+            findings.append(f"duplication: AGENTS.md and bot-entry.md share policy clause: {clause[:60]}")
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
-    del argv
-    root = Path(__file__).resolve().parents[2]
-    findings = ghost_findings(root)
+    args = list(sys.argv[1:] if argv is None else argv)
+    root = Path(args[1]).resolve() if len(args) >= 2 and args[0] == "--root" else Path(__file__).resolve().parents[2]
+    findings = [
+        *ghost_findings(root),
+        *root_and_host_entry_cap_findings(root),
+        *cross_host_duplication_findings(root),
+    ]
     for item in findings:
         print(item, file=sys.stderr)
     return 1 if findings else 0

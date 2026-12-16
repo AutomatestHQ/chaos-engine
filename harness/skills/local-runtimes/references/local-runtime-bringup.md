@@ -217,7 +217,18 @@ When deprecating a local runtime or model variant:
 Run the full bring-up verification suite:
 
 ```text
-python3 .chaos-engine/tool.py local-runtime verify
+chaos-engine tool local-runtime verify
 ```
 
 This runs the benchmark gate (REQ-4), tool-call smoke test (REQ-5), and a health probe against any registered service. Results are written to `.chaos-engine-state/verify-latest.json`.
+
+---
+
+## REQ-10 — Self-healing diagnostic banner & 1-click remediation (#880)
+
+**Owner approval required** before executing any mutating install, build, download, or server-start setup action. Pair passive readiness checks with self-service recovery across local runners and mobile/test dashboards:
+
+1. **Structured `diagnostics` payload (`GET /api/system`):** return normalized items `{id, severity ("error"|"warn"), scope ("global"|"android"|"ios"), title, detail, fixType ("action"|"command"|"tab"), fixAction, fixLabel, fixCommand}` alongside `checks`.
+2. **Scoped 1-click remediation (`POST /api/setup/action`):** expose idempotent fix actions (`install-appium`, `install-appium-drivers`, `appium-start`, `create-default-avd`, `boot-emulator`, `xcode-first-launch`, `download-ios-runtime`, `build-ios-sim-app`, session refresh) while keeping privileged actions (`sudo xcode-select`) as copyable commands (`fixType: "command"`).
+3. **Global banner + SSE auto-clear:** render a dismissible top-of-shell banner across all tabs (`role="alert"`), a counter badge on the setup tab, inline Fix buttons on prerequisite cards and run-preview warnings, and automatically re-probe + clear the banner over SSE once a `setup` task completes.
+4. **Copyable one-line AI agentic setup prompt (`LOCAL-SETUP-GUIDE.md` + UI Copy button):** provide a single copyable prompt so any AI coding assistant can audit JDK/Maven/Node/Appium/SDK/Xcode, verify scripts, and leave the local runner ready without touching secrets.

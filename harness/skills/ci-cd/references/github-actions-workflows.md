@@ -15,6 +15,11 @@ Load when writing, optimizing, or auditing `.github/workflows/*.yml` and composi
 - **User-Space Standalone JDK Truststores:** when provisioning standalone JDK tarballs inside containers where `/etc/ssl/certs/java/cacerts` is absent, import `$SSL_CERT_FILE` PEM blocks into `$JAVA_HOME/lib/security/cacerts` via `keytool -importcert -noprompt` and configure proxy `httpHeaders` in `~/.m2/settings.xml` before running Maven.
 - Default job permissions to least privilege (`permissions: contents: read`); use OIDC (`id-token: write`) for cloud deployments instead of static long-lived secrets.
 - **`pull_request_target` / `workflow_run` iron rule:** never check out or execute untrusted PR head code inside a privileged workflow token context!
+- **Untrusted PR metadata via `env:` (no script injection):** values outsiders control (`github.event.pull_request.title`, `body`, `head.ref`, commit messages, comment bodies) must pass through step `env:` bindings and quoted shell variables (`"$PR_TITLE"`), never inline `${{ ... }}` inside `run:` scripts (GitHub Docs: *Security hardening for GitHub Actions — Script injections*).
+- **Cache & artifact trust boundaries:** never restore caches written by untrusted PR/fork jobs inside trusted default-branch or release workflows; validate artifacts crossing from unprivileged to privileged workflows against a strict schema and allow-list (paired with [ci-cd-playbook.md](ci-cd-playbook.md)).
+- **Self-hosted runners & public repositories:** never attach persistent self-hosted runners to public repositories or untrusted fork PRs; use GitHub-hosted ephemeral runners or single-use disposable VMs wiped after each job (GitHub Docs: *Self-hosted runner security*).
+- **AI review jobs in CI:** load reviewer instructions/scripts strictly from the trusted base branch (`github.base_ref`), grant read-only tools and minimal permissions, withhold secrets on fork PRs, enforce `timeout-minutes`, and fail closed (non-zero status, never green) when a run times out or is incomplete.
+- **Install hooks & package confusion:** disable lifecycle install scripts where practical (`--ignore-scripts`), verify lockfiles, and protect private package scopes against public-registry name confusion.
 
 ## 3. Test Evidence & Artifacts (`if: always()`)
 

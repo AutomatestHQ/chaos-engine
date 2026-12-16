@@ -20,5 +20,6 @@ Blameless, actionable.
 
 - [ ] Timeline complete
 - [ ] Root cause proven
+- [ ] Variants searched ([variant-search.md](variant-search.md))
 - [ ] Actions owned
 - [ ] Regression test added

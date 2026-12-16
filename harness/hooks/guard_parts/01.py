@@ -2516,11 +2516,28 @@ def _literals_guarded(strings: list[str]) -> bool:
     return bool(_destructive_literals(strings))
 
 
-def _destructive_literals(strings: list[str]) -> tuple[str, ...]:
+def _filter_flag_value_pairs(strings: list[str]) -> list[str]:
+    """Drop flag values like ('--mode', 'merge') so they don't synthesize 'git merge'."""
+    filtered: list[str] = []
+    skip_next = False
+    for item in strings:
+        if skip_next:
+            skip_next = False
+            continue
+        if item.strip() in {"--mode", "--strategy", "-m"}:
+            skip_next = True
+            filtered.append(item)
+            continue
+        filtered.append(item)
+    return filtered
+
+
+def _destructive_literals(strings: list[str], *, head_hint: str = "") -> tuple[str, ...]:
     """Destructive text a dynamic process call could not be separated from."""
     found: list[str] = []
-    folded = {item.casefold() for item in strings}
-    for item in strings:
+    cleaned = _filter_flag_value_pairs(strings)
+    folded = {item.casefold() for item in cleaned}
+    for item in cleaned:
         text = item.strip()
         low = text.casefold()
         if (
@@ -2531,11 +2548,14 @@ def _destructive_literals(strings: list[str]) -> tuple[str, ...]:
             found.append(text[:160])
     if found:
         return tuple(dict.fromkeys(found))
-    if "git" in folded and folded & {"push", "reset", "merge"}:
+    allow_git_bow = not head_hint or head_hint in {"git"}
+    allow_gh_bow = not head_hint or head_hint in {"gh"}
+    allow_rm_bow = not head_hint or head_hint in {"rm"}
+    if allow_git_bow and "git" in folded and folded & {"push", "reset", "merge"}:
         found.append("git " + " ".join(sorted(folded & {"push", "reset", "merge"})))
-    if "gh" in folded and "merge" in folded:
+    if allow_gh_bow and "gh" in folded and "merge" in folded:
         found.append("gh merge")
-    if "rm" in folded and folded & {"-r", "-rf", "-fr", "--recursive"}:
+    if allow_rm_bow and "rm" in folded and folded & {"-r", "-rf", "-fr", "--recursive"}:
         found.append("rm " + " ".join(sorted(folded & {"-r", "-rf", "-fr", "--recursive"})))
     return tuple(dict.fromkeys(found))
 
@@ -2602,6 +2622,50 @@ def _py_literal_command(node: ast.Call, kind: str) -> str | None:
     return None
 
 
+def _py_collect_bindings(tree: ast.AST) -> dict[str, list[ast.AST]]:
+    bindings: dict[str, list[ast.AST]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    bindings.setdefault(target.id, []).append(node.value)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            bindings.setdefault(node.target.id, []).append(node.value)
+    return bindings
+
+
+def _py_call_literals_and_head(node: ast.Call, bindings: dict[str, list[ast.AST]]) -> tuple[list[str], str]:
+    roots: list[ast.AST] = [*node.args, *(kw.value for kw in node.keywords)]
+    visited: set[int] = set()
+    queue: list[ast.AST] = list(roots)
+    strings: list[str] = []
+    while queue:
+        cur = queue.pop(0)
+        if id(cur) in visited:
+            continue
+        visited.add(id(cur))
+        if isinstance(cur, ast.Constant) and isinstance(cur.value, str):
+            strings.append(cur.value)
+        elif isinstance(cur, ast.Name) and cur.id in bindings:
+            queue.extend(bindings[cur.id])
+        else:
+            queue.extend(ast.iter_child_nodes(cur))
+    head_hints: set[str] = set()
+    if node.args:
+        arg0 = node.args[0]
+        candidates = bindings.get(arg0.id, []) if isinstance(arg0, ast.Name) else [arg0]
+        for cand in candidates:
+            if isinstance(cand, (ast.List, ast.Tuple)) and cand.elts:
+                first_elt = cand.elts[0]
+                lit = _literal_str(first_elt)
+                if lit is not None:
+                    head_hints.add(Path(lit).name.casefold())
+                elif isinstance(first_elt, ast.Attribute) and isinstance(first_elt.value, ast.Name) and first_elt.value.id == "sys" and first_elt.attr == "executable":
+                    head_hints.add("python")
+    head_hint = next(iter(head_hints)) if len(head_hints) == 1 else ""
+    return strings, head_hint
+
+
 def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
     try:
         tree = ast.parse(source)
@@ -2614,6 +2678,7 @@ def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
         for node in ast.walk(tree)
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
     ]
+    bindings = _py_collect_bindings(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -2622,7 +2687,11 @@ def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
             continue
         command = _py_literal_command(node, kind)
         if command is None:
-            hidden = hidden or "; ".join(_destructive_literals(literals))
+            call_literals, head_hint = _py_call_literals_and_head(node, bindings)
+            matched = _destructive_literals(call_literals, head_hint=head_hint)
+            if not matched and head_hint not in {"git", "gh", "rm"}:
+                matched = _destructive_literals(literals, head_hint=head_hint)
+            hidden = hidden or "; ".join(matched)
         elif command:
             commands.append(command)
     return tuple(commands), hidden
@@ -2701,7 +2770,7 @@ def _js_string_literals(source: str) -> list[str]:
     return found
 
 
-def _js_command_from(name: str, first: object, second: object) -> str | None:
+def _js_command_from(name: str, first: object, second: object, *, has_second_arg: bool = False) -> str | None:
     shell_names = {"execSync", "exec", "execaCommand", "execaCommandSync"}
     if name in shell_names and isinstance(first, str):
         return first
@@ -2710,8 +2779,36 @@ def _js_command_from(name: str, first: object, second: object) -> str | None:
     if isinstance(first, str) and isinstance(second, list):
         return shlex.join([first, *second])
     if isinstance(first, str) and name in {"spawn", "spawnSync", "execFile", "execFileSync", "fork", "execa", "execaSync"}:
+        if has_second_arg and second is None:
+            return None
         return first
     return None
+
+
+def _js_call_slice(source: str, open_paren_end: int) -> str:
+    depth = 1
+    index = open_paren_end
+    quote = ""
+    while index < len(source) and depth > 0:
+        ch = source[index]
+        if quote:
+            if ch == "\\" and index + 1 < len(source):
+                index += 2
+                continue
+            if ch == quote:
+                quote = ""
+            index += 1
+            continue
+        if ch in "'\"`":
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return source[open_paren_end:index]
+        index += 1
+    return source[open_paren_end:]
 
 
 def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
@@ -2723,11 +2820,18 @@ def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
         first, index = _read_js_value(source, match.end())
         second = None
         comma = _skip_js_ws(source, index)
-        if comma < len(source) and source[comma] == ",":
+        has_second_arg = comma < len(source) and source[comma] == ","
+        if has_second_arg:
             second, _index = _read_js_value(source, comma + 1)
-        command = _js_command_from(name, first, second)
+        command = _js_command_from(name, first, second, has_second_arg=has_second_arg)
         if command is None:
-            hidden = hidden or "; ".join(_destructive_literals(literals))
+            call_slice = _js_call_slice(source, match.end())
+            call_literals = _js_string_literals(call_slice)
+            head_hint = Path(first).name.casefold() if isinstance(first, str) and first else ""
+            matched = _destructive_literals(call_literals, head_hint=head_hint)
+            if not matched and (first is None or not call_literals or (isinstance(first, str) and second is None and head_hint in {"git", "gh", "rm"})):
+                matched = _destructive_literals(literals, head_hint=head_hint)
+            hidden = hidden or "; ".join(matched)
         elif command:
             commands.append(command)
     return tuple(commands), hidden

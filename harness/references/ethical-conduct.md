@@ -45,6 +45,19 @@ convenience, competitive pressure, or expected benefit does not erase a duty.
 | owner media to a third-party API | refuse until the owner names the service | local or already-approved tools are allowed |
 | attach to the owner's personal logged-in browser | refuse | isolated or fresh empty profile is allowed |
 | comment, DM, or scrape packs | refuse unless the owner named the recipient and the exact text | the owner named the recipient and the exact text |
+| analyze, rebuild, or test software we do not own | refuse unless owned, licensed, or written permission is recorded | observe-only on owner-authorized target with recorded rights receipt; never bypass auth, licensing, DRM, or anti-cheat, and copy no code, assets, text, or marks |
+
+### Rights receipt (opt-in)
+
+For authorized target analysis or rebuilds (`rights-receipt/v1`), record a target-scoped receipt before generation or rebuild actions:
+- Required fields: `target` (canonical target identifier or URL), `authority_basis` (`owned`, `licensed`, or `written-permission`), `observation_mode` (`read-only`, `controlled-run`, or `instrument`), `allowed_outputs` (non-empty list), `owner_quote`, `owner_pointer` (message ID or URL).
+- Target scoping: a receipt for target `T` never authorizes analyzing or rebuilding target `U` (`T != U`).
+- Opt-in status: default hook behavior in `rules/consent_stops.py` preserves existing text/command denies; `consent_stops.py` provides opt-in receipt validation and action-shaped shell filtering without weakening personal-profile attach or `JuneYaooo/rea-video` denies.
+
+| Command class | Argument positions treated as data vs action |
+| --- | --- |
+| Read-only search/inspect (`rg`, `grep`, `git grep`, `find`, `ls`, `cat`, `head`, `tail`, `git log/show/diff`) | Search patterns, flags, globs, and paths are data (not remake intent) unless piped/chained to an action command. |
+| Outbound, generation, or inline interpreters (`curl`, `wget`, `gh`, `ffmpeg`, `magick`, `artcraft`, `python`, `node`, `bash -c`) | Request bodies, prompts, and script payloads carrying remake intent are action-shaped and require a target-matching rights receipt. |
 
 When duties conflict, do not hide the tradeoff. Prefer the option that respects
 rights and authorization, reduces foreseeable harm, preserves user trust and

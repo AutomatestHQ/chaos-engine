@@ -164,6 +164,13 @@ def status(project: Path) -> dict[str, object]:
     overlay = user_overlay.project_overlay(project)
     notes = _wiki_note_paths(overlay)
     raw_info = scan_raw(project)
+    tech_arm: dict[str, object] = {"missing": not (_kb_wiki_dir(project) / "technology" / "INDEX.md").is_file()}
+    try:
+        from runtime import domain_technology
+
+        tech_arm = domain_technology.technology_drift_status(project)
+    except Exception:
+        pass
     return {
         "overlay": str(overlay),
         "vault_mode": user_overlay.vault_mode(project),
@@ -172,6 +179,7 @@ def status(project: Path) -> dict[str, object]:
         "unprocessed_raw": len(raw_info["unprocessed"]),
         "unprocessed": raw_info["unprocessed"],
         "index_exists": (overlay / "wiki" / "index.md").is_file(),
+        "technology_arm": tech_arm,
     }
 
 
@@ -497,6 +505,7 @@ def kb_impact(project: Path, query_or_url: str) -> dict[str, object]:
     touched_journeys: list[str] = []
     touched_entities: list[str] = []
     touched_capabilities: list[str] = []
+    touched_technology: list[str] = []
     if wiki.is_dir():
         for note in sorted(wiki.rglob("*.md")):
             if note.name in {"index.md", "log.md"}:
@@ -512,6 +521,17 @@ def kb_impact(project: Path, query_or_url: str) -> dict[str, object]:
                     touched_entities.append(rel)
                 elif rel.startswith("capabilities/"):
                     touched_capabilities.append(rel)
+                elif rel.startswith("technology/"):
+                    touched_technology.append(rel)
+    try:
+        from runtime import domain_technology
+
+        for hit in domain_technology.resolve_technology_for_path(project, str(query_or_url or "")):
+            nrel = str(hit.get("note") or "")
+            if nrel and nrel not in touched_technology:
+                touched_technology.append(nrel)
+    except Exception:
+        pass
     surfaces = extract_code_surfaces(project)
     matching_tests = [
         f"{t['path']}::{t['name']}"
@@ -530,6 +550,7 @@ def kb_impact(project: Path, query_or_url: str) -> dict[str, object]:
         "touched_journeys": touched_journeys,
         "touched_entities": touched_entities,
         "touched_capabilities": touched_capabilities,
+        "touched_technology": touched_technology,
         "code_entrypoints": [f"{r['route']} ({r['path']}:{r['line']})" for r in surfaces["routes"][:15]],
         "existing_tests": matching_tests,
         "missing_pyramid_layers": missing_layers,
@@ -601,8 +622,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in (
         "status", "scan-raw", "rebuild-index", "lint", "sync", "build-kb",
-        "discover-contexts", "build-product-kb", "reconcile", "init-dsl",
-        "build-dsl", "lint-dsl", "syllabus", "build-business-kb",
+        "discover-contexts", "discover-technology", "build-product-kb", "build-technology-kb",
+        "reconcile", "init-dsl", "build-dsl", "lint-dsl", "syllabus", "build-business-kb",
         "link-bidirectional", "generate-skill", "eval", "bootstrap-layers",
     ):
         p = sub.add_parser(name)
@@ -613,11 +634,20 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--overwrite", action="store_true")
         if name == "lint-dsl":
             p.add_argument("--ratchet", action="store_true")
-        if name in {"syllabus", "bootstrap-layers"}:
+        if name in {"syllabus", "bootstrap-layers", "build-technology-kb"}:
             p.add_argument("--seed-scouts", action="store_true")
             p.add_argument("--breadth", type=int, default=4)
         if name in {"generate-skill", "bootstrap-layers"}:
             p.add_argument("--skill-name", default="")
+    timp = sub.add_parser("tech-impact")
+    timp.add_argument("query")
+    timp.add_argument("--project", type=Path, default=Path("."))
+    itsc = sub.add_parser("ingest-tech-scout")
+    itsc.add_argument("--project", type=Path, default=Path("."))
+    itsc.add_argument("--track", required=True)
+    itsc.add_argument("--url", required=True)
+    itsc.add_argument("--report-file", type=Path, default=None)
+    itsc.add_argument("--content", default="")
     imp = sub.add_parser("impact")
     imp.add_argument("query")
     imp.add_argument("--project", type=Path, default=Path("."))
@@ -658,6 +688,10 @@ def main(argv: list[str] | None = None) -> int:
     ig.add_argument("--project", type=Path, default=Path("."))
     ig.add_argument("--name", required=True)
     ig.add_argument("--content", default="")
+    wb = sub.add_parser("chaosbrain-writeback")
+    wb.add_argument("--project", type=Path, default=Path("."))
+    wb.add_argument("--file", type=Path, default=None)
+    wb.add_argument("--summary", default="")
     args = parser.parse_args(argv)
     if args.cmd == "status":
         print(json.dumps(status(args.project), sort_keys=True))
@@ -698,10 +732,33 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "ingest":
         print(json.dumps(ingest(args.project, name=args.name, content=args.content), sort_keys=True))
         return 0
-    from runtime import domain_layers
+    if args.cmd == "chaosbrain-writeback":
+        from runtime import chaosbrain_heal
+
+        raw_txt = args.file.read_text(encoding="utf-8") if args.file else args.summary
+        try:
+            payload = json.loads(raw_txt) if raw_txt.strip().startswith("{") else raw_txt
+        except ValueError:
+            payload = raw_txt
+        print(json.dumps(chaosbrain_heal.chaosbrain_writeback(args.project, payload), sort_keys=True))
+        return 0
+    from runtime import domain_layers, domain_technology
 
     if args.cmd == "discover-contexts":
         print(json.dumps(domain_layers.discover_contexts(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "discover-technology":
+        print(json.dumps(domain_technology.discover_technology(args.project), sort_keys=True))
+        return 0
+    if args.cmd == "build-technology-kb":
+        print(json.dumps(domain_technology.build_technology_kb(args.project, seed_scouts=args.seed_scouts), sort_keys=True))
+        return 0
+    if args.cmd == "tech-impact":
+        print(json.dumps(domain_technology.trace_technology_blast_radius(args.project, args.query), sort_keys=True))
+        return 0
+    if args.cmd == "ingest-tech-scout":
+        body = args.report_file.read_text(encoding="utf-8") if args.report_file else args.content
+        print(json.dumps(domain_technology.ingest_technology_scout_report(args.project, track_id=args.track, url=args.url, content=body), sort_keys=True))
         return 0
     if args.cmd == "build-product-kb":
         print(json.dumps(domain_layers.build_product_kb(args.project), sort_keys=True))

@@ -109,9 +109,12 @@ class LessonAndWiringTest(unittest.TestCase):
         self.assertIn("CHAOS_ENGINE_CLIENT_NAME_DENYLIST", lesson)
         self.assertTrue("fail closed" in lesson.casefold() or "fails closed" in lesson.casefold())
         self.assertIn("added lines", lesson.casefold())
-        harness_map = (references_root(ROOT) / "harness-map.md").read_text(encoding="utf-8")
-        self.assertIn("execution-workflows.md", harness_map)
-        self.assertIn("client_name_scrub.py", harness_map)
+        harness_map_text = (references_root(ROOT) / "harness-map.md").read_text(encoding="utf-8")
+        self.assertIn("harness-index.json", harness_map_text)
+        import harness_map as _hm
+        tracked = {p for _, p in _hm.mapped_files(ROOT / "harness")}
+        self.assertIn("references/execution-workflows.md", tracked)
+        self.assertIn("runtime/client_name_scrub.py", tracked)
         playbook = (references_root(ROOT) / "work-github-playbook.md").read_text(encoding="utf-8")
         self.assertIn("execution-workflows.md#client-name-scrub-public-repos", playbook)
 

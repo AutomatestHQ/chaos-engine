@@ -156,9 +156,23 @@ SKILL_ROUTER_PINS: tuple[str, ...] = (
     "The gate refuses another.",
     "Review with no product-file change is not a stall while delegate-log progress counts.",
     "Learning Session after every final delivery.",
-    "Do not read `.chaos-engine/hooks/*.py` or `runtime/*.py` to satisfy a gate; run the gate command or `--explain`.",
     "No plan document",
     "sticky task tracker is enabled by default",
+)
+
+DISPOSITIONED_CATALOGS: tuple[str, ...] = (
+    "harness/references/level-1-catalog.md",
+    "harness/references/catalog.md",
+    "harness/references/harness-map.md",
+    "harness/references/router-contract.md",
+    "harness/references/zero-llm-catalog.md",
+    "harness/skills/chaos-engine/route-table.md",
+)
+ORCHESTRATED_ONLY_TOKENS: tuple[str, ...] = (
+    "epic-skips-free",
+    "epic-no-second-free",
+    "follows-adv-or-ci-report",
+    "quota miss stays at `high`",
 )
 
 
@@ -177,6 +191,23 @@ def check_skill_router_pins(root: Path) -> list[str]:
             ok = phrase in text
         if not ok:
             findings.append(f"SKILL.md missing pinned phrase: {phrase}")
+    if "<!-- HARNESS-ROUTES:START -->" in text or "<!-- HARNESS-ROUTES:END -->" in text:
+        findings.append("SKILL.md must not contain static HARNESS-ROUTES link block")
+    if "brain skill" not in text or "brain catalog" not in text:
+        findings.append("SKILL.md must route via brain skill and brain catalog")
+    for token in ORCHESTRATED_ONLY_TOKENS:
+        if token in text:
+            findings.append(f"SKILL.md retains --orchestrated-only token: {token}")
+    cycle = Path(root) / "harness" / "references" / "delivery-cycle.md"
+    if cycle.is_file():
+        cycle_text = cycle.read_text(encoding="utf-8", errors="replace")
+        for token in ORCHESTRATED_ONLY_TOKENS:
+            if token not in cycle_text:
+                findings.append(f"delivery-cycle.md missing orchestrated token: {token}")
+    for rel in DISPOSITIONED_CATALOGS:
+        cat = Path(root) / rel
+        if cat.is_file() and len(cat.read_bytes()) > 600:
+            findings.append(f"dispositioned catalog exceeds 600B stub cap: {rel}")
     return findings
 
 

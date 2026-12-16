@@ -124,7 +124,10 @@ class SkillIndexParityTest(unittest.TestCase):
         documents = hosts_module.marketplace_documents("chaos-engine-project", "1.0.0")
         codex = {item["name"]: item for item in documents[".agents/plugins/marketplace.json"]["plugins"]}
         claude = {item["name"] for item in documents[".claude-plugin/marketplace.json"]["plugins"]}
-        catalog = (references_root(SOURCE) / "catalog.md").read_text(encoding="utf-8")
+        idx_module = load_module("ce_harness_index_declared", runtime_root(SOURCE) / "harness_index.py")
+        catalog = idx_module.render_brain_catalog(index())
+        catalog_stub = (references_root(SOURCE) / "catalog.md").read_text(encoding="utf-8")
+        self.assertIn("tool.py catalog", catalog_stub)
         for entry in index()["entries"]:
             for host, mechanism in entry["hosts"].items():
                 with self.subTest(entry=entry["name"], host=host):
@@ -159,14 +162,16 @@ class SkillIndexParityTest(unittest.TestCase):
         skill = (skills_root(SOURCE) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
         route = (skills_root(SOURCE) / "chaos-engine/route-table.md").read_text(encoding="utf-8")
         descriptions = [entry["description"] for entry in payload["entries"]]
+        catalog = module.render_brain_catalog(payload)
         self.assertGreater(len(descriptions), 10)
         self.assertLess(len(table), sum(len(item) for item in descriptions))
-        self.assertIn(table, route)
-        self.assertIn("route-table.md", skill)
+        self.assertIn("harness-index.json", route)
+        self.assertIn("brain skill", skill)
+        self.assertIn("brain catalog", skill)
         self.assertNotIn(table, skill)
-        self.assertIn("| Heal |", table)
-        self.assertIn("heal-route.md", table)
-        self.assertIn("git-cleanup/SKILL.md", table)
+        self.assertIn("| Heal |", catalog)
+        self.assertIn("heal-route.md", catalog)
+        self.assertIn("git-cleanup/SKILL.md", catalog)
         ui = [line for line in table.splitlines() if line.startswith("| UI delivery |")]
         self.assertEqual(1, len(ui))
         self.assertIn("user-visible UI", ui[0])
@@ -353,6 +358,16 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
             "test-env-setup/references/browserstack.md",
             "test-env-setup/references/lambdatest.md",
             "ci-cd/references/github-actions-workflows.md",
+            "security-audit/references/review-method.md",
+            "security-audit/references/review-logic-and-data.md",
+            "security-audit/references/review-auth-and-agents.md",
+            "engineering-craft/references/change-review-method.md",
+            "engineering-craft/references/finding-contract.md",
+            "engineering-craft/references/bug-hunt-delta.md",
+            "incident-rca/references/variant-search.md",
+            "explore/references/recovery-evidence.md",
+            "test-engineering/references/characterization-and-parity.md",
+            "test-engineering/references/traffic-to-spec.md",
         )
         link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
         linked_files: set[Path] = set()

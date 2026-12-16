@@ -24,6 +24,7 @@ Commands:
 - `tool.py kb build-kb|impact <query>|lint` (synthesize `capabilities/`, `journeys/`, `rules/`, and `requirements/` notes with `code_citations:` + AST surface extraction)
 - `tool.py intake <ref-or-url> [--seed-plan]` (hydrate Jira, Azure DevOps, GitHub, or GitLab issues into `<overlay>/raw/intake/`)
 - Onboarding new or unfamiliar repositories: [codebase-onboarding.md](references/codebase-onboarding.md)
+- Recovery evidence & unknowns ledger: [recovery-evidence.md](references/recovery-evidence.md) (label recovered claims `observed`, `derived`, or `inferred` with source and coverage)
 
 `overlay.commit` defaults to false. `overlay.vault_mode` defaults to true. `freshness.maxAgeDays` defaults to 30. There is no live model call.
 

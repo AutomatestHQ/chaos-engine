@@ -93,6 +93,10 @@ def _pdca() -> Any:
     return _load(_FACADE.with_name("pdca_cap.py"), "ce_boundary_pdca")
 
 
+def _self_modify() -> Any:
+    return _load(_FACADE.with_name("self_modify.py"), "ce_boundary_self_modify")
+
+
 def _approval_root(root: Path) -> Path:
     """Git toplevel, so a subdirectory tool call sees the recorded approval."""
     current = Path(root)
@@ -712,8 +716,71 @@ def _prints_or_logs_secret(command: str) -> bool:
     return bool(_PRINTS_OR_LOGS.search(command or ""))
 
 
+_OPTIONAL_CHAIN_RE = _LazyPattern(r"\?\.")
+_NULLISH_COALESCE_RE = _LazyPattern(r"\?\?")
+_BENIGN_DOM_CALL_RE = _LazyPattern(
+    r"""\b(querySelector(?:All)?|getElementById|getElementsBy(?:ClassName|TagName)|getAttribute|closest)\s*\(\s*('[^'\n]{1,96}'|"[^"\n]{1,96}")\s*\)"""
+)
+_SHA256_LINE_RE = _LazyPattern(
+    r"""(?i)["']?[A-Za-z0-9_.-]*(?:sha256|sha-256|sha_256|digest|checksum|hash|integrity)["']?\s*[:=]\s*["']?[0-9a-f]{64}["']?"""
+)
+_HEADER_TOKEN_VAR_RE = _LazyPattern(
+    r"""^\s*['"][A-Za-z0-9_-]*[Tt]oken['"]\s*:\s*[A-Za-z_][A-Za-z0-9_.]*(?:\s*\([^)]*\))?\s*[,}]?\s*$"""
+)
+_CODE_DECL_EXEMPT_RE = _LazyPattern(
+    r"""^\s*(?:(?:private|public|protected)\s+)?(?:static\s+final\s+)?(?:Set<[^>]+>|List<[^>]+>|Pattern)\s+[A-Z0-9_]+\s*=\s*(?:Set\.of|List\.of|Pattern\.compile)\("""
+)
+_SECRET_ASSIGN_REDACT_RE = _LazyPattern(
+    r"\b(password|token|secret|api_?key|access_?key|client_?secret|credential)\b([ \t]*(?::=|:(?!:)|=(?![=>]))[ \t]*)(.+)$",
+    re.I,
+)
+_RAW_TOKEN_REDACT_RE = _LazyPattern(
+    r"\b(?:ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})\b"
+)
+
+
+def _strip_benign_dom_call(match: re.Match[str]) -> str:
+    method = match.group(1)
+    arg = match.group(2)[1:-1]
+    low = arg.casefold()
+    if any(word in low for word in ("letmein", "supersecret", "password=")) or _RAW_TOKEN_REDACT_RE.search(arg):
+        return match.group(0)
+    if re.search(r"[0-9]", arg) and len(arg) >= 16 and not re.search(r"[\[\]=]", arg):
+        return match.group(0)
+    return f"{method}()"
+
+
+def _normalize_secret_scan_line(line: str) -> str:
+    text = line or ""
+    if _SHA256_LINE_RE.search(text) or _HEADER_TOKEN_VAR_RE.match(text) or _CODE_DECL_EXEMPT_RE.match(text):
+        return ""
+    text = _OPTIONAL_CHAIN_RE.sub(".", text)
+    text = _NULLISH_COALESCE_RE.sub("||", text)
+    text = _BENIGN_DOM_CALL_RE.sub(_strip_benign_dom_call, text)
+    return text
+
+
+def _redact_secret_line(line: str) -> str:
+    cleaned = " ".join((line or "").strip().split())
+    cleaned = _RAW_TOKEN_REDACT_RE.sub("<redacted-token>", cleaned)
+    m = _SECRET_ASSIGN_REDACT_RE.search(cleaned)
+    if m:
+        prefix = cleaned[: m.start(3)].strip()
+        if len(prefix) > 48:
+            prefix = "..." + prefix[-45:]
+        val_len = len(m.group(3).strip())
+        return f"{prefix} <redacted:{val_len} chars>"
+    if len(cleaned) > 64:
+        return cleaned[:61] + "..."
+    return cleaned
+
+
 def secret_failures(text: str, *, kind: str = "output") -> list[str]:
-    result = _rules().evaluate_secrets_text(text or "", kind=kind)
+    lines = [_normalize_secret_scan_line(line) for line in (text or "").splitlines()]
+    normalized = "\n".join(line for line in lines if line)
+    if not normalized:
+        return []
+    result = _rules().evaluate_secrets_text(normalized, kind=kind)
     return list(result.get("hits") or [])
 
 
@@ -965,22 +1032,92 @@ def _added_diff_text(patch: str) -> str:
     return "\n".join(added)
 
 
-def committed_secret_failures(root: Path) -> list[str]:
-    """Scan the surviving tip and the index. History that the tip dropped is not a secret."""
+_HUNK_NEW_START_RE = _LazyPattern(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def _iter_diff_added_lines(patch: str) -> list[tuple[str, int, str]]:
+    """Return ``(file_path, new_line_number, line_text)`` for every ``+`` line in *patch*."""
+    current_file = ""
+    line_no = 0
+    rows: list[tuple[str, int, str]] = []
+    for raw_line in (patch or "").splitlines():
+        if raw_line.startswith("+++ "):
+            target = raw_line[4:].strip()
+            if target == "/dev/null":
+                current_file = ""
+            elif target.startswith("b/"):
+                current_file = target[2:]
+            else:
+                current_file = target
+            continue
+        if raw_line.startswith("@@ "):
+            m = _HUNK_NEW_START_RE.match(raw_line)
+            if m:
+                line_no = int(m.group(1))
+            continue
+        if raw_line.startswith("+"):
+            rows.append((current_file or "<unknown>", max(1, line_no), raw_line[1:]))
+            line_no += 1
+            continue
+        if not raw_line.startswith("-"):
+            line_no += 1
+    return rows
+
+
+def committed_secret_diagnostics(root: Path) -> tuple[list[dict[str, object]], str]:
+    """Scan outgoing tip + staged additions and return ``(diagnostics, error_code)``."""
     if not (Path(root) / ".git").exists():
-        return []
+        return [], ""
     base = _outgoing_base(Path(root))
     if base is None:
-        return ["outgoing-diff-unavailable"]
+        return [], "outgoing-diff-unavailable"
     if not base:
-        return []
+        return [], ""
     exclude = [".", ":(exclude)tests", ":(exclude)tests/**"]
     head = _git(Path(root), ["diff", "--no-color", f"{base}..HEAD", "--", *exclude])
     staged = _git(Path(root), ["diff", "--cached", "--no-color", "--", *exclude])
     if head is None or staged is None or head.returncode != 0 or staged.returncode != 0:
-        return ["outgoing-diff-unavailable"]
-    text = "\n".join(_added_diff_text(item) for item in (head.stdout or "", staged.stdout or ""))
-    return secret_failures(text, kind="commit")
+        return [], "outgoing-diff-unavailable"
+    diagnostics: list[dict[str, object]] = []
+    for scope, patch in (("HEAD", head.stdout or ""), ("staged", staged.stdout or "")):
+        for file_path, line_no, line_text in _iter_diff_added_lines(patch):
+            hits = secret_failures(line_text, kind="commit")
+            for hit in hits:
+                diagnostics.append({
+                    "rule": hit,
+                    "file": file_path,
+                    "line": line_no,
+                    "scope": scope,
+                    "hint": _redact_secret_line(line_text),
+                })
+    return diagnostics, ""
+
+
+def committed_secret_failures(root: Path) -> list[str]:
+    """Scan the surviving tip and the index. History that the tip dropped is not a secret."""
+    diagnostics, error_code = committed_secret_diagnostics(root)
+    if error_code:
+        return [error_code]
+    seen: list[str] = []
+    for item in diagnostics:
+        rule = str(item.get("rule") or "")
+        if rule and rule not in seen:
+            seen.append(rule)
+    return seen
+
+
+def format_committed_secret_blocks(root: Path) -> list[str]:
+    """Rich pre-push/commit secret denials with ``file:line``, rule, and safe redacted hint."""
+    diagnostics, error_code = committed_secret_diagnostics(root)
+    if error_code:
+        return [error_code]
+    blocks: list[str] = []
+    for item in diagnostics:
+        blocks.append(
+            f"{item['rule']} at {item['file']}:{item['line']} ({item['hint']}); "
+            "run `tool.py pre-push --explain` for details"
+        )
+    return blocks
 
 
 def pdca_push_failures(root: Path) -> list[str]:
@@ -1034,6 +1171,21 @@ def _pdca_stage_hits(root: Path, stages: dict[str, Any]) -> list[str]:
     return hits
 
 
+def write_blocks(
+    root: Path,
+    tool_name: str,
+    tool_input: object = None,
+    commands: tuple[str, ...] = (),
+) -> list[str]:
+    """Return ChaosSkills immutability denials for direct writes or edits."""
+    sm_path = _FACADE.with_name("self_modify.py")
+    if not sm_path.is_file():
+        return []
+    sm = _self_modify()
+    hit = sm.chaosskills_write_guard(tool_name, tool_input, commands, root=root)
+    return [hit] if hit else []
+
+
 def command_blocks(root: Path, command: str, *, attempt_token: str = "") -> list[str]:
     """Guards that read the command about to run and the files already on disk."""
     hits: list[str] = []
@@ -1045,6 +1197,7 @@ def command_blocks(root: Path, command: str, *, attempt_token: str = "") -> list
     ):
         if item:
             hits.append(item)
+    hits.extend(write_blocks(root, "Bash", {"command": command}, (command,)))
     hits.extend(secret_failures(command, kind="command"))
     if _is_credential_helper_command(command) and not _prints_or_logs_secret(command):
         hits = [h for h in hits if h != "password-in-command"]
@@ -1103,6 +1256,44 @@ def _watcher_loop_failures(root: Path, changed: list[str]) -> list[str]:
 def disk_blocks(root: Path, changed: list[str] | None = None) -> list[str]:
     """Push-time evidence: PDCA events, outgoing blobs, bounded watcher loops."""
     hits = list(pdca_push_failures(root))
-    hits.extend(committed_secret_failures(root))
+    hits.extend(format_committed_secret_blocks(root))
     hits.extend(_watcher_loop_failures(root, list(changed or [])))
     return hits
+
+
+def explain_pre_push(root: Path, changed: list[str] | None = None) -> dict[str, object]:
+    """Structured diagnostic for ``tool.py pre-push --explain`` / ``operation-boundary --explain``."""
+    resolved = Path(root).resolve()
+    pdca = list(pdca_push_failures(resolved))
+    secret_diags, secret_err = committed_secret_diagnostics(resolved)
+    secret_blocks = [secret_err] if secret_err else format_committed_secret_blocks(resolved)
+    watchers = _watcher_loop_failures(resolved, list(changed or []))
+    blocks = [*pdca, *secret_blocks, *watchers]
+    return {
+        "ok": not blocks,
+        "root": str(resolved),
+        "blocks": blocks,
+        "pdca": pdca,
+        "secrets": secret_diags,
+        "secret_error": secret_err,
+        "watchers": watchers,
+    }
+
+
+def explain_pre_push_cli(root: Path, tool: str, args: list[str]) -> int:
+    """Format ``tool.py pre-push|operation-boundary --explain`` output."""
+    report = explain_pre_push(root)
+    if "--json" in args:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        status = "pass" if report.get("ok") else "fail"
+        print(f"{tool}: {status} (root={report.get('root')})")
+        for item in report.get("secrets") or ():
+            print(f"  {item.get('rule')} {item.get('file')}:{item.get('line')} [{item.get('scope')}] {item.get('hint')}")
+        for item in report.get("pdca") or ():
+            print(f"  pdca: {item}")
+        for item in report.get("watchers") or ():
+            print(f"  watcher: {item}")
+        if report.get("secret_error"):
+            print(f"  error: {report.get('secret_error')}")
+    return 0 if report.get("ok") else 1

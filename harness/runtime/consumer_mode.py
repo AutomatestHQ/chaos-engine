@@ -212,8 +212,13 @@ def _live_bytes(project: Path, relative: str, fallback: bytes | None) -> bytes |
         return fallback
 
 
-def exclude_block(managed) -> str:
-    patterns = [*STATIC_PATTERNS, *(f"/{path}" for path in sorted(managed) if path != ".gitignore")]
+def exclude_block(managed, *, include_core: bool = True) -> str:
+    static = (
+        STATIC_PATTERNS
+        if include_core
+        else tuple(pattern for pattern in STATIC_PATTERNS if pattern != "/.chaos-engine/")
+    )
+    patterns = [*static, *(f"/{path}" for path in sorted(managed) if path != ".gitignore")]
     return "\n".join([EXCLUDE_START, *dict.fromkeys(patterns), EXCLUDE_END]) + "\n"
 
 
@@ -232,12 +237,13 @@ def write_exclude(project: Path, managed) -> Path | None:
     path = exclude_file(project)
     if path is None:
         return None
+    include_core = not bool(tracked_core(project))
     existing = path.read_text(encoding="utf-8") if path.is_file() else ""
     kept = _without_block(existing)
     if kept and not kept.endswith("\n"):
         kept += "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(kept + exclude_block(managed), encoding="utf-8")
+    path.write_text(kept + exclude_block(managed, include_core=include_core), encoding="utf-8")
     return path
 
 

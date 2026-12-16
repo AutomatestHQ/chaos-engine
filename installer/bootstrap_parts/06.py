@@ -100,9 +100,10 @@ def emit_install_failure(
                 write_heal_handoff(project, fields, issue_url, session_id=sid)
         except OSError:
             pass
+    local_cause = one_line_cause(error, root=project)
     if reporter is not None and not reporter.failure_cause:
-        reporter.failure_cause = one_line_cause(error)
-    cause = reporter.failure_cause if reporter is not None and reporter.failure_cause else one_line_cause(error)
+        reporter.failure_cause = local_cause
+    cause = reporter.failure_cause if reporter is not None and reporter.failure_cause else local_cause
     environ = reporter._env if reporter is not None else os.environ
     mode = copy_prompt_mode(environ, tty=tty)
     copied = copy_install_prompt(prompt, mode=mode, stream=stream)
@@ -922,12 +923,12 @@ def main() -> int:
             sys.stderr.write(msg)
             sys.stderr.flush()
             return int(code_sig)
-        reporter.fail(one_line_cause(error))
+        user=bool(getattr(args,"_user_scope",False))
+        root=None if user else Path(args.project).resolve()
+        reporter.fail(one_line_cause(error, root=root))
         reporter.close()
         code = classify_install_error(error)
-        user=bool(getattr(args,"_user_scope",False))
         failed=failed_install_result(error)
-        root=None if user else Path(args.project).resolve()
         sid = getattr(reporter, "session_id", None) or make_install_session_id()
         (_trace(failed, reporter.traces, session_id=sid) if user else write_install_trace(root, failed, reporter.traces, session_id=sid))
         emit_install_failure(code,error,args.repository,reporter=reporter,project=root)

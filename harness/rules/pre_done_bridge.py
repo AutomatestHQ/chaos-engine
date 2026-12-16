@@ -40,6 +40,7 @@ WIRED = (
     "public_facts",
     "remote_credential_guard",
     "quality_gate_tests",
+    "self_modify",
     "verify_dropped",
 )
 
@@ -119,9 +120,33 @@ def _remote(module, payload):
 
 
 def _consent(module, payload):
+    if isinstance(payload, dict):
+        text = str(payload.get("command") or payload.get("text") or "")
+        if hasattr(module, "consent_command_with_receipt"):
+            reason = module.consent_command_with_receipt(
+                text,
+                receipt=payload.get("receipt"),
+                target=str(payload.get("target") or ""),
+                action_shaped_only=bool(payload.get("action_shaped_only", False)),
+            )
+        else:
+            reason = module.consent_command_reason(text) or module.consent_text_reason(text)
+        return {"ok": reason == "", "hits": [reason] if reason else []}
     text = payload if isinstance(payload, str) else ""
     reason = module.consent_command_reason(text) or module.consent_text_reason(text)
     return {"ok": reason == "", "hits": [reason] if reason else []}
+
+
+def _self_modify(module, payload):
+    if isinstance(payload, dict):
+        reason = module.chaosskills_write_guard(
+            str(payload.get("tool_name") or ""),
+            payload.get("tool_input"),
+            root=Path(payload["root"]) if payload.get("root") else None,
+        )
+    else:
+        reason = module.chaosskills_write_guard("Bash", {"command": str(payload or "")})
+    return {"ok": reason is None, "hits": [] if reason is None else [reason]}
 
 
 _CALLERS = {
@@ -140,6 +165,7 @@ _CALLERS = {
     "public_facts": _evaluate,
     "remote_credential_guard": _remote,
     "quality_gate_tests": _evaluate,
+    "self_modify": _self_modify,
     "verify_dropped": _evaluate,
 }
 

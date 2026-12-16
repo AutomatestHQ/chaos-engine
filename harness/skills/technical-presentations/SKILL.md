@@ -22,8 +22,8 @@ The full hard-rule text is [review](references/review.md#hard-rules).
 
 ## First: retrieve
 
-1. `python3 .chaos-engine/tool.py retrieve --store mempalace "<deck> slides decision feedback"`
-2. `python3 .chaos-engine/tool.py retrieve --store graphify "<topic> code examples"`
+1. `chaos-engine tool retrieve --store mempalace "<deck> slides decision feedback"`
+2. `chaos-engine tool retrieve --store graphify "<topic> code examples"`
 3. Record `retrieve: used` or `skipped(<reason>)`.
 
 ## Card index

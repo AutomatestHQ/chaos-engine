@@ -4,7 +4,7 @@ Fetch tickets, extract testable acceptance criteria, scrub credentials, and comp
 
 ## Quick Flow
 
-1. Run `python3 .chaos-engine/tool.py intake <ref-or-url>` (`--seed-plan` to seed active plan steps).
+1. Run `chaos-engine tool intake <ref-or-url>` (`--seed-plan` to seed active plan steps).
 2. Read the normalized brief in `<overlay>/wiki/requirements/<slug>.md` (raw JSON archived at `<overlay>/raw/intake/<slug>.json`) and resolve missing auth or open ambiguities (`needs-auth`).
 3. Refresh code-backed domain knowledge with `tool.py kb build-kb`, and query blast radius before changes via `tool.py kb impact <endpoint-or-symbol>`.
 

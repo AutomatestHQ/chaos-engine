@@ -79,10 +79,13 @@ class CliOverMcpTests(unittest.TestCase):
         self.assertFalse(self.policy.is_product_mcp_id("chaosengine-memory"))
 
     def test_router_lists_prefer_cli_and_runners(self):
+        from runtime import harness_index
+        from runtime.repo_layout import manifest_path
         skill = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-        route = (skills_root(ROOT) / "chaos-engine/route-table.md").read_text(encoding="utf-8")
-        self.assertIn("route-table.md", skill)
-        self.assertIn("prefer-cli-over-mcp", route)
+        catalog = harness_index.render_brain_catalog(json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8")))
+        self.assertIn("chaos-engine tool brain catalog", skill)
+        self.assertIn("prefer-cli-over-mcp.md", catalog)
+        self.assertTrue((references_root(ROOT) / "prefer-cli-over-mcp.md").is_file())
         learn = (references_root(ROOT) / "learn-traces.md").read_text(encoding="utf-8")
         self.assertIn("learn_traces.py", learn)
         self.assertIn("learn --out", learn)

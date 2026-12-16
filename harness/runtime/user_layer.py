@@ -99,23 +99,9 @@ GEMINI_EVENTS = {
     "SubagentStop": "AfterAgent",
 }
 _PAYLOAD_PATHS = (
-    "hooks",
-    "runtime",
-    "companions",
-    "skills",
-    "identity.md",
-    "references",
-    "tool.py",
-    "install.py",
-    "bootstrap.py",
-    "installer",
-    "VERSION",
-    "rules",
-    "schemas",
-    "manifests",
-    "profiles",
-    "packs",
-    "vendor",
+    "hooks", "runtime", "companions", "skills", "identity.md", "references",
+    "tool.py", "install.py", "bootstrap.py", "installer", "VERSION",
+    "rules", "schemas", "manifests", "profiles", "packs", "vendor",
 )
 
 
@@ -251,7 +237,7 @@ def _skill_text() -> str:
     return unified_user_skill_markdown(data / "current" / "tool.py", data)
 
 
-def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | None = None) -> str:
+def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | None = None, windows: bool | None = None) -> str:
     if data_root is not None:
         root = data_root
     else:
@@ -259,7 +245,8 @@ def _stable_command(launch: Path, host: str, event: str, *, data_root: Path | No
             root = launch.parents[1]
         except (IndexError, NotImplementedError):
             root = launch
-    if os.name == "nt":
+    is_win = (os.name == "nt") if windows is None else bool(windows)
+    if is_win:
         py = resolve_managed_python(root, is_windows=True, fallback="py")
         try:
             has_py = py != "py" and Path(py).is_file()
@@ -320,6 +307,8 @@ def _merge_json_hooks(
         handler: dict[str, object] = {"type": "command", "command": text}
         if name == "SessionEnd" and host in {"codex", "grok"}:
             handler["timeout"] = 3
+        if host == "grok" and name == "PreToolUse":
+            handler["failClosed"] = True
         entry: dict[str, object] = {"hooks": [handler]}
         if name in ("PreToolUse", "BeforeTool"):
             entry["matcher"] = "*"
@@ -362,13 +351,17 @@ def _merge_cursor_hooks(
 def _copilot_document(launch: Path) -> bytes:
     hooks = {}
     for event, name in COPILOT_EVENTS.items():
-        text = _stable_command(launch, "copilot", event)
-        hooks[name] = [{
+        bash_cmd = _stable_command(launch, "copilot", event, windows=False)
+        ps_cmd = _stable_command(launch, "copilot", event, windows=True)
+        entry: dict[str, object] = {
             "type": "command",
-            "bash": text,
-            "powershell": text,
-            "timeoutSec": 30,
-        }]
+            "bash": bash_cmd,
+            "powershell": ps_cmd,
+            "timeoutSec": 1 if name == "sessionEnd" else 30,
+        }
+        if name == "sessionEnd":
+            entry["timeoutMs"] = 900
+        hooks[name] = [entry]
     return (json.dumps({"version": 1, "hooks": hooks}, indent=2, sort_keys=True) + "\n").encode()
 
 
@@ -1314,6 +1307,9 @@ def install_user_layer(
     if "opencode" in selected:
         opencode = _host_dir(home, "opencode")
         _put(opencode / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
+        if os.name == "nt" or os.environ.get("CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR") == "1":
+            # Upstream OpenCode bug #17007 on Windows reads ~/.opencode/skills/ directly.
+            _put(home / ".opencode" / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
         _put(opencode / "commands" / f"{CANONICAL_SKILL_NAME}.md", cmd_md_bytes, records, prior)
         agents = opencode / "AGENTS.md"
         if not (agents.is_file() or (_host_dir(home, "claude") / "CLAUDE.md").is_file()):
@@ -1661,6 +1657,16 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
                 "taskImpact": "advisory",
                 "detail": "project wins; user active" if has_project else "user-only",
             }
+        if not has_project:
+            from runtime.setup_optimizer import find_orphaned_project_hooks as _foph
+
+            orphans = _foph(Path(project))
+            if orphans:
+                components["orphan-project-hooks"] = {
+                    "status": "recovery-required",
+                    "detail": "stranded project hook(s): " + ", ".join(orphans),
+                    "fixNext": "Run `tool.py self-heal` or rerun user-scope installer (`--scope user --migrate-to-user`).",
+                }
         if (Path(project) / "harness" / "tool.py").is_file() and receipt_path.is_file():
             drift_info = _user_receipt_origin_drift(Path(project), receipt_path, payload)
             if drift_info:

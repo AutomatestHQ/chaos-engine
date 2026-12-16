@@ -68,6 +68,7 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
 
             # Simulate overlay_match rewriting owned digests while keeping commit.
             identity = installed / "identity.md"
+            identity.chmod(identity.stat().st_mode | 0o200)
             identity.write_text(identity.read_text(encoding="utf-8") + "\n# overlay-drift\n", encoding="utf-8")
             rewritten = json.loads((installed / "manifest.json").read_text(encoding="utf-8"))
             rewritten["files"] = MODULE.installed_payload(installed)

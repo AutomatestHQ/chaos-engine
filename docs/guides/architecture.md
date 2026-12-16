@@ -231,6 +231,8 @@ like OmniRoute or FreeToken:
 | Path | Responsibility |
 | --- | --- |
 | [`skills/chaos-engine/SKILL.md`](../../harness/skills/chaos-engine/SKILL.md) | Canonical router, lifecycle, safety rules, and completion contract |
+| [`skills/architect/SKILL.md`](../../harness/skills/architect/SKILL.md) | On-demand architecture judgement: ADRs, contracts, and wave plans |
+| [`skills/technical-presentations/SKILL.md`](../../harness/skills/technical-presentations/SKILL.md) | On-demand technical talks and training deck synthesis |
 | [`skills/local-runtimes/references/omniroute.md`](../../harness/skills/local-runtimes/references/omniroute.md) | Optional fail-closed transport; CE does not install OmniRoute — see [Third-party companions](#third-party-companions-probe--use--do-not-install) |
 | [`skills/local-runtimes/references/freetoken.md`](../../harness/skills/local-runtimes/references/freetoken.md) | Optional FreeToken companion skill; not installed, not a workflow owner — see [Third-party companions](#third-party-companions-probe--use--do-not-install) |
 | [`skills/local-runtimes/references/local-openai-compat.md`](../../harness/skills/local-runtimes/references/local-openai-compat.md) | Optional Ollama/LM Studio/llama.cpp OpenAI-compat peers; not installed — see [Third-party companions](#third-party-companions-probe--use--do-not-install) |

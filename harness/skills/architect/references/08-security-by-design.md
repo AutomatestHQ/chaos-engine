@@ -28,9 +28,18 @@ Trust boundaries first; STRIDE-lite.
 - SSRF (unvalidated URL).
 - Overly broad service account.
 
+## Threat model format
+
+Draft from live code; when uncertain, pick the weaker-protection reading and flag it for owner confirmation. Persist a threat model file only with explicit owner yes.
+
+- **Exposure & assets:** public/internal surfaces and high-value data or actions.
+- **Actors & trust levels:** unauthenticated, caller-scoped, operator/admin, agent/tool runners.
+- **Boundaries & invariants:** one testable security invariant per crossing.
+- **Wanted / unwanted finding classes:** in-scope defect classes vs explicit non-goals/operator-controlled items.
+
 ## Checklist
 
-- [ ] Threat model written
+- [ ] Threat model drafted using the format above (saved only with owner yes)
 - [ ] Secrets scanned in CI
 - [ ] AuthZ on every endpoint
 - [ ] Dependency audit green

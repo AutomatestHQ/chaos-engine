@@ -1,6 +1,6 @@
 # Code Review Standards
 
-Review design first, then correctness, tests, clarity.
+Review design first, then correctness, tests, clarity. Pair with [change-review-method.md](change-review-method.md) (three lenses & hazards), [finding-contract.md](finding-contract.md) (evidence & refutation), and [bug-hunt-delta.md](bug-hunt-delta.md) (units, cascades, AI-code hazards).
 
 ## Severity
 

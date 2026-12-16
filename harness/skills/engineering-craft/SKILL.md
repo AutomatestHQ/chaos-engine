@@ -25,6 +25,9 @@ Construction standards, language-agnostic. Load ONE card.
 | Cross-OS & minimal-env portability | [cross-os-portability.md](references/cross-os-portability.md) |
 | VS Code & IntelliJ IDEA MCP Server | [vscode.md](references/vscode.md), [intellij-idea-mcp.md](references/intellij-idea-mcp.md) |
 | Code review standards | [code-review-standards.md](references/code-review-standards.md) |
+| Change-review method (3 lenses & hazards) | [change-review-method.md](references/change-review-method.md) |
+| Review finding contract & refutation rules | [finding-contract.md](references/finding-contract.md) |
+| Bug-hunt delta (units, cascades, AI hazards) | [bug-hunt-delta.md](references/bug-hunt-delta.md) |
 
 ## Rules
 

@@ -138,11 +138,13 @@ class S0S1SelfImproveTests(unittest.TestCase):
                 os.chdir(cwd)
 
     def test_cli_over_mcp_iron_law_in_catalog_and_session_start(self):
-        text = CATALOG.read_text(encoding="utf-8")
-        self.assertIn("CLI-over-MCP iron law", text)
-        self.assertIn("`gh`", text)
-        self.assertIn("learning.py", text)
-        self.assertIn("phase_ledger", text)
+        learn_doc = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
+        perm_doc = (references_root(ROOT) / "permanent-rules.md").read_text(encoding="utf-8")
+        si_proc = (ROOT / "harness/skills/self-improve/references/session-procedure.md").read_text(encoding="utf-8")
+        self.assertIn("CLI-over-MCP iron law", learn_doc)
+        self.assertIn("`gh`", perm_doc)
+        self.assertIn("learning.py", si_proc)
+        self.assertIn("phase_ledger.py", (references_root(ROOT) / "work-github-playbook.md").read_text(encoding="utf-8"))
         self.assertTrue(SILENT_DOC.is_file())
         context = self.lifecycle.session_start_context("tok", "activation")
         self.assertNotIn("CLI-over-MCP", context)  # epic #6342: lean SessionStart

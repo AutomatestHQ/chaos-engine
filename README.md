@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>Turn Any AI Coding Agent Into a Disciplined Software Architect.</strong><br>
-  By <a href="https://www.automatest.org/"><strong>Automatest</strong></a> — a portable, provider-neutral working contract, hook pipeline, and memory engine across 8 coding agents on Python 3.14+ stdlib.
+  By <a href="https://www.automatest.org/"><strong>Automatest</strong></a> — a portable, provider-neutral working contract, hook pipeline, and memory engine across 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets on Python 3.14+ stdlib.
 </p>
 
 <p align="center">
@@ -72,9 +72,9 @@ Defaults on: `caveman=ultra`, `ponytail=ultra`, radio silence, **MemPalace**, **
 | Silent destructive ops | Runs `rm -rf`, force-pushes, or edits secrets | **5-layer hook pipeline** blocks unsafe deletes, leaked credentials, and unapproved plans pre-tool |
 | Prompt bloat | Dumps 50 KB of instructions into every turn | **L0/L1/L2 progressive disclosure** keeps always-loaded context <= 9.5 KiB and L2 domain cards <= 4.5 KiB |
 | Unverified "done" | Claims tests pass without running gates | **Pre-done & reflection gates** enforce fresh evidence, PDCA cap, and isolated adversarial review |
-| Host lock-in | Rewrites rules per IDE or CLI | **Single contract & `tool.py`** portable across all 8 hosts plus CI parity matrix |
+| Host lock-in | Rewrites rules per IDE or CLI | **Single contract & `tool.py`** portable across all 10 supported host targets plus CI parity matrix |
 
-## 8-Host support matrix
+## 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host targets
 
 | Host | Native Hook Mechanism | Shared Contract & Skills | Guide |
 | --- | --- | --- | --- |
@@ -99,7 +99,7 @@ Full measured host capability matrix: [host-parity-matrix.md](harness/references
 
 ```mermaid
 flowchart LR
-  H["1. Host Config (8 Hosts + matchers.json)"] --> L["2. Launcher (launch.py + fast_path)"]
+  H["1. Host Config (8 hook-integrated hosts + matchers.json)"] --> L["2. Launcher (launch.py + fast_path)"]
   L --> K["3. Kernel (TOOL_ALIASES + Output Adapters)"]
   K --> G["4. Guard Core (entry / delete / secret / plan / reflection)"]
   G --> S["5. CLI & Atomic State (tool.py / vault / JSONL)"]

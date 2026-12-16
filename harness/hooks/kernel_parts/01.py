@@ -257,6 +257,10 @@ def mirror_todo_tool(
                     ok = True
                 if ok:
                     plan_model.bind_active_task(chosen, session_id=sid, terminal_key=tkey, root=norm_root)
+                    if norm_root is not None:
+                        pane_mod = _load_runtime_mod("plan_pane")
+                        if pane_mod is not None and hasattr(pane_mod, "maybe_launch_watch_pane"):
+                            pane_mod.maybe_launch_watch_pane(norm_root)
                 return ok
             ok = bool(plan_model.apply_fold(chosen, tool_name, tool_input, session_id=sid))
             if ok:
@@ -267,6 +271,10 @@ def mirror_todo_tool(
                 active = plan_model.read_active_session(root=norm_root, session_id=sid, terminal_key=tkey)
                 if active is None or not str(active.get("task") or "").strip():
                     plan_model.bind_active_task(chosen, session_id=sid, terminal_key=tkey, root=norm_root)
+                if norm_root is not None:
+                    pane_mod = _load_runtime_mod("plan_pane")
+                    if pane_mod is not None and hasattr(pane_mod, "maybe_launch_watch_pane"):
+                        pane_mod.maybe_launch_watch_pane(norm_root)
             return ok
         finally:
             if scoped_tasks:

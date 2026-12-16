@@ -199,6 +199,29 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
         self.assertIn("ShaftHQ/chaos-engine|main|remote|" "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/bootstrap.py", completed.stdout, )
         self.assertNotIn("Evil/Repo", completed.stdout)
 
+    def test_legacy_shaft_chaosengine_harness_repo_env_maps_to_root_bootstrap(self):
+        sh = shutil.which("bash")
+        if sh is not None:
+            res_sh = subprocess.run(  # nosec B603 - repo wrapper
+                [sh, "-c", f'CHAOS_ENGINE_RESOLVE_ONLY=1 CHAOS_ENGINE_REPOSITORY=ShaftHQ/chaosengine-harness bash "{SHELL}"'],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, res_sh.returncode, res_sh.stderr + res_sh.stdout)
+            self.assertIn("ShaftHQ/chaosengine-harness|main||https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/bootstrap.py", res_sh.stdout)
+        pwsh = shutil.which("pwsh") or shutil.which("powershell")
+        if pwsh is not None:
+            script_path = str(POWERSHELL).replace("'", "''")
+            res_ps = subprocess.run(  # nosec B603 - repo wrapper
+                [pwsh, "-NoProfile", "-Command", f"$env:CHAOS_ENGINE_RESOLVE_ONLY='1'; $env:CHAOS_ENGINE_REPOSITORY='ShaftHQ/chaosengine-harness'; Get-Content -Raw -LiteralPath '{script_path}' | iex"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, res_ps.returncode, res_ps.stderr + res_ps.stdout)
+            self.assertIn("ShaftHQ/chaosengine-harness|main|remote|https://raw.githubusercontent.com/ShaftHQ/chaosengine-harness/main/bootstrap.py", res_ps.stdout)
+
     def test_powershell_iex_python_probe_past_psscriptroot(self):
         pwsh = shutil.which("pwsh") or shutil.which("powershell")
         if pwsh is None:

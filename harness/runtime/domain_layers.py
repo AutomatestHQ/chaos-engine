@@ -576,8 +576,10 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
 
 
 def __getattr__(name: str) -> Any:
-    """Lazy re-export of Stage 3/6/7 DSL, store-bridge, skill, BAU, and eval entrypoints."""
-    from runtime import domain_dsl
+    """Lazy re-export of Stage 3/6/7 DSL, technology, store-bridge, skill, BAU, and eval entrypoints."""
+    from runtime import domain_dsl, domain_technology
     if hasattr(domain_dsl, name):
         return getattr(domain_dsl, name)
+    if hasattr(domain_technology, name):
+        return getattr(domain_technology, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

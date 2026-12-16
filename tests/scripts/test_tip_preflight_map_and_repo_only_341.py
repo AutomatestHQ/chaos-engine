@@ -272,13 +272,16 @@ def test_root_layout_inventory_and_skill_catalog_preflight(tmp_path):
     for text in (tip_doc, coach):
         assert "install.py" in text and "VERSION" in text and "experiments/" in text
 
-    for linked, expect_fail in ((False, True), (True, False)):
-        cat_repo = tmp_path / f"cat_{linked}"
+    for indexed, expect_fail in ((False, True), (True, False)):
+        cat_repo = tmp_path / f"cat_{indexed}"
         (cat_repo / "references").mkdir(parents=True)
-        (cat_repo / "references" / "level-1-catalog.md").write_text("See [`../skills/explore/SKILL.md`](../skills/explore/SKILL.md).\n" if linked else "empty\n", encoding="utf-8")
-        (cat_repo / "harness-index.json").write_text(json.dumps({"entries": [{"family": "on-demand", "path": "skills/explore/SKILL.md"}, {"family": "core", "path": "skills/chaos-engine/SKILL.md"}]}), encoding="utf-8")
+        (cat_repo / "references" / "level-1-catalog.md").write_text("# Dispositioned\n", encoding="utf-8")
+        entries = [{"family": "core", "path": "skills/chaos-engine/SKILL.md"}]
+        if indexed:
+            entries.append({"family": "on-demand", "path": "skills/explore/SKILL.md"})
+        (cat_repo / "harness-index.json").write_text(json.dumps({"entries": entries}), encoding="utf-8")
         if expect_fail:
-            assert any("level-1-catalog.md: skills/explore/SKILL.md" in i for i in TIP.preflight_failures(cat_repo, ["skills/explore/SKILL.md"]))
+            assert any("harness-index.json: skills/explore/SKILL.md" in i for i in TIP.preflight_failures(cat_repo, ["skills/explore/SKILL.md"]))
             assert TIP.skill_catalog_failures(cat_repo, ["skills/chaos-engine/SKILL.md"]) == []
         else:
             assert TIP.skill_catalog_failures(cat_repo, ["skills/explore/SKILL.md"]) == []

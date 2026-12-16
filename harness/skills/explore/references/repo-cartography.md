@@ -9,6 +9,7 @@ Map the repository without assumptions.
 - Find entrypoints: main, cmd/, src/main, app/.
 - Map build/test commands from scripts/Makefile/CI.
 - Note external services and env vars.
+- Artifact fingerprint (no-source targets): identify packaging format, runtime/ABI, framework markers, and bundled libraries before inferring structure.
 
 ## Output
 

@@ -146,11 +146,42 @@ def _resolve_source_candidates(project: Path, body: str, listed: list[str], limi
     return hits
 
 
+def _resolve_repo_root(repo: Path) -> Path:
+    candidate = Path(repo).expanduser()
+    if not candidate.exists():
+        raise ValueError(f"repo path does not exist: {repo}")
+    if candidate.is_file():
+        candidate = candidate.parent
+    return project_root(candidate)
+
+
+def _record_cross_repo_link(caller_root: Path, target_root: Path) -> None:
+    try:
+        if caller_root.resolve() == target_root.resolve():
+            return
+    except OSError:
+        return
+    path = Path(__file__).resolve().parents[1] / "hooks" / "retrieve_justification.py"
+    if not path.is_file():
+        return
+    try:
+        mod = _ce_load_module("chaos_engine_retrieve_justification", path)
+        fn = getattr(mod, "record_cross_repo", None)
+        if not callable(fn):
+            return
+        up = _user_paths_rt()
+        sid = up.resolve_env_session_id() or None if (up is not None and hasattr(up, "resolve_env_session_id")) else None
+        fn(caller_root, target_root, session_id=sid)
+    except Exception:
+        return
+
+
 def retrieve(
     query: str,
     *,
     store: str | None = None,
     project: Path | None = None,
+    repo: Path | None = None,
     dry_run: bool = False,
     recheck: bool = False,
     host: str | None = None,
@@ -164,9 +195,9 @@ def retrieve(
         raise ValueError("query required")
     if len(cleaned) > QUERY_MAX:
         raise ValueError(f"query exceeds {QUERY_MAX} characters")
-    root = project_root(project)
+    root = _resolve_repo_root(repo) if repo is not None else project_root(project)
     if store is None and mode != "impact":
-        return _retrieve_routed(
+        receipt = _retrieve_routed(
             cleaned,
             root,
             dry_run=dry_run,
@@ -175,6 +206,11 @@ def retrieve(
             wing=wing,
             room=room,
         )
+        if repo is not None:
+            receipt = dict(receipt)
+            receipt["repo"] = str(root)
+            _record_cross_repo_link(project_root(None), root)
+        return receipt
     chosen = "graphify" if mode == "impact" and store in {None, "graphify"} else pick_store(cleaned, store)
     receipt: dict[str, Any] = {
         "schemaVersion": 1,
@@ -189,6 +225,8 @@ def retrieve(
     if dry_run:
         receipt["status"] = STATUS_SKIPPED
         receipt["reason"] = "dry-run"
+        if repo is not None:
+            receipt["repo"] = str(root)
         return receipt
     recorded = _recorded_mismatch(root, chosen, recheck)
     if recorded is not None:
@@ -256,6 +294,9 @@ def retrieve(
             pass
     if chosen == "graphify" and subprocess.run is _REAL_RUN:
         receipt["freshness"] = graph_freshness_field(root)
+    if repo is not None:
+        receipt["repo"] = str(root)
+        _record_cross_repo_link(project_root(None), root)
     _commit_retrieve_receipt(root, chosen, cleaned, receipt)
     return receipt
 
@@ -288,7 +329,7 @@ def heuristics_retrieve(top: int = 3, project: Path | None = None) -> dict[str, 
 
 
 _QUERY_FORM = 'tool.py retrieve --store graphify "<query>"'
-_OPTION_VALUES = frozenset({"--store", "--project", "--host", "--mode", "--top", "--query"})
+_OPTION_VALUES = frozenset({"--store", "--project", "--repo", "--host", "--mode", "--top", "--query"})
 
 
 def _positional_indexes(argv: list[str]) -> list[int]:
@@ -340,9 +381,11 @@ def main(argv: list[str] | None = None) -> int:
         parser = argparse.ArgumentParser(description="ERL heuristic retrieve once per task")
         parser.add_argument("--top", type=int, default=3)
         parser.add_argument("--project", type=Path, default=None)
+        parser.add_argument("--repo", type=Path, default=None)
         args = parser.parse_args(raw[1:])
         try:
-            receipt = heuristics_retrieve(args.top, args.project)
+            target_proj = _resolve_repo_root(args.repo) if args.repo is not None else args.project
+            receipt = heuristics_retrieve(args.top, target_proj)
         except ValueError as error:
             print(str(error), file=sys.stderr)
             return 2
@@ -386,6 +429,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wing", default=None)
     parser.add_argument("--room", default=None)
     parser.add_argument("--project", type=Path, default=None)
+    parser.add_argument("--repo", type=Path, default=None, help="target sibling repository path for cross-repo retrieval")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--host", default=os.environ.get("CHAOS_ENGINE_HOST"))
     parser.add_argument("--mode", choices=RETRIEVE_MODES, default="search")
@@ -401,16 +445,24 @@ def main(argv: list[str] | None = None) -> int:
         print(_QUERY_FORM, file=sys.stderr)
         return 2
     query = args.query_flag if args.query_flag is not None else args.query
+    target_proj = args.project
+    if args.repo is not None:
+        try:
+            target_proj = _resolve_repo_root(args.repo)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 2
     if args.scope == "overlay":
         import runtime.explore as explore_mod
 
-        print(json.dumps(explore_mod.retrieve_overlay(args.project or Path("."), query), sort_keys=True))
+        print(json.dumps(explore_mod.retrieve_overlay(target_proj or Path("."), query), sort_keys=True))
         return 0
     try:
         receipt = retrieve(
             query,
             store=args.store,
             project=args.project,
+            repo=args.repo,
             dry_run=args.dry_run,
             recheck=args.recheck,
             host=args.host,
@@ -425,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             import runtime.explore as explore_mod
 
-            extra = explore_mod.retrieve_overlay(args.project or Path("."), query)
+            extra = explore_mod.retrieve_overlay(target_proj or Path("."), query)
             hits = extra.get("hits") or []
             if hits:
                 receipt = dict(receipt)
