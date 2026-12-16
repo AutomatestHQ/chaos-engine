@@ -83,7 +83,7 @@ Adopter templates may keep their own headings (Describe the Bug, Problem
 Statement, and so on). Spec Kit sections are additive.
 
 Hygiene rewrites must specialize User Story / `FR-*` / `SC-*` from the issue's
-own acceptance via `rewrite_body_spec_kit` in ShaftHQ/SHAFT_ENGINE. That module
+own acceptance via `rewrite_body_spec_kit` in ShaftHQ/shaft. That module
 is not in this repository. Do not stamp `Deliver the stated acceptance` (or
 identical FR/SC boilerplate) onto unrelated issues. Trackers may keep a
 campaign-level story. Closed issues need no rewrite.
@@ -143,7 +143,7 @@ Reject `javascript:`, non-https schemes, and unknown hosts/shapes.
 Validate before create. Confirmation digests bind repository and full content.
 Choose the repository with `runtime/issue_repository.choose_issue_repository`
 before create. A harness defect goes to `ShaftHQ/chaos-engine`. A
-SHAFT_ENGINE product defect goes to `ShaftHQ/SHAFT_ENGINE`. A destination
+SHAFT_ENGINE product defect goes to `ShaftHQ/shaft`. A destination
 clause does not override the product that is broken. Both products, or
 neither, fails closed so the caller splits the issue.
 Idempotency markers prevent duplicate creates on retry. One work item owns one

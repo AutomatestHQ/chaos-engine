@@ -161,9 +161,9 @@ _COMMIT_KINDS = frozenset({"git", "release"})
 # Held only while the pin is exactly the allowed current and upstream is exactly the
 # held latest; a regressed pin or any newer upstream release reports drift again.
 HELD_BACK: dict[str, tuple[str, str, str]] = {
-    "python": ("3.14", "3.15", "https://github.com/ShaftHQ/SHAFT_ENGINE/issues/7751"),
-    "runtime-python": ("3.14", "3.15", "https://github.com/ShaftHQ/SHAFT_ENGINE/issues/7751"),
-    "ci-python@3.14": ("3.14", "3.15", "https://github.com/ShaftHQ/SHAFT_ENGINE/issues/7751"),
+    "python": ("3.14", "3.15", "https://github.com/ShaftHQ/shaft/issues/7751"),
+    "runtime-python": ("3.14", "3.15", "https://github.com/ShaftHQ/shaft/issues/7751"),
+    "ci-python@3.14": ("3.14", "3.15", "https://github.com/ShaftHQ/shaft/issues/7751"),
     "artcraft-suite-skills": (
         "e44d3a1ac48b8e3336741469a6e0c6cd2dd1ffc1",
         "145a4f1c9c6bdee4dc08fea5b7f8396ca11940f3",
