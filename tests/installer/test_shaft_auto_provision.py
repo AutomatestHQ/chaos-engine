@@ -125,7 +125,11 @@ class _DeltaFixtureServer:
                 body: bytes | None = None
                 etag = ""
 
-                if path.startswith("/repos/ShaftHQ/SHAFT_ENGINE/git/ref/tags/"):
+                repo_prefixes = ("/repos/ShaftHQ/shaft", "/repos/ShaftHQ/SHAFT_ENGINE")
+                matched_repo = next((rp for rp in repo_prefixes if path.startswith(rp + "/")), "")
+                subpath = path[len(matched_repo):] if matched_repo else ""
+
+                if subpath.startswith("/git/ref/tags/"):
                     tag = path.rsplit("/", 1)[-1]
                     commit = srv.tags_to_commits.get(tag)
                     if commit is None:
@@ -138,7 +142,7 @@ class _DeltaFixtureServer:
                         self.end_headers()
                         return
                     body = json.dumps({"object": {"type": "commit", "sha": commit}}).encode("utf-8")
-                elif path == "/repos/ShaftHQ/SHAFT_ENGINE/tags":
+                elif subpath == "/tags":
                     etag = '"tags-list"'
                     if inm == etag:
                         srv.requests.append((path, 304, inm))
@@ -146,7 +150,7 @@ class _DeltaFixtureServer:
                         self.end_headers()
                         return
                     body = json.dumps([{"name": t} for t in sorted(srv.tags_to_commits)]).encode("utf-8")
-                elif path.startswith("/repos/ShaftHQ/SHAFT_ENGINE/git/trees/"):
+                elif subpath.startswith("/git/trees/"):
                     sha = path.rsplit("/", 1)[-1]
                     tree_rows = _tree_payload(sha)
                     if tree_rows is not None:
@@ -160,7 +164,7 @@ class _DeltaFixtureServer:
                     else:
                         self.send_error(404, f"fixture-404-tree: {path}")
                         return
-                elif len(parts) >= 4 and parts[0] == "ShaftHQ" and parts[1] == "SHAFT_ENGINE":
+                elif len(parts) >= 4 and parts[0] == "ShaftHQ" and parts[1] in {"shaft", "SHAFT_ENGINE"}:
                     commit = parts[2]
                     rel = "/".join(parts[3:])
                     rel_short = rel[len("shaft-skills/") :] if rel.startswith("shaft-skills/") else rel
@@ -445,9 +449,9 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
         assert len(calls) == 1
 
         # Conditional HTTP ETag revalidation: already cached ref returns 304 Not Modified; fresh /tags fetches 200 then 304!
-        raw1, fetched1 = sync._read_conditional(urllib.request.urlopen, f"{origin}/repos/ShaftHQ/SHAFT_ENGINE/tags", environ=env)
+        raw1, fetched1 = sync._read_conditional(urllib.request.urlopen, f"{origin}/repos/{sync.REPOSITORY}/tags", environ=env)
         assert fetched1 is True
-        raw2, fetched2 = sync._read_conditional(urllib.request.urlopen, f"{origin}/repos/ShaftHQ/SHAFT_ENGINE/tags", environ=env)
+        raw2, fetched2 = sync._read_conditional(urllib.request.urlopen, f"{origin}/repos/{sync.REPOSITORY}/tags", environ=env)
         assert fetched2 is False
         assert raw1 == raw2
         assert any(status == 304 for _p, status, _inm in server.requests)
