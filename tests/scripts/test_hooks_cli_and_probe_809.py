@@ -5,10 +5,14 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import importlib.util
+import io
 import shutil
 import subprocess
 import sys
 from unittest import mock
+
+import pytest
 
 from harness.runtime import identity_audit, user_layer
 
@@ -291,3 +295,126 @@ def test_940_heal_user_scope_hookscli_exclusion_recovery_and_handoff(tmp_path: P
             env=env, capture_output=True, text=True, check=True,
         )
         assert "CLAUDE.md" in heal_prompt.stdout
+
+
+def _load_bootstrap():
+    spec = importlib.util.spec_from_file_location("ce_boot_943", REPO_ROOT / "installer" / "bootstrap.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["ce_boot_943"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.mark.parametrize(
+    "name,row,expected_non_actionable",
+    [
+        ("core", {"status": "healthy", "taskImpact": "required", "detail": "ok"}, True),
+        ("legacy", {"status": "compatible-legacy", "taskImpact": "required", "detail": "ok"}, True),
+        ("opt", {"status": "absent", "taskImpact": "optional", "detail": "none"}, True),
+        ("req-absent", {"status": "absent", "taskImpact": "required", "detail": "missing"}, False),
+        ("identity:claude", {"status": "advisory", "taskImpact": "optional", "identityState": "degraded", "detail": "weak"}, False),
+        ("origin-drift", {"status": "advisory", "taskImpact": "optional", "detail": "behind"}, False),
+        ("adv-req", {"status": "advisory", "taskImpact": "required", "detail": "needs fix"}, False),
+        ("mem", {"status": "warn", "taskImpact": "advisory", "detail": "soft"}, True),
+        ("dual-layer", {"status": "warn", "taskImpact": "advisory", "detail": "commit skew"}, False),
+        ("graphify", {"status": "sync-advisory", "taskImpact": "required-when-indexed", "detail": "not current for this worktree"}, True),
+        ("graphify", {"status": "sync-advisory", "taskImpact": "required-when-indexed", "detail": "stale"}, False),
+        ("mempalace", {"status": "degraded", "taskImpact": "advisory", "detail": "degraded"}, False),
+        ("hooks", {"status": "recovery-required", "taskImpact": "required", "detail": "broken"}, False),
+        ("blank", {"status": "advisory", "taskImpact": "optional", "detail": "", "fixNext": ""}, False),
+    ],
+)
+def test_943_actionability_predicate_parity_and_report_invariant(
+    tmp_path: Path, name: str, row: dict[str, object], expected_non_actionable: bool,
+) -> None:
+    """#943: bootstrap and user_layer share one predicate and (healthy < total) == bool(attention)."""
+    boot = _load_bootstrap()
+    assert boot.is_non_actionable_doctor_component(name, row) is expected_non_actionable
+    assert user_layer.is_non_actionable_doctor_component(name, row) is expected_non_actionable
+
+    components = {"core": {"status": "healthy", "taskImpact": "required", "detail": "ok"}, name: row}
+    healthy, total, _ = boot.doctor_component_counts(components)
+    attention = boot._grouped_attention_items(components)
+    unresolved = user_layer._unresolved_user_items({"components": components})
+
+    assert (healthy < total) == bool(attention) == bool(unresolved)
+    if not expected_non_actionable:
+        report = boot.format_install_report(
+            project=tmp_path,
+            doctor_status="healthy",
+            healthy=healthy,
+            total=total,
+            attention=attention,
+            commit="a" * 40,
+            clients={},
+            repository="AutomatestHQ/chaos-engine",
+            source_label=None,
+            elapsed="00:01",
+        )
+        assert "needs attention)" in report
+        assert f"{name} " in report or "Needs attention:" in report
+        assert "Fix:" in report or "Needs attention:" in report
+
+
+def test_943_pre_probe_vs_post_probe_identity_telemetry_and_handoff(tmp_path: Path) -> None:
+    """#943: pre-probe weak telemetry is superseded by hooksProbe.probedAt; post-probe stays visible."""
+    boot = _load_bootstrap()
+    env, home, data, state = _isolated_env(tmp_path)
+    proj = tmp_path / "proj943"
+    proj.mkdir()
+
+    with mock.patch.dict(os.environ, env, clear=False):
+        user_layer.install_user_layer(
+            home=home, project=proj, source=REPO_ROOT, commit="f" * 40, hosts=("claude",), hooks=True, user_hooks=("claude",),
+        )
+        receipt = json.loads((data / "user-receipt.json").read_text(encoding="utf-8"))
+        probed_at = float(receipt["hooksProbe"]["probedAt"])
+        assert receipt["hooksProbe"]["passed"] is True
+        assert probed_at > 0.0
+
+        # 1. Pre-probe weak T3 event (including subsecond ts < probedAt) is superseded -> healthy (0 attention)
+        identity_audit.append_health_event(
+            state_root=state, host="claude", event="PreToolUse", tier="T3",
+            source="fingerprint", policy="degrade", decision="allow", code="CE_WEAK", now=probed_at - 0.05,
+        )
+        doc_pre = user_layer.doctor_user_scope(proj, probe_hooks=False)
+        assert doc_pre["components"]["identity:claude"]["identityState"] == "probe-verified"
+        assert doc_pre["components"]["identity:claude"]["status"] == "healthy"
+        h_pre, t_pre, _ = boot.doctor_component_counts(doc_pre["components"])
+        assert h_pre == t_pre
+        assert boot._grouped_attention_items(doc_pre["components"]) == ()
+        assert user_layer._unresolved_user_items(doc_pre) == []
+
+        # 2. Post-probe weak T3 event (including subsecond ts > probedAt) remains advisory/degraded even with probe_hooks=True
+        identity_audit.append_health_event(
+            state_root=state, host="claude", event="PreToolUse", tier="T3",
+            source="fingerprint", policy="degrade", decision="allow", code="CE_WEAK", now=probed_at + 0.05,
+        )
+        for do_probe in (False, True):
+            doc_post = user_layer.doctor_user_scope(proj, probe_hooks=do_probe)
+            assert doc_post["components"]["identity:claude"]["identityState"] == "degraded"
+            assert doc_post["components"]["identity:claude"]["status"] == "advisory"
+        h_post, t_post, _ = boot.doctor_component_counts(doc_post["components"])
+        assert h_post == t_post - 1
+        grouped = boot._grouped_attention_items(doc_post["components"])
+        assert grouped and grouped[0][0] == "identity:claude"
+        handoff = user_layer.write_user_heal_handoff(proj, doc_post, state_root=state)
+        assert handoff is not None and handoff.is_file()
+        stream = io.StringIO()
+        reporter = boot.InstallReporter(stream=stream, clock=lambda: 1.0, environ={"TERM": "dumb"})
+        reporter.success(proj, doc_post, {"claude": {"active": True}}, repository="AutomatestHQ/chaos-engine", scope="user", state_root=state)
+        rendered = stream.getvalue()
+        assert "1 needs attention)" in rendered
+        assert "identity:claude advisory:" in rendered
+        assert "Heal handoff" in rendered
+        assert "chaosengine-harness doctor --scope user --json" in rendered
+
+        # 3. Re-probing via heal_user_scope updates probedAt and clears the stale post-probe record
+        heal_res = user_layer.heal_user_scope(proj, re_probe=True)
+        assert heal_res["status"] in {"clean", "healed"}
+        receipt_after = json.loads((data / "user-receipt.json").read_text(encoding="utf-8"))
+        assert float(receipt_after["hooksProbe"]["probedAt"]) > probed_at
+        doc_healed = user_layer.doctor_user_scope(proj, probe_hooks=False)
+        assert doc_healed["components"]["identity:claude"]["identityState"] == "probe-verified"
+        assert doc_healed["components"]["identity:claude"]["status"] == "healthy"

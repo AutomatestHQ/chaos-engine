@@ -8,6 +8,7 @@ import argparse
 import atexit
 import base64
 from collections import deque
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 import datetime as dt
@@ -3988,12 +3989,31 @@ def doctor_blocker_rows(doctor: object) -> list[dict[str, str]]:
     return rows
 
 
-def doctor_component_counts(components: object) -> tuple[int, int, tuple[str, ...]]:
-    """Count components the way `install.py doctor` does (#6493).
+def is_non_actionable_doctor_component(name: str, row: Mapping[str, object]) -> bool:
+    """Return True when a doctor component row requires no attention (#943)."""
+    status = str(row.get("status") or "").strip().lower()
+    impact = str(row.get("taskImpact") or "").strip().lower()
+    detail = str(row.get("detail") or "").strip().lower()
+    fix_next = str(row.get("fixNext") or "").strip().lower()
+    return (
+        status in {"healthy", "compatible-legacy"}
+        or (status == "absent" and impact == "optional")
+        or (
+            status == "sync-advisory"
+            and (
+                "not current for this worktree" in detail
+                or "not current for this worktree" in fix_next
+            )
+        )
+        or (status == "warn" and impact == "advisory" and str(name) != "dual-layer")
+    )
 
-    A component is healthy when doctor counts it healthy: status ``healthy`` or
-    ``compatible-legacy``, or ``absent`` for an optional component. Degraded and
-    advisory rows are named instead of being counted as healthy.
+
+def doctor_component_counts(components: object) -> tuple[int, int, tuple[str, ...]]:
+    """Count components the way `install.py doctor` does (#6493, #943).
+
+    A component is healthy when ``is_non_actionable_doctor_component`` holds.
+    Remaining actionable rows are named in ``attention``.
     """
     healthy = 0
     total = 0
@@ -4005,21 +4025,7 @@ def doctor_component_counts(components: object) -> tuple[int, int, tuple[str, ..
                 continue
             total += 1
             status = str(item.get("status") or "unknown")
-            impact = str(item.get("taskImpact") or "required")
-            detail = str(item.get("detail") or "")
-            fix_next = str(item.get("fixNext") or "")
-            non_actionable_worktree_advisory = (
-                status == "sync-advisory"
-                and (
-                    "not current for this worktree" in detail
-                    or "not current for this worktree" in fix_next
-                )
-            )
-            if (
-                status in {"healthy", "compatible-legacy"}
-                or (status == "absent" and impact == "optional")
-                or non_actionable_worktree_advisory
-            ):
+            if is_non_actionable_doctor_component(name, item):
                 healthy += 1
             else:
                 attention.append(f"{name} {status}")
@@ -4027,7 +4033,7 @@ def doctor_component_counts(components: object) -> tuple[int, int, tuple[str, ..
 
 
 def _grouped_attention_items(components: object) -> tuple[object, ...]:
-    """Return grouped 4-tuples `(label, status, detail, fix_next)` for actionable issues (#940)."""
+    """Return grouped 4-tuples `(label, status, detail, fix_next)` for actionable issues (#940, #943)."""
     if not isinstance(components, dict):
         return ()
     grouped: dict[tuple[str, str, str], list[str]] = {}
@@ -4036,28 +4042,22 @@ def _grouped_attention_items(components: object) -> tuple[object, ...]:
         item = components[name]
         if not isinstance(item, dict):
             continue
+        if is_non_actionable_doctor_component(name, item):
+            continue
         status = str(item.get("status") or "unknown")
-        impact = str(item.get("taskImpact") or "required")
         detail = str(item.get("detail") or "")
         fix_next = str(item.get("fixNext") or "")
-        non_actionable = (
-            status in {"healthy", "compatible-legacy"}
-            or (status == "absent" and impact == "optional")
-            or (status == "advisory" and impact != "required")
-            or (
-                status == "sync-advisory"
-                and ("not current for this worktree" in detail or "not current for this worktree" in fix_next)
-            )
-            or (status == "warn" and impact == "advisory" and name != "dual-layer")
-        )
-        if non_actionable:
-            continue
         if name.startswith("identity:") and detail:
             grouped.setdefault((status, detail, fix_next), []).append(name.split(":", 1)[1])
-        elif detail or fix_next:
-            passthrough.append((name, status, detail or f"status={status}", fix_next or "Run `chaosengine-harness heal`."))
         else:
-            passthrough.append(f"{name} {status}")
+            passthrough.append(
+                (
+                    name,
+                    status,
+                    detail or f"{name} reported status={status}",
+                    fix_next or "Run `chaosengine-harness heal`.",
+                )
+            )
     items: list[object] = []
     for (status, detail, fix_next), hosts in grouped.items():
         label = f"identity:{','.join(hosts)}"

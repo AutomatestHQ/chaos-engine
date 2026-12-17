@@ -11,6 +11,8 @@ import shlex
 import shutil
 import stat
 import sys
+import time
+from collections.abc import Mapping
 from pathlib import Path
 
 from runtime.hook_surfaces import ANTIGRAVITY_EVENTS, ANTIGRAVITY_MATCHER_EVENTS, _OPENCODE_SESSION_OBSERVE
@@ -1034,7 +1036,7 @@ def probe_user_hooks(
                     "failedShape": fail_shape,
                     "detail": f"host={host} shape={fail_shape}: {fail_detail}",
                 }
-    return {"passed": True, "hosts": results, "detail": "user-layer 4-case hook probe ok"}
+    return {"passed": True, "hosts": results, "probedAt": time.time(), "detail": "user-layer 4-case hook probe ok"}
 
 
 def _selected_hosts(hosts: list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
@@ -1257,6 +1259,8 @@ def install_user_layer(
         if not probe_result.get("passed"):
             shutil.rmtree(stage_payload, ignore_errors=True)
             raise HookProbeError(f"hook probe failed: {probe_result.get('detail', 'unknown')}")
+        if "probedAt" not in probe_result:
+            probe_result["probedAt"] = time.time()
 
     if not payload.exists():
         stage_payload.parent.mkdir(parents=True, exist_ok=True)
@@ -1649,14 +1653,17 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
         contracts = _id_mod.load_host_identity_contracts()
         probe_doc = receipt_doc.get("hooksProbe") if isinstance(receipt_doc, dict) else None
         probe_passed = bool(probe_doc.get("passed")) if isinstance(probe_doc, dict) else False
+        baseline_ts = float(probe_doc.get("probedAt") or 0.0) if (probe_passed and isinstance(probe_doc, dict)) else 0.0
         if probe_hooks and launch.is_file():
             probe_passed = hook_status == "healthy"
+            if not probe_passed:
+                baseline_ts = 0.0
         for h in sorted(set(hooked_hosts) | ({"cursor"} if _cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json") else set())):
             rel = str((contracts.get(h) or {}).get("reliability") or "unverified")
             pol = _id_audit.effective_identity_policy(
                 host=h, layer="user", state_root=st_root, data_root=data, env=os.environ, reliability=rel,
             )
-            summary = _id_audit.summarize_host_health(st_root, h, policy=pol)
+            summary = _id_audit.summarize_host_health(st_root, h, policy=pol, baseline_ts=baseline_ts)
             id_state = str(summary["state"])
             recent_denies = int(summary.get("recentDenies") or 0)
             if hook_status == "recovery-required" and h in hooked_hosts:
@@ -1681,7 +1688,7 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
                 id_fix = f"Run `chaosengine-harness heal` or `chaosengine-harness doctor --scope user --fix` (hooks: `{_id_audit._HOST_HOOK_FILES_DISPLAY.get(h, 'host hook config')}`)."
             elif id_state == "degraded":
                 id_detail = f"host {h} logged weak identity in recent sessions"
-                id_fix = f"Open a live {h} session or run `chaosengine-harness heal`."
+                id_fix = f"Restart {h} to reload hooks, open a live {h} session, or run `chaosengine-harness heal`."
             else:
                 id_detail = "no hook probes or live sessions recorded yet"
                 id_fix = "Run `chaosengine-harness doctor --scope user --fix` to run 4/4 hook probes."
@@ -1780,23 +1787,41 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     }
 
 
+def is_non_actionable_doctor_component(name: str, row: Mapping[str, object]) -> bool:
+    """Return True when a doctor component row requires no attention (#943)."""
+    status = str(row.get("status") or "").strip().lower()
+    impact = str(row.get("taskImpact") or "").strip().lower()
+    detail = str(row.get("detail") or "").strip().lower()
+    fix_next = str(row.get("fixNext") or "").strip().lower()
+    return (
+        status in {"healthy", "compatible-legacy"}
+        or (status == "absent" and impact == "optional")
+        or (
+            status == "sync-advisory"
+            and (
+                "not current for this worktree" in detail
+                or "not current for this worktree" in fix_next
+            )
+        )
+        or (status == "warn" and impact == "advisory" and str(name) != "dual-layer")
+    )
+
+
 def _unresolved_user_items(doctor_doc: dict[str, object]) -> list[tuple[str, str, str, str]]:
     items: list[tuple[str, str, str, str]] = []
     comps = doctor_doc.get("components")
     if not isinstance(comps, dict):
         return items
-    for name, info in comps.items():
+    for name in sorted(str(item) for item in comps):
+        info = comps[name]
         if not isinstance(info, dict):
             continue
-        status = str(info.get("status") or "")
-        impact = str(info.get("taskImpact") or "")
-        if status in {"healthy", "compatible-legacy"}:
+        if is_non_actionable_doctor_component(name, info):
             continue
-        if status == "advisory" and impact != "required":
-            continue
-        if status == "warn" and impact == "advisory" and str(name) != "dual-layer":
-            continue
-        items.append((str(name), status, str(info.get("detail") or ""), str(info.get("fixNext") or "")))
+        status = str(info.get("status") or "unknown")
+        detail = str(info.get("detail") or f"{name} reported status={status}")
+        fix_next = str(info.get("fixNext") or "Run `chaosengine-harness heal`.")
+        items.append((name, status, detail, fix_next))
     return items
 
 
@@ -1949,6 +1974,8 @@ def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> di
             commit=str(receipt_doc.get("commit") or payload.name),
         )
         probe_ok = bool(probe_out.get("passed"))
+        if probe_ok and "probedAt" not in probe_out:
+            probe_out["probedAt"] = time.time()
         if receipt_doc and receipt_path.is_file():
             receipt_doc["hooksProbe"] = probe_out
             atomic_write_text(receipt_path, json.dumps(receipt_doc, indent=2, sort_keys=True) + "\n")
