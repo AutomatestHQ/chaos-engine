@@ -1000,9 +1000,9 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
 
 def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Path, monkeypatch) -> None:
     """Detect 3-arg Gradle SHAFT dep, scrub PSModulePath on Windows runner, and emit clean session line."""
-    detect_mod = _load("ce_shaft_detect_test_ex", ROOT / "harness" / "packs" / "shaft" / "detect.py")
-    sync_mod = _load("ce_shaft_sync_test_ex", ROOT / "harness" / "packs" / "shaft" / "sync.py")
     prov_mod = _load("ce_shaft_prov_test_ex", ROOT / "harness" / "packs" / "shaft" / "provision.py")
+    detect_mod = prov_mod._detect()
+    sync_mod = prov_mod._sync()
 
     proj = tmp_path / "gradle-three-arg"
     proj.mkdir()
