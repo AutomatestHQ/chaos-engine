@@ -230,8 +230,18 @@ _ABS_PATH = re.compile(
 _ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
+def _is_non_project_host_root(candidate: Path) -> bool:
+    try:
+        resolved = candidate.resolve()
+    except OSError:
+        resolved = candidate
+    return resolved in _ce_loader_mod().non_project_host_roots()
+
+
 def _is_non_temp_state_dir(candidate: Path) -> bool:
     if not (candidate / ".chaos-engine-state").is_dir():
+        return False
+    if _is_non_project_host_root(candidate):
         return False
     # tempfile imports shutil. Keep it off the PreToolUse allow path.
     import tempfile
@@ -268,7 +278,11 @@ def project_root(start: Path) -> Path:
         if (candidate / ".git").exists():
             git_root = candidate
             break
-        if skill_root is None and (candidate / "skills" / "chaos-engine" / "SKILL.md").is_file():
+        if (
+            skill_root is None
+            and not _is_non_project_host_root(candidate)
+            and (candidate / "skills" / "chaos-engine" / "SKILL.md").is_file()
+        ):
             skill_root = candidate
         if state_root is None and _is_non_temp_state_dir(candidate):
             state_root = candidate
@@ -1545,6 +1559,8 @@ def _read_json(path: Path) -> dict | None:
 
 
 def _write_snapshot(root: Path, payload: dict) -> None:
+    if _is_non_project_host_root(root):
+        return
     path = root / DIFF_SNAPSHOT_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write_text(path, json.dumps(payload, separators=(",", ":")), fsync=False)
@@ -1568,7 +1584,7 @@ def _mark_logged(root: Path, paths: list[str]) -> None:
 
 
 def _log_direct(root: Path, paths: list[str], *, session_id: str = "") -> None:
-    if not paths:
+    if not paths or _is_non_project_host_root(root):
         return
     moment = time.time()
     for item in paths:
@@ -1613,8 +1629,9 @@ def _diff_root(start: Path) -> Path:
         if (candidate / ".git").exists():
             return candidate
         if (candidate / ".chaos-engine").is_dir() or (
-            candidate / "skills" / "chaos-engine" / "SKILL.md"
-        ).is_file():
+            not _is_non_project_host_root(candidate)
+            and (candidate / "skills" / "chaos-engine" / "SKILL.md").is_file()
+        ):
             return candidate
     return current
 

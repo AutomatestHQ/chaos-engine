@@ -46,7 +46,7 @@ No two workers edit the same file. Mega-PR grouping does not waive the claim.
 
 ### Who writes the code
 
-Writer selection is the delegation ladder in the router. Do not route implementation to a Cursor cloud agent or the Cursor bot. This owner's product checkout and ChaosEngine work stays on the owner's machine. A cloud agent or an extra machine needs the owner's own explicit yes in that moment, on every provider. A saved habit, a playbook, or "it is faster" is not approval. After a PR is opened, the public branch is `ChaosEngine/<short-slug>` and the body is a ChaosEngine body.
+Writer selection is the delegation ladder in the router. Do not route implementation to a Cursor cloud agent or the Cursor bot. This owner's product checkout and ChaosEngine work stays on the owner's machine. A cloud agent or an extra machine needs the owner's own explicit yes in that moment, on every provider. A saved habit, a playbook, or "it is faster" is not approval. After a PR is opened, the public branch uses `ChaosEngine/<short-slug>` (or a prefix/promotion branch configured in `.chaos-engine.toml` `git.branch_prefixes` / `git.promotion_branches`) and the body is a ChaosEngine body.
 
 Token-opt notes for 2026-11-06: repo-only `references/details/token-opt-retro-2026-11-06/index.md`.
 

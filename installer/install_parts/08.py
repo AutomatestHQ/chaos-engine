@@ -579,14 +579,48 @@ def _command_result(args, extra) -> object:
 
         scope = getattr(args, "scope", "auto") or "auto"
         proj = Path(args.project)
+        fix_requested = bool(getattr(args, "fix", False))
         user_only = scope == "user" or (
             scope == "auto"
             and not (proj / INSTALL_DIRECTORY).is_dir()
             and (user_layer.data_dir() / "user-receipt.json").is_file()
         )
         if user_only:
-            return attach_engine_doctor(user_layer.doctor_user_scope(proj, probe_hooks=True), proj)
-        result = attach_engine_doctor(_doctor_result(args.project), args.project)
+            heal_info = None
+            handoff_path = None
+            if fix_requested:
+                heal_info = user_layer.heal_user_scope(proj, re_probe=True)
+                doctor_doc = user_layer.doctor_user_scope(proj, probe_hooks=False)
+                handoff_path = user_layer.write_user_heal_handoff(proj, doctor_doc)
+                heal_info["handoff"] = str(handoff_path) if handoff_path else ""
+                heal_info["prompt"] = user_layer.consolidated_user_heal_prompt(doctor_doc, handoff_path)
+            else:
+                doctor_doc = user_layer.doctor_user_scope(proj, probe_hooks=True)
+            res = attach_engine_doctor(doctor_doc, proj)
+            if heal_info is not None:
+                res["heal"] = heal_info
+            return res
+        if fix_requested:
+            pre_doc = _doctor_result(args.project)
+            fixed: list[str] = []
+            comps = pre_doc.get("components") if isinstance(pre_doc, dict) else {}
+            if isinstance(comps, dict):
+                if not (proj / INSTALL_DIRECTORY / "tool.py").is_file() and (proj / "harness" / "tool.py").is_file():
+                    with contextlib.suppress(Exception):
+                        repair_component(args.project, None)
+                        fixed.append("tool")
+                for cname, cinfo in comps.items():
+                    if not isinstance(cinfo, dict) or cinfo.get("status") == "healthy":
+                        continue
+                    target_comp = "hooks" if cname in {"git-hooks", "hooks"} else cname
+                    if target_comp in REPAIRABLE_COMPONENTS:
+                        with contextlib.suppress(Exception):
+                            repair_component(args.project, target_comp)
+                            fixed.append(target_comp)
+            result = attach_engine_doctor(_doctor_result(args.project), args.project)
+            result["heal"] = {"status": "healed" if fixed else "clean", "scope": "project", "healed": fixed}
+        else:
+            result = attach_engine_doctor(_doctor_result(args.project), args.project)
         followups = runtime_module(checkout_root(), "harness_mindset.py")
         followup_spec = importlib.util.spec_from_file_location(
             "chaos_engine_harness_mindset_doctor", followups
@@ -607,6 +641,62 @@ def _command_result(args, extra) -> object:
         result["instructions_merge"] = instruction_mode.doctor_row(Path(args.project))
         result = attach_local_runtime_doctor(result, Path(args.project))
         result = attach_routing_doctor(result, Path(args.project))
+    elif args.command == "heal":
+        import runtime.user_layer as user_layer
+
+        scope = getattr(args, "scope", "auto") or "auto"
+        proj = Path(args.project)
+        user_only = scope == "user" or (
+            scope == "auto"
+            and not (proj / INSTALL_DIRECTORY).is_dir()
+            and (user_layer.data_dir() / "user-receipt.json").is_file()
+        )
+        if user_only:
+            heal_res = user_layer.heal_user_scope(proj, re_probe=True)
+            doctor_doc = attach_engine_doctor(user_layer.doctor_user_scope(proj, probe_hooks=False), proj)
+            handoff_path = user_layer.write_user_heal_handoff(proj, doctor_doc)
+            prompt = user_layer.consolidated_user_heal_prompt(doctor_doc, handoff_path)
+            if getattr(args, "print_prompt", False):
+                if prompt:
+                    print(prompt)
+                else:
+                    print("ChaosEngine user install is healthy; no agentic healing needed.")
+                return _HANDLED
+            return {
+                "status": doctor_doc.get("status", "healthy"),
+                "scope": "user",
+                "heal": heal_res,
+                "doctor": doctor_doc,
+                "handoff": str(handoff_path) if handoff_path else "",
+                "prompt": prompt,
+            }
+        pre_doc = _doctor_result(proj)
+        fixed_proj: list[str] = []
+        comps = pre_doc.get("components") if isinstance(pre_doc, dict) else {}
+        if isinstance(comps, dict):
+            for cname, cinfo in comps.items():
+                if not isinstance(cinfo, dict) or cinfo.get("status") == "healthy":
+                    continue
+                target_comp = "hooks" if cname in {"git-hooks", "hooks"} else cname
+                if target_comp in REPAIRABLE_COMPONENTS:
+                    with contextlib.suppress(Exception):
+                        repair_component(proj, target_comp)
+                        fixed_proj.append(target_comp)
+        post_doc = attach_engine_doctor(_doctor_result(proj), proj)
+        prompt = ""
+        if post_doc.get("status") != "healthy":
+            prompt = "Fix remaining ChaosEngine project doctor issues in `.chaos-engine-state/` and run `python3 .chaos-engine/install.py doctor --project . --json`."
+        if getattr(args, "print_prompt", False):
+            print(prompt or "ChaosEngine project install is healthy; no agentic healing needed.")
+            return _HANDLED
+        return {
+            "status": post_doc.get("status", "healthy"),
+            "scope": "project",
+            "heal": {"status": "healed" if fixed_proj else "clean", "scope": "project", "healed": fixed_proj},
+            "doctor": post_doc,
+            "handoff": "",
+            "prompt": prompt,
+        }
     elif args.command == "explain":
         result = explain_json(
             args.project,
@@ -1001,6 +1091,14 @@ def _emit_result(args, result) -> int:
             if user_overlay.core_edited(project) and str(result.get("status") or "") == "healthy":
                 body = body.replace("ChaosEngine doctor: healthy", "ChaosEngine doctor: warn", 1)
         print(body, end="")
+        if args.command == "doctor" and isinstance(result.get("heal"), dict):
+            heal_info = result["heal"]
+            if heal_info.get("healed"):
+                print("Self-heal repaired: " + ", ".join(str(x) for x in heal_info["healed"]))
+            if heal_info.get("handoff"):
+                print("Heal handoff: " + str(heal_info["handoff"]))
+            if heal_info.get("prompt"):
+                print("Heal prompt: " + str(heal_info["prompt"]))
         if args.command == "doctor":
             attachment = user_overlay.doctor_lines(project)
             if attachment:
@@ -1043,6 +1141,17 @@ def _emit_result(args, result) -> int:
             return doctor_exit_code(result)
         return 0
 
+    if args.command == "heal" and not getattr(args, "json", False) and isinstance(result, dict):
+        heal_info = result.get("heal") if isinstance(result.get("heal"), dict) else {}
+        print(f"ChaosEngine heal ({result.get('scope', 'auto')}): {result.get('status', 'unknown')}")
+        if heal_info.get("healed"):
+            print("Repaired: " + ", ".join(str(x) for x in heal_info["healed"]))
+        if result.get("handoff"):
+            print("Handoff: " + str(result["handoff"]))
+        if result.get("prompt"):
+            print("Agentic heal prompt:\n" + str(result["prompt"]))
+        doc_obj = result.get("doctor") if isinstance(result.get("doctor"), dict) else result
+        return doctor_exit_code(doc_obj)
     if args.command == "doctor" and isinstance(result, dict):
         try:
             import runtime.org_lessons as org_lessons

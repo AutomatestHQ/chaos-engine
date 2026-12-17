@@ -27,10 +27,12 @@ _HOST_HOOK_FILES_DISPLAY = {
     "gemini": "~/.gemini/settings.json",
     "copilot": "~/.copilot/hooks/chaos-engine-user.json",
     "opencode": "~/.config/opencode/plugins/chaos-engine.js",
-    "antigravity": "~/.agents/hooks.json",
+    "antigravity": "~/.gemini/config/hooks.json",
     "grok-bot": "host hook config",
     "openbot": "host hook config",
 }
+
+_NON_SESSION_HEALTH_EVENTS = frozenset({"HooksCLI", "UserUninstall"})
 
 _HOST_ENV_LABELS = {
     "codex": "CODEX_THREAD_ID",
@@ -132,6 +134,37 @@ def reset_circuit_breaker(state_root: Path, host: str) -> None:
     if isinstance(hosts, dict) and norm in hosts:
         del hosts[norm]
         _write_policy_state(state_root, state)
+
+
+def clear_expired_circuit_breakers(
+    state_root: Path,
+    host: str | None = None,
+    *,
+    now: float | None = None,
+    max_age_seconds: float = DOCTOR_FAIL_WINDOW_SECONDS,
+) -> list[str]:
+    """Remove expired circuit-breaker entries for one host or all hosts (#940)."""
+    ts = time.time() if now is None else float(now)
+    state = read_policy_state(state_root)
+    hosts = state.get("hosts", {})
+    if not isinstance(hosts, dict) or not hosts:
+        return []
+    targets = [host.strip().lower()] if host else list(hosts.keys())
+    cleared: list[str] = []
+    for name in targets:
+        entry = hosts.get(name)
+        if not isinstance(entry, dict) or entry.get("reason") != "circuit-breaker":
+            continue
+        triggered_at = float(entry.get("triggeredAt") or 0)
+        summary = summarize_host_health(state_root, name, now=ts)
+        expired = ts - triggered_at >= max_age_seconds
+        healed = summary.get("state") == "healthy" and int(summary.get("recentDenies") or 0) == 0
+        if expired or healed:
+            del hosts[name]
+            cleared.append(name)
+    if cleared:
+        _write_policy_state(state_root, state)
+    return cleared
 
 
 def effective_identity_policy(
@@ -290,14 +323,22 @@ def summarize_host_health(
     norm = (host or "unknown").strip().lower()
     ts = time.time() if now is None else float(now)
     hour_ago = ts - DOCTOR_FAIL_WINDOW_SECONDS
-    records = [r for r in _read_health_records(state_root) if str(r.get("host") or "").lower() == norm]
+    records = [
+        r
+        for r in _read_health_records(state_root)
+        if str(r.get("host") or "").lower() == norm
+        and str(r.get("event") or "") not in _NON_SESSION_HEALTH_EVENTS
+    ]
     tiers: dict[str, int] = {}
     raw_fields: set[str] = set()
     env_markers: set[str] = set()
     recent_denies = 0
     recent_weak = 0
     recent_strong = 0
+    last_weak_idx = -1
+    last_strong_idx = -1
     last_deny: dict[str, object] | None = None
+    active_records = [rec for rec in records if float(rec.get("ts") or 0) >= hour_ago]
     for rec in records:
         tier = str(rec.get("tier") or "none")
         tiers[tier] = tiers.get(tier, 0) + 1
@@ -316,15 +357,18 @@ def summarize_host_health(
             }
             if rec_ts >= hour_ago and code.startswith("CE_SESSION_REQUIRED"):
                 recent_denies += 1
-        if rec_ts >= hour_ago or len(records) <= 20:
-            if tier in {"T0", "T1"}:
-                recent_strong += 1
-            elif tier in {"T2", "T3", "none"}:
-                recent_weak += 1
+    for idx, rec in enumerate(active_records):
+        tier = str(rec.get("tier") or "none")
+        if tier in {"T0", "T1"}:
+            recent_strong += 1
+            last_strong_idx = idx
+        elif tier in {"T2", "T3", "none"}:
+            recent_weak += 1
+            last_weak_idx = idx
 
     if recent_denies >= DOCTOR_FAIL_THRESHOLD:
         state = "recovery-required"
-    elif recent_weak > 0:
+    elif recent_weak > 0 and not (last_strong_idx > last_weak_idx and recent_denies == 0):
         state = "degraded"
     elif recent_strong > 0:
         state = "healthy"

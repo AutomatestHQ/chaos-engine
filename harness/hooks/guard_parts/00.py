@@ -1164,12 +1164,22 @@ def _cd_destination(arguments: list[str], effective_cwd: Path) -> Path:
     return resolved if resolved.is_dir() else effective_cwd
 
 
-def _assumption_errors(body: str, *, branch: str | None = None, require_scope: bool = False) -> list[str]:
+def _assumption_errors(
+    body: str,
+    *,
+    branch: str | None = None,
+    require_scope: bool = False,
+    project: Path | None = None,
+) -> list[str]:
     mindset = _overlay_module("harness_mindset.py")
     if not mindset.is_file():
         return []
     try:
         module = _ce_load_module("chaos_engine_pr_body_mindset", mindset)
+        promo_fn = getattr(module, "is_promotion_branch", None)
+        promotion = bool(branch and callable(promo_fn) and promo_fn(branch, project=project))
+        if promotion:
+            return list(module.provider_chrome_errors(body))
         # The guard runs only in agent sessions, so this body is agentic by definition:
         # it must carry the marker, which is what makes CI apply the plan checks.
         marker = [] if module.is_agentic(body) else [
@@ -1181,7 +1191,10 @@ def _assumption_errors(body: str, *, branch: str | None = None, require_scope: b
         if callable(scope_fn):
             errors.extend(scope_fn(body, require_present=require_scope))
         if branch is not None:
-            errors.extend(module.branch_prefix_errors(branch, agentic=module.is_agentic(body)))
+            try:
+                errors.extend(module.branch_prefix_errors(branch, agentic=module.is_agentic(body), project=project))
+            except TypeError:
+                errors.extend(module.branch_prefix_errors(branch, agentic=module.is_agentic(body)))
         return errors
     except Exception:  # nosec B110 - an unavailable checker must not block PR creation.
         return []
@@ -1211,7 +1224,16 @@ def _pr_body_block(commands: tuple[str, ...]) -> str:
                 if verb == "create" and body is not None
                 else None
             )
-            errors = _assumption_errors(body, branch=branch, require_scope=(verb == "create")) if body is not None else []
+            errors = (
+                _assumption_errors(
+                    body,
+                    branch=branch,
+                    require_scope=(verb == "create"),
+                    project=effective_cwd,
+                )
+                if body is not None
+                else []
+            )
             if errors:
                 return (
                     "PR body would fail the CI PR Body guard: " + errors[0] + ". It needs `## Riskiest assumption` "

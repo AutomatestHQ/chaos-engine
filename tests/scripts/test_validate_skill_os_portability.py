@@ -114,6 +114,21 @@ class SkillOsPortabilityTests(unittest.TestCase):
             hits = mod.scan_repo(root, paths=["harness/skills/demo"])
             self.assertEqual(["OS-GNU-SED-INPLACE"], [h["code"] for h in hits])
 
+    def test_portable_skill_90_file_budget_gate_and_live_design_skills(self) -> None:
+        mod = _load()
+        live_hits = mod.check_skill_file_budget(ROOT)
+        self.assertEqual([], live_hits)
+        self.assertLessEqual(mod.MAX_PORTABLE_SKILL_FILES, 90)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            over = root / "addons" / "too-many"
+            (over / "refs").mkdir(parents=True)
+            (over / "SKILL.md").write_text("# over\n", encoding="utf-8")
+            for idx in range(mod.MAX_PORTABLE_SKILL_FILES):
+                (over / "refs" / f"f{idx}.md").write_text("ok\n", encoding="utf-8")
+            hits = mod.check_skill_file_budget(root)
+            self.assertEqual(["OS-SKILL-FILE-BUDGET"], [h["code"] for h in hits])
+
 
 if __name__ == "__main__":
     unittest.main()

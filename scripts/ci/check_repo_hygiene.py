@@ -87,7 +87,12 @@ BUNDLE_CAP = 9500
 # 2026-12-17 (Shared-Brain Harness Lessons): Measured census 19298964 after pruning verification
 # (0 dead_modules, 0 consolidated redundant test files); +64 KiB covers cross-OS/cross-provider
 # shared-brain discovery, overlay safety, fixture pruning, and regression tests.
-SIZE_CAP = 15 * 1024 * 1024 + 3532 * 1024
+# 2026-12-17 (Mega PR: #934, #936, #937, #939, #940, #941 + SHAFT + daily update check):
+# Measured census 19411934 after pruning verification (0 dead_modules, 21 design-skills shards
+# pruned, 0 consolidated redundant test files); +128 KiB covers artcraft-suite extended refs,
+# user-scope Doctor self-heal & heal-handoff, SHAFT Gradle/PSModulePath integration, daily
+# update check, and regenerated bootstrap/source-inventory.
+SIZE_CAP = 15 * 1024 * 1024 + 3660 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {

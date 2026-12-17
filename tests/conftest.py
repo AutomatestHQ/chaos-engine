@@ -110,6 +110,7 @@ _HARNESS_ENV_EXACT = frozenset({
     "all_proxy",
     "NO_COLOR",
     "CI",
+    "JAVA_HOME",
     "TMPDIR",
     "TEMP",
     "TMP",
@@ -140,6 +141,24 @@ def _isolate_harness_env():
             if key not in before:
                 os.environ.pop(key, None)
         os.environ.update(before)
+
+
+@pytest.fixture(autouse=True)
+def _reset_test_sandbox_dirs():
+    """Keep per-worker sandbox data/state/config/cache clean between tests (#934)."""
+    yield
+    sandbox = os.environ.get("CHAOS_ENGINE_TEST_SANDBOX", "").strip()
+    if not sandbox:
+        return
+    sb = Path(sandbox)
+    if not sb.is_dir():
+        return
+    for sub in ("home", "data", "state", "config", "cache"):
+        target = sb / sub
+        shutil.rmtree(target, ignore_errors=True)
+        target.mkdir(parents=True, exist_ok=True)
+    for ce_sub in ("data", "state", "config", "cache"):
+        (sb / ce_sub / "chaos-engine").mkdir(parents=True, exist_ok=True)
 
 
 def _temp_prefixes() -> tuple[str, ...]:

@@ -721,7 +721,9 @@ class InstallReporter:
         if doctor_status == "healthy" and not include_heal_handoff and scope != "user":
             clear_stale_install_failure_artifacts(project, keep_backup=True)
         components = doctor.get("components") if isinstance(doctor, dict) else None
-        healthy, total, attention = doctor_component_counts(components)
+        healthy, _legacy_total, _legacy_att = doctor_component_counts(components)
+        total = len([v for v in components.values() if isinstance(v, dict)]) if isinstance(components, dict) else _legacy_total
+        attention = _grouped_attention_items(components)
         blockers = doctor_blocker_rows(doctor)
         if doctor_status == "recovery-required" and blockers and total and healthy >= total:
             healthy = max(0, total - len(blockers))
@@ -733,6 +735,18 @@ class InstallReporter:
             if state_root is not None
             else (Path(project) / ".chaos-engine-state" / "merge-handoff.md")
         )
+        user_heal = (Path(state_root) / "heal-handoff.md") if (scope == "user" and state_root is not None) else None
+        if user_heal is not None and user_heal.is_file() and not user_heal.is_symlink():
+            u_prompt = _user_heal_prompt_from_doctor(doctor, user_heal)
+            if u_prompt:
+                extra.extend(
+                    [
+                        "Heal handoff",
+                        f"Details: {user_heal.as_posix()} (or run `chaosengine-harness heal`)",
+                        "Launch your agent with this prompt:",
+                        f"`{u_prompt}`",
+                    ]
+                )
         upgrade_report = (
             (Path(state_root) / "upgrade-report.md")
             if state_root is not None
@@ -1118,6 +1132,64 @@ def doctor_component_counts(components: object) -> tuple[int, int, tuple[str, ..
             else:
                 attention.append(f"{name} {status}")
     return healthy, total, tuple(attention)
+
+
+def _grouped_attention_items(components: object) -> tuple[object, ...]:
+    """Return grouped 4-tuples `(label, status, detail, fix_next)` for actionable issues (#940)."""
+    if not isinstance(components, dict):
+        return ()
+    grouped: dict[tuple[str, str, str], list[str]] = {}
+    passthrough: list[object] = []
+    for name in sorted(str(item) for item in components):
+        item = components[name]
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status") or "unknown")
+        impact = str(item.get("taskImpact") or "required")
+        detail = str(item.get("detail") or "")
+        fix_next = str(item.get("fixNext") or "")
+        non_actionable = (
+            status in {"healthy", "compatible-legacy"}
+            or (status == "absent" and impact == "optional")
+            or (status == "advisory" and impact != "required")
+            or (
+                status == "sync-advisory"
+                and ("not current for this worktree" in detail or "not current for this worktree" in fix_next)
+            )
+            or (status == "warn" and impact == "advisory" and name != "dual-layer")
+        )
+        if non_actionable:
+            continue
+        if name.startswith("identity:") and detail:
+            grouped.setdefault((status, detail, fix_next), []).append(name.split(":", 1)[1])
+        elif detail or fix_next:
+            passthrough.append((name, status, detail or f"status={status}", fix_next or "Run `chaosengine-harness heal`."))
+        else:
+            passthrough.append(f"{name} {status}")
+    items: list[object] = []
+    for (status, detail, fix_next), hosts in grouped.items():
+        label = f"identity:{','.join(hosts)}"
+        items.append((label, status, detail, fix_next or "Run `chaosengine-harness heal`."))
+    items.extend(passthrough)
+    return tuple(items)
+
+
+def _user_heal_prompt_from_doctor(doctor: object, handoff_path: Path) -> str:
+    components = doctor.get("components") if isinstance(doctor, dict) else None
+    grouped = _grouped_attention_items(components)
+    if not grouped:
+        return ""
+    summary_parts = []
+    for entry in grouped:
+        if isinstance(entry, tuple) and len(entry) >= 3:
+            summary_parts.append(f"{entry[0]} ({entry[1]}): {entry[2]}")
+        else:
+            summary_parts.append(str(entry))
+    return (
+        "Heal ChaosEngine user install issues ("
+        + "; ".join(summary_parts)
+        + f"). Details: `{handoff_path.as_posix()}`. Then verify with `chaosengine-harness doctor --scope user --json`."
+    )
 
 
 def final_install_doctor(target: Path, project: Path, fallback: dict[str, object]) -> dict[str, object]:

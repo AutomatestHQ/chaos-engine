@@ -43,8 +43,9 @@ import os
 import posixpath
 import re
 import secrets
-import stat
 import shlex
+import shutil
+import stat
 from fnmatch import fnmatchcase
 import tempfile
 import subprocess  # nosec B404 - fixed git argv only.

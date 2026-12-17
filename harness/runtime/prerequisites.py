@@ -39,6 +39,7 @@ import subprocess  # nosec B404 - fixed argument lists from the table below.
 import sys
 import time
 import urllib.request
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
@@ -83,6 +84,33 @@ WINGET_BOOTSTRAP = ["powershell", "-NoProfile", "-Command",
                     "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"]
 CHOCO_BOOTSTRAP = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
                    "iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))"]
+
+
+def _scrub_psmodulepath(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Return a child env copy with ``PSModulePath`` stripped case-insensitively (#941)."""
+    source = os.environ if env is None else env
+    return {str(k): str(v) for k, v in source.items() if str(k).casefold() != "psmodulepath"}
+
+
+def _windows_powershell_invocation(
+    command: str,
+    *,
+    env: Mapping[str, str] | None = None,
+    which=shutil.which,
+) -> tuple[list[str], dict[str, str]]:
+    """Prefer ``pwsh`` over ``powershell``, bypass ExecutionPolicy, and scrub ``PSModulePath`` (#941)."""
+    clean_env = _scrub_psmodulepath(env)
+    search_path = clean_env.get("PATH")
+    exe = None
+    for candidate in ("pwsh", "powershell"):
+        try:
+            exe = which(candidate, path=search_path) if search_path else which(candidate)
+        except TypeError:
+            exe = which(candidate)
+        if exe:
+            break
+    argv = [exe or "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]
+    return argv, clean_env
 
 
 def in_ci(env: dict[str, str] | None = None) -> bool:
@@ -348,8 +376,9 @@ def provision(project: Path, *, env: dict[str, str] | None = None, runner=subpro
             row["status"] = "reported"
             row["command"] = command if isinstance(command, str) else (" ".join(command) if command else "")
             continue
+        ps_extra = {"env": _scrub_psmodulepath(env)} if (isinstance(command, list) and command and Path(command[0]).stem.casefold() in {"powershell", "pwsh"}) else {}
         done = ce_ui.run_captured(  # nosec B603 - fixed argv, stdout and stderr captured.
-            command, runner=runner, trace=getattr(rows, "trace", None), check=False, timeout=900
+            command, runner=runner, trace=getattr(rows, "trace", None), check=False, timeout=900, **ps_extra
         )
         row["status"] = "installed" if getattr(done, "returncode", 1) == 0 else "failed"
         if row["tool"] == "winget" and row["status"] == "installed":
@@ -360,12 +389,14 @@ def provision(project: Path, *, env: dict[str, str] | None = None, runner=subpro
         if _safe_which("choco"):
             choco.update(action="skip", installed="present")
         elif current == "install" and is_admin() and not offline:
+            choco_cmd, choco_env = _windows_powershell_invocation(CHOCO_BOOTSTRAP[-1], env=env)
             done = ce_ui.run_captured(  # nosec B603 - fixed argv, stdout and stderr captured.
-                list(CHOCO_BOOTSTRAP),
+                choco_cmd,
                 runner=runner,
                 trace=getattr(rows, "trace", None),
                 check=False,
                 timeout=900,
+                env=choco_env,
             )
             choco["status"] = "installed" if getattr(done, "returncode", 1) == 0 else "failed"
         else:
@@ -563,6 +594,10 @@ def _addons_entries(root: Path) -> list[Path]:
     return found
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
 def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
                     env: dict[str, str] | None = None, runner=subprocess.run, latest_tag=None,
                     ask=ask_yes_no) -> dict[str, object]:
@@ -573,7 +608,7 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
     if local is None:
         return {"framework": name, "detected": False}
     current = mode(env)
-    shell = "nt" if os.name == "nt" else "posix"
+    shell = "nt" if _is_windows() else "posix"
     result: dict[str, object] = {"framework": name, "detected": True, "version": local}
     agentic = str((hook.get("agenticInstall") or {}).get(shell, ""))
     if os.environ.get("CHAOS_ENGINE_OFFLINE") == "1":
@@ -587,10 +622,23 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
         # Offer, default No. The skills add-on is already installed; this must not replace it.
         if ask(f"Run the {name} agentic installer?", env=env):
             snapshot = _snapshot_addons(project)
-            argv = (["powershell", "-NoProfile", "-Command", agentic] if shell == "nt" else ["sh", "-c", agentic])
+            if shell == "nt":
+                argv, child_env = _windows_powershell_invocation(agentic, env=env)
+                run_kw = {"cwd": str(project), "env": child_env, "check": False, "timeout": 1800}
+            else:
+                argv = ["sh", "-c", agentic]
+                run_kw = {"cwd": str(project), "check": False, "timeout": 1800}
             try:
-                done = runner(argv, cwd=str(project), check=False, timeout=1800)  # nosec B603 - add-on data.
-                result["agenticInstall"] = "installed" if getattr(done, "returncode", 1) == 0 else "failed"
+                done = runner(argv, **run_kw)  # nosec B603 - add-on data.
+                rc = getattr(done, "returncode", 1)
+                result["agenticInstall"] = "installed" if rc == 0 else "failed"
+                if rc != 0:
+                    result["agenticReturnCode"] = int(rc)
+                    print(
+                        f"warning: {name} agentic installer failed (exit {rc}); ChaosEngine itself is installed. "
+                        f"Retry manually: {agentic}",
+                        file=sys.stderr,
+                    )
             finally:
                 _restore_addons(project, snapshot)
         else:
@@ -624,7 +672,10 @@ def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
             script.write_bytes(resp.read())
         extra = {"stdin": subprocess.DEVNULL} if runner is subprocess.run else {}
         done = runner([sys.executable, str(script), "--project", str(project)], check=False, timeout=3600, **extra)  # nosec B603
-    result["upgrade"] = "upgraded" if getattr(done, "returncode", 1) == 0 else "failed"
+    up_rc = getattr(done, "returncode", 1)
+    result["upgrade"] = "upgraded" if up_rc == 0 else "failed"
+    if up_rc != 0:
+        result["upgradeReturnCode"] = int(up_rc)
     return result
 
 

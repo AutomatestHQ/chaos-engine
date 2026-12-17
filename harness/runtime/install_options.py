@@ -963,6 +963,8 @@ def build_catalog() -> tuple[InstallOption, ...]:
         _opt(key="plan.pane_position", default="bottom", kind="choice", levels="UPL", help="Pinned plan edge: bottom, top, right, or left.", env=("CHAOS_ENGINE_PLAN_PANE_POSITION",), env_kind="str", dest="plan_pane_position", choices=("bottom", "top", "right", "left"), optin="value", effect="Pinned plan edge (bottom default, top, right, left)."),
         _opt(key="plan.pane_rows", default=10, kind="int", levels="UPL", help="Initial rows for bottom/top plan pane (4-40, 0 auto).", env=("CHAOS_ENGINE_PLAN_PANE_ROWS",), env_kind="int", dest="plan_pane_rows", optin="value", effect="Initial rows for bottom/top plan pane (4-40, 0 auto)."),
         _opt(key="plan.pane_size", default=0, kind="int", levels="UPL", help="Plan pane rows (bottom/top) or cols (right/left); 0 auto.", env=("CHAOS_ENGINE_PLAN_PANE_SIZE",), env_kind="int", dest="plan_pane_size", optin="value", effect="Plan pane rows or cols (0 auto-sizes 10r / 40c)."),
+        _opt(key="git.branch_prefixes", default=("ChaosEngine/",), kind="list", levels="PL", help="Allowed branch prefixes for agentic PRs (default: ChaosEngine/).", env=("CHAOS_ENGINE_BRANCH_PREFIXES",), env_kind="csv", optin="value", effect="Allowed branch prefixes for agentic PRs (default: ChaosEngine/)."),
+        _opt(key="git.promotion_branches", default=(), kind="list", levels="PL", help="Release/promotion branch names exempt from PR prefix & lighter body checks.", env=("CHAOS_ENGINE_PROMOTION_BRANCHES",), env_kind="csv", optin="value", effect="Release/promotion branches exempt from PR prefix & lighter body checks."),
     ]
     return tuple(rows)
 

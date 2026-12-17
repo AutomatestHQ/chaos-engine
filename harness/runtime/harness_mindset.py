@@ -573,16 +573,77 @@ def provider_chrome_errors(body: str) -> list[str]:
     return [f"PR body contains provider chrome `{token}`" for token in _CURSOR_CHROME if token in text]
 
 
-def branch_prefix_errors(branch: str, *, agentic: bool) -> list[str]:
-    """Agentic work uses ChaosEngine/<slug>. A cursor/ branch fails even for a human body."""
-    name = (branch or "").strip()
+_SLUG_TAIL = r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}"
+_DEFAULT_PREFIXES = ("ChaosEngine/",)
+
+
+def _strip_head_owner(branch: str) -> str:
+    raw = (branch or "").strip()
+    if ":" in raw:
+        _owner, _, rest = raw.partition(":")
+        if rest.strip():
+            return rest.strip()
+    return raw
+
+
+def _load_git_branch_policy(project: Path | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    root = project if project is not None else Path.cwd()
+    prefixes: list[str] = []
+    promotions: list[str] = []
+    try:
+        from runtime import install_config
+        resolved = install_config.resolve_config(Path(root), environ=os.environ)
+        raw_pref = resolved.values.get("git.branch_prefixes")
+        if isinstance(raw_pref, (list, tuple)):
+            prefixes = [str(item).strip() for item in raw_pref if str(item).strip()]
+        raw_prom = resolved.values.get("git.promotion_branches")
+        if isinstance(raw_prom, (list, tuple)):
+            promotions = [str(item).strip() for item in raw_prom if str(item).strip()]
+    except Exception:
+        pass
+    if not prefixes:
+        env_pref = os.environ.get("CHAOS_ENGINE_BRANCH_PREFIXES", "").strip()
+        if env_pref:
+            prefixes = [item.strip() for item in env_pref.split(",") if item.strip()]
+    if not promotions:
+        env_prom = os.environ.get("CHAOS_ENGINE_PROMOTION_BRANCHES", "").strip()
+        if env_prom:
+            promotions = [item.strip() for item in env_prom.split(",") if item.strip()]
+    return (tuple(prefixes) or _DEFAULT_PREFIXES, tuple(promotions))
+
+
+def is_promotion_branch(branch: str, *, project: Path | None = None) -> bool:
+    """True when *branch* matches configured ``git.promotion_branches`` (#936)."""
+    name = _strip_head_owner(branch)
+    if not name:
+        return False
+    _prefixes, promotions = _load_git_branch_policy(project)
+    return name in set(promotions)
+
+
+def branch_prefix_errors(branch: str, *, agentic: bool, project: Path | None = None) -> list[str]:
+    """Agentic work uses configured branch prefixes (default ChaosEngine/). Never cursor/ (#936)."""
+    name = _strip_head_owner(branch)
     if not name:
         return []
+    prefixes, promotions = _load_git_branch_policy(project)
+    expected = ", ".join(f"{p}<short-slug>" for p in prefixes)
+    is_default = prefixes == _DEFAULT_PREFIXES
     if name.startswith("cursor/"):
-        return ["branch must be ChaosEngine/<short-slug>, never cursor/"]
-    if agentic and _AGENTIC_BRANCH.fullmatch(name) is None:
+        if is_default:
+            return ["branch must be ChaosEngine/<short-slug>, never cursor/"]
+        return [f"branch must match {expected}, never cursor/"]
+    if not agentic:
+        return []
+    if name in set(promotions):
+        return []
+    for prefix in prefixes:
+        clean = prefix if prefix.endswith("/") else f"{prefix}/"
+        if re.fullmatch(re.escape(clean) + _SLUG_TAIL, name):
+            return []
+    if is_default:
         return [f"agentic branch `{name}` must match ChaosEngine/<short-slug>"]
-    return []
+    return [f"agentic branch `{name}` must match {expected}"]
 
 
 def plan_receipt_errors(

@@ -280,6 +280,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
 
             env = {
                 **os.environ,
+                "CHAOS_ENGINE_STATE_DIR": str(state_dir),
                 "CHAOS_ENGINE_RELEASE_VERSION": "9.9.9",
                 "CHAOS_ENGINE_HOOK_LAYER": "user",
                 "CHAOS_ENGINE_HOOK_EVENT": "SessionStart",

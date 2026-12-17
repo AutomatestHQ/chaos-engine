@@ -376,7 +376,7 @@ def run_pack_post_install(
     return int(completed.returncode)
 
 
-def _run_framework_offers(project: Path) -> None:
+def _run_framework_offers(project: Path) -> dict[str, object] | None:
     """Offer add-on agentic installers after the core is in place.
 
     ``--skip-tools`` skips dependency provisioning only. The consumer offer
@@ -384,21 +384,23 @@ def _run_framework_offers(project: Path) -> None:
     """
     path = runtime_module(project / ".chaos-engine", "prerequisites.py")
     if not path.is_file() or path.is_symlink():
-        return
+        return None
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("ce_prerequisites_offer", path)
     if spec is None or spec.loader is None:
-        return
+        return None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     runner = getattr(module, "run", None)
     if not callable(runner):
-        return
+        return None
     try:
-        runner(project, install_ok=True)
+        out = runner(project, install_ok=True)
+        return out if isinstance(out, dict) else None
     except Exception as error:  # noqa: BLE001 - the offer never fails the core install.
         print(f"ChaosEngine prerequisite offer failed: {error}", file=sys.stderr)
+        return None
 
 
 def post_install_packs(args, result: dict) -> int:
@@ -844,15 +846,17 @@ def main() -> int:
             check_project=not bool(getattr(args, "allow_non_project", False)),
         )
         user=isinstance(result,dict)and result.get("scope")=="user"
-        if user:_trace(result,reporter.traces)
-        elif not(isinstance(result,dict)and result.get("status")in{"dry-run","manifest-missing"}):
-            root=Path(args.project).resolve();write_install_trace(root,result,reporter.traces);record_install_source(root,args.repository,args.branch)
         if not user and isinstance(result,dict)and result.get("status")not in{"upgrade-skipped","upgrade-failed","dry-run","manifest-missing"}:
             if getattr(args,"_pack_post_install_done",False):
                 post_install_code=int(getattr(args,"_pack_post_install_code",0))
             else:
                 post_install_code=post_install_packs(args,result)
-            _run_framework_offers(Path(args.project).resolve())
+            offers=_run_framework_offers(Path(args.project).resolve())
+            if isinstance(offers,dict):
+                result["frameworkOffers"]=offers
+        if user:_trace(result,reporter.traces)
+        elif not(isinstance(result,dict)and result.get("status")in{"dry-run","manifest-missing"}):
+            root=Path(args.project).resolve();write_install_trace(root,result,reporter.traces);record_install_source(root,args.repository,args.branch)
         want_dsl = bool(getattr(args, "build_dsl", False)) or os.environ.get("CHAOS_ENGINE_BUILD_DSL", "").strip().casefold() in {"1", "true", "yes"}
         if want_dsl and isinstance(result, dict) and result.get("status") not in {"upgrade-skipped", "upgrade-failed", "dry-run", "manifest-missing"}:
             proj_path = Path(args.project).resolve()

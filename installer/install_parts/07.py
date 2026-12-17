@@ -2013,8 +2013,36 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
   except Exception:
    pass
  reporter.complete("Clean up",remaining=clean_rem)
+ ul_heal=None
+ try:
+  import importlib.util as _ilu_h
+  for _cand in(pay/"runtime"/"user_layer.py",source/"harness"/"runtime"/"user_layer.py",source/"runtime"/"user_layer.py"):
+   if _cand.is_file():
+    _p_parent=str(_cand.parents[1])
+    if _p_parent not in sys.path:
+     sys.path.insert(0,_p_parent)
+    _hspec=_ilu_h.spec_from_file_location("ce_user_layer_heal_finish",_cand)
+    if _hspec is not None and _hspec.loader is not None:
+     _hmod=_ilu_h.module_from_spec(_hspec)
+     _hspec.loader.exec_module(_hmod)
+     ul_heal=_hmod
+     break
+ except Exception:
+  ul_heal=None
+ if ul_heal is not None and callable(getattr(ul_heal,"heal_user_scope",None)):
+  try:
+   _hres=ul_heal.heal_user_scope(project,re_probe=False)
+   if isinstance(_hres,dict)and _hres.get("healed"):
+    result["healedArtifacts"]=_hres["healed"]
+  except Exception:
+   pass
+ doctor=_user_doctor_for_summary(project,pay,source,commit)
+ if ul_heal is not None and callable(getattr(ul_heal,"write_user_heal_handoff",None)):
+  try:
+   ul_heal.write_user_heal_handoff(project,doctor,state_root=_state)
+  except Exception:
+   pass
  if callable(getattr(reporter,"success",None)):
-  doctor=_user_doctor_for_summary(project,pay,source,commit)
   activated=_user_activated_hosts(data)
   reporter.success(project,doctor,activated,repository=repository or "AutomatestHQ/chaos-engine",scope="user",state_root=_state,coexistence=str(result.get("coexistence")or""))
  else:

@@ -976,8 +976,62 @@ def graph_symbol_miss(cwd: Path, symbol: str) -> str:
     return text
 
 
+def _is_non_repo_user_store_dir(cwd: Path) -> bool:
+    """True when *cwd* is the user-scope ChaosEngine data/state dir rather than a repository (#934)."""
+    if is_git_work_tree(cwd):
+        return False
+    try:
+        resolved = cwd.resolve()
+    except OSError:
+        return False
+    from runtime.user_paths import data_dir, legacy_data_dir, legacy_state_dir, state_dir
+
+    for base in (data_dir(), legacy_data_dir(), state_dir(), legacy_state_dir()):
+        try:
+            if resolved == base.resolve():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _child_git_repos(cwd: Path) -> list[Path]:
+    """Direct child git repositories under a non-git parent workspace (#934)."""
+    if is_git_work_tree(cwd):
+        return []
+    try:
+        resolved = cwd.resolve()
+        if not resolved.is_dir():
+            return []
+        children = []
+        for entry in sorted(resolved.iterdir(), key=lambda p: p.name.casefold()):
+            if entry.is_symlink() or not entry.is_dir():
+                continue
+            if (entry / ".git").exists():
+                children.append(entry)
+        return children
+    except OSError:
+        return []
+
+
 def graph_freshness(cwd: Path) -> tuple[bool, str]:
     """Report whether the shared graph matches the local default-branch tip."""
+    if _is_non_repo_user_store_dir(cwd):
+        return True, "user-scope ChaosEngine dir (no repository revision marker required)"
+    child_repos = _child_git_repos(cwd)
+    if child_repos and not (cwd / ".chaos-engine").is_dir():
+        statuses: list[str] = []
+        all_ok = True
+        for repo in child_repos:
+            repo_graph = resolve_graph_out(repo) / "graph.json"
+            if not repo_graph.is_file():
+                statuses.append(f"{repo.name}:absent")
+                continue
+            ok, msg = graph_freshness(repo)
+            statuses.append(f"{repo.name}:{'fresh' if ok else msg.split(' ', 1)[0]}")
+            if not ok and "not current for this worktree" not in msg:
+                all_ok = False
+        return all_ok, "multi-repo (" + ", ".join(statuses) + ")"
     graph_out = resolve_graph_out(cwd)
     graph_json = graph_out / "graph.json"
     if not graph_json.is_file():
@@ -1226,6 +1280,19 @@ def _git_metadata_husk(cwd: Path) -> bool:
 
 def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
     """Doctor row for an existing shared graph. Missing caches stay the setup plan."""
+    if _is_non_repo_user_store_dir(cwd):
+        return None
+    if _child_git_repos(cwd) and not (cwd / ".chaos-engine").is_dir():
+        fresh, message = graph_freshness(cwd)
+        return {
+            "status": "healthy" if fresh else "sync-advisory",
+            "detail": message,
+            **(
+                {}
+                if fresh
+                else {"fixNext": f"{python_cli()} {_tool_cli_st(cwd)} stores refresh --if-stale --project <repo>"}
+            ),
+        }
     graph_out = resolve_graph_out(cwd)
     if not graph_out.exists():
         return None

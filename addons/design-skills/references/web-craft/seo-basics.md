@@ -20,7 +20,7 @@ CMS Code blocks (L25/L34 / `cmsmeta`); set crawl in the CMS SEO panel and verify
 3. **No `noindex`** in meta robots or `X-Robots-Tag` on public URLs.
 4. **One absolute `https` canonical** per page.
 5. **HTTPS** final URL (and 301 targets after merges — see
-   [site-merge-redirects](../site-builders/site-merge-redirects.md)).
+   [site-merge-redirects](../site-builders/index.md#single-page-merge-redirects-and-seo)).
 6. **True 404:** a missing path returns HTTP 404 (not soft-200), when the builder allows a custom 404.
 7. **Clean slugs:** lowercase hyphen paths; no spaces, `_`, or `%20`.
 
@@ -35,8 +35,8 @@ CMS Code blocks (L25/L34 / `cmsmeta`); set crawl in the CMS SEO panel and verify
 
 ## Social / plan limits
 
-14. One CMS **`og:title`**; **`og:image`** https 200 (or record **UNFIXABLE** on plans that lock http social images). Asset craft: [W14](og-image.md).
-15. Ship FAQ / Organization **JSON-LD** via a **Code block** when useful (works on Squarespace Personal; verified live). Site-wide **Code Injection** needs Core+ ([Squarespace 7.1](../site-builders/squarespace-7-1.md)). `liveseo` fails closed on invalid JSON-LD or missing `@type`.
+14. One CMS **`og:title`**; **`og:image`** https 200 (or record **UNFIXABLE** on plans that lock http social images). Asset craft: [W14](web-patterns.md#w14-og-image).
+15. Ship FAQ / Organization **JSON-LD** via a **Code block** when useful (works on Squarespace Personal; verified live). Site-wide **Code Injection** needs Core+ ([Squarespace 7.1](../site-builders/index.md#squarespace-71-without-javascript)). `liveseo` fails closed on invalid JSON-LD or missing `@type`.
 16. Core Web Vitals: follow C01 + D04 Lighthouse; do not restate thresholds here.
 
 ## AI answer engines

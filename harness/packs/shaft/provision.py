@@ -477,6 +477,7 @@ def ensure_shaft_provisioned(
             skills_status == "offline"
             or skills_res.get("offline") is True
             or (tools_status == "skipped" and tools_reason == "offline")
+            or (tools_status == "failed" and int(tools_res.get("returncode") or 0) == 4)
             or (
                 tools_status == "failed"
                 and any(tok in str(tools_res.get("error") or "").casefold() for tok in ("offline", "timed out", "urlopen", "name or service", "connection"))
@@ -556,11 +557,35 @@ def ensure_shaft_provisioned(
 ensure_provisioned = ensure_shaft_provisioned
 
 
+def format_shaft_session_line(result: Mapping[str, object] | None, project: Path | None = None) -> str:
+    """Return one concise prompt/session summary line in SHAFT projects; empty for non-SHAFT projects."""
+    if not isinstance(result, Mapping):
+        return ""
+    status = str(result.get("status") or "").strip()
+    if status in {"", "absent", "disabled", "opt-out", "ignored"}:
+        return ""
+    if project is not None:
+        with contextlib.suppress(Exception):
+            if _detect().detect(Path(project)).get("kind") == "none":
+                return ""
+    elif status == "deferred":
+        return ""
+    tag = str(result.get("tag") or result.get("version") or "pinned")
+    if status in {"provisioned", "already-provisioned"}:
+        return f"SHAFT pack: active (version={tag}; shaft-developer skill, shaft-cli, and shaft-mcp ready)."
+    if status == "provisioned-skills-only":
+        return f"SHAFT pack: skills active (version={tag}; run tool.py doctor for shaft-cli/mcp status)."
+    if status in {"deferred", "deferred-offline", "partial"}:
+        return f"SHAFT pack: detected (version={tag}, status={status}; run tool.py doctor when online)."
+    return f"SHAFT pack: {status} (version={tag})."
+
+
 def maybe_auto_provision_for_command(
     project: Path,
     *,
     installed_root: Path | None = None,
     trigger: str = "cli-first-run",
+    scope: str = "auto",
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, object]:
     """Best-effort Trigger B hook/CLI entrypoint; never raises or writes to stdout."""
@@ -570,7 +595,7 @@ def maybe_auto_provision_for_command(
         return ensure_shaft_provisioned(
             Path(project),
             trigger=trigger,
-            scope="user",
+            scope=scope,
             quiet_stdout=True,
             environ=env,
         )

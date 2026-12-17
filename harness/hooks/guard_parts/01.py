@@ -158,6 +158,8 @@ def merge_readiness_reason(snapshot: Mapping) -> str:
     for check in checks:
         if _skippable_nonrequired(check, required_present, installer_diff):
             continue
+        if _pr_check_waived(check, snapshot):
+            continue
         reason = _check_block_reason(check)
         if reason:
             if isinstance(check, Mapping) and _confirmed_runner_reclaim_cancel(check):
@@ -1338,6 +1340,58 @@ def _merge_statement_contexts(
 
 
 _RUNNER_RECLAIM_WAIVER_FILENAME = "runner-reclaim-waiver.json"
+_PR_CHECK_WAIVER_FILENAME = "pr-check-waiver.json"
+
+
+def _pr_check_waived(check: object, snapshot: Mapping) -> bool:
+    """True when a ``headRefOid``-bound owner waiver covers this non-required check (#934)."""
+    if not isinstance(check, Mapping) or check.get("isRequired") is True:
+        return False
+    check_name = str(check.get("name") or check.get("context") or "").strip()
+    if not check_name:
+        return False
+    head_sha = str(snapshot.get("headRefOid") or "").strip()
+    pr_num = _snapshot_pr_number(snapshot)
+    candidates: list[dict] = []
+    inline = snapshot.get("prCheckWaiver")
+    if isinstance(inline, Mapping):
+        candidates.append(dict(inline))
+    cands = [snapshot.get("stateDir"), os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip(), Path.cwd() / ".chaos-engine-state"]
+    seen: set[Path] = set()
+    for base in cands:
+        if not base:
+            continue
+        p = Path(base) / _PR_CHECK_WAIVER_FILENAME
+        try:
+            r = p.resolve()
+        except OSError:
+            continue
+        if r in seen or not p.is_file() or p.is_symlink():
+            continue
+        seen.add(r)
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            continue
+        if isinstance(doc, Mapping):
+            candidates.append(dict(doc))
+    for waiver in candidates:
+        if not str(waiver.get("reason") or "").strip():
+            continue
+        if not (str(waiver.get("recordedBy") or "").strip() or waiver.get("ownerApproved") is True):
+            continue
+        w_sha = str(waiver.get("headRefOid") or "").strip()
+        if not w_sha or not head_sha or w_sha != head_sha:
+            continue
+        w_pr = waiver.get("prNumber")
+        if w_pr is not None and (isinstance(w_pr, bool) or not isinstance(w_pr, int) or pr_num != w_pr):
+            continue
+        if waiver.get("allNonRequired") is True and check.get("isRequired") is False:
+            return True
+        waived_checks = waiver.get("checks")
+        if isinstance(waived_checks, list) and check_name in {str(x).strip() for x in waived_checks}:
+            return True
+    return False
 
 
 def _confirmed_runner_reclaim_cancel(check: object) -> bool:

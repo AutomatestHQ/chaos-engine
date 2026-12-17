@@ -17,9 +17,9 @@ targets and an anchored rubric. The reference bibliographies are not copied.
 | [C10](hooks.md) | Hooks, thumbnails and posters |
 | [C11](social-video.md) | Social media videos |
 | [C12](training-decks.md) | Training and course decks |
-| [Squarespace 7.1](../site-builders/squarespace-7-1.md) | Web builder without JS (companion to C01); LESS CSS L33 |
-| [Hosted CMS embed](../site-builders/hosted-cms-embed.md) | Product/landing paste under site chrome (L23–L31, L36–L37); Arabic tech L32; LESS CSS L33; paste robots L34 |
-| [Site merge and redirects](../site-builders/site-merge-redirects.md) | Page merge, anchors, 301s, SEO titles |
+| [Squarespace 7.1](../site-builders/index.md#squarespace-71-without-javascript) | Web builder without JS (companion to C01); LESS CSS L33 |
+| [Hosted CMS embed](../site-builders/index.md#hosted-cms-embed-playbook) | Product/landing paste under site chrome (L23–L31, L36–L37); Arabic tech L32; LESS CSS L33; paste robots L34 |
+| [Site merge and redirects](../site-builders/index.md#single-page-merge-redirects-and-seo) | Page merge, anchors, 301s, SEO titles |
 | [W16 SEO + AI-answer basics](../web-craft/seo-basics.md) | Public crawl, on-page SEO, AI crawlers / llms.txt (`liveseo`) |
 
 - Field lessons (hooks over speech, mixed-script captions, talk edits,

@@ -937,6 +937,85 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertEqual(0, win_broken.returncode, win_broken.stderr)
             self.assertEqual("terminate", json.loads(win_broken.stdout)["terminationBehavior"])
 
+    def test_937_antigravity_brain_writes_exempt_and_first_prompt_daily_update(self):
+        """#937 + daily update check: brain dir writes exempt even under user-level install; PreInvocation checks once/day."""
+        from hooks import _part_loader
+
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "home"
+            brain_target = home / ".gemini" / "antigravity" / "brain" / "sess-1" / "notes.md"
+            brain_target.parent.mkdir(parents=True)
+            repo = Path(td) / "repo"
+            repo.mkdir()
+            (repo / ".git").mkdir()
+            env = {
+                **os.environ,
+                "HOME": str(home),
+                "USERPROFILE": str(home),
+                "CHAOS_ENGINE_USER_HOME": str(home),
+                "CHAOS_ENGINE_STATE_DIR": str(Path(td) / "state"),
+                "CHAOS_ENGINE_USER_DIR": str(Path(td) / "data"),
+                "CHAOS_ENGINE_USER_PAYLOAD": str(ROOT / "harness"),
+                "CHAOS_ENGINE_HOOK_LAYER": "user",
+                "CHAOS_ENGINE_RELEASE_VERSION": "9.9.9",
+                "CHAOS_ENGINE_STORE_REFRESH": "0",
+            }
+            with unittest.mock.patch.dict(os.environ, env, clear=True):
+                self.assertIn(home / ".gemini", _part_loader.non_project_host_roots())
+                # PreInvocation fires daily update offer on prompt #1 and stays silent on prompt #2 same day
+                p1_in = json.dumps({"hookEventName": "PreInvocation", "conversationId": "agy-brain-1", "prompt": "hi", "cwd": str(repo)})
+                p1 = subprocess.run(
+                    [sys.executable, str(ROOT / "harness" / "hooks" / "launch.py"), "antigravity", "PreInvocation", "--layer", "user"],
+                    input=p1_in,
+                    cwd=repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(0, p1.returncode, p1.stderr)
+                self.assertIn("9.9.9", p1.stdout)
+                p2 = subprocess.run(
+                    [sys.executable, str(ROOT / "harness" / "hooks" / "launch.py"), "antigravity", "PreInvocation", "--layer", "user"],
+                    input=p1_in,
+                    cwd=repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(0, p2.returncode, p2.stderr)
+                self.assertNotIn("9.9.9", p2.stdout)
+
+                entry_res = subprocess.run(
+                    [sys.executable, str(ROOT / "harness" / "tool.py"), "entry", "--full", "--project", str(repo)],
+                    cwd=repo,
+                    env={**env, "CHAOS_ENGINE_SESSION_ID": "agy-brain-1"},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(0, entry_res.returncode, entry_res.stderr)
+                hook_in = json.dumps(
+                    {
+                        "hookEventName": "PreToolUse",
+                        "conversationId": "agy-brain-1",
+                        "toolCall": {"id": "t-brain", "name": "write_to_file", "args": {"TargetFile": str(brain_target), "CodeContent": "hi"}},
+                        "cwd": str(repo),
+                    }
+                )
+                out = subprocess.run(
+                    [sys.executable, str(ROOT / "harness" / "hooks" / "launch.py"), "antigravity", "PreToolUse", "--layer", "user"],
+                    input=hook_in,
+                    cwd=repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(0, out.returncode, out.stderr)
+                self.assertEqual("allow", json.loads(out.stdout)["decision"], out.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

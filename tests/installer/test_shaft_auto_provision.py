@@ -996,3 +996,81 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
             install_mod.main()
         assert "ownership drift" not in doc_out.getvalue()
         assert "CHAOS_ENGINE_JSON" not in os.environ or os.environ["CHAOS_ENGINE_JSON"] == ""
+
+
+def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Path, monkeypatch) -> None:
+    """Detect 3-arg Gradle SHAFT dep, scrub PSModulePath on Windows runner, and emit clean session line."""
+    prov_mod = _load("ce_shaft_prov_test_ex", ROOT / "harness" / "packs" / "shaft" / "provision.py")
+    detect_mod = prov_mod._detect()
+    sync_mod = prov_mod._sync()
+
+    proj = tmp_path / "gradle-three-arg"
+    proj.mkdir()
+    (proj / "build.gradle.kts").write_text(
+        'val shaftVersion = "9.1.20260101"\n'
+        'dependencies {\n'
+        '    implementation("io.github.shafthq", "SHAFT_ENGINE", "$shaftVersion")\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    info = detect_mod.detect(proj)
+    assert info["kind"] == "user"
+    assert info["version"] == "9.1.20260101"
+
+    assert prov_mod.format_shaft_session_line({"status": "absent"}) == ""
+    line = prov_mod.format_shaft_session_line({"status": "provisioned", "tag": "9.1.20260101"})
+    assert "9.1.20260101" in line and "shaft-developer" in line
+
+    (proj / "scripts" / "mcp").mkdir(parents=True)
+    (proj / "scripts" / "mcp" / "install_shaft_agentic_tools.py").write_text("# stub\n", encoding="utf-8")
+    seen_envs = []
+
+    def fake_runner(argv, **kwargs):
+        seen_envs.append(dict(kwargs.get("env") or {}))
+        return mock.MagicMock(returncode=0, stdout="", stderr="")
+
+    # SHAFT PR #8449 parity: CHAOS_ENGINE_HOST=all + --quiet + rc=4 -> deferred-offline
+    all_hosts = sync_mod._detect_host_clients(proj, {"CHAOS_ENGINE_HOST": "all"})
+    assert "antigravity" in all_hosts and "claude" in all_hosts
+
+    monkeypatch.setattr(sync_mod, "_is_windows", lambda: True)
+    monkeypatch.setattr(sync_mod, "_detect_host_clients", lambda *_a, **_kw: ["claude"])
+    monkeypatch.setattr(detect_mod, "doctor_readiness", lambda *_a, **_kw: {})
+    res = sync_mod.provision_agentic_tools(
+        proj,
+        opener=lambda _u, **_kw: b"",
+        runner=fake_runner,
+        environ={"PSModulePath": r"C:\Program Files\PowerShell\7\Modules", "PATH": "C:\\bin"},
+    )
+    assert res["status"] == "installed"
+    assert seen_envs and all(k.casefold() != "psmodulepath" for k in seen_envs[0])
+
+    quiet_calls = []
+
+    def offline_rc4_runner(argv, **kwargs):
+        quiet_calls.append(list(argv))
+        return mock.MagicMock(returncode=4, stdout="", stderr="offline")
+
+    sentinel_tmp = tmp_path / "rc4-proj"
+    sentinel_tmp.mkdir()
+    (sentinel_tmp / "pom.xml").write_text(_pom(NEW), encoding="utf-8")
+    monkeypatch.setenv("CHAOS_ENGINE_SHAFT_AUTO_TOOLS", "1")
+    with mock.patch.object(sync_mod, "prepare_user_scope", return_value={"status": "installed", "tag": NEW, "commit": "8" * 40, "receipt": {"commit": "8" * 40}}):
+        monkeypatch.setattr(sync_mod, "_is_windows", lambda: False)
+        (sentinel_tmp / "scripts" / "mcp").mkdir(parents=True)
+        (sentinel_tmp / "scripts" / "mcp" / "install_shaft_agentic_tools.py").write_text("# stub\n", encoding="utf-8")
+        def_res = prov_mod.ensure_shaft_provisioned(
+            sentinel_tmp,
+            scope="user",
+            quiet_stdout=True,
+            runner=offline_rc4_runner,
+            force=True,
+            environ={
+                "CHAOS_ENGINE_USER_DIR": str(tmp_path / "u8449"),
+                "CHAOS_ENGINE_STATE_DIR": str(tmp_path / "s8449"),
+                "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+                "CHAOS_ENGINE_HOST": "claude",
+            },
+        )
+        assert def_res["status"] == "deferred-offline"
+        assert quiet_calls and "--quiet" in quiet_calls[0]

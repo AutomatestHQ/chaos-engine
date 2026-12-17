@@ -75,3 +75,7 @@ changes the installed profile instead of adding files there.
 The ordered English films after the accepted install film are the
 showcase film slate (repo-only `references/details/showcase-film-slate.md`). That page does not shoot or
 regenerate the install film.
+
+## Portable ZIP packaging & `ZIP_NOT_CLEAN` pattern (PR #907 / #939)
+
+Portable skills exported for Gemini ZIP import must stay at or below 90 non-script files (`MAX_PORTABLE_SKILL_FILES = 90`, leaving headroom below Gemini's 100-entry `ZIP_TOO_MANY_ENTRIES` ceiling; mirrored by `chaos-cut#109` / PR `#110` `<= 90`-file `shared/portable-export.json` budget and unique root `SKILL.md` frontmatter). Avoid shipping thin standalone CLI/subprocess delegation skills that trigger Gemini's heuristic `ZIP_NOT_CLEAN` scanner block: fold delegation cards under `<parent-skill>/references/<delegate-or-cli-topic>.md` (the PR #907 `local-agency/references/opencode-delegate.md` pattern), keep personal/origin-only tokens isolated (`is_origin_only()`), and keep `+0 B` L1 skill-listing growth.

@@ -10,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIRS = ("harness/skills", "addons", "harness/references")
+MAX_PORTABLE_SKILL_FILES = 90
+_BUDGET_EXCLUDE_NAMES = frozenset({"INVENTORY.md", "NOTICE.md"})
 _EXEMPT_MARKERS = ("external-example", "repo-only", "posix-only", "linux-only", "os-example")
 _OS_GUARD_RE = re.compile(r"\b(?:Darwin|uname|os\.name|OSTYPE|msys|cygwin|IS_MACOS|Get-CimInstance|PSVersionTable)\b")
 _SHELL_FENCE_LANGS = frozenset({"sh", "bash", "zsh", "shell", "powershell", "pwsh"})
@@ -147,6 +149,42 @@ def scan_repo(
     return all_findings
 
 
+def check_skill_file_budget(
+    root: Path = ROOT, *, max_files: int = MAX_PORTABLE_SKILL_FILES
+) -> list[dict[str, object]]:
+    """Fail when any portable skill or add-on exceeds *max_files* non-script entries (#939)."""
+    root = Path(root).resolve()
+    findings: list[dict[str, object]] = []
+    for base_rel in ("harness/skills", "addons"):
+        base = root / base_rel
+        if not base.is_dir():
+            continue
+        for pkg in sorted(p for p in base.iterdir() if p.is_dir() and not p.is_symlink()):
+            if not (pkg / "SKILL.md").is_file():
+                continue
+            count = 0
+            for f in pkg.rglob("*"):
+                if not f.is_file() or f.is_symlink():
+                    continue
+                rel = f.relative_to(pkg).as_posix()
+                if rel.startswith("scripts/") or rel in _BUDGET_EXCLUDE_NAMES:
+                    continue
+                count += 1
+            if count > max_files:
+                findings.append(
+                    {
+                        "code": "OS-SKILL-FILE-BUDGET",
+                        "path": pkg.relative_to(root).as_posix(),
+                        "line": 1,
+                        "detail": (
+                            f"portable skill package has {count} non-script files (> {max_files} ceiling, "
+                            "risks Gemini 100-entry ZIP_TOO_MANY_ENTRIES)"
+                        ),
+                    }
+                )
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Cross-OS portability lint for skills, addons, and references.")
     parser.add_argument("--check", action="store_true", help="Exit non-zero if portability findings exist.")
@@ -158,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         return 2
     findings = scan_repo(args.root, paths=args.paths, strict_python3=args.strict_python3)
+    if not args.paths:
+        findings.extend(check_skill_file_budget(args.root))
     for item in findings:
         print(f"{item['code']}: {item['path']}:{item['line']}: {item['detail']}", file=sys.stderr)
     return 1 if findings else 0

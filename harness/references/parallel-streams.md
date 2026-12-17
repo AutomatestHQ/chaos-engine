@@ -64,6 +64,8 @@ files, checks, leftovers). A `.chaos-engine` symlink is for hooks and stays
 untracked. The orchestrator merges stream branches and is the only one who
 pushes the pull-request branch. Parallel writers share one pull request. A separate pull request per stream falls behind the base and conflicts with the others.
 
+When orchestrators launch long-running subagents via `invoke_subagent`, pair a bounded `schedule` fallback timer with `TimerCondition=<subagent_id>` so idle wakeups cancel early on reply instead of polling (see [the durable-jobs watchdog rule](durable-jobs.md#watchdog-timers-and-background-daemons)).
+
 ## Reviewer independence
 
 Separate agent instance; no author reasoning history; confirm the head SHA
