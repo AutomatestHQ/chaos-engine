@@ -57,7 +57,7 @@ def append_health_event(
     now: float | None = None,
 ) -> None:
     """Append a strictly content-free identity telemetry record."""
-    ts = int(time.time() if now is None else now)
+    ts = round(float(time.time() if now is None else now), 6)
     record: dict[str, object] = {
         "schemaVersion": 1,
         "ts": ts,

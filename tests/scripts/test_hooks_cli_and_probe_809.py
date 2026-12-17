@@ -373,10 +373,10 @@ def test_943_pre_probe_vs_post_probe_identity_telemetry_and_handoff(tmp_path: Pa
         assert receipt["hooksProbe"]["passed"] is True
         assert probed_at > 0.0
 
-        # 1. Pre-probe weak T3 event (ts < probedAt) is superseded -> healthy (all components healthy, 0 attention)
+        # 1. Pre-probe weak T3 event (including subsecond ts < probedAt) is superseded -> healthy (0 attention)
         identity_audit.append_health_event(
             state_root=state, host="claude", event="PreToolUse", tier="T3",
-            source="fingerprint", policy="degrade", decision="allow", code="CE_WEAK", now=probed_at - 10.0,
+            source="fingerprint", policy="degrade", decision="allow", code="CE_WEAK", now=probed_at - 0.05,
         )
         doc_pre = user_layer.doctor_user_scope(proj, probe_hooks=False)
         assert doc_pre["components"]["identity:claude"]["identityState"] == "probe-verified"
@@ -386,14 +386,15 @@ def test_943_pre_probe_vs_post_probe_identity_telemetry_and_handoff(tmp_path: Pa
         assert boot._grouped_attention_items(doc_pre["components"]) == ()
         assert user_layer._unresolved_user_items(doc_pre) == []
 
-        # 2. Post-probe weak T3 event (ts > probedAt) remains advisory/degraded and is visibly surfaced
+        # 2. Post-probe weak T3 event (including subsecond ts > probedAt) remains advisory/degraded even with probe_hooks=True
         identity_audit.append_health_event(
             state_root=state, host="claude", event="PreToolUse", tier="T3",
-            source="fingerprint", policy="degrade", decision="allow", code="CE_WEAK", now=probed_at + 10.0,
+            source="fingerprint", policy="degrade", decision="allow", code="CE_WEAK", now=probed_at + 0.05,
         )
-        doc_post = user_layer.doctor_user_scope(proj, probe_hooks=False)
-        assert doc_post["components"]["identity:claude"]["identityState"] == "degraded"
-        assert doc_post["components"]["identity:claude"]["status"] == "advisory"
+        for do_probe in (False, True):
+            doc_post = user_layer.doctor_user_scope(proj, probe_hooks=do_probe)
+            assert doc_post["components"]["identity:claude"]["identityState"] == "degraded"
+            assert doc_post["components"]["identity:claude"]["status"] == "advisory"
         h_post, t_post, _ = boot.doctor_component_counts(doc_post["components"])
         assert h_post == t_post - 1
         grouped = boot._grouped_attention_items(doc_post["components"])
@@ -413,6 +414,7 @@ def test_943_pre_probe_vs_post_probe_identity_telemetry_and_handoff(tmp_path: Pa
         heal_res = user_layer.heal_user_scope(proj, re_probe=True)
         assert heal_res["status"] in {"clean", "healed"}
         receipt_after = json.loads((data / "user-receipt.json").read_text(encoding="utf-8"))
-        assert float(receipt_after["hooksProbe"]["probedAt"]) >= probed_at
-        # Append a record only older than the new probedAt (the previous one at probed_at + 10 might be > new_probed_at if fast, so verify monotonic boundary)
-        assert identity_audit.summarize_host_health(state, "claude", baseline_ts=probed_at + 20.0)["state"] == "unknown"
+        assert float(receipt_after["hooksProbe"]["probedAt"]) > probed_at
+        doc_healed = user_layer.doctor_user_scope(proj, probe_hooks=False)
+        assert doc_healed["components"]["identity:claude"]["identityState"] == "probe-verified"
+        assert doc_healed["components"]["identity:claude"]["status"] == "healthy"

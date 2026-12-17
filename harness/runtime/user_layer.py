@@ -1607,7 +1607,6 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     hooked_hosts = tuple(receipt_doc.get("hookHosts") or ("claude",)) if isinstance(receipt_doc, dict) else ("claude",)
     hook_status = "healthy"
     hook_detail = "probe skipped"
-    live_probe_ts = 0.0
     if probe_hooks and launch.is_file():
         if payload is not None and (payload / "hooks" / "guard.py").is_file():
             probe_hosts = tuple(h for h in hooked_hosts if h in HOSTS) or ("claude",)
@@ -1623,7 +1622,6 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
                 hook_detail = str(probe_out.get("detail") or "hook probe failed")
             else:
                 hook_detail = str(probe_out.get("detail") or "user-layer hook probe ok")
-                live_probe_ts = float(probe_out.get("probedAt") or time.time())
         else:
             env = os.environ.copy()
             if payload is not None:
@@ -1646,7 +1644,6 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
                 hook_detail = (done.stderr or done.stdout or f"rc={done.returncode}").strip()
             else:
                 hook_detail = "user-layer hook probe ok"
-                live_probe_ts = time.time()
     components["hooks"] = {"status": hook_status, "detail": hook_detail}
 
     try:
@@ -1659,7 +1656,8 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
         baseline_ts = float(probe_doc.get("probedAt") or 0.0) if (probe_passed and isinstance(probe_doc, dict)) else 0.0
         if probe_hooks and launch.is_file():
             probe_passed = hook_status == "healthy"
-            baseline_ts = max(baseline_ts, live_probe_ts) if probe_passed else 0.0
+            if not probe_passed:
+                baseline_ts = 0.0
         for h in sorted(set(hooked_hosts) | ({"cursor"} if _cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json") else set())):
             rel = str((contracts.get(h) or {}).get("reliability") or "unverified")
             pol = _id_audit.effective_identity_policy(
