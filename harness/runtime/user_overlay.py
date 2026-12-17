@@ -311,7 +311,10 @@ def _promoted(project: Path) -> list[str]:
     for path in sorted(root.glob("*/SKILL.md")):
         if "_drafts" in path.parts:
             continue
-        found.append(path.relative_to(Path(project)).as_posix())
+        try:
+            found.append(path.relative_to(Path(project)).as_posix())
+        except ValueError:
+            found.append(path.as_posix())
     return found
 
 
@@ -345,6 +348,27 @@ def write_pointer(project: Path) -> None:
         current += "\n"
     readme.parent.mkdir(parents=True, exist_ok=True)
     readme.write_text(current + block, encoding="utf-8")
+    if not overlay_commit(project):
+        _exclude_agent_pointer(project)
+
+
+def _exclude_agent_pointer(project: Path) -> None:
+    exclude = _exclude_path(project)
+    if exclude is None or exclude.is_symlink():
+        return
+    entry = ".agents/skills/README.md"
+    try:
+        existing = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+    except OSError:
+        return
+    if entry in existing.splitlines() or ".agents/" in existing.splitlines():
+        return
+    prefix = "" if (not existing or existing.endswith("\n")) else "\n"
+    try:
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text(existing + prefix + entry + "\n", encoding="utf-8")
+    except OSError:
+        return
 
 
 def remove_pointer(project: Path) -> None:
@@ -379,16 +403,35 @@ def _marker(path: Path) -> str:
     return ""
 
 
+def _instruction_markers(project: Path) -> list[str]:
+    markers: list[str] = []
+    seen_dirs: set[str] = set()
+    for base in (project_overlay(project), user_scope_overlay()):
+        instructions = base / "instructions"
+        if not instructions.is_dir() or instructions.is_symlink():
+            continue
+        try:
+            key = os.path.normcase(str(instructions.resolve()))
+        except OSError:
+            key = os.path.normcase(str(instructions))
+        if key in seen_dirs:
+            continue
+        seen_dirs.add(key)
+        for path in sorted(instructions.glob("*.md")):
+            if path.is_symlink() or not path.is_file():
+                continue
+            marker = _marker(path)
+            if marker:
+                line = f"overlay-instruction: {marker}"
+                if line not in markers:
+                    markers.append(line)
+    return markers
+
+
 def entry_lines(project: Path) -> str:
     """Pointer lines only. Quarantined bodies and overlay file text stay out."""
     project = Path(project)
-    lines: list[str] = []
-    instructions = project_overlay(project) / "instructions"
-    if instructions.is_dir():
-        for path in sorted(instructions.glob("*.md")):
-            marker = _marker(path)
-            if marker:
-                lines.append(f"overlay-instruction: {marker}")
+    lines: list[str] = _instruction_markers(project)
     pointer = _pointer(project)
     if pointer.is_file():
         for line in pointer.read_text(encoding="utf-8").splitlines():
@@ -396,20 +439,22 @@ def entry_lines(project: Path) -> str:
                 lines.append("overlay-skill: " + line.split(":", 1)[1].strip())
     overlay = project_overlay(project)
     if vault_mode(project) and overlay.is_dir() and ((overlay / "wiki" / "index.md").is_file() or (overlay / "raw").is_dir()):
-        try:
-            import runtime.domain_vault as domain_vault
-
-            v_stat = domain_vault.status(project)
-            wiki_pages = int(v_stat.get("wiki_pages") or 0)
-            unprocessed = int(v_stat.get("unprocessed_raw") or 0)
-        except (OSError, ImportError, ValueError, TypeError):
-            wiki_dir = overlay / "wiki"
-            wiki_pages = (
-                sum(1 for p in wiki_dir.rglob("*.md") if p.is_file() and p.name not in {"index.md", "log.md"})
-                if wiki_dir.is_dir()
-                else 0
+        wiki_dir = overlay / "wiki"
+        raw_dir = overlay / "raw"
+        wiki_pages = (
+            sum(1 for p in wiki_dir.rglob("*.md") if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"})
+            if wiki_dir.is_dir()
+            else 0
+        )
+        unprocessed = 0
+        if raw_dir.is_dir():
+            unprocessed = sum(
+                1
+                for p in raw_dir.rglob("*")
+                if p.is_file() and not p.is_symlink() and "assets" not in p.relative_to(raw_dir).parts and not p.name.startswith(".")
             )
-            unprocessed = 0
+            if wiki_pages > 0:
+                unprocessed = 0
         if wiki_pages or unprocessed or (overlay / "wiki" / "index.md").is_file():
             lines.append(
                 f"Domain vault: {wiki_pages} wiki pages ({unprocessed} unprocessed in raw/); query via MemPalace kb_domain or wiki/index.md."

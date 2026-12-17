@@ -14,6 +14,7 @@ Three layers. Pick one before a broad `rg`.
 | Why, decision, past bug, concept | MemPalace hybrid | `tool.py retrieve --store mempalace --wing <w> --room <r> "<question>"` |
 | Live relation or symbol history | MemPalace KG | `tool.py brain kg-query "<path::symbol>"` |
 | Hard invariant | Native memory | `tool.py memory query "<constraint>"` |
+| Cross-repo contracts, shared tech, or multi-repo impact | Shared brain | Follow `overlay-instruction: marker: shared-brain=...` (`brief` \| `query`) |
 | Exact bytes on one known file | Live read | Read that file. Do not grep the repo first. |
 
 Anchors use `<repo-relative-path>::<Symbol>`. A superseded decision is invalidated before the new triple is written. A tunnel links two rooms when a change in one depends on the other.

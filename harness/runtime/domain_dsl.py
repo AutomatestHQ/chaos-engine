@@ -689,7 +689,13 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
                 tech.append(rel)
     imp = domain_vault.kb_impact(project, query_or_path)
     ov = user_overlay.project_overlay(project)
-    skills = [p.relative_to(project).as_posix() for p in sorted((ov / "skills").glob("*/SKILL.md"))] if (ov / "skills").is_dir() else []
+    skills: list[str] = []
+    if (ov / "skills").is_dir():
+        for p in sorted((ov / "skills").glob("*/SKILL.md")):
+            try:
+                skills.append(p.relative_to(project).as_posix())
+            except ValueError:
+                skills.append(p.as_posix())
     return {
         "query": query_or_path, "resident_po_skills": skills,
         "bounded_contexts": [{k: c[k] for k in ("id", "path", "domain_id", "audience", "ubiquitous_terms", "dsl_verbs", "avoid_aliases", "forbid_patterns")} for c in mctxs],

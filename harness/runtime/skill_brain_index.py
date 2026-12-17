@@ -269,6 +269,28 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
         if (aroot / "skills").is_dir():
             for sub_sm in sorted((aroot / "skills").glob("*/SKILL.md")):
                 candidates.append((sub_sm, f"addon:{addon_name}", "addon"))
+    uo = _sibling("user_overlay")
+    if uo is not None:
+        overlay_roots: list[tuple[Path, str]] = []
+        with contextlib.suppress(Exception):
+            overlay_roots.append((uo.project_overlay(project) / "skills", "user-overlay"))
+        with contextlib.suppress(Exception):
+            overlay_roots.append((uo.user_scope_overlay() / "skills", "user-scope-overlay"))
+        seen_skill_dirs: set[str] = set()
+        for sroot, cluster_name in overlay_roots:
+            if not sroot.is_dir() or sroot.is_symlink():
+                continue
+            try:
+                key = os.path.normcase(str(sroot.resolve()))
+            except OSError:
+                key = os.path.normcase(str(sroot))
+            if key in seen_skill_dirs:
+                continue
+            seen_skill_dirs.add(key)
+            for osm in sorted(sroot.glob("*/SKILL.md")):
+                if "_drafts" in osm.parts:
+                    continue
+                candidates.append((osm, cluster_name, "user-overlay"))
 
     entries: list[dict[str, Any]] = []
     seen_slugs: set[str] = set()
@@ -279,6 +301,8 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
             continue
         raw = sm.read_bytes()
         sha = hashlib.sha256(raw).hexdigest()
+        if source_kind == "user-overlay":
+            stat_parts.append(f"{sm.as_posix()}:{sha}")
         text = raw.decode("utf-8", errors="replace")
         meta, body = _parse_frontmatter(text)
         slug = str(meta.get("name") or sm.parent.name).strip().casefold()

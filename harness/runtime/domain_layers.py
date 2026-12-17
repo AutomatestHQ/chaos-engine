@@ -211,6 +211,17 @@ def discover_contexts(project: Path) -> dict[str, Any]:
         uid = cid if cid not in seen else _slug(pref.replace("/", "-"))
         seen.add(uid)
         norm_subs.append((uid, cdir, eco, pref, desc))
+    for oid, ov in overrides.items():
+        if oid in seen:
+            continue
+        raw_p = str(ov.get("path") or "").replace("\\", "/").strip().strip("/")
+        if not raw_p or raw_p == "." or Path(raw_p).is_absolute() or ".." in Path(raw_p).parts:
+            continue
+        cand = (project / raw_p).resolve()
+        if not cand.is_dir() or (cand != project and project not in cand.parents):
+            continue
+        seen.add(oid)
+        norm_subs.append((oid, cand, "custom-spec", cand.relative_to(project).as_posix(), str(ov.get("scope_summary") or "")))
 
     contexts: list[dict[str, Any]] = []
     for uid, cdir, eco, pref, desc in norm_subs:

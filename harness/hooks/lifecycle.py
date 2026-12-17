@@ -681,6 +681,31 @@ def _core_commit_drift_line() -> str:
     return f"coreCommit drift: manifest {pinned} receipt {recorded}"
 
 
+def _overlay_marker_lines(project: Path | None, max_bytes: int = 240) -> str:
+    """Bounded cross-OS/cross-provider instruction marker lines from user overlay."""
+    if project is None:
+        return ""
+    try:
+        uo_path = _overlay_module("user_overlay.py")
+        if not uo_path.is_file():
+            return ""
+        uo = _ce_load_module("ce_user_overlay_ss", uo_path)
+        markers = uo._instruction_markers(Path(project))
+    except Exception:
+        return ""
+    if not markers:
+        return ""
+    kept: list[str] = []
+    used = 0
+    for line in markers:
+        size = len(line.encode("utf-8")) + (1 if kept else 0)
+        if used + size > max_bytes:
+            break
+        kept.append(line)
+        used += size
+    return "\n".join(kept)
+
+
 def _brain_map_card(project: Path | None) -> str:
     """Precomputed brain map plus a three-line cheat sheet. No subprocess."""
     root = project if project is not None else Path.cwd()
@@ -880,16 +905,19 @@ def session_start_context(
         retro_digest = ""
     hint_probe = _env_memory_hints(max_bytes=480)
     brain_card = _brain_map_card(project)
+    overlay_markers = _overlay_marker_lines(eff_project)
     fit_tail = [*tail]
     if brain_card and len(brain_card.encode("utf-8")) <= SESSION_START_MAX_BYTES // 2:
         fit_tail.append(brain_card)
+    if overlay_markers:
+        fit_tail.append(overlay_markers)
     if retro_digest:
         fit_tail.append(retro_digest)
     parts.append(
         _identity_context_block(
             base,
             "\n".join(fit_tail),
-            prefer_compact=bool(hint_probe or brain_card),
+            prefer_compact=bool(hint_probe or brain_card or overlay_markers),
             ultra_lean=(token_mode == "ultra-lean"),
         )
     )
@@ -949,6 +977,10 @@ def session_start_context(
     within_soft = len(candidate.encode("utf-8")) // 4 <= _SESSION_START_SOFT_TOKENS
     if within_hard and within_soft:
         rendered = candidate
+    if overlay_markers:
+        candidate = f"{rendered}\n{overlay_markers}"
+        if len(candidate.encode("utf-8")) <= SESSION_START_MAX_BYTES:
+            rendered = candidate
     with contextlib.suppress(Exception):
         counters_path = _overlay_module("learning_counters.py")
         if counters_path.is_file():

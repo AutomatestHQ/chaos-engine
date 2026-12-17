@@ -480,12 +480,35 @@ def _print(payload: dict[str, Any]) -> int:
     return 0 if payload.get("ok", True) and not payload.get("degraded") else 1
 
 
+def _split_project_flag(arguments: list[str]) -> tuple[list[str], Path]:
+    cleaned: list[str] = []
+    explicit = ""
+    idx = 0
+    while idx < len(arguments):
+        arg = arguments[idx]
+        if arg == "--project" and idx + 1 < len(arguments):
+            idx += 1
+            explicit = arguments[idx].strip()
+        elif arg.startswith("--project="):
+            explicit = arg.split("=", 1)[1].strip()
+        else:
+            cleaned.append(arg)
+        idx += 1
+    if explicit:
+        import os
+        project = Path(os.path.expandvars(explicit)).expanduser().resolve()
+    else:
+        project = Path.cwd()
+    return cleaned, project
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in {"-h", "--help"}:
-        print("usage: brain map|kg-query|kg-add|tunnel|explain", file=sys.stderr)
+        print("usage: brain map|kg-query|kg-add|tunnel|explain [--project DIR]", file=sys.stderr)
         return 0 if args else 2
-    command, rest, project = args[0], args[1:], Path.cwd()
+    command = args[0]
+    rest, project = _split_project_flag(args[1:])
     if command == "map":
         import runtime.stores as stores
         destination = stores._write_brain_map(project, stores.resolve_graph_out(project), stores.resolve_palace(project))
