@@ -427,11 +427,13 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
             candidate = candidate.resolve()
         except OSError:
             return False
-        if candidate == root or root in candidate.parents:
-            return False
         parts_low = [part.casefold() for part in candidate.parts]
         in_brain_dir = ".gemini" in parts_low and "brain" in parts_low
-        if not in_brain_dir and not any(candidate == base or base in candidate.parents for base in resolved_bases):
+        if in_brain_dir:
+            continue
+        if candidate == root or root in candidate.parents:
+            return False
+        if not any(candidate == base or base in candidate.parents for base in resolved_bases):
             return False
     return True
 

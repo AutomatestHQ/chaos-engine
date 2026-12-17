@@ -690,7 +690,7 @@ def lint(project: Path) -> list[dict[str, str]]:
             has_anchor = bool(_CODE_CITE_RE.search(body)) or "test" in body.casefold()
             if not has_anchor:
                 findings.append({"code": "orphan-rule", "path": rel, "detail": "rule note has no code citation or test anchor"})
-        if body.strip():
+        if body.strip() and not (rel.startswith("technology/") or rel.startswith("wiki/technology/")):
             bodies[rel] = body
     for left, right, score in explore.near_duplicates(bodies):
         findings.append({"code": "near-duplicate", "path": right, "detail": f"similar to {left} ({score:.2f})"})

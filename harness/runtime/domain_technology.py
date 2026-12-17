@@ -182,16 +182,33 @@ def _is_manifest_file(path: Path) -> bool:
     return False
 
 
+_SYNTHETIC_FIXTURE_PREFIXES = ("tests/fixtures", "test/fixtures", "evals/live-tasks")
+
+
 def _scan_manifest_paths(project: Path) -> list[Path]:
     found: list[Path] = []
+    project = Path(project).resolve()
     skip = domain_vault._SKIP_SCAN_DIRS
     for root, dirs, files in os.walk(project):
-        dirs[:] = sorted(
-            d for d in dirs
-            if d not in skip and (not d.startswith(".") or d == ".github")
-        )
+        root_p = Path(root)
+        try:
+            rel_dir = "" if root_p == project else root_p.relative_to(project).as_posix().casefold()
+        except ValueError:
+            rel_dir = ""
+        if rel_dir and any(rel_dir == p or rel_dir.startswith(p + "/") for p in _SYNTHETIC_FIXTURE_PREFIXES):
+            dirs[:] = []
+            continue
+        kept_dirs: list[str] = []
+        for d in sorted(dirs):
+            if d in skip or (d.startswith(".") and d != ".github"):
+                continue
+            cand_rel = f"{rel_dir}/{d}".lstrip("/").casefold()
+            if any(cand_rel == p or cand_rel.startswith(p + "/") for p in _SYNTHETIC_FIXTURE_PREFIXES):
+                continue
+            kept_dirs.append(d)
+        dirs[:] = kept_dirs
         for fname in sorted(files):
-            p = Path(root) / fname
+            p = root_p / fname
             if p.is_symlink():
                 continue
             if _is_manifest_file(p):

@@ -13,6 +13,7 @@
 | Synthesize onboarding map | [product-map-synthesis.md](product-map-synthesis.md) |
 | Legacy/authorized recovery evidence & unknowns | [recovery-evidence.md](recovery-evidence.md) |
 | Build Product/Business `L0-L2` & custom Business DSL layer | [domain-business-dsl-layers.md](../../../references/domain-business-dsl-layers.md) |
+| Build a unified shared brain across any N repositories | [shared-multi-repo-brain.md](shared-multi-repo-brain.md) |
 | Standalone SE craft, perf & portability | [engineering-craft](../../engineering-craft/SKILL.md), [architect](../../architect/SKILL.md) |
 
 ## Rules
