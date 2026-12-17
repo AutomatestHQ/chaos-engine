@@ -97,10 +97,10 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             fake_home = base / "home"
             inst = proj / ".chaos-engine-user" / "instructions"
             inst.mkdir(parents=True)
-            (inst / "shared.md").write_text("marker: shared-brain=/data/automatest-brain\n", encoding="utf-8")
+            (inst / "shared.md").write_text("marker: shared-brain=/data/org-shared-brain\n", encoding="utf-8")
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_HOME": str(fake_home)}):
                 out = lifecycle.session_start_context(None, "SessionStart", project=proj)
-            self.assertIn("overlay-instruction: marker: shared-brain=/data/automatest-brain", out)
+            self.assertIn("overlay-instruction: marker: shared-brain=/data/org-shared-brain", out)
             self.assertLessEqual(len(out.encode("utf-8")), lifecycle.SESSION_START_MAX_BYTES)
 
     def test_brain_bridge_map_honors_project_flag(self) -> None:
@@ -197,6 +197,29 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             slugs = {e["slug"] for e in entries}
             self.assertIn("custom-po", slugs)
             self.assertNotIn("draft-po", slugs)
+
+    def test_brain_creation_skill_reference_is_abstract_and_indexed(self) -> None:
+        ref_rel = "skills/explore/references/shared-multi-repo-brain.md"
+        ref_path = HARNESS / ref_rel
+        self.assertTrue(ref_path.is_file())
+        explore_skill = (HARNESS / "skills" / "explore" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("references/shared-multi-repo-brain.md", explore_skill)
+
+        index_data = json.loads((HARNESS / "manifests" / "harness-index.json").read_text(encoding="utf-8"))
+        refs = [r for r in index_data.get("references", []) if r.get("path") == ref_rel]
+        self.assertEqual(1, len(refs), f"missing {ref_rel} in harness-index.json")
+        self.assertEqual("skill-reference", refs[0].get("kind"))
+        self.assertEqual("explore", refs[0].get("parent_skill"))
+
+        repo_specific_tokens = ("automatest", "shafthq", "chaos-cut", "chaos-pocket", "hrsd")
+        for skill_file in (
+            ref_path,
+            HARNESS / "skills" / "explore" / "SKILL.md",
+            HARNESS / "skills" / "brain-retrieval" / "SKILL.md",
+        ):
+            lowered = skill_file.read_text(encoding="utf-8").casefold()
+            for token in repo_specific_tokens:
+                self.assertNotIn(token, lowered, f"{skill_file} must stay repo-agnostic (found {token!r})")
 
 
 if __name__ == "__main__":
