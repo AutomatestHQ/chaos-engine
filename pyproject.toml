@@ -13,7 +13,7 @@ readme = "README.md"
 [project.urls]
 Homepage = "https://www.automatest.org/"
 Repository = "https://github.com/AutomatestHQ/chaos-engine"
-Documentation = "https://shafthq.github.io/chaos/"
+Documentation = "https://docs.automatest.org/chaos/"
 
 [project.scripts]
 chaos-engine = "installer.cli:main"
