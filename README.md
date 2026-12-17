@@ -137,8 +137,8 @@ flowchart TB
 
 | Guide | Where |
 | --- | --- |
-| Official Docs Portal | [ChaosEngine Docs (`docs.automatest.org/chaos`)](https://docs.automatest.org/chaos/) · [Unified Automatest Docs (`docs.automatest.org`)](https://docs.automatest.org/) |
-| Get started (in-repo) | [Docs home](docs/README.md) |
+| Official Docs | [ChaosEngine Docs](https://docs.automatest.org/chaos/) · [Automatest Hub](https://docs.automatest.org/) |
+| Get started | [Docs home](docs/README.md) |
 | Golden path & flags | [docs/install.md](docs/install.md#golden-path-first-run) |
 | Architecture & trust boundaries | [docs/guides/architecture.md](docs/guides/architecture.md) |
 | Delivery loop | [docs/explanation/delivery-loop.md](docs/explanation/delivery-loop.md) |
@@ -168,10 +168,7 @@ Optional companion: **ICM Architect**. Opt out with `--without-icm-architect`.
 
 ## Automatest Open-Source Ecosystem
 
-**ChaosEngine** is built and maintained by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Unified Docs Portal](https://docs.automatest.org/)) alongside two open-source sibling projects:
-
-- **[SHAFT Engine](https://github.com/AutomatestHQ/shaft)** ([User Guide](https://docs.automatest.org/shaft/) · [JavaDocs](https://automatesthq.github.io/shaft/)) — Unified Java 25 & agentic test automation engine across Web, Mobile, API, CLI, Database, and Desktop.
-- **[ChaosTerminal](https://github.com/AutomatestHQ/chaos-terminal)** — Zero-trust hardware-locked mobile & cross-OS workstation terminal multiplexer for remote AI coding sessions.
+Maintained by **[Automatest](https://www.automatest.org/)** ([GitHub @AutomatestHQ](https://github.com/AutomatestHQ) · [Docs Hub](https://docs.automatest.org/)) alongside **[SHAFT Engine](https://github.com/AutomatestHQ/shaft)** ([Guide](https://docs.automatest.org/shaft/) · [JavaDocs](https://automatesthq.github.io/shaft/)) and **[ChaosTerminal](https://github.com/AutomatestHQ/chaos-terminal)**.
 
 ## Contributing and license
 

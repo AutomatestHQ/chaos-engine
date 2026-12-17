@@ -418,9 +418,29 @@ def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pyte
     assert not (oc_proj / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").exists()
 
     home = tmp_path / "home"
+    data = tmp_path / "data"
+    state = tmp_path / "state"
+    config = tmp_path / "config"
+    cache = tmp_path / "cache"
     proj = tmp_path / "proj"
-    home.mkdir()
-    proj.mkdir()
+    for d in (home, data, state, config, cache, proj):
+        d.mkdir()
+    monkeypatch.setenv("CHAOS_ENGINE_USER_HOME", str(home))
+    monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(data))
+    monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(state))
+    monkeypatch.setenv("CHAOS_ENGINE_CONFIG_HOME", str(config))
+    monkeypatch.setenv("CHAOS_ENGINE_CACHE_DIR", str(cache))
+    for env_key in (
+        "CODEX_HOME",
+        "COPILOT_HOME",
+        "GROK_HOME",
+        "GEMINI_HOME",
+        "XDG_DATA_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+    ):
+        monkeypatch.delenv(env_key, raising=False)
     monkeypatch.setenv("CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR", "1")
     user_layer.install_user_layer(
         home=home,
@@ -431,3 +451,4 @@ def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pyte
         hooks=True,
     )
     assert (home / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").is_file()
+    assert (data / "user-install-manifest.json").is_file()

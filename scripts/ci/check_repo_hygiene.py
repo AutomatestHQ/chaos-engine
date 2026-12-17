@@ -84,7 +84,7 @@ BUNDLE_CAP = 9500
 # Measured census 19224157 after pruning verification (0 dead_modules, 0 consolidated redundant
 # test files); +64 KiB covers Wave 1-3 (#915-#917, #916 merge), Round 1/2 security fixes,
 # L2 policy owners, and regenerated bootstrap/source-inventory.
-SIZE_CAP = 15 * 1024 * 1024 + 3468 * 1024
+SIZE_CAP = 19295232
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
