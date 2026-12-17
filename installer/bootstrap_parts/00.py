@@ -7,6 +7,7 @@ import argparse
 import atexit
 import base64
 from collections import deque
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 import datetime as dt

@@ -318,6 +318,7 @@ def summarize_host_health(
     *,
     policy: str = "degrade",
     now: float | None = None,
+    baseline_ts: float = 0.0,
 ) -> dict[str, object]:
     """Compute Doctor `identity:<host>` status and metrics (#809 Section 4.8)."""
     norm = (host or "unknown").strip().lower()
@@ -357,12 +358,16 @@ def summarize_host_health(
             }
             if rec_ts >= hour_ago and code.startswith("CE_SESSION_REQUIRED"):
                 recent_denies += 1
+    base_ts = float(baseline_ts or 0.0)
     for idx, rec in enumerate(active_records):
         tier = str(rec.get("tier") or "none")
         if tier in {"T0", "T1"}:
             recent_strong += 1
             last_strong_idx = idx
         elif tier in {"T2", "T3", "none"}:
+            rec_ts = float(rec.get("ts") or 0.0)
+            if base_ts > 0.0 and rec_ts <= base_ts and recent_denies == 0:
+                continue
             recent_weak += 1
             last_weak_idx = idx
 

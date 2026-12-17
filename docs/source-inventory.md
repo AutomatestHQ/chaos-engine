@@ -82,7 +82,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | binascii | stdlib | 269 | required | all | python | runtime | fails closed |
 | bisect | stdlib | 342 | required | all | python | runtime | fails closed |
 | calendar | stdlib | 243 | required | all | python | runtime | fails closed |
-| collections | stdlib | 44,71,75,76,81,82,88,94,95,96,120,121,137,148,158,159,184,201,212,244,245,248,249,250,266,269,271,277,297,305,345,346 | required | all | python | runtime | fails closed |
+| collections | stdlib | 44,71,75,76,81,82,88,94,95,96,120,121,137,148,158,159,184,201,212,244,245,248,249,250,266,269,271,277,297,300,305,345,346 | required | all | python | runtime | fails closed |
 | concurrent | stdlib | 27,345,346 | required | all | python | runtime | fails closed |
 | configparser | stdlib | 32 | required | all | python | runtime | fails closed |
 | contextlib | stdlib | 67,71,75,76,78,81,82,87,92,93,95,96,121,124,148,166,180,199,202,204,212,238,251,260,262,277,278,285,294,300,317,335,345,346,352 | required | all | python | runtime | fails closed |
@@ -141,7 +141,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | termios | stdlib | 246 | required | all | python | runtime | fails closed |
 | textwrap | stdlib | 51,111,127,246,264,345,346 | required | all | python | runtime | fails closed |
 | threading | stdlib | 78,93,96,121,202,210,211,245,250,285,287,315,326,335,345,346 | required | all | python | runtime | fails closed |
-| time | stdlib | 20,55,60,67,68,71,74,75,76,78,80,81,83,87,88,90,92,93,95,96,107,119,120,121,122,124,129,140,146,148,156,159,160,166,172,174,180,184,186,187,199,202,203,206,210,211,213,215,217,218,219,223,226,234,240,241,242,243,244,245,246,247,248,250,251,262,269,271,273,274,275,278,282,285,287,290,294,297,299,306,309,310,315,317,326,332,335,339,345,346,352 | required | all | python | runtime | fails closed |
+| time | stdlib | 20,55,60,67,68,71,74,75,76,78,80,81,83,87,88,90,92,93,95,96,107,119,120,121,122,124,129,140,146,148,156,159,160,166,172,174,180,184,186,187,199,202,203,206,210,211,213,215,217,218,219,223,226,234,240,241,242,243,244,245,246,247,248,250,251,262,269,271,273,274,275,278,282,285,287,290,294,297,299,300,306,309,310,315,317,326,332,335,339,345,346,352 | required | all | python | runtime | fails closed |
 | tomllib | stdlib | 1,67,134,135,137,153,154,166,188,205,212,235,244,269,274,313 | required | all | python | runtime | fails closed |
 | traceback | stdlib | 191,345,346 | required | all | python | runtime | fails closed |
 | types | stdlib | 64,78,117,238,317,345,346,352 | required | all | python | runtime | fails closed |
