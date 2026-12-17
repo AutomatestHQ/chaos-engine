@@ -1,6 +1,6 @@
 # Settings reference
 
-Generated from the installer catalog and `runtime/env_registry.json`. Version 1.20261214.4.
+Generated from the installer catalog and `runtime/env_registry.json`. Version 1.20261217.3.
 Do not edit this page by hand. Run `python3 scripts/docs/gen_reference.py`.
 
 ## Opt-in and opt-out switches
@@ -169,6 +169,8 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `plan.pane_position` | choice | `bottom` | bottom, top, right, left | UPL |  | CHAOS_ENGINE_PLAN_PANE_POSITION | Pinned plan edge: bottom, top, right, or left. | [owner](../../harness/runtime/install_options.py#L963) |
 | `plan.pane_rows` | int | `10` |  | UPL |  | CHAOS_ENGINE_PLAN_PANE_ROWS | Initial rows for bottom/top plan pane (4-40, 0 auto). | [owner](../../harness/runtime/install_options.py#L964) |
 | `plan.pane_size` | int | `0` |  | UPL |  | CHAOS_ENGINE_PLAN_PANE_SIZE | Plan pane rows (bottom/top) or cols (right/left); 0 auto. | [owner](../../harness/runtime/install_options.py#L965) |
+| `git.branch_prefixes` | list | `('ChaosEngine/',)` |  | PL |  | CHAOS_ENGINE_BRANCH_PREFIXES | Allowed branch prefixes for agentic PRs (default: ChaosEngine/). | [owner](../../harness/runtime/install_options.py#L966) |
+| `git.promotion_branches` | list | `[]` |  | PL |  | CHAOS_ENGINE_PROMOTION_BRANCHES | Release/promotion branch names exempt from PR prefix & lighter body checks. | [owner](../../harness/runtime/install_options.py#L967) |
 
 ## Dynamic add-on flags
 

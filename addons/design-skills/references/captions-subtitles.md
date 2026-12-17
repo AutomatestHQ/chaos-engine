@@ -38,7 +38,7 @@ Phrase roles:
 | embed | scarce climax word | large type, at most one per beat, spaced |
 
 Rail carries most text; embed is earned (≤1 per beat, never two co-visible).
-9:16 safe placement still follows [V07](video-craft/shorts-safe-area-captions.md).
+9:16 safe placement still follows [V07](video-craft/video-craft-cards.md#v07-shorts-safe-area-and-caption-groups).
 
 ## Rules
 
@@ -72,7 +72,7 @@ Rail carries most text; embed is earned (≤1 per beat, never two co-visible).
 3. For the vertical cut, render styled captions (ASS or an HTML overlay).
 4. Export chapters from the EDL for the description and the player.
 
-Mixed RTL and Latin captions: [L02](lessons/index.md#mixed-script-captions); hook cards over speech: [L01](lessons/index.md#hook-speech-match); splices, sampling and ASR: [L06](lessons/index.md#caption-video-qc); Shorts caption groups and blends: [V07](video-craft/shorts-safe-area-captions.md).
+Mixed RTL and Latin captions: [L02](lessons/index.md#mixed-script-captions); hook cards over speech: [L01](lessons/index.md#hook-speech-match); splices, sampling and ASR: [L06](lessons/index.md#caption-video-qc); Shorts caption groups and blends: [V07](video-craft/video-craft-cards.md#v07-shorts-safe-area-and-caption-groups).
 
 ## Verify
 

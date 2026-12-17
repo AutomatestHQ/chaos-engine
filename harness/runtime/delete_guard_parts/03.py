@@ -1073,6 +1073,61 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
     return ""
 
 
+def _branch_squash_merged_ok(repo: Path, branch: str, remote_ref: str) -> bool:
+    """True when *branch* tip is proven squash- or rebase-merged via ``git cherry`` or ``gh pr list`` (#934)."""
+    tip_res = _git(repo, "rev-parse", "--verify", f"refs/heads/{branch}")
+    if tip_res.returncode != 0:
+        return False
+    local_tip = tip_res.stdout.strip()
+    if not local_tip:
+        return False
+    cherry = _git(repo, "cherry", remote_ref, f"refs/heads/{branch}")
+    if cherry.returncode == 0:
+        lines = [ln.strip() for ln in cherry.stdout.splitlines() if ln.strip()]
+        if lines and all(ln.startswith("- ") for ln in lines):
+            return True
+    gh_exe = shutil.which("gh")
+    if not gh_exe:
+        return False
+    try:
+        proc = subprocess.run(  # nosec B603 - fixed gh argv, no shell
+            [
+                gh_exe,
+                "pr",
+                "list",
+                "--head",
+                branch,
+                "--state",
+                "merged",
+                "--json",
+                "number,headRefOid,mergeCommit",
+                "--limit",
+                "5",
+            ],
+            cwd=str(repo),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    try:
+        prs = json.loads(proc.stdout or "[]")
+    except ValueError:
+        return False
+    if not isinstance(prs, list):
+        return False
+    for pr in prs:
+        if not isinstance(pr, dict):
+            continue
+        if str(pr.get("headRefOid") or "").strip() == local_tip:
+            return True
+    return False
+
+
 def _branch_force_delete_reason(repo: Path, branch: str) -> str:
     remote_ref = _remote_default_branch_ref(repo)
     if remote_ref is None:
@@ -1080,6 +1135,8 @@ def _branch_force_delete_reason(repo: Path, branch: str) -> str:
     if _git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode != 0:
         return ""
     if _git(repo, "merge-base", "--is-ancestor", f"refs/heads/{branch}", remote_ref).returncode != 0:
+        if _branch_squash_merged_ok(repo, branch, remote_ref):
+            return ""
         return f"refused `git branch -D {branch}`: unmerged commits (never use -D on unmerged commits)"
     return ""
 

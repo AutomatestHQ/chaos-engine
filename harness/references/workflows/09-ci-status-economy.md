@@ -70,7 +70,14 @@ command, 404 mark); the candidate install still runs.
 
 `gh run rerun` replays the original event payload, so it never sees an edited
 PR body or title. After a body fix, push an empty commit. Do not rerun the
-old run. A pull request body must carry a receipt line
+old run.
+
+Similarly, after a GitHub org or repository slug rename, `gh run rerun --failed`
+skips jobs that already succeeded, so coverage jobs (such as Codecov uploads)
+never re-run under the new repository slug. Trigger a full workflow run via
+`gh workflow run` or push a fresh commit instead.
+
+A pull request body must carry a receipt line
 `retrieve: used`, `retrieve: skipped(<reason>)`, or `retrieve: exempt(<reason>)`
 before `gh pr create`.
 

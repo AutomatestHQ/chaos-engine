@@ -63,7 +63,7 @@ scenes, or kinetic type. D09 and D10 consume the tokens defined here.
   ease-in-out (linear only for loops). Enter/exit via **nearest edge** (LTR:
   right/below; undo reverses). Depth roles: bg ~0.2×, mid ~0.6×, fg ~1.0–1.2× —
   never two competing primary layers.
-- Title-safe: **9:16 uses [V07](video-craft/shorts-safe-area-captions.md) px map
+- Title-safe: **9:16 uses [V07](video-craft/video-craft-cards.md#v07-shorts-safe-area-and-caption-groups) px map
   only** (no second gate). Plan other aspects ≈5–8% margins; restack for 9:16,
   do not side-crop a 16:9 master.
 - Word-timed procedural explainers, where picture cues come from narration
@@ -83,7 +83,7 @@ scenes, or kinetic type. D09 and D10 consume the tokens defined here.
 3. Review at full speed and at 25% speed; fix pops and drifting motion.
 
 For UI motion tokens and GSAP, see [W02](web-craft/motion-tokens.md) and
-[W03](web-craft/gsap-web-motion.md).
+[W03](web-craft/web-patterns.md#w03-web-motion-with-gsap).
 
 ## Verify
 

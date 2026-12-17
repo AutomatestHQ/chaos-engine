@@ -1391,18 +1391,26 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         or event.get("hookEventName")
         or ""
     )
+    prompt_hook_event = native_event if native_event == "PreInvocation" else "UserPromptSubmit"
     if host == "antigravity" and native_event == "PreInvocation" and session_id and _entry_injected(session_id):
         if isinstance(prompt, str) and prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
             with contextlib.suppress(Exception), _scoped_tasks_dir(_plan_repo_root(proj)):
                 tkey = autoseed.plan_model.current_terminal_key(_plan_repo_root(proj)) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
                 autoseed.seed_prompt_plan(_plan_repo_root(proj), session_id=session_id, prompt=prompt, terminal_key=tkey)
+        daily_line = _lifecycle.first_prompt_daily_update_line(project=proj, hook_event=prompt_hook_event)
+        if daily_line:
+            print(json.dumps({"additionalContext": daily_line}))
+            return 0
         return None
     if host == "grok" or not session_id or _entry_injected(session_id):
         if isinstance(prompt, str) and prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
             with contextlib.suppress(Exception), _scoped_tasks_dir(_plan_repo_root(proj)):
                 tkey = autoseed.plan_model.current_terminal_key(_plan_repo_root(proj)) if hasattr(autoseed.plan_model, "current_terminal_key") else ""
                 autoseed.seed_prompt_plan(_plan_repo_root(proj), session_id=session_id, prompt=prompt, terminal_key=tkey)
-        combined = "\n".join(part for part in (intake, opencode_reminder) if part)
+        daily_line = ""
+        if host != "grok" and native_event != "PostInvocation":
+            daily_line = _lifecycle.first_prompt_daily_update_line(project=proj, hook_event=prompt_hook_event)
+        combined = "\n".join(part for part in (intake, daily_line, opencode_reminder) if part)
         if combined and host != "grok":
             print(json.dumps({"additionalContext": combined}))
             return 0
@@ -1414,6 +1422,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
         ACTIVATION,
         session_id=session_id,
         project=plan_proj,
+        hook_event=prompt_hook_event,
     )
     if isinstance(prompt, str) and prompt.strip() and (autoseed := _plan_autoseed_api()) is not None and hasattr(autoseed, "seed_prompt_plan"):
         with contextlib.suppress(Exception), _scoped_tasks_dir(plan_proj):

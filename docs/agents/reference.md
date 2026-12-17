@@ -1,6 +1,6 @@
 # ChaosEngine agent reference
 
-Version 1.20261214.4.
+Version 1.20261217.3.
 
 ## Settings
 
@@ -90,6 +90,8 @@ Version 1.20261214.4.
 | `plan.pane_position` | `bottom` | CHAOS_ENGINE_PLAN_PANE_POSITION | [owner](../../harness/runtime/install_options.py#L963) |
 | `plan.pane_rows` | `10` | CHAOS_ENGINE_PLAN_PANE_ROWS | [owner](../../harness/runtime/install_options.py#L964) |
 | `plan.pane_size` | `0` | CHAOS_ENGINE_PLAN_PANE_SIZE | [owner](../../harness/runtime/install_options.py#L965) |
+| `git.branch_prefixes` | `('ChaosEngine/',)` | CHAOS_ENGINE_BRANCH_PREFIXES | [owner](../../harness/runtime/install_options.py#L966) |
+| `git.promotion_branches` | `[]` | CHAOS_ENGINE_PROMOTION_BRANCHES | [owner](../../harness/runtime/install_options.py#L967) |
 
 ## Environment
 

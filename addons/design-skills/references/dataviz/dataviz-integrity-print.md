@@ -8,7 +8,7 @@ description: Use when choosing or reviewing a chart, infographic data or a figur
 ## Use when
 
 A chart or figure is made for a page, slide, still or PDF. Diagrams are
-[W05](../web-craft/diagram-design.md).
+[W05](../web-craft/web-patterns.md#w05-diagram-design).
 
 ## Rules
 

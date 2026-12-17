@@ -620,17 +620,26 @@ def _pinned_release_fetcher():
     return fetcher
 
 
+def _user_update_state_root(project: Path | None) -> Path:
+    try:
+        from runtime import user_paths
+
+        return Path(user_paths.state_dir())
+    except Exception:
+        return _workspace_state_lc(project if project is not None else _state_root())
+
+
 def _note_session_start_update(
     session_id: str = "",
     hook_event: str = "",
     project: Path | None = None,
 ) -> str:
-    """Ask once per session whether a newer release exists. Never block and never rewrite files.
+    """SessionStart / first-prompt daily update check. Never block and never auto-apply (#161).
 
     Pytest sets PYTEST_CURRENT_TEST. Skip the network then. A pin or feed
     still reports, so one call site covers both the session and the tests.
     """
-    if hook_event != "SessionStart":
+    if hook_event not in {"SessionStart", "UserPromptSubmit", "PreInvocation"}:
         return ""
     fetcher = _pinned_release_fetcher()
     if (
@@ -645,13 +654,16 @@ def _note_session_start_update(
     try:
         module = _ce_load_module("ce_update_check", path)
         confirm = os.environ.get("CHAOS_ENGINE_APPLY_UPDATE", "").strip() == "1"
-        sid = str(session_id or "").strip()
-        state_root = _workspace_state_lc(project if project is not None else _state_root())
-        if sid and hasattr(module, "session_update_check_once"):
+        user_state = _user_update_state_root(project)
+        if hasattr(module, "daily_update_check_once"):
             if fetcher is None:
-                status = module.session_update_check_once(sid, state_root)
+                status = module.daily_update_check_once(user_state)
             else:
-                status = module.session_update_check_once(sid, state_root, fetcher=fetcher, confirm=confirm)
+                status = module.daily_update_check_once(user_state, fetcher=fetcher, confirm=confirm)
+        elif str(session_id or "").strip() and hasattr(module, "session_update_check_once"):
+            state_root = _workspace_state_lc(project if project is not None else _state_root())
+            sid = str(session_id or "").strip()
+            status = module.session_update_check_once(sid, state_root) if fetcher is None else module.session_update_check_once(sid, state_root, fetcher=fetcher, confirm=confirm)
         elif fetcher is None:
             status = module.session_start_update_check()
         else:
@@ -659,9 +671,46 @@ def _note_session_start_update(
     except Exception:
         return ""
     if isinstance(status, str) and status.startswith("update available:"):
-        return f"ChaosEngine {status} (offer user to upgrade via tool.py upgrade; never auto-apply)"
+        if hasattr(module, "format_update_offer"):
+            installed = module._installed_text(None) if hasattr(module, "_installed_text") else ""
+            offer = module.format_update_offer(status, installed)
+            if offer:
+                return offer
+        return f"ChaosEngine {status} (run `chaos-engine upgrade` or `tool.py upgrade`; never auto-applies)"
     if isinstance(status, str) and status.startswith("update confirmed:"):
         return "ChaosEngine " + status
+    return ""
+
+
+def first_prompt_daily_update_line(
+    project: Path | None = None,
+    *,
+    hook_event: str = "UserPromptSubmit",
+) -> str:
+    """Trigger the once-a-day update check on the first prompt of a new day; empty on later prompts."""
+    if hook_event not in {"UserPromptSubmit", "PreInvocation", "SessionStart"}:
+        return ""
+    return _note_session_start_update(session_id="", hook_event=hook_event, project=project)
+
+
+def session_shaft_line(project: Path | None = None, *, trigger: str = "session-start") -> str:
+    """Auto-check/provision SHAFT agentic tools on SessionStart/prompt #1; empty in non-SHAFT projects."""
+    target_proj = project if project is not None else _state_root()
+    _tree_root = Path(__file__).resolve().parents[1]
+    _engine_pack = "s" + "haft"
+    for _prov_cand in (
+        _tree_root / "packs" / _engine_pack / "provision.py",
+        _tree_root / "packs" / "engine_skills" / "provision.py",
+    ):
+        if _prov_cand.is_file() and not _prov_cand.is_symlink():
+            _prov_mod = _ce_load_module("ce_engine_provision_ss", _prov_cand, cache=True)
+            _prov_fn = getattr(_prov_mod, "maybe_auto_provision_for_command", None)
+            if callable(_prov_fn):
+                res = _prov_fn(target_proj, installed_root=_tree_root, trigger=trigger, scope="auto")
+                fmt = getattr(_prov_mod, "format_shaft_session_line", None)
+                if callable(fmt):
+                    return str(fmt(res, target_proj) or "")
+            break
     return ""
 
 
@@ -766,10 +815,11 @@ def session_start_context(
                     health_status, health_reason = gh_mod.guard_health(target_proj)
                     if health_status != "pass" or health_reason == "not installed":
                         parity_note = "User-scope parity: run `tool.py self-heal` to wire git hooks into this project."
-    if effective_event == "SessionStart" and session_id != "silent-verify":
+    shaft_note = ""
+    if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} and session_id != "silent-verify":
         with contextlib.suppress(Exception):
             target_proj = project if project is not None else _state_root()
-            if (target_proj / ".git").exists():
+            if effective_event == "SessionStart" and (target_proj / ".git").exists():
                 heal_path = _overlay_module("chaosbrain_heal.py")
                 if heal_path.is_file():
                     heal_mod = _ce_load_module("ce_chaosbrain_heal_ss", heal_path)
@@ -779,19 +829,10 @@ def session_start_context(
                         heal_mod.ensure_user_scope_project_hooks(target_proj, payload_root=payload_dir)
                     if (target_proj / ".chaos-engine").is_dir() or os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
                         heal_mod.probe_and_heal_pillars(target_proj, auto_heal=True)
-            if _user_hook_layer() and not (target_proj / ".chaos-engine").is_dir():
-                _tree_root = Path(__file__).resolve().parents[1]
-                _engine_pack = "s" + "haft"
-                for _prov_cand in (
-                    _tree_root / "packs" / _engine_pack / "provision.py",
-                    _tree_root / "packs" / "engine_skills" / "provision.py",
-                ):
-                    if _prov_cand.is_file() and not _prov_cand.is_symlink():
-                        _prov_mod = _ce_load_module("ce_engine_provision_ss", _prov_cand, cache=True)
-                        _prov_fn = getattr(_prov_mod, "maybe_auto_provision_for_command", None)
-                        if callable(_prov_fn):
-                            _prov_fn(target_proj, installed_root=_tree_root, trigger="session-start")
-                        break
+            shaft_note = session_shaft_line(
+                target_proj,
+                trigger=("session-start" if effective_event == "SessionStart" else "prompt"),
+            )
     with contextlib.suppress(Exception):
         stamp_cards_loaded(session_id, project=project)
     if session_id and effective_event in {"SessionStart", "SubagentStart"}:
@@ -828,6 +869,8 @@ def session_start_context(
         parts.append(update_note)
     if parity_note:
         parts.append(parity_note)
+    if shaft_note:
+        parts.append(shaft_note)
     if token:
         # Nonce already lives in the session token file. Do not copy it into the transcript.
         parts.append("Nonce: read-receipt in session state.")

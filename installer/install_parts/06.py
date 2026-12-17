@@ -138,6 +138,12 @@ def parser() -> argparse.ArgumentParser:
                 default="auto",
                 help="Inspect project overlay, user install, or auto-detect (#655).",
             )
+            if name == "doctor":
+                command.add_argument(
+                    "--fix",
+                    action="store_true",
+                    help="Deterministically repair safe issues and emit heal-handoff.md if manual steps remain (#940).",
+                )
             command.add_argument("--json", action="store_true")
             command.add_argument(
                 "--agent-summary",
@@ -154,6 +160,12 @@ def parser() -> argparse.ArgumentParser:
                 action="store_true",
                 help="Print only fix-next repair lines (zero-LLM / script-first).",
             )
+    heal_command = commands.add_parser("heal", help="Deterministically repair safe issues and print consolidated agentic heal prompt (#940).")
+    heal_command.add_argument("--project", type=Path, default=Path("."), help="Project root (default: current working directory)")
+    heal_command.add_argument("--scope", choices=("auto", "project", "user"), default="auto")
+    heal_command.add_argument("--print-prompt", action="store_true", help="Print only the consolidated agentic healing prompt.")
+    heal_command.add_argument("--agent", default="", help="Target host label for prompt formatting.")
+    heal_command.add_argument("--json", action="store_true")
     addons_command = commands.add_parser(
         "addons", help="List optional add-ons, installed and available (never installs)."
     )
@@ -825,6 +837,15 @@ def _has_installed_core(project: Path | None) -> bool:
     return (Path(project) / ".chaos-engine" / "install.py").is_file()
 
 
+def _has_user_install() -> bool:
+    try:
+        import runtime.user_layer as user_layer
+
+        return (user_layer.data_dir() / "user-receipt.json").is_file()
+    except Exception:
+        return False
+
+
 def component_fix_next(
     name: str,
     item: dict[str, object],
@@ -860,6 +881,25 @@ def component_fix_next(
     code = item.get("code")
     cli = _doctor_python_cli()
     core_present = _has_installed_core(project)
+    user_only = (
+        name.startswith(("identity:", "handoff:", "user-link", "orphan-project-hooks", "dual-layer"))
+        or (
+            not core_present
+            and _has_user_install()
+            and code not in {"CE_CORE_MISSING", "CE_WIPED_RUNTIME", "CE_DEPENDENCY_RECEIPT_MISSING"}
+            and name != "core"
+        )
+    )
+    if name.startswith("identity:"):
+        host = name.split(":", 1)[1]
+        if user_only:
+            return f"Run `chaosengine-harness heal` or `chaosengine-harness doctor --scope user --fix` (or inspect `{host}` hook config)."
+        return f"Run `{cli} .chaos-engine/tool.py doctor --host {host}` or start a live {host} session."
+    if name.startswith("handoff:"):
+        target_path = str(item.get("path") or name.split(":", 1)[1])
+        return f"Inspect and merge ChaosEngine config in `{target_path}`, or run `chaosengine-harness heal`."
+    if user_only:
+        return "Run `chaosengine-harness heal` or `chaosengine-harness doctor --scope user --fix` (or rerun user-scope installer `--scope user`)."
     repair_suffix = (
         f"Run `{cli} .chaos-engine/install.py repair --project . --component {name}`, "
         f"then `{cli} .chaos-engine/install.py doctor --project .`."

@@ -200,6 +200,9 @@ def _run_account_command(
         )
     except FileNotFoundError as error:
         raise RuntimeError(missing_executable_diagnostic(command[0], error)) from error
+    if Path(resolved[0]).stem.casefold() in {"powershell", "pwsh"}:
+        for key in [k for k in environment if k.casefold() == "psmodulepath"]:
+            environment.pop(key, None)
     run_kwargs: dict[str, object] = {
         "cwd": project,
         "env": environment,

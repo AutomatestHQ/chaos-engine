@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 import unittest.mock as mock
@@ -182,6 +186,42 @@ class Prerequisites7220Test(unittest.TestCase):
                 self.assertIsNone(self.m._safe_which("nonexistent-ce-tool", env=env))
                 rows = self.m.plan(self.project, windows=False, current_mode="report", cache_file=self.project / "cache.json", version_of=lambda _e: ())
                 self.assertIsInstance(rows, list)
+
+    def test_941_windows_powershell_invocation_scrubs_psmodulepath_and_ps1_helpers(self):
+        (self.project / "pom.xml").write_text(SHAFT_POM.format("9.0.0"), encoding="utf-8")
+        seen_envs = []
+
+        def fake_runner(argv, **kwargs):
+            seen_envs.append((list(argv), dict(kwargs.get("env") or {})))
+            return subprocess.CompletedProcess(argv, 1, "", "Get-FileHash failed")
+
+        hook = self.hook()
+        with mock.patch.dict(os.environ, {"PSModulePath": r"C:\Program Files\PowerShell\7\Modules", "PATH": r"C:\Windows\System32"}, clear=True):
+            with mock.patch.object(self.m, "_is_windows", return_value=True), mock.patch.object(self.m, "_safe_which", side_effect=lambda name, _e=None: r"C:\Program Files\PowerShell\7\pwsh.exe" if name == "pwsh" else None):
+                stderr_capture = io.StringIO()
+                with mock.patch.object(sys, "stderr", stderr_capture):
+                    report = self.m.framework_steps(
+                        self.project,
+                        hook,
+                        install_ok=True,
+                        env={**INSTALL, "PSModulePath": r"C:\Program Files\PowerShell\7\Modules", "PATH": r"C:\Windows\System32"},
+                        runner=fake_runner,
+                        latest_tag=lambda: "9.0.0",
+                        ask=lambda *a, **k: True,
+                    )
+                self.assertEqual("failed", report["agenticInstall"])
+                self.assertEqual(1, report["agenticReturnCode"])
+                self.assertIn("retry", stderr_capture.getvalue().casefold())
+                self.assertEqual(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"], seen_envs[0][0][1:5])
+                self.assertFalse(any(k.casefold() == "psmodulepath" for k in seen_envs[0][1]))
+
+        ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("Repair-ChaosEnginePsModulePath", ps1)
+        self.assertIn("Get-ChaosEngineFileSha256", ps1)
+        self.assertIn("Expand-ChaosEngineZip", ps1)
+        without_helpers = ps1.split("function Get-ChaosEngineFileSha256", 1)[0] + ps1.split("function Expand-ChaosEngineZip", 1)[1].split("\n}\n", 1)[1]
+        self.assertNotIn("Get-FileHash", without_helpers)
+        self.assertNotIn("Expand-Archive", without_helpers)
 
 
 if __name__ == "__main__":

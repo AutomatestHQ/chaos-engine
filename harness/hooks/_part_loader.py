@@ -41,6 +41,55 @@ def safe_home() -> Path | None:
         return None
 
 
+def non_project_host_roots() -> frozenset[Path]:
+    """User home and host-config roots that must never be mistaken for project repos (#937)."""
+    raw: list[Path] = []
+    home = safe_home()
+    if home is not None:
+        raw.append(home)
+        for rel in (
+            ".gemini",
+            ".claude",
+            ".codex",
+            ".copilot",
+            ".cursor",
+            ".grok",
+            ".agents",
+            ".config",
+            ".config/opencode",
+            ".config/chaos-engine",
+            ".local/share/chaos-engine",
+            ".local/state/chaos-engine",
+            "Library/Application Support/chaos-engine",
+            "Library/Application Support/chaos-engine/state",
+            "AppData/Local/chaos-engine",
+            "AppData/Roaming/chaos-engine",
+        ):
+            raw.append(home / rel)
+    for key in ("CHAOS_ENGINE_USER_DIR", "CHAOS_ENGINE_STATE_DIR", "CHAOS_ENGINE_CONFIG_HOME"):
+        val = os.environ.get(key, "").strip()
+        if val:
+            raw.append(Path(os.path.expandvars(os.path.expanduser(val))))
+    for key, sub in (
+        ("XDG_DATA_HOME", "chaos-engine"),
+        ("XDG_STATE_HOME", "chaos-engine"),
+        ("XDG_CONFIG_HOME", "chaos-engine"),
+        ("XDG_CONFIG_HOME", "opencode"),
+        ("LOCALAPPDATA", "chaos-engine"),
+        ("APPDATA", "chaos-engine"),
+    ):
+        val = os.environ.get(key, "").strip()
+        if val:
+            raw.append(Path(os.path.expandvars(os.path.expanduser(val))) / sub)
+    resolved: set[Path] = set()
+    for item in raw:
+        try:
+            resolved.add(item.resolve())
+        except (OSError, RuntimeError):
+            resolved.add(item)
+    return frozenset(resolved)
+
+
 def _stat_sig(resolved: Path) -> tuple[tuple[str, int, int, int, int], ...]:
     st = resolved.stat()
     entries: list[tuple[str, int, int, int, int]] = [(resolved.name, st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)]

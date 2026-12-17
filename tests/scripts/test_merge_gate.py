@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json as _json
 import os
 import sys
 import tempfile
@@ -1198,6 +1199,34 @@ class WatchPrChecksTests(unittest.TestCase):
         up_mock.assert_called_once_with(root)
         drift_mock.assert_called_once_with(root, ["harness/runtime/foo.py"])
         self.assertEqual(["docs_drift: unregistered env"], failures)
+
+    def test_934_pr_check_waiver_bound_to_sha_and_pr_number(self):
+        """#934 W2: optional failing CI check waived only when headRefOid and prNumber match waiver file."""
+        gp = load()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            waiver = root / ".chaos-engine-state" / "pr-check-waiver.json"
+            waiver.parent.mkdir(parents=True)
+            waiver.write_text(
+                _json.dumps(
+                    {
+                        "headRefOid": "abc123",
+                        "prNumber": 77,
+                        "reason": "owner macOS timeout override",
+                        "ownerApproved": True,
+                        "checks": ["macos-runner"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            chk = {"name": "macos-runner", "isRequired": False}
+            other_chk = {"name": "linux-grid", "isRequired": False}
+            state_dir = str(root / ".chaos-engine-state")
+            self.assertTrue(gp._pr_check_waived(chk, {"headRefOid": "abc123", "number": 77, "stateDir": state_dir}))
+            self.assertFalse(gp._pr_check_waived(chk, {"headRefOid": "def456", "number": 77, "stateDir": state_dir}))
+            self.assertFalse(gp._pr_check_waived(chk, {"headRefOid": "abc123", "number": 78, "stateDir": state_dir}))
+            self.assertFalse(gp._pr_check_waived(other_chk, {"headRefOid": "abc123", "number": 77, "stateDir": state_dir}))
+            self.assertFalse(gp._pr_check_waived({"name": "macos-runner", "isRequired": True}, {"headRefOid": "abc123", "number": 77, "stateDir": state_dir}))
 
 
 if __name__ == "__main__":

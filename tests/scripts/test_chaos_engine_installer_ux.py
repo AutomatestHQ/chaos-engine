@@ -530,7 +530,7 @@ class InstallerUxTests(unittest.TestCase):
         self.assertIn(f"Resolved commit: {commit}", output)
         self.assertIn("Doctor: healthy (2/2 components healthy)", output)
         self.assertIn("Clients: claude, codex", output)
-        self.assertIn("https://shafthq.github.io/docs/agentic/chaos-engine", output)
+        self.assertIn("https://docs.automatest.org/chaos/", output)
         self.assertIn(f"Full install trace: {Path('/project/.chaos-engine-state/install-trace.json').as_posix()}", output, )
         self.assertNotIn("Owned managed dependencies", output)
         self.assertNotIn("Continue working in", output)
@@ -638,6 +638,7 @@ class InstallerUxTests(unittest.TestCase):
                 reporter.trace("run uv python install 3.12 --no-progress")
                 stream.truncate(0)
                 stream.seek(0)
+                clock.now = 5.0
                 reporter._render_locked()
                 output = stream.getvalue()
                 running_lines = [line for line in output.splitlines() if " running" in line]
@@ -2044,7 +2045,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
                 probes={"codex": {"status": "configured", "detail": "trust the hook in /hooks"}},
                 show_receipt_lines=False,
             )
-        guide = "https://shafthq.github.io/docs/agentic/chaos-engine"
+        guide = "https://docs.automatest.org/chaos/"
         rows = report.splitlines()
         action_at = next(index for index, line in enumerate(rows) if "run /hooks once" in line)
         self.assertIn("codex (needs /hooks trust)", report)

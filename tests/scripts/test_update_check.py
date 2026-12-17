@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
+import io
 import json
 import os
 import shutil
@@ -107,6 +109,49 @@ class UpdateCheckTests(unittest.TestCase):
         self.assertIn("9.9.9", result.stdout)
         self.assertNotIn("update confirmed", result.stdout)
         self.assertEqual(before, version_path.read_text(encoding="utf-8"))
+
+    def test_daily_update_check_once_per_calendar_day_and_first_prompt(self):
+        from runtime.update_check import daily_update_check_once, format_update_offer, update_check_cli
+
+        with tempfile.TemporaryDirectory() as td:
+            state = Path(td) / "state"
+            calls = []
+
+            def fake_fetch():
+                calls.append(1)
+                return "9.9.9"
+
+            first = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today="2026-12-17")
+            second = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today="2026-12-17")
+            next_day = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today="2026-12-18")
+            self.assertEqual("update available: 9.9.9", first)
+            self.assertEqual("skipped", second)
+            self.assertEqual("update available: 9.9.9", next_day)
+            self.assertEqual(2, len(calls))
+
+            offer = format_update_offer(first, "1.0.0")
+            self.assertIn("chaos-engine upgrade", offer)
+            self.assertIn("tool.py upgrade", offer)
+            self.assertEqual("", format_update_offer("up-to-date", "1.0.0"))
+
+            def fail_fetch():
+                raise RuntimeError("offline")
+
+            offline_day = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-19")
+            offline_repeat = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-19")
+            self.assertEqual("update check failed", offline_day)
+            self.assertEqual("skipped", offline_repeat)
+
+            cli_out1 = io.StringIO()
+            with redirect_stdout(cli_out1):
+                rc1 = update_check_cli(ROOT, Path(td), ["--daily", "--json"], state_root=state, fetcher=lambda: "9.9.9")
+            self.assertEqual(0, rc1)
+            self.assertIn("update available: 9.9.9", cli_out1.getvalue())
+            cli_out2 = io.StringIO()
+            with redirect_stdout(cli_out2):
+                rc2 = update_check_cli(ROOT, Path(td), ["--daily", "--json"], state_root=state, fetcher=lambda: "9.9.9")
+            self.assertEqual(0, rc2)
+            self.assertIn("skipped", cli_out2.getvalue())
 
     def _version_file(self, text: str) -> Path:
         directory = Path(tempfile.mkdtemp())

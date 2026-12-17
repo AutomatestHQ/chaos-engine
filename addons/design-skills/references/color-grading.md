@@ -65,4 +65,4 @@ or a master shows wrong levels, washed-out blacks, or shifted brand colors.
 ITU-R BT.709; FFmpeg `zscale`, `colorspace`, `lut3d`, and scope filters;
 ACES and DaVinci Resolve documentation (concepts only).
 
-Grade order and AI clips: [V09](video-craft/grade-and-loudness-map.md). Commercial-safe 32-bit OkLCh HaldCLUT & 3-point virtual relighting pipeline: `addons/artcraft-suite/references/video-restore-relight-pipeline.md`.
+Grade order and AI clips: [V09](video-craft/video-craft-cards.md#v09-grade-order-and-loudness-map). Commercial-safe 32-bit OkLCh HaldCLUT & 3-point virtual relighting pipeline: `addons/artcraft-suite/references/video-restore-relight-pipeline.md`.

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 INSTALL_COMMANDS = frozenset(
-    {"install", "status", "doctor", "rollback", "uninstall", "repair", "addons", "init", "upgrade", "bundle", "cache", "explain", "verify", "restore-edits"}
+    {"install", "status", "doctor", "heal", "rollback", "uninstall", "repair", "addons", "init", "upgrade", "bundle", "cache", "explain", "verify", "restore-edits"}
 )
 DEFAULT_REPOSITORY = "AutomatestHQ/chaos-engine"
 

@@ -133,6 +133,20 @@ class PrBodyPreflightTest(unittest.TestCase):
         comment_scope = self.guard._pr_body_block((f"gh pr create --head ChaosEngine/ex --body '{base_ok}\n<!-- chaos-engine:scope harness/ -->'",))
         self.assertEqual("", comment_scope)
 
+    def test_936_configurable_branch_prefix_and_promotion_branches(self) -> None:
+        from runtime import harness_mindset
+
+        with tempfile.TemporaryDirectory() as temporary:
+            proj = Path(temporary)
+            (proj / ".chaos-engine.toml").write_text(
+                '[git]\nbranch_prefixes = ["feat/", "fix/", "ChaosEngine/"]\npromotion_branches = ["staging"]\n',
+                encoding="utf-8",
+            )
+            self.assertEqual([], harness_mindset.branch_prefix_errors("feat/demo", agentic=True, project=proj))
+            self.assertEqual([], harness_mindset.branch_prefix_errors("staging", agentic=True, project=proj))
+            self.assertTrue(harness_mindset.branch_prefix_errors("random/x", agentic=True, project=proj))
+            self.assertTrue(harness_mindset.is_promotion_branch("staging", project=proj))
+
 
 if __name__ == "__main__":
     unittest.main()

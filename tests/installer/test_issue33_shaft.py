@@ -193,6 +193,7 @@ def _pom(version: str, artifact: str = "SHAFT_ENGINE") -> str:
 
 def _prepare(project: Path, source: Path, origin: str, sync, monkeypatch, removed=None, requested=None):
     monkeypatch.setenv("CHAOS_ENGINE_CACHE_DIR", str(project / ".cache"))
+    monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(project / ".ce-user"))
     monkeypatch.setenv("CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN", origin)
     monkeypatch.delenv("CHAOS_ENGINE_DRY_RUN", raising=False)
     monkeypatch.delenv("CHAOS_ENGINE_OFFLINE", raising=False)

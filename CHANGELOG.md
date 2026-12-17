@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## 1.20261217.3 - 2026-12-17
+
+- Consolidate `#934`, `#936`, `#937`, `#939`, `#940`, and `#941`: fix Windows `pwsh`-to-`powershell.exe` `PSModulePath` scrubbing and non-zero exit propagation (`install.ps1` + `prerequisites.py`), deterministic user-scope Doctor self-healing (`doctor --fix` / `heal`), probe-verified `identity:*` baseline, grouped `Needs attention`, `<state_root>/heal-handoff.md`, monotonic `[1/11]`..`[11/11]` user steps, canonical `docs.automatest.org/chaos/` links, extended `artcraft-suite` references with `<=90`-file portability budget (`OS-SKILL-FILE-BUDGET`), `.gemini/antigravity/brain` write exemption under user-scope installs, configurable `.chaos-engine.toml` `git.branch_prefixes` / `git.promotion_branches`, multi-repo Graphify resolution, squash-merged branch delete guard, `headRefOid`-bound `pr-check-waiver.json`, per-test pytest sandbox isolation, once-a-day first-prompt release update checks (`update-check-daily.json`, `tool.py update-check --daily`), and full SHAFT agentic provisioning & prompt-#1 integration aligned with `AutomatestHQ/shaft#8449`.
+
 ## 1.20261214.4 - 2026-12-14
 
 - Installer UX and user-scope parity (#858): show immediate scope/download progress in `install.sh`/`install.ps1` and paint the ChaosEngine logo (`reporter.announce`) before network version lookups; skip project snapshotting on user-scoped runs; surface normalized `Scope` in header and completion reports; add `tool.py self-heal` for user-scope project git-hook/parity wiring (`commit_identity.py` + `secret_guard.py`) referenced in canonical and user-layer skills; add `tool.py update-check --once` and once-per-session `SessionStart` update offers (2s timeout, subagents skipped).

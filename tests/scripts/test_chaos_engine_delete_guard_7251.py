@@ -1671,5 +1671,20 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
         ):
             self.assertTrue(guard_mod._command_writes_generated_bootstrap(boot_cmd), boot_cmd)
 
+    def test_934_squash_merged_branch_force_delete_allowed(self):
+        """#934 W2: git branch -D allowed when commit patch-id is already squash-merged into main."""
+        with (
+            unittest.mock.patch.object(GUARD, "_remote_default_branch_ref", return_value="origin/main"),
+            unittest.mock.patch.object(
+                GUARD,
+                "_git",
+                side_effect=lambda _r, *args: unittest.mock.MagicMock(
+                    returncode=(0 if args and args[0] == "rev-parse" else 1), stdout="", stderr=""
+                ),
+            ),
+            unittest.mock.patch.object(GUARD, "_branch_squash_merged_ok", return_value=True),
+        ):
+            self.assertEqual("", GUARD._branch_force_delete_reason(Path("."), "feature/done"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -66,6 +66,77 @@ $ErrorActionPreference = "Stop"
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 
+function Repair-ChaosEnginePsModulePath {
+    # When spawned from pwsh 7+, PS 5.1 breaks Microsoft.PowerShell.Utility module autoloading (#941).
+    if ($PSVersionTable.PSVersion.Major -lt 6 -and -not [string]::IsNullOrWhiteSpace($env:PSModulePath)) {
+        $kept = @()
+        foreach ($seg in ($env:PSModulePath -split ";")) {
+            $trimmed = $seg.Trim()
+            if ([string]::IsNullOrWhiteSpace($trimmed)) { continue }
+            if ($trimmed -match '(?i)[\\/]PowerShell[\\/](?:6|7)(?:[\\/]|$|[0-9.])') { continue }
+            $kept += $trimmed
+        }
+        $psHomeMods = Join-Path $PSHOME "Modules"
+        if ((Test-Path -LiteralPath $psHomeMods -PathType Container) -and ($kept -notcontains $psHomeMods)) {
+            $kept = @($psHomeMods) + $kept
+        }
+        $env:PSModulePath = ($kept -join ";")
+    }
+}
+Repair-ChaosEnginePsModulePath
+
+function Get-ChaosEngineFileSha256([string]$LiteralPath) {
+    try {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $stream = [System.IO.File]::OpenRead($LiteralPath)
+            try {
+                return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace("-", "").ToLowerInvariant()
+            } finally { $stream.Dispose() }
+        } finally { $sha.Dispose() }
+    } catch {
+        try {
+            if ($PSVersionTable.PSVersion.Major -lt 6) {
+                $utilMod = Join-Path $PSHOME "Modules\Microsoft.PowerShell.Utility"
+                if (Test-Path -LiteralPath $utilMod) {
+                    Import-Module $utilMod -ErrorAction SilentlyContinue
+                }
+            }
+            return (Microsoft.PowerShell.Utility\Get-FileHash -Algorithm SHA256 -LiteralPath $LiteralPath).Hash.ToLowerInvariant()
+        } catch {
+            $cert = & certutil.exe -hashfile $LiteralPath SHA256 2>$null
+            foreach ($ln in $cert) {
+                $cand = ($ln -replace '\s+', '').ToLowerInvariant()
+                if ($cand -match '^[0-9a-f]{64}$') { return $cand }
+            }
+            throw "unable to compute SHA256 for $LiteralPath"
+        }
+    }
+}
+
+function Expand-ChaosEngineZip([string]$LiteralPath, [string]$DestinationPath) {
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($LiteralPath, $DestinationPath)
+        return
+    } catch {
+        try {
+            $tarExe = Get-Command tar.exe -CommandType Application -ErrorAction SilentlyContinue
+            if ($null -ne $tarExe) {
+                & $tarExe.Source -xf $LiteralPath -C $DestinationPath
+                if ($LASTEXITCODE -eq 0) { return }
+            }
+        } catch {}
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            $arcMod = Join-Path $PSHOME "Modules\Microsoft.PowerShell.Archive"
+            if (Test-Path -LiteralPath $arcMod) {
+                Import-Module $arcMod -ErrorAction SilentlyContinue
+            }
+        }
+        Microsoft.PowerShell.Archive\Expand-Archive -LiteralPath $LiteralPath -DestinationPath $DestinationPath -Force
+    }
+}
+
 function Update-ChaosEngineProcessPath {
     $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
     $user = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -383,9 +454,9 @@ function Install-ChaosEngineUv([string]$Work) {
             Invoke-WebRequest -UseBasicParsing -Uri $uvUrl -OutFile $archive -TimeoutSec 60
         }
     }
-    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+    $actual = Get-ChaosEngineFileSha256 $archive
     if ($actual -ne $digest) { throw "uv download checksum verification failed" }
-    Expand-Archive -LiteralPath $archive -DestinationPath $Work
+    Expand-ChaosEngineZip $archive $Work
     $uv = Join-Path $Work "uv.exe"
     if (-not (Test-Path -LiteralPath $uv -PathType Leaf)) { throw "uv archive is missing its executable" }
     if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { Unblock-File -LiteralPath $uv -ErrorAction SilentlyContinue }
@@ -509,7 +580,7 @@ function Install-ChaosEngineSignedNugetPython {
             }
             if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue }
             New-Item -ItemType Directory -Force -Path $dest | Out-Null
-            Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+            Expand-ChaosEngineZip $zip $dest
         } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
         if (Test-ChaosEngineSignedPython $exe) { return $exe }
     } catch { return $null }

@@ -94,7 +94,7 @@ After grouping, the done condition is: every in-scope ticket is merged or
 explicitly out of scope. After each chunk merges, destroy that writer: run
 [post-merge own cleanup](../parallel-streams.md#post-merge-own-cleanup) for that
 writer's ownership-manifest row (worktree, local branch, remote head if still
-present, prune), start the next from a fresh `ChaosEngine/*` branch off the
+present, prune), start the next from a fresh `ChaosEngine/*` branch (or configured `git.branch_prefixes` in `.chaos-engine.toml`) off the
 fetched configured default branch, update the live status checklist + ETA, and continue.
 Stop only when the in-scope set is empty, the owner narrows scope, or a real
 blocker needs the owner.

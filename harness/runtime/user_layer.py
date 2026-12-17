@@ -505,6 +505,7 @@ def _write_merge(
     recorded_fragment: str | None = None,
     kept_edited_out: list[str] | None = None,
     healed_out: list[str] | None = None,
+    handoffs_out: list[dict[str, object]] | None = None,
 ) -> None:
     previous = path.read_bytes() if path.is_file() and not path.is_symlink() else None
     result = merge_marker_block_idempotent(
@@ -520,7 +521,41 @@ def _write_merge(
         healed_out.append(f"{path} (removed {result.healed_duplicates} duplicate block(s))")
     if result.status == "kept_edited" and kept_edited_out is not None:
         kept_edited_out.append(str(path))
+    if result.status == "handoff" and handoffs_out is not None:
+        handoffs_out.append(
+            {
+                "path": str(path),
+                "kind": "marker-merge",
+                "component": f"handoff:{path.parent.name}-{path.name}",
+                "reason": "customized or unbalanced CHAOSENGINE markers preserved; manual merge needed",
+            }
+        )
     _store(path, previous, result.content, records, prior, fragment=block)
+
+
+def _safe_merge_json_hook(
+    path: Path,
+    host: str,
+    builder,
+    records: list[dict[str, object]],
+    prior: dict[str, dict[str, object]],
+    handoffs_out: list[dict[str, object]],
+) -> None:
+    if path.is_symlink():
+        raise ValueError(f"refusing to write through symlink {path}")
+    try:
+        merged = builder(path)
+    except (OSError, UnicodeDecodeError, ValueError, TypeError) as err:
+        handoffs_out.append(
+            {
+                "path": str(path),
+                "kind": "json-hooks",
+                "component": f"handoff:{host}-hooks",
+                "reason": f"malformed JSON in {path.name}; left untouched ({err})",
+            }
+        )
+        return
+    _put(path, merged, records, prior)
 
 
 def _store(
@@ -1184,9 +1219,16 @@ def install_user_layer(
     if dry_run:
         return {"status": "dry-run", "scope": "user", "files": planned, "root": str(data)}
 
-    # Validate existing JSON hook targets before mutating live payload/current/host files.
     gemini_base = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
-    validate_json_files((_host_dir(home, "claude") / "settings.json", _host_dir(home, "codex") / "hooks.json", home / ".cursor" / "hooks.json", gemini_base / "settings.json", gemini_base / "config" / "hooks.json"))
+    for _json_target in (
+        _host_dir(home, "claude") / "settings.json",
+        _host_dir(home, "codex") / "hooks.json",
+        home / ".cursor" / "hooks.json",
+        gemini_base / "settings.json",
+        gemini_base / "config" / "hooks.json",
+    ):
+        if _json_target.is_symlink():
+            raise ValueError(f"refusing to write through symlink {_json_target}")
     _reap_stage_dirs(payload_root)
     _stop_user_hook_daemon(state_dir())
     hook_hosts = _selected_hook_hosts(
@@ -1248,6 +1290,7 @@ def install_user_layer(
     records: list[dict[str, object]] = []
     kept_edited: list[str] = []
     healed: list[str] = []
+    handoffs: list[dict[str, object]] = []
 
     def _frag(path_obj: Path) -> str | None:
         row = prev_entry_map.get(str(path_obj))
@@ -1256,24 +1299,24 @@ def install_user_layer(
 
     if "claude" in selected:
         c_md = _host_dir(home, "claude") / "CLAUDE.md"
-        _write_merge(c_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(c_md), kept_edited_out=kept_edited, healed_out=healed)
+        _write_merge(c_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(c_md), kept_edited_out=kept_edited, healed_out=healed, handoffs_out=handoffs)
         skill = _host_dir(home, "claude") / "skills" / CANONICAL_SKILL_NAME / "SKILL.md"
         _put(skill, skill_bytes, records, prior)
     if "claude" in hook_set:
         settings = _host_dir(home, "claude") / "settings.json"
-        _put(settings, _merge_json_hooks(settings, launch, "claude"), records, prior)
+        _safe_merge_json_hook(settings, "claude", lambda p: _merge_json_hooks(p, launch, "claude"), records, prior, handoffs)
     if "codex" in selected:
         codex = _host_dir(home, "codex")
         if (codex / "AGENTS.override.md").is_file():
             print("CE_USER_CODEX_OVERRIDE Codex reads only AGENTS.override.md", flush=True)
         cx_md = codex / "AGENTS.md"
-        _write_merge(cx_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(cx_md), kept_edited_out=kept_edited, healed_out=healed)
+        _write_merge(cx_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(cx_md), kept_edited_out=kept_edited, healed_out=healed, handoffs_out=handoffs)
         skill = home / ".agents" / "skills" / CANONICAL_SKILL_NAME / "SKILL.md"
         _put(skill, skill_bytes, records, prior)
     if "codex" in hook_set:
         codex = _host_dir(home, "codex")
         hooks_path = codex / "hooks.json"
-        _put(hooks_path, _merge_json_hooks(hooks_path, launch, "codex"), records, prior)
+        _safe_merge_json_hook(hooks_path, "codex", lambda p: _merge_json_hooks(p, launch, "codex"), records, prior, handoffs)
     if "cursor" in selected:
         if "codex" not in selected:
             skill = home / ".agents" / "skills" / CANONICAL_SKILL_NAME / "SKILL.md"
@@ -1284,21 +1327,21 @@ def install_user_layer(
     if "cursor" in hook_set:
         cursor_dir = home / ".cursor"
         cursor_hooks = cursor_dir / "hooks.json"
-        _put(cursor_hooks, _merge_cursor_hooks(cursor_hooks, launch, fail_closed=cursor_fail_closed), records, prior)
+        _safe_merge_json_hook(cursor_hooks, "cursor", lambda p: _merge_cursor_hooks(p, launch, fail_closed=cursor_fail_closed), records, prior, handoffs)
     if "gemini" in selected:
         gemini = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
         g_md = gemini / "GEMINI.md"
-        _write_merge(g_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(g_md), kept_edited_out=kept_edited, healed_out=healed)
+        _write_merge(g_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(g_md), kept_edited_out=kept_edited, healed_out=healed, handoffs_out=handoffs)
         _put(gemini / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
         _put(gemini / "commands" / f"{CANONICAL_SKILL_NAME}.toml", gemini_command_toml(current_tool, data).encode("utf-8"), records, prior)
     if "gemini" in hook_set:
         gemini = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
         settings = gemini / "settings.json"
-        _put(settings, _merge_json_hooks(settings, launch, "gemini"), records, prior)
+        _safe_merge_json_hook(settings, "gemini", lambda p: _merge_json_hooks(p, launch, "gemini"), records, prior, handoffs)
     if "copilot" in selected:
         copilot = _host_dir(home, "copilot")
         cp_md = copilot / "copilot-instructions.md"
-        _write_merge(cp_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(cp_md), kept_edited_out=kept_edited, healed_out=healed)
+        _write_merge(cp_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(cp_md), kept_edited_out=kept_edited, healed_out=healed, handoffs_out=handoffs)
         _put(copilot / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
     if "copilot" in hook_set:
         copilot = _host_dir(home, "copilot")
@@ -1313,7 +1356,7 @@ def install_user_layer(
         _put(opencode / "commands" / f"{CANONICAL_SKILL_NAME}.md", cmd_md_bytes, records, prior)
         agents = opencode / "AGENTS.md"
         if not (agents.is_file() or (_host_dir(home, "claude") / "CLAUDE.md").is_file()):
-            _write_merge(agents, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(agents), kept_edited_out=kept_edited, healed_out=healed)
+            _write_merge(agents, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(agents), kept_edited_out=kept_edited, healed_out=healed, handoffs_out=handoffs)
     if "opencode" in hook_set:
         opencode = _host_dir(home, "opencode")
         plugin = opencode / "plugins" / "chaos-engine-user" / "index.js"
@@ -1322,7 +1365,7 @@ def install_user_layer(
         grok = _host_dir(home, "grok")
         _put(grok / "skills" / CANONICAL_SKILL_NAME / "SKILL.md", skill_bytes, records, prior)
         gr_md = grok / "rules" / "chaos-engine-user.md"
-        _write_merge(gr_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(gr_md), kept_edited_out=kept_edited, healed_out=healed)
+        _write_merge(gr_md, _pointer(payload), records, prior, keep_edits=keep_edits, recorded_fragment=_frag(gr_md), kept_edited_out=kept_edited, healed_out=healed, handoffs_out=handoffs)
     if "grok" in hook_set:
         grok = _host_dir(home, "grok")
         hook = grok / "hooks" / "chaos-engine-user.json"
@@ -1334,7 +1377,7 @@ def install_user_layer(
     if "antigravity" in hook_set:
         agy_root = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini")) / "config"
         agy_hooks = agy_root / "hooks.json"
-        _put(agy_hooks, _merge_antigravity_hooks(agy_hooks, launch), records, prior)
+        _safe_merge_json_hook(agy_hooks, "antigravity", lambda p: _merge_antigravity_hooks(p, launch), records, prior, handoffs)
 
     removed_hooks = _strip_ce_user_hooks(home, records, prior, hook_set, prev_entry_map=prev_entry_map, keep_edits=keep_edits)
     prune_unselected_user_files(records, prev_entry_map, keep_edits=keep_edits, kept_edited=kept_edited)
@@ -1351,6 +1394,7 @@ def install_user_layer(
         "hookHosts": list(hook_hosts),
         "removedHooks": removed_hooks,
         "promotedHooks": ["cursor"] if cursor_fail_closed else [],
+        "handoffs": handoffs,
         "identityPolicy": resolved_pol,
         "hooksProbe": probe_result,
         "shim": str(shim),
@@ -1380,6 +1424,7 @@ def install_user_layer(
         "files": [item["path"] for item in records],
         "keptEdited": kept_edited,
         "healed": healed,
+        "handoffs": handoffs,
     }
 
 
@@ -1602,6 +1647,10 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
 
         st_root = state_dir()
         contracts = _id_mod.load_host_identity_contracts()
+        probe_doc = receipt_doc.get("hooksProbe") if isinstance(receipt_doc, dict) else None
+        probe_passed = bool(probe_doc.get("passed")) if isinstance(probe_doc, dict) else False
+        if probe_hooks and launch.is_file():
+            probe_passed = hook_status == "healthy"
         for h in sorted(set(hooked_hosts) | ({"cursor"} if _cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json") else set())):
             rel = str((contracts.get(h) or {}).get("reliability") or "unverified")
             pol = _id_audit.effective_identity_policy(
@@ -1609,23 +1658,57 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
             )
             summary = _id_audit.summarize_host_health(st_root, h, policy=pol)
             id_state = str(summary["state"])
+            recent_denies = int(summary.get("recentDenies") or 0)
             if hook_status == "recovery-required" and h in hooked_hosts:
                 id_state = "recovery-required"
             elif h == "cursor" and _cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json") and summary.get("lastDeny"):
                 id_state = "recovery-required"
+            elif id_state == "unknown" and probe_passed and recent_denies == 0:
+                id_state = "probe-verified"
             comp_status = (
                 "recovery-required" if id_state == "recovery-required"
-                else "healthy" if id_state == "healthy"
+                else "healthy" if id_state in {"healthy", "probe-verified"}
                 else "advisory"
             )
-            components[f"identity:{h}"] = {
+            if id_state == "probe-verified":
+                id_detail = "4/4 hook sandbox probes verified; awaiting first live session"
+                id_fix = ""
+            elif id_state == "healthy":
+                id_detail = "live session identity verified"
+                id_fix = ""
+            elif id_state == "recovery-required":
+                id_detail = f"host {h} blocked session-less calls ({recent_denies} recent denies)"
+                id_fix = f"Run `chaosengine-harness heal` or `chaosengine-harness doctor --scope user --fix` (hooks: `{_id_audit._HOST_HOOK_FILES_DISPLAY.get(h, 'host hook config')}`)."
+            elif id_state == "degraded":
+                id_detail = f"host {h} logged weak identity in recent sessions"
+                id_fix = f"Open a live {h} session or run `chaosengine-harness heal`."
+            else:
+                id_detail = "no hook probes or live sessions recorded yet"
+                id_fix = "Run `chaosengine-harness doctor --scope user --fix` to run 4/4 hook probes."
+            row: dict[str, object] = {
                 **summary,
                 "status": comp_status,
                 "identityState": id_state,
+                "detail": id_detail,
                 "taskImpact": "required" if id_state == "recovery-required" else "optional",
             }
+            if id_fix:
+                row["fixNext"] = id_fix
+            components[f"identity:{h}"] = row
     except Exception:
         pass
+
+    for item in (receipt_doc.get("handoffs") or []) if isinstance(receipt_doc, dict) else ():
+        if not isinstance(item, dict) or not item.get("path"):
+            continue
+        comp_name = str(item.get("component") or f"handoff:{Path(str(item['path'])).name}")
+        components[comp_name] = {
+            "status": "recovery-required",
+            "taskImpact": "required",
+            "path": str(item["path"]),
+            "detail": str(item.get("reason") or "manual merge required"),
+            "fixNext": f"Merge ChaosEngine block into `{item['path']}` or run `chaosengine-harness heal`.",
+        }
 
     if project is not None:
         link_path = Path(project) / ".chaos-engine-state" / "user-link.json"
@@ -1694,4 +1777,196 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
         "payload": str(payload) if payload is not None else "",
         "skillsCount": len(skills),
         "components": components,
+    }
+
+
+def _unresolved_user_items(doctor_doc: dict[str, object]) -> list[tuple[str, str, str, str]]:
+    items: list[tuple[str, str, str, str]] = []
+    comps = doctor_doc.get("components")
+    if not isinstance(comps, dict):
+        return items
+    for name, info in comps.items():
+        if not isinstance(info, dict):
+            continue
+        status = str(info.get("status") or "")
+        impact = str(info.get("taskImpact") or "")
+        if status in {"healthy", "compatible-legacy"}:
+            continue
+        if status == "advisory" and impact != "required":
+            continue
+        if status == "warn" and impact == "advisory" and str(name) != "dual-layer":
+            continue
+        items.append((str(name), status, str(info.get("detail") or ""), str(info.get("fixNext") or "")))
+    return items
+
+
+def consolidated_user_heal_prompt(doctor_doc: dict[str, object], handoff_path: Path | None = None) -> str:
+    """Return one copyable agentic healing prompt for any unresolved user-scope issues (#940)."""
+    unresolved = _unresolved_user_items(doctor_doc)
+    if not unresolved:
+        return ""
+    lines = ["Heal ChaosEngine installation issues found by doctor:"]
+    for name, status, detail, fix_next in unresolved:
+        summary = f"- {name} ({status})"
+        if detail:
+            summary += f": {detail}"
+        if fix_next:
+            summary += f" -> {fix_next}"
+        lines.append(summary)
+    if handoff_path is not None:
+        lines.append(f"Full context: `{handoff_path}`.")
+    lines.append("Fix only these listed items (preserve user edits in merged configs), then verify with `chaosengine-harness doctor --scope user --json`.")
+    return " ".join(lines)
+
+
+def write_user_heal_handoff(
+    project: Path | None,
+    doctor_doc: dict[str, object],
+    *,
+    state_root: Path | None = None,
+) -> Path | None:
+    """Write <state_root>/heal-handoff.md when user Doctor still has unresolved items, or remove stale copy (#940)."""
+    root = state_dir() if state_root is None else Path(state_root)
+    path = root / "heal-handoff.md"
+    unresolved = _unresolved_user_items(doctor_doc)
+    if not unresolved:
+        with contextlib.suppress(OSError):
+            if path.is_file() and not path.is_symlink():
+                path.unlink()
+        return None
+    prompt = consolidated_user_heal_prompt(doctor_doc, path)
+    body = [
+        "# ChaosEngine Heal Handoff",
+        "",
+        f"Scope: `{doctor_doc.get('scope', 'user')}`",
+        f"Project: `{project}`" if project is not None else "Project: `(none)`",
+        "",
+        "## Unresolved Items",
+        "",
+    ]
+    for name, status, detail, fix_next in unresolved:
+        body.append(f"- **{name}** (`{status}`): {detail or 'needs manual review'}")
+        if fix_next:
+            body.append(f"  - Next: {fix_next}")
+    body.extend(
+        [
+            "",
+            "## One-Command Consolidated Agentic Prompt",
+            "",
+            "```text",
+            prompt,
+            "```",
+            "",
+            "Or run `chaosengine-harness heal`.",
+            "",
+        ]
+    )
+    atomic_write_text(path, "\n".join(body))
+    return path
+
+
+def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> dict[str, object]:
+    """Deterministically repair safe user-scope forwarders, shims, skills, orphan hooks, and circuit breakers (#940)."""
+    data = data_dir()
+    st_root = state_dir()
+    receipt_path = data / "user-receipt.json"
+    payload = active_user_payload(data)
+    healed: list[str] = []
+    skipped_handoffs: list[str] = []
+    orphan_healed: list[str] = []
+    cleared_breakers: list[str] = []
+
+    receipt_doc: dict[str, object] = {}
+    if receipt_path.is_file() and not receipt_path.is_symlink():
+        try:
+            loaded = json.loads(receipt_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                receipt_doc = loaded
+        except (OSError, ValueError):
+            receipt_doc = {}
+
+    handoff_paths = {
+        str(item.get("path"))
+        for item in (receipt_doc.get("handoffs") or [])
+        if isinstance(item, dict) and item.get("path")
+    }
+    skipped_handoffs.extend(sorted(handoff_paths))
+
+    if payload is not None and receipt_doc:
+        launch_path = data / "current" / "launch.py"
+        tool_path = data / "current" / "tool.py"
+        before_launch = launch_path.read_bytes() if launch_path.is_file() else b""
+        before_tool = tool_path.read_bytes() if tool_path.is_file() else b""
+        launch, current_tool = write_current_forwarders(data)
+        if launch.read_bytes() != before_launch:
+            healed.append(str(launch))
+        if current_tool.read_bytes() != before_tool:
+            healed.append(str(current_tool))
+
+        shim_path = data / "bin" / ("chaosengine-harness.cmd" if os.name == "nt" else "chaosengine-harness")
+        before_shim = shim_path.read_bytes() if shim_path.is_file() else b""
+        written_shim = _write_shim(data)
+        if written_shim.read_bytes() != before_shim:
+            healed.append(str(written_shim))
+
+        skill_bytes = unified_user_skill_markdown(current_tool, data).encode("utf-8")
+        cmd_bytes = _command_markdown(current_tool, data).encode("utf-8")
+        toml_bytes = gemini_command_toml(current_tool, data).encode("utf-8")
+        for rec in receipt_doc.get("files") or ():
+            if not isinstance(rec, dict) or not rec.get("path"):
+                continue
+            target = Path(str(rec["path"]))
+            if str(target) in handoff_paths or target.is_symlink():
+                continue
+            expected: bytes | None = None
+            if target.name == "SKILL.md" and target.parent.name == CANONICAL_SKILL_NAME:
+                expected = skill_bytes
+            elif target.name == f"{CANONICAL_SKILL_NAME}.md" and target.parent.name == "commands":
+                expected = cmd_bytes
+            elif target.name == f"{CANONICAL_SKILL_NAME}.toml" and target.parent.name == "commands":
+                expected = toml_bytes
+            if expected is not None:
+                current_bytes = target.read_bytes() if target.is_file() else None
+                if current_bytes != expected:
+                    atomic_write_bytes(target, expected)
+                    healed.append(str(target))
+
+    if project is not None:
+        from runtime.setup_optimizer import heal_orphaned_project_hooks as _hoph
+
+        orphan_healed.extend(_hoph(Path(project), home=user_home()))
+        healed.extend(orphan_healed)
+
+    probe_ok = bool((receipt_doc.get("hooksProbe") or {}).get("passed")) if isinstance(receipt_doc.get("hooksProbe"), dict) else False
+    if re_probe and payload is not None and (payload / "hooks" / "guard.py").is_file():
+        hooked = tuple(receipt_doc.get("hookHosts") or ()) or VERIFIED_HOOK_HOSTS
+        probe_out = probe_user_hooks(
+            hooked,
+            payload_root=payload,
+            launch=data / "current" / "launch.py",
+            current_tool=data / "current" / "tool.py",
+            home=user_home(),
+            commit=str(receipt_doc.get("commit") or payload.name),
+        )
+        probe_ok = bool(probe_out.get("passed"))
+        if receipt_doc and receipt_path.is_file():
+            receipt_doc["hooksProbe"] = probe_out
+            atomic_write_text(receipt_path, json.dumps(receipt_doc, indent=2, sort_keys=True) + "\n")
+
+    if probe_ok:
+        try:
+            from runtime import identity_audit as _id_audit
+
+            cleared_breakers.extend(_id_audit.clear_expired_circuit_breakers(st_root))
+            healed.extend(f"circuit-breaker:{h}" for h in cleared_breakers)
+        except Exception:
+            pass
+
+    return {
+        "status": "healed" if healed else "clean",
+        "scope": "user",
+        "healed": healed,
+        "orphanHooksRemoved": orphan_healed,
+        "clearedBreakers": cleared_breakers,
+        "skippedHandoffs": skipped_handoffs,
     }

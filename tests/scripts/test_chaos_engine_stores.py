@@ -2086,3 +2086,24 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
 
     st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr3", revision=rev3, invoke=full_invoke)
     assert len(calls) == 1
+
+
+def test_934_non_repo_store_dir_graphify_advisory_not_blocking(tmp_path: Path) -> None:
+    """#934 W1: parent workspace store dir without .git returns non-blocking advisory freshness."""
+    import sys as _sys
+
+    hdir = str(ROOT / "harness")
+    if hdir not in _sys.path:
+        _sys.path.insert(0, hdir)
+    from runtime import stores as st
+
+    # assert-justified: tighten newly added #934 test to match real graph_freshness/graphify_doctor_row API without unused kwargs
+    store_dir = tmp_path / "workspace"
+    (store_dir / "child-repo" / ".git").mkdir(parents=True)
+    ok, msg = st.graph_freshness(store_dir)
+    assert ok is True
+    assert "child-repo:absent" in msg
+    row = st.graphify_doctor_row(store_dir)
+    assert row is not None
+    assert row["status"] == "healthy"
+    assert row["detail"] == msg

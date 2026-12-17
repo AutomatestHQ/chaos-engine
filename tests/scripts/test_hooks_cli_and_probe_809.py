@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from unittest import mock
 
 from harness.runtime import identity_audit, user_layer
 
@@ -141,10 +142,12 @@ def test_doctor_identity_four_states_and_incident_repro(tmp_path: Path, monkeypa
         home=home, project=proj, source=REPO_ROOT, commit="d" * 40, hooks=True, user_hooks=("claude", "cursor"),
     )
 
-    # 1. unknown state on fresh install (top-level doctor stays healthy)
+    # 1. probe-verified healthy baseline on fresh install (raw health log still unknown until live session)
+    assert identity_audit.summarize_host_health(state, "claude")["state"] == "unknown"
     doc_fresh = user_layer.doctor_user_scope(proj, probe_hooks=False)
     assert doc_fresh["status"] == "healthy"
-    assert doc_fresh["components"]["identity:claude"]["identityState"] == "unknown"
+    assert doc_fresh["components"]["identity:claude"]["identityState"] == "probe-verified"
+    assert doc_fresh["components"]["identity:claude"]["status"] == "healthy"
 
     # 2. healthy state after strong T0 allow
     identity_audit.append_health_event(
@@ -216,3 +219,75 @@ def test_hooks_cli_status_disable_enable_and_promote(tmp_path: Path) -> None:
     dis_closed = subprocess.run([py314, str(TOOL_PY), "hooks", "disable", "--host", "cursor", "--code", "abcd"], env=no_secret_env, capture_output=True, text=True)
     assert dis_closed.returncode == 2
     assert not (data / "hooks.disabled.cursor").exists()
+
+
+def test_940_heal_user_scope_hookscli_exclusion_recovery_and_handoff(tmp_path: Path) -> None:
+    """#940: Antigravity hook path, HooksCLI exclusion, T3->T0 heal, heal_user_scope, and handoff prompt."""
+    env, home, data, state = _isolated_env(tmp_path)
+    proj = tmp_path / "proj940"
+    proj.mkdir()
+    assert identity_audit._HOST_HOOK_FILES_DISPLAY["antigravity"] == "~/.gemini/config/hooks.json"
+
+    # Unbalanced CHAOSENGINE block in ~/.claude/CLAUDE.md should produce a handoff without clobbering user content
+    claude_dir = home / ".claude"
+    claude_dir.mkdir(parents=True, exist_ok=True)
+    claude_md = claude_dir / "CLAUDE.md"
+    user_note = "<!-- CHAOSENGINE:START -->\nUser custom notes only\n"
+    claude_md.write_text(user_note, encoding="utf-8")
+
+    with mock.patch.dict(os.environ, env, clear=False):
+        res = user_layer.install_user_layer(
+            home=home, project=proj, source=REPO_ROOT, commit="e" * 40, hosts=("claude",), hooks=True, user_hooks=("claude",),
+        )
+        assert res["handoffs"], res
+        assert claude_md.read_text(encoding="utf-8") == user_note
+
+        # HooksCLI non-session event must not poison host health
+        identity_audit.append_health_event(
+            state_root=state, host="claude", event="HooksCLI", tier="none", source="cli", policy="degrade", decision="allow", code="CE_OK",
+        )
+        assert identity_audit.summarize_host_health(state, "claude")["state"] == "unknown"
+
+        # Weak T3 recovers cleanly after a subsequent strong T0 event
+        identity_audit.append_health_event(
+            state_root=state, host="claude", event="PreToolUse", tier="T3", source="fingerprint", policy="degrade", decision="allow", code="CE_WEAK",
+        )
+        assert identity_audit.summarize_host_health(state, "claude")["state"] == "degraded"
+        identity_audit.append_health_event(
+            state_root=state, host="claude", event="PreToolUse", tier="T0", source="payload.session_id", policy="strict", decision="allow", code="CE_OK",
+        )
+        assert identity_audit.summarize_host_health(state, "claude")["state"] == "healthy"
+
+        # Delete shim and skill, then run deterministic heal_user_scope
+        shim = data / "bin" / ("chaosengine-harness.cmd" if os.name == "nt" else "chaosengine-harness")
+        skill = home / ".claude" / "skills" / "chaos-engine" / "SKILL.md"
+        shim.unlink()
+        skill.unlink()
+        heal_res = user_layer.heal_user_scope(proj, re_probe=False)
+        assert str(shim) in heal_res["healed"]
+        assert str(skill) in heal_res["healed"]
+        assert shim.is_file() and skill.is_file()
+        assert claude_md.read_text(encoding="utf-8") == user_note
+
+        doc = user_layer.doctor_user_scope(proj, probe_hooks=False)
+        assert any(k.startswith("handoff:") for k in doc["components"])
+        handoff_path = user_layer.write_user_heal_handoff(proj, doc, state_root=state)
+        assert handoff_path is not None and handoff_path.is_file()
+        prompt = user_layer.consolidated_user_heal_prompt(doc, handoff_path)
+        assert "chaosengine-harness doctor --scope user --json" in prompt
+        assert "CLAUDE.md" in prompt
+
+        py314 = shutil.which("python3.14") or sys.executable
+        fix_doc = subprocess.run(
+            [py314, str(REPO_ROOT / "installer" / "install.py"), "doctor", "--project", str(proj), "--scope", "user", "--fix", "--json"],
+            env=env, capture_output=True, text=True, check=False,
+        )
+        assert fix_doc.returncode == 1, fix_doc.stderr
+        fix_json = json.loads(fix_doc.stdout)
+        assert fix_json["status"] == "recovery-required"
+        assert fix_json["heal"]["status"] in {"clean", "healed"}
+        heal_prompt = subprocess.run(
+            [py314, str(REPO_ROOT / "installer" / "install.py"), "heal", "--project", str(proj), "--scope", "user", "--print-prompt"],
+            env=env, capture_output=True, text=True, check=True,
+        )
+        assert "CLAUDE.md" in heal_prompt.stdout

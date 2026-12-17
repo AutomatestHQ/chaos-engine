@@ -983,6 +983,12 @@ def _user_host_skill_roots(env: Mapping[str, str]) -> list[tuple[str, Path]]:
         roots.append(("cursor", user_home / ".cursor" / "skills"))
     if (user_home / ".gemini").is_dir():
         roots.append(("gemini", user_home / ".gemini" / "skills"))
+    if (user_home / ".gemini" / "config").is_dir():
+        roots.append(("antigravity", user_home / ".gemini" / "config" / "skills"))
+    if (user_home / ".copilot").is_dir():
+        roots.append(("copilot", user_home / ".copilot" / "skills"))
+    if (user_home / ".grok").is_dir():
+        roots.append(("grok", user_home / ".grok" / "skills"))
     if (user_home / ".config" / "opencode").is_dir():
         roots.append(("opencode", user_home / ".config" / "opencode" / "skills"))
     return roots
@@ -1159,11 +1165,13 @@ def merge_mcp_server_config(
 def _detect_host_clients(
     project: Path, env: Mapping[str, str], *, clients: tuple[str, ...] | list[str] | None = None
 ) -> list[str]:
-    explicit = str(env.get("CHAOS_ENGINE_HOST") or "").strip().lower()
+    explicit = str(env.get("CHAOS_ENGINE_HOST") or env.get("CHAOS_ENGINE_USER_HOSTS") or "").strip().lower()
     if explicit:
+        tokens = [raw.strip().lower() for raw in explicit.split(",") if raw.strip()]
+        if "all" in tokens:
+            return sorted(_SUPPORTED_AGENTIC_CLIENTS)
         selected_env: list[str] = []
-        for raw in explicit.split(","):
-            name = raw.strip().lower()
+        for name in tokens:
             if name in _SUPPORTED_AGENTIC_CLIENTS and name not in selected_env:
                 selected_env.append(name)
         if selected_env:
@@ -1272,6 +1280,10 @@ def _tree_blob_sha(
     return sha
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
 def provision_agentic_tools(
     project: Path,
     opener,
@@ -1291,6 +1303,8 @@ def provision_agentic_tools(
     project = Path(project)
     env = os.environ if environ is None else environ
     env_dict = {str(k): str(v) for k, v in env.items()}
+    if _is_windows():
+        env_dict = {k: v for k, v in env_dict.items() if k.casefold() != "psmodulepath"}
     active_runner = subprocess.run if runner is None else runner
     stream = sys.stderr if quiet_stdout else sys.stdout
     if (
@@ -1337,6 +1351,9 @@ def provision_agentic_tools(
         return {"status": "unchanged", "version": tag or "current"}
 
     base_argv = ["--install-shaft-cli", "--skip-shaft-skills", "--json"]
+    if _quiet(environ=env_dict) or quiet_stdout:
+        base_argv.append("--quiet")
+        env_dict.setdefault("SHAFT_MCP_QUIET", "1")
     if detect.TAG.fullmatch(tag):
         base_argv.extend(["--version", tag])
     invocations = [[*base_argv, "--client", c] for c in (pending_clients or target_clients)] or [base_argv]

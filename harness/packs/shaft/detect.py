@@ -19,6 +19,13 @@ COORD = re.compile(
     r"io\.github\.shafthq\s*:\s*([A-Za-z0-9_.*-]+)(?:\s*:\s*([^\"'\s,)\]]+))?",
     re.IGNORECASE,
 )
+_GRADLE_THREE_ARG = re.compile(
+    r"""['"]io\.github\.shafthq['"]\s*,\s*['"]([A-Za-z0-9_.*-]+)['"]\s*,\s*(['"]?[^'"\r\n,)\]]+['"]?)""",
+    re.IGNORECASE,
+)
+_GRADLE_PROP_ASSIGN = re.compile(
+    r"""(?:val\s+|ext\.|set\s*\(\s*['"]|def\s+)?([A-Za-z0-9_.-]+)\s*(?:=|:)\s*['"]([^'"]+)['"]"""
+)
 _TAG = re.compile(r"<([A-Za-z0-9_.-]+)>\s*([^<]*?)\s*</\1>", re.S)
 
 
@@ -321,14 +328,27 @@ def detect(project: Path) -> dict[str, object]:
             hash_comment=path.suffix == ".toml",
         )
         versions = _toml_versions(text) if path.suffix == ".toml" else {}
+        local_props = dict(gradle_props)
+        if path.suffix != ".toml":
+            for pm in _GRADLE_PROP_ASSIGN.finditer(text):
+                local_props.setdefault(pm.group(1), pm.group(2).strip())
         rel_origin = path.relative_to(project).as_posix()
         for match in COORD.finditer(text):
             artifact, raw_ver = match.group(1), (match.group(2) or "")
             if not _artifact_matches(artifact, rules):
                 continue
-            version = _resolve_gradle_version(raw_ver, versions, gradle_props)
+            version = _resolve_gradle_version(raw_ver, versions, local_props)
             rank = 0 if _known(version) else 1
             candidates.append((rank, version, rel_origin))
+        if path.suffix != ".toml":
+            for match in _GRADLE_THREE_ARG.finditer(text):
+                artifact = match.group(1)
+                raw_ver = (match.group(2) or "").strip().strip("'\"")
+                if not _artifact_matches(artifact, rules):
+                    continue
+                version = _resolve_gradle_version(raw_ver, versions, local_props)
+                rank = 0 if _known(version) else 1
+                candidates.append((rank, version, rel_origin))
         if path.suffix == ".toml":
             for rank, version in _toml_inline_tables(text, versions, rules):
                 candidates.append((rank, version, rel_origin))

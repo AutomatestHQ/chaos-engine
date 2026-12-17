@@ -484,7 +484,7 @@ Implemented repository changes are not complete when the files exist only in
 the working tree or on a local branch. A local commit, a green test, or an
 open pull request is not completion. By default, finish the delivery:
 
-1. Commit on a `ChaosEngine/…` branch taken from the fetched default branch.
+1. Commit on a `ChaosEngine/…` branch (or a prefix/promotion branch configured in `.chaos-engine.toml` `git.branch_prefixes` / `git.promotion_branches`) taken from the fetched default branch.
 2. Push that branch.
 3. Open a pull request. This repository allows only merge commits (`gh pr merge --merge`).
 4. Watch required checks and merge the pull request. A green local test is not

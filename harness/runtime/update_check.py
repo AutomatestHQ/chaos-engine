@@ -52,7 +52,7 @@ def _installed_text(version_file: Path | None) -> str:
         return ""
 
 
-def _default_fetcher() -> str:
+def _default_fetcher(timeout: float = 1.5) -> str:
     import urllib.request
 
     request = urllib.request.Request(
@@ -62,7 +62,7 @@ def _default_fetcher() -> str:
             "User-Agent": "chaosengine-update-check",
         },
     )
-    with urllib.request.urlopen(request, timeout=2) as response:  # nosec B310 - fixed GitHub releases URL
+    with urllib.request.urlopen(request, timeout=min(1.5, float(timeout))) as response:  # nosec B310 - fixed GitHub releases URL
         payload = json.loads(response.read().decode("utf-8"))
     tag = payload.get("tag_name") if isinstance(payload, dict) else None
     if not isinstance(tag, str) or not tag.strip():
@@ -153,8 +153,51 @@ def format_update_offer(status: str, installed: str = "") -> str:
     current_note = f" (current {installed})" if installed else ""
     return (
         f"ChaosEngine update available: {remote}{current_note}. "
-        "Ask the user before running `tool.py upgrade` (never auto-apply)."
+        "Run `chaos-engine upgrade` or `tool.py upgrade` to update (never auto-applies)."
     )
+
+
+def daily_update_check_once(
+    state_root: Path,
+    *,
+    fetcher: Callable[[], object] | None = None,
+    installed_version: str | None = None,
+    confirm: bool = False,
+    installed: str | None = None,
+    apply: Callable[[str], None] | None = None,
+    version_file: Path | None = None,
+    timeout_seconds: float = 1.5,
+    today: str | None = None,
+) -> str:
+    """Run release check at most once per local calendar day under user ``state_root``."""
+    marker_path = Path(state_root) / "update-check-daily.json"
+    day_key = (today or time.strftime("%Y-%m-%d", time.localtime())).strip()
+    if marker_path.is_file() and not marker_path.is_symlink():
+        try:
+            loaded = json.loads(marker_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and str(loaded.get("date") or "") == day_key:
+                return "skipped"
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            pass
+    active_fetcher = fetcher if fetcher is not None else (lambda: _default_fetcher(timeout=timeout_seconds))
+    status = session_start_update_check(
+        fetcher=active_fetcher,
+        installed_version=installed_version,
+        confirm=confirm,
+        installed=installed,
+        apply=apply,
+        version_file=version_file,
+    )
+    current = installed if installed is not None else (installed_version or _installed_text(version_file))
+    try:
+        marker_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = marker_path.with_name(f".{marker_path.name}.{os.getpid()}.tmp")
+        payload = {"date": day_key, "ts": round(time.time(), 3), "status": status, "installed": current}
+        tmp_path.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp_path, marker_path)
+    except OSError:
+        pass
+    return status
 
 
 def session_update_check_once(
@@ -277,9 +320,10 @@ def update_check_cli(
 ) -> int:
     """Non-intrusive session update check CLI: offers upgrade when behind, never auto-applies."""
     if arguments and arguments[0] in {"--help", "-h", "help"}:
-        print("usage: tool.py update-check [--once] [--session ID] [--project DIR] [--json]")
+        print("usage: tool.py update-check [--once] [--daily] [--session ID] [--project DIR] [--json]")
         return 0
     once = False
+    daily = False
     json_out = False
     explicit_session = ""
     idx = 0
@@ -287,6 +331,8 @@ def update_check_cli(
         arg = arguments[idx]
         if arg == "--once":
             once = True
+        elif arg == "--daily":
+            daily = True
         elif arg == "--json":
             json_out = True
         elif arg == "--session" and idx + 1 < len(arguments):
@@ -295,7 +341,7 @@ def update_check_cli(
         elif arg.startswith("--session="):
             explicit_session = arg.split("=", 1)[1].strip()
         else:
-            print("usage: tool.py update-check [--once] [--session ID] [--project DIR] [--json]", file=sys.stderr)
+            print("usage: tool.py update-check [--once] [--daily] [--session ID] [--project DIR] [--json]", file=sys.stderr)
             return 2
         idx += 1
     version_file = installed_root / "VERSION"
@@ -306,12 +352,16 @@ def update_check_cli(
         release_override = os.environ.get("CHAOS_ENGINE_RELEASE_VERSION", "").strip()
         if release_override:
             fetcher = lambda: release_override
-    if once:
+    if daily:
+        up = _load_user_paths(installed_root)
+        daily_state = Path(up.state_dir()) if (state_root is None and up is not None and hasattr(up, "state_dir")) else resolved_state
+        status = daily_update_check_once(daily_state, fetcher=fetcher, version_file=version_file)
+    elif once:
         sid = _resolve_cli_session_id(installed_root, resolved_state, explicit_session)
         status = session_update_check_once(sid, resolved_state, fetcher=fetcher, version_file=version_file)
     else:
         status = session_start_update_check(fetcher=fetcher, version_file=version_file)
-    offer = format_update_offer(status)
+    offer = format_update_offer(status, _installed_text(version_file))
     if json_out:
         print(json.dumps({"status": status, "offer": offer}, sort_keys=True))
     elif offer:

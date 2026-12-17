@@ -23,9 +23,28 @@ _BEFORE: dict[Path, dict] = {}
 
 
 def assign_test_sandbox(environ: dict[str, str], worker_id: str) -> str:
-    """Each xdist worker gets its own sandbox. The controller snapshot stays controller-only."""
+    """Each xdist worker gets its own sandbox and isolated HOME/XDG/ChaosEngine user roots (#6239, #934)."""
     sandbox = tempfile.mkdtemp(prefix=f"ce-test-sandbox-{worker_id}-")
     environ["CHAOS_ENGINE_TEST_SANDBOX"] = sandbox
+    sb = Path(sandbox)
+    home = sb / "home"
+    data = sb / "data"
+    state = sb / "state"
+    config = sb / "config"
+    cache = sb / "cache"
+    for d in (home, data, state, config, cache):
+        d.mkdir(parents=True, exist_ok=True)
+    environ["HOME"] = str(home)
+    environ["USERPROFILE"] = str(home)
+    environ["XDG_DATA_HOME"] = str(data)
+    environ["XDG_STATE_HOME"] = str(state)
+    environ["XDG_CONFIG_HOME"] = str(config)
+    environ["XDG_CACHE_HOME"] = str(cache)
+    environ.pop("CHAOS_ENGINE_USER_HOME", None)
+    environ["CHAOS_ENGINE_USER_DIR"] = str(data / "chaos-engine")
+    environ["CHAOS_ENGINE_STATE_DIR"] = str(state / "chaos-engine")
+    environ["CHAOS_ENGINE_CONFIG_HOME"] = str(config / "chaos-engine")
+    environ["CHAOS_ENGINE_CACHE_DIR"] = str(cache / "chaos-engine")
     return sandbox
 
 

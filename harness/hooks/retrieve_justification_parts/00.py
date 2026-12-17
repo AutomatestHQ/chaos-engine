@@ -287,6 +287,11 @@ def _repo_root_for_target(path: Path) -> Path | None:
         cur = cur.parent
     non_project_roots: set[Path] = set()
     raw_specials: list[Path] = []
+    try:
+        from hooks._part_loader import non_project_host_roots as _host_roots
+        non_project_roots.update(_host_roots())
+    except ImportError:
+        pass
     home = _ce_safe_home()
     if home is not None:
         raw_specials.append(home)

@@ -77,7 +77,7 @@ One file. Each card keeps its rules. Anchors match the old filenames.
 
 Arabic text is set on a page, slide, still or video, or a layout is
 mirrored for RTL. Extends [L02](#mixed-script-captions) and
-[W06](../web-craft/web-typography-measured.md).
+[W06](../web-craft/web-tokens-type-a11y.md#w06-measured-web-type).
 
 ## Rules
 
@@ -758,7 +758,7 @@ Multi-block CMS: read back current block == expected pre-text before paste/save.
 
 Authoring paste HTML/CSS for a hosted builder Code block under existing site
 chrome. Extends [L23](#hosted-cms-no-dup-chrome), [L25](#hosted-cms-owns-meta),
-and [hosted-cms-embed](../site-builders/hosted-cms-embed.md).
+and [hosted-cms-embed](../site-builders/index.md#hosted-cms-embed-playbook).
 
 ## Rules
 
@@ -1283,8 +1283,8 @@ extends [C10 hooks](../craft/hooks.md) and [D13 cutting](../cutting-pacing.md).
 ## Use when
 
 A Code-block paste references images, posters, or logos. Extends
-[hosted-cms-embed](../site-builders/hosted-cms-embed.md) and
-[Squarespace 7.1](../site-builders/squarespace-7-1.md) Media.
+[hosted-cms-embed](../site-builders/index.md#hosted-cms-embed-playbook) and
+[Squarespace 7.1](../site-builders/index.md#squarespace-71-without-javascript) Media.
 
 ## Rules
 
@@ -1317,7 +1317,7 @@ A CSP guess without a probe either blocks inlines or ships fragile URLs.
 
 Pasting a self-contained product or landing snippet into a hosted builder
 Code block (or equivalent) that already has site chrome. Playbook:
-[hosted-cms-embed](../site-builders/hosted-cms-embed.md).
+[hosted-cms-embed](../site-builders/index.md#hosted-cms-embed-playbook).
 
 ## Rules
 
@@ -1356,8 +1356,8 @@ sticky height stays correct across themes.
 ## Use when
 
 Authoring paste HTML for a hosted builder that already manages SEO and
-social tags. Extends [hosted-cms-embed](../site-builders/hosted-cms-embed.md)
-and [Squarespace 7.1](../site-builders/squarespace-7-1.md) Source vs rendered.
+social tags. Extends [hosted-cms-embed](../site-builders/index.md#hosted-cms-embed-playbook)
+and [Squarespace 7.1](../site-builders/index.md#squarespace-71-without-javascript) Source vs rendered.
 
 ## Rules
 
@@ -1392,7 +1392,7 @@ block.
 
 A product embed must survive hosted-builder global type/colour and
 `img{width:100%}` overrides. Playbook:
-[hosted-cms-embed](../site-builders/hosted-cms-embed.md).
+[hosted-cms-embed](../site-builders/index.md#hosted-cms-embed-playbook).
 
 ## Rules
 
@@ -1541,7 +1541,7 @@ Shared helper: [`human_cue.py`](../../scripts/human_cue.py).
 
 Custom CSS for a hosted site builder is compiled by **LESS 1.3.3** (Squarespace
 Custom CSS and similar). Companion detail lives in
-[squarespace-7-1](../site-builders/squarespace-7-1.md). Phone gutter parity
+[squarespace-7-1](../site-builders/index.md#squarespace-71-without-javascript). Phone gutter parity
 after a CSS paste is [L27](#full-width-embed); re-verify live is
 [L31](#paste-then-reverify).
 
@@ -1580,7 +1580,7 @@ editor hides.
 A Code-block paste was saved in a hosted builder. Extends core
 [ui-delivery](../../../../harness/references/ui-delivery.md) and
 [D04 web interface audit](../web-interface-audit.md). Playbook:
-[hosted-cms-embed](../site-builders/hosted-cms-embed.md).
+[hosted-cms-embed](../site-builders/index.md#hosted-cms-embed-playbook).
 
 ## Rules
 
@@ -1686,7 +1686,7 @@ Burned-in captions, hook lines or labels mix RTL and Latin. It extends
    «help--»). Use ASCII ' inside a word, or wrap the whole run, neutrals
    included, in LRI U+2066 ... PDI U+2069. The rule covers hook and
    label text, not only SRT. Scope: isolates are for burned captions and
-   HTML only, never PPTX; decks use native `rtl="1"` ([S03](../slides/arabic-pptx-native-bidi.md)).
+   HTML only, never PPTX; decks use native `rtl="1"` ([S03](../slides/slides-bidi-and-pptxgenjs.md#s03-pptx-native-rtl)).
 10. «70%» showing as «%70» in an Arabic line is normal RTL order: warn,
     never fail.
 11. Render CSS: `unicode-bidi: plaintext` **ignores** `dir=rtl` and takes
@@ -1923,7 +1923,7 @@ headers are the only safe place to set crawl policy.
 ## Use when
 
 Automating or hand-pasting into a hosted builder Code block. Reinforces
-[Squarespace 7.1](../site-builders/squarespace-7-1.md) paste-source rule
+[Squarespace 7.1](../site-builders/index.md#squarespace-71-without-javascript) paste-source rule
 and [L28](#live-verify-cms-embed).
 
 ## Rules
@@ -2655,7 +2655,7 @@ A talk chapter, Short, podcast clip or other captioned video is about to be
 **SIGN**ed, scheduled or uploaded. Extends [L02](#mixed-script-captions),
 [L06](#caption-video-qc), [L13](#perceptual-acceptance),
 [L14](#band-coverage-gate), [L35](#video-caption-handoff) and
-[V07](../video-craft/shorts-safe-area-captions.md).
+[V07](../video-craft/video-craft-cards.md#v07-shorts-safe-area-and-caption-groups).
 
 ## Rules
 
