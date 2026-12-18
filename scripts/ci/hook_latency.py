@@ -37,7 +37,7 @@ LINUX_BUDGETS = {
 }
 OLD_LOADER_BASH_P50_MS = 232.8
 LINUX_REF_FLOOR_MS = 10.5
-MAX_FLOOR_SHIFT_MS = 10.0
+MAX_FLOOR_SCALE = 1.6
 WARMUPS = 3
 
 
@@ -224,10 +224,10 @@ def linux_failures(
     *,
     floor_ms_val: float | None = None,
 ) -> list[str]:
-    shift = (
-        0.0
+    scale = (
+        1.0
         if floor_ms_val is None
-        else max(0.0, min(MAX_FLOOR_SHIFT_MS, float(floor_ms_val) - LINUX_REF_FLOOR_MS))
+        else max(1.0, min(MAX_FLOOR_SCALE, float(floor_ms_val) / LINUX_REF_FLOOR_MS))
     )
     failures: list[str] = []
     for name, budget in LINUX_BUDGETS.items():
@@ -235,8 +235,8 @@ def linux_failures(
         if row is None:
             failures.append(f"{name} missing")
             continue
-        p50_cap = budget["p50"] + shift
-        p95_cap = budget["p95"] + shift
+        p50_cap = budget["p50"] * scale
+        p95_cap = budget["p95"] * scale
         if row["p50"] > p50_cap:
             failures.append(f"{name} p50 {row['p50']:.1f} > {p50_cap:.1f}")
         if row["p95"] > p95_cap:

@@ -410,6 +410,9 @@ _DELETE_STYLE_FLAG = re.compile(r"^-(?:[A-Za-z]*[rR]|[A-Za-z]*f[A-Za-z]*)$|^--(?
 _INDIRECT_LAUNCHERS = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "python", "python3", "perl", "ruby", "node", "eval"})
 _SPAN: contextvars.ContextVar[str] = contextvars.ContextVar("ce_delete_span", default="")
 _COMMAND: contextvars.ContextVar[str] = contextvars.ContextVar("ce_delete_command", default="")
+_CWD: contextvars.ContextVar[Path | None] = contextvars.ContextVar("ce_delete_cwd", default=None)
+_PY_RE = re.compile(r"python(?:3(?:\.\d+)?)?(?:\.exe)?")
+_PY_FLAGS = frozenset({"-B", "-E", "-I", "-O", "-OO", "-q", "-s", "-S", "-u"})
 
 
 def _note_span(words: list[str]) -> None:
@@ -424,14 +427,9 @@ def _command_has_delete_hint(command: str) -> bool:
     """True when the full command text builds or names a delete."""
     if not command:
         return True
-    return bool(
-        DELETE_WORD.search(command)
-        or RMTREE.search(command)
-        or PATHLIB_DELETE.search(command)
-        or PY_DELETE_HINT.search(command)
-        or _EVAL_WORD.search(command)
-        or _PS_DELETE_HINT.search(command)
-    )
+    s, g = globals().get("_strip_top_level_gh_heredocs"), globals().get("_is_gh_body_command")
+    texts = [*(lambda a, b: (a, *b))(*s(command))] if (s and g and g(command)) else [command]
+    return any(DELETE_WORD.search(t) or RMTREE.search(t) or PATHLIB_DELETE.search(t) or PY_DELETE_HINT.search(t) or _EVAL_WORD.search(t) or _PS_DELETE_HINT.search(t) for t in texts)
 
 
 def _simple_head_name(head: str) -> str | None:
@@ -549,6 +547,49 @@ def _joined_expansion_is_delete(head: str, command: str) -> bool:
     return bool(_DELETE_STEM.fullmatch(folded) or folded == "remove-item")
 
 
+def _safe_var_py(cmd: str, name: str, words: list[str]) -> bool:
+    if re.search(r"\$\{![^}]+\}", cmd): return False
+    try: ev = _parse_shell(cmd)
+    except ValueError: return False
+    seen = cd = False; sep = ""; calls = []
+    for k, p in ev:
+        if k == "sep": sep = str(p); continue
+        if k != "cmd" or not isinstance(p, _SimpleCommand): continue
+        for w in p.words:
+            m = _ASSIGNMENT_WORD.fullmatch(w)
+            if not m: continue
+            if m.group("append") == "+=": return False
+            if m.group("name") == name:
+                v = m.group("value")
+                if not v or UNSURE.search(v) or any(c.isspace() for c in v) or not _PY_RE.fullmatch(v.replace("\\", "/").rsplit("/", 1)[-1]): return False
+                seen = True
+        ch, rest = _head(p.words)
+        if ch in {"eval", "declare", "typeset"} or (ch == "printf" and "-v" in rest) or (ch == "read" and name in rest): return False
+        cd = cd or ch in {"cd", "pushd"}
+        if _simple_head_name(ch) == name:
+            if p.heredocs or p.here_strings or sep in {"|", "|&"}: return False
+            calls.append(rest)
+        sep = ""
+    if not seen: return False
+    cur = _head(words)[1]
+    if cur not in calls: calls.append(cur)
+    base = _CWD.get() or Path.cwd()
+    for rest in calls:
+        i = next((j for j, a in enumerate(rest) if a not in _PY_FLAGS), len(rest))
+        if i >= len(rest) or rest[i].startswith("-") or UNSURE.search(rest[i]): return False
+        raw = os.path.expanduser(rest[i])
+        if cd and not os.path.isabs(raw): return False
+        try:
+            with os.fdopen(os.open(Path(raw) if os.path.isabs(raw) else base / raw, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)), "rb") as fh:
+                st = os.fstat(fh.fileno())
+                if not stat.S_ISREG(st.st_mode) or st.st_size > 262144: return False
+                data = fh.read(262145)
+            src = data.decode("utf-8") if len(data) <= 262144 else None
+            if src is None or (ast.parse(src) and _python_entries(src)): return False
+        except (OSError, UnicodeDecodeError, SyntaxError, ValueError, Unsure): return False
+    return True
+
+
 def _refuse_computed_head(head: str, words: list[str]) -> None:
     """Refuse a head this parser cannot see, except a plain ``$VAR`` with no delete hint.
 
@@ -574,7 +615,7 @@ def _refuse_computed_head(head: str, words: list[str]) -> None:
         and not _command_has_delete_hint(command)
         and not _has_delete_stem(identifier)
         and not has_delete_flag
-        and _computed_head_assignment_safe(command, identifier)
+        and (_computed_head_assignment_safe(command, identifier) or _safe_var_py(command, identifier, words))
     ):
         return
     # A substitution or property expansion is a delete only when the command

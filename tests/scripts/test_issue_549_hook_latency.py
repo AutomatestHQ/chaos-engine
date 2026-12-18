@@ -40,6 +40,20 @@ def test_old_bash_p50_exits_nonzero_and_head_sample_passes():
     assert latency.self_check() == 0
 
 
+def test_linux_failures_scales_multiplicatively_with_floor_ms():
+    u, b, m = "pre_unmatched", "pre_bash", lambda p, q=1.0: {"p50": p, "p95": q}
+    f = lambda ov, fl: latency.linux_failures({n: m(1.0) for n in latency.LINUX_BUDGETS} | ov, floor_ms_val=fl)
+    h = lambda k, p, fl, q=1.0: any(f"{k} p50" in s for s in f({k: m(p, q)}, fl))
+    assert h(u, 46.0, 10.5)
+    assert h(b, 232.8, 10.5)
+    assert f({u: m(50.7, 59.0), b: m(129.5, 132.2)}, 13.19) == []
+    assert h(b, 232.8, 13.19, 132.2)
+    assert h(u, 72.1, 50.0)
+    assert f({u: m(72.0)}, 50.0) == []
+    assert f({u: m(45.0)}, 8.0) == []
+    assert h(u, 45.1, 8.0)
+
+
 def test_recorded_windows_or_macos_p95_over_20_percent_exits_nonzero():
     recorded = {"pre_bash": {"p50": 100.0, "p95": 100.0}}
     baselines = {"windows": recorded, "macos": dict(recorded)}

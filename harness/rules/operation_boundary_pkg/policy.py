@@ -44,11 +44,13 @@ from .parser import (
     _REMOTE_ADD,
     _UNSAFE_ARG,
     _command_basename,
-    _command_pieces,
+    _consume_heredoc,
     _escaped,
     _has_git_push,
+    _heredoc_delimiter,
     _is_approve_invocation,
     _normalized,
+    _raw_command_pieces,
     _shell_statements,
     _strip_unquoted_comment,
     _unquoted_code,
@@ -115,21 +117,13 @@ def _collapsed_force(command: str) -> bool:
     """
     if "\n" not in (command or "") and "\r" not in (command or "") and _is_approve_invocation(command):
         return False
-    segments = [
-        cleaned
-        for part in _shell_statements(command or "")
-        for cleaned in (strip_non_shell_heredocs(part, keep_unquoted_substitutions=True),)
-        if _has_git_push(cleaned)
-    ]
+    segments = [p for p in _hparts(command or "") if _has_git_push(p)]
     return any(_FORCE.search(part) for part in segments)
 
 
 def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
     text = _normalized(command)
-    pieces = [
-        strip_non_shell_heredocs(part, keep_unquoted_substitutions=True)
-        for part in _command_pieces(command or "")
-    ]
+    pieces = _hparts(command or "")
     segments = [
         part
         for part in pieces
@@ -428,7 +422,7 @@ def head_destination_block(root: Path, command: str) -> str | None:
     rev-parse only.
     """
     root_path = Path(root)
-    pieces = _command_pieces(command or "")
+    pieces = [part for raw in _raw_command_pieces(command or "") for part in _shell_statements(raw)]
     prefixed = _leading_directory(pieces, root_path)
     for part in pieces:
         if _is_approve_invocation(part):
@@ -624,42 +618,89 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
     return ""
 
 
-def _is_shell_or_script_heredoc(statement: str) -> bool:
-    """True when a heredoc statement executes via a shell/interpreter or writes a script file."""
-    opener = statement.split("\n", 1)[0].split("\r", 1)[0]
+def _sh_head(h): return not h or h in _HEREDOC_SHELL_HEADS or h.startswith("python")
+
+
+def _sp(ts, ops):
+    out, cur = [], []
+    for t in ts:
+        if t in ops: cur and out.append(cur); cur = []
+        else: cur.append(t)
+    return out + ([cur] if cur else [])
+
+
+def _hparts(cmd, fb=0):
+    return [p for r in _raw_command_pieces(cmd) or ([cmd] if fb else []) for c in (strip_non_shell_heredocs(r),) for p in (_shell_statements(c) or [c])]
+
+
+def _is_shell_heredoc(s):
+    op = s.split("\n", 1)[0].split("\r", 1)[0]
     try:
         import shlex
-
-        tokens = shlex.split(opener, posix=True)
-    except ValueError:
-        return True
-    head = _effective_heredoc_head(tokens, 0)
-    if not head or head in _HEREDOC_SHELL_HEADS or head.startswith("python"):
-        return True
-    # Piped heredocs (e.g. `cat <<'EOF' | sh`, `cat <<'EOF' | env sh`) still execute as shell code.
-    for pos, raw_tok in enumerate(tokens):
-        if raw_tok in {"|", "|&"} and pos + 1 < len(tokens):
-            pipe_head = _effective_heredoc_head(tokens, pos + 1)
-            if pipe_head in _HEREDOC_SHELL_HEADS or pipe_head.startswith("python"):
-                return True
-    # File writers (`cat <<EOF>f.sh`, `tee f.sh`, `dd of=f.sh`) whose target has a script extension stay protected.
-    for raw_tok in tokens:
-        for part in (_strip_opener_token(raw_tok), raw_tok.rsplit(">", 1)[-1] if ">" in raw_tok else ""):
-            cand = part.lstrip(">")
-            if cand.casefold().startswith("of="):
-                cand = cand[3:]
-            if cand and cand.casefold().endswith(_SCRIPT_EXTS):
-                return True
+        lx = shlex.shlex(op, posix=True, punctuation_chars=";&|<>"); lx.whitespace_split = True
+        toks = list(lx)
+    except ValueError: return True
+    for pp in _sp(toks, {";", "&&", "||", "&"}):
+        if not any(t.startswith("<<") and not t.startswith("<<<") for t in pp): continue
+        for st in _sp(pp, {"|", "|&"}):
+            h = _effective_heredoc_head(st, 0)
+            if _sh_head(h): return True
+            for i, t in enumerate(st):
+                p = st[i - 1] if i else ""
+                c = t if p.endswith(">") and not t.startswith(">") else t[3:] if h == "dd" and t.casefold().startswith("of=") else t if h == "tee" and not t.startswith("-") else ""
+                if c and c.casefold().endswith(_SCRIPT_EXTS): return True
     return False
+
+
+def _scan_cs(tx, st):
+    i, n, d, q, pd = st, len(tx), 1, "", []
+    while i < n and d:
+        c = tx[i]
+        if q:
+            if c == q and (q == "'" or not _escaped(tx, i)): q = ""
+            i += 1
+        elif c in "'\"": q = c; i += 1
+        elif c == "\\" and i + 1 < n: i += 2
+        elif c == "#" and (i == st or tx[i - 1] in " \t\n\r"):
+            while i < n and tx[i] not in "\n\r": i += 1
+        elif (f := _heredoc_delimiter(tx, i)) is not None:
+            pd.append((f[0], tx.startswith("<<-", i))); i = f[1]
+        elif pd and c in "\n\r":
+            i += 1 + (c == "\r" and i + 1 < n and tx[i + 1] == "\n")
+            while pd: dl, s = pd.pop(0); i = _consume_heredoc(tx, i, dl, [], s)
+        else: d += (c == "(") - (c == ")"); i += 1
+    return i if d == 0 else None
+
+
+def _outer_sh(p):
+    for s in (";", "&&", "||", "|&", "|", "&", "\n", "\r"):
+        if s in p: p = p.rsplit(s, 1)[-1]
+    t = p.split()
+    return not t or _sh_head(_effective_heredoc_head(t, 0))
+
+
+def _strip_dq_cmdsub(tx, kw):
+    if "$(" not in tx or "<<" not in tx: return tx
+    out, i, n, q, dq = [], 0, len(tx), "", 0
+    while i < n:
+        c = tx[i]
+        if q != "'" and c == "\\" and i + 1 < n: out.append(tx[i:i + 2]); i += 2; continue
+        if q == '"' and tx.startswith("$(", i) and not _outer_sh("".join(out[:dq])) and (e := _scan_cs(tx, i + 2)) is not None:
+            inn = tx[i + 2:e - 1]
+            out.append("$(" + "\n".join(strip_non_shell_heredocs(p, keep_unquoted_substitutions=kw) for p in (_raw_command_pieces(inn) or [inn])) + ")")
+            i = e; continue
+        if not q and c in "'\"": q = c; dq = len(out) if c == '"' else dq
+        elif c == q: q = ""
+        out.append(c); i += 1
+    return "".join(out)
 
 
 def strip_non_shell_heredocs(statement: str, *, keep_unquoted_substitutions: bool = True) -> str:
     """Strip heredoc bodies attached to non-shell CLIs while preserving shell heredocs."""
     if "<<" not in statement or ("\n" not in statement and "\r" not in statement):
         return statement
-    if _is_shell_or_script_heredoc(statement):
-        return statement
-    return strip_heredoc_bodies(statement, keep_unquoted_substitutions=keep_unquoted_substitutions)
+    c = _strip_dq_cmdsub(statement, keep_unquoted_substitutions)
+    return c if _is_shell_heredoc(c) else strip_heredoc_bodies(c, keep_unquoted_substitutions=keep_unquoted_substitutions)
 
 
 def relayed_delete_block(command: str) -> str | None:
@@ -677,16 +718,11 @@ def relayed_delete_block(command: str) -> str | None:
     folded = text.casefold()
     if "delete" not in folded and "cleanup" not in folded:
         return None
-    statements = _command_pieces(text) or [text]
-    for statement in statements:
+    for statement in _hparts(text, 1):
         stripped = _strip_unquoted_comment(statement)
-        if (
-            _DELETE_CHECK_INVOCATION.search(stripped)
-            and not _exemption_is_unsafe(stripped)
-        ):
+        if _DELETE_CHECK_INVOCATION.search(stripped) and not _exemption_is_unsafe(stripped):
             continue
-        no_heredoc = strip_non_shell_heredocs(stripped, keep_unquoted_substitutions=True)
-        candidate = _strip_non_delete_text_flags(no_heredoc)
+        candidate = _strip_non_delete_text_flags(stripped)
         if _DELETE.search(candidate) and _DELETE_CODE.search(candidate):
             return "relayed-delete-code"
     return None

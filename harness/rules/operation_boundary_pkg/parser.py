@@ -78,7 +78,7 @@ def _shell_statements(command: str) -> list[str]:
     parts: list[str] = []
     buf: list[str] = []
     quote = ""
-    pending: list[str] = []
+    pending: list[tuple[str, bool]] = []
     index = 0
 
     def append_quoted(mark: str, cursor: int) -> int:
@@ -106,7 +106,8 @@ def _shell_statements(command: str) -> list[str]:
                 buf.append("\n")
                 index += 1
             while pending:
-                index = _consume_heredoc(command, index, pending.pop(0), buf)
+                delim, strip_tabs = pending.pop(0)
+                index = _consume_heredoc(command, index, delim, buf, strip_tabs)
             parts.append("".join(buf))
             buf = []
             continue
@@ -149,7 +150,7 @@ def _shell_statements(command: str) -> list[str]:
                 delim, end = found
                 buf.append(command[index:end])
                 index = end
-                pending.append(delim)
+                pending.append((delim, command.startswith("<<-", index)))
                 continue
         if char in "\n\r":
             parts.append("".join(buf))
@@ -372,7 +373,7 @@ def _command_words(text: str, heredocs: list[str] | None = None) -> list[str]:
                 if newline < 0:
                     break
                 body: list[str] = []
-                index = _consume_heredoc(text, newline + 1, delim, body)
+                index = _consume_heredoc(text, newline + 1, delim, body, text.startswith("<<-", index))
                 if heredocs is not None:
                     heredocs.append(_strip_heredoc_closer("".join(body), delim))
                 continue
@@ -781,7 +782,7 @@ def _escaped(text: str, index: int) -> bool:
     return count % 2 == 1
 
 
-def _skip_line_body(part: str, index: int, delim: str) -> int:
+def _skip_line_body(part: str, index: int, delim: str, strip_tabs: bool = False) -> int:
     """Index after the here-document body that starts at index."""
     line: list[str] = []
     while index < len(part):
@@ -791,7 +792,8 @@ def _skip_line_body(part: str, index: int, delim: str) -> int:
             index += 1
             char = "\n"
         if char in "\n\r":
-            if "".join(line) == delim:
+            cand = "".join(line)
+            if (cand.lstrip("\t") if strip_tabs else cand) == delim:
                 return index
             line = []
             continue
@@ -849,7 +851,7 @@ def _comment_is_open(part: str) -> bool:
 
 def _heredoc_delimiter(text: str, index: int) -> tuple[str, int] | None:
     """Return the delimiter and the index after ``<<word`` when one starts here."""
-    if not text.startswith("<<", index):
+    if not text.startswith("<<", index) or text.startswith("<<<", index):
         return None
     cursor = index + 2
     if cursor < len(text) and text[cursor] == "-":
@@ -858,23 +860,34 @@ def _heredoc_delimiter(text: str, index: int) -> tuple[str, int] | None:
         cursor += 1
     if cursor >= len(text) or text[cursor] in "\n\r;&|<>()":
         return None
-    if text[cursor] in {"'", '"'}:
-        mark = text[cursor]
-        cursor += 1
-        start = cursor
-        while cursor < len(text) and text[cursor] != mark:
+    parts: list[str] = []
+    n = len(text)
+    while cursor < n and text[cursor] not in " \t\n\r;&|<>()":
+        ch = text[cursor]
+        if ch in {"'", '"'}:
             cursor += 1
-        delim = text[start:cursor]
-        if cursor < len(text):
+            start = cursor
+            while cursor < n and text[cursor] != ch and text[cursor] not in "\n\r":
+                if ch == '"' and text[cursor] == "\\" and cursor + 1 < n and text[cursor + 1] in {'"', "\\"}:
+                    parts.extend((text[start:cursor], text[cursor + 1]))
+                    cursor += 2
+                    start = cursor
+                    continue
+                cursor += 1
+            parts.append(text[start:cursor])
+            cursor += cursor < n and text[cursor] == ch
+        elif ch == "\\" and cursor + 1 < n:
+            nxt = text[cursor + 1]
+            if nxt in "\n\r":
+                cursor += 2 + (nxt == "\r" and cursor + 2 < n and text[cursor + 2] == "\n")
+                continue
+            parts.append(nxt)
+            cursor += 2
+        else:
+            parts.append(ch)
             cursor += 1
-        return delim, cursor
-    start = cursor
-    while cursor < len(text) and text[cursor] not in " \t\n\r;&|<>()":
-        cursor += 2 if text[cursor] == "\\" and cursor + 1 < len(text) else 1
-    delim = text[start:cursor].replace("\\", "")
-    if not delim:
-        return None
-    return delim, cursor
+    delim = "".join(parts)
+    return (delim, cursor) if delim else None
 
 
 def _advance_past_heredoc(text: str, index: int) -> int | None:
@@ -891,10 +904,10 @@ def _advance_past_heredoc(text: str, index: int) -> int | None:
             and cursor + 1 < len(text)
             and text[cursor + 1] == "\n"
         )
-    return _skip_line_body(text, cursor, delim)
+    return _skip_line_body(text, cursor, delim, text.startswith("<<-", index))
 
 
-def _consume_heredoc(text: str, index: int, delim: str, buf: list[str]) -> int:
+def _consume_heredoc(text: str, index: int, delim: str, buf: list[str], strip_tabs: bool = False) -> int:
     """Append one here-document body. ``index`` is the first body character."""
     line: list[str] = []
     while index < len(text):
@@ -906,7 +919,8 @@ def _consume_heredoc(text: str, index: int, delim: str, buf: list[str]) -> int:
             index += 1
             char = "\n"
         if char in "\n\r":
-            if "".join(line) == delim:
+            cand = "".join(line)
+            if (cand.lstrip("\t") if strip_tabs else cand) == delim:
                 return index
             line = []
             continue
@@ -1006,7 +1020,7 @@ def _fold_command_syntax(
     index: int,
     buf: list[str],
     pieces: list[str],
-    pending: list[str],
+    pending: list[tuple[str, bool]],
     quote: str,
     ticks: bool,
     depth: int,
@@ -1041,7 +1055,7 @@ def _fold_command_syntax(
     if found is not None:
         delim, end = found
         buf.append(text[index:end])
-        pending.append(delim)
+        pending.append((delim, text.startswith("<<-", index)))
         return end
     if pending and text[index] in "\n\r":
         buf.append(text[index])
@@ -1050,7 +1064,8 @@ def _fold_command_syntax(
             buf.append("\n")
             index += 1
         while pending:
-            index = _consume_heredoc(text, index, pending.pop(0), buf)
+            delim, strip_tabs = pending.pop(0)
+            index = _consume_heredoc(text, index, delim, buf, strip_tabs)
         if depth == 0:
             pieces.append("".join(buf))
             buf.clear()
@@ -1069,17 +1084,12 @@ def _is_approve_invocation(part: str) -> bool:
     return _UNSAFE_ARG.search(code[marker + 4 :]) is None
 
 
-def _command_pieces(command: str) -> list[str]:
-    """One shell statement per piece.
-
-    A backslash-newline is removed, except inside a comment, where the next
-    line is a new command. A newline inside quotes, ``$(...)``, backticks,
-    parentheses, or a here-document stays in that command.
-    """
+def _raw_command_pieces(command: str) -> list[str]:
+    """Split on unquoted newlines while keeping each heredoc with its opener line."""
     text = command or ""
     pieces: list[str] = []
     buf: list[str] = []
-    pending: list[str] = []
+    pending: list[tuple[str, bool]] = []
     quote = ""
     depth = 0
     ticks = False
@@ -1145,8 +1155,13 @@ def _command_pieces(command: str) -> list[str]:
         buf.append(char)
         index += 1
     pieces.append("".join(buf))
+    return pieces
+
+
+def _command_pieces(command: str) -> list[str]:
+    """One shell statement per piece."""
     statements: list[str] = []
-    for piece in pieces:
+    for piece in _raw_command_pieces(command):
         statements.extend(_shell_statements(piece))
     return statements
 
@@ -1160,7 +1175,7 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
     if "<<" not in text or ("\n" not in text and "\r" not in text):
         return text
     out: list[str] = []
-    pending: list[tuple[str, bool]] = []
+    pending: list[tuple[str, bool, bool]] = []
     quote = ""
     ticks = False
     index = 0
@@ -1200,7 +1215,7 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
             delim, end = found
             raw_slice = text[index:end]
             out.append(raw_slice)
-            pending.append((delim, _heredoc_delim_quoted(raw_slice)))
+            pending.append((delim, _heredoc_delim_quoted(raw_slice), raw_slice.startswith("<<-")))
             index = end
             continue
         if pending and char in "\n\r":
@@ -1210,9 +1225,9 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
                 out.append("\n")
                 index += 1
             while pending:
-                delim, quoted_delim = pending.pop(0)
+                delim, quoted_delim, strip_tabs = pending.pop(0)
                 body_buf: list[str] = []
-                index = _consume_heredoc(text, index, delim, body_buf)
+                index = _consume_heredoc(text, index, delim, body_buf, strip_tabs)
                 body_text = "".join(body_buf)
                 if keep_unquoted_substitutions and not quoted_delim and ("$(" in body_text or "`" in body_text):
                     out.append(body_text)

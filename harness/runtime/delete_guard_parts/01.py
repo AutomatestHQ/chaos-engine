@@ -125,6 +125,75 @@ def _module_dict_delete_label(
     return kind
 
 
+def _safe_temp_cleanup_ids(tree, tf, mk, ntf, ct, pm, om, uf):
+    r, EX, I, N, A, C, K = set(), {"FileNotFoundError", "OSError"}, isinstance, ast.Name, ast.Attribute, ast.Call, ast.Constant
+    SC = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+    def one(n): return I(n, C) and len(n.args) == 1 and not n.keywords
+    def kw(n, k, v): return any(x.arg == k and I(x.value, K) and x.value.value is v for x in n.keywords)
+    def ta(n):
+        if I(n, K) and I(n.value, str): s = n.value; return s.endswith(".tmp") and "/" not in s and "\\" not in s
+        if I(n, ast.BinOp) and I(n.op, ast.Add): return ta(n.right)
+        return I(n, ast.JoinedStr) and bool(n.values) and ta(n.values[-1])
+    def tc(n, ns, a, df=0):
+        f = n.func if I(n, C) else None
+        return f is not None and ((I(f, N) and f.id in ns) or (I(f, A) and I(f.value, N) and f.value.id in tf and f.attr == a)) and (not df or kw(n, "delete", False))
+    def scan(sc):
+        cn, dq, tcs, ncs, ac, bd = {}, set(), set(), set(), [], getattr(sc, "body", ())
+        if I(sc, SC[:2]):
+            a = sc.args; dq.update(x.arg for x in (*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg) if x)
+        def nt(nm, v):
+            if tc(v, ntf, "NamedTemporaryFile", 1): ncs.add(nm)
+            elif one(v) and I(v.func, A) and v.func.attr in {"with_suffix", "with_name"} and ta(v.args[0]): tcs.add(nm)
+            else: ac.append((nm, v))
+        st = list(bd)
+        while st:
+            c = st.pop()
+            if I(c, SC):
+                if hasattr(c, "name"): dq.add(c.name)
+                if not I(c, ast.Lambda): scan(c)
+                continue
+            if I(c, N):
+                if I(c.ctx, ast.Store): cn[c.id] = cn.get(c.id, 0) + 1
+                elif I(c.ctx, ast.Del): dq.add(c.id)
+            elif I(c, (ast.Global, ast.Nonlocal)): dq.update(c.names)
+            elif I(c, (ast.Import, ast.ImportFrom)): dq.update(x.asname or x.name.split(".")[0] for x in c.names)
+            elif I(c, ast.ExceptHandler) and c.name: dq.add(c.name)
+            elif I(c, ast.Assign) and len(c.targets) == 1:
+                t = c.targets[0]
+                if I(t, (ast.Tuple, ast.List)) and len(t.elts) == 2 and I(t.elts[1], N) and tc(c.value, mk, "mkstemp"): tcs.add(t.elts[1].id)
+                elif I(t, N): nt(t.id, c.value)
+            elif I(c, ast.AnnAssign) and c.value is not None and I(c.target, N): nt(c.target.id, c.value)
+            elif I(c, (ast.With, ast.AsyncWith)):
+                for it in c.items:
+                    if I(it.optional_vars, N) and tc(it.context_expr, ntf, "NamedTemporaryFile", 1): ncs.add(it.optional_vars.id)
+            st.extend(ast.iter_child_nodes(c))
+        ok = lambda n: cn.get(n) == 1 and n not in dq
+        sn, sv = {n for n in ncs if ok(n)}, {n for n in tcs if ok(n)}
+        def it(n):
+            if I(n, N): return n.id in sv
+            if I(n, A) and I(n.value, N): return n.attr == "name" and n.value.id in sn
+            return one(n) and _ast_is_path_ctor(n.func, ct, pm) and it(n.args[0])
+        sv.update(n for n, v in ac if ok(n) and it(v))
+        def w(n, cl, sp):
+            if I(n, SC): return
+            if I(n, ast.Try):
+                ns = sp or any(t is None or (I(t, N) and t.id in EX) or (I(t, ast.Tuple) and any(I(e, N) and e.id in EX for e in t.elts)) for h in n.handlers for t in (h.type,))
+                for b, c2, s2 in ((n.body, cl, ns), (n.orelse, cl, sp), (n.finalbody, 1, sp)):
+                    for s in b: w(s, c2, s2)
+                for h in n.handlers:
+                    if h.type: w(h.type, cl, sp)
+                    for s in h.body: w(s, 1, sp)
+                return
+            if I(n, C) and cl:
+                f = n.func; fa = I(f, A) and f.attr == "unlink"
+                if ((I(f, N) and f.id in uf) or (fa and I(f.value, N) and f.value.id in om)) and sp and (a := _call_path_arg(n)) is not None and it(a): r.add(id(n))
+                elif fa and it(f.value) and (sp or kw(n, "missing_ok", True)): r.add(id(n))
+            for ch in ast.iter_child_nodes(n): w(ch, cl, sp)
+        for s in bd: w(s, 0, 0)
+    scan(tree)
+    return r
+
+
 def _python_entries(segment: str) -> list[tuple[str, bool]]:
     """Return (path, follow_symlinks) for actual Python delete calls in ``segment`` via AST."""
     try:
@@ -137,6 +206,8 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
     shutil_mods: set[str] = {"shutil"}
     os_mods: set[str] = {"os"}
     pathlib_mods: set[str] = {"pathlib"}
+    tf_mods = {"tempfile"}
+    mk_names, ntf_names, unlink_funcs = set(), set(), set()
     path_ctors: set[str] = set(_PATH_CTORS)
     direct_funcs: dict[str, bool] = {}  # local name -> follow_symlinks
     builtin_mods: set[str] = {"builtins", "__builtins__"}
@@ -155,6 +226,8 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
                     os_mods.add(bound)
                 elif alias.name == "pathlib":
                     pathlib_mods.add(bound)
+                elif alias.name == "tempfile":
+                    tf_mods.add(bound)
                 elif alias.name == "builtins":
                     builtin_mods.add(bound)
         elif isinstance(node, ast.ImportFrom):
@@ -165,6 +238,12 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
                     direct_funcs[bound] = True
                 elif mod == "os" and alias.name in _OS_DELETE_FUNCS:
                     direct_funcs[bound] = False
+                    if alias.name == "unlink":
+                        unlink_funcs.add(bound)
+                elif mod == "tempfile" and alias.name == "mkstemp":
+                    mk_names.add(bound)
+                elif mod == "tempfile" and alias.name == "NamedTemporaryFile":
+                    ntf_names.add(bound)
                 elif mod == "pathlib" and alias.name in _PATH_CTORS:
                     path_ctors.add(bound)
                 elif node.level == 0 and mod == "builtins" and alias.name == "getattr":
@@ -215,7 +294,13 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
                 vars_names,
             )
 
+    safe_ids = _safe_temp_cleanup_ids(tree, tf_mods, mk_names, ntf_names, path_ctors, pathlib_mods, os_mods, unlink_funcs)
     entries: list[tuple[str, bool]] = []
+
+    def _rec(arg, follow):
+        lit = _ast_literal_path(arg, path_ctors, pathlib_mods) if arg is not None else None
+        if lit is None: raise Unsure("non-literal path in a Python delete call")
+        entries.append((lit, follow))
 
     def _inspect(node: ast.AST, bound_vars: set[str]) -> None:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Lambda):
@@ -255,11 +340,7 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
                     raise Unsure(f"indirect Python delete via {alias_kind}.__dict__")
             func = node.func
             if isinstance(func, ast.Name) and func.id in direct_funcs:
-                arg = _call_path_arg(node)
-                literal = _ast_literal_path(arg, path_ctors, pathlib_mods) if arg is not None else None
-                if literal is None:
-                    raise Unsure("non-literal path in a Python delete call")
-                entries.append((literal, direct_funcs[func.id]))
+                if id(node) not in safe_ids: _rec(_call_path_arg(node), direct_funcs[func.id])
             elif isinstance(func, ast.Attribute):
                 val, attr = func.value, func.attr
                 if isinstance(val, ast.Name) and val.id in shutil_mods and attr == "rmtree":
@@ -269,16 +350,9 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
                         raise Unsure("non-literal path in a Python delete call")
                     entries.append((literal, True))
                 elif isinstance(val, ast.Name) and val.id in os_mods and attr in _OS_DELETE_FUNCS:
-                    arg = _call_path_arg(node)
-                    literal = _ast_literal_path(arg, path_ctors, pathlib_mods) if arg is not None else None
-                    if literal is None:
-                        raise Unsure("non-literal path in a Python delete call")
-                    entries.append((literal, False))
+                    if id(node) not in safe_ids: _rec(_call_path_arg(node), False)
                 elif attr in _PATH_DELETE_METHODS:
-                    literal = _ast_literal_path(val, path_ctors, pathlib_mods)
-                    if literal is None:
-                        raise Unsure("non-literal path in a Python delete call")
-                    entries.append((literal, attr == "rmtree"))
+                    if id(node) not in safe_ids: _rec(val, attr == "rmtree")
         for child in ast.iter_child_nodes(node):
             _inspect(child, bound_vars)
 
