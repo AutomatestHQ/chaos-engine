@@ -2318,7 +2318,7 @@ def _session_end_retrospective(event: dict, event_name: str) -> int | None:
                 heal_mod = _ce_load_module("ce_chaosbrain_heal_g03", heal_path)
                 if hasattr(heal_mod, "post_task_knowledge_refresh"):
                     msg = str(event.get("last_assistant_message") or event.get("lastAssistantMessage") or event.get("summary") or "")
-                    heal_mod.post_task_knowledge_refresh(project, session_id=root, message=msg, trigger="TaskCompleted", allow_background=False)
+                    heal_mod.post_task_knowledge_refresh(project, session_id=root, message=msg, trigger="TaskCompleted", allow_background=False, allow_writeback=False)
         return 0
     if session_scratch is None:
         return None
@@ -2338,7 +2338,7 @@ def _session_end_retrospective(event: dict, event_name: str) -> int | None:
             heal_mod = _ce_load_module("ce_chaosbrain_heal_g03", heal_path)
             if hasattr(heal_mod, "post_task_knowledge_refresh"):
                 msg = str(event.get("last_assistant_message") or event.get("lastAssistantMessage") or "")
-                heal_mod.post_task_knowledge_refresh(project, session_id=root, message=msg, trigger="SessionEnd", allow_background=True)
+                heal_mod.post_task_knowledge_refresh(project, session_id=root, message=msg, trigger="SessionEnd", allow_background=True, allow_writeback=False)
     if report:
         print(json.dumps({"additionalContext": report}))
     return 0

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -610,17 +611,15 @@ _SECRET_ASSIGN_RE = re.compile(
 
 def _scrub_secrets(text: str, *, project: Path | None = None) -> str:
     """Redact credential/token patterns and known env secret values before knowledge persistence."""
-    cleaned = _SECRET_TOKEN_RE.sub("[REDACTED]", str(text or ""))
-    cleaned = _SECRET_ASSIGN_RE.sub(r"\1[REDACTED]", cleaned)
-    sg = _sibling_module("secret_guard")
-    if sg is not None and hasattr(sg, "_env_values"):
-        try:
-            for raw_val in sg._env_values():
-                s = raw_val.decode("utf-8", errors="ignore")
-                if len(s) >= 8 and s in cleaned:
+    cleaned = _SECRET_ASSIGN_RE.sub(r"\1[REDACTED]", _SECRET_TOKEN_RE.sub("[REDACTED]", str(text or "")))
+    for k, v in os.environ.items():
+        if len(v) >= 8 and re.search(r"(?:KEY|SECRET|TOKEN|PASS|AUTH|CREDENTIAL)", k, re.I) and v in cleaned:
+            cleaned = cleaned.replace(v, "[REDACTED]")
+    if project is not None and (sv := getattr(_sibling_module("secret_guard"), "secret_values", None)):
+        with contextlib.suppress(Exception):
+            for raw_val in sv(Path(project), [".env", ".env.local"]):
+                if len(s := raw_val.decode("utf-8", errors="ignore")) >= 8 and s in cleaned:
                     cleaned = cleaned.replace(s, "[REDACTED]")
-        except Exception:
-            pass
     return cleaned
 
 
@@ -702,6 +701,83 @@ def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
         return []
 
 
+def _load_external_brain_manifest(ext_root: Path) -> dict[str, Any]:
+    m = ext_root / "manifest.json"
+    if m.is_file() and not m.is_symlink():
+        with contextlib.suppress(OSError, ValueError):
+            if isinstance(d := json.loads(m.read_text(encoding="utf-8")), dict):
+                return d
+    return {}
+
+
+def _is_client_or_excluded(project: Path | None, ext_root: Path) -> bool:
+    if project is None:
+        return False
+    rp = Path(project).resolve() if Path(project).exists() else Path(project)
+    if any(p.casefold().startswith("hrsd-") for p in rp.parts):
+        return True
+    for raw in _load_external_brain_manifest(ext_root).get("excludedPaths") or []:
+        if rs := str(raw or "").strip():
+            ep = Path(os.path.expandvars(rs)).expanduser()
+            ex = ep.resolve() if ep.exists() else ep
+            if rp == ex or ex in rp.parents:
+                return True
+    return False
+
+
+def resolve_external_brain(project: Path | None = None) -> Path | None:
+    """Resolve external brain root, enforcing `manifest.json` `excludedPaths` & `hrsd-*` firewall."""
+    raw = os.environ.get("CHAOS_ENGINE_EXTERNAL_BRAIN", "").strip()
+    if not raw and (up := _sibling_module("user_paths")) and hasattr(up, "config_dir"):
+        cfg_p = Path(up.config_dir()) / "external-brain.json"
+        if cfg_p.is_file() and not cfg_p.is_symlink():
+            with contextlib.suppress(OSError, ValueError):
+                if isinstance(cfg := json.loads(cfg_p.read_text(encoding="utf-8")), dict):
+                    raw = str(cfg.get("path") or cfg.get("root") or cfg.get("external_brain") or "").strip()
+    if not raw:
+        return None
+    with contextlib.suppress(OSError):
+        ext = Path(os.path.expandvars(raw)).expanduser().resolve()
+        if ext.is_dir() and not _is_client_or_excluded(project, ext):
+            return ext
+    return None
+
+
+def write_external_brain_lesson(project: Path, item: dict[str, Any] | str, *, confirmed: bool = False, refresh_stores: bool = True) -> dict[str, Any]:
+    """Append a confirmed, sanitized cross-repo lesson to `<external-brain>/knowledge/retrospective-lessons.md`."""
+    if not confirmed:
+        return {"ok": False, "skipped": True, "reason": "unconfirmed"}
+    root = Path(project).resolve()
+    if (ext := resolve_external_brain(root)) is None:
+        return {"ok": True, "skipped": True, "reason": "unavailable-or-excluded"}
+    raw_t, pol, sec = (item, "LESSON", "## Cross-Repository Lessons") if isinstance(item, str) else (
+        str(item.get("sanitized_text") or item.get("text") or "").strip(),
+        str(item.get("polarity") or item.get("nature") or "LESSON").strip().upper(),
+        str(item.get("section_heading") or "## Cross-Repository Lessons").strip(),
+    )
+    rt = _sibling_module("retro_triage")
+    cleaned = " ".join((rt.sanitize_finding(raw_t, target="external-brain", project=root) if hasattr(rt, "sanitize_finding") else _scrub_secrets(raw_t, project=root)).split())
+    if not cleaned:
+        return {"ok": True, "skipped": True, "reason": "empty-after-sanitize"}
+    target = ext / "knowledge" / "retrospective-lessons.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    existing = target.read_text(encoding="utf-8", errors="ignore") if target.is_file() else "# Retrospective Engineering & Production Lessons\n\n"
+    needle = re.sub(r"[^a-z0-9]+", " ", cleaned.casefold()).strip()
+    if needle and any(needle in re.sub(r"[^a-z0-9]+", " ", ln.casefold()).strip() for ln in existing.splitlines()):
+        return {"ok": True, "deduplicated": True, "path": str(target)}
+    bullet = f"- **{pol}:** {cleaned}"
+    updated = existing.rstrip() + (f"\n\n{sec}\n\n{bullet}\n" if sec not in existing else f"\n{bullet}\n")
+    tmp = target.with_name(f".{target.name}.tmp.{os.getpid()}")
+    tmp.write_text(updated, encoding="utf-8")
+    os.replace(tmp, target)
+    refreshed = False
+    if refresh_stores and (rf := getattr(_sibling_module("stores"), "refresh", None)):
+        with contextlib.suppress(Exception):
+            rf(ext, components={"mempalace", "graphify", "memory"}, sync_origin=False)
+            refreshed = True
+    return {"ok": True, "deduplicated": False, "path": str(target), "stores_refreshed": refreshed}
+
+
 def chaosbrain_writeback(
     project: Path,
     retro_summary: dict[str, Any] | str,
@@ -709,8 +785,11 @@ def chaosbrain_writeback(
     allow_protected: bool = False,
     force_full: bool = False,
     lightweight: bool = False,
+    confirmed: bool = True,
 ) -> dict[str, Any]:
     """Transactionally persist retrospective lessons across all 4 ChaosBrain pillars (#892 W3, #897, #922)."""
+    if not confirmed:
+        return {"ok": True, "skipped": True, "reason": "unconfirmed", "episode_id": "retro-session"}
     root = Path(project).resolve()
     if not allow_protected and _is_protected_checkout(root):
         return {"ok": True, "skipped": True, "reason": "protected-checkout", "episode_id": "retro-session"}
@@ -924,6 +1003,7 @@ def post_task_knowledge_refresh(
     trigger: str = "task-completed",
     time_budget_ms: float = 250.0,
     allow_background: bool = True,
+    allow_writeback: bool = False,
 ) -> dict[str, Any]:
     """Bounded, significance-gated post-task/retrospective ChaosBrain delta refresh (#922)."""
     started = time.monotonic()
@@ -984,13 +1064,13 @@ def post_task_knowledge_refresh(
             except Exception:
                 pass
 
-    writeback_res: dict[str, Any] = {"skipped": True, "reason": "insignificant-signal"}
+    writeback_res: dict[str, Any] = {"skipped": True, "reason": "stage-only" if not allow_writeback else "insignificant-signal"}
     hook_lightweight = trigger in {"TaskCompleted", "SessionEnd", "retrospective-paid"} or not allow_background
-    if has_signal and norm_cand is not None:
+    if allow_writeback and has_signal and norm_cand is not None:
         if files and not norm_cand.get("changed_files"):
             norm_cand["changed_files"] = files
         try:
-            writeback_res = chaosbrain_writeback(root, norm_cand, lightweight=hook_lightweight)
+            writeback_res = chaosbrain_writeback(root, norm_cand, lightweight=hook_lightweight, confirmed=True)
         except Exception as exc:
             writeback_res = {"ok": False, "error": str(exc)}
 

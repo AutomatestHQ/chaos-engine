@@ -56,8 +56,8 @@ def _extract_heuristics(session_id: str, limit: int = 3, *, note: str | None = N
     if isinstance(note, str) and note.strip():
         try:
             retro = _load_sibling("retro_ledger.py")
-            res = retro.ingest_retrospective(project, note, session_id=session_id)
-            for m in res.get("memories") or []:
+            res = retro.ingest_retrospective(project, note, session_id=session_id, stage_only=True)
+            for m in (res.get("staged_memories") or res.get("memories") or []):
                 txt = str(m.get("text") or "").strip()
                 if txt:
                     lessons.append(f"{m.get('polarity')}: {txt}")
@@ -490,50 +490,21 @@ def _issue_body(item: dict[str, str]) -> str:
     )
 
 
-def _same_open_issue(item: dict[str, str], issue: dict) -> str:
-    text = item["text"].casefold()
-    title = str(issue.get("title") or "")
-    body = str(issue.get("body") or "")
-    url = str(issue.get("url") or "").strip()
-    if not url or text not in f"{title}\n{body}".casefold():
-        return ""
-    return url
-
-
 def file_abstractable_upstream(note: str, *, runner) -> dict[str, object]:
-    """Search AutomatestHQ/chaos-engine, then file or cite. Does not implement the change."""
+    """Search AutomatestHQ/chaos-engine via retro_triage.dedupe_finding, then file or cite. Does not implement the change."""
     if runner is None:
         raise ValueError("runner required")
-    checker = _load_sibling("enhancement_disposition.py")
-    found = checker.abstractable_harness_items(note or "")
+    found = _load_sibling("enhancement_disposition.py").abstractable_harness_items(note or "")
     if not found:
         return {"action": "none", "issues": [], "implemented": False}
+    triage = _load_sibling("retro_triage.py")
     issues: list[dict[str, str]] = []
     for item in found:
-        search = [
-            "gh", "issue", "list",
-            "--repo", HARNESS_UPSTREAM_REPO,
-            "--state", "open",
-            "--limit", "20",
-            "--search", item["text"],
-            "--json", "number,title,url,body",
-        ]
-        listed = runner(search)
-        if not _runner_ok(listed):
+        dd = triage.dedupe_finding({"text": item["text"], "upstream_text": item["text"], "issue_repo": HARNESS_UPSTREAM_REPO}, project=Path.cwd(), gh_runner=runner, gh_only=True)
+        if dd.get("gh_dedupe") == "offline":
             issues.append({"action": "search-failed", "url": "", "text": item["text"]})
             continue
-        try:
-            payload = json.loads(_runner_stdout(listed) or "[]")
-        except json.JSONDecodeError:
-            payload = []
-        cited = ""
-        if isinstance(payload, list):
-            for candidate in payload:
-                if isinstance(candidate, dict):
-                    cited = _same_open_issue(item, candidate)
-                    if cited:
-                        break
-        if cited:
+        if dd.get("duplicate") and (cited := str(dd.get("matched_ref") or "")):
             issues.append({"action": "cited", "url": cited, "text": item["text"]})
             continue
         title = f"{item['kind']}: {item['text']}"[:120]
@@ -788,8 +759,9 @@ def finalize(
     note: str | None = None,
     upstream_runner=None,
     allow_upstream_create: bool | None = None,
+    stage_only: bool = True,
 ) -> dict[str, object]:
-    """Record a portable completion receipt. Never auto-opens draft PRs or creates issues unconsented."""
+    """Record a portable completion receipt. Stages findings without silent ChaosBrain/GH mutation when `stage_only=True`."""
     if not isinstance(session_id, str) or not session_id.strip():
         raise ValueError("session id required")
     if disposition not in {"issues-first", "no-durable", "blocked"}:
@@ -804,7 +776,7 @@ def finalize(
                 if allow_upstream_create is not None
                 else (
                     upstream_runner is not None
-                    or (apply_upstream and _read_consent(_consent_path()) == "allow")
+                    or (not stage_only and apply_upstream and _read_consent(_consent_path()) == "allow")
                 )
             )
             if can_create:
@@ -895,8 +867,32 @@ def finalize(
                 if isinstance(item, dict) and item.get("url")
             ],
         }
-    if apply_upstream:
+    if apply_upstream and not stage_only:
         _apply_upstream(receipt)
+
+    if disposition != "no-durable":
+        with contextlib.suppress(Exception):
+            triage_mod = _load_sibling("retro_triage.py")
+            if hasattr(triage_mod, "collect_session_findings") and hasattr(triage_mod, "stage_triage_batch"):
+                findings = triage_mod.collect_session_findings(Path.cwd(), session_id.strip(), note=note)
+                if significance_drained:
+                    for sn in receipt.get("significanceNotes") or []:
+                        if isinstance(sn, dict) and sn.get("note"):
+                            findings.append({
+                                "text": sn["note"],
+                                "nature": "gotcha",
+                                "source": "significance",
+                                "surfaces": ["hooks", "workflow"],
+                                "portability_class": "user-global",
+                                "meta": {"kind": sn.get("kind", ""), "signature": sn.get("signature", "")},
+                            })
+                if findings:
+                    triage_res = triage_mod.stage_triage_batch(Path.cwd(), findings, session_id=session_id.strip())
+                    receipt["stagedTriage"] = {
+                        "path": triage_res.get("path", ""),
+                        "count": int((triage_res.get("counts") or {}).get("total") or 0),
+                        "counts": triage_res.get("counts") or {},
+                    }
 
     chosen_host = (host or os.environ.get("CHAOS_ENGINE_HOST") or "").strip().casefold()
     if chosen_host in INSTRUCTION_ONLY_HOSTS:
@@ -931,6 +927,7 @@ def finalize(
                     session_id=session_id.strip(),
                     message=refresh_note,
                     trigger="learning-session",
+                    allow_writeback=not stage_only,
                 )
     return receipt
 
@@ -1063,7 +1060,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"recorded": True, "path": str(out_path)}, sort_keys=True))
         return 0
     try:
-        allow_create = bool(getattr(args, "apply_upstream", False) and not getattr(args, "no_create", False))
+        allow_create = False
         result = finalize(
             args.session_id,
             disposition=args.disposition,
@@ -1071,7 +1068,8 @@ def main(argv: list[str] | None = None) -> int:
             host=args.host,
             apply_upstream=allow_create,
             note=getattr(args, "note", None),
-            allow_upstream_create=allow_create and _read_consent(_consent_path()) == "allow",
+            allow_upstream_create=False,
+            stage_only=True,
         )
     except (OSError, RuntimeError, ValueError) as error:
         if getattr(args, "silent", False):

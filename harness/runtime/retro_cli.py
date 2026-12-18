@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI entrypoint for `tool.py retro {record,show,memories,pending,approve,reject,defer,promote,feedback,meta}` (#787)."""
+"""CLI entrypoint for `tool.py retro {record,show,memories,pending,triage,apply,approve,reject,defer,promote,feedback,meta}` (#787)."""
 
 from __future__ import annotations
 
@@ -52,6 +52,12 @@ def _emit(payload: dict[str, Any], *, as_json: bool = False, render_state: str =
         print(json.dumps(payload, indent=2, sort_keys=True))
         return
     ui_mode = _resolve_ui_mode()
+    if "counts" in payload and "items" in payload:
+        renderer = _sibling("retro_render.py")
+        rendered = renderer.render_triage_card(payload, state=render_state, mode=ui_mode)
+        if rendered:
+            print(rendered, end="")
+        return
     if "episode" in payload or "memories" in payload or "pending" in payload:
         renderer = _sibling("retro_render.py")
         rendered = renderer.render_retro_card(payload, state=render_state, mode=ui_mode)
@@ -74,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--file")
     p_rec.add_argument("--stdin", action="store_true")
     p_rec.add_argument("--session-id", default="")
+    p_rec.add_argument("--commit", action="store_true")
     p_rec.add_argument("--json", action="store_true")
 
     p_show = sub.add_parser("show")
@@ -94,9 +101,27 @@ def main(argv: list[str] | None = None) -> int:
 
     p_app = sub.add_parser("approve")
     p_app.add_argument("id")
-    p_app.add_argument("--target", choices=("local", "user", "upstream"), default="local")
+    p_app.add_argument("--target", choices=("local", "user", "upstream"), default=None)
     p_app.add_argument("--track-url")
+    p_app.add_argument("--execute", action="store_true")
     p_app.add_argument("--json", action="store_true")
+
+    p_tri = sub.add_parser("triage")
+    p_tri.add_argument("--session-id", default="")
+    p_tri.add_argument("--file")
+    p_tri.add_argument("--note")
+    p_tri.add_argument("--refresh-dedupe", action="store_true")
+    p_tri.add_argument("--json", action="store_true")
+
+    p_apl = sub.add_parser("apply")
+    p_apl.add_argument("--approve-all", action="store_true")
+    p_apl.add_argument("--approve", action="append", default=[])
+    p_apl.add_argument("--override", action="append", default=[])
+    p_apl.add_argument("--drop", action="append", default=[])
+    p_apl.add_argument("--defer", action="append", default=[])
+    p_apl.add_argument("--defer-sessions", type=int, default=3)
+    p_apl.add_argument("--offline", action="store_true")
+    p_apl.add_argument("--json", action="store_true")
 
     p_rej = sub.add_parser("reject")
     p_rej.add_argument("id")
@@ -145,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print("retro record requires --file or --stdin", file=sys.stderr)
             return 2
-        res = ledger.ingest_retrospective(project, text, session_id=args.session_id)
+        res = ledger.ingest_retrospective(project, text, session_id=args.session_id, stage_only=not args.commit)
         if res.get("state") in {"error", "permission-denied"}:
             _emit(res, as_json=args.json, render_state=str(res["state"]))
             return 2
@@ -171,13 +196,59 @@ def main(argv: list[str] | None = None) -> int:
         _emit({"pending": items}, as_json=args.json)
         return 0
 
+    if args.cmd == "triage":
+        triage, note_text = _sibling("retro_triage.py"), args.note
+        if args.file:
+            try:
+                note_text = Path(args.file).read_text(encoding="utf-8")
+            except OSError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+        res = triage.load_triage_batch(project)
+        findings = triage.collect_session_findings(project, args.session_id, note=note_text) if (note_text or args.session_id) else []
+        if args.refresh_dedupe and (act := [r for r in (res.get("items") or []) if r.get("status") not in {"applied", "dropped"}]):
+            sfp = {f.get("fingerprint") for f in findings if f.get("fingerprint")}
+            findings.extend(r for r in act if r.get("fingerprint") not in sfp)
+        if findings:
+            res = triage.stage_triage_batch(project, findings, session_id=args.session_id or res.get("session_id", ""))
+        _emit(res, as_json=args.json, render_state=str(res.get("state") or "default"))
+        return 0
+
+    if args.cmd == "apply":
+        overrides: dict[str, str] = {}
+        for spec in args.override:
+            if "=" not in spec:
+                print(f"invalid --override format (expected ID=DEST): {spec}", file=sys.stderr)
+                return 2
+            k, v = spec.split("=", 1)
+            overrides[k.strip()] = v.strip()
+        if not (args.approve_all or args.approve or overrides or args.drop or args.defer):
+            print("retro apply requires --approve-all, --approve, --override, --drop, or --defer", file=sys.stderr)
+            return 2
+        try:
+            res = _sibling("retro_triage.py").apply_triage_decisions(
+                project, approve_all=args.approve_all, approve_ids=args.approve, overrides=overrides,
+                drop_ids=args.drop, defer_ids=args.defer, defer_sessions=args.defer_sessions, offline=args.offline,
+            )
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        _emit(res, as_json=args.json, render_state=str(res.get("state") or "default"))
+        return 0
+
     if args.cmd in {"approve", "reject", "defer"}:
+        if args.cmd == "approve" and getattr(args, "execute", False):
+            ov = {args.id: args.target} if args.target else None
+            t_res = _sibling("retro_triage.py").apply_triage_decisions(project, approve_ids=[args.id], overrides=ov, track_url=args.track_url, target_override=args.target)
+            if t_res.get("applied") or t_res.get("offline_queued"):
+                _emit(t_res, as_json=args.json, render_state=str(t_res.get("state") or "default"))
+                return 0
         try:
             res = ledger.update_pending_status(
                 project,
                 args.id,
                 args.cmd,
-                target=getattr(args, "target", "local"),
+                target=getattr(args, "target", None) or "local",
                 track_url=getattr(args, "track_url", None),
                 reason=getattr(args, "reason", ""),
                 sessions=getattr(args, "sessions", 3),

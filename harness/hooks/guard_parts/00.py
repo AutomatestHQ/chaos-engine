@@ -532,8 +532,9 @@ def _remember_retrospective_paid(
                     message,
                     session_id=session_id,
                     failed_or_retried=failed_or_retried,
+                    stage_only=True,
                 )
-                if res.get("memories") or res.get("pending"):
+                if res.get("staged_memories") or res.get("memories") or res.get("pending"):
                     disposition = "persisted"
         except Exception:
             pass
@@ -549,6 +550,7 @@ def _remember_retrospective_paid(
                         message=message,
                         trigger="retrospective-paid",
                         allow_background=False,
+                        allow_writeback=False,
                     )
     if _RETROSPECTIVE_PAID not in _task_activities(session_id):
         reflection.record_activity(session_id, _RETROSPECTIVE_PAID)
@@ -574,7 +576,11 @@ def _retrospective_note_pays(event: dict) -> bool:
     if not isinstance(message, str):
         return False
     try:
-        return _terminal_note_accepted(message)
+        return _terminal_note_accepted(
+            message,
+            project=Path(str(event.get("cwd") or Path.cwd())),
+            session_id=str(event.get("session_id") or event.get("sessionId") or ""),
+        )
     except NameError:
         return False
 
@@ -598,17 +604,37 @@ def _retrospective_closed(session_id: str, event: dict) -> bool:
 
 
 _AWAITING_APPROVAL_PREFIX = _LazyPattern(
-    r"(?:`awaiting approval\s*:`|`awaiting approval`\s*:|\*\*awaiting approval\s*:\*\*|\*\*awaiting approval\*\*\s*:|awaiting approval\s*:)",
+    r"(?:`(?:awaiting approval|awaiting confirmation)\s*:`|`(?:awaiting approval|awaiting confirmation)`\s*:|\*\*(?:awaiting approval|awaiting confirmation)\s*:\*\*|\*\*(?:awaiting approval|awaiting confirmation)\*\*\s*:|(?:awaiting approval|awaiting confirmation)\s*:)",
     re.IGNORECASE,
 )
 
 
+def _has_staged_triage(project: Path | None, session_id: str) -> bool:
+    if not session_id:
+        return False
+    try:
+        rt_path = _overlay_module("retro_triage.py")
+        if rt_path.is_file():
+            rt = _ce_load_module("ce_retro_triage_g00", rt_path)
+            if hasattr(rt, "has_staged_triage_for_session"):
+                return bool(rt.has_staged_triage_for_session(project, session_id))
+    except Exception:
+        pass
+    return False
+
+
 def _learning_paid_by_note(event: dict) -> bool:
-    """An awaiting-approval draft pays the Learning Session. No issue and no pull request."""
+    """An awaiting-approval/confirmation draft or staged pending-triage pays the Learning Session."""
     message = event.get("last_assistant_message")
     if not isinstance(message, str):
         message = event.get("lastAssistantMessage")
-    if not isinstance(message, str) or _AWAITING_APPROVAL_PREFIX.search(message) is None:
+    if not isinstance(message, str):
+        return False
+    sid = str(event.get("session_id") or event.get("sessionId") or "")
+    proj = Path(str(event.get("cwd") or Path.cwd()))
+    has_prefix = _AWAITING_APPROVAL_PREFIX.search(message) is not None
+    staged_ok = bool(sid and "pending-triage.json" in message and _has_staged_triage(proj, sid))
+    if not has_prefix and not staged_ok:
         return False
     # nothing actionable beside awaiting approval is not a close (#602).
     try:
@@ -616,6 +642,8 @@ def _learning_paid_by_note(event: dict) -> bool:
             return False
     except NameError:
         pass
+    if staged_ok:
+        return True
     if session_scratch is None:
         return False
     return session_scratch.note_has_valid_close(message)

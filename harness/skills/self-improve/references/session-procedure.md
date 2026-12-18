@@ -78,10 +78,15 @@ existing issue instead of opening a duplicate.
   repository.
 
 `nothing actionable` is the only close with no URL when no actionable line remains;
-`awaiting approval:` plus a non-empty draft is the other close with no URL.
+`awaiting approval:` (or `awaiting confirmation:` / staged `.chaos-engine-state/retro/pending-triage.json`) plus a non-empty draft is the other close with no URL.
 Novel stop-doing and start-doing lines (after dedupe; skip nothing-actionable,
 already-shipped, and already-tracked) default to `awaiting approval:` enhancement
-drafts aimed at skill/reference embed. Owner approval still gates `gh issue create`.
+drafts aimed at skill/reference embed. `SessionEnd`, `TaskCompleted`, `retro record`,
+and `learning-session finalize` operate stage-first (`stage_only=True`, `allow_writeback=False`):
+they never write retrospective knowledge into durable ChaosBrain (`.memory/`,
+`knowledge_graph.sqlite3`, `wiki/`, `behavioral-memories.json`, `external-brain`)
+or invoke `gh issue create` until confirmed via `tool.py retro triage` / `tool.py retro apply`
+(`--approve-all` or per-item `--approve`/`--override`/`--drop`/`--defer`) or `tool.py retro approve --execute`.
 Each draft and each harness-opened bug includes an Evidence pack from
 `runtime/ticket_evidence.py` (date, tip SHA, PR/issue URLs, CI run/job URLs,
 representative log excerpt, checkpoint). Missing required fields fail closed

@@ -115,3 +115,39 @@ class Issue602TicketsTest(unittest.TestCase):
                 finally:
                     os.chdir(prev)
             self.assertIs(False, receipt["draftPrs"])
+
+    def test_finalize_stage_only_never_mutates_brain_or_creates_gh_issue(self):
+        import os
+        import tempfile
+        from unittest import mock
+        from runtime import learning_session, retro_triage
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            (proj / ".chaos-engine").mkdir()
+            note = (
+                "What happened: subagent lacked schema validation.\n"
+                "Why: parser gate premise missed validation.\n"
+                "Keep: validate inputs early.\n"
+                "Stop: mutate ChaosBrain without owner confirmation.\n"
+                "Start: stage findings via retro triage.\n"
+                "Next action: confirm.\n"
+                "## Enhancements\n"
+                "- awaiting confirmation: add schema validation gate\n"
+            )
+            env = {"CHAOS_ENGINE_STATE_DIR": str(proj / "state"), "CHAOS_ENGINE_OFFLINE": "1", "CHAOS_ENGINE_CONSENT_PATH": str(proj / "consent.json")}
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch("subprocess.run") as sp_run:
+                prev = Path.cwd()
+                os.chdir(proj)
+                try:
+                    receipt = learning_session.finalize("sess-stage", disposition="issues-first", extract_heuristics=False, apply_upstream=True, note=note, stage_only=True)
+                finally:
+                    os.chdir(prev)
+            self.assertIn("stagedTriage", receipt)
+            self.assertGreaterEqual(receipt["stagedTriage"]["count"], 3)
+            self.assertFalse((proj / ".memory" / "events.jsonl").exists())
+            self.assertFalse((proj / ".chaos-engine-state" / "retro" / "behavioral-memories.json").exists())
+            gh_creates = [c for c in sp_run.call_args_list if c.args and "gh" in str(c.args[0]) and "create" in c.args[0]]
+            self.assertEqual([], gh_creates)
+            batch = retro_triage.load_triage_batch(proj)
+            self.assertGreaterEqual(batch["counts"]["pending"], 3)

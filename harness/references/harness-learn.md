@@ -180,12 +180,14 @@ the operation-boundary check for words inside that proof.
   expansion, an invalidated premise, or an unchanged rerun.
 - A diagnostic or capability probe recorded as `non_attempt` does not advance
   the counter, but it also does not clear a pending checkpoint.
-- When a session exceeds one hour, SessionEnd files enhancement notes from
+- When a session exceeds one hour, SessionEnd stages enhancement and prevention notes from
   the scratch folder SessionStart created for that session and its
-  subagents, and writes the report. If a note is still missing from
-  filed.txt, a later SessionEnd files it. A pass that left nothing unfiled
-  does not file again. A Stop in the middle of the session does not run
-  the retrospective. Every SessionEnd report includes this prevention question: what can we learn from what happened so far for our harness or memory modules to avoid such failures in the future? Enhancement filing stays after one hour.
+  subagents into `.chaos-engine-state/retro/pending-triage.json` for owner
+  confirmation (`tool.py retro triage` / `tool.py retro apply`), and writes
+  `report.md` without invoking unconfirmed `gh issue create`. A Stop in the middle
+  of the session does not run the retrospective. Every SessionEnd report includes
+  this prevention question: what can we learn from what happened so far for our
+  harness or memory modules to avoid such failures in the future?
 
 The failure fingerprint is a digest of low-cardinality fields only: phase,
 target, failure class, platform, invariant, and head. Raw host error text is
@@ -216,8 +218,8 @@ and a `durableDisposition` enum (`guidance-fixed`, `issue-filed`,
 must be a GitHub issue URL.
 Stores and GitHub are optional: an unavailable service never prevents the
 local receipt or resumption. Receipt commands do not create issues. The
-session-end retrospective files enhancement notes when the session exceeded
-one hour.
+session-end retrospective stages enhancement notes into `pending-triage.json`
+for owner confirmation when the session exceeded one hour.
 
 For semantic events the hook cannot infer safely, record the trigger explicitly
 with (repo-only) `py -3 scripts/agents/reflection.py trigger --session-id {id} --trigger

@@ -151,7 +151,7 @@ def _parse_enhancements(lines: list[str]) -> tuple[list[dict[str, str]], list[st
     awaiting: list[str] = []
     url_re = re.compile(r"https://github\.com/\S+", re.IGNORECASE)
     disp_re = re.compile(
-        r"^(?:`?(shipped|tracked|rejected|awaiting approval)`?\s*:\s*|\*\*(shipped|tracked|rejected|awaiting approval)\s*:?\*\*\s*:?\s*)(.+)$",
+        r"^(?:`?(shipped|tracked|rejected|awaiting approval|awaiting confirmation)`?\s*:\s*|\*\*(shipped|tracked|rejected|awaiting approval|awaiting confirmation)\s*:?\*\*\s*:?\s*)(.+)$",
         re.IGNORECASE,
     )
     for raw in lines:
@@ -165,7 +165,7 @@ def _parse_enhancements(lines: list[str]) -> tuple[list[dict[str, str]], list[st
         rest = m.group(3).strip()
         urls = url_re.findall(rest)
         enhancements.append({"kind": kind, "text": rest, "url": urls[0] if urls else ""})
-        if kind == "awaiting approval" and rest:
+        if kind in {"awaiting approval", "awaiting confirmation"} and rest:
             awaiting.append(rest)
     return enhancements, awaiting
 

@@ -101,6 +101,7 @@ def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str
         "hooks": _parse_add_parsers(rt / "hooks_cli.py") | {"status", "disable", "enable"},
         "stage-gates": _parse_add_parsers(rt / "stage_gates.py"),
         "learning-session": _parse_add_parsers(rt / "learning_session.py") | {"finalize", "finalize-runtime", "consent", "record-round"},
+        "retro": _parse_add_parsers(rt / "retro_cli.py") | {"record", "show", "memories", "pending", "triage", "apply", "approve", "reject", "defer", "promote", "feedback", "meta"},
         "reflection": _parse_add_parsers(hk / "reflection.py") | {"status", "research-preflight", "receipt", "trigger", "non-attempt"},
         "architect": {"replan"},
         "stores": {"refresh", "install-schedule", "status", "doctor", "rebuild", "verify"},
