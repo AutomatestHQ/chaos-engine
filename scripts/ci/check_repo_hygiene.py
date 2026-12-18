@@ -92,7 +92,10 @@ BUNDLE_CAP = 9500
 # pruned, 0 consolidated redundant test files); +128 KiB covers artcraft-suite extended refs,
 # user-scope Doctor self-heal & heal-handoff, SHAFT Gradle/PSModulePath integration, daily
 # update check, and regenerated bootstrap/source-inventory.
-SIZE_CAP = 15 * 1024 * 1024 + 3660 * 1024
+# 2026-12-18 (Mega PR #948): Measured census 19522000 after pruning verification (0 dead_modules,
+# 0 consolidated redundant test files; tests appended to existing suites); +128 KiB covers
+# Wave 1-4 hook/subagent/freshness/cleanup/retro fixes, generated reference docs, and bootstrap.
+SIZE_CAP = 15 * 1024 * 1024 + 3788 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
