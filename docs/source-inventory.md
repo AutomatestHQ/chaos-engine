@@ -104,7 +104,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | hmac | stdlib | 13,76,85,148,180,182 | required | all | python | runtime | fails closed |
 | html | stdlib | 2,24,28,33,39,161,170,198,248 | required | all | python | runtime | fails closed |
 | http | stdlib | 32,212 | required | all | python | runtime | fails closed |
-| importlib | stdlib | 16,17,19,20,32,33,37,47,53,55,60,65,67,68,69,71,72,73,75,76,78,79,80,81,82,84,85,87,88,89,91,94,96,97,100,101,107,109,111,116,119,121,122,127,129,131,141,147,149,150,158,174,176,181,182,183,184,185,188,202,204,206,208,209,214,217,218,219,223,237,240,246,251,252,260,261,262,276,281,288,289,290,292,294,295,296,297,304,314,319,321,323,324,325,331,338,343,349,350,351,352,353,355,356,358,360,362 | required | all | python | runtime | fails closed |
+| importlib | stdlib | 16,17,19,20,32,33,37,47,53,55,60,65,67,68,69,71,72,73,75,76,78,79,80,81,82,84,85,87,88,89,91,94,96,97,100,101,107,109,111,116,119,121,122,127,129,131,141,147,149,150,158,174,176,181,182,183,184,185,188,202,204,206,208,214,217,218,219,223,237,240,246,251,252,260,261,262,276,281,288,289,290,292,294,295,296,297,304,314,319,321,323,324,325,331,338,343,349,350,351,352,353,355,356,358,360,362 | required | all | python | runtime | fails closed |
 | inspect | stdlib | 73,82,217,356 | required | all | python | runtime | fails closed |
 | io | stdlib | 72,76,78,81,82,237,321,349,350 | required | all | python | runtime | fails closed |
 | itertools | stdlib | 123 | required | all | python | runtime | fails closed |

@@ -32,6 +32,12 @@ COMMIT_TWO = "2" * 40
 _TD = tempfile.TemporaryDirectory
 
 
+def _iwd_rv(i, p): i.install_with_dependencies.return_value = p / ".chaos-engine"
+
+
+def _patch_li(m, i): return mock.patch.object(m, "load_installer", return_value=i)
+
+
 def load():
     specification = importlib.util.spec_from_file_location("chaos_engine_bootstrap", BOOTSTRAP)
     if specification is None or specification.loader is None:
@@ -355,11 +361,11 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             project.mkdir()
             opener, _ = self.opener([(COMMIT_ONE, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": ["codex"]}
             installer.doctor_with_dependencies.return_value = {"status": "healthy", "components": {}, "kernel": {"status": "healthy"}, "hosts": {"status": "healthy"}, "dependencies": {"status": "healthy"}, }
 
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 result = module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
 
             installer.load_installed_controller.assert_called_once_with(project / ".chaos-engine", "hosts")
@@ -374,12 +380,12 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             project.mkdir()
             opener, _ = self.opener([(COMMIT_ONE, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": ["codex"]}
             installer.doctor_with_dependencies.return_value = {"status": "healthy", "components": {"core": {"status": "healthy"}}, "kernel": {"status": "healthy"}, "hosts": {"status": "healthy"}, "dependencies": {"status": "healthy"}, }
             stream = io.StringIO()
             reporter = module.InstallReporter(stream=stream)
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 module.install_latest(project, repository="Example/Project", branch="main", opener=opener, reporter=reporter)
             self.assertIn("Verify", reporter.completed_operations)
             self.assertNotIn("Verify", reporter._in_flight)
@@ -394,10 +400,10 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             (project / "pom.xml").write_text("<project/>\n", encoding="utf-8")
             opener, _ = self.opener([(COMMIT_ONE, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.doctor_with_dependencies.return_value = {"status": "healthy", "components": {}, "kernel": {"status": "healthy"}, "hosts": {"status": "healthy"}, "dependencies": {"status": "healthy"}, }
             installer.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": []}
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
             self.assertTrue(installer.install_with_dependencies.call_args.kwargs["with_maven_tools"])
             self.assertEqual("native", installer.install_with_dependencies.call_args.kwargs["maven_tools_mode"])
@@ -409,7 +415,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             project.mkdir()
             opener, _ = self.opener([(COMMIT_ONE, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.doctor_with_dependencies.return_value = {
                 "status": "recovery-required",
                 "components": {"memory": {"status": "recovery-required", "taskImpact": "advisory"}, "retrieval-config": {"status": "healthy", "taskImpact": "required"}, },
@@ -418,7 +424,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                 "dependencies": {"status": "healthy"},
             }
             installer.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": []}
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 result = module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
             self.assertEqual("recovery-required", result["doctor"]["status"])
             installer.uninstall_with_dependencies.assert_not_called()
@@ -430,7 +436,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             project.mkdir()
             opener, _ = self.opener([(COMMIT_ONE, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             host = installer.load_installed_controller.return_value
             host.activate_detected_plugins.return_value = {"createdPlugins": ["codex"]}
             installer.doctor_with_dependencies.side_effect = RuntimeError("probe failed")
@@ -438,7 +444,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             quiet_clients = {"CHAOS_ENGINE_HOST": "", "CLAUDE_CODE_ENTRYPOINT": "", "CLAUDE_PLUGIN_ROOT": "", "CODEX_HOME": "", "GROK_HOOK_EVENT": "", "CURSOR_AGENT": "", "CURSOR_CONVERSATION_ID": "", }
 
             with mock.patch.dict(os.environ, quiet_clients, clear=False):
-                with mock.patch.object(module, "load_installer", return_value=installer):
+                with _patch_li(module, installer):
                     with self.assertRaisesRegex(RuntimeError, "probe failed"):
                         module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
 
@@ -454,10 +460,10 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             (project / ".chaos-engine").mkdir()
             opener, _ = self.opener([(COMMIT_ONE, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.doctor_with_dependencies.side_effect = RuntimeError("probe failed")
 
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 with self.assertRaisesRegex(RuntimeError, "probe failed"):
                     module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
 
@@ -473,10 +479,10 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             (project / ".chaos-engine.backup").mkdir()
             opener, _ = self.opener([(COMMIT_ONE, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.doctor_with_dependencies.side_effect = RuntimeError("probe failed")
 
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 with self.assertRaisesRegex(RuntimeError, "probe failed"):
                     module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
 
@@ -492,7 +498,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             (project / ".chaos-engine.backup").mkdir()
             opener, _ = self.opener([(COMMIT_TWO, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.doctor_with_dependencies.return_value = {
                 "commit": COMMIT_TWO,
                 "components": {"hooks": {"status": "recovery-required", "taskImpact": "required"}},
@@ -501,7 +507,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                 "dependencies": {"status": "healthy"},
             }
 
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 with self.assertRaises(module.InstallHealthError) as raised:
                     module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
 
@@ -519,7 +525,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
             (project / ".chaos-engine.backup").mkdir()
             opener, _ = self.opener([(COMMIT_TWO, "full")])
             installer = mock.Mock()
-            installer.install_with_dependencies.return_value = project / ".chaos-engine"
+            _iwd_rv(installer, project)
             installer.account_rollback_has_exact_prior_host_receipt.return_value = False
             installer.doctor_with_dependencies.return_value = {
                 "commit": COMMIT_TWO,
@@ -529,7 +535,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                 "dependencies": {"status": "healthy"},
             }
 
-            with mock.patch.object(module, "load_installer", return_value=installer):
+            with _patch_li(module, installer):
                 with self.assertRaises(module.InstallHealthError) as raised:
                     module.install_latest(project, repository="Example/Project", branch="main", opener=opener)
 
@@ -579,7 +585,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                     (project / "package.json").write_text("{}\n", encoding="utf-8")
                     opener, _ = self.opener([(COMMIT_ONE, "full")])
                     installer = mock.Mock()
-                    installer.install_with_dependencies.return_value = project / ".chaos-engine"
+                    _iwd_rv(installer, project)
                     installer.doctor_with_dependencies.side_effect = interrupt
                     stdout = io.StringIO()
                     stderr = io.StringIO()
@@ -589,7 +595,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                         kwargs.setdefault("opener", opener)
                         return real_install_latest(*args, **kwargs)
 
-                    with mock.patch.object(module, "load_installer", return_value=installer):
+                    with _patch_li(module, installer):
                         with mock.patch.object(module, "install_latest", install_latest_with_opener):
                             with mock.patch.object(module.sys, "stdout", stdout):
                                 with mock.patch.object(module.sys, "stderr", stderr):

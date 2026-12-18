@@ -100,14 +100,7 @@ class StdioMcpClient:
         return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
 
     def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
-        raw = self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec)
-        if self.entry.get("maxToolOutputBytes") is not None or self.entry.get("flattenStructuredContent"):
-            return apply_tool_output_policy(
-                raw,
-                max_tool_output_bytes=self.entry.get("maxToolOutputBytes"),
-                flatten_structured_content=bool(self.entry.get("flattenStructuredContent")),
-            )
-        return raw
+        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
 
     def read_resource(self, uri: str, timeout_sec: float) -> Any:
         return self.request("resources/read", {"uri": uri}, timeout_sec)
@@ -203,14 +196,7 @@ class HttpMcpClient:
         return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
 
     def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
-        raw = self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec)
-        if self.entry.get("maxToolOutputBytes") is not None or self.entry.get("flattenStructuredContent"):
-            return apply_tool_output_policy(
-                raw,
-                max_tool_output_bytes=self.entry.get("maxToolOutputBytes"),
-                flatten_structured_content=bool(self.entry.get("flattenStructuredContent")),
-            )
-        return raw
+        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
 
     def read_resource(self, uri: str, timeout_sec: float) -> Any:
         return self.request("resources/read", {"uri": uri}, timeout_sec)
@@ -247,23 +233,36 @@ def apply_tool_output_policy(
     max_tool_output_bytes: int | None = None,
     flatten_structured_content: bool = False,
 ) -> Any:
-    """Apply optional byte budget and structuredContent flattening while keeping images and call IDs."""
+    """Enforce aggregate UTF-8 byte budget and optional structuredContent flattening."""
     if not isinstance(result, dict):
         return result
     out = dict(result)
     content = list(out.get("content") or []) if isinstance(out.get("content"), list) else []
     if flatten_structured_content and "structuredContent" in out:
         out.pop("outputSchema", None)
-        sc_text = json.dumps(out.get("structuredContent"), ensure_ascii=False, separators=(",", ":"))
+        sc_raw = out.pop("structuredContent")
+        sc_text = json.dumps(sc_raw, ensure_ascii=False, separators=(",", ":"))
         has_text = any(isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str) and b.get("text") for b in content)
         if not has_text:
             content.append({"type": "text", "text": sc_text})
-    if max_tool_output_bytes is not None and content:
+    if max_tool_output_bytes is not None:
+        if type(max_tool_output_bytes) is not int or max_tool_output_bytes < 0:
+            raise ValueError("max_tool_output_bytes must be a non-negative int")
+        remaining = max_tool_output_bytes
+        if "structuredContent" in out:
+            sc_text = json.dumps(out["structuredContent"], ensure_ascii=False, separators=(",", ":"))
+            if len(sc_text.encode("utf-8")) > remaining:
+                out["structuredContent"] = truncate_tool_output_utf8(sc_text, remaining)
+                remaining = 0
+            else:
+                remaining -= len(sc_text.encode("utf-8"))
         capped: list[Any] = []
         for blk in content:
             if isinstance(blk, dict) and blk.get("type") == "text" and isinstance(blk.get("text"), str):
                 nb = dict(blk)
-                nb["text"] = truncate_tool_output_utf8(blk["text"], max_tool_output_bytes)
+                btext = truncate_tool_output_utf8(blk["text"], remaining)
+                remaining = max(0, remaining - len(btext.encode("utf-8")))
+                nb["text"] = btext
                 capped.append(nb)
             else:
                 capped.append(blk)
@@ -271,6 +270,14 @@ def apply_tool_output_policy(
     if content or "content" in out:
         out["content"] = content
     return out
+
+
+def _apply_entry_policy(entry: dict, raw: Any) -> Any:
+    budget = entry.get("maxToolOutputBytes")
+    flatten = entry.get("flattenStructuredContent") is True
+    if budget is not None or flatten:
+        return apply_tool_output_policy(raw, max_tool_output_bytes=budget, flatten_structured_content=flatten)
+    return raw
 
 
 def _lookup_path(doc: Any, dotted: str) -> tuple[bool, Any]:
@@ -292,21 +299,26 @@ def apply_description_overrides(
     """Apply ordered `paths` fallbacks for tool descriptions; warn and retain tool on zero match."""
     out: list[dict[str, Any]] = []
     for tool in tools:
+        if not isinstance(tool, dict):
+            out.append(tool)
+            continue
         tcopy = dict(tool)
         name = str(tcopy.get("name") or "")
-        spec = overrides.get(name)
+        spec = overrides.get(name) if isinstance(overrides, dict) else None
         if isinstance(spec, dict):
-            paths = spec.get("paths") or ()
+            raw_paths = spec.get("paths")
+            paths = raw_paths if isinstance(raw_paths, (list, tuple)) else ()
             matched = False
             for p in paths:
-                ok, val = _lookup_path(tcopy, str(p))
+                if not isinstance(p, str):
+                    continue
+                ok, val = _lookup_path(tcopy, p)
                 if ok and isinstance(val, str) and val.strip():
                     tcopy["description"] = val
                     matched = True
                     break
-            if not matched:
-                if warn is not None:
-                    warn(f"mcp description override missed for tool {name!r}; retaining upstream metadata")
+            if not matched and warn is not None:
+                warn(f"mcp description override missed for tool {name!r}; retaining upstream metadata")
         out.append(tcopy)
     return out
 

@@ -9,7 +9,6 @@ Drives any headless CLI worker in a bounded loop governed by
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import shlex
@@ -103,18 +102,27 @@ def _substitute_prompt(cmd: list[str], prompt: str) -> list[str]:
 
 
 def build_claude_echo_args(argv: list[str]) -> list[str]:
-    """Add `--replay-user-messages` for headless Claude CLI so autonomous background turns are distinguishable."""
+    """Add `--replay-user-messages` for headless Claude CLI before prompt substitution."""
     if not argv:
-        return argv
+        return []
     head = Path(argv[0]).name.casefold()
-    if head in {"claude", "claude.exe", "claude-code"} and "--replay-user-messages" not in argv:
-        if any(flag in argv for flag in ("-p", "--print")):
+    if head in {"claude", "claude.exe", "claude-code", "claude.cmd", "claude.bat"}:
+        flags: list[str] = []
+        for tok in argv[1:]:
+            if tok == "--":
+                break
+            flags.append(tok)
+        if "--replay-user-messages" not in flags and any(
+            t in {"-p", "--print"} or t.startswith("--print=") for t in flags
+        ):
             return [argv[0], "--replay-user-messages", *argv[1:]]
     return list(argv)
 
 
 def is_echoed_user_prompt(line: str, expected_prompt: str) -> bool:
-    """True when a streamed JSON line echoes the queued user prompt (`--replay-user-messages`)."""
+    """True when a streamed JSON line echoes the non-empty queued user prompt."""
+    if not expected_prompt:
+        return False
     text = line.strip()
     if not text.startswith("{"):
         return False
@@ -124,17 +132,18 @@ def is_echoed_user_prompt(line: str, expected_prompt: str) -> bool:
         return False
     if not isinstance(msg, dict) or msg.get("type") not in {"user", "user_message"}:
         return False
-    content = msg.get("message", msg).get("content") if isinstance(msg.get("message", msg), dict) else None
+    inner = msg.get("message", msg)
+    content = inner.get("content") if isinstance(inner, dict) else None
     if isinstance(content, str):
         return content == expected_prompt
     if isinstance(content, list):
-        joined = "".join(str(b.get("text") or "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-        return joined == expected_prompt
+        texts = [str(b.get("text") or "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+        return bool(texts) and "".join(texts) == expected_prompt
     return False
 
 
 class ActivityHeartbeat:
-    """Throttled regular-file heartbeat (`O_NOFOLLOW | O_NONBLOCK`, <= 1 touch per interval)."""
+    """Throttled regular-file heartbeat (`O_NOFOLLOW | O_NONBLOCK`, FD-utime safe, <= 1 touch/interval)."""
 
     def __init__(self, path: Path, *, min_interval_sec: float = 5.0) -> None:
         self.path = Path(path)
@@ -143,8 +152,8 @@ class ActivityHeartbeat:
         self._lock = threading.Lock()
 
     def touch(self, *, force: bool = False) -> bool:
-        now = time.monotonic()
         with self._lock:
+            now = time.monotonic()
             if not force and self._last_touch is not None and (now - self._last_touch) < self.min_interval_sec:
                 return False
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -154,9 +163,12 @@ class ActivityHeartbeat:
                 if not stat.S_ISREG(os.fstat(fd).st_mode):
                     raise ValueError(f"activity heartbeat is not a regular file: {self.path}")
                 os.write(fd, b"")
+                if os.utime in getattr(os, "supports_fd", ()):
+                    os.utime(fd, None)
             finally:
                 os.close(fd)
-            os.utime(self.path, None)
+            if os.utime not in getattr(os, "supports_fd", ()) and os.utime in getattr(os, "supports_follow_symlinks", ()):
+                os.utime(self.path, None, follow_symlinks=False)
             self._last_touch = now
             return True
 
@@ -178,6 +190,8 @@ def _run_with_heartbeat(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     out_chunks: list[str] = []
     err_chunks: list[str] = []
@@ -190,24 +204,44 @@ def _run_with_heartbeat(
             if heartbeat is not None and proc.poll() is None:
                 try:
                     heartbeat.touch()
-                except (OSError, ValueError):
-                    pass
+                except (OSError, ValueError) as exc:
+                    print(f"activity heartbeat warning: {exc}", file=sys.stderr)
 
-    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
-    t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
-    t_out.start()
-    t_err.start()
-    if proc.stdin is not None:
+    def _feed_stdin() -> None:
+        if proc.stdin is None:
+            return
         try:
             proc.stdin.write(prompt)
-            proc.stdin.close()
-        except BrokenPipeError:
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError):
             pass
+        finally:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+
+    t_in = threading.Thread(target=_feed_stdin, daemon=True)
+    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
+    t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
+    t_in.start()
+    t_out.start()
+    t_err.start()
     try:
         rc = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=5)
+    except BaseException:
+        if proc.poll() is None:
+            proc.kill()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        for s in (proc.stdout, proc.stderr):
+            if s is not None:
+                try:
+                    s.close()
+                except OSError:
+                    pass
         t_out.join(timeout=1)
         t_err.join(timeout=1)
         raise
@@ -244,6 +278,7 @@ def run_loop(
         wd = Path(str(recorded_wd)).resolve() if recorded_wd else Path.cwd()
 
     real_git = shutil.which("git") or "git"
+    hb = ActivityHeartbeat(Path(activity_path)) if activity_path else None
 
     with tempfile.TemporaryDirectory(prefix="ce-loop-bin-") as tmp_bin:
         bin_dir = Path(tmp_bin)
@@ -280,7 +315,7 @@ def run_loop(
                 return 2
 
             prompt = str(decision.get("prompt") or "")
-            argv = build_claude_echo_args(_substitute_prompt(cmd, prompt))
+            argv = _substitute_prompt(build_claude_echo_args(cmd), prompt)
             child_env = os.environ.copy()
             child_env["CHAOS_ENGINE_LOOP_PROMPT"] = prompt
             child_env["CHAOS_ENGINE_LOOP_TASK"] = task_name
@@ -288,7 +323,6 @@ def run_loop(
             if session_id:
                 child_env["CHAOS_ENGINE_SESSION_ID"] = session_id
             child_env["PATH"] = f"{bin_dir}{os.pathsep}{child_env.get('PATH', '')}"
-            hb = ActivityHeartbeat(Path(activity_path)) if activity_path else None
 
             try:
                 rc, stdout_txt, stderr_txt = _run_with_heartbeat(

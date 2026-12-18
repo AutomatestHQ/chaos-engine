@@ -7,6 +7,7 @@ import argparse
 import difflib
 import json
 import os
+import re
 import subprocess  # nosec B404 - fixed local git argv
 import sys
 import tempfile
@@ -14,40 +15,80 @@ from pathlib import Path
 from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
+_SAFE_LABEL_RE = re.compile(r"[^A-Za-z0-9._/-]+")
+_MAX_DIFF_BYTES = 65536
 
 
-def _load_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+def _safe_contained(path: Path, root_resolved: Path) -> bool:
+    if path.is_symlink():
+        return False
+    try:
+        return path.resolve().is_relative_to(root_resolved)
+    except OSError:
+        return False
+
+
+def _load_json(path: Path, root_resolved: Path) -> Any:
+    if not path.is_file():
+        return None
+    if not _safe_contained(path, root_resolved):
+        raise ValueError(f"refusing symlink/escaped path: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _extract_description(text: str) -> str:
+    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not norm.startswith("---\n"):
+        return ""
+    end = norm.find("\n---", 3)
+    while end >= 0:
+        after = end + 4
+        if after == len(norm) or norm[after] == "\n":
+            block = norm[4 : end + 1] if end >= 4 else ""
+            break
+        end = norm.find("\n---", after)
+    else:
+        return ""
+    try:
+        import yaml  # type: ignore[import-untyped]
+        fm = yaml.safe_load(block)
+        if isinstance(fm, dict) and isinstance(fm.get("description"), str):
+            return fm["description"]
+    except Exception:  # noqa: BLE001
+        pass
+    lines = block.splitlines()
+    for i, ln in enumerate(lines):
+        if ln.startswith("description:"):
+            rest = ln.split(":", 1)[1].strip()
+            if rest[:1] in {">", "|"}:
+                parts = [c.strip() for c in lines[i + 1 :] if c.startswith((" ", "\t"))]
+                return " ".join(parts)
+            return rest
+    return ""
 
 
 def render_tree_snapshot(root: Path) -> str:
-    """Render deterministic host/skill/budget metadata without timestamps or local paths."""
+    """Render deterministic host/skill/budget metadata without timestamps or symlink traversal."""
     root = Path(root)
+    root_resolved = root.resolve()
     skills: list[dict[str, str]] = []
     for base in (root / "harness" / "skills", root / "skills"):
-        if not base.is_dir():
+        if not base.is_dir() or not _safe_contained(base, root_resolved):
             continue
         for sm in sorted(base.glob("*/SKILL.md")):
-            if sm.is_symlink() or not sm.is_file():
+            if not sm.is_file() or not _safe_contained(sm.parent, root_resolved) or not _safe_contained(sm, root_resolved):
                 continue
-            txt = sm.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-            desc = ""
-            if txt.startswith("---\n"):
-                end = txt.find("\n---", 3)
-                if end >= 4:
-                    for ln in txt[4 : end + 1].splitlines():
-                        if ln.startswith("description:"):
-                            desc = ln.split(":", 1)[1].strip()
-                            break
-            skills.append({"slug": sm.parent.name, "description": desc})
+            txt = sm.read_text(encoding="utf-8", errors="strict")
+            skills.append({"slug": sm.parent.name, "description": _extract_description(txt)})
         if skills:
             break
-    budget = _load_json(root / "harness" / "manifests" / "always-loaded-budget.json")
-    keywords_doc = _load_json(root / "harness" / "references" / "keywords.json")
-    matchers = _load_json(root / "harness" / "hooks" / "matchers.json")
+    budget = _load_json(root / "harness" / "manifests" / "always-loaded-budget.json", root_resolved)
+    keywords_doc = _load_json(root / "harness" / "references" / "keywords.json", root_resolved)
+    matchers = _load_json(root / "harness" / "hooks" / "matchers.json", root_resolved)
+    raw_kws = keywords_doc.get("keywords") if isinstance(keywords_doc, dict) else None
     kw_keys = sorted(
         str(item.get("id") or item.get("keyword") or item)
-        for item in (keywords_doc.get("keywords") if isinstance(keywords_doc, dict) else []) or []
+        for item in (raw_kws if isinstance(raw_kws, list) else [])
         if isinstance(item, (dict, str))
     )
     snap = {
@@ -61,43 +102,69 @@ def render_tree_snapshot(root: Path) -> str:
 
 
 def _diff_text(base_txt: str, head_txt: str, *, base_label: str, max_lines: int = 200) -> str:
+    safe_label = _SAFE_LABEL_RE.sub("_", base_label)[:80]
     lines = list(
         difflib.unified_diff(
             base_txt.splitlines(keepends=True),
             head_txt.splitlines(keepends=True),
-            fromfile=f"base:{base_label}",
+            fromfile=f"base:{safe_label}",
             tofile="head",
         )
     )
     if len(lines) > max_lines:
         omitted = len(lines) - max_lines
         lines = [*lines[:max_lines], f"... ({omitted} diff lines omitted)\n"]
-    return "".join(lines)
+    joined = "".join(lines)
+    raw = joined.encode("utf-8")
+    if len(raw) > _MAX_DIFF_BYTES:
+        joined = raw[:_MAX_DIFF_BYTES].decode("utf-8", errors="ignore") + "\n... (diff truncated)\n"
+    return joined
 
 
 def compare_with_base(root: Path, base_ref: str) -> tuple[int, str]:
-    """Compare HEAD snapshot against detached git worktree at `base_ref`.
-
-    Exit codes: 0 identical, 3 diff detected, 1 render or git error.
-    """
+    """Compare HEAD snapshot against detached git worktree at `base_ref` (0 same, 3 diff, 1 err)."""
+    if not base_ref or base_ref.startswith("-"):
+        return 1, f"invalid base_ref: {base_ref!r}"
+    rev = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if rev.returncode != 0:
+        return 1, f"unresolvable base_ref {base_ref!r}: {rev.stderr.strip()}"
     head_txt = render_tree_snapshot(root)
     with tempfile.TemporaryDirectory(prefix="ce-render-snap-") as td:
         wt = Path(td) / "base"
-        add = subprocess.run(
-            ["git", "-C", str(root), "worktree", "add", "--detach", str(wt), base_ref],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if add.returncode != 0:
-            return 1, f"git worktree add failed for {base_ref}: {add.stderr.strip()}"
         try:
+            add = subprocess.run(
+                ["git", "-C", str(root), "worktree", "add", "--detach", str(wt), rev.stdout.strip()],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            if add.returncode != 0:
+                return 1, f"git worktree add failed for {base_ref}: {add.stderr.strip()}"
             base_txt = render_tree_snapshot(wt)
         finally:
             subprocess.run(
                 ["git", "-C", str(root), "worktree", "remove", "--force", str(wt)],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "worktree", "prune"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
     if base_txt == head_txt:
@@ -115,21 +182,21 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(render_tree_snapshot(args.root))
             return 0
         rc, diff = compare_with_base(args.root, args.base)
+        if rc == 3:
+            print("::warning::render_snapshot detected rendered output drift vs base")
+            sys.stdout.write(diff)
+            summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+            if summary and not Path(summary).is_symlink():
+                with open(summary, "a", encoding="utf-8") as fh:
+                    fh.write("\n### render_snapshot drift warning\n\n```diff\n")
+                    fh.write(diff)
+                    fh.write("```\n")
+        elif rc == 1:
+            print(diff, file=sys.stderr)
+        return rc
     except Exception as exc:  # noqa: BLE001
         print(f"render_snapshot error: {exc}", file=sys.stderr)
         return 1
-    if rc == 3:
-        print("::warning::render_snapshot detected rendered output drift vs base")
-        sys.stdout.write(diff)
-        summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
-        if summary:
-            with open(summary, "a", encoding="utf-8") as fh:
-                fh.write("\n### render_snapshot drift warning\n\n```diff\n")
-                fh.write(diff)
-                fh.write("```\n")
-    elif rc == 1:
-        print(diff, file=sys.stderr)
-    return rc
 
 
 if __name__ == "__main__":

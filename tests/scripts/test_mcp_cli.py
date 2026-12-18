@@ -151,9 +151,16 @@ def test_mcp_output_policy_flatten_and_override_fallback_976() -> None:
     }
     proc = mcp_cli_transport.apply_tool_output_policy(res, max_tool_output_bytes=80, flatten_structured_content=True)
     assert "outputSchema" not in proc
+    assert "structuredContent" not in proc
     assert proc["callId"] == "cid-9"
     assert proc["content"][0] == {"type": "image", "data": "AA=="}
     assert json.loads(proc["content"][1]["text"]) == {"count": 3}
+    multi = mcp_cli_transport.apply_tool_output_policy(
+        {"content": [{"type": "text", "text": "a" * 80}, {"type": "text", "text": "b" * 80}]},
+        max_tool_output_bytes=100,
+    )
+    assert sum(len(b["text"].encode("utf-8")) for b in multi["content"]) <= 100
+    assert "structuredContent" in mcp_cli_transport._apply_entry_policy({"flattenStructuredContent": "false"}, {"structuredContent": {"k": 1}, "content": []})
 
     warns: list[str] = []
     tools = [

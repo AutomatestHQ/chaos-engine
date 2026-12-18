@@ -302,9 +302,10 @@ class ContinuationEngine495Test(unittest.TestCase):
         rs = _load("ce_test_rs", ROOT / "scripts" / "ci" / "render_snapshot.py")
 
         self.assertIn("--replay-user-messages", lr.build_claude_echo_args(["claude", "-p", "hi"]))
+        self.assertNotIn("--replay-user-messages", lr.build_claude_echo_args(["claude", "--", "-p"]))
         self.assertNotIn("--replay-user-messages", lr.build_claude_echo_args(["codex", "-p", "hi"]))
         self.assertTrue(lr.is_echoed_user_prompt('{"type":"user","message":{"content":"go"}}', "go"))
-        self.assertFalse(lr.is_echoed_user_prompt('{"type":"user","message":{"content":"bg"}}', "go"))
+        self.assertFalse(lr.is_echoed_user_prompt('{"type":"user","message":{"content":""}}', ""))
 
         with _TD() as td:
             root = Path(td)
@@ -312,20 +313,33 @@ class ContinuationEngine495Test(unittest.TestCase):
             self.assertTrue(hb.touch())
             self.assertFalse(hb.touch())
             self.assertTrue(hb.touch(force=True))
+            rc_hb, out_hb, _ = lr._run_with_heartbeat(
+                [sys.executable, "-c", "print('مرحبا')"],
+                cwd=str(root),
+                env=os.environ.copy(),
+                prompt="X" * 80000,
+                timeout=10,
+                heartbeat=hb,
+            )
+            self.assertEqual(0, rc_hb)
+            self.assertIn("مرحبا", out_hb)
 
-            # skill_guard: plain, quoted, block scalar |, inline allowed, symlink cycle terminates safely.
+            # skill_guard: plain, quoted, block scalar |, inline allowed, addons/docs ignored, symlink cycle terminates safely.
             for slug, val in (("plain-f", "fork"), ("q-f", '"fork"'), ("blk-f", "|\n  fork\n"), ("inline-ok", "inline")):
                 d = root / "skills" / slug
                 d.mkdir(parents=True)
                 (d / "SKILL.md").write_text(f"---\nname: {slug}\ndescription: ok\ncontext: {val}\n---\n", encoding="utf-8")
+            (root / "addons" / "ad1" / "docs").mkdir(parents=True)
+            (root / "addons" / "ad1" / "docs" / "SKILL.md").write_text("---\nname: doc\ndescription: ok\ncontext: fork\n---\n", encoding="utf-8")
             if hasattr(os, "symlink") and os.name == "posix":
                 (root / "skills" / "loop-link").symlink_to(root / "skills", target_is_directory=True)
             errs = "\n".join(vs.check_no_fork_context_skills(root, single_agent=True))
             for bad in ("plain-f", "q-f", "blk-f"):
                 self.assertIn(bad, errs)
             self.assertNotIn("inline-ok", errs)
+            self.assertNotIn("addons/ad1/docs", errs)
 
-            # render_snapshot: 0 identical, 3 diff + warning summary, 1 bad ref.
+            # render_snapshot: 0 identical, 3 diff + warning summary, 1 bad/flag ref.
             repo = self._init_repo(root)
             (repo / "harness" / "skills" / "demo").mkdir(parents=True)
             (repo / "harness" / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: v1\n---\n", encoding="utf-8")
@@ -336,10 +350,10 @@ class ContinuationEngine495Test(unittest.TestCase):
             (repo / "harness" / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: v2\n---\n", encoding="utf-8")
             rc_diff, diff_txt = rs.compare_with_base(repo, "HEAD")
             self.assertEqual(3, rc_diff)
-            self.assertIn("-      \"description\": \"v1\"", diff_txt)
-            self.assertIn("+      \"description\": \"v2\"", diff_txt)
-            rc_err, _ = rs.compare_with_base(repo, "no-such-ref-xyz")
-            self.assertEqual(1, rc_err)
+            self.assertIn('-      "description": "v1"', diff_txt)
+            self.assertIn('+      "description": "v2"', diff_txt)
+            self.assertEqual(1, rs.compare_with_base(repo, "no-such-ref-xyz")[0])
+            self.assertEqual(1, rs.compare_with_base(repo, "-f")[0])
 
 
 if __name__ == "__main__":

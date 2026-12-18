@@ -345,7 +345,7 @@ def check_portable_skill_path_hygiene(root: Path = ROOT) -> list[str]:
 
 def has_fork_context(text: str) -> bool:
     """True when YAML frontmatter sets `context: fork` (plain, quoted, commented, or block scalar)."""
-    fm, _body, err = _parse_yaml_frontmatter_strict(text)
+    fm, _body, err = _parse_yaml_frontmatter_strict(text.lstrip("\ufeff"))
     if err is not None or fm is None:
         return False
     val = fm.get("context")
@@ -353,26 +353,30 @@ def has_fork_context(text: str) -> bool:
 
 
 def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = False) -> list[str]:
-    """Deny `context: fork` skills in single-agent mode with cycle-safe `(st_dev, st_ino, inside_skills)` walk."""
+    """Deny `context: fork` skills in single-agent mode with cycle-safe walk & symlink containment."""
     if not single_agent:
         return []
     import os
 
+    root_resolved = root.resolve()
     findings: list[str] = []
     visited: set[tuple[int, int, bool]] = set()
     for base_name, inside_skills in (("harness/skills", True), ("skills", True), ("addons", False)):
         top = root / base_name
-        if not top.is_dir():
+        if not top.is_dir() or top.is_symlink():
             continue
         stack: list[tuple[Path, bool]] = [(top, inside_skills)]
         while stack:
             cur, in_sk = stack.pop()
             try:
+                cur_res = cur.resolve()
+                if not cur_res.is_relative_to(root_resolved):
+                    continue
                 st = os.stat(cur)
             except OSError:
                 continue
             key = (st.st_dev, st.st_ino, in_sk)
-            if key in visited:
+            if st.st_ino and key in visited:
                 continue
             visited.add(key)
             try:
@@ -382,21 +386,27 @@ def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = Fals
             for entry in entries:
                 if entry.is_dir():
                     stack.append((entry, in_sk or entry.name == "skills"))
-                elif entry.name == "SKILL.md" and entry.is_file():
+                elif in_sk and entry.name == "SKILL.md" and not entry.is_symlink() and entry.is_file():
+                    rel = entry.relative_to(root).as_posix() if entry.is_relative_to(root) else str(entry)
                     try:
                         txt = entry.read_text(encoding="utf-8", errors="strict")
-                    except (OSError, UnicodeDecodeError):
+                    except (OSError, UnicodeDecodeError) as exc:
+                        findings.append(f"skill-guard: {rel}: unreadable SKILL.md: {exc}")
                         continue
-                    if has_fork_context(txt):
-                        rel = entry.relative_to(root).as_posix() if entry.is_relative_to(root) else str(entry)
+                    fm, _body, err = _parse_yaml_frontmatter_strict(txt.lstrip("\ufeff"))
+                    if err is not None or fm is None:
+                        findings.append(f"skill-guard: {rel}: unparseable frontmatter: {err}")
+                        continue
+                    val = fm.get("context")
+                    if isinstance(val, str) and val.strip().casefold() == "fork":
                         findings.append(f"skill-guard: {rel}: `context: fork` denied in single-agent mode")
-    return findings
+    return sorted(findings)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if args != ["--check"]:
-        print("usage: python3 scripts/ci/validate_skills.py --check", file=sys.stderr)
+    if args not in (["--check"], ["--check", "--single-agent"]):
+        print("usage: python3 scripts/ci/validate_skills.py --check [--single-agent]", file=sys.stderr)
         return 2
     findings = [
         *check_listing_budget(),
@@ -405,6 +415,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_harness_map_and_l1_catalog_parity(),
         *check_agentskills_frontmatter_and_body(),
         *check_portable_skill_path_hygiene(),
+        *check_no_fork_context_skills(single_agent="--single-agent" in args),
     ]
     for item in findings:
         print(item, file=sys.stderr)

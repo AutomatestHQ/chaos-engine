@@ -153,9 +153,12 @@ def test_handoff_delivery_and_placeholder_evidence_976():
     with pytest.raises(ValueError):
         handoff_receipt.build(task="t", head_sha="a" * 40, event_ids=[0])
 
-    for bad in ("", "   ", "TBD", "pending", "Pending: rerun", "not verified yet", "unverified", "should work!", "looks right", "seems to work", "to be verified", "will verify", "n/a"):
+    for bad in ("", "   ", "TBD", "[TBD]", "tbd...", "\ufeffpending", "Pending: rerun", "not verified yet", "unverified", "should work!", "looks right", "seems to work", "to be verified", "will verify", "n/a"):
         assert handoff_receipt.is_placeholder_evidence(bad) is True, bad
     for good in ("pending_orders.py exit 0", "docs/pending/spec.md checked", "pending.py fixed", "pytest 42 passed", "verified build output"):
         assert handoff_receipt.is_placeholder_evidence(good) is False, good
-    # Post-truncation check catches a prefix clipped cleanly into a standalone placeholder.
     assert handoff_receipt.is_placeholder_evidence("pending   details clipped", max_chars=7) is True
+    assert handoff_receipt.is_placeholder_evidence("to be verified later", max_chars=8) is True
+    assert handoff_receipt.verify_delivery({"eventIds": [True]}, seen_event_ids=[1])["uncertain_delivery"] is True
+    assert handoff_receipt.verify_delivery({})["uncertain_delivery"] is True
+    assert handoff_receipt.verify_delivery({"deliveryId": did.upper()}, expected_delivery_id=did)["ok"] is True

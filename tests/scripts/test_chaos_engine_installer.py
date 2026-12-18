@@ -94,6 +94,17 @@ def _acct(fn):
     return lambda installed_root: AccountDependencyController(fn(installed_root))
 
 
+def _patch_acct(fn):
+    return mock.patch.object(MODULE, "load_dependency_controller", side_effect=fn)
+
+
+def _st_c(p): return MODULE.status(p)["commit"]
+
+
+def _inst(p, c=TEST_COMMIT):
+    return MODULE.install(p, SOURCE, c)
+
+
 def _iwd(p, c):
     return MODULE.install_with_dependencies(p, SOURCE, c)
 
@@ -324,7 +335,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 MODULE.rollback(project)
@@ -353,7 +364,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 MODULE.install_with_dependencies(project, base_source, "1" * 40)
                 base_controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
                 self.assertNotIn("antigravity", base_controller.host_routes())
@@ -373,7 +384,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 base_hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
                 _base_receipt, base_raw = base_hosts.read_receipt(project)
@@ -463,7 +474,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
             receipt_path = project / ".chaos-engine-dependencies.json"
             base_receipt = receipt_path.read_bytes()
@@ -534,7 +545,7 @@ module.install_with_dependencies(project, source, "2" * 40)
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
             host_receipt = project / ".chaos-engine-hosts.json"
             exact_raw = host_receipt.read_bytes() + b"\n"
@@ -577,7 +588,7 @@ module.install_with_dependencies(project, source, "2" * 40)
             self.assertEqual(86, crashed.returncode)
             self.assertTrue(project.joinpath(".chaos-engine-account-rollback/journal.json").is_file())
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "2" * 40)
 
             self.assertFalse(project.joinpath(".chaos-engine-account-rollback").exists())
@@ -589,7 +600,7 @@ module.install_with_dependencies(project, source, "2" * 40)
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
 
             crash_script = """
@@ -707,7 +718,7 @@ module.install_with_dependencies(project, source, "2" * 40)
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
 
@@ -762,7 +773,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             self.assertEqual(generation_two_account, journal_account)
             self.assertNotEqual(hosts.rollback_base_receipt(project, journal_host), journal_host)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 MODULE.recover_account_rollback_journal(project)
 
             self.assertEqual("2" * 40, MODULE.status(project)["commit"])
@@ -770,7 +781,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             self.assertEqual(generation_two_account, account_receipt.read_bytes())
             self.assertFalse(project.joinpath(".chaos-engine-account-rollback").exists())
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 MODULE.install_with_dependencies(project, SOURCE, "3" * 40)
             self.assertEqual("3" * 40, MODULE.status(project)["commit"])
 
@@ -780,7 +791,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
@@ -846,7 +857,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_candidate_state
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 MODULE.rollback(project)
@@ -899,7 +910,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_candidate_state
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 state = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
@@ -930,7 +941,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_candidate_state
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 state = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
@@ -972,7 +983,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_legacy_marker
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 MODULE.rollback(project)
@@ -1004,7 +1015,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_legacy_marker
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 project.joinpath(".chaos-engine-state/mempalace/unexpected.sqlite3").write_bytes(b"foreign")
@@ -1019,7 +1030,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 original_load_hosts = MODULE.load_installed_controller
@@ -1056,7 +1067,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             load_account_controller = _acct(load_controller)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 _iwd(project, "1" * 40)
                 _iwd(project, "2" * 40)
                 original_load_hosts = MODULE.load_installed_controller
@@ -1335,7 +1346,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_new_manifest_binds_capabilities_and_legacy_v1_upgrades_in_place(self):
         with _TmpConsumer() as project:
-            target = MODULE.install(project, SOURCE, TEST_COMMIT)
+            target = _inst(project)
             manifest_path = target / MODULE.MANIFEST_NAME
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertRegex(manifest["capabilityPolicySha256"], r"^[0-9a-f]{64}$")
@@ -1344,7 +1355,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             manifest.pop("capabilities")
             manifest.pop("capabilityPolicySha256")
             manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
 
             upgraded = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertTrue(upgraded["capabilities"])
@@ -1364,7 +1375,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             with self.assertRaisesRegex(RuntimeError, "provision failed"):
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: (_ for _ in ()).throw(RuntimeError("provision failed")))
 
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_public_status_reads_legacy_manifest_before_in_place_upgrade(self):
         with _TmpConsumer() as project:
@@ -1596,7 +1607,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_account_python
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
@@ -1692,7 +1703,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_account_python
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
@@ -1748,7 +1759,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 controller.install_account_dependencies = install_with_account_python
                 return controller
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
+            with _patch_acct(load_account_controller):
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
@@ -1888,14 +1899,14 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_distributionless_legacy_manifest_upgrades_in_place(self):
         with _TmpConsumer() as project:
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             manifest_path = project / ".chaos-engine/manifest.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             manifest.pop("distribution")
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
             self.assertEqual("legacy", MODULE.status(project)["distribution"])
-            MODULE.install(project, SOURCE, "2" * 40)
+            _inst(project, "2" * 40)
             upgraded = MODULE.status(project)
             self.assertEqual("portable", upgraded["distribution"])
             self.assertEqual("2" * 40, upgraded["commit"])
@@ -1906,7 +1917,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         Red on main (distribution differs). Preserves hostToken; second run is idempotent.
         """
         with _TmpConsumer() as project:
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             manifest_path = project / ".chaos-engine/manifest.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             host_token = manifest["hostToken"]
@@ -1928,7 +1939,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_unknown_retired_distribution_migrates_to_portable_7564(self):
         """Ids absent from the source catalog migrate like repository (#7564)."""
         with _TmpConsumer() as project:
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             manifest_path = project / ".chaos-engine/manifest.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             host_token = manifest["hostToken"]
@@ -2075,7 +2086,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             with mock.patch.object(MODULE.shutil, "copy2", side_effect=copy_then_remove):
                 with self.assertRaisesRegex(ValueError, "staged payload"):
-                    MODULE.install(project, SOURCE, TEST_COMMIT)
+                    _inst(project)
 
             self.assertFalse(project.joinpath(".chaos-engine").exists())
 
@@ -2203,13 +2214,13 @@ module.install_with_dependencies(project, source, "3" * 40)
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=fail)
             # #564: the core this call published stays so doctor can run.
             self.assertTrue(project.joinpath(".chaos-engine/install.py").is_file())
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
-            MODULE.install(project, SOURCE, "1" * 40)
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project, "1" * 40)
+            _inst(project)
             with self.assertRaisesRegex(RuntimeError, "offline"):
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=fail)
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_first_project_provision_failure_keeps_install_py_for_doctor(self):
         # #564: first project bootstrap must keep `.chaos-engine/install.py`.
@@ -2365,7 +2376,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                     uninstall.assert_not_called()
                     rollback.assert_not_called()
             self.assertTrue((project / ".chaos-engine").is_dir())
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_keyboard_interrupt_skips_uninstall_compensation(self):
         with _TmpConsumer() as project:
@@ -2392,7 +2403,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             self.assertEqual([], cancelled)
             self.assertTrue((project / ".chaos-engine").is_dir())
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_initializer_failure_removes_only_runtime_created_by_install(self):
         dependency_module = _load_dep()
@@ -2449,7 +2460,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             with self.assertRaisesRegex(RuntimeError, "offline"):
                 MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
 
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
             self.assertEqual(before_receipt, project.joinpath(".chaos-engine-hosts.json").read_bytes())
             self.assertEqual(before_adapter, project.joinpath(".agents/skills/chaos-engine/SKILL.md").read_bytes())
 
@@ -2469,7 +2480,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             with self.assertRaisesRegex(ValueError, "host adapter drift"):
                 MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=fail_after_host_update)
 
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_public_rollback_restores_the_matching_host_generation(self):
         with _TD() as temporary:
@@ -2604,7 +2615,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             # The locked concurrent install never published. #564 keeps this call's core.
             self.assertTrue(project.joinpath(".chaos-engine/install.py").is_file())
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_default_uninstall_removes_an_owned_dependency_runtime(self):
         dependency_module = _load_dep()
@@ -2672,7 +2683,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_uninstall_never_executes_a_drifted_dependency_controller(self):
         with _TmpConsumer() as project:
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             sentinel = project / "executed.txt"
             controller = installed / "runtime" / "dependencies.py"
             controller.write_text(controller.read_text(encoding="utf-8") + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n", encoding="utf-8")
@@ -2793,11 +2804,11 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             project = Path(temporary) / "مشروع consumer"
             project.mkdir()
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             before = tree_digest(project)
 
             status = MODULE.status(project)
-            same = MODULE.install(project, SOURCE, TEST_COMMIT)
+            same = _inst(project)
 
             self.assertEqual("healthy", status["status"])
             self.assertEqual(TEST_COMMIT, status["commit"])
@@ -2821,7 +2832,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             MODULE.rollback(project)
             self.assertEqual(old_digest, tree_digest(project / ".chaos-engine"))
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_content_drift_repairs_on_update_and_still_rejects_uninstall(self):
         with _TD() as temporary:
@@ -2873,14 +2884,14 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_generated_python_cache_is_not_ownership_drift(self):
         with _TmpConsumer() as project:
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             cache = installed / "__pycache__"
             cache.mkdir()
             (cache / "hosts.cpython-314.pyc").write_bytes(b"generated")
             before = tree_digest(project)
 
             MODULE.verify_install(installed)
-            same = MODULE.install(project, SOURCE, TEST_COMMIT)
+            same = _inst(project)
 
             self.assertEqual(installed, same)
             self.assertEqual(before, tree_digest(project))
@@ -2888,7 +2899,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_repair_install_never_executes_a_drifted_controller(self):
         with _TmpConsumer() as project:
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             sentinel = project / "executed.txt"
             for name in ("runtime/hosts.py", "runtime/dependencies.py"):
                 controller = installed / name
@@ -2908,12 +2919,12 @@ module.install_with_dependencies(project, source, "3" * 40)
             leftover.mkdir()
             leftover.joinpath("leftover.txt").write_text("junk\n", encoding="utf-8")
 
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
 
             repaired = project / ".chaos-engine"
             self.assertFalse((repaired / "leftover.txt").exists())
             MODULE.verify_install(repaired)
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
             self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
             self.assertFalse(project.joinpath(".chaos-engine.backup.next").exists())
 
@@ -2921,10 +2932,10 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             project = Path(temporary) / "linkage-app"
             project.mkdir()
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             installed.joinpath("profiles/README.md").write_text("user edit\n", encoding="utf-8")
 
-            MODULE.install(project, SOURCE, "2" * 40)
+            _inst(project, "2" * 40)
 
             MODULE.verify_install(project / ".chaos-engine")
             self.assertEqual("2" * 40, MODULE.status(project)["commit"])
@@ -2933,7 +2944,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_rollback_never_executes_a_drifted_controller(self):
         with _TmpConsumer() as project:
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             sentinel = project / "executed.txt"
             controller = installed / "runtime" / "hosts.py"
             controller.write_text(controller.read_text(encoding="utf-8") + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n", encoding="utf-8")
@@ -2979,7 +2990,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             other = root / "other"
             project.mkdir()
             other.mkdir()
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             MODULE.install(other, SOURCE, TEST_COMMIT)
             drifted = other / ".chaos-engine"
             drifted.joinpath("profiles/README.md").write_text("user edit\n", encoding="utf-8")
@@ -2991,7 +3002,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             MODULE.verify_install(project / ".chaos-engine")
             self.assertFalse((project / MODULE.NEXT_BACKUP_NAME).exists())
             self.assertFalse((project / MODULE.BACKUP_NAME).exists())
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_update_recovery_restores_verified_displaced_over_drifted_target(self):
         with _TD() as temporary:
@@ -3000,7 +3011,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             other = root / "other"
             project.mkdir()
             other.mkdir()
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             MODULE.install(other, SOURCE, TEST_COMMIT)
             (project / ".chaos-engine" / "profiles/README.md").write_text("user edit\n", encoding="utf-8")
             MODULE.write_journal(project, "update", "2" * 40)
@@ -3010,7 +3021,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             MODULE.verify_install(project / ".chaos-engine")
             self.assertFalse((project / MODULE.NEXT_BACKUP_NAME).exists())
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_failed_publish_restores_last_known_good(self):
         with _TD() as temporary:
@@ -3033,7 +3044,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                     MODULE.install(project, source, "2" * 40)
 
             self.assertEqual(before, tree_digest(installed))
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_exclusive_lock_rejects_a_concurrent_operation(self):
         with _TmpConsumer() as project:
@@ -3192,7 +3203,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TmpConsumer() as project:
             keep = project / "keep.txt"
             keep.write_text("user\n", encoding="utf-8")
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
 
             MODULE.uninstall(project)
 
@@ -3201,14 +3212,14 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_retry_recovers_a_crash_moved_tree_before_staging(self):
         with _TmpConsumer() as project:
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             before = tree_digest(installed)
             installed.replace(project / ".chaos-engine.backup")
             MODULE.write_journal(project, "update", "2" * 40)
 
             with mock.patch.object(MODULE.shutil, "copy2", side_effect=OSError("injected")):
                 with self.assertRaisesRegex(OSError, "injected"):
-                    MODULE.install(project, SOURCE, "2" * 40)
+                    _inst(project, "2" * 40)
 
             self.assertEqual(before, tree_digest(project / ".chaos-engine"))
 
@@ -3238,7 +3249,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_uninstall_is_absent_noop_and_removes_recovery_after_success(self):
         with _TmpConsumer() as project:
             MODULE.uninstall(project)
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             before = tree_digest(installed)
 
             MODULE.uninstall(project)
@@ -3338,10 +3349,10 @@ module.install_with_dependencies(project, source, "3" * 40)
             except OSError as error:
                 self.skipTest(f"symlinks unavailable: {error}")
             with self.assertRaisesRegex(ValueError, "link or reparse"):
-                MODULE.install(project, SOURCE, TEST_COMMIT)
+                _inst(project)
             self.assertEqual("outside\n", external.read_text(encoding="utf-8"))
             lock.unlink()
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             victim = installed / "profiles/README.md"
             victim.unlink()
             victim.symlink_to(external)
@@ -3353,18 +3364,18 @@ module.install_with_dependencies(project, source, "3" * 40)
             lock = project / ".chaos-engine.lock"
             lock.write_bytes(b"")
             with self.assertRaisesRegex(ValueError, "lock collision"):
-                MODULE.install(project, SOURCE, TEST_COMMIT)
+                _inst(project)
             self.assertEqual(b"", lock.read_bytes())
 
     def test_status_reports_an_outstanding_transaction(self):
         with _TmpConsumer() as project:
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             MODULE.write_journal(project, "update", "2" * 40)
             self.assertEqual("recovery-required", MODULE.status(project)["status"])
 
     def test_failed_uninstall_restore_keeps_archive_for_later_recovery(self):
         with _TmpConsumer() as project:
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             real_rmtree = MODULE.shutil.rmtree
 
             def partial_delete(path, *args, **kwargs):
@@ -3380,16 +3391,16 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             self.assertTrue(project.joinpath(".chaos-engine-uninstall-recovery.zip").exists())
             MODULE.recover_transaction(project)
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
 
     def test_partial_archive_creation_recovers_from_verified_removed_tree(self):
         with _TmpConsumer() as project:
-            MODULE.install(project, SOURCE, TEST_COMMIT)
+            _inst(project)
             with mock.patch.object(MODULE.zipfile.ZipFile, "write", side_effect=OSError("zip failed")):
                 with self.assertRaisesRegex(OSError, "zip failed"):
                     MODULE.uninstall(project)
             MODULE.recover_transaction(project)
-            self.assertEqual(TEST_COMMIT, MODULE.status(project)["commit"])
+            self.assertEqual(TEST_COMMIT, _st_c(project))
             self.assertFalse(project.joinpath(".chaos-engine-uninstall-recovery.zip").exists())
 
     def test_uninstall_archive_survives_obsolete_backup_cleanup_failure(self):
@@ -3419,7 +3430,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_uninstall_archive_collision_fails_before_tree_mutation(self):
         with _TmpConsumer() as project:
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             before = tree_digest(installed)
             collision = project / ".chaos-engine-uninstall-recovery.zip"
             collision.write_text("mine\n", encoding="utf-8")
@@ -3430,7 +3441,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_uninstall_archive_scratch_collision_fails_before_tree_mutation(self):
         with _TmpConsumer() as project:
-            installed = MODULE.install(project, SOURCE, TEST_COMMIT)
+            installed = _inst(project)
             before = tree_digest(installed)
             collision = project / ".chaos-engine-uninstall-recovery.zip.tmp"
             collision.write_text("mine\n", encoding="utf-8")
@@ -3530,7 +3541,7 @@ class NestedOverlayTree6225Test(unittest.TestCase):
     def _polluted_install(self, temporary: str) -> Path:
         project = Path(temporary) / "consumer"
         project.mkdir()
-        target = MODULE.install(project, SOURCE, TEST_COMMIT)
+        target = _inst(project)
         _plant_nested_install(target)
         manifest = json.loads((target / MODULE.MANIFEST_NAME).read_text(encoding="utf-8"))
         manifest["files"] = MODULE.installed_payload(target)
@@ -3555,7 +3566,7 @@ class NestedOverlayTree6225Test(unittest.TestCase):
     def test_reinstall_at_the_same_commit_heals_a_polluted_overlay(self):
         with _TD() as temporary:
             project = self._polluted_install(temporary)
-            target = MODULE.install(project, SOURCE, TEST_COMMIT)
+            target = _inst(project)
             self.assertFalse((target / ".chaos-engine").exists())
             self.assertFalse((target / ".chaos-engine-hosts.json").exists())
             MODULE.verify_install(target)
