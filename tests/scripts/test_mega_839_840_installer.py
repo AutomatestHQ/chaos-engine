@@ -287,6 +287,89 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             )
             self.assertEqual(2, rc)
 
+    def test_948_subagent_enhancements_captured_and_grouped_by_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            sid = "pdca-enh-948"
+            handoff_md = project / "handoff.md"
+            handoff_md.write_text(
+                "## Summary\nDone.\n\n## Enhancements\n"
+                "- Inherit parent paid delegation receipts for :agent: children.\n"
+                "- Ignore python3 -m module arguments in _python_sources.\n"
+                "\n## Next\nNone.\n",
+                encoding="utf-8",
+            )
+            extracted = session_scratch.extract_enhancements_from_text(handoff_md.read_text(encoding="utf-8"))
+            self.assertEqual(2, len(extracted))
+
+            rc = learning_session.main(
+                [
+                    "record-round",
+                    "--session-id",
+                    sid,
+                    "--round-id",
+                    "R1",
+                    "--role",
+                    "implementer",
+                    "--verdict",
+                    "fixed",
+                    "--agent-id",
+                    "repo-worker-1",
+                    "--target-repo",
+                    "AutomatestHQ/chaos-engine",
+                    "--enhancements-file",
+                    str(handoff_md),
+                    "--project",
+                    str(project),
+                ]
+            )
+            self.assertEqual(0, rc)
+            rc2 = learning_session.main(
+                [
+                    "record-round",
+                    "--session-id",
+                    sid,
+                    "--round-id",
+                    "R2",
+                    "--role",
+                    "reviewer",
+                    "--verdict",
+                    "approved",
+                    "--agent-id",
+                    "adv-rev-1",
+                    "--target-repo",
+                    "AutomatestHQ/shaft",
+                    "--enhancement",
+                    "Allow custom.properties preflight artifacts in merged worktree cleanup.",
+                    "--project",
+                    str(project),
+                ]
+            )
+            self.assertEqual(0, rc2)
+
+            session_scratch.append_note(
+                project, sid, agent="child-observer", kind="prevention", text="Surface payload drift on SessionStart."
+            )
+
+            agg = learning_session.aggregate_subagent_enhancements(sid, project)
+            self.assertEqual(4, agg["count"])
+            self.assertIn("AutomatestHQ/chaos-engine", agg["byRepo"])
+            self.assertIn("AutomatestHQ/shaft", agg["byRepo"])
+            self.assertEqual(2, len(agg["byRepo"]["AutomatestHQ/chaos-engine"]))
+            self.assertEqual(["Surface payload drift on SessionStart."], agg["byRepo"]["unscoped"])
+
+            prev_cwd = Path.cwd()
+            try:
+                os.chdir(project)
+                receipt = learning_session.finalize(
+                    sid, disposition="issues-first", extract_heuristics=False, note=None
+                )
+            finally:
+                os.chdir(prev_cwd)
+            self.assertIn("enhancementsByRepo", receipt)
+            self.assertIn("subagentEnhancements", receipt)
+            self.assertEqual(4, len(receipt["subagentEnhancements"]))
+
 
 class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
     """#842: Subprocess timeouts/DEVNULL, watchdogs, ticker/OSC 9;4, and report formatting."""

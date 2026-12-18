@@ -725,6 +725,54 @@ def aggregate_pdca_rounds(session_id: str, project: Path | None = None) -> dict:
     }
 
 
+def aggregate_subagent_enhancements(session_id: str, project: Path | None = None) -> dict[str, object]:
+    """Aggregate child-subagent enhancements from PDCA rounds and scratch notes, grouped by target repository."""
+    sid = str(session_id or "").strip()
+    empty: dict[str, object] = {"count": 0, "byRepo": {}, "items": []}
+    if not sid:
+        return empty
+    mod = _load_session_scratch()
+    if mod is None:
+        return empty
+    proj = project or Path.cwd()
+    by_repo: dict[str, list[str]] = {}
+    items: list[dict[str, str]] = []
+    seen_texts: set[str] = set()
+    rounds = mod.read_pdca_rounds(proj, sid) if hasattr(mod, "read_pdca_rounds") else []
+    for item in rounds:
+        if not isinstance(item, dict):
+            continue
+        repo = str(item.get("targetRepo") or item.get("deliverableRoot") or "unscoped").strip() or "unscoped"
+        agent = str(item.get("agentId") or item.get("role") or "subagent").strip()
+        round_id = str(item.get("roundId") or "").strip()
+        for raw in item.get("enhancements") or ():
+            cleaned = str(raw or "").strip()
+            if not cleaned:
+                continue
+            bucket = by_repo.setdefault(repo, [])
+            if cleaned not in bucket:
+                bucket.append(cleaned)
+                items.append({"repo": repo, "agent": agent, "roundId": round_id, "text": cleaned})
+            seen_texts.add(cleaned)
+    notes = mod.load_notes(proj, sid) if hasattr(mod, "load_notes") else []
+    for note in notes:
+        if not isinstance(note, dict):
+            continue
+        kind = str(note.get("kind") or "").strip().casefold()
+        agent = str(note.get("agent") or "").strip()
+        if kind not in {"enhancement", "prevention"} or agent in {"", "root", "unknown"}:
+            continue
+        cleaned = str(note.get("text") or "").strip()
+        if not cleaned or cleaned in seen_texts:
+            continue
+        bucket = by_repo.setdefault("unscoped", [])
+        if cleaned not in bucket:
+            bucket.append(cleaned)
+            items.append({"repo": "unscoped", "agent": agent, "roundId": "", "text": cleaned})
+        seen_texts.add(cleaned)
+    return {"count": len(items), "byRepo": by_repo, "items": items}
+
+
 def finalize(
     session_id: str,
     *,
@@ -801,6 +849,10 @@ def finalize(
     pdca_summary = aggregate_pdca_rounds(session_id.strip(), Path.cwd())
     if pdca_summary["count"] > 0:
         receipt["pdcaRounds"] = pdca_summary
+    subagent_enh = aggregate_subagent_enhancements(session_id.strip(), Path.cwd())
+    if int(subagent_enh.get("count") or 0) > 0:
+        receipt["subagentEnhancements"] = subagent_enh["items"]
+        receipt["enhancementsByRepo"] = subagent_enh["byRepo"]
     plan = _upstream_plan(_recent_lessons(Path.cwd()), _read_consent(_consent_path()))
     receipt["upstreamTickets"] = plan["action"]
     if plan["question"]:
@@ -947,6 +999,9 @@ def main(argv: list[str] | None = None) -> int:
     rec_round.add_argument("--finding", action="append", dest="findings", default=[])
     rec_round.add_argument("--head-sha", default="")
     rec_round.add_argument("--deliverable-root", default="")
+    rec_round.add_argument("--target-repo", default="")
+    rec_round.add_argument("--enhancement", action="append", dest="enhancements", default=[])
+    rec_round.add_argument("--enhancements-file", default="")
     rec_round.add_argument("--project", default=None)
     args = parser.parse_args(argv)
     if args.command == "consent":
@@ -963,6 +1018,20 @@ def main(argv: list[str] | None = None) -> int:
         if scratch is None:
             print("session_scratch.py not found", file=sys.stderr)
             return 2
+        combined_enhancements: list[str] = list(args.enhancements or [])
+        if str(args.enhancements_file or "").strip():
+            enh_path = Path(args.enhancements_file)
+            try:
+                enh_text = enh_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as exc:
+                print(f"failed to read enhancements file {enh_path}: {exc}", file=sys.stderr)
+                return 2
+            extracted = (
+                scratch.extract_enhancements_from_text(enh_text)
+                if hasattr(scratch, "extract_enhancements_from_text")
+                else [ln.strip() for ln in enh_text.splitlines() if ln.strip()]
+            )
+            combined_enhancements.extend(extracted)
         try:
             out_path = scratch.record_pdca_round(
                 Path(args.project) if args.project else Path.cwd(),
@@ -974,6 +1043,8 @@ def main(argv: list[str] | None = None) -> int:
                 findings=args.findings,
                 head_sha=args.head_sha,
                 deliverable_root=args.deliverable_root,
+                enhancements=combined_enhancements,
+                target_repo=args.target_repo,
             )
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
