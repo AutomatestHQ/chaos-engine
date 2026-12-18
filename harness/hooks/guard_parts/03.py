@@ -1297,10 +1297,7 @@ def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
         keep_body = True
         if lang in _ANTI_BYPASS_SAFE_DATA_HEADS:
             keep_body = (
-                any(
-                    (not plang) or plang in _ANTI_BYPASS_CODE_LANGS or re.fullmatch(r"python3(?:\.\d+)?", plang)
-                    for plang in pipe_langs
-                )
+                bool(pipe_langs)
                 or any(cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS) for cand in redirect_targets)
             )
         delim = match.group("delim")

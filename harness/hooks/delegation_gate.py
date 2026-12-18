@@ -1630,14 +1630,24 @@ def _is_harness_script(resolved_script: Path) -> bool:
             return True
     except (ValueError, OSError):
         pass
-    if resolved_script.name == "tool.py" and (resolved_script.parent / "harness" / "tool.py").is_file():
+    if resolved_script.name == "tool.py" and (
+        (resolved_script.parent / "hooks" / "guard.py").is_file()
+        or (
+            (resolved_script.parent / "harness" / "tool.py").is_file()
+            and (resolved_script.parent / "harness" / "hooks" / "guard.py").is_file()
+        )
+    ):
         return True
-    if (
-        resolved_script.name == "reflection.py"
-        and resolved_script.parent.name in {"hooks", "agents"}
-        and (
-            resolved_script.parent.parent.name in {".chaos-engine", "harness", "scripts"}
-            or (resolved_script.parent.parent / "hooks").is_dir()
+    if resolved_script.name == "reflection.py" and (
+        (
+            resolved_script.parent.name == "hooks"
+            and (resolved_script.parent / "guard.py").is_file()
+            and (resolved_script.parent.parent / "tool.py").is_file()
+        )
+        or (
+            resolved_script.parent.name == "agents"
+            and resolved_script.parent.parent.name == "scripts"
+            and (resolved_script.parent.parent.parent / "harness" / "hooks" / "guard.py").is_file()
         )
     ):
         return True
@@ -2114,19 +2124,68 @@ def _mask_non_target_py_literals(source: str) -> str:
         if isinstance(node, (ast.Constant, ast.JoinedStr)):
             _collect_literal_arg(node, out_spans)
         elif isinstance(node, ast.Call):
-            for arg in node.args:
-                _collect_literal_arg(arg, out_spans)
+            ctor = node.func
+            is_path_ctor = (
+                (isinstance(ctor, ast.Name) and ctor.id in {"Path", "PurePath", "PosixPath", "WindowsPath"})
+                or (
+                    isinstance(ctor, ast.Attribute)
+                    and ctor.attr in {"Path", "PurePath", "PosixPath", "WindowsPath"}
+                    and isinstance(ctor.value, ast.Name)
+                    and ctor.value.id == "pathlib"
+                )
+            )
+            if is_path_ctor:
+                for arg in node.args:
+                    _collect_literal_arg(arg, out_spans)
+
+    rebound: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            rebound.add(node.id)
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            rebound.add(node.attr)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            rebound.add(node.name)
+        elif isinstance(node, ast.arg):
+            rebound.add(node.arg)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            rebound.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            mod = getattr(node, "module", None) or ""
+            for alias in node.names:
+                bound = alias.asname or alias.name.split(".", 1)[0]
+                if (
+                    isinstance(node, ast.ImportFrom)
+                    and mod == "pathlib"
+                    and not alias.asname
+                    and bound in {"Path", "PurePath", "PosixPath", "WindowsPath"}
+                ):
+                    continue
+                if isinstance(node, ast.Import) and mod == "" and alias.name == "pathlib" and not alias.asname:
+                    continue
+                rebound.add(bound)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {"setattr", "globals", "locals", "vars"}
+        ):
+            return source
 
     pa = _prompt_ast()
     spans: list[tuple[int, int]] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        if isinstance(node.func, ast.Name) and node.func.id == "print":
+        if isinstance(node.func, ast.Name) and node.func.id == "print" and "print" not in rebound:
             for arg in node.args:
                 _collect_literal_arg(arg, spans)
             continue
-        if isinstance(node.func, ast.Name) and node.func.id == "open" and pa.is_readonly_open_call(node):
+        if (
+            isinstance(node.func, ast.Name)
+            and node.func.id == "open"
+            and "open" not in rebound
+            and pa.is_readonly_open_call(node)
+        ):
             for arg in node.args[:1]:
                 _collect_path_ctor_literals(arg, spans)
             for kw in node.keywords:
@@ -2141,9 +2200,9 @@ def _mask_non_target_py_literals(source: str) -> str:
                 ]
                 for arg in content_nodes:
                     _collect_literal_arg(arg, spans)
-            elif attr == "open" and pa.is_readonly_open_call(node):
+            elif attr == "open" and "open" not in rebound and "Path" not in rebound and "pathlib" not in rebound and pa.is_readonly_open_call(node):
                 _collect_path_ctor_literals(node.func.value, spans)
-            elif attr in _READONLY_PATH_METHODS:
+            elif attr in _READONLY_PATH_METHODS and attr not in rebound and "Path" not in rebound and "pathlib" not in rebound:
                 _collect_path_ctor_literals(node.func.value, spans)
                 for arg in node.args:
                     _collect_literal_arg(arg, spans)

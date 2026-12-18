@@ -820,8 +820,8 @@ def _workspace_state_g02(cwd: Path) -> Path:
     ):
         if cand is not None and cand.is_file():
             mod = _ce_load_module("_ce_user_paths_g02", cand, cache=True)
-            return mod.workspace_state_dir(Path(cwd))
-    return Path(cwd) / ".chaos-engine-state"
+            return mod.workspace_state_dir(base)
+    return base / ".chaos-engine-state"
 
 
 def _open_pull_request_state_path(cwd: Path) -> Path:

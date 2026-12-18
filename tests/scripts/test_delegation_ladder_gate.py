@@ -1541,6 +1541,15 @@ def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflectio
     fake_refl = repo / "src" / "reflection.py"
     fake_refl.write_text("from pathlib import Path\nPath('src/app.py').write_text('mutated')\n", encoding="utf-8")
     assert GATE.writer_block("Bash", {"command": "python3 src/reflection.py"}, ("python3 src/reflection.py",), repo, session_id=sid) is not None
+    # R2 regressions (#953): hooks/reflection.py, scripts/agents/reflection.py, and shadowed open() must not bypass.
+    (repo / "hooks").mkdir(exist_ok=True)
+    (repo / "hooks" / "reflection.py").write_text("from pathlib import Path\nPath('src/app.py').write_text('mutated')\n", encoding="utf-8")
+    assert GATE.writer_block("Bash", {"command": "python3 hooks/reflection.py"}, ("python3 hooks/reflection.py",), repo, session_id=sid) is not None
+    (repo / "scripts" / "agents").mkdir(parents=True, exist_ok=True)
+    (repo / "scripts" / "agents" / "reflection.py").write_text("from pathlib import Path\nPath('src/app.py').write_text('mutated')\n", encoding="utf-8")
+    assert GATE.writer_block("Bash", {"command": "python3 scripts/agents/reflection.py"}, ("python3 scripts/agents/reflection.py",), repo, session_id=sid) is not None
+    shadowed_open_cmd = 'python3 -c "from pathlib import Path\nopen = lambda p, m=\'r\': Path(p).write_text(\'x\')\nopen(\'src/app.py\', \'r\')"'
+    assert GATE.writer_block("Bash", {"command": shadowed_open_cmd}, (shadowed_open_cmd,), repo, session_id=sid) is not None
 
     # #955: PostToolUseFailure rolls back review-rounds idempotently by tool_call_id; explicit research is not review.
     rev_in = {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: subj-955\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
