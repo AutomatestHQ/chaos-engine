@@ -9,11 +9,21 @@ This does not spill and does not replace a PostToolUse body.
 
 from __future__ import annotations
 
+import os
+import stat
+
 DUMP_BYTES = 8192
 ANY_BYTES = 262144
 IMAGE_BYTES = 10 * 1024 * 1024
 DUMP_SUFFIXES = frozenset({".html", ".xml", ".log", ".har"})
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+_JPEG_MARKERS = frozenset({
+    0xDB, 0xDD,
+    0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7,
+    0xE8, 0xE9, 0xEA, 0xEB, 0xEC, 0xED, 0xEE, 0xEF,
+    0xFE,
+    0xC0, 0xC1, 0xC2, 0xC3, 0xC4,
+})
 READ_NAMES = frozenset({"read", "view", "readfile", "readmanyfiles"})
 PATH_KEYS = ("file_path", "filePath", "path", "target_file")
 RANGE_KEYS = frozenset({
@@ -78,25 +88,46 @@ def _suffix(path: str) -> str:
     return name[dot:].casefold()
 
 
-def _is_binary_image(path: str, handle=None) -> bool:
+def _is_binary_image(path: str, handle=None, *, file_size: int | None = None) -> bool:
     suffix = _suffix(path)
     if suffix not in IMAGE_SUFFIXES:
         return False
     try:
         if handle is not None:
+            if file_size is None:
+                fst = os.fstat(handle.fileno())
+                if not stat.S_ISREG(fst.st_mode):
+                    return False
+                file_size = fst.st_size
             handle.seek(0)
-            header = handle.read(12)
+            header = handle.read(16)
         else:
+            st = os.stat(path)
+            if not stat.S_ISREG(st.st_mode):
+                return False
             with open(path, "rb") as own:
-                header = own.read(12)
+                fst = os.fstat(own.fileno())
+                if not stat.S_ISREG(fst.st_mode):
+                    return False
+                if file_size is None:
+                    file_size = fst.st_size
+                header = own.read(16)
     except OSError:
         return False
     if suffix == ".png":
-        return header.startswith(b"\x89PNG\r\n\x1a\n")
+        return len(header) >= 16 and header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR"
     if suffix in (".jpg", ".jpeg"):
-        return header.startswith(b"\xff\xd8\xff")
+        return len(header) >= 4 and header[:3] == b"\xff\xd8\xff" and header[3] in _JPEG_MARKERS
     if suffix == ".webp":
-        return len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+        if not (
+            len(header) >= 16
+            and header[:4] == b"RIFF"
+            and header[8:12] == b"WEBP"
+            and header[12:16] in (b"VP8 ", b"VP8L", b"VP8X")
+        ):
+            return False
+        riff_size = int.from_bytes(header[4:8], "little")
+        return riff_size >= 8 and (file_size is None or riff_size + 8 == file_size)
     return False
 
 
@@ -109,17 +140,28 @@ def deny_reason(tool_name: object, tool_input: object, cwd: str | None = None) -
         return None
     suffix = _suffix(path)
     try:
-        with open(path, "rb") as handle:
-            try:
-                size = handle.seek(0, 2)
-            except OSError:
-                return None
-            dump = suffix in DUMP_SUFFIXES and size >= DUMP_BYTES
-            if not dump and size < ANY_BYTES:
-                return None
-            is_image = size >= ANY_BYTES and _is_binary_image(path, handle)
+        st = os.stat(path)
     except OSError:
         return None
+    if not stat.S_ISREG(st.st_mode):
+        return None
+    size = st.st_size
+    dump = suffix in DUMP_SUFFIXES and size >= DUMP_BYTES
+    if not dump and size < ANY_BYTES:
+        return None
+    is_image = False
+    if size >= ANY_BYTES and suffix in IMAGE_SUFFIXES:
+        try:
+            with open(path, "rb") as handle:
+                fst = os.fstat(handle.fileno())
+                if not stat.S_ISREG(fst.st_mode):
+                    return None
+                size = fst.st_size
+                if size < ANY_BYTES:
+                    return None
+                is_image = _is_binary_image(path, handle, file_size=size)
+        except OSError:
+            return None
     name = path.replace("\\", "/").rsplit("/", 1)[-1] or path
     if is_image:
         if size < IMAGE_BYTES:

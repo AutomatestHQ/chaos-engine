@@ -1737,4 +1737,178 @@ def test_973_observational_matchers_and_failed_post_tool_rollback(tmp_path: Path
     assert blocked_r3 is not None and "(2/2)" in blocked_r3
 
 
+def test_973_r1_review_regressions(tmp_path: Path) -> None:
+    guard_spec = importlib.util.spec_from_file_location("ce_guard_973_r1", ROOT / "harness/hooks/guard.py")
+    assert guard_spec and guard_spec.loader
+    guard_mod = importlib.util.module_from_spec(guard_spec)
+    guard_spec.loader.exec_module(guard_mod)
+
+    # _tool_response_payload supports toolResponse camelCase and skips None values.
+    assert guard_mod._tool_response_payload({"toolResponse": {"error": "boom"}}) == {"error": "boom"}
+    assert guard_mod._tool_response_payload(
+        {"tool_response": None, "tool_result": {"error": "boom"}}
+    ) == {"error": "boom"}
+
+    # Antigravity normalize_hook_input preserves top-level error when tool_response is None or {}.
+    for empty_resp in (None, {}):
+        raw = {
+            "host": "antigravity",
+            "conversationId": "conv-973-r1",
+            "hookEventName": "PostToolUse",
+            "toolCall": {"id": "tc-agy", "name": "invoke_subagent", "args": {}},
+            "error": "dispatch failed",
+            "tool_response": empty_resp,
+        }
+        normalized = KERNEL.normalize_hook_input(raw)
+        assert normalized["tool_response"] == {"isError": True, "error": "dispatch failed"}, empty_resp
+    preserved = KERNEL.normalize_hook_input({
+        "host": "antigravity",
+        "conversationId": "conv-973-r1",
+        "hookEventName": "PostToolUse",
+        "toolCall": {"id": "tc-agy-ok", "name": "invoke_subagent", "args": {}},
+        "error": "ignored",
+        "tool_response": {"output": "ok"},
+    })
+    assert preserved["tool_response"] == {"output": "ok"}
+
+    # _tool_result_failed matrix.
+    for failing in (
+        {"error": True},
+        {"error": 1},
+        {"error": 0.5},
+        {"exit_code": None, "exitCode": 1},
+        {"exit_code": True},
+        {"exit_code": False},
+        {"ok": False},
+        {"success": False},
+        {"status": "cancelled"},
+        {"status": "canceled"},
+        {"status": "rejected"},
+        {"status": "timeout"},
+    ):
+        assert guard_mod._tool_result_failed("PostToolUse", failing) is True, failing
+    for passing in (
+        {"error": False},
+        {"error": 0},
+        {"error": 0.0},
+        {"exit_code": "0"},
+        {"exit_code": 0},
+        {"exit_code": None, "exitCode": 0},
+        {"ok": True},
+        {"success": True},
+    ):
+        assert guard_mod._tool_result_failed("PostToolUse", passing) is False, passing
+
+    # Rollback honors toolResponse and skips None tool_response -> tool_result.
+    repo = tmp_path / "repo-973-r1"
+    (repo / ".git").mkdir(parents=True)
+    rev_in = {
+        "subagent_type": "reviewer",
+        "Role": "Adversarial Reviewer",
+        "Prompt": "adversarial review\nreview-subject: subj-973-r1\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
+    }
+    for call_id, extra in (
+        ("tc-camel", {"toolResponse": {"error": "boom"}}),
+        ("tc-fallback", {"tool_response": None, "tool_result": {"error": "boom"}}),
+    ):
+        guard_mod._delegation_commit_review(
+            {"hook_event_name": "PreToolUse", "cwd": str(repo), "session_id": "sess-a", "tool_name": "invoke_subagent", "toolCallId": call_id, "tool_input": rev_in},
+            "PreToolUse",
+            "invoke_subagent",
+            rev_in,
+            (),
+        )
+        assert GATE._review_subjects(repo).get("subj-973-r1") == 1
+        guard_mod._delegation_rollback_review(
+            {"hook_event_name": "PostToolUse", "cwd": str(repo), "session_id": "sess-a", "tool_name": "invoke_subagent", "toolCallId": call_id, **extra},
+            "PostToolUse",
+        )
+        assert GATE._review_subjects(repo).get("subj-973-r1") == 0, call_id
+
+    # Cross-session isolation on identical call_id.
+    sess_repo = tmp_path / "repo-973-sess"
+    (sess_repo / ".git").mkdir(parents=True)
+    assert GATE.record_review_round(rev_in, sess_repo, tool_call_id="shared-id", session_id="sess-a") is None
+    log_rows = [json.loads(line) for line in (sess_repo / ".chaos-engine-state/review-rounds.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert log_rows[0]["session_id"] == "sess-a"
+    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-b") is False
+    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="") is False
+    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 1
+    assert GATE.record_review_round(rev_in, sess_repo, tool_call_id="shared-id", session_id="sess-b") is None
+    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 2
+    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-a") is True
+    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 1
+    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-a") is False
+    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-b") is True
+    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 0
+    # Empty tool_call_id is refused.
+    assert GATE.rollback_review_round(sess_repo, tool_call_id="", session_id="sess-a") is False
+
+    # Non-dict and corrupt JSONL lines fail closed with no AttributeError.
+    for bad_line in ('"not-a-dict"\n', '42\n', '{corrupt\n'):
+        bad_repo = tmp_path / f"repo-bad-{abs(hash(bad_line))}"
+        state = bad_repo / ".chaos-engine-state"
+        (bad_repo / ".git").mkdir(parents=True)
+        state.mkdir(parents=True)
+        (state / "review-rounds.jsonl").write_text(bad_line, encoding="utf-8")
+        denial = GATE.record_review_round(rev_in, bad_repo, tool_call_id="c-bad", session_id="sess-a")
+        assert isinstance(denial, str) and "review-rounds" in denial, bad_line
+        assert GATE.rollback_review_round(bad_repo, tool_call_id="c-bad", session_id="sess-a") is False
+
+    # Legacy row without session_id still rolls back cleanly.
+    legacy_repo = tmp_path / "repo-973-legacy"
+    lstate = legacy_repo / ".chaos-engine-state"
+    (legacy_repo / ".git").mkdir(parents=True)
+    lstate.mkdir(parents=True)
+    (lstate / "review-rounds.json").write_text(json.dumps({"subjects": {"subj-973-r1": 1}}), encoding="utf-8")
+    (lstate / "review-rounds.jsonl").write_text(
+        json.dumps({"subject": "subj-973-r1", "tool_call_id": "leg-1"}) + "\n",
+        encoding="utf-8",
+    )
+    assert GATE.rollback_review_round(legacy_repo, tool_call_id="leg-1", session_id="sess-any") is True
+    assert GATE._review_subjects(legacy_repo).get("subj-973-r1") == 0
+
+    # Crash-window ordering: JSON written before JSONL on record, JSONL before JSON on rollback.
+    crash_repo = tmp_path / "repo-973-crash"
+    (crash_repo / ".git").mkdir(parents=True)
+    order: list[str] = []
+    real_atomic = GATE._atomic_write_text
+    real_open = Path.open
+
+    def track_atomic(path: Path, text: str, **kwargs):
+        order.append(f"atomic:{path.name}")
+        return real_atomic(path, text, **kwargs)
+
+    def track_open(self: Path, mode: str = "r", *args, **kwargs):
+        if self.name == "review-rounds.jsonl" and "a" in mode:
+            order.append("append:review-rounds.jsonl")
+        return real_open(self, mode, *args, **kwargs)
+
+    with mock.patch.object(GATE, "_atomic_write_text", side_effect=track_atomic), mock.patch.object(
+        Path, "open", autospec=True, side_effect=track_open
+    ):
+        assert GATE.record_review_round(rev_in, crash_repo, tool_call_id="cr-1", session_id="sess-c") is None
+        assert GATE.rollback_review_round(crash_repo, tool_call_id="cr-1", session_id="sess-c") is True
+    assert order == [
+        "atomic:review-rounds.json",
+        "append:review-rounds.jsonl",
+        "append:review-rounds.jsonl",
+        "atomic:review-rounds.json",
+    ]
+    assert isinstance(GATE._review_subjects(crash_repo), dict)
+
+    # Simulated crash on record JSONL append keeps recorded >= logged (no lockout).
+    def fail_append(self: Path, mode: str = "r", *args, **kwargs):
+        if self.name == "review-rounds.jsonl" and "a" in mode:
+            raise OSError("disk full")
+        return real_open(self, mode, *args, **kwargs)
+
+    with mock.patch.object(Path, "open", autospec=True, side_effect=fail_append):
+        err = GATE.record_review_round(rev_in, crash_repo, tool_call_id="cr-2", session_id="sess-c")
+    assert err == "delegation ladder: cannot record the review round."
+    subjects_after = GATE._review_subjects(crash_repo)
+    assert isinstance(subjects_after, dict) and subjects_after.get("subj-973-r1") == 1
+
+
+
 

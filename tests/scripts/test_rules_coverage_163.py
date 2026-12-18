@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -142,47 +143,73 @@ def test_ab_report_host_is_scrubbed():
 
 def test_large_read_deny_binary_images(tmp_path: Path):
     rule = _bridge().load_module("large_read_deny")
-    png_magic = b"\x89PNG\r\n\x1a\n"
-    jpg_magic = b"\xff\xd8\xff"
-    webp_magic = b"RIFF\x00\x00\x00\x00WEBP"
+    png_magic = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
+    jpg_magic = b"\xff\xd8\xff\xe0"
+
+    def webp_head(size: int, chunk: bytes = b"VP8 ") -> bytes:
+        return b"RIFF" + (size - 8).to_bytes(4, "little") + b"WEBP" + chunk
 
     def write(name: str, head: bytes, size: int) -> Path:
         path = tmp_path / name
         path.write_bytes(head + b"\x00" * (size - len(head)))
         return path
 
+    def write_sparse(name: str, head: bytes, size: int) -> Path:
+        path = tmp_path / name
+        with path.open("wb") as handle:
+            handle.write(head)
+            handle.seek(size - 1)
+            handle.write(b"\x00")
+        return path
+
     text_file = write("big.txt", b"a", 262_144)
+    text_edge = write("edge.txt", b"a", rule.ANY_BYTES - 1)
     log_file = write("dump.log", b"x", 8_192)
+    log_edge = write("edge.log", b"x", rule.DUMP_BYTES - 1)
     valid_png = write("ok.png", png_magic, 300_000)
     valid_jpg = write("ok.jpg", jpg_magic, 300_000)
-    valid_webp = write("ok.webp", webp_magic, 300_000)
+    valid_jpeg = write("ok.jpeg", jpg_magic, 300_000)
+    valid_webp = write("ok.webp", webp_head(300_000), 300_000)
+    upper_png = write("UPPER.PNG", png_magic, 300_000)
+    upper_jpg = write("UPPER.JPG", jpg_magic, 300_000)
+    upper_webp = write("UPPER.WEBP", webp_head(300_000), 300_000)
     spoof_png = write("spoof.png", b"not an image ", 300_000)
     mismatch_png = write("mismatch.png", jpg_magic, 300_000)
-    huge_png = tmp_path / "huge.png"
-    with huge_png.open("wb") as handle:
-        handle.write(png_magic)
-        handle.seek(rule.IMAGE_BYTES - 1)
-        handle.write(b"\x00")
+    no_ihdr_png = write("no_ihdr.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIDAT", 300_000)
+    bad_jpg_marker = write("bad_marker.jpg", b"\xff\xd8\xff\x00", 300_000)
+    polyglot_webp = write("polyglot.webp", webp_head(300_000 - 16), 300_000)
+    truncated_webp = tmp_path / "short.webp"
+    truncated_webp.write_bytes(b"RIFF\x04\x00\x00\x00WEBP")
+    near_cap_png = write_sparse("near_cap.png", png_magic, rule.IMAGE_BYTES - 1)
+    huge_png = write_sparse("huge.png", png_magic, rule.IMAGE_BYTES)
+    subdir = tmp_path / "dir.png"
+    subdir.mkdir()
 
     text_deny = rule.deny_reason("read", {"file_path": str(text_file)})
     assert text_deny is not None and "Read denied" in text_deny and "image cap" not in text_deny
+    assert rule.deny_reason("read", {"file_path": str(text_edge)}) is None
 
     log_deny = rule.deny_reason("read", {"file_path": str(log_file)})
     assert log_deny is not None and "Read denied" in log_deny and "image cap" not in log_deny
+    assert rule.deny_reason("read", {"file_path": str(log_edge)}) is None
 
-    assert rule.deny_reason("read", {"file_path": str(valid_png)}) is None
-    assert rule.deny_reason("read", {"file_path": str(valid_jpg)}) is None
-    assert rule.deny_reason("read", {"file_path": str(valid_webp)}) is None
+    for allowed in (valid_png, valid_jpg, valid_jpeg, valid_webp, upper_png, upper_jpg, upper_webp, near_cap_png):
+        assert rule.deny_reason("read", {"file_path": str(allowed)}) is None, allowed.name
 
-    spoof_deny = rule.deny_reason("read", {"file_path": str(spoof_png)})
-    assert spoof_deny is not None and "Read denied" in spoof_deny and "image cap" not in spoof_deny
-
-    mismatch_deny = rule.deny_reason("read", {"file_path": str(mismatch_png)})
-    assert mismatch_deny is not None and "Read denied" in mismatch_deny and "image cap" not in mismatch_deny
+    for denied in (spoof_png, mismatch_png, no_ihdr_png, bad_jpg_marker, polyglot_webp):
+        msg = rule.deny_reason("read", {"file_path": str(denied)})
+        assert msg is not None and "Read denied" in msg and "image cap" not in msg, denied.name
 
     huge_deny = rule.deny_reason("read", {"file_path": str(huge_png)})
     assert huge_deny is not None and "Read denied" in huge_deny and f"image cap {rule.IMAGE_BYTES} bytes" in huge_deny
 
     assert rule.deny_reason("read", {"file_path": str(huge_png), "limit": 1}) is None
+    assert rule.deny_reason("read", {"file_path": str(subdir)}) is None
+    if hasattr(os, "mkfifo"):
+        fifo = tmp_path / "pipe.png"
+        os.mkfifo(fifo)
+        assert rule.deny_reason("read", {"file_path": str(fifo)}) is None
+        assert rule._is_binary_image(str(fifo)) is False
     assert rule._is_binary_image(str(valid_png)) is True
+    assert rule._is_binary_image(str(truncated_webp)) is False
     assert rule._is_binary_image(str(tmp_path / "missing.png")) is False

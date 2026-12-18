@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -29,6 +30,7 @@ def test_delivery_cycle_defines_x_turn_pdca_loop() -> None:
         "3. **A (Act):**",
         "4. **Loop:**",
         "unlimited delegation to `implementer` subagents",
+        "(under `--orchestrated` and delegation-ladder receipt rules)",
         "strictly disjoint file sets",
         "one single mega PR",
         "max 2 per PR",
@@ -44,7 +46,14 @@ def test_delivery_cycle_defines_x_turn_pdca_loop() -> None:
         "closing keywords",
     ):
         assert required in section, f"missing in X-turn PDCA loop section: {required}"
-    assert "Arm `gh pr merge --auto`" not in cycle
+    auto_merge_hits = list(re.finditer(r"gh\s+pr\s+merge\s+--auto", cycle, re.IGNORECASE))
+    assert auto_merge_hits
+    for match in auto_merge_hits:
+        line_start = cycle.rfind("\n", 0, match.start()) + 1
+        prefix = cycle[line_start : match.start()]
+        assert re.search(r"\b(?:never\s+arm|do\s+not\s+arm|no)\s+`?$", prefix, re.IGNORECASE), (
+            f"unnegated gh pr merge --auto: {cycle[line_start : match.end() + 20]!r}"
+        )
 
 
 def test_x_turn_pdca_cross_references_and_glossary() -> None:
@@ -52,8 +61,13 @@ def test_x_turn_pdca_cross_references_and_glossary() -> None:
     assert "delivery-cycle.md#x-turn-pdca-loop" in checklist
     assert "`Cap: 3`" in checklist
 
-    skill = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
+    skill_path = skills_root(ROOT) / "chaos-engine" / "SKILL.md"
+    skill_bytes = skill_path.read_bytes()
+    skill = skill_bytes.decode("utf-8")
     assert "delivery-cycle.md#x-turn-pdca-loop" in skill
+    for invariant in ("PDCA cap is 3", "Learning Session", "Two-Strike", "blocking: unverifiable"):
+        assert invariant in skill, f"missing router invariant: {invariant}"
+    assert len(skill_bytes) <= 2544, f"SKILL.md grew to {len(skill_bytes)} bytes"
 
     overview = (ROOT / "docs" / "guides" / "overview.md").read_text(encoding="utf-8")
     assert "../../harness/references/delivery-cycle.md#x-turn-pdca-loop" in overview
@@ -70,7 +84,8 @@ def test_x_turn_pdca_cross_references_and_glossary() -> None:
 
     kw_doc = (ROOT / "docs" / "reference" / "keywords.md").read_text(encoding="utf-8")
     agent_doc = (ROOT / "docs" / "agents" / "reference.md").read_text(encoding="utf-8")
-    assert "X-turn PDCA loop" in kw_doc
+    kw_rows = [line for line in kw_doc.splitlines() if "X-turn PDCA loop" in line]
+    assert kw_rows and any("delivery-cycle.md#x-turn-pdca-loop" in line for line in kw_rows)
     assert "X-turn PDCA loop" in agent_doc
 
 

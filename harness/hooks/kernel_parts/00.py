@@ -1061,7 +1061,7 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
         event.host == "antigravity"
         and event.name == "PostToolUse"
         and raw.get("error")
-        and "tool_response" not in normalized
+        and normalized.get("tool_response") in (None, {})
     ):
         normalized["tool_response"] = {"isError": True, "error": str(raw["error"])}
     return normalized
