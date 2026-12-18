@@ -338,6 +338,8 @@ compaction. Do not treat a compacted context as a session end.
   merged or closed, or the owner names a true HALT. Compaction is not stop.
 - Do not run `gh pr merge --merge --auto`. Never arm `gh pr merge --auto`. Watch until required checks pass and review threads are resolved, then enqueue a `merge_queue` ruleset with `gh pr merge` and pass no strategy flag (`--merge`, `--squash`, or `--rebase`), or otherwise merge with `gh pr merge --merge`. This repository allows only merge commits. A skipped or neutral check outside the required set does not block. A failed, cancelled, or pending check blocks when it is required and when no check is marked required. An unmarked skip blocks. An empty check list is not success. A pending check is not success. No unguarded force.
 - Do not weaken or delete tests to reach green.
+- **Head-SHA review binding & HTTP 422 workaround:** every PR verdict binds to the exact head SHA (any new push voids prior approval). When multiple bots share one authenticated GitHub account, formal `APPROVE`/`REQUEST_CHANGES` reviews fail with HTTP 422; post a `COMMENT` review whose first line starts with `APPROVE` or `REQUEST_CHANGES` and cites the head SHA.
+- **Merge-only re-review checklist:** after syncing the base branch into an approved PR, verify two parents (approved SHA + current base), byte-identical feature files, and no dropped `CHANGELOG` entries or tests.
 - Push the self-accepted head and start review 1 together, on the host
   **most-intelligent** subagent, never the local mechanical model. The
   reconcile push starts review 2 with CI. Do not start both reviewers in one
@@ -667,7 +669,7 @@ Report the triage result, the depth you took, and only the points that depth inc
 
 License: MIT.
 
-One send rule for every irreversible external send. Job skills point here.
+One send rule for every irreversible external send. Job skills point here. For subscriptions, plan changes, and refunds, also follow [`billing-action-verification.md`](../skills/owner-consult/references/billing-action-verification.md).
 This file is not a skill and it is not always loaded.
 
 ### Rule

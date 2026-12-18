@@ -78,3 +78,4 @@ are listed and left in place.
 | --- | --- |
 | Release diff audit & gap analysis | [iteration-diff-gap-analysis.md](references/iteration-diff-gap-analysis.md) |
 | Evidence, Keep/Reject & surface gates | [evidence-keep-reject-and-tui-sqlite-gates.md](references/evidence-keep-reject-and-tui-sqlite-gates.md) |
+| Inbound external review triage & findings log | [external-review-triage.md](references/external-review-triage.md) |

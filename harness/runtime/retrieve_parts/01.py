@@ -195,7 +195,16 @@ def retrieve(
         raise ValueError("query required")
     if len(cleaned) > QUERY_MAX:
         raise ValueError(f"query exceeds {QUERY_MAX} characters")
-    root = _resolve_repo_root(repo) if repo is not None else project_root(project)
+    target_arg = repo if repo is not None else project
+    if repo is not None:
+        root = _resolve_repo_root(target_arg)
+    elif project is not None:
+        try:
+            root = _resolve_repo_root(project) if Path(project).expanduser().exists() else project_root(project)
+        except ValueError:
+            root = project_root(project)
+    else:
+        root = project_root(None)
     if store is None and mode != "impact":
         receipt = _retrieve_routed(
             cleaned,
@@ -428,8 +437,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--store", default=None)
     parser.add_argument("--wing", default=None)
     parser.add_argument("--room", default=None)
-    parser.add_argument("--project", type=Path, default=None)
-    parser.add_argument("--repo", type=Path, default=None, help="target sibling repository path for cross-repo retrieval")
+    parser.add_argument("--project", type=Path, default=None, help="target repository or external shared-brain path (parity with --repo)")
+    parser.add_argument("--repo", type=Path, default=None, help="target sibling repository or external shared-brain path for cross-repo retrieval")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--host", default=os.environ.get("CHAOS_ENGINE_HOST"))
     parser.add_argument("--mode", choices=RETRIEVE_MODES, default="search")
@@ -449,6 +458,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.repo is not None:
         try:
             target_proj = _resolve_repo_root(args.repo)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+    elif args.project is not None and Path(args.project).expanduser().exists():
+        try:
+            target_proj = _resolve_repo_root(args.project)
         except ValueError as error:
             print(str(error), file=sys.stderr)
             return 2

@@ -118,3 +118,4 @@ python3 .chaos-engine/tool.py job resume render
   overnight.
 - Never spawn local services via `nohup ... &` inside a short-lived command tool
   call. Use host daemon mode or `tool.py job start`.
+- **Env-file propagation:** when a shell wrapper sources an `.env` file before spawning child workers or renders, wrap it in `set -a; . "$env_file"; set +a` so variables are exported to child processes instead of staying shell-local.

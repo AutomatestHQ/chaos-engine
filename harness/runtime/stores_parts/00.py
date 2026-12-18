@@ -243,7 +243,7 @@ def _keeps_in_tree_stores(cwd: Path, primary: Path) -> bool:
     if (cwd / ".chaos-engine").is_dir() or (primary / ".chaos-engine").is_dir():
         return True
     common = resolve_common_dir(cwd)
-    if common is not None and (common / "chaos-engine").exists():
+    if common is not None and _store_populated("palace", common / "chaos-engine" / "mempalace"):
         return True
     return (cwd / "graphify-out").exists() or (primary / "graphify-out").exists()
 
@@ -1769,6 +1769,15 @@ def restore_palace_database(cwd: Path, snapshot: Path) -> str:
 
 STORE_COMMAND_WALL_SECONDS = 900
 DEFAULT_STORE_MAX_WALL_SECONDS = 7200
+DEFAULT_IF_STALE_MAX_WALL_SECONDS = 300
+
+
+def store_if_stale_wall_seconds() -> float | None:
+    """Bounded wall-clock ceiling for ``stores refresh --if-stale`` (default 300s; 0/none = unbounded)."""
+    return _parse_wall_budget_env(
+        "CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS",
+        float(DEFAULT_IF_STALE_MAX_WALL_SECONDS),
+    )
 
 
 def _parse_wall_budget_env(name: str, default: float | None) -> float | None:
@@ -1796,6 +1805,11 @@ def store_max_wall_seconds() -> float | None:
     return _parse_wall_budget_env("CHAOS_ENGINE_STORE_MAX_WALL_SECONDS", float(DEFAULT_STORE_MAX_WALL_SECONDS))
 
 
+from contextvars import ContextVar
+
+_ACTIVE_WALL_CAP: ContextVar[tuple[float | None, bool, float | None] | None] = ContextVar("_ACTIVE_WALL_CAP", default=None)
+
+
 def _run(
     runner: Runner,
     command: list[str],
@@ -1804,6 +1818,20 @@ def _run(
     progress_paths: list[Path] | tuple[Path, ...] | None = None,
 ) -> None:
     if runner is subprocess.run:
+        active = _ACTIVE_WALL_CAP.get()
+        if active is None:
+            effective_max_wall = store_max_wall_seconds()
+            extend_wall = True
+            effective_wall = store_wall_seconds()
+        else:
+            cap_val, extend_wall, deadline = active
+            if cap_val is None:
+                effective_max_wall = None
+                effective_wall = store_wall_seconds()
+            else:
+                remaining = max(0.01, deadline - time.monotonic()) if deadline is not None else cap_val
+                effective_max_wall = remaining
+                effective_wall = min(store_wall_seconds() or remaining, remaining)
         completed = run_until_stalled(
             command,
             cwd=cwd,
@@ -1811,9 +1839,9 @@ def _run(
             text=True,
             check=False,
             stdin=subprocess.DEVNULL,
-            wall_clock_seconds=store_wall_seconds(),
-            max_wall_clock_seconds=store_max_wall_seconds(),
-            extend_wall_on_progress=True,
+            wall_clock_seconds=effective_wall,
+            max_wall_clock_seconds=effective_max_wall,
+            extend_wall_on_progress=extend_wall,
             progress_paths=progress_paths,
         )
         if completed.returncode != 0:

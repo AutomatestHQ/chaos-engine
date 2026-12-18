@@ -150,6 +150,13 @@ def main(argv: list[str] | None = None) -> int:
     p_meta.add_argument("--rollback")
     p_meta.add_argument("--json", action="store_true")
 
+    p_distill = sub.add_parser("distill")
+    p_distill.add_argument("--file")
+    p_distill.add_argument("--knowledge-dir", required=True)
+    p_distill.add_argument("--manifest")
+    p_distill.add_argument("--apply", action="store_true")
+    p_distill.add_argument("--json", action="store_true")
+
     args = parser.parse_args(argv)
     if not args.cmd:
         parser.print_help()
@@ -175,6 +182,66 @@ def main(argv: list[str] | None = None) -> int:
             _emit(res, as_json=args.json, render_state=str(res["state"]))
             return 2
         _emit(res, as_json=args.json, render_state=str(res.get("state") or "default"))
+        return 0
+
+    if args.cmd == "distill":
+        import re as _re
+
+        distill = _sibling("retro_distill.py")
+        scrub_mod = _sibling("client_name_scrub.py")
+        findings_raw: list[str] = []
+        if args.file:
+            try:
+                findings_raw = [
+                    _re.sub(r"^\s*(?:[-*]\s+|\d+\.\s+)", "", ln).strip()
+                    for ln in Path(args.file).read_text(encoding="utf-8").splitlines()
+                    if ln.strip() and not ln.lstrip().startswith("#")
+                ]
+            except OSError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+        excluded_paths: list[str] = []
+        if args.manifest:
+            mpath = Path(args.manifest)
+            if mpath.is_symlink() or not mpath.is_file():
+                print(f"invalid or missing manifest: {mpath}", file=sys.stderr)
+                return 2
+            try:
+                manifest_doc = json.loads(mpath.read_text(encoding="utf-8"))
+                if not isinstance(manifest_doc, dict):
+                    print(f"invalid manifest (expected JSON object): {mpath}", file=sys.stderr)
+                    return 2
+                for ex in manifest_doc.get("excludedPaths") or []:
+                    if isinstance(ex, str) and ex.strip():
+                        excluded_paths.append(os.path.expandvars(ex.strip()))
+            except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+                print(f"manifest read/parse error: {exc}", file=sys.stderr)
+                return 2
+        denylist = scrub_mod.load_denylist(project)
+        try:
+            res = distill.distill_retro_findings(
+                findings_raw,
+                Path(args.knowledge_dir),
+                excluded_paths=excluded_paths,
+                denylist=denylist,
+                stage_only=not args.apply,
+            )
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        if args.manifest:
+            try:
+                res["manifest"] = distill.detect_manifest_staleness(
+                    Path(args.manifest),
+                    apply=bool(args.apply),
+                )
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            if args.apply and res["manifest"].get("status") in {"missing", "invalid"}:
+                print(f"manifest check failed: {res['manifest'].get('status')}", file=sys.stderr)
+                return 2
+        _emit(res, as_json=args.json, render_state="distilled")
         return 0
 
     if args.cmd == "show":

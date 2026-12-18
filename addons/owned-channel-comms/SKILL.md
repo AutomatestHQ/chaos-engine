@@ -33,8 +33,13 @@ Web composers may:
 - Drop line breaks on paste.
 - Scramble RTL/bidi spans.
 - Mangle emojis or UTF-8 characters.
+- Treat `Enter` in web messengers as newline rather than send, or drop a stale clipboard/tab buffer.
 
-Always verify rendered post text after paste before scheduling or publishing.
+Rules for live rich editors and social posting (complementing static `scripts/preflight.py` and `--schedule` / `#620`):
+- **No synthetic keystrokes for RTL/Arabic.** Insert text via explicit UTF-8 input/clipboard APIs — never `xdotool`-style key-event injection.
+- **Read back before send, inspect live after send.** Verify first line, last line, newline count, mixed-script order, and signature count in the composer; confirm the live URL/thread shows a single delivered post (and check for duplicate replies right before posting).
+- **Identity-switch & exclusion-list hygiene.** Verify active identity (personal profile vs brand page) and audience before posting; immediately switch back to the default identity after acting as a page in a group. Enforce owner-defined exclusion lists on shares/mentions, and scope brand aliases/signatures strictly to brand channels.
+- **Edit vs delete-and-repost boundary.** Reversible text edits may happen in place when authorized. Delete-and-repost (e.g., unswappable media defect) is irreversible and always requires fresh explicit owner approval — a past repair lesson is never standing delete permission.
 
 ## Scheduling
 

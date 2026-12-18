@@ -1729,9 +1729,9 @@ def _retrieve_routed(
     groups: list[list[dict[str, Any]]] = []
     excerpts: list[str] = []
     if outcome.get("status") == STATUS_DEGRADED:
-        if (
-            subprocess.run is _REAL_RUN
-            and not _store_pointer_configured(root, str(primary["store"]))
+        if subprocess.run is _REAL_RUN and (
+            not _store_pointer_configured(root, str(primary["store"]))
+            or outcome.get("reason") == "dependency-pointer-missing"
         ):
             local = local_lexical_retrieve(root, cleaned)
             if local is not None:

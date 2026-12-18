@@ -57,6 +57,7 @@ only with `--with-design-skills`. Without it, use core
 | Access | [D18 captions](references/captions-subtitles.md) | SRT/WebVTT, burned-in captions |
 | Clean | [D19 restoration and upscaling](references/video-restoration-upscaling.md) | denoise, upscale |
 | Ship | [D20 delivery QC](references/delivery-qc.md) | final encode, manifest, gate |
+| Provenance | [AI asset provenance](../artcraft-suite/references/ai-asset-provenance.md) | C2PA probe, terms-vs-FAQ audit, `PROVENANCE.md` |
 
 Expert: [craft cards](references/craft/index.md), [lesson cards](references/lessons/index.md), [web craft](references/web-craft/index.md), [video craft](references/video-craft/index.md), [recon craft](references/recon-craft/index.md), [training decks](references/craft/training-decks.md), [design resources](references/research/design-resources-2026-10.md), [portrait talking rig](references/video-craft/portrait-talking-rig.md), [studio scripts index](references/studio-scripts-index.md), [short-form vertical video QC](../course-studio/references/short-form-video-production-and-qc.md).
 

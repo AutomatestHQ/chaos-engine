@@ -377,8 +377,8 @@ def _init_knowledge_graph_db(palace: Path) -> Path:
 
 
 def _open_refresh_log(cwd: Path, max_bytes: int = 256 * 1024):
-    """Open bounded .chaos-engine-state/logs/stores-refresh.log for background refresh output."""
-    log_path = Path(cwd) / ".chaos-engine-state" / "logs" / "stores-refresh.log"
+    """Open bounded logs/stores-refresh.log under workspace state dir for background refresh output."""
+    log_path = _stores_state_dir(cwd) / "logs" / "stores-refresh.log"
     try:
         if log_path.is_symlink():
             return None
@@ -474,7 +474,7 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
                 sid = f"{rel}::{sym}"
                 nodes.append({"id": sid, "label": sym, "source_file": rel, "line": text[: m.start()].count("\n") + 1, "kind": "symbol"})
                 edges.append({"source": fid, "target": sid, "relation": "defines"})
-    state = root / ".chaos-engine-state"
+    state = _stores_state_dir(root)
     state.mkdir(parents=True, exist_ok=True)
     delta_path = state / "graph-delta.json"
     tmp = state / f".graph-delta.json.{os.getpid()}.tmp"
@@ -488,7 +488,7 @@ def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None 
     root = Path(cwd).resolve()
     kept = [r for r in (_safe_delta_rel(root, p) for p in (changed_paths or [])) if r][:50]
     delta_path = _write_worktree_graph_delta(root, kept)
-    state = root / ".chaos-engine-state"
+    state = _stores_state_dir(root)
     state.mkdir(parents=True, exist_ok=True)
     stale_path = state / "graph-staleness.json"
     fresh, detail = graph_freshness(root)
