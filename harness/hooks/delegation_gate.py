@@ -8,6 +8,7 @@ that does not match a receipt for that rule.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -1239,16 +1240,25 @@ def _review_rounds_denial(reason: str) -> str:
     )
 
 
-def _review_log_counts(path: Path) -> dict[str, int] | str:
-    """Count append-only review rounds minus idempotent rollbacks. A bad line denies."""
+def _review_lock(state_dir: Path):
+    """Advisory lock serializing review-round JSON/JSONL mutations."""
+    return _get_atomic_io().file_lock(state_dir / "review-rounds.json")
+
+
+def _session_matches(existing_sid: str, sid: str) -> bool:
+    return not existing_sid or existing_sid == sid
+
+
+def _read_review_log(path: Path) -> tuple[dict[str, int], dict[str, list[tuple[str, str]]]] | str:
+    """Replay append-only review rounds and idempotent rollbacks. A bad line denies."""
     if not path.is_file():
-        return {}
+        return {}, {}
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return _review_rounds_denial(f"cannot read {REVIEW_ROUNDS_LOG}")
     counts: dict[str, int] = {}
-    active_calls: dict[str, list[str]] = {}
+    active_calls: dict[str, list[tuple[str, str]]] = {}
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -1256,26 +1266,60 @@ def _review_log_counts(path: Path) -> dict[str, int] | str:
             row = json.loads(line)
         except json.JSONDecodeError:
             return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a corrupt line")
-        subject = row.get("subject") if isinstance(row, dict) else None
+        if not isinstance(row, dict):
+            return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
+        subject = row.get("subject")
         if not isinstance(subject, str) or not subject:
             return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
         action = row.get("action")
         call_id = str(row.get("tool_call_id") or "").strip()
+        row_sid = str(row.get("session_id") or "").strip()
         if action == "rollback":
             active = active_calls.get(call_id)
-            if not call_id or not active or subject not in active:
+            if not call_id or not active:
                 return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
             # Pop the latest matching active commit so reused call_ids stay balanced.
-            idx = len(active) - 1 - active[::-1].index(subject)
-            active.pop(idx)
+            match_idx = next(
+                (
+                    idx
+                    for idx in range(len(active) - 1, -1, -1)
+                    if active[idx][0] == subject and _session_matches(active[idx][1], row_sid)
+                ),
+                None,
+            )
+            if match_idx is None:
+                return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
+            active.pop(match_idx)
             counts[subject] = max(0, counts.get(subject, 0) - 1)
             continue
         if action is not None:
             return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
         counts[subject] = counts.get(subject, 0) + 1
         if call_id:
-            active_calls.setdefault(call_id, []).append(subject)
-    return counts
+            active_calls.setdefault(call_id, []).append((subject, row_sid))
+    return counts, active_calls
+
+
+def _review_log_counts(path: Path) -> dict[str, int] | str:
+    """Count append-only review rounds minus idempotent rollbacks. A bad line denies."""
+    replayed = _read_review_log(path)
+    return replayed if isinstance(replayed, str) else replayed[0]
+
+
+def _merge_review_counts(
+    json_counts: dict[str, int] | None,
+    log_counts: dict[str, int],
+) -> dict[str, int] | str:
+    recorded = json_counts or {}
+    for subject, logged in log_counts.items():
+        if recorded.get(subject, 0) < logged:
+            return _review_rounds_denial(
+                f"lowered {subject} below {REVIEW_ROUNDS_LOG}"
+            )
+    used = dict(recorded)
+    for subject, logged in log_counts.items():
+        used[subject] = max(used.get(subject, 0), logged)
+    return used
 
 
 def _review_json_counts(path: Path) -> dict[str, int] | str | None:
@@ -1306,16 +1350,7 @@ def _review_subjects(root: Path) -> dict[str, int] | str:
     log_counts = _review_log_counts(state / "review-rounds.jsonl")
     if isinstance(log_counts, str):
         return log_counts
-    recorded = json_counts or {}
-    for subject, logged in log_counts.items():
-        if recorded.get(subject, 0) < logged:
-            return _review_rounds_denial(
-                f"lowered {subject} below {REVIEW_ROUNDS_LOG}"
-            )
-    used = dict(recorded)
-    for subject, logged in log_counts.items():
-        used[subject] = max(used.get(subject, 0), logged)
-    return used
+    return _merge_review_counts(json_counts, log_counts)
 
 
 def check_review_chain(
@@ -1347,105 +1382,115 @@ def check_review_chain(
     return None
 
 
-def record_review_round(tool_input: object, cwd: Path, *, tool_call_id: str = "") -> str | None:
+def record_review_round(
+    tool_input: object,
+    cwd: Path,
+    *,
+    tool_call_id: str = "",
+    session_id: str = "",
+) -> str | None:
     """Increment ``review-rounds.json`` for the review subject after all PreToolUse gates pass."""
     root = project_root(cwd)
     state = _state_dir_dg(root)
     subject = review_subject(tool_input, cwd)
     call_id = str(tool_call_id or "").strip()
+    sid = str(session_id or "").strip()
     log_path = state / "review-rounds.jsonl"
-    if call_id and log_path.is_file():
-        active_for_call = 0
-        for _line in log_path.read_text(encoding="utf-8").splitlines():
-            _line = _line.strip()
-            if not _line:
-                continue
-            try:
-                row = json.loads(_line)
-            except (json.JSONDecodeError, ValueError):
-                continue
-            if (
-                str(row.get("subject") or "") == subject
-                and str(row.get("tool_call_id") or "").strip() == call_id
-            ):
-                if row.get("action") == "rollback":
-                    active_for_call = max(0, active_for_call - 1)
-                elif row.get("action") is None:
-                    active_for_call += 1
-        if active_for_call > 0:
-            return None
-    subjects = _review_subjects(root)
-    if isinstance(subjects, str):
-        return subjects
     path = state / "review-rounds.json"
-    subjects[subject] = subjects.get(subject, 0) + 1
-    row: dict = {"subject": subject}
-    if call_id:
-        row["tool_call_id"] = call_id
-    line = json.dumps(row, separators=(",", ":")) + "\n"
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with log_path.open("a", encoding="utf-8") as handle:
-            handle.write(line)
-        _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
-    except OSError:
+        with _review_lock(state):
+            replayed = _read_review_log(log_path)
+            if isinstance(replayed, str):
+                return replayed
+            log_counts, active_calls = replayed
+            if call_id and any(
+                s == subject and entry_sid == sid
+                for s, entry_sid in active_calls.get(call_id, ())
+            ):
+                return None
+            json_counts = _review_json_counts(path)
+            if isinstance(json_counts, str):
+                return json_counts
+            subjects = _merge_review_counts(json_counts, log_counts)
+            if isinstance(subjects, str):
+                return subjects
+            subjects[subject] = subjects.get(subject, 0) + 1
+            row: dict[str, str] = {"subject": subject}
+            if call_id:
+                row["tool_call_id"] = call_id
+            if sid:
+                row["session_id"] = sid
+            line = json.dumps(row, separators=(",", ":")) + "\n"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            prev_json = path.read_bytes() if path.is_file() else None
+            # Write JSON counter first so a crash before JSONL append keeps recorded >= logged.
+            _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
+            try:
+                with log_path.open("a", encoding="utf-8") as handle:
+                    handle.write(line)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    if prev_json is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        _atomic_write_text(path, prev_json.decode("utf-8"))
+                raise
+    except (OSError, TimeoutError):
         return "delegation ladder: cannot record the review round."
     return None
 
 
-def rollback_review_round(cwd: Path, *, tool_call_id: str) -> bool:
-    """Idempotently roll back a recorded review round when a host rejects/fails the call."""
+def rollback_review_round(cwd: Path, *, tool_call_id: str, session_id: str = "") -> bool:
+    """Idempotently roll back a recorded review round when a host rejects/fails the call.
+
+    Empty ``tool_call_id`` is refused so unattributed failures cannot bypass the review cap.
+    """
     call_id = str(tool_call_id or "").strip()
     if not call_id:
         return False
+    sid = str(session_id or "").strip()
     root = project_root(cwd)
     state = _state_dir_dg(root)
     log_path = state / "review-rounds.jsonl"
     if not log_path.is_file():
         return False
-    active_subjects: list[str] = []
-    try:
-        lines = log_path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return False
-    for raw in lines:
-        raw = raw.strip()
-        if not raw:
-            continue
-        try:
-            row = json.loads(raw)
-        except (json.JSONDecodeError, ValueError):
-            continue
-        if not isinstance(row, dict) or str(row.get("tool_call_id") or "").strip() != call_id:
-            continue
-        row_subject = row.get("subject")
-        if not isinstance(row_subject, str) or not row_subject:
-            continue
-        if row.get("action") == "rollback":
-            if row_subject in active_subjects:
-                idx = len(active_subjects) - 1 - active_subjects[::-1].index(row_subject)
-                active_subjects.pop(idx)
-            continue
-        if row.get("action") is None:
-            active_subjects.append(row_subject)
-    if not active_subjects:
-        return False
-    matched_subject = active_subjects[-1]
-    subjects = _review_subjects(root)
-    if isinstance(subjects, str):
-        return False
     path = state / "review-rounds.json"
-    subjects[matched_subject] = max(0, subjects.get(matched_subject, 0) - 1)
-    rollback_row = json.dumps(
-        {"subject": matched_subject, "tool_call_id": call_id, "action": "rollback"},
-        separators=(",", ":"),
-    ) + "\n"
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with log_path.open("a", encoding="utf-8") as handle:
-            handle.write(rollback_row)
-        _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
-    except OSError:
+        with _review_lock(state):
+            if not log_path.is_file():
+                return False
+            replayed = _read_review_log(log_path)
+            if isinstance(replayed, str):
+                return False
+            log_counts, active_calls = replayed
+            active = active_calls.get(call_id, ())
+            matched_subject = next(
+                (s for s, entry_sid in reversed(active) if _session_matches(entry_sid, sid)),
+                None,
+            )
+            if not matched_subject:
+                return False
+            json_counts = _review_json_counts(path)
+            if isinstance(json_counts, str):
+                return False
+            subjects = _merge_review_counts(json_counts, log_counts)
+            if isinstance(subjects, str):
+                return False
+            subjects[matched_subject] = max(0, subjects.get(matched_subject, 0) - 1)
+            rb_payload: dict[str, str] = {
+                "subject": matched_subject,
+                "tool_call_id": call_id,
+                "action": "rollback",
+            }
+            if sid:
+                rb_payload["session_id"] = sid
+            rollback_row = json.dumps(rb_payload, separators=(",", ":")) + "\n"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Append rollback line first so a crash before JSON write keeps recorded >= logged.
+            with log_path.open("a", encoding="utf-8") as handle:
+                handle.write(rollback_row)
+            _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
+    except (OSError, TimeoutError):
         return False
     return True
 
@@ -1464,7 +1509,7 @@ def _review_chain_block(
         return denied
     if not commit:
         return None
-    return record_review_round(tool_input, cwd)
+    return record_review_round(tool_input, cwd, session_id=session_id)
 
 
 _SMALL_REVIEWER_EDIT = (

@@ -330,15 +330,22 @@ def _delegation_commit_review(
         return ""
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     call_id = _raw_tool_call_id(event)
+    sid = _scope_session(event)
     try:
-        return module.record_review_round(tool_input, cwd, tool_call_id=call_id) or ""
+        return module.record_review_round(tool_input, cwd, tool_call_id=call_id, session_id=sid) or ""
     except TypeError:
-        return module.record_review_round(tool_input, cwd) or ""
+        try:
+            return module.record_review_round(tool_input, cwd, tool_call_id=call_id) or ""
+        except TypeError:
+            return module.record_review_round(tool_input, cwd) or ""
 
 
 def _delegation_rollback_review(event: dict, event_name: str) -> None:
-    """Roll back a committed review round on PostToolUseFailure by tool_call_id (#955)."""
-    if event_name != "PostToolUseFailure":
+    """Roll back a committed review round on PostToolUseFailure or failed PostToolUse (#955, #973)."""
+    if event_name != "PostToolUseFailure" and not (
+        event_name == "PostToolUse"
+        and _tool_result_failed(event_name, _tool_response_payload(event))
+    ):
         return
     call_id = _raw_tool_call_id(event)
     if not call_id:
@@ -347,8 +354,12 @@ def _delegation_rollback_review(event: dict, event_name: str) -> None:
     if module is None or not hasattr(module, "rollback_review_round"):
         return
     cwd = Path(str(event.get("cwd") or Path.cwd()))
+    sid = _scope_session(event)
     with contextlib.suppress(Exception):
-        module.rollback_review_round(cwd, tool_call_id=call_id)
+        try:
+            module.rollback_review_round(cwd, tool_call_id=call_id, session_id=sid)
+        except TypeError:
+            module.rollback_review_round(cwd, tool_call_id=call_id)
 
 
 def _finish_delegation_diff(event: dict, tool_name: str, tool_input: object, commands: tuple) -> None:
@@ -395,7 +406,15 @@ def _safe_call_token(value: str) -> str:
 
 
 def _raw_tool_call_id(event: dict) -> str:
-    value = event.get("tool_use_id") or event.get("toolUseId") or event.get("tool_call_id") or ""
+    value = (
+        event.get("tool_use_id")
+        or event.get("toolUseId")
+        or event.get("tool_call_id")
+        or event.get("toolCallId")
+        or event.get("call_id")
+        or event.get("callId")
+        or ""
+    )
     if not value and isinstance(event.get("toolCall"), dict):
         value = event["toolCall"].get("id") or ""
     return str(value).strip()

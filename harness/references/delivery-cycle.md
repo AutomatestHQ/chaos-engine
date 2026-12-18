@@ -71,6 +71,17 @@ Future: when another local CLI subscription exists, hand it the same packet. No 
 
 On the fourth iteration the orchestrator stops and reports. Reviewers run the brief's named test once. A watcher that exits because the branch moved is not a new review. Investigation close: [investigate lessons](investigate-lessons.md).
 
+## X-turn PDCA loop
+
+When a user asks for an `X`-turn PDCA loop (consecutive macro-turns `k = 1..X`), each turn runs:
+
+1. **P (Plan):** backlog grooming (`git fetch origin`, open PRs, open issues, recent CI runs, Dependabot alerts when accessible) + live-code gap analysis (solidification, cleansing, deduplication, quality, performance) + scope expansion and refinement into one cohesive, measurable batch.
+2. **D+C (Do + Check):** unlimited delegation to `implementer` subagents (under `--orchestrated` and delegation-ladder receipt rules) on strictly disjoint file sets inside a turn-isolated worktree branched from `origin/<default>` + **one single mega PR** delivery per turn + fresh-context adversarial review (1 round ordinary reversible; 2 sequential rounds for public contracts, security, hooks, installer, migrations, irreversible work, outbound actions, or money, auth, and secrets; never parallel; max 2 per PR) + CI babysitting + clean merge (never arm `gh pr merge --auto`; merge-queue repos use `gh pr merge` with no strategy flag and no `-d`, otherwise `gh pr merge --merge`) + fast-forward primary checkout first, then remove turn worktree and delete merged local branch.
+3. **A (Act):** learning retrospective (`KEEP:` / `STOP:` / `START:` with concrete evidence) + search open and closed issues before filing deduplicated upstream GitHub issues where authorized + distill Product, Business, Technical, and Invariant/Gotcha findings into ChaosBrain (or return a structured packet under single-writer mode).
+4. **Loop:** immediately start turn `k+1` on the newly merged default-branch tip, repeating for `X` consecutive turns. Zero-noise convergence is allowed when exhaustive live analysis finds no meaningful remaining work — document concrete negative-proof evidence instead of empty cosmetic churn.
+
+Preserved safety invariants: single-delivery inner loop keeps `PDCA cap = 3` (cap, not quota); Two-Strike replan inside a turn; per-PR adversarial review chain capped at 2 sequential rounds; all safety, delete, and privacy hooks remain intact; never arm `gh pr merge --auto`; never place closing keywords immediately before issues that must remain open.
+
 ## Review budget
 
 Set the budget before the first review.

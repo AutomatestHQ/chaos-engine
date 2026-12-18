@@ -25,12 +25,12 @@ Architect sets design boundary; Ponytail minimizes inside it; Caveman fragments 
 
 ### Delegation ladder
 
-`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid, lowest viable tier; orchestrated receipt rules live in [cycle](../../references/delivery-cycle.md).
+`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid, lowest viable tier; receipt rules in cycle.
 
 ## Check and deliver
 
-Branch/worktree -> PR -> review -> Ready (`chaos-engine tool pre-done`). PDCA cap is 3, not a quota. Do review 1 with the self-accept push: one fresh-context adversarial review; hard-to-reverse: 2 sequential. A second failed review ends the chain. The gate refuses another. Review with no product-file change is not a stall while delegate-log progress counts. A pending check is not success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Two-Strike -> `chaos-engine tool architect replan`.
+Branch/worktree -> PR -> review -> Ready (`chaos-engine tool pre-done`). PDCA cap is 3, not a quota. Do review 1 with the self-accept push: one fresh-context adversarial review; hard-to-reverse: 2 sequential. A second failed review ends the chain. The gate refuses another. Review with no product-file change is not a stall while delegate-log progress counts. A pending check is not success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Two-Strike -> `chaos-engine tool architect replan`. `X`-turn PDCA: [cycle](../../references/delivery-cycle.md#x-turn-pdca-loop).
 
 ## Route
 
-Discover skills and routes via `agentskills.io` frontmatter, `chaos-engine tool brain skill "<intent>"`, or zero-LLM `chaos-engine tool brain catalog` (`tool.py catalog`).
+Route via `agentskills.io` frontmatter, `chaos-engine tool brain skill "<intent>"`, or zero-LLM `chaos-engine tool brain catalog` (`tool.py catalog`).

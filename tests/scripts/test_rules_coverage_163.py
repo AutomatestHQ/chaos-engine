@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -138,3 +139,43 @@ def test_ab_report_host_is_scrubbed():
     assert "TheMohie" not in text
     assert "mohab@" not in text.casefold()
     assert "<user>@<host>" in text
+
+
+def test_large_read_deny_binary_images(tmp_path: Path):
+    r=_bridge().load_module("large_read_deny")
+    p0,jg,sz=b"\x89PNG\r\n\x1a\n\x00\x00\x00",b"\xff\xd8\xff\xe0",300_000
+    pg=p0+b"\x0dIHDR"
+    def wp(n,c=b"VP8 "):return b"RIFF"+(n-8).to_bytes(4,"little")+b"WEBP"+c
+    def wf(n,h,s,sp=0):
+        p=tmp_path/n
+        if sp:
+            with p.open("wb") as f:f.write(h);f.seek(s-1);f.write(b"\0")
+        else:p.write_bytes(h+b"\0"*(s-len(h)))
+        return p
+    def dn(p,**k):return r.deny_reason("read",{"file_path":str(p),**k})
+    def bd(m):return m is not None and "Read denied" in m and "image cap" not in m
+    assert dn(wf("edge.txt",b"a",r.ANY_BYTES-1)) is None
+    assert dn(wf("edge.log",b"x",r.DUMP_BYTES-1)) is None
+    assert bd(dn(wf("big.txt",b"a",262_144)))
+    assert bd(dn(wf("dump.log",b"x",8_192)))
+    for n,h in (("ok.png",pg),("ok.jpg",jg),("ok.jpeg",jg),("ok.webp",wp(sz)),("ok_vp8l.webp",wp(sz,b"VP8L")),("ok_vp8x.webp",wp(sz,b"VP8X")),("UPPER.PNG",pg),("UPPER.JPG",jg),("UPPER.WEBP",wp(sz))):assert dn(wf(n,h,sz)) is None,n
+    assert dn(wf("near_cap.png",pg,r.IMAGE_BYTES-1,1)) is None
+    for n,h in (("spoof.png",b"not an image "),("mismatch.png",jg),("no_ihdr.png",p0+b"\x0dIDAT"),("bad_ihdr_len.png",p0+b"\x0cIHDR"),("bad_marker.jpg",b"\xff\xd8\xff\0"),("polyglot.webp",wp(sz-16)),("oversize_riff.webp",wp(sz+9))):assert bd(dn(wf(n,h,sz))),n
+    hg=wf("huge.png",pg,r.IMAGE_BYTES,1);hm=dn(hg)
+    assert hm is not None
+    assert "Read denied" in hm
+    assert f"image cap {r.IMAGE_BYTES} bytes" in hm
+    assert dn(hg,limit=1) is None
+    d=tmp_path/"dir.png";d.mkdir();assert dn(d) is None
+    if hasattr(os,"mkfifo"):
+        q=tmp_path/"pipe.png";os.mkfifo(q)
+        assert dn(q) is None
+        assert not r._is_binary_image(str(q))
+    assert r._is_binary_image(str(tmp_path/"ok.png"))
+    for n,b in (("short.webp",b"RIFF\x04\0\0\0WEBP"),("short8.webp",wp(16)),("short11.webp",wp(19)+b"\0\0\0")):
+        p=tmp_path/n;p.write_bytes(b);assert not r._is_binary_image(str(p)),n
+    assert not r._is_binary_image(str(tmp_path/"missing.png"))
+    if os.name=="posix" and hasattr(os,"geteuid") and os.geteuid():
+        u=wf("unreadable.png",b"not an image ",sz)
+        try:u.chmod(0);assert bd(dn(u)),u.name
+        finally:u.chmod(0o644)

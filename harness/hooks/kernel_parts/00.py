@@ -1057,13 +1057,29 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
             msg = _extract_last_assistant_from_transcript(Path(tp.strip()))
             if msg:
                 normalized["last_assistant_message"] = msg
+    err = raw.get("error")
+    if isinstance(err, bool):
+        has_err = err
+    elif isinstance(err, (int, float)):
+        has_err = err != 0
+    elif isinstance(err, str):
+        has_err = bool(err.strip())
+    elif isinstance(err, (dict, list)):
+        has_err = bool(err)
+    else:
+        has_err = False
+    is_antigravity = event.host == "antigravity" or (
+        event.host in ("", "unknown")
+        and bool(raw.get("conversationId"))
+        and isinstance(raw.get("toolCall"), dict)
+    )
     if (
-        event.host == "antigravity"
+        is_antigravity
         and event.name == "PostToolUse"
-        and raw.get("error")
-        and "tool_response" not in normalized
+        and has_err
+        and all(normalized.get(k) in (None, {}, "") for k in ("tool_response", "tool_result", "toolResponse"))
     ):
-        normalized["tool_response"] = {"isError": True, "error": str(raw["error"])}
+        normalized["tool_response"] = {"isError": True, "error": err}
     return normalized
 
 

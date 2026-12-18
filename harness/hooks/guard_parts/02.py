@@ -202,17 +202,52 @@ def _event_commands(tool_name: str, tool_input: object) -> tuple[str, ...]:
     return (command,) if command else ()
 
 
+def _tool_response_payload(event: dict) -> object:
+    """Return the first non-empty tool response payload across supported host keys."""
+    fallback: object = None
+    for key in ("tool_response", "tool_result", "toolResponse"):
+        value = event.get(key)
+        if value not in (None, {}, ""):
+            return value
+        if fallback is None and value is not None:
+            fallback = value
+    return fallback
+
+
 def _tool_result_failed(event_name: str, result: object) -> bool:
     if event_name == "PostToolUseFailure":
         return True
+    if not isinstance(result, dict):
+        return False
+    err = result.get("error")
+    if isinstance(err, bool):
+        has_error = err
+    elif isinstance(err, (int, float)):
+        has_error = err != 0
+    elif isinstance(err, str):
+        has_error = bool(err.strip())
+    elif isinstance(err, (dict, list)):
+        has_error = bool(err)
+    else:
+        has_error = False
+    code = result.get("exit_code")
+    if isinstance(code, str):
+        code = code.strip() or None
+    if code is None:
+        code = result.get("exitCode")
+        if isinstance(code, str):
+            code = code.strip() or None
+    bad_exit = isinstance(code, bool) or code not in {0, None, "0"}
     return bool(
-        isinstance(result, dict)
-        and (
-            result.get("isError") is True
-            or result.get("interrupted") is True
-            or str(result.get("status", "")).casefold() in {"error", "failed", "failure"}
-            or result.get("exit_code", result.get("exitCode", 0)) not in {0, None}
-        )
+        result.get("isError") is True
+        or result.get("is_error") is True
+        or result.get("interrupted") is True
+        or result.get("ok") is False
+        or result.get("success") is False
+        or has_error
+        or str(result.get("status", "")).casefold()
+        in {"error", "failed", "failure", "rejected", "cancelled", "canceled", "timeout"}
+        or bad_exit
     )
 
 
@@ -1562,7 +1597,7 @@ def _record_architect_post_tool(
 def _record_failed_result(
     event: dict, event_name: str, commands: tuple[str, ...], tool_name: str, session_id: str
 ) -> bool:
-    result = event.get("tool_response", event.get("tool_result"))
+    result = _tool_response_payload(event)
     if event_name not in {"PostToolUse", "PostToolUseFailure"} or not _tool_result_failed(event_name, result):
         return False
     target = outcome_target(

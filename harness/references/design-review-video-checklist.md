@@ -134,6 +134,7 @@ single-session phase order in [TDD/PDCA](execution-workflows.md#workflow) and th
 Across items, the [iterative flow](iterative-flow.md) rule applies: WIP 1,
 Done = both sign-offs and shipped, lessons become preventive rules.
 File-disjoint fan-out follows [parallel streams](parallel-streams.md).
+User-requested multi-turn runs follow [X-turn PDCA loop](delivery-cycle.md#x-turn-pdca-loop), while the single-delivery inner loop keeps `Cap: 3`.
 
 ### Roles
 

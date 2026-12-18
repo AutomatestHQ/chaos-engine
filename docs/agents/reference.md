@@ -227,6 +227,7 @@ Version 1.20261218.7.
 | `tool.py entry` | owner-phrase | code | Hookless bots pass a stop phr… | [owner](../../tool.py#L646) |
 | `one file` | mode | code | Triage depth selects a plan s… | [owner](../../harness/hooks/lifecycle.py#L38) |
 | `work as orchestrator` | owner-phrase | prose | Selects orchestrated mode. Wi… | [owner](../../harness/references/execution-workflows.md#L1) |
+| `X-turn PDCA loop` | ritual | prose | Runs X consecutive Plan, Do+C… | [owner](../../harness/references/delivery-cycle.md#x-turn-pdca-loop) |
 
 ## Status codes
 

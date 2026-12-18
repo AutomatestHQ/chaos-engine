@@ -1,108 +1,75 @@
-"""PreToolUse decision for an unranged Read of a large file.
-
-A dump suffix (.html, .xml, .log, .har) at or above 8192 bytes is denied.
-Any file at or above 262144 bytes is denied. offset, limit, or a host range
-key allows the Read. This does not spill and does not replace a PostToolUse
-body.
-"""
-
+"""PreToolUse guard for unranged large Reads (dump>=8192, any>=262144, images<10 MiB)."""
 from __future__ import annotations
-
-DUMP_BYTES = 8192
-ANY_BYTES = 262144
-DUMP_SUFFIXES = frozenset({".html", ".xml", ".log", ".har"})
-READ_NAMES = frozenset({"read", "view", "readfile", "readmanyfiles"})
-PATH_KEYS = ("file_path", "filePath", "path", "target_file")
-RANGE_KEYS = frozenset({
-    "offset",
-    "limit",
-    "start_line",
-    "end_line",
-    "startLine",
-    "endLine",
-    "line_offset",
-    "line_limit",
-    "head_limit",
-    "view_range",
-    "range",
-})
-
-
-def _read_tool(tool_name: object) -> bool:
-    compact = "".join(character for character in str(tool_name or "").casefold() if character.isalpha())
-    return compact in READ_NAMES
-
-
-def _present(value: object) -> bool:
-    if value is None or value is False:
-        return False
-    if isinstance(value, str):
-        return bool(value.strip())
-    if isinstance(value, (list, tuple, dict)):
-        return bool(value)
-    return True
-
-
-def _ranged(tool_input: dict) -> bool:
-    return any(_present(tool_input.get(key)) for key in RANGE_KEYS if key in tool_input)
-
-
-def _absolute(path: str) -> bool:
-    if path.startswith(("/", "\\")):
-        return True
-    return len(path) > 2 and path[1] == ":"
-
-
-def _join(cwd: str | None, path: str) -> str:
-    if _absolute(path) or not cwd:
-        return path
-    return cwd.rstrip("/\\") + "/" + path
-
-
-def _file(tool_input: dict, cwd: str | None) -> str | None:
-    for key in PATH_KEYS:
-        value = tool_input.get(key)
-        if isinstance(value, str) and value.strip():
-            return _join(cwd, value.strip())
+import os,stat
+DUMP_BYTES,ANY_BYTES,IMAGE_BYTES=8192,262144,10*1024*1024
+DUMP_SUFFIXES=frozenset({".html",".xml",".log",".har"})
+IMAGE_SUFFIXES=frozenset({".png",".jpg",".jpeg",".webp"})
+_JPEG_MARKERS=frozenset({0xDB,0xDD,0xFE,*range(0xC0,0xC5),*range(0xE0,0xF0)})
+READ_NAMES=frozenset({"read","view","readfile","readmanyfiles"})
+PATH_KEYS=("file_path","filePath","path","target_file")
+RANGE_KEYS=frozenset({"offset","limit","start_line","end_line","startLine","endLine","line_offset","line_limit","head_limit","view_range","range"})
+def _read_tool(n):return "".join(c for c in str(n or "").casefold() if c.isalpha()) in READ_NAMES
+def _present(v):
+    if v is None or v is False:return False
+    if isinstance(v,str):return bool(v.strip())
+    return bool(v) if isinstance(v,(list,tuple,dict)) else True
+def _ranged(ti):return any(_present(ti.get(k)) for k in RANGE_KEYS if k in ti)
+def _absolute(p):return p.startswith(("/","\\")) or (len(p)>2 and p[1]==":")
+def _join(cwd,p):return p if _absolute(p) or not cwd else cwd.rstrip("/\\")+"/"+p
+def _file(ti,cwd):
+    for k in PATH_KEYS:
+        v=ti.get(k)
+        if isinstance(v,str) and v.strip():return _join(cwd,v.strip())
     return None
-
-
-def _suffix(path: str) -> str:
-    name = path.replace("\\", "/").rsplit("/", 1)[-1]
-    dot = name.rfind(".")
-    if dot <= 0:
-        return ""
-    return name[dot:].casefold()
-
-
-def _size(path: str) -> int | None:
+def _base(p):return p.replace("\\","/").rsplit("/",1)[-1]
+def _suffix(p):
+    nm=_base(p);d=nm.rfind(".")
+    return "" if d<=0 else nm[d:].casefold()
+def _is_binary_image(path: str, handle=None, *, file_size: int | None = None) -> bool:
+    sfx=_suffix(path)
+    if sfx not in IMAGE_SUFFIXES:return False
     try:
-        handle = open(path, "rb")
-    except OSError:
-        return None
-    try:
-        return handle.seek(0, 2)
-    except OSError:
-        return None
-    finally:
-        handle.close()
-
-
+        if handle is None:
+            if not stat.S_ISREG(os.stat(path).st_mode):return False
+            with open(path,"rb") as own:
+                fst=os.fstat(own.fileno())
+                if not stat.S_ISREG(fst.st_mode):return False
+                return _is_binary_image(path,own,file_size=fst.st_size if file_size is None else file_size)
+        if file_size is None:
+            fst=os.fstat(handle.fileno())
+            if not stat.S_ISREG(fst.st_mode):return False
+            file_size=fst.st_size
+        handle.seek(0);h=handle.read(16)
+    except OSError:return False
+    if sfx==".png":return h[:16]==b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
+    if sfx in (".jpg",".jpeg"):return len(h)>=4 and h[:3]==b"\xff\xd8\xff" and h[3] in _JPEG_MARKERS
+    return len(h)>=16 and h[:4]==b"RIFF" and h[8:12]==b"WEBP" and h[12:16] in (b"VP8 ",b"VP8L",b"VP8X") and (rs:=int.from_bytes(h[4:8],"little"))>=12 and (file_size is None or rs+8==file_size)
 def deny_reason(tool_name: object, tool_input: object, cwd: str | None = None) -> str | None:
     """Return a deny string, or None when this Read may run."""
-    if not _read_tool(tool_name) or not isinstance(tool_input, dict) or _ranged(tool_input):
-        return None
-    path = _file(tool_input, cwd)
-    if path is None:
-        return None
-    size = _size(path)
-    if size is None:
-        return None
-    dump = _suffix(path) in DUMP_SUFFIXES and size >= DUMP_BYTES
-    if not dump and size < ANY_BYTES:
-        return None
-    name = path.replace("\\", "/").rsplit("/", 1)[-1] or path
-    return (
-        f"Read denied: {name} is {size} bytes. "
-        "Use a ranged Read, rg or tail, or a script that prints only the answer."
-    )
+    if not _read_tool(tool_name) or not isinstance(tool_input,dict) or _ranged(tool_input):return None
+    path=_file(tool_input,cwd)
+    if path is None:return None
+    sfx=_suffix(path)
+    try:st=os.stat(path)
+    except OSError:return None
+    if not stat.S_ISREG(st.st_mode):return None
+    sz=st.st_size
+    if not (sfx in DUMP_SUFFIXES and sz>=DUMP_BYTES) and sz<ANY_BYTES:return None
+    is_img=False
+    if sz>=ANY_BYTES and sfx in IMAGE_SUFFIXES:
+        try:fd=os.open(path,os.O_RDONLY|getattr(os,"O_NONBLOCK",0)|getattr(os,"O_BINARY",0))
+        except FileNotFoundError:return None
+        except OSError:pass
+        else:
+            try:
+                fst=os.fstat(fd)
+                if not stat.S_ISREG(fst.st_mode):return None
+                sz=fst.st_size
+                if sz<ANY_BYTES:return None
+                with os.fdopen(fd,"rb") as f:fd=-1;is_img=_is_binary_image(path,f,file_size=sz)
+            except OSError:is_img=False
+            finally:
+                if fd>=0:os.close(fd)
+    nm=_base(path) or path
+    if is_img:return None if sz<IMAGE_BYTES else f"Read denied: {nm} is {sz} bytes (image cap {IMAGE_BYTES} bytes). Resize or compress the image, or inspect it with a script."
+    return f"Read denied: {nm} is {sz} bytes. Use a ranged Read, rg or tail, or a script that prints only the answer."
