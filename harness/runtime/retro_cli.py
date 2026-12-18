@@ -205,12 +205,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(str(exc), file=sys.stderr)
                 return 2
         res = triage.load_triage_batch(project)
-        if note_text or args.session_id or args.refresh_dedupe:
-            findings = triage.collect_session_findings(project, args.session_id, note=note_text)
-            if findings:
-                res = triage.stage_triage_batch(project, findings, session_id=args.session_id)
-            elif args.refresh_dedupe and (act := [r for r in (res.get("items") or []) if r.get("status") not in {"applied", "dropped"}]):
-                res = triage.stage_triage_batch(project, act, session_id=args.session_id or res.get("session_id", ""))
+        findings = triage.collect_session_findings(project, args.session_id, note=note_text) if (note_text or args.session_id) else []
+        if args.refresh_dedupe and (act := [r for r in (res.get("items") or []) if r.get("status") not in {"applied", "dropped"}]):
+            sfp = {f.get("fingerprint") for f in findings if f.get("fingerprint")}
+            findings.extend(r for r in act if r.get("fingerprint") not in sfp)
+        if findings:
+            res = triage.stage_triage_batch(project, findings, session_id=args.session_id or res.get("session_id", ""))
         _emit(res, as_json=args.json, render_state=str(res.get("state") or "default"))
         return 0
 
@@ -239,12 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in {"approve", "reject", "defer"}:
         if args.cmd == "approve" and getattr(args, "execute", False):
             ov = {args.id: args.target} if args.target else None
-            t_res = _sibling("retro_triage.py").apply_triage_decisions(project, approve_ids=[args.id], overrides=ov, offline=bool(args.track_url))
-            if args.track_url:
-                try:
-                    ledger.update_pending_status(project, args.id, "approve", target=args.target or "upstream", track_url=args.track_url)
-                except KeyError:
-                    pass
+            t_res = _sibling("retro_triage.py").apply_triage_decisions(project, approve_ids=[args.id], overrides=ov, track_url=args.track_url, target_override=args.target)
             if t_res.get("applied") or t_res.get("offline_queued"):
                 _emit(t_res, as_json=args.json, render_state=str(t_res.get("state") or "default"))
                 return 0

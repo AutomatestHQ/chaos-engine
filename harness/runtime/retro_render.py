@@ -176,15 +176,12 @@ def render_retro_card(
             content.append(f"{badge} [{mid}] {st} w={wt}: {txt}")
     elif payload.get("staged_memories"):
         content.append("STAGED MEMORIES (awaiting confirmation):")
-        for mem in payload.get("staged_memories") or []:
-            badge = _POLARITY_BADGE.get(str(mem.get("polarity") or ""), "· RULE ")
-            content.append(f"{badge} [STAGED] {mem.get('scope')}: {mem.get('text')}")
+        content.extend(f"{_POLARITY_BADGE.get(str(m.get('polarity') or ''), '· RULE ')} [STAGED] {m.get('scope')}: {m.get('text')}" for m in payload["staged_memories"])
     for sup in superseded:
         content.append(f"✕ SUPERSEDED [{sup.get('id')}] -> {sup.get('superseded_by')}")
     if pending:
         content.append(f"UPSTREAM & PENDING APPROVALS ({len(pending)}):")
-        for apr in pending:
-            content.append(f"⏳ [{apr.get('id')}] {apr.get('portability_class')} -> {apr.get('title')}")
+        content.extend(f"⏳ [{apr.get('id')}] {apr.get('portability_class')} -> {apr.get('title')}" for apr in pending)
         content.append(f"Approve: python3 {_cli_hint()} retro approve {pending[0].get('id')}")
     content.append(f"Wake-Up Digest: {digest_bytes}/320 B · L1 Growth: +0 B")
     return _frame_box(title, content, cols, max_w, active_caps.unicode)
@@ -211,25 +208,16 @@ def render_triage_card(
     cols = max(24, int(active_caps.width or 80))
     max_w = max(20, cols - 1)
     if active_mode == "log" or (mode is None and active_caps.color in {"", "none"} and not active_caps.tty):
-        lines = []
-        for idx, it in enumerate(items, 1):
-            dest = ", ".join(it.get("brain_targets") or []) + (f" + gh:{it['issue_repo']}" if it.get("issue_repo") else "")
-            dd = it.get("dedupe") or {}
-            lines.append(_clamp(f"[retro:triage] #{idx} id={it.get('id')} disp={it.get('disposition')} dest={dest.lstrip(' +') or 'none'} dedupe={'dup:' + str(dd.get('matched_ref')) if dd.get('duplicate') else 'gh:' + str(dd.get('gh_dedupe', 'skip'))} why={it.get('rationale')} text={it.get('sanitized_text') or it.get('text')}", max_w))
+        lines = [_clamp(f"[retro:triage] #{i} id={it.get('id')} disp={it.get('disposition')} dest={(', '.join(it.get('brain_targets') or []) + (' + gh:' + it['issue_repo'] if it.get('issue_repo') else '')).lstrip(' +') or 'none'} dedupe={'dup:' + str((it.get('dedupe') or {}).get('matched_ref')) if (it.get('dedupe') or {}).get('duplicate') else 'gh:' + str((it.get('dedupe') or {}).get('gh_dedupe', 'skip'))} why={it.get('rationale')} text={it.get('sanitized_text') or it.get('text')}", max_w) for i, it in enumerate(items, 1)]
         return "\n".join(lines or [_clamp(f"[retro:triage:{ui_state}] pending=0", max_w)]) + "\n"
     if ui_state == "empty" and not items:
         return _clamp("RETRO TRIAGE: 0 staged items awaiting confirmation.", max_w) + "\n"
     title = f"CHAOSENGINE RETRO TRIAGE ({counts.get('pending', len(items))} pending){' [OFFLINE]' if ui_state == 'offline' else ''}"
-    content = [
-        f"Summary: brain={counts.get('distill_to_brain', 0)} · issue={counts.get('track_as_enhancement', 0)} · both={counts.get('both', 0)} · drop-dup={counts.get('drop_duplicate', 0)}",
-        "# | ID      | Disposition          | Destination             | Dedupe",
-    ]
+    content = [f"Summary: brain={counts.get('distill_to_brain', 0)} · issue={counts.get('track_as_enhancement', 0)} · both={counts.get('both', 0)} · drop-dup={counts.get('drop_duplicate', 0)}", "# | ID      | Disposition          | Destination             | Dedupe"]
     for idx, it in enumerate(items, 1):
         dest = "+".join([",".join(it.get("brain_targets") or [])] * bool(it.get("brain_targets")) + ([f"gh:{it['issue_repo']}"] if it.get("issue_repo") else [])) or "-"
         dd = it.get("dedupe") or {}
-        content.append(f"{idx} | {str(it.get('id') or ''):7s} | {str(it.get('disposition') or ''):20s} | {dest[:23]:23s} | {'DUP(' + str(dd.get('matched_in')) + ')' if dd.get('duplicate') else str(dd.get('gh_dedupe') or 'ok')}")
-        content.append(f"  Finding: {it.get('sanitized_text') or it.get('text') or ''}")
-        content.append(f"  Why: {it.get('rationale') or ''}")
+        content.extend([f"{idx} | {str(it.get('id') or ''):7s} | {str(it.get('disposition') or ''):20s} | {dest[:23]:23s} | {'DUP(' + str(dd.get('matched_in')) + ')' if dd.get('duplicate') else str(dd.get('gh_dedupe') or 'ok')}", f"  Finding: {it.get('sanitized_text') or it.get('text') or ''}", f"  Why: {it.get('rationale') or ''}"])
     hint = _cli_hint()
     content.extend([f"Confirm all: python3 {hint} retro apply --approve-all", f"Per-item:    python3 {hint} retro apply --approve ID --override ID=DEST --drop ID --defer ID"])
     return _frame_box(title, content, cols, max_w, active_caps.unicode)

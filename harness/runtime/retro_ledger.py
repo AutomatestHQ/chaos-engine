@@ -611,36 +611,20 @@ def enqueue_pending_approval(
     return row
 
 
-def _reconcile_rules(
-    items: list[dict[str, Any]],
-    rules: list[dict[str, Any]],
-    *,
-    ep_id: str,
-    commit_sha: str,
-    surprise: str,
-    compilation: str,
-    now: str,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+def _reconcile_rules(items: list[dict[str, Any]], rules: list[dict[str, Any]], *, ep_id: str, commit_sha: str, surprise: str, compilation: str, now: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
     active_experiments = sum(1 for m in items if m.get("polarity") == "START" and m.get("status") == "experimenting")
     persisted_now: list[dict[str, Any]] = []
     superseded_now: list[dict[str, Any]] = []
     for rule in rules:
         pol = str(rule.get("polarity") or "KEEP")
-        canon = str(rule.get("canonical_text") or rule.get("text") or "").strip()
-        if not canon:
+        if not (canon := str(rule.get("canonical_text") or rule.get("text") or "").strip()):
             continue
         portability = str(rule.get("portability_class") or "workspace-local")
         scope = "user-global" if portability in {"upstream-harness", "user-global"} else "workspace-local"
-        loop_depth = str(rule.get("loop_depth") or "single-loop")
-        surfaces = list(rule.get("surfaces") or ["workflow"])
-        new_toks = _tokens(canon)
-        merged = False
+        loop_depth, surfaces, new_toks, merged = str(rule.get("loop_depth") or "single-loop"), list(rule.get("surfaces") or ["workflow"]), _tokens(canon), False
         for existing in items:
-            if existing.get("status") in {"superseded", "quarantined", "abandoned"}:
-                continue
-            if existing.get("polarity") == pol and _jaccard(_tokens(str(existing.get("text") or "")), new_toks) >= 0.72:
-                existing["weight"] = int(existing.get("weight") or 1) + 1
-                existing["last_verified_at"] = now
+            if existing.get("status") not in {"superseded", "quarantined", "abandoned"} and existing.get("polarity") == pol and _jaccard(_tokens(str(existing.get("text") or "")), new_toks) >= 0.72:
+                existing["weight"], existing["last_verified_at"] = int(existing.get("weight") or 1) + 1, now
                 anchors = existing.setdefault("evidence_links", {}).setdefault("raw_anchors", [])
                 if ep_id and f"episode:{ep_id}" not in anchors:
                     anchors.append(f"episode:{ep_id}")
@@ -649,15 +633,10 @@ def _reconcile_rules(
                 break
         if merged:
             continue
-
-        new_id = _next_id(items, "RET")
-        supersedes: list[str] = []
+        new_id, supersedes = _next_id(items, "RET"), []
         for existing in items:
-            if existing.get("status") in {"superseded", "quarantined", "abandoned"}:
-                continue
-            if _is_antonym_conflict(str(existing.get("polarity") or ""), pol, str(existing.get("text") or ""), canon):
-                existing["status"] = "superseded"
-                existing["superseded_by"] = new_id
+            if existing.get("status") not in {"superseded", "quarantined", "abandoned"} and _is_antonym_conflict(str(existing.get("polarity") or ""), pol, str(existing.get("text") or ""), canon):
+                existing["status"], existing["superseded_by"] = "superseded", new_id
                 supersedes.append(str(existing.get("id")))
                 superseded_now.append(existing)
 
@@ -777,8 +756,13 @@ def ingest_retrospective(
             existing_titles = {str(p.get("title") or "").casefold() for p in pend_items if p.get("status") in {"pending", "deferred"}}
             pending_now: list[dict[str, Any]] = []
 
+            rt_mod = _sibling("retro_triage.py") if stage_only else None
+
             def _enqueue(title: str, *, origin: str, kind: str, portability: str, loop_depth: str, surfaces: list[str], source_id: str | None) -> None:
                 clean_title = title.strip()
+                if rt_mod is not None and hasattr(rt_mod, "sanitize_finding"):
+                    with contextlib.suppress(ValueError):
+                        clean_title = rt_mod.sanitize_finding(clean_title, target="brain", project=project)
                 if not clean_title or clean_title.casefold() in existing_titles or _rule_sig(clean_title) in rejected_sigs:
                     return
                 row = {

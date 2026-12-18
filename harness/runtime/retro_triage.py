@@ -28,11 +28,10 @@ _ECO_RE = re.compile(r"(?i)\b(?:ecosystem|cross-repo|multi-repo|automatest-brain
 _GOTCHA_RE = re.compile(r"(?i)\b(?:never|always|gotcha|pitfall|invariant|avoid|forbid|must\s+not|prevent)\b")
 _FP_RE = re.compile(r"<!--\s*ce-retro-fp:([a-f0-9]{16})\s*-->", re.I)
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_DB, _DE = "distill-to-brain", "track-as-enhancement"
 _DEST = {
-    "brain": "distill-to-brain", "distill": "distill-to-brain", "distill-to-brain": "distill-to-brain",
-    "local": "distill-to-brain", "user": "distill-to-brain", "external-brain": "distill-to-brain",
-    "issue": "track-as-enhancement", "enhancement": "track-as-enhancement", "track": "track-as-enhancement",
-    "track-as-enhancement": "track-as-enhancement", "upstream": "track-as-enhancement",
+    "brain": _DB, "distill": _DB, _DB: _DB, "local": _DB, "user": _DB, "external-brain": _DB,
+    "issue": _DE, "enhancement": _DE, "track": _DE, _DE: _DE, "upstream": _DE,
     "both": "both", "drop": "drop-duplicate", "drop-duplicate": "drop-duplicate",
 }
 
@@ -83,11 +82,10 @@ def sanitize_finding(text: str, *, target: str = "brain", project: Path | None =
         for ex in lm(ext).get("excludedPaths") or []:
             if xs := _s(ex):
                 ep = Path(os.path.expandvars(xs)).expanduser()
-                cands = {xs, str(ep)} | ({str(ep.resolve())} if ep.exists() else set())
-                for c in sorted(cands, key=len, reverse=True):
+                for c in sorted({xs, str(ep)} | ({str(ep.resolve())} if ep.exists() else set()), key=len, reverse=True):
                     s = s.replace(c, "<excluded-path>")
-                if (bn := ep.name).casefold().startswith("hrsd-"):
-                    s = s.replace(bn, "<client-workspace>")
+                if ep.name.casefold().startswith("hrsd-"):
+                    s = s.replace(ep.name, "<client-workspace>")
     s = _HOME_RE.sub("<home>", _HRSD_RE.sub("<client-workspace>", _MAIL_RE.sub("<email>", s)))
     if target in {"upstream", "external-brain"}:
         if project is not None:
@@ -264,24 +262,25 @@ def dedupe_finding(item: dict[str, Any], *, project: Path | None = None, gh_runn
     rl = _rl()
     proj, text = rl._repo_root_for_retro(project), _s(item.get("sanitized_text") or item.get("text"))
     fp, toks = _s(item.get("fingerprint")) or _fp(text, _s(item.get("nature"))), rl._tokens(text)
+    _r = lambda gd, dup=False, mi="", mr="": {"duplicate": dup, "matched_in": mi, "matched_ref": mr, "gh_dedupe": gd, "fingerprint": fp}
     if not gh_only and (hit := _dedupe_local(proj, text, fp, toks))[0]:
-        return {"duplicate": True, "matched_in": hit[0], "matched_ref": hit[1], "gh_dedupe": "skipped", "fingerprint": fp}
+        return _r("skipped", True, hit[0], hit[1])
     irepo = _s(item.get("issue_repo"))
     if not irepo or (gh_runner is None and os.environ.get("CHAOS_ENGINE_OFFLINE", "").strip() == "1"):
-        return {"duplicate": False, "matched_in": "", "matched_ref": "", "gh_dedupe": "offline" if irepo else "skipped", "fingerprint": fp}
+        return _r("offline" if irepo else "skipped")
     try:
         ok, out = _gh_ok((gh_runner or _gh_run)(["gh", "issue", "list", "--repo", irepo, "--state", "all", "--limit", "20", "--search", _s(item.get("upstream_text"), text)[:100], "--json", "number,title,url,body"]))
         if not ok:
-            return {"duplicate": False, "matched_in": "", "matched_ref": "", "gh_dedupe": "offline", "fingerprint": fp}
+            return _r("offline")
         for c in (json.loads(out or "[]") or []):
             if isinstance(c, dict):
                 body, title, url = _s(c.get("body")), _s(c.get("title")), _s(c.get("url"))
                 m = _FP_RE.search(body)
                 if (m and m.group(1).casefold() == fp.casefold()) or rl._jaccard(toks, rl._tokens(f"{title} {body}")) >= 0.65 or (text.casefold() in f"{title}\n{body}".casefold() and len(text) >= 12):
-                    return {"duplicate": True, "matched_in": "github_issue", "matched_ref": url or f"#{c.get('number')}", "gh_dedupe": "checked", "fingerprint": fp}
-        return {"duplicate": False, "matched_in": "", "matched_ref": "", "gh_dedupe": "checked", "fingerprint": fp}
+                    return _r("checked", True, "github_issue", url or f"#{c.get('number')}")
+        return _r("checked")
     except Exception:
-        return {"duplicate": False, "matched_in": "", "matched_ref": "", "gh_dedupe": "offline", "fingerprint": fp}
+        return _r("offline")
 
 
 def _sync_pending(proj: Path, staged: list[dict[str, Any]], ep_id: str, now: str) -> None:
@@ -314,7 +313,7 @@ def _sync_pending(proj: Path, staged: list[dict[str, Any]], ep_id: str, now: str
 
 def _counts(items: list[dict[str, Any]]) -> dict[str, int]:
     pend = [r for r in items if r.get("status") in {"pending", "offline-queued"}]
-    return {"total": len(items), "pending": len(pend), "distill_to_brain": sum(1 for r in pend if r.get("disposition") == "distill-to-brain"), "track_as_enhancement": sum(1 for r in pend if r.get("disposition") == "track-as-enhancement"), "both": sum(1 for r in pend if r.get("disposition") == "both"), "drop_duplicate": sum(1 for r in items if r.get("disposition") == "drop-duplicate")}
+    return {"total": len(items), "pending": len(pend), "distill_to_brain": sum(1 for r in pend if r.get("disposition") == _DB), "track_as_enhancement": sum(1 for r in pend if r.get("disposition") == _DE), "both": sum(1 for r in pend if r.get("disposition") == "both"), "drop_duplicate": sum(1 for r in items if r.get("disposition") == "drop-duplicate")}
 
 
 def stage_triage_batch(project: Path | None, findings: list[dict[str, Any]], *, session_id: str = "", episode_id: str = "", gh_runner=None) -> dict[str, Any]:
@@ -332,15 +331,19 @@ def stage_triage_batch(project: Path | None, findings: list[dict[str, Any]], *, 
         fp, prev = str(clf["fingerprint"]), by_fp.get(str(clf["fingerprint"]))
         if prev and prev.get("status") in {"applied", "dropped"}:
             continue
-        dd = dedupe_finding(clf, project=proj, gh_runner=gh_runner)
+        dd = dedupe_finding(clf, project=proj, gh_runner=gh_runner, gh_only=bool(prev and prev.get("brain_committed")))
         gh_st.add(_s(dd.get("gh_dedupe"), "skipped"))
         clf["dedupe"] = dd
         if dd.get("duplicate"):
             clf["recommended_disposition"], clf["disposition"], clf["rationale"] = clf["disposition"], "drop-duplicate", f"duplicate ({dd['matched_in']}: {dd['matched_ref']})"
+        elif prev and prev.get("status") in {"deferred", "offline-queued"}:
+            for k in ("disposition", "brain_targets", "issue_repo"):
+                if k in prev:
+                    clf[k] = prev[k]
         tid = _s(prev.get("id")) if (prev and prev.get("status") in {"pending", "deferred", "offline-queued"}) else rl._next_id(seq, "TRI")
         st = "dropped" if clf["disposition"] == "drop-duplicate" else (_s(prev.get("status")) if (prev and prev.get("status") in {"deferred", "offline-queued"}) else "pending")
         keep = {k: prev[k] for k in ("defer_sessions", "enhancement_url", "tracked_url", "brain_committed") if prev and k in prev}
-        row = {"id": tid, "session_id": _s(session_id), "episode_id": _s(episode_id), "status": st, "created_at": (prev or {}).get("created_at") or now, "updated_at": now, **keep, **clf}
+        row = {"id": tid, "session_id": _s(session_id or (prev or {}).get("session_id")), "episode_id": _s(episode_id or (prev or {}).get("episode_id")), "status": st, "created_at": (prev or {}).get("created_at") or now, "updated_at": now, **keep, **clf}
         if prev and prev.get("id") == tid:
             items[items.index(prev)] = row
         else:
@@ -414,7 +417,7 @@ def _exec_gh(proj: Path, it: dict[str, Any], gh_runner, offline: bool) -> str:
     if offline or os.environ.get("CHAOS_ENGINE_OFFLINE", "").strip() == "1":
         it["enhancement_url"], it["status"] = prefill, "offline-queued"
         return ""
-    rechk = dedupe_finding(it, project=proj, gh_runner=gh_runner)
+    rechk = dedupe_finding(it, project=proj, gh_runner=gh_runner, gh_only=True)
     if rechk.get("duplicate") and rechk.get("matched_in") == "github_issue":
         it["tracked_url"], it["status"] = _s(rechk.get("matched_ref")), "applied"
         return ""
@@ -435,7 +438,7 @@ def _exec_gh(proj: Path, it: dict[str, Any], gh_runner, offline: bool) -> str:
 def apply_triage_decisions(
     project: Path | None, *, approve_all: bool = False, approve_ids: list[str] | None = None,
     overrides: dict[str, str] | None = None, drop_ids: list[str] | None = None, defer_ids: list[str] | None = None,
-    defer_sessions: int = 3, gh_runner=None, offline: bool = False,
+    defer_sessions: int = 3, gh_runner=None, offline: bool = False, track_url: str | None = None, target_override: str | None = None,
 ) -> dict[str, Any]:
     """Execute ONLY owner-confirmed triage decisions (brain distillation + GH enhancement tracking)."""
     rl, heal = _rl(), _sib("chaosbrain_heal.py")
@@ -498,17 +501,21 @@ def apply_triage_decisions(
             it["brain_committed"] = True
 
         if disp in {"track-as-enhancement", "both"} and it.get("issue_repo"):
-            if url := _exec_gh(proj, it, gh_runner, offline):
-                created.append(url)
-            if it.get("status") == "offline-queued":
-                offline_q.append(it)
+            if _s(track_url):
+                it["tracked_url"], it["status"] = _s(track_url), "applied"
+            else:
+                if url := _exec_gh(proj, it, gh_runner, offline):
+                    created.append(url)
+                if it.get("status") == "offline-queued":
+                    offline_q.append(it)
         else:
             it["status"] = "applied"
         it["updated_at"] = now
         if it["status"] == "applied":
             applied.append(it)
             tu = it.get("tracked_url")
-            _pend(pid, "approve", target="upstream" if tu else ("user" if it.get("portability_class") == "user-global" else "local"), track_url=tu)
+            tgt = target_override or ("upstream" if tu else ("user" if it.get("portability_class") == "user-global" else "local"))
+            _pend(pid, "approve", target=tgt, track_url=tu)
 
     bcommits = 0
     if rules:
