@@ -69,19 +69,24 @@ def _hosts():
     return load(HOSTS, "chaos_engine_hosts")
 
 
-def _consumer(tmp: str, text: str = '# C\n', enc: str | None = None) -> Path:
+def _consumer(tmp: str, text: str = '# C\n', enc: str = 'utf-8') -> Path:
     p = Path(tmp) / 'consumer'
     s = p / '.chaos-engine' / 'skills' / 'chaos-engine' / 'SKILL.md'
     s.parent.mkdir(parents=True)
-    s.write_text(text) if enc is None else s.write_text(text, encoding=enc)
+    s.write_text(text, encoding=enc)
     return p
 
 
 class _TmpConsumer:
-    def __init__(self, text: str = '# C\n', enc: str | None = None):
+    def __init__(self, text: str = '# C\n', enc: str = 'utf-8'):
         self._t, self._text, self._enc = _TD(), text, enc
     def __enter__(self) -> Path:
-        return _consumer(self._t.__enter__(), self._text, self._enc)
+        root = self._t.__enter__()
+        try:
+            return _consumer(root, self._text, self._enc)
+        except BaseException:
+            self._t.__exit__(*sys.exc_info())
+            raise
     def __exit__(self, *exc):
         return self._t.__exit__(*exc)
 
@@ -170,7 +175,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_hook_receipt")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
 
             first = module.install(project, core_commit="1" * 40)
             self.assertTrue(first["restartRequired"])
@@ -425,7 +429,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_plugin_activation")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             module.install(project, core_commit="1" * 40)
             activation_root, marketplace_name, plugin_id, version = module.activation_contract(project)
             state = {"codex_marketplace": False, "codex_plugins": set(), "claude_marketplace": False, "claude_plugins": set(), }
@@ -488,7 +491,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_restore_plugin_set")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             module.install(project, core_commit="1" * 40)
             root, marketplace_name, _, _ = module.prepare_activation_bundle(project)
             shutil.rmtree(root / "plugins/caveman")
@@ -541,7 +543,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_stale_owned_marketplace")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             module.install(project, core_commit="1" * 40)
             root, marketplace_name, _, _ = module.activation_contract(project)
             stale_root = project / ".chaos-engine-state/client-marketplace"
@@ -607,7 +608,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_multi_stale_owned_prune")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             data_root = Path(temporary) / "user-data"
             with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
                 module.install(project, core_commit="1" * 40)
@@ -662,7 +662,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_multi_stale_foreign_guard")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             data_root = Path(temporary) / "user-data"
             with mock.patch.dict(module.os.environ, {"XDG_DATA_HOME": str(data_root)}):
                 module.install(project, core_commit="1" * 40)
@@ -779,7 +778,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_plugin_upgrade_rollback")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             module.install(project, core_commit="f" * 40)
             root, marketplace_name, plugin_id, old_version = module.prepare_activation_bundle(project)
             prior = {"marketplaceName": marketplace_name, "bundleRoot": str(root), "ownedClients": [], "pluginVersion": old_version, "claudeLocalBefore": None, }
@@ -817,7 +815,6 @@ class ChaosEngineHostsTest(unittest.TestCase):
         module = load(HOSTS, "chaos_engine_runtime_upgrade_rollback")
         with _TD() as temporary:
             project = _consumer(temporary, "# ChaosEngine\n", "utf-8")
-            canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             module.install(project, core_commit="1" * 40)
             hooks = project / "plugins/chaos-engine/hooks"
             runtime_paths = (hooks / "kernel.py", hooks / "lifecycle.py")

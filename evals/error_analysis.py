@@ -105,34 +105,58 @@ ASSERTION_CLASSES = (
 )
 
 
+def _validate_token_usage(token_usage: dict[str, Any] | None) -> dict[str, int | float | None] | None:
+    if token_usage is None:
+        return None
+    if not isinstance(token_usage, dict):
+        raise ValueError("token_usage must be a mapping or None")
+    out: dict[str, int | float | None] = {}
+    for key, val in token_usage.items():
+        if val is not None and (isinstance(val, bool) or not isinstance(val, (int, float))):
+            raise ValueError(f"token_usage[{key!r}] must be numeric or None")
+        out[str(key)] = val
+    return out
+
+
 def classify_paired_assertions(
     treatment_runs: dict[str, list[bool]],
     baseline_runs: dict[str, list[bool]],
     *,
     token_usage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Classify paired treatment vs baseline assertion pass lists without coercing None usage."""
+    """Classify paired treatment vs baseline assertion pass lists without coercing None usage.
+
+    `non_discriminating` tracks `always_pass_both` assertions (matching calibration review guidance);
+    `always_fail_both` is tracked separately in `summary`.
+    """
+    validated_usage = _validate_token_usage(token_usage)
     assertions: dict[str, dict[str, Any]] = {}
     counts: dict[str, int] = {label: 0 for label in ASSERTION_CLASSES}
     non_discriminating: list[str] = []
     for name in sorted(set(treatment_runs) | set(baseline_runs)):
-        t_vals = list(treatment_runs.get(name) or ())
-        b_vals = list(baseline_runs.get(name) or ())
+        raw_t = treatment_runs.get(name, ())
+        raw_b = baseline_runs.get(name, ())
+        if not isinstance(raw_t, (list, tuple)) or not isinstance(raw_b, (list, tuple)):
+            raise ValueError(f"{name}: run outcomes must be list or tuple of booleans")
+        t_vals = list(raw_t)
+        b_vals = list(raw_b)
         for side, seq in (("treatment", t_vals), ("baseline", b_vals)):
             if any(not isinstance(v, bool) for v in seq):
                 raise ValueError(f"{name}: {side} values must be booleans")
-        if not t_vals or not b_vals:
+        if not t_vals or not b_vals or len(t_vals) != len(b_vals):
             label = "insufficient_data"
             t_rate: float | None = (sum(t_vals) / len(t_vals)) if t_vals else None
             b_rate: float | None = (sum(b_vals) / len(b_vals)) if b_vals else None
         else:
             t_rate = sum(t_vals) / len(t_vals)
             b_rate = sum(b_vals) / len(b_vals)
+            t_mixed = 0.0 < t_rate < 1.0
+            b_mixed = 0.0 < b_rate < 1.0
             if t_rate == 1.0 and b_rate == 1.0:
                 label = "always_pass_both"
             elif t_rate == 0.0 and b_rate == 0.0:
                 label = "always_fail_both"
-            elif t_rate == b_rate or (0.0 < t_rate < 1.0 and 0.0 < b_rate < 1.0 and abs(t_rate - b_rate) < 0.5):
+            elif t_rate == b_rate or ((t_mixed or b_mixed) and len(t_vals) >= 2 and abs(t_rate - b_rate) < 0.5):
                 label = "high_variance"
             elif t_rate < b_rate:
                 label = "treatment_regresses"
@@ -152,5 +176,5 @@ def classify_paired_assertions(
         "assertions": assertions,
         "summary": counts,
         "non_discriminating": non_discriminating,
-        "token_usage": None if token_usage is None else dict(token_usage),
+        "token_usage": validated_usage,
     }

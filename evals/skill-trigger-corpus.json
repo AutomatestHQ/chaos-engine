@@ -28,6 +28,6 @@
     {"id": "own-pos-1", "split": "holdout", "skill": "owner-consult", "should_trigger": true, "query": "read-only product decision before cutting scope"},
     {"id": "own-neg-1", "split": "train", "skill": "owner-consult", "should_trigger": false, "query": "plan build or review technical talks and training decks"},
     {"id": "grok-pos-1", "split": "holdout", "skill": "grok-host-hardening", "should_trigger": true, "query": "configure audit .grok TOML policy hooks and MCP trust"},
-    {"id": "grok-neg-1", "split": "train", "skill": "grok-host-hardening", "should_trigger": false, "query": "audit repository we own executable security tests second pass"}
+    {"id": "grok-neg-1", "split": "train", "skill": "grok-host-hardening", "should_trigger": false, "query": "review our backend auth endpoints for injection flaws with runnable checks"}
   ]
 }

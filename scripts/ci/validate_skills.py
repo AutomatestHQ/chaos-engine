@@ -190,26 +190,30 @@ def check_harness_map_and_l1_catalog_parity(root: Path = ROOT) -> list[str]:
     return findings
 
 
-_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _RAW_CE_PATH_RE = re.compile(r"(?:python3\s+\.chaos-engine/|\.chaos-engine/|\.chaos-engine-state/)")
 
 
 def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | None]:
-    if not text.startswith("---\n"):
-        return None, text, "missing YAML frontmatter opening '---'"
-    marker = text.find("\n---\n", 4)
-    if marker < 0:
-        return None, text, "unclosed YAML frontmatter"
-    raw_fm = text[4:marker]
-    body = text[marker + 5 :]
+    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not norm.startswith("---\n"):
+        return None, norm, "missing YAML frontmatter opening '---'"
+    end = norm.find("\n---", 4)
+    while end >= 0:
+        after = end + 4
+        if after == len(norm) or norm[after] == "\n":
+            raw_fm = norm[4:end]
+            body = norm[after + 1 :] if after < len(norm) else ""
+            break
+        end = norm.find("\n---", after)
+    else:
+        return None, norm, "unclosed YAML frontmatter"
     try:
         import yaml  # type: ignore[import-untyped]
-
-        parsed = yaml.safe_load(raw_fm)
     except ImportError:
-        from scripts.ci.validate_agent_guidance import parse_frontmatter
-
-        parsed = parse_frontmatter(text)
+        return None, body, "PyYAML is required for strict frontmatter validation"
+    try:
+        parsed = yaml.safe_load(raw_fm)
     except Exception as exc:  # noqa: BLE001
         return None, body, f"invalid YAML frontmatter: {exc}"
     if not isinstance(parsed, dict):
@@ -228,17 +232,27 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
     if idx_path.is_file():
         try:
             doc = json.loads(idx_path.read_text(encoding="utf-8"))
-            indexed_paths = {str(e.get("path") or "") for e in (doc.get("entries") or []) if isinstance(e, dict)}
-        except (OSError, ValueError):
-            pass
+            entries = doc.get("entries") if isinstance(doc, dict) else None
+            if not isinstance(entries, list):
+                findings.append(f"agentskills: {idx_path.relative_to(root).as_posix()}: 'entries' must be a list")
+            else:
+                indexed_paths = {str(e.get("path") or "") for e in entries if isinstance(e, dict)}
+        except (OSError, ValueError) as exc:
+            findings.append(f"agentskills: {idx_path.relative_to(root).as_posix()}: unreadable harness-index.json: {exc}")
 
     skill_files: list[Path] = []
     for base in (hroot / "skills", root / "addons"):
         if base.is_dir():
-            skill_files.extend(sorted(base.rglob("SKILL.md")))
+            skill_files.extend(
+                p for p in sorted(base.rglob("SKILL.md")) if not p.is_symlink() and p.is_file()
+            )
     for skill_md in skill_files:
         rel = skill_md.relative_to(root).as_posix()
-        text = skill_md.read_text(encoding="utf-8", errors="replace")
+        try:
+            text = skill_md.read_text(encoding="utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            findings.append(f"agentskills: {rel}: invalid UTF-8: {exc}")
+            continue
         fm, body, err = _parse_yaml_frontmatter_strict(text)
         if err is not None or fm is None:
             findings.append(f"agentskills: {rel}: {err}")
@@ -252,6 +266,8 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
                 findings.append(f"agentskills: {rel}: name exceeds 64 chars ({len(name)})")
             if not _SLUG_RE.fullmatch(name):
                 findings.append(f"agentskills: {rel}: invalid slug name {name!r}")
+            if name != skill_md.parent.name:
+                findings.append(f"agentskills: {rel}: name {name!r} does not match parent directory {skill_md.parent.name!r}")
         if not isinstance(desc, str) or not desc.strip():
             findings.append(f"agentskills: {rel}: missing frontmatter 'description'")
         else:

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import sys
@@ -31,13 +32,18 @@ def _skills_src(root: Path) -> Path:
 
 
 def _stage_temp_project(root: Path, tmp: Path) -> tuple[Path, list[tuple[str, str]]]:
-    """Copy skills into an isolated temp project so live state is never touched."""
+    """Copy non-symlink skills into an isolated temp project so live state is never touched."""
     proj = tmp / "proj"
     src_skills = _skills_src(root)
     dst_skills = proj / ".chaos-engine" / "skills"
-    shutil.copytree(src_skills, dst_skills, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(
+        src_skills,
+        dst_skills,
+        symlinks=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
     idx_src = root / "harness" / "manifests" / "harness-index.json"
-    if idx_src.is_file():
+    if idx_src.is_file() and not idx_src.is_symlink():
         idx_dst = proj / ".chaos-engine" / "manifests" / "harness-index.json"
         idx_dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(idx_src, idx_dst)
@@ -46,9 +52,15 @@ def _stage_temp_project(root: Path, tmp: Path) -> tuple[Path, list[tuple[str, st
         encoding="utf-8",
     )
     meta_pairs: list[tuple[str, str]] = []
+    seen_slugs: set[str] = set()
     for sm in sorted(dst_skills.glob("*/SKILL.md")):
+        if sm.is_symlink() or sm.parent.is_symlink() or not sm.is_file():
+            continue
         meta, _ = sbi._parse_frontmatter(sm.read_text(encoding="utf-8", errors="replace"))
         slug = str(meta.get("name") or sm.parent.name).strip().casefold()
+        if not slug or slug in seen_slugs:
+            continue
+        seen_slugs.add(slug)
         desc = str(meta.get("description") or "").strip()
         meta_pairs.append((slug, desc))
     return proj, meta_pairs
@@ -82,22 +94,40 @@ def evaluate(
     max_collisions: int = 3,
     collision_min_skills: int = 3,
 ) -> dict[str, Any]:
+    if not 1 <= top_k <= 10:
+        raise ValueError("top_k must be between 1 and 10")
+    for label, floor in (("min_train", min_train), ("min_holdout", min_holdout)):
+        if not math.isfinite(floor) or not 0.0 <= floor <= 1.0:
+            raise ValueError(f"{label} must be finite in [0.0, 1.0]")
     doc = json.loads(corpus_path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict):
+        raise ValueError("corpus must be a JSON object")
     cases = doc.get("cases")
     if not isinstance(cases, list) or not cases:
         raise ValueError("corpus must contain a non-empty 'cases' list")
 
-    saved_env = {k: os.environ.get(k) for k in ("CHAOS_ENGINE_USER_HOME", "CHAOS_ENGINE_ADDONS", "CHAOS_ENGINE_USER_OVERLAY")}
+    iso_keys = (
+        "CHAOS_ENGINE_USER_HOME",
+        "CHAOS_ENGINE_CONFIG_HOME",
+        "XDG_CONFIG_HOME",
+        "CHAOS_ENGINE_ADDONS",
+        "CHAOS_ENGINE_USER_OVERLAY",
+    )
+    saved_env = {k: os.environ.get(k) for k in iso_keys}
     try:
         with tempfile.TemporaryDirectory(prefix="ce-skill-eval-") as td:
             tmp = Path(td)
             proj, meta_pairs = _stage_temp_project(root, tmp)
+            staged_slugs = {slug for slug, _ in meta_pairs}
             os.environ["CHAOS_ENGINE_USER_HOME"] = str(tmp / "empty-home")
+            os.environ["CHAOS_ENGINE_CONFIG_HOME"] = str(tmp / "empty-config")
+            os.environ["XDG_CONFIG_HOME"] = str(tmp / "empty-xdg-config")
             os.environ["CHAOS_ENGINE_ADDONS"] = ""
             os.environ.pop("CHAOS_ENGINE_USER_OVERLAY", None)
 
             collisions = find_description_collisions(meta_pairs, min_skills=collision_min_skills)
-            listing_chars = sum(len(slug) + 2 + len(desc) for slug, desc in meta_pairs)
+            # Match validate_agent_guidance.skill_listing_chars: len(name) + len(description).
+            listing_chars = sum(len(slug) + len(desc) for slug, desc in meta_pairs)
 
             split_tot: dict[str, int] = {"train": 0, "holdout": 0}
             split_ok: dict[str, int] = {"train": 0, "holdout": 0}
@@ -105,21 +135,22 @@ def evaluate(
             failures: list[dict[str, Any]] = []
 
             for case in cases:
+                if not isinstance(case, dict):
+                    raise ValueError(f"corpus case must be an object: {case!r}")
                 cid = str(case.get("id") or "")
                 split = str(case.get("split") or "")
                 target = str(case.get("skill") or "").strip().casefold()
                 should = case.get("should_trigger")
-                query = str(case.get("query") or "")
-                if split not in split_tot or not target or not isinstance(should, bool) or not query:
+                query = str(case.get("query") or "").strip()
+                if split not in split_tot or target not in staged_slugs or not isinstance(should, bool) or not query:
                     raise ValueError(f"invalid corpus case: {case!r}")
                 res = sbi.query_skills(proj, query, top_k=top_k)
                 ranked = [str(item.get("slug") or "").casefold() for item in (res.get("results") or [])]
-                top1 = ranked[0] if ranked else ""
                 if should:
                     ok = target in ranked
                     per_skill[target]["tp" if ok else "fn"] += 1
                 else:
-                    ok = top1 != target
+                    ok = target not in ranked
                     per_skill[target]["tn" if ok else "fp"] += 1
                 split_tot[split] += 1
                 if ok:
@@ -196,6 +227,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         for reason in report["reasons"]:
             print(f"FAIL: {reason}")
+        for fail in report["failures"]:
+            print(f"CASE: {fail['id']} ({fail['split']}) skill={fail['skill']} should={fail['should_trigger']} ranked={fail['ranked']}")
+        for col in report["collisions"]:
+            print(f"COLLISION: {col['token']} ({col['count']}): {','.join(col['skills'])}")
     return 0 if report["ok"] else 1
 
 
