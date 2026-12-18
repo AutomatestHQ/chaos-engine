@@ -2386,7 +2386,23 @@ def documented_installer_for_project(command: str, project: Path) -> bool:
 _DESTRUCTIVE_HEREDOC_OP = _LazyPattern(
     r"<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
 )
-_SCRIPT_REDIRECT_EXTS = (".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd")
+_SCRIPT_REDIRECT_EXTS = (
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".ps1",
+    ".psm1",
+    ".bat",
+    ".cmd",
+    ".py",
+    ".pyw",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".rb",
+    ".pl",
+    ".php",
+)
 _GIT_VALUE_FLAGS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 )
@@ -2493,26 +2509,30 @@ def _pad_unquoted_shell_ops(line: str) -> str:
 
 
 def _heredoc_opener_targets(opener_line: str) -> tuple[str, list[str], list[str]]:
-    """Return (head_lang, pipe_langs, redirect_targets) from a heredoc opener line."""
+    """Return (head_lang, pipe_langs, redirect_targets) for the statement owning `<<`."""
     padded = _pad_unquoted_shell_ops(opener_line)
-    segment = padded
-    before = segment.split("<<", 1)[0]
-    head_toks = tokens(before)
-    if not head_toks and "$(" in before:
-        segment = padded.rsplit("$(", 1)[-1]
-        before = segment.split("<<", 1)[0]
-        head_toks = tokens(before)
+    if "<<" not in padded:
+        return "", [], []
+    before_all, after_all = padded.split("<<", 1)
+    b_flags = _unquoted_shell_spans(before_all)
+    last_sep_end = 0
+    for match in re.finditer(r"(?:\$\(|&&|\|\||[;&(\{])", before_all):
+        if match.start() < len(b_flags) and b_flags[match.start()]:
+            last_sep_end = match.end()
+    stmt_before = before_all[last_sep_end:]
+    a_flags = _unquoted_shell_spans(after_all)
+    stmt_after = after_all
+    for match in re.finditer(r"(?:&&|\|\||[;&\)])", after_all):
+        if match.start() < len(a_flags) and a_flags[match.start()]:
+            stmt_after = after_all[: match.start()]
+            break
+    head_toks = tokens(stmt_before)
     head_lang = ""
     if head_toks:
         head, _ = command_head(head_toks)
         head_lang = head.removesuffix(".exe").casefold()
-    scan_src = segment if segment != padded else padded
+    scan_src = f"{stmt_before}<<{stmt_after}"
     full_toks = tokens(scan_src) or scan_src.split()
-    if "$(" in scan_src and (not full_toks or all("|" not in t for t in full_toks)):
-        sub_tail = scan_src.rsplit("$(", 1)[-1]
-        sub_toks = tokens(sub_tail) or sub_tail.split()
-        if sub_toks:
-            full_toks = sub_toks
     pipe_langs: list[str] = []
     redirect_targets: list[str] = []
     for idx, tok in enumerate(full_toks):

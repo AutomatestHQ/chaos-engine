@@ -155,14 +155,33 @@ _SHELL_NUDGE = (
 )
 
 
-def _session_allows_read(project: Path, session_id: str | None) -> bool:
+def _session_allows_read(
+    project: Path,
+    session_id: str | None,
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
+) -> bool:
     """True after this session retrieved, or after the one soft shell nudge."""
-    row = _resolve_session_row(project, session_id) or {}
+    row = (
+        _resolve_session_row(
+            project, session_id, is_subagent=is_subagent, parent_session_id=parent_session_id
+        )
+        or {}
+    )
     return bool(row.get("retrieved") or row.get("nudgeShown"))
 
 
-def _shell_nudge(project: Path, session_id: str | None) -> str | None:
-    if _session_allows_read(project, session_id):
+def _shell_nudge(
+    project: Path,
+    session_id: str | None,
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
+) -> str | None:
+    if _session_allows_read(
+        project, session_id, is_subagent=is_subagent, parent_session_id=parent_session_id
+    ):
         return None
     _mark_session(project, session_id, owe=True, nudge_shown=True)
     return _rewrite_cli_rj(BLOCK_REASON + _SHELL_NUDGE, project)
@@ -223,7 +242,14 @@ def _update_effective_cwd(project: Path, effective_cwd: Path, dir_stack: list[Pa
     return effective_cwd
 
 
-def _shell_block(project: Path, commands: tuple[str, ...], session_id: str | None = None) -> str | None:
+def _shell_block(
+    project: Path,
+    commands: tuple[str, ...],
+    session_id: str | None = None,
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
+) -> str | None:
     for command in commands:
         if downloads_job_log(command):
             effective_cwd = project
@@ -236,7 +262,12 @@ def _shell_block(project: Path, commands: tuple[str, ...], session_id: str | Non
                     if _bounded_graph_read(segment):
                         _mark_session(project, session_id, retrieved=True)
                     if _segment_reads_project(project, segment, effective_cwd, piped=(index > 0)):
-                        reason = _shell_nudge(project, session_id)
+                        reason = _shell_nudge(
+                            project,
+                            session_id,
+                            is_subagent=is_subagent,
+                            parent_session_id=parent_session_id,
+                        )
                         if reason:
                             return reason
                 if len(pipe_parts) == 1:
@@ -248,7 +279,12 @@ def _shell_block(project: Path, commands: tuple[str, ...], session_id: str | Non
             heredoc_paths = _shell_read_paths(command)
             cheap = _cheap_named_files(project, heredoc_paths) and "file://" not in command.casefold()
             if not cheap and _ungated(project, heredoc_paths):
-                reason = _shell_nudge(project, session_id)
+                reason = _shell_nudge(
+                    project,
+                    session_id,
+                    is_subagent=is_subagent,
+                    parent_session_id=parent_session_id,
+                )
                 if reason:
                     return reason
             command = _strip_py_heredoc_bodies(command)
@@ -275,7 +311,12 @@ def _shell_block(project: Path, commands: tuple[str, ...], session_id: str | Non
                 if head in _SEARCH_HEADS:
                     # find -exec / -execdir / -ok can open a project file. A plain search cannot.
                     if _FIND_OPEN.search(segment) and _read_segment_block(project, segment, cwd=effective_cwd):
-                        reason = _shell_nudge(project, session_id)
+                        reason = _shell_nudge(
+                            project,
+                            session_id,
+                            is_subagent=is_subagent,
+                            parent_session_id=parent_session_id,
+                        )
                         if reason:
                             return reason
                     file_paths = _find_start_paths(arguments) if head == "find" else _positionals(arguments)[0][1:]
@@ -287,12 +328,23 @@ def _shell_block(project: Path, commands: tuple[str, ...], session_id: str | Non
                         _mark_session(project, session_id, owe=True)
                         positionals, _globbed = _positionals(arguments)
                         term = positionals[0] if positionals else "query"
-                        redirect = broad_grep_redirect(project, session_id, term)
+                        redirect = broad_grep_redirect(
+                            project,
+                            session_id,
+                            term,
+                            is_subagent=is_subagent,
+                            parent_session_id=parent_session_id,
+                        )
                         if redirect:
                             return redirect
                     continue
                 if _read_segment_block(project, segment, cwd=effective_cwd):
-                    reason = _shell_nudge(project, session_id)
+                    reason = _shell_nudge(
+                        project,
+                        session_id,
+                        is_subagent=is_subagent,
+                        parent_session_id=parent_session_id,
+                    )
                     if reason:
                         return reason
             if len(pipe_parts) == 1:
@@ -720,9 +772,21 @@ def _search_term(tool_input: dict) -> str:
     return "query"
 
 
-def broad_grep_redirect(project: Path, session_id: str | None, term: str) -> str | None:
+def broad_grep_redirect(
+    project: Path,
+    session_id: str | None,
+    term: str,
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
+) -> str | None:
     """One soft redirect for the first broad search. The retry is allowed."""
-    row = _resolve_session_row(project, session_id) or {}
+    row = (
+        _resolve_session_row(
+            project, session_id, is_subagent=is_subagent, parent_session_id=parent_session_id
+        )
+        or {}
+    )
     if not isinstance(row, dict):
         row = {}
     if row.get("retrieved") or row.get("nudgeShown"):
@@ -747,6 +811,8 @@ def file_read_block_reason(
     tool_input: dict,
     commands: tuple[str, ...],
     session_id: str | None = None,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
 ) -> str | None:
     """Return a deny reason for shell opens, or None when the tool may run.
 
@@ -767,8 +833,20 @@ def file_read_block_reason(
         if tool_name == "Read":
             _note_cited_paths(project, [_project_relative(project, path) for path in paths])
         if tool_name in {"Grep", "Glob"} and _tool_search_owes(project, tool_name, tool_input):
-            redirect = broad_grep_redirect(project, session_id, _search_term(tool_input))
+            redirect = broad_grep_redirect(
+                project,
+                session_id,
+                _search_term(tool_input),
+                is_subagent=is_subagent,
+                parent_session_id=parent_session_id,
+            )
             if redirect:
                 return redirect
         return None
-    return _shell_block(project, commands, session_id)
+    return _shell_block(
+        project,
+        commands,
+        session_id,
+        is_subagent=is_subagent,
+        parent_session_id=parent_session_id,
+    )

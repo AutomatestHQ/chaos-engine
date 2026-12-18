@@ -225,13 +225,7 @@ def _delegation_block(
     if hasattr(module, "begin_diff"):
         with contextlib.suppress(Exception):
             module.begin_diff(cwd, tool_name, tool_input, commands)
-    parent_sid = str(
-        event.get("parent_session_id")
-        or event.get("parentSessionId")
-        or event.get("parent_conversation_id")
-        or event.get("parentConversationId")
-        or ""
-    ).strip()
+    parent_sid = _event_parent_session_id(event)
     try:
         return (
             module.writer_block(
@@ -240,7 +234,7 @@ def _delegation_block(
                 commands,
                 cwd,
                 commit_review=False,
-                is_subagent=bool(event.get("agent_id") or event.get("agentId")),
+                is_subagent=bool(event.get("agent_id") or event.get("agentId")) or bool(event.get("subagent_id") or event.get("subagentId") or parent_sid),
                 session_id=_scope_session(event),
                 call_id=_tool_call_id(event),
                 parent_session_id=parent_sid,
@@ -256,7 +250,7 @@ def _delegation_block(
                     commands,
                     cwd,
                     commit_review=False,
-                    is_subagent=bool(event.get("agent_id") or event.get("agentId")),
+                    is_subagent=bool(event.get("agent_id") or event.get("agentId")) or bool(event.get("subagent_id") or event.get("subagentId") or parent_sid),
                     session_id=_scope_session(event),
                     call_id=_tool_call_id(event),
                 )
@@ -270,7 +264,7 @@ def _delegation_block(
                     commands,
                     cwd,
                     commit_review=False,
-                    is_subagent=bool(event.get("agent_id") or event.get("agentId")),
+                    is_subagent=bool(event.get("agent_id") or event.get("agentId")) or bool(event.get("subagent_id") or event.get("subagentId") or parent_sid),
                 )
                 or ""
             )
@@ -1204,6 +1198,9 @@ _ANTI_BYPASS_CODE_LANGS = frozenset({
 })
 
 
+_ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
+
+
 def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
     """Strip quoted non-code data/markdown heredoc bodies (keeping shell/python/node heredocs)."""
     if "<<" not in command or ("\n" not in command and "\r" not in command):
@@ -1220,7 +1217,7 @@ def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
             continue
         lang, pipe_langs, redirect_targets = _heredoc_opener_targets(line)
         keep_body = True
-        if lang and lang not in _ANTI_BYPASS_CODE_LANGS and not re.fullmatch(r"python3(?:\.\d+)?", lang):
+        if lang in _ANTI_BYPASS_SAFE_DATA_HEADS:
             keep_body = (
                 any(
                     (not plang) or plang in _ANTI_BYPASS_CODE_LANGS or re.fullmatch(r"python3(?:\.\d+)?", plang)
@@ -1387,14 +1384,33 @@ def _kernel_block(
         if hasattr(justification, "record_cross_repo"):
             if target_proj.resolve() != ws_proj.resolve():
                 justification.record_cross_repo(ws_proj, target_proj, session_id=session_id)
-        read_reason = justification.file_read_block_reason(
-            project=target_proj,
-            event_name=str(normalized.name or event_name),
-            tool_name=str(normalized.tool_name or tool_name),
-            tool_input=tool_input if isinstance(tool_input, dict) else {},
-            commands=commands,
-            session_id=session_id,
-        )
+        try:
+            read_reason = justification.file_read_block_reason(
+                project=target_proj,
+                event_name=str(normalized.name or event_name),
+                tool_name=str(normalized.tool_name or tool_name),
+                tool_input=tool_input if isinstance(tool_input, dict) else {},
+                commands=commands,
+                session_id=session_id,
+                parent_session_id=_event_parent_session_id(event),
+                is_subagent=bool(
+                    event.get("agent_id")
+                    or event.get("agentId")
+                    or event.get("subagent_id")
+                    or event.get("subagentId")
+                    or _event_parent_session_id(event)
+                    or ":agent:" in str(session_id or "")
+                ),
+            )
+        except TypeError:
+            read_reason = justification.file_read_block_reason(
+                project=target_proj,
+                event_name=str(normalized.name or event_name),
+                tool_name=str(normalized.tool_name or tool_name),
+                tool_input=tool_input if isinstance(tool_input, dict) else {},
+                commands=commands,
+                session_id=session_id,
+            )
         if read_reason:
             return _deny(event, event_name, tool_name, read_reason), normalized
         impact_kwargs = {

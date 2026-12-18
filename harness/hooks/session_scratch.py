@@ -907,7 +907,7 @@ def record_pdca_round(
                 raw_items.append(_LIST_ITEM_PREFIX.sub("", text_item).strip())
     for item in raw_items:
         cleaned = scrub(item)
-        if cleaned and cleaned not in clean_enhancements:
+        if cleaned and cleaned.casefold() not in {"none", "none.", "n/a", "nil", "-"} and cleaned not in clean_enhancements:
             clean_enhancements.append(cleaned)
     repo_clean = str(target_repo or "").strip()
     entry: dict[str, object] = {

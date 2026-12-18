@@ -769,25 +769,26 @@ def _live_sessions(payload: dict, now: float | None = None) -> dict:
     return kept
 
 
-def _parent_session_id(
+def _parent_session_candidates(
     session_id: str | None,
     *,
     is_subagent: bool = False,
     parent_session_id: str | None = None,
-) -> str:
-    explicit = str(parent_session_id or "").strip()
+) -> list[str]:
     raw = str(session_id or "").strip()
-    if explicit and explicit != raw:
-        return explicit
+    out: list[str] = []
+    explicit = str(parent_session_id or "").strip()
+    if explicit and explicit != raw and explicit not in out:
+        out.append(explicit)
     if ":agent:" in raw:
         parent = raw.split(":agent:", 1)[0].strip()
-        if parent and parent != raw:
-            return parent
-    if is_subagent:
+        if parent and parent != raw and parent not in out:
+            out.append(parent)
+    if is_subagent or ":agent:" in raw:
         env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
-        if env_parent and env_parent != raw:
-            return env_parent
-    return ""
+        if env_parent and env_parent != raw and env_parent not in out:
+            out.append(env_parent)
+    return out
 
 
 def _resolve_session_row(
@@ -804,10 +805,9 @@ def _resolve_session_row(
         row = sessions.get(_session_key(session_id))
         if isinstance(row, dict):
             return row
-        parent_sid = _parent_session_id(
+        for parent_sid in _parent_session_candidates(
             session_id, is_subagent=is_subagent, parent_session_id=parent_session_id
-        )
-        if parent_sid:
+        ):
             parent_row = sessions.get(_session_key(parent_sid))
             if isinstance(parent_row, dict):
                 return parent_row

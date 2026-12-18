@@ -216,10 +216,27 @@ class UpdateCheckTests(unittest.TestCase):
                 parsed = json.loads(out.getvalue())
                 self.assertIn("tool.py upgrade --scope user", parsed.get("payload_notice", ""))
 
-            # Unknown/shallow commit (git merge-base exit 128) must return None, not payload-diverged.
+            # Unknown/shallow commit (git merge-base exit 128) or unsafe ref must return None, not payload-diverged.
             missing_rcpt = base / "missing-receipt.json"
             missing_rcpt.write_text(json.dumps({"commit": "deadbeef" * 5, "source": str(repo)}), encoding="utf-8")
             self.assertIsNone(payload_freshness_notice(repo, receipt_path=missing_rcpt))
+            bad_rcpt = base / "bad-receipt.json"
+            bad_rcpt.write_text(json.dumps({"commit": "--upload-pack=evil", "source": str(repo)}), encoding="utf-8")
+            self.assertIsNone(payload_freshness_notice(repo, receipt_path=bad_rcpt))
+
+            # Direct SessionStart lifecycle integration surfaces payload notice when explicitly enabled.
+            from hooks import lifecycle as lc_mod
+
+            ss_env = {
+                **os.environ,
+                "CHAOS_ENGINE_USER_RECEIPT": str(receipt),
+                "CHAOS_ENGINE_CHECK_PAYLOAD_FRESHNESS": "1",
+                "CHAOS_ENGINE_SKIP_UPDATE_CHECK": "0",
+                "CHAOS_ENGINE_STORE_REFRESH": "0",
+            }
+            with unittest.mock.patch.dict(os.environ, ss_env, clear=False):
+                ctx = lc_mod.session_start_context(None, "active", session_id="s-948-ss", project=repo, hook_event="SessionStart")
+                self.assertIn("tool.py upgrade --scope user", ctx)
 
     def _version_file(self, text: str) -> Path:
         directory = Path(tempfile.mkdtemp())

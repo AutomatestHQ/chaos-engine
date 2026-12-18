@@ -348,6 +348,9 @@ def _resolve_user_receipt_path(installed_root: Path, explicit: Path | None) -> P
     return None
 
 
+_COMMIT_ISH_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._/-]{3,127}$")
+
+
 def payload_freshness_notice(
     project: Path | None = None,
     *,
@@ -368,7 +371,7 @@ def payload_freshness_notice(
     if not isinstance(doc, dict):
         return None
     installed = str(doc.get("commit") or "").strip()
-    if not installed:
+    if not installed or _COMMIT_ISH_RE.fullmatch(installed) is None:
         return None
     repo_root: Path | None = None
     for cand in (

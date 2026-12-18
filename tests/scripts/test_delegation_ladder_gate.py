@@ -1432,15 +1432,28 @@ def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(
         repo,
         session_id="sess-parent",
     ) is not None
-    # (c) -m <mod> ignores trailing -c flags inside module args.
+    # (c) -m <mod> ignores trailing -c flags; -c stops trailing script reading; attached -c/-uc/piped PY/shell heredocs caught.
     assert GATE._python_sources("python3 -m pytest -c \"open('src/x.py','w')\"", repo) == []
-    # (d) Bare CHAOS_ENGINE_PARENT_SESSION_ID does not leak to non-subagent root sessions.
+    assert GATE._python_sources(f"python3 -u -c \"pass\" {writer_py}", repo) == ["pass"]
+    for bypass_cmd in (
+        "python3 -c\"open('src/app.py','w')\"",
+        "python3 -uc \"open('src/app.py','w')\"",
+        "python3.exe -c \"open('src/app.py','w')\"",
+        "cat <<'PY' | python3\nopen('src/app.py','w')\nPY\n",
+        "bash <<'EOF'\nmkdir -p src/hacked\nEOF\n",
+        "cat <<'EOF' | bash\nmkdir -p src/hacked\nEOF\n",
+    ):
+        assert GATE.writer_block("run_terminal_command", {}, (bypass_cmd,), repo, session_id="sess-parent") is not None, bypass_cmd
+    # (d) Bare CHAOS_ENGINE_PARENT_SESSION_ID does not leak to non-subagent root sessions; <child>:agent:<ag> still inherits env parent.
     monkeypatch.setenv("CHAOS_ENGINE_PARENT_SESSION_ID", "sess-parent")
     assert GATE.writer_block(
         "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=False, session_id="sess-plain-root"
     ) is not None
     assert GATE.writer_block(
         "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id="sess-child-env"
+    ) is None
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id="child-conv:agent:ag1"
     ) is None
     # (e) Expired session-scoped receipt must NOT revive from parent or legacy root receipt.
     GATE.receipt_path(repo).write_text(
@@ -1451,8 +1464,7 @@ def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(
     expired_payload = json.loads(GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8"))
     expired_payload["recorded_at"] = 1.0
     (expired_dir / "paid.json").write_text(json.dumps(expired_payload), encoding="utf-8")
-    assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired:agent:deadbeef") == [] or (
-        GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired") == []
-    )
+    assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired:agent:deadbeef") == []
+    assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired") == []
 
 

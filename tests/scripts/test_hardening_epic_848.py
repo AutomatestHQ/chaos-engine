@@ -437,10 +437,23 @@ class HardeningEpic848Tests(unittest.TestCase):
                 "x=\"$(cat <<'EOF'|bash\necho x > .cursor/hooks.json\nEOF\n)\"",
                 "python3 - <<'PY'\nopen('.cursor/hooks.json','w')\nPY\n",
                 "echo \"<<'EOF'\"\necho x > .chaos-engine/hooks/guard.py",
+                "true && bash <<'EOF'\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
+                "true; python3 - <<'PY'\nopen('.chaos-engine/hooks/guard.py','w')\nPY\n",
+                "x=$(bash <<'EOF'\necho x > .chaos-engine/hooks/guard.py\nEOF\n)",
+                "(bash <<'EOF'\necho x > .chaos-engine/hooks/guard.py\nEOF\n)",
+                "cat <<'EOF' > /tmp/run.py\nopen('.chaos-engine/hooks/guard.py','w')\nEOF\n",
                 "python3 -c \"from pathlib import Path; Path('.chaos-engine/hooks/guard.py').write_text('x')\"",
             )
             for cmd in blocked:
                 self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
+
+            # Destructive guard must also catch chained/grouped heredocs.
+            for dcmd in (
+                "true && bash <<'EOF'\nrm -rf /\nEOF\n",
+                "echo $(bash <<'EOF'\nrm -rf /\nEOF\n)",
+                "(bash <<'EOF'\nrm -rf /\nEOF\n)",
+            ):
+                self.assertTrue(guard.catastrophic_posix(dcmd), dcmd)
 
 
 if __name__ == "__main__":

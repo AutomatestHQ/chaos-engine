@@ -350,7 +350,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             self.assertEqual(0, rc2)
 
             plain_file = project / "plain-enh.txt"
-            plain_file.write_text("- Line fallback without heading\n", encoding="utf-8")
+            plain_file.write_text("- Line fallback without heading\n- **Bold** item\n", encoding="utf-8")
             rc3 = learning_session.main(
                 [
                     "record-round",
@@ -379,8 +379,8 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             )
 
             agg = learning_session.aggregate_subagent_enhancements(sid, project)
-            # Deduplicated across pdca-rounds.jsonl & scrubbed notes.jsonl: 2 + 1 + 1 + 1 = 5.
-            self.assertEqual(5, agg["count"])
+            # Deduplicated across pdca-rounds.jsonl & scrubbed notes.jsonl: 2 + 1 + 2 + 1 = 6.
+            self.assertEqual(6, agg["count"])
             self.assertIn("AutomatestHQ/chaos-engine", agg["byRepo"])
             self.assertIn("AutomatestHQ/shaft", agg["byRepo"])
             self.assertEqual(2, len(agg["byRepo"]["AutomatestHQ/chaos-engine"]))
@@ -388,6 +388,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
                 [
                     "Allow custom.properties preflight artifacts in merged worktree cleanup.",
                     "Line fallback without heading",
+                    "**Bold** item",
                 ],
                 agg["byRepo"]["AutomatestHQ/shaft"],
             )
@@ -403,7 +404,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
                 os.chdir(prev_cwd)
             self.assertIn("enhancementsByRepo", receipt)
             self.assertIn("subagentEnhancements", receipt)
-            self.assertEqual(5, len(receipt["subagentEnhancements"]))
+            self.assertEqual(6, len(receipt["subagentEnhancements"]))
 
 
 class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):

@@ -1037,7 +1037,11 @@ def main(argv: list[str] | None = None) -> int:
                 else []
             )
             if not extracted:
-                extracted = [ln.strip().lstrip("-*+ ").strip() for ln in enh_text.splitlines() if ln.strip()]
+                extracted = [
+                    re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", ln.strip()).strip()
+                    for ln in enh_text.splitlines()
+                    if ln.strip()
+                ]
             combined_enhancements.extend(item for item in extracted if item)
         try:
             out_path = scratch.record_pdca_round(

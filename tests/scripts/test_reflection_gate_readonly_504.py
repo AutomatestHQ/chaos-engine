@@ -563,6 +563,8 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
             'python3 .chaos-engine/tool.py architect replan --rca "a; b" && rm -rf /',
             'python3 .chaos-engine/tool.py architect replan --rca "a; b" > /tmp/x',
             "python3 .chaos-engine/tool.py architect replan --rca 'x\\' ; rm -rf / '",
+            "python3 .chaos-engine/tool.py plan \\' ; rm -rf / '",
+            "git status \\' && rm -rf / '",
             'python3 .chaos-engine/tool.py status; rm -rf /',
         )
         for cmd in blocked:

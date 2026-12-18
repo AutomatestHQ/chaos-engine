@@ -303,25 +303,26 @@ def _env_session_id() -> str:
     return ""
 
 
-def _parent_session_id(
+def _parent_session_candidates(
     session_id: str = "",
     parent_session_id: str = "",
     *,
     is_subagent: bool = False,
-) -> str:
-    explicit = str(parent_session_id or "").strip()
+) -> list[str]:
     raw = str(session_id or "").strip()
-    if explicit and explicit != raw:
-        return explicit
+    out: list[str] = []
+    explicit = str(parent_session_id or "").strip()
+    if explicit and explicit != raw and explicit not in out:
+        out.append(explicit)
     if ":agent:" in raw:
         parent = raw.split(":agent:", 1)[0].strip()
-        if parent and parent != raw:
-            return parent
-    if is_subagent:
+        if parent and parent != raw and parent not in out:
+            out.append(parent)
+    if is_subagent or ":agent:" in raw:
         env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
-        if env_parent and env_parent != raw:
-            return env_parent
-    return ""
+        if env_parent and env_parent != raw and env_parent not in out:
+            out.append(env_parent)
+    return out
 
 
 def _has_subagent_lineage(
@@ -334,7 +335,7 @@ def _has_subagent_lineage(
         return True
     raw = str(session_id or "").strip()
     return ":agent:" in raw or bool(
-        _parent_session_id(raw, parent_session_id=parent_session_id, is_subagent=False)
+        _parent_session_candidates(raw, parent_session_id=parent_session_id, is_subagent=False)
     )
 
 
@@ -438,10 +439,9 @@ def live_receipts(
         own_present, own = _scoped_receipts_for(root, session_id, now)
         if own_present:
             return own
-    parent_sid = _parent_session_id(
+    for parent_sid in _parent_session_candidates(
         session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
-    )
-    if parent_sid:
+    ):
         parent_present, inherited = _scoped_receipts_for(root, parent_sid, now)
         if parent_present:
             return inherited
@@ -1400,7 +1400,8 @@ def _small_product_reviewer_denial(tool_input: object, cwd: Path) -> str | None:
 
 
 _SCRIPT_READ_MAX = 262144
-_PY_BIN = re.compile(r"^python(?:3(?:\.\d+)?)?$")
+_PY_BIN = re.compile(r"^python(?:3(?:\.\d+)?)?(?:\.exe)?$", re.IGNORECASE)
+_PY_SHORT_C = re.compile(r"^-[BEqsSuv]*c(.*)$")
 _QUOTED_PATH = re.compile(r"""(?P<q>['"])(?P<path>(?:\\.|(?!\1).){1,500})\1""")
 
 
@@ -1432,10 +1433,9 @@ def _raw_session_mode(
         scoped = _read_mode_file(session_mode_path(root, session_id))
         if scoped:
             return scoped
-    parent_sid = _parent_session_id(
+    for parent_sid in _parent_session_candidates(
         session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
-    )
-    if parent_sid:
+    ):
         parent_scoped = _read_mode_file(session_mode_path(root, parent_sid))
         if parent_scoped:
             return parent_scoped
@@ -1537,12 +1537,7 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             continue
         index += 1
         seen_module = False
-        if index < len(words) and words[index] == "-c":
-            index += 1
-            if index < len(words):
-                sources.append(words[index])
-                index += 1
-            continue
+        seen_code = False
         while index < len(words) and words[index].startswith("-") and words[index] != "-":
             flag = words[index]
             index += 1
@@ -1550,11 +1545,26 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
                 seen_module = True
                 index += 1
                 break
-            if flag in {"-W", "-X", "-c"} and index < len(words):
-                if flag == "-c":
-                    sources.append(words[index])
+            if flag == "-c" and index < len(words):
+                sources.append(words[index])
                 index += 1
-        if not seen_module and index < len(words) and not words[index].startswith("-"):
+                seen_code = True
+                break
+            c_match = _PY_SHORT_C.fullmatch(flag)
+            if c_match is not None:
+                inline_tail = c_match.group(1)
+                if inline_tail:
+                    sources.append(inline_tail)
+                    seen_code = True
+                    break
+                if index < len(words):
+                    sources.append(words[index])
+                    index += 1
+                    seen_code = True
+                    break
+            if flag in {"-W", "-X"} and index < len(words):
+                index += 1
+        if not seen_module and not seen_code and index < len(words) and not words[index].startswith("-"):
             script = Path(words[index])
             if not script.is_absolute():
                 script = Path(cwd) / script
@@ -1590,7 +1600,7 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
                 li += 1
                 continue
             delim = match.group("delim")
-            before_op = opener[: match.start()]
+            before_op, _, after_op = opener.partition(match.group(0))
             li += 1
             body_lines: list[str] = []
             while li < len(lines):
@@ -1599,11 +1609,8 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
                 if body_line.strip() == delim:
                     break
                 body_lines.append(body_line)
-            try:
-                head_words = shlex.split(before_op)
-            except ValueError:
-                head_words = before_op.split()
-            if any(_PY_BIN.fullmatch(Path(tok).name) is not None for tok in head_words):
+            head_toks = _heredoc_pipeline_tokens_dg(before_op, after_op)
+            if any(_PY_BIN.fullmatch(Path(tok).name) is not None for tok in head_toks):
                 body_text = "\n".join(body_lines).strip()
                 if body_text:
                     sources.append(body_text[:_SCRIPT_READ_MAX])
@@ -1957,9 +1964,14 @@ def _mask_non_target_py_literals(source: str) -> str:
             if sp := _span(node):
                 out_spans.append(sp)
         elif isinstance(node, ast.JoinedStr):
+            parent_span = _span(node)
+            has_fv = any(isinstance(part, ast.FormattedValue) for part in node.values)
             for part in node.values:
                 if isinstance(part, ast.Constant) and isinstance(part.value, str):
                     if sp := _span(part):
+                        # CPython < 3.12 assigns JoinedStr's full span to Constant segments.
+                        if has_fv and parent_span is not None and sp == parent_span:
+                            continue
                         out_spans.append(sp)
 
     spans: list[tuple[int, int]] = []
@@ -2111,8 +2123,48 @@ def _unquoted_heredoc_match_dg(line: str):
     return None
 
 
+_SHELL_LANGS_DG = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "fish"})
+_SAFE_DATA_HEREDOC_DG = frozenset({"cat", "gh", "git"})
+_SCRIPT_EXTS_DG = (".sh", ".bash", ".zsh", ".ps1", ".py")
+
+
+def _heredoc_pipeline_tokens_dg(before_op: str, after_op: str) -> list[str]:
+    """Return shell tokens belonging to the statement owning `<<` (before `<<` + after until separator)."""
+    stmt_before = re.split(r"(?:\$\(|&&|\|\||[;&(\{])", before_op)[-1]
+    stmt_after = re.split(r"(?:&&|\|\||[;&\)])", after_op)[0]
+    padded_after = re.sub(r"(\|&|\||>>|>)", r" \1 ", stmt_after)
+    combined = f"{stmt_before} {padded_after}".strip()
+    try:
+        return shlex.split(combined)
+    except ValueError:
+        return combined.split()
+
+
+def _heredoc_needs_body_dg(opener: str, match) -> bool:
+    before_op = opener[: match.start()]
+    after_op = opener[match.end() :]
+    stmt_before = re.split(r"(?:\$\(|&&|\|\||[;&(\{])", before_op)[-1]
+    try:
+        head_toks = shlex.split(stmt_before)
+    except ValueError:
+        head_toks = stmt_before.split()
+    head_lang = Path(head_toks[0]).name.removesuffix(".exe").casefold() if head_toks else ""
+    if head_lang not in _SAFE_DATA_HEREDOC_DG:
+        return True
+    toks = _heredoc_pipeline_tokens_dg(before_op, after_op)
+    for idx, tok in enumerate(toks):
+        if tok in {"|", "|&"} and idx + 1 < len(toks):
+            plang = Path(toks[idx + 1]).name.removesuffix(".exe").casefold()
+            if plang in _SHELL_LANGS_DG or _PY_BIN.fullmatch(plang) is not None:
+                return True
+        cand = tok.rsplit(">", 1)[-1] if ">" in tok else tok
+        if cand.casefold().endswith(_SCRIPT_EXTS_DG):
+            return True
+    return False
+
+
 def _strip_quoted_heredocs_dg(command: str) -> str:
-    """Drop quoted heredoc bodies so markdown/data heredocs do not look like mkdir/printf."""
+    """Drop quoted non-shell/data heredoc bodies while preserving shell-executed heredocs."""
     if "<<" not in command or ("\n" not in command and "\r" not in command):
         return command
     lines = command.splitlines()
@@ -2125,6 +2177,7 @@ def _strip_quoted_heredocs_dg(command: str) -> str:
         if match is None or not match.group("quote"):
             index += 1
             continue
+        keep_body = _heredoc_needs_body_dg(line, match)
         delim = match.group("delim")
         index += 1
         while index < len(lines):
@@ -2133,6 +2186,8 @@ def _strip_quoted_heredocs_dg(command: str) -> str:
             if body_line.strip() == delim:
                 out.append(body_line)
                 break
+            if keep_body:
+                out.append(body_line)
     return "\n".join(out)
 
 

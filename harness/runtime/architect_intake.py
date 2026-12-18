@@ -542,32 +542,17 @@ def escalation_state(project: Path, session_id: str) -> dict | None:
     return payload
 
 
-def _single_quoted_stripped(text: str) -> str:
-    # Single quotes suppress all escaping and expansion in POSIX sh (backslash is literal).
-    return re.sub(r"'[^']*'", " ", text)
-
-
-def _has_unescaped_dquote_expansion(body: str) -> bool:
-    idx = 0
-    n = len(body)
-    while idx < n:
-        ch = body[idx]
-        if ch == "\\" and idx + 1 < n:
-            idx += 2
-            continue
-        if ch == "`" or (ch == "$" and idx + 1 < n and body[idx + 1] == "("):
-            return True
-        idx += 1
-    return False
-
-
-def _strip_safe_double_quotes(text: str) -> str:
-    """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
+def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
+    """Strip POSIX single-quoted literals (respecting unquoted `\\'` escapes) and optional safe double quotes."""
     out: list[str] = []
     idx = 0
     n = len(text)
     while idx < n:
         ch = text[idx]
+        if ch == "\\" and idx + 1 < n:
+            out.append(text[idx : idx + 2])
+            idx += 2
+            continue
         if ch == "'":
             end = idx + 1
             while end < n:
@@ -590,22 +575,39 @@ def _strip_safe_double_quotes(text: str) -> str:
                     end += 1
                     break
                 end += 1
-            if closed:
-                body = text[idx + 1 : end - 1]
-                if not _has_unescaped_dquote_expansion(body):
-                    out.append(" ")
-                    idx = end
-                    continue
-            out.append(text[idx:end])
+            if strip_safe_double and closed and not _has_unescaped_dquote_expansion(text[idx + 1 : end - 1]):
+                out.append(" ")
+            else:
+                out.append(text[idx:end])
             idx = end
-            continue
-        if ch == "\\" and idx + 1 < n:
-            out.append(text[idx : idx + 2])
-            idx += 2
             continue
         out.append(ch)
         idx += 1
     return "".join(out)
+
+
+def _single_quoted_stripped(text: str) -> str:
+    # Single quotes suppress all escaping and expansion in POSIX sh; unquoted \' is literal '.
+    return _strip_quoted_literals(text, strip_safe_double=False)
+
+
+def _has_unescaped_dquote_expansion(body: str) -> bool:
+    idx = 0
+    n = len(body)
+    while idx < n:
+        ch = body[idx]
+        if ch == "\\" and idx + 1 < n:
+            idx += 2
+            continue
+        if ch == "`" or (ch == "$" and idx + 1 < n and body[idx + 1] == "("):
+            return True
+        idx += 1
+    return False
+
+
+def _strip_safe_double_quotes(text: str) -> str:
+    """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
+    return _strip_quoted_literals(text, strip_safe_double=True)
 
 
 def _architect_diagnostic_command(command: str) -> bool:
