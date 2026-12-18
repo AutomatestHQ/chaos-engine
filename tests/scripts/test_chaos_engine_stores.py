@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
-import unittest.mock
+import unittest.mock as mock
 from pathlib import Path
 
 
@@ -63,7 +63,7 @@ class SharedStoreTest(unittest.TestCase):
         self.git("add", "source.py", cwd=self.primary)
         self.git("commit", "-m", "indexed source", cwd=self.primary)
         self.git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.primary)
-        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main", cwd=self.primary, )
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main", cwd=self.primary)
         self.linked = self.sandbox / "linked"
         self.git("worktree", "add", "-b", "feature", str(self.linked), cwd=self.primary)
         self.stores = load_stores()
@@ -90,14 +90,14 @@ class SharedStoreTest(unittest.TestCase):
         linked_graph = self.stores.resolve_graph_out(self.linked)
 
         self.assertEqual(primary_palace, linked_palace)
-        self.assertEqual(self.primary / ".git" / "chaos-engine" / "mempalace", primary_palace, )
+        self.assertEqual(self.primary / ".git" / "chaos-engine" / "mempalace", primary_palace)
         self.assertEqual(primary_graph, linked_graph)
         self.assertEqual(self.primary / "graphify-out", primary_graph)
         self.assertIsNone(self.stores.user_scoped_project_state(self.linked))
 
     def test_explicit_user_scope_shares_the_primary_root_hash(self):
         env = {"CHAOS_ENGINE_SCOPE": "user", "XDG_DATA_HOME": str(self.sandbox / "xdg"), }
-        with unittest.mock.patch.dict(os.environ, env):
+        with mock.patch.dict(os.environ, env):
             primary_state = self.stores.user_scoped_project_state(self.primary)
             linked_state = self.stores.user_scoped_project_state(self.linked)
             self.assertIsNotNone(primary_state)
@@ -145,7 +145,7 @@ class SharedStoreTest(unittest.TestCase):
         database = palace / "sqlite_exact.sqlite3"
         connection = sqlite3.connect(database)
         connection.execute("create table documents (collection_id integer, id text, metadata_json text)")
-        connection.execute("insert into documents values (1, 'd1', ?)", (json.dumps({"source_file": str(self.primary / "source.py")}),), )
+        connection.execute("insert into documents values (1, 'd1', ?)", (json.dumps({"source_file": str(self.primary / "source.py")}),))
         connection.commit()
         connection.close()
         graph = self.primary / "graphify-out"
@@ -159,7 +159,7 @@ class SharedStoreTest(unittest.TestCase):
         (self.primary / "source.py").write_text("print('indexed')\n", encoding="utf-8")
         (clone / "source.py").write_text("print('indexed')\n", encoding="utf-8")
 
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REGISTRY": str(registry)}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REGISTRY": str(registry)}):
             self.assertEqual(palace, self.stores.resolve_palace(self.primary))
             self.assertEqual(graph, self.stores.resolve_graph_out(self.primary))
             self.assertEqual(palace, self.stores.resolve_palace(clone))
@@ -174,7 +174,7 @@ class SharedStoreTest(unittest.TestCase):
             spec = importlib.util.spec_from_file_location("chaos_engine_dependencies_stores", dependencies_path)
             dependencies = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(dependencies)
-            self.assertEqual([str(tool.resolve()), "--version"], dependencies.active_dispatch(clone, "mempalace", ["--version"]), )
+            self.assertEqual([str(tool.resolve()), "--version"], dependencies.active_dispatch(clone, "mempalace", ["--version"]))
 
             shim_path = runtime_root(ROOT) / "mempalace_fast_mine.py"
             shim_spec = importlib.util.spec_from_file_location("chaos_engine_fast_mine_stores", shim_path)
@@ -191,17 +191,17 @@ class SharedStoreTest(unittest.TestCase):
     def test_tool_search_binds_the_shared_palace_before_the_subcommand(self):
         tool = load_tool()
         palace = self.stores.resolve_palace(self.linked)
-        bound = tool.bind_store_invocation("mempalace", ["/tools/mempalace", "search", "worktree palace"], self.linked, ROOT, )
+        bound = tool.bind_store_invocation("mempalace", ["/tools/mempalace", "search", "worktree palace"], self.linked, ROOT)
 
-        self.assertEqual(["/tools/mempalace", "--palace", str(palace), "--backend", "sqlite_exact", "search", "worktree palace", ], bound, )
+        self.assertEqual(["/tools/mempalace", "--palace", str(palace), "--backend", "sqlite_exact", "search", "worktree palace", ], bound)
         self.assertLess(bound.index("--palace"), bound.index("search"))
         self.assertNotIn(str(Path.home() / ".mempalace"), " ".join(bound))
 
     def test_relative_and_blank_overrides_fail_closed(self):
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": "relative/palace"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": "relative/palace"}):
             with self.assertRaisesRegex(RuntimeError, "CHAOS_ENGINE_MEMPALACE must be absolute"):
                 self.stores.resolve_palace(self.primary)
-        with unittest.mock.patch.dict(os.environ, {"SHAFT_GRAPHIFY_OUT": "   "}):
+        with mock.patch.dict(os.environ, {"SHAFT_GRAPHIFY_OUT": "   "}):
             with self.assertRaisesRegex(RuntimeError, "SHAFT_GRAPHIFY_OUT must not be blank"):
                 self.stores.resolve_graph_out(self.primary)
 
@@ -238,7 +238,7 @@ class SharedStoreTest(unittest.TestCase):
         manifest = graph_out / "manifest.json"
         manifest.write_text('{"nodes": 1}\n', encoding="utf-8")
         digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }), encoding="utf-8", )
+        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }), encoding="utf-8")
         palace = self.stores.resolve_palace(self.primary)
         palace.mkdir(parents=True)
         # #6377: a palace counts as current only with at least one document row,
@@ -253,7 +253,7 @@ class SharedStoreTest(unittest.TestCase):
 
         fresh, _message = self.stores.graph_freshness(self.primary)
         self.assertTrue(fresh)
-        result = self.stores.refresh(self.linked, if_stale=True, runner=lambda command, cwd: calls.append(command), )
+        result = self.stores.refresh(self.linked, if_stale=True, runner=lambda command, cwd: calls.append(command))
 
         self.assertEqual(0, result)
         self.assertEqual([], calls)
@@ -265,7 +265,7 @@ class SharedStoreTest(unittest.TestCase):
         manifest = graph_out / "manifest.json"
         manifest.write_text('{"nodes": 1}\n', encoding="utf-8")
         digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }), encoding="utf-8", )
+        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }), encoding="utf-8")
 
     def _palace_with_one_row(self) -> Path:
         palace = self.stores.resolve_palace(self.primary)
@@ -298,7 +298,7 @@ class SharedStoreTest(unittest.TestCase):
                 return "/tools/mempalace"
             return original_which(name, *args, **kwargs)
 
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which):
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which):
             self.assertEqual(0, self.stores.refresh(self.primary, runner=runner))
         common = self.stores.resolve_common_dir(self.primary)
         snapshot = self.stores.store_snapshot_path(common)
@@ -321,7 +321,7 @@ class SharedStoreTest(unittest.TestCase):
         self.git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.primary)
         moved = self.git("rev-parse", "HEAD", cwd=self.primary).stdout.strip()
         self._fresh_graph(moved)
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which), \
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which), \
                 contextlib.redirect_stderr(io.StringIO()) as log:
             self.assertEqual(0, self.stores.refresh(self.primary, runner=runner))
         self.assertIn("mempalace mine (incremental, 1 changed file(s))", log.getvalue())
@@ -337,7 +337,7 @@ class SharedStoreTest(unittest.TestCase):
         self.assertIsNone(self.stores.incremental_mine_paths(snapshot, "f" * 40, moved))
 
         held = len(calls)
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which):
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which):
             self.assertEqual(0, self.stores.refresh(self.primary, if_stale=False, runner=runner))
         self.assertEqual(held, len(calls))
         self.assertTrue(source.is_file())
@@ -367,7 +367,7 @@ class SharedStoreTest(unittest.TestCase):
         bare = self.sandbox / "no-origin"
         bare.mkdir()
         self.git("init", cwd=bare)
-        with unittest.mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
             with self.assertRaisesRegex(RuntimeError, "fix-next: git fetch"):
                 self.stores.refresh(bare, runner=lambda command, cwd: 0)
 
@@ -396,7 +396,7 @@ class SharedStoreTest(unittest.TestCase):
         graph_out.mkdir()
         (graph_out / "graph.json").write_text("{}\n", encoding="utf-8")
         (graph_out / "manifest.json").write_text("{}\n", encoding="utf-8")
-        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": "a" * 40, "manifest_sha256": "b" * 64, }), encoding="utf-8", )
+        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": "a" * 40, "manifest_sha256": "b" * 64, }), encoding="utf-8")
 
         row = self.stores.graphify_doctor_row(self.linked)
 
@@ -454,13 +454,13 @@ class SharedStoreTest(unittest.TestCase):
                 return name
             return original_which(name, *args, **kwargs)
 
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which), \
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which), \
                 contextlib.redirect_stderr(io.StringIO()) as log:
             self.assertEqual(0, self.stores.refresh(self.primary, runner=runner))
         self.assertIn('{"id":"keep"}', seen["seeded"])
         self.assertIn("stores: graphify incremental extract", log.getvalue())
         self.assertIn("mempalace mine (incremental, 1 changed file(s))", log.getvalue())
-        self.assertEqual(["other.py"], self.stores.incremental_mine_paths(self.stores.store_snapshot_path(self.stores.resolve_common_dir(self.primary)), revision, moved, ), )
+        self.assertEqual(["other.py"], self.stores.incremental_mine_paths(self.stores.store_snapshot_path(self.stores.resolve_common_dir(self.primary)), revision, moved), )
 
         self._fresh_graph("f" * 40)
         (self.primary / "graphify-out" / "graph.json").write_text('{"nodes":[{"id":"foreign"}]}\n', encoding="utf-8")
@@ -481,7 +481,7 @@ class SharedStoreTest(unittest.TestCase):
                 (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
             return 0
 
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which), \
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which), \
                 contextlib.redirect_stderr(io.StringIO()) as full_log:
             self.assertEqual(0, self.stores.refresh(self.primary, runner=full_runner))
         self.assertIn("stores: graphify full extract", full_log.getvalue())
@@ -491,8 +491,8 @@ class SharedStoreTest(unittest.TestCase):
         self._fresh_graph(current)
         self.stores.write_palace_marker(palace, current)
         calls = []
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which):
-            self.assertEqual(0, self.stores.refresh(self.primary, runner=lambda command, cwd: calls.append(command)), )
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which):
+            self.assertEqual(0, self.stores.refresh(self.primary, runner=lambda command, cwd: calls.append(command)))
         self.assertEqual([], calls)
 
     def test_busy_if_stale_refresh_drops_the_attempt_stamp(self):
@@ -500,10 +500,10 @@ class SharedStoreTest(unittest.TestCase):
         stamp = common / "chaos-engine" / self.stores.ATTEMPT_STAMP
         stamp.parent.mkdir(parents=True, exist_ok=True)
         stamp.write_text(("a" * 40) + "\n", encoding="utf-8")
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             with self.stores.refresh_lock(common):
                 self.assertEqual(0, self.stores.refresh(self.primary, if_stale=True, runner=lambda command, cwd: 0))
-                self.assertEqual("running", self.stores.maybe_spawn_refresh(self.primary, popen=lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("spawned")), ), )
+                self.assertEqual("running", self.stores.maybe_spawn_refresh(self.primary, popen=lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("spawned"))), )
         self.assertFalse(stamp.exists())
 
     def test_session_start_spawns_once_and_does_not_wait(self):
@@ -515,7 +515,7 @@ class SharedStoreTest(unittest.TestCase):
             self.assertIs(kwargs.get("stdout"), subprocess.DEVNULL)
             return object()
 
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             first = self.stores.maybe_spawn_refresh(self.linked, popen=popen)
             second = self.stores.maybe_spawn_refresh(self.linked, popen=popen)
 
@@ -528,7 +528,7 @@ class SharedStoreTest(unittest.TestCase):
 
         stamp = self.stores.resolve_common_dir(self.linked) / "chaos-engine" / self.stores.ATTEMPT_STAMP
         stamp.write_text(("c" * 40) + "\n", encoding="utf-8")
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             moved = self.stores.maybe_spawn_refresh(self.linked, popen=popen)
         self.assertEqual("spawned", moved)
         self.assertEqual(2, len(spawned))
@@ -556,7 +556,7 @@ class SharedStoreTest(unittest.TestCase):
             json.dumps({"origin": "https://example.invalid/repo.git", "roots": [str(proj_a.resolve()), str(proj_b.resolve())]}),
             encoding="utf-8",
         )
-        with unittest.mock.patch.dict("os.environ", {"CHAOS_ENGINE_STORE_REGISTRY": str(reg)}):
+        with mock.patch.dict("os.environ", {"CHAOS_ENGINE_STORE_REGISTRY": str(reg)}):
             timer = self.stores.install_schedule(proj_a, home=self.home)
             self.assertTrue(self.stores.schedule_installed(self.home))
             (proj_a / ".chaos-engine" / "tool.py").unlink()
@@ -619,7 +619,7 @@ class SharedStoreTest(unittest.TestCase):
         corpus = self.sandbox / "docs-corpus"
         (corpus / "journeys").mkdir(parents=True)
         (corpus / "guide.md").write_text("# Guide page\n\n[Start](journeys/start.mdx)\n", encoding="utf-8")
-        (corpus / "journeys" / "start.mdx").write_text("# Journey start\n\n[Back](../guide.md)\n", encoding="utf-8", )
+        (corpus / "journeys" / "start.mdx").write_text("# Journey start\n\n[Back](../guide.md)\n", encoding="utf-8")
         indexed = self.stores.index_documentation(corpus)
         paths = {page["path"] for page in indexed["pages"]}
         self.assertEqual(paths, {"guide.md", "journeys/start.mdx"})
@@ -642,20 +642,20 @@ class SharedStoreTest(unittest.TestCase):
             (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
             return 0
 
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which):
-            self.stores._refresh_graphify(self.primary, snapshot=corpus, scratch=scratch, revision="c" * 40, invoke=graph_runner, )
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which):
+            self.stores._refresh_graphify(self.primary, snapshot=corpus, scratch=scratch, revision="c" * 40, invoke=graph_runner)
         graph = json.loads((self.stores.resolve_graph_out(self.primary) / "graph.json").read_text(encoding="utf-8"))
         document = next(node for node in graph["nodes"] if node["path"] == "journeys/start.mdx")
         self.assertEqual(document["label"], "Journey start")
-        self.assertIn({"source": "docs:journeys/start.mdx", "target": "docs:guide.md", "kind": "link", "relation": "link", "confidence": "EXTRACTED", "source_file": "journeys/start.mdx"}, graph["edges"], )
+        self.assertIn({"source": "docs:journeys/start.mdx", "target": "docs:guide.md", "kind": "link", "relation": "link", "confidence": "EXTRACTED", "source_file": "journeys/start.mdx"}, graph["edges"])
         filing = json.loads((self.stores.resolve_graph_out(self.primary) / "documentation-pages.json").read_text(encoding="utf-8"))
         self.assertIn("journeys/start.mdx", {page["path"] for page in filing["pages"]})
 
         def mine_runner(command, cwd):
             return 0
 
-        with unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which):
-            self.stores._refresh_mempalace(self.primary, snapshot=corpus, primary=self.primary, revision="c" * 40, invoke=mine_runner, )
+        with mock.patch.object(self.stores.shutil, "which", side_effect=which):
+            self.stores._refresh_mempalace(self.primary, snapshot=corpus, primary=self.primary, revision="c" * 40, invoke=mine_runner)
         palace = self.stores.resolve_palace(self.primary)
         sidecar = palace.parent / "mempalace-documentation-pages.json"
         self.assertTrue(sidecar.is_file(), sidecar)
@@ -690,7 +690,7 @@ class SharedStoreTest(unittest.TestCase):
 
     def test_feature_branch_is_not_current_for_this_worktree(self):
         revision = self._stamp_default_tip()
-        (self.linked / "only_feature.py").write_text("def feature_only_symbol():\n    return 1\n", encoding="utf-8", )
+        (self.linked / "only_feature.py").write_text("def feature_only_symbol():\n    return 1\n", encoding="utf-8")
         self.git("add", "only_feature.py", cwd=self.linked)
         self.git("commit", "-m", "feature only symbol", cwd=self.linked)
         head = self.git("rev-parse", "HEAD", cwd=self.linked).stdout.strip()
@@ -741,19 +741,19 @@ class SharedStoreTest(unittest.TestCase):
             spawned.append(command)
             return object()
 
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             missing = self.stores.maybe_spawn_refresh(self.primary, popen=popen)
         self.assertEqual("spawned", missing)
         self.assertEqual(1, len(spawned))
 
         common = self.stores.resolve_common_dir(self.primary)
         self.stores.write_memory_marker(common, revision)
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             current = self.stores.maybe_spawn_refresh(self.primary, popen=popen)
         self.assertEqual("fresh", current)
 
         self.stores.write_memory_marker(common, "b" * 40)
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             stale = self.stores.maybe_spawn_refresh(self.primary, popen=popen)
         self.assertNotEqual("fresh", stale)
         report = self.stores.store_consistency(self.primary)
@@ -771,10 +771,10 @@ class SharedStoreTest(unittest.TestCase):
             raise RuntimeError("refresh failed")
 
         common = self.stores.resolve_common_dir(self.primary)
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             with self.stores.refresh_lock(common):
-                self.assertEqual(0, self.stores.refresh(self.primary, if_stale=True, runner=lambda command, cwd: 0), )
-                self.assertEqual("running", self.stores.maybe_spawn_refresh(self.primary, popen=popen), )
+                self.assertEqual(0, self.stores.refresh(self.primary, if_stale=True, runner=lambda command, cwd: 0))
+                self.assertEqual("running", self.stores.maybe_spawn_refresh(self.primary, popen=popen))
             self.assertFalse((common / "chaos-engine" / self.stores.ATTEMPT_STAMP).exists())
             first = self.stores.maybe_spawn_refresh(self.primary, popen=popen)
             immediate = self.stores.maybe_spawn_refresh(self.primary, popen=popen)
@@ -802,7 +802,7 @@ class SharedStoreTest(unittest.TestCase):
 
     def test_architecture_points_at_issue_536(self):
         text = (ROOT / "docs/guides/architecture.md").read_text(encoding="utf-8")
-        self.assertIn("Issue 536 records that Hindsight, Obsidian Sync, Hermes, Muse, and Tailscale are not required ChaosEngine dependencies.", text, )
+        self.assertIn("Issue 536 records that Hindsight, Obsidian Sync, Hermes, Muse, and Tailscale are not required ChaosEngine dependencies.", text)
 
 
 class DocumentationPassTest(unittest.TestCase):
@@ -821,7 +821,7 @@ class DocumentationPassTest(unittest.TestCase):
     def test_graphifyignore_drops_harness_pages_but_not_bare_doc_suffix_rules(self):
         for relative in (".chaos-engine/identity.md", ".agents/skills/x/SKILL.md", "notes/keep.md", "notes/drafts/skip.md", "notes/drafts/keep-me.md", "deep/target-like/page.mdx"):
             self._write(relative)
-        (self.root / ".graphifyignore").write_text("# harness\n.chaos-engine/\n.agents/\n*.md\n**/*.mdx\nnotes/drafts/\n!notes/drafts/keep-me.md\n", encoding="utf-8", )
+        (self.root / ".graphifyignore").write_text("# harness\n.chaos-engine/\n.agents/\n*.md\n**/*.mdx\nnotes/drafts/\n!notes/drafts/keep-me.md\n", encoding="utf-8")
         paths = [page["path"] for page in self.stores.index_documentation(self.root)["pages"]]
         self.assertEqual(["deep/target-like/page.mdx", "notes/drafts/keep-me.md", "notes/keep.md"], paths)
 
@@ -892,8 +892,8 @@ class DocumentationPassTest(unittest.TestCase):
             "[Missing filename matching title](guide.md%23introduction)",
             "[Missing filename with fragment](guide.md%23missing.md#details)",
         )))
-        graph = self.stores.merge_documentation_graph(self.root / "graph.json", self.stores.index_documentation(self.root), )
-        self.assertEqual(["docs:hash#guide.md", "docs:hash#guide.md#details", "docs:hash#guide.md"], [edge["target"] for edge in graph["edges"] if edge["kind"] == "link"], )
+        graph = self.stores.merge_documentation_graph(self.root / "graph.json", self.stores.index_documentation(self.root))
+        self.assertEqual(["docs:hash#guide.md", "docs:hash#guide.md#details", "docs:hash#guide.md"], [edge["target"] for edge in graph["edges"] if edge["kind"] == "link"])
 
     def test_incremental_refresh_replaces_legacy_documentation_and_is_idempotent(self):
         corpus = self.root / "corpus"
@@ -920,7 +920,7 @@ class DocumentationPassTest(unittest.TestCase):
         (corpus / "old.md").unlink()
 
         def refresh():
-            with unittest.mock.patch.multiple(
+            with mock.patch.multiple(
                 self.stores,
                 resolve_graph_out=lambda cwd: target,
                 _ancestor_revision=lambda *args: True,
@@ -928,7 +928,7 @@ class DocumentationPassTest(unittest.TestCase):
                 _store_tool=lambda name: name,
                 store_revision=lambda cwd: "c" * 40,
             ):
-                self.stores._refresh_graphify(self.root, snapshot=corpus, scratch=scratch, revision="c" * 40, invoke=lambda command, cwd: 0, )
+                self.stores._refresh_graphify(self.root, snapshot=corpus, scratch=scratch, revision="c" * 40, invoke=lambda command, cwd: 0)
             return json.loads(graph_file.read_text(encoding="utf-8"))
 
         first = refresh()
@@ -1186,8 +1186,8 @@ with mod.refresh_lock(Path(sys.argv[2])):
         project = self.root
         (project / "chaos-engine").mkdir()
         (project / "chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(self.palace)}), \
-             unittest.mock.patch.object(retrieve.subprocess, "run", side_effect=AssertionError("searched")):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(self.palace)}), \
+             mock.patch.object(retrieve.subprocess, "run", side_effect=AssertionError("searched")):
             receipt = retrieve._run_store(project, "mempalace", "lease")
         self.assertEqual("degraded", receipt["status"])
         self.assertEqual("corrupt-quarantined", receipt["reason"])
@@ -1246,7 +1246,7 @@ class StoreHardeningTest(unittest.TestCase):
             opened.append((args, kwargs, conn))
             return conn
 
-        with unittest.mock.patch.object(self.stores.sqlite3, "connect", side_effect=wrapped):
+        with mock.patch.object(self.stores.sqlite3, "connect", side_effect=wrapped):
             self.assertEqual(0, self.stores.palace_drawer_count(self.tmp))
         self.assertEqual(uri, opened[0][0][0])
         self.assertTrue(opened[0][1].get("uri"))
@@ -1269,7 +1269,7 @@ class StoreHardeningTest(unittest.TestCase):
         legacy_pages = palace / "documentation-pages.json"
         legacy_pages.write_text('{"pages":[{"path":"old.md"}]}', encoding="utf-8")
         legacy_marker = palace / self.stores.GENERIC_MARKER
-        legacy_marker.write_text(json.dumps({"schema_version": 1, "indexed_revision": "ab" * 20}), encoding="utf-8", )
+        legacy_marker.write_text(json.dumps({"schema_version": 1, "indexed_revision": "ab" * 20}), encoding="utf-8")
         self.assertEqual("ab" * 20, self.stores.palace_indexed_revision(palace))
         self.assertFalse(legacy_marker.exists())
         self.assertTrue((palace.parent / "mempalace-source-revision.json").is_file())
@@ -1292,7 +1292,7 @@ class StoreHardeningTest(unittest.TestCase):
         command = self.stores.windows_refresh_cmd([r"C:\Program Files\Python\python.exe", r"C:\Users\A B\tool.py", "stores", "refresh-registered"])
         self.assertIn('"C:\\Program Files\\Python\\python.exe"', command)
         self.assertIn('"C:\\Users\\A B\\tool.py"', command)
-        self.assertEqual(Path("D:/data/stores-refresh.cmd"), self.stores.windows_schedule_destination(Path("D:/data")), )
+        self.assertEqual(Path("D:/data/stores-refresh.cmd"), self.stores.windows_schedule_destination(Path("D:/data")))
 
     def test_fast_mine_prefix_prefers_structural_python(self):
         tool = self.tmp / "uv-tools" / "mempalace" / "Scripts"
@@ -1301,7 +1301,7 @@ class StoreHardeningTest(unittest.TestCase):
         interpreter.write_text("interp", encoding="utf-8")
         launcher = tool / "mempalace.exe"
         launcher.write_text("#! /not/used/python\n", encoding="utf-8")
-        with unittest.mock.patch.object(self.stores.os, "name", "nt"):
+        with mock.patch.object(self.stores.os, "name", "nt"):
             prefix = self.stores.fast_mine_prefix(str(launcher))
         self.assertEqual(str(interpreter), prefix[0])
         self.assertTrue(prefix[1].endswith("mempalace_fast_mine.py"))
@@ -1315,8 +1315,8 @@ class StoreHardeningTest(unittest.TestCase):
 
     def test_windows_spawn_and_stop_do_not_need_posix(self):
         flags = self.stores.windows_spawn_flags()
-        self.assertEqual(flags, 0x00000008 | 0x00000200 | 0x08000000, )
-        self.assertEqual(["taskkill", "/F", "/T", "/PID", "9"], self.stores.windows_stop_command(9), )
+        self.assertEqual(flags, 0x00000008 | 0x00000200 | 0x08000000)
+        self.assertEqual(["taskkill", "/F", "/T", "/PID", "9"], self.stores.windows_stop_command(9))
         kwargs = self.stores.refresh_spawn_kwargs()
         if os.name == "nt":
             self.assertIn("creationflags", kwargs)
@@ -1352,7 +1352,7 @@ class StoreHardeningTest(unittest.TestCase):
             seen.append(args)
             return real(cwd, *args)
 
-        with unittest.mock.patch.object(self.stores, "_git", side_effect=spy):
+        with mock.patch.object(self.stores, "_git", side_effect=spy):
             names = self.stores.incremental_mine_paths(repo, base, head)
         self.assertEqual(["café.py"], names)
         self.assertTrue(any("core.quotepath=false" in args for args in seen))
@@ -1392,9 +1392,9 @@ class StoreHardeningTest(unittest.TestCase):
             (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
             return 0
 
-        with unittest.mock.patch.object(self.stores, "resolve_graph_out", return_value=target_parent / "graphify-out"), \
-             unittest.mock.patch.object(self.stores, "_store_tool", return_value="graphify"), \
-             unittest.mock.patch.object(self.stores, "store_revision", return_value="ab" * 20):
+        with mock.patch.object(self.stores, "resolve_graph_out", return_value=target_parent / "graphify-out"), \
+             mock.patch.object(self.stores, "_store_tool", return_value="graphify"), \
+             mock.patch.object(self.stores, "store_revision", return_value="ab" * 20):
             self.stores._refresh_graphify(project, snapshot=project, scratch=self.tmp / "scratch", revision="ab" * 20, invoke=invoke)
         self.assertTrue(staged)
         self.assertEqual(target_parent, staged[0].parent)
@@ -1403,8 +1403,8 @@ class StoreHardeningTest(unittest.TestCase):
     def test_store_coverage_and_knowledge_graph_path(self):
         palace = self.tmp / "mempalace"
         palace.mkdir()
-        with unittest.mock.patch.object(self.stores, "resolve_palace", return_value=palace), \
-             unittest.mock.patch.object(self.stores, "resolve_graph_out", return_value=self.tmp / "graphify-out"):
+        with mock.patch.object(self.stores, "resolve_palace", return_value=palace), \
+             mock.patch.object(self.stores, "resolve_graph_out", return_value=self.tmp / "graphify-out"):
             report = self.stores.store_coverage(self.tmp)
         self.assertEqual(str(palace / "knowledge_graph.sqlite3"), report["knowledgeGraph"])
         path = self.stores.ensure_knowledge_graph(palace)
@@ -1413,14 +1413,14 @@ class StoreHardeningTest(unittest.TestCase):
         self.assertIn("mempalace", report)
 
     def test_python_cli_follows_the_os(self):
-        with unittest.mock.patch.object(self.stores.os, "name", "nt"):
+        with mock.patch.object(self.stores.os, "name", "nt"):
             self.assertEqual("py -3", self.stores.python_cli())
-        with unittest.mock.patch.object(self.stores.os, "name", "posix"):
+        with mock.patch.object(self.stores.os, "name", "posix"):
             self.assertEqual("python3", self.stores.python_cli())
         dependencies = load_split_module("dependencies")
         heal = load_split_module("official_self_heal")
-        with unittest.mock.patch.object(dependencies.os, "name", "nt"), \
-             unittest.mock.patch.object(heal.os, "name", "nt"):
+        with mock.patch.object(dependencies.os, "name", "nt"), \
+             mock.patch.object(heal.os, "name", "nt"):
             self.assertEqual("py -3", dependencies.python_cli())
             self.assertEqual("py -3", heal.python_cli())
 
@@ -1429,7 +1429,7 @@ class StoreHardeningTest(unittest.TestCase):
         split = load_split()
         self.assertEqual(self.stores.HOST_EXCLUDE_PREFIXES, dependencies.HOST_EXCLUDE_PREFIXES)
         self.assertEqual(self.stores.HOST_EXCLUDE_PREFIXES, split.HOST_EXCLUDE_PREFIXES)
-        self.assertEqual((".agents/", ".claude/", ".codex/", ".cursor/", ".gemini/", ".github/hooks/", ".grok/", ".opencode/", "plugins/"), self.stores.HOST_EXCLUDE_PREFIXES, )
+        self.assertEqual((".agents/", ".claude/", ".codex/", ".cursor/", ".gemini/", ".github/hooks/", ".grok/", ".opencode/", "plugins/"), self.stores.HOST_EXCLUDE_PREFIXES)
         mined = self.stores.mine_harness_excludes()
         for prefix in self.stores.HOST_EXCLUDE_PREFIXES:
             self.assertIn(prefix, mined)
@@ -1452,7 +1452,7 @@ class StoreHardeningTest(unittest.TestCase):
         self.assertTrue(split.is_harness_path("plugins/chaos-engine/plugin.json"))
         hits = [{"path": "src/OrderService.java", "section": "OrderService", "label": "OrderService"}, {"path": "chaos-engine/OrderService.md", "section": "OrderService", "label": "OrderService"}, ]
         kept = split.apply_path_predicate("OrderService", hits)
-        self.assertEqual({"src/OrderService.java", "chaos-engine/OrderService.md"}, {hit["path"] for hit in kept}, )
+        self.assertEqual({"src/OrderService.java", "chaos-engine/OrderService.md"}, {hit["path"] for hit in kept})
 
     def test_content_walk_skips_plugin_trees(self):
         root = self.tmp / "tree"
@@ -1478,19 +1478,19 @@ class StoreHardeningTest(unittest.TestCase):
         def invoke(command, cwd):
             return 0
 
-        with unittest.mock.patch.object(self.stores, "_store_tool", return_value="mempalace"), \
-             unittest.mock.patch.object(self.stores, "resolve_palace", return_value=palace), \
-             unittest.mock.patch.object(self.stores, "fast_mine_prefix", return_value=["mempalace"]), \
-             unittest.mock.patch.object(self.stores, "incremental_mine_paths", return_value=[]), \
-             unittest.mock.patch.object(self.stores, "read_wing", return_value=None), \
-             unittest.mock.patch.object(self.stores, "_prune_palace_drawers", side_effect=lambda cwd: calls.append(cwd), create=True), \
-             unittest.mock.patch.object(self.stores, "store_revision", return_value="ab" * 20):
+        with mock.patch.object(self.stores, "_store_tool", return_value="mempalace"), \
+             mock.patch.object(self.stores, "resolve_palace", return_value=palace), \
+             mock.patch.object(self.stores, "fast_mine_prefix", return_value=["mempalace"]), \
+             mock.patch.object(self.stores, "incremental_mine_paths", return_value=[]), \
+             mock.patch.object(self.stores, "read_wing", return_value=None), \
+             mock.patch.object(self.stores, "_prune_palace_drawers", side_effect=lambda cwd: calls.append(cwd), create=True), \
+             mock.patch.object(self.stores, "store_revision", return_value="ab" * 20):
             self.stores._refresh_mempalace(project, snapshot=project, primary=project, revision="ab" * 20, invoke=invoke)
         self.assertEqual([project], calls)
 
     def test_refresh_registered_command_is_wired(self):
         self.assertTrue(callable(self.stores.refresh_registered))
-        with unittest.mock.patch.object(self.stores, "_registered_refresh_roots", return_value=[]):
+        with mock.patch.object(self.stores, "_registered_refresh_roots", return_value=[]):
             self.assertEqual(0, self.stores.refresh_registered())
 
     def test_wake_locator_is_empty_when_absent(self):
@@ -1554,8 +1554,8 @@ class StoreHardeningTest(unittest.TestCase):
             conn.commit()
             conn.close()
 
-            with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(palace)}), \
-                 unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which):
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(palace)}), \
+                 mock.patch.object(self.stores.shutil, "which", side_effect=which):
                 self.assertEqual(0, self.stores.refresh(primary, if_stale=True, runner=runner))
 
             local_sha = subprocess.check_output(["git", "-C", str(primary), "rev-parse", "HEAD"], text=True).strip()
@@ -1566,8 +1566,8 @@ class StoreHardeningTest(unittest.TestCase):
 
             # Second --if-stale refresh skips all three stores.
             calls.clear()
-            with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(palace)}), \
-                 unittest.mock.patch.object(self.stores.shutil, "which", side_effect=which):
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(palace)}), \
+                 mock.patch.object(self.stores.shutil, "which", side_effect=which):
                 self.assertEqual(0, self.stores.refresh(primary, if_stale=True, runner=runner))
             self.assertEqual([], calls)
 
@@ -1600,9 +1600,9 @@ class BrainNodeTest(unittest.TestCase):
             calls.append("network")
             raise AssertionError("network")
 
-        with unittest.mock.patch.object(socket, "socket", side_effect=refuse), \
-             unittest.mock.patch.object(socket, "create_connection", side_effect=refuse), \
-             unittest.mock.patch.object(urllib.request, "urlopen", side_effect=refuse), \
+        with mock.patch.object(socket, "socket", side_effect=refuse), \
+             mock.patch.object(socket, "create_connection", side_effect=refuse), \
+             mock.patch.object(urllib.request, "urlopen", side_effect=refuse), \
              contextlib.redirect_stdout(io.StringIO()) as captured:
             state = self.stores.brain_status(home=home)
         return state, captured.getvalue(), calls
@@ -1655,7 +1655,7 @@ class BrainNodeTest(unittest.TestCase):
         beta.mkdir()
         self.stores.fact_save(bank, alpha, "user", "shared-fact")
         hits = self.stores.fact_retrieve(bank, beta, "shared-fact")
-        self.assertEqual([{"project": str(alpha.resolve()), "scope": "user", "text": "shared-fact"}], hits, )
+        self.assertEqual([{"project": str(alpha.resolve()), "scope": "user", "text": "shared-fact"}], hits)
         self.stores.fact_save(bank, alpha, "project", "from-alpha")
         labelled = self.stores.fact_retrieve(bank, beta, "from-alpha")
         self.assertEqual(str(alpha.resolve()), labelled[0]["project"])
@@ -1672,7 +1672,7 @@ class BrainNodeTest(unittest.TestCase):
             subprocess.run([git, "init"], cwd=repo, check=True, capture_output=True)
         edge = {"source": "alpha.py", "target": "helper.py", "relation": "calls"}
         self.stores.write_graph_edge(alpha, edge)
-        self.assertNotEqual(self.stores.resolve_graph_out(alpha).resolve(), self.stores.resolve_graph_out(beta).resolve(), )
+        self.assertNotEqual(self.stores.resolve_graph_out(alpha).resolve(), self.stores.resolve_graph_out(beta).resolve())
         self.assertEqual([edge], self.stores.graph_edges(alpha))
         self.assertEqual([], self.stores.graph_edges(beta))
         bank = self.stores.serve_fact_bank()
@@ -1683,7 +1683,7 @@ class BrainNodeTest(unittest.TestCase):
 
     def test_mempalace_yaml_not_gitignored(self):
         import subprocess
-        res = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "mempalace.yaml"], capture_output=True, text=True, check=False, )
+        res = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "mempalace.yaml"], capture_output=True, text=True, check=False)
         self.assertNotEqual(0, res.returncode, res.stdout)
 
     def test_issue_697_composite_wal_progress_survives_900s_and_fails_when_stalled(self):
@@ -1782,14 +1782,14 @@ class BrainNodeTest(unittest.TestCase):
             self.assertFalse(Path(f"{db_path}-wal").exists())
 
             # Cached call returns "ok" without opening sqlite3 again
-            with unittest.mock.patch.object(self.stores.sqlite3, "connect", side_effect=AssertionError("cache miss")):
+            with mock.patch.object(self.stores.sqlite3, "connect", side_effect=AssertionError("cache miss")):
                 self.assertEqual("ok", self.stores.sqlite_quick_check(db_path))
 
             # Simulated timeout triggers progress-handler abort + <5ms structural schema fallback
             self.stores._QUICK_CHECK_CACHE.clear()
             stamp_file.unlink()
             clock = iter([0.0, 10.0, 10.0, 10.0])
-            with unittest.mock.patch.object(self.stores.time, "monotonic", side_effect=lambda: next(clock, 10.0)):
+            with mock.patch.object(self.stores.time, "monotonic", side_effect=lambda: next(clock, 10.0)):
                 # Force progress handler callback every 1 opcode so _on_step fires immediately
                 orig_connect = self.stores.sqlite3.connect
 
@@ -1803,7 +1803,7 @@ class BrainNodeTest(unittest.TestCase):
                     def __getattr__(self, item):
                         return getattr(self._real, item)
 
-                with unittest.mock.patch.object(
+                with mock.patch.object(
                     self.stores.sqlite3, "connect", side_effect=lambda *a, **kw: WrappedConn(orig_connect(*a, **kw))
                 ):
                     self.assertEqual("ok", self.stores.sqlite_quick_check(db_path, max_seconds=0.05))

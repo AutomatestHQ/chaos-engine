@@ -109,7 +109,7 @@ when the add-on is installed).
 Tools the cards call (VHS, Manim, Kokoro, whisper.cpp, DeepFilterNet,
 Real-ESRGAN, VMAF, FFmpeg) are installed by the user and are not bundled.
 
-## External Skill & Harness Pattern Inspirations (Ideas Only, MIT)
+## External Skill & Harness Pattern Inspirations (Ideas Only)
 
 Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upstream code):
 - **gstack** (`scope_freeze`, gate-integrity patterns) — MIT, Copyright (c) Garry Tan (`https://github.com/garrytan/gstack`).
@@ -119,6 +119,10 @@ Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upst
 - **mattpocock/skills** (`GLOSSARY.md` slices) — MIT, Copyright (c) Matt Pocock (`https://github.com/mattpocock/skills`).
 - **andrej-karpathy-skills** (surgical scope) — MIT, Copyright (c) Multica AI / Andrej Karpathy (`https://github.com/multica-ai/andrej-karpathy-skills`).
 - **jensai-skills** (8-state UI check) — MIT, Copyright (c) Jens (`https://github.com/NulightJens/jensai-skills`).
+
+## Anthropic skill-creator (ideas only, Apache-2.0)
+
+- **anthropics/skills `skills/skill-creator`** (frontmatter angle-bracket/compatibility checks, near-miss trigger/holdout evals, non-discriminating paired assertion diagnostics; ideas only, zero code/templates/prose copied; pinned commit `c82f95bc9d46711013adb11f692bcd915f559ce0`, studied 2026-12-18) — Apache-2.0 (`skills/skill-creator/LICENSE.txt`), Copyright 2026 Anthropic, PBC. (`https://github.com/anthropics/skills`).
 
 ## ArtCraft suite add-on (optional)
 

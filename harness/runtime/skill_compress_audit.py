@@ -60,13 +60,18 @@ def discover_skills(root: Path | None = None) -> list[Path]:
     return found
 
 
-def _split_frontmatter(text: str) -> tuple[str, str]:
-    if not text.startswith("---\n"):
-        return "", text
-    end = text.find("\n---\n", 4)
-    if end < 0:
-        return "", text
-    return text[4:end], text[end + 5 :]
+def _split_frontmatter(text: str) -> tuple[str | None, str]:
+    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not norm.startswith("---\n"):
+        return None, norm
+    end = norm.find("\n---", 3)
+    while end >= 0:
+        after = end + 4
+        if after == len(norm) or norm[after] == "\n":
+            body = norm[after + 1 :] if after < len(norm) else ""
+            return (norm[4 : end + 1] if end >= 4 else ""), body
+        end = norm.find("\n---", after)
+    return None, norm
 
 
 # Agent Skills name/description rules. permissions: is unused ChaosEngine-only
@@ -75,62 +80,103 @@ def _split_frontmatter(text: str) -> tuple[str, str]:
 _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _NAME_MAX = 64
 _DESCRIPTION_MAX = 1024
-_FOLDED = {">", ">-", "|", "|-"}
+_COMPAT_MAX = 500
 
 
-def _frontmatter_scalars(block: str) -> tuple[str, str]:
-    """Return (name, description) from a frontmatter block. Folded description is joined."""
-    name = ""
-    parts: list[str] = []
-    folding = False
-    for line in block.splitlines():
-        if line.startswith((" ", "\t")):
-            if folding:
-                parts.append(line.strip())
-            continue
-        folding = False
-        if line.startswith("name:"):
-            name = line.split(":", 1)[1].strip().strip("'\"")
-        elif line.startswith("description:"):
-            rest = line.split(":", 1)[1].strip()
-            if rest in _FOLDED:
-                folding = True
-            else:
-                parts = [rest.strip("'\"")]
-    return name, " ".join(part for part in parts if part).strip()
+def _parse_frontmatter_unique(block: str) -> tuple[dict[str, Any] | None, str | None]:
+    """Parse YAML frontmatter strictly with PyYAML, rejecting duplicate keys."""
+    try:
+        import yaml  # type: ignore[import-untyped]
+    except ImportError:
+        return None, "PyYAML is required for strict frontmatter validation"
+
+    class _UniqueKeyLoader(yaml.SafeLoader):
+        pass
+
+    def _construct_mapping(loader: Any, node: Any, deep: bool = False) -> dict[Any, Any]:
+        mapping: dict[Any, Any] = {}
+        for key_node, value_node in node.value:
+            key = loader.construct_object(key_node, deep=deep)
+            if key in mapping:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark, f"duplicate frontmatter key {key!r}", key_node.start_mark
+                )
+            mapping[key] = loader.construct_object(value_node, deep=deep)
+        return mapping
+
+    _UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping)
+    try:
+        parsed = yaml.load(block, Loader=_UniqueKeyLoader)  # nosec B506 - SafeLoader subclass
+    except Exception as exc:  # noqa: BLE001
+        return None, f"invalid YAML frontmatter: {exc}"
+    if not isinstance(parsed, dict):
+        return None, "YAML frontmatter must be a mapping"
+    return parsed, None
 
 
 def skill_markdown_paths(root: Path | None = None) -> list[Path]:
-    """In-tree SKILL.md files, including short vendor and plugin-adapter copies.
-
-    Those copies are included, not exempted: the directory-name rule is the same
-    on a short adapter as on a full skill.
-    """
+    """In-tree SKILL.md files across core, harness, vendor, plugin-adapter, and addon trees."""
     base = project_root(root)
     found: list[Path] = []
-    for folder in ("skills", "plugin-adapters", "vendor", "addons"):
+    seen: set[Path] = set()
+    for folder in ("harness/skills", "harness/vendor", "skills", "plugin-adapters", "vendor", "addons"):
         top = base / folder
-        if not top.is_dir():
+        if not top.is_dir() or top.is_symlink():
             continue
-        found.extend(path for path in sorted(top.rglob("SKILL.md")) if path.is_file())
+        top_resolved = top.resolve()
+        for path in sorted(top.rglob("SKILL.md")):
+            if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
+                continue
+            try:
+                rp = path.resolve()
+                if not rp.is_relative_to(top_resolved):
+                    continue
+            except OSError:
+                continue
+            if rp not in seen:
+                seen.add(rp)
+                found.append(path)
     return found
 
 
 def frontmatter_errors(path: Path) -> list[str]:
-    """Official name and description failures for one SKILL.md. Empty means pass."""
-    text = path.read_text(encoding="utf-8")
+    """Official name, description, and compatibility failures for one SKILL.md. Empty means pass."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="strict")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{path}: unreadable UTF-8 SKILL.md: {exc}"]
     block, _body = _split_frontmatter(text)
-    name, description = _frontmatter_scalars(block)
+    if block is None:
+        return [f"{path}: missing frontmatter"]
+    fm, err = _parse_frontmatter_unique(block)
+    if err is not None or fm is None:
+        return [f"{path}: {err}"]
+    name = fm.get("name")
+    description = fm.get("description")
     directory = path.parent.name
     errors: list[str] = []
-    if not block:
-        errors.append(f"{path}: missing frontmatter")
-    if name != directory:
-        errors.append(f"{path}: name {name!r} does not match parent directory {directory!r}")
-    if not _NAME_RE.fullmatch(name) or not 1 <= len(name) <= _NAME_MAX:
-        errors.append(f"{path}: name {name!r} must be 1-{_NAME_MAX} lowercase letters, digits, or single hyphens")
-    if not 1 <= len(description) <= _DESCRIPTION_MAX:
-        errors.append(f"{path}: description length {len(description)} is outside 1-{_DESCRIPTION_MAX}")
+    if not isinstance(name, str):
+        errors.append(f"{path}: name must be a string")
+    else:
+        if name != directory:
+            errors.append(f"{path}: name {name!r} does not match parent directory {directory!r}")
+        if not _NAME_RE.fullmatch(name) or not 1 <= len(name) <= _NAME_MAX:
+            errors.append(f"{path}: name {name!r} must be 1-{_NAME_MAX} lowercase letters, digits, or single hyphens")
+    if not isinstance(description, str) or not description.strip():
+        errors.append(f"{path}: description must be a non-empty string")
+    else:
+        if len(description) > _DESCRIPTION_MAX:
+            errors.append(f"{path}: description length {len(description)} is outside 1-{_DESCRIPTION_MAX}")
+        if "<" in description or ">" in description:
+            errors.append(f"{path}: description contains XML angle bracket '<' or '>'")
+    if "allowed-tools" in fm:
+        errors.append(f"{path}: forbidden frontmatter 'allowed-tools' (closed #25)")
+    if "compatibility" in fm and fm.get("compatibility") is not None:
+        compat = fm.get("compatibility")
+        if not isinstance(compat, str):
+            errors.append(f"{path}: compatibility must be a string")
+        elif len(compat) > _COMPAT_MAX:
+            errors.append(f"{path}: compatibility length {len(compat)} exceeds {_COMPAT_MAX}")
     return errors
 
 

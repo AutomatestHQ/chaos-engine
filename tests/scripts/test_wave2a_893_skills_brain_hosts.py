@@ -452,3 +452,140 @@ def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pyte
     )
     assert (home / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").is_file()
     assert (data / "user-install-manifest.json").is_file()
+
+
+def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from scripts.ci import validate_skills
+    from runtime import skill_compress_audit
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("ce_error_analysis", REPO / "evals" / "error_analysis.py")
+    assert spec and spec.loader
+    ea = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ea)
+
+    assert validate_skills.check_agentskills_frontmatter_and_body(REPO) == []
+    assert any(p.is_relative_to(REPO / "harness" / "skills") for p in skill_compress_audit.skill_markdown_paths(REPO))
+    assert skill_compress_audit.lint_skill_frontmatter(REPO) == []
+
+    def _mk(slug: str, extra: str, desc: str = "Clean description.", eol: str = "\n", close_eof: bool = False) -> Path:
+        sd = tmp_path / slug
+        sd.mkdir(exist_ok=True)
+        sm = sd / "SKILL.md"
+        tail = "---" if close_eof else f"---{eol}# Body{eol}"
+        sm.write_bytes(f"---{eol}name: {slug}{eol}description: {desc}{eol}{extra}{tail}".encode("utf-8"))
+        return sm
+
+    cases = [
+        (_mk("bad-lt", "", "Under <5 GB VRAM"), "angle bracket"),
+        (_mk("bad-gt", "", "Over >5 GB VRAM"), "angle bracket"),
+        (_mk("bad-esc-lt", "", '"\\u003c"'), "angle bracket"),
+        (_mk("bad-at", "allowed-tools: Bash\n"), "allowed-tools"),
+        (_mk("bad-qat", '"\\u0061llowed-tools": Bash\n'), "allowed-tools"),
+        (_mk("bad-early", 'compatibility: "ok"\nallowed-tools: Bash\n'), "allowed-tools"),
+        (_mk("bad-dup", 'compatibility: "ok"\ncompatibility: 123\n'), "duplicate"),
+        (_mk("bad-c-int", "compatibility: 123 # comment\n"), "must be a string"),
+        (_mk("bad-c-bool", "compatibility: true\n"), "must be a string"),
+        (_mk("bad-c-inf", "compatibility: .inf\n"), "must be a string"),
+        (_mk("bad-c-sex", "compatibility: 1:30\n"), "must be a string"),
+        (_mk("bad-c-date", "compatibility: 2026-12-18T12:00:00Z\n"), "must be a string"),
+        (_mk("bad-c-list", "compatibility:\n  - linux\n"), "must be a string"),
+        (_mk("bad-c-junk", 'compatibility: "abc"def\n'), "invalid YAML"),
+        (_mk("bad-c-clip", f"compatibility: |\n  {'x' * 500}\n"), "501"),
+        (_mk("bad-c-keep", f"compatibility: |+\n  {'x' * 500}\n\n"), "502"),
+        (_mk("bad-crlf", "compatibility: 99\r\n", eol="\r\n", close_eof=True), "must be a string"),
+    ]
+    for p, needle in cases:
+        errs = skill_compress_audit.frontmatter_errors(p)
+        assert any(needle in e for e in errs), f"{p}: {errs}"
+    assert skill_compress_audit.frontmatter_errors(_mk("good-c", f"compatibility: {'x' * 500}\n")) == []
+    assert skill_compress_audit.frontmatter_errors(_mk("good-q", 'compatibility: "true"\n')) == []
+    assert skill_compress_audit.frontmatter_errors(_mk("good-slash", 'compatibility: "ends\\\\" # note\n')) == []
+    assert skill_compress_audit.frontmatter_errors(_mk("good-fold", "", ">+\n  Valid folded text")) == []
+
+    # Core + addon validator path (with addon.json so assertions never match "unregistered").
+    fake = tmp_path / "repo"
+    for base, slug, extra, desc in (
+        ("skills", "a-lt", "", "bad < tag"),
+        ("skills", "a-gt", "", "bad > tag"),
+        ("skills", "a-at", "allowed-tools: [Bash]\n", "ok"),
+        ("addons", "a-cl", f"compatibility: {'y' * 501}\n", "ok"),
+        ("addons", "a-ci", "compatibility: 42\n", "ok"),
+        ("skills", "a-ok", "compatibility: Requires git\n", "ok"),
+    ):
+        sd = fake / base / slug
+        sd.mkdir(parents=True)
+        if base == "addons":
+            (sd / "addon.json").write_text('{"name":"' + slug + '"}\n', encoding="utf-8")
+        (sd / "SKILL.md").write_text(f"---\nname: {slug}\ndescription: {desc}\n{extra}---\n# Ok\n", encoding="utf-8")
+    by_err = "\n".join(validate_skills.check_agentskills_frontmatter_and_body(fake))
+    for slug, msg in (
+        ("a-lt", "angle bracket"),
+        ("a-gt", "angle bracket"),
+        ("a-at", "allowed-tools"),
+        ("a-cl", "compatibility exceeds 500"),
+        ("a-ci", "compatibility must be a string"),
+    ):
+        assert any(slug in line and msg in line for line in by_err.splitlines()), f"{slug}/{msg}: {by_err}"
+    assert "a-ok" not in by_err
+    # Duplicate key rejected by validate_skills too, and empty entries list fails closed.
+    dup_err = validate_skills._parse_yaml_frontmatter_strict("---\nname: x\ndescription: '<bad>'\ndescription: ok\n---\n")[2]
+    assert dup_err and "duplicate" in dup_err
+    idx_dir = fake / "manifests"
+    idx_dir.mkdir()
+    (idx_dir / "harness-index.json").write_text('{"entries": []}\n', encoding="utf-8")
+    assert any("unregistered" in line for line in validate_skills.check_agentskills_frontmatter_and_body(fake))
+
+    # PyYAML missing must fail closed, never coerce non-strings to str.
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    fm_err = validate_skills._parse_yaml_frontmatter_strict("---\nname: x\ndescription: ok\ncompatibility: 123\n---\n")[2]
+    assert fm_err and "PyYAML" in fm_err
+
+    # Table-driven paired assertion diagnostics, IEEE 754 exact int check, flake, validation & null usage honesty.
+    res = ea.classify_paired_assertions(
+        {
+            "a_both_pass": [True, True],
+            "b_both_fail": [False, False],
+            "c_regress": [False, False],
+            "d_gain": [True, True],
+            "e_var": [True, False],
+            "f_flake": [True, False, False, False],
+            "g_mismatch": [True],
+            "h_ieee": [True] * 7 + [False] * 3,
+        },
+        {
+            "a_both_pass": [True, True],
+            "b_both_fail": [False, False],
+            "c_regress": [True, True],
+            "d_gain": [False, False],
+            "e_var": [False, True],
+            "f_flake": [False, False, False, False],
+            "g_mismatch": [False, False],
+            "h_ieee": [True] * 2 + [False] * 8,
+        },
+        token_usage={"prompt_tokens": None, "output_tokens": None},
+    )
+    assert {k: v["classification"] for k, v in res["assertions"].items()} == {
+        "a_both_pass": "always_pass_both",
+        "b_both_fail": "always_fail_both",
+        "c_regress": "treatment_regresses",
+        "d_gain": "discriminating_gain",
+        "e_var": "high_variance",
+        "f_flake": "high_variance",
+        "g_mismatch": "insufficient_data",
+        "h_ieee": "discriminating_gain",
+    }
+    assert res["summary"]["discriminating_gain"] == 2
+    assert res["non_discriminating"] == ["a_both_pass"]
+    assert res["token_usage"] == {"prompt_tokens": None, "output_tokens": None}
+    for bad_call in (
+        lambda: ea.classify_paired_assertions({"x": False}, {"x": [True]}),  # type: ignore[dict-item]
+        lambda: ea.classify_paired_assertions({"x": [1]}, {"x": [True]}),  # type: ignore[list-item]
+        lambda: ea.classify_paired_assertions([], {}),  # type: ignore[arg-type]
+        lambda: ea.classify_paired_assertions({}, {}, token_usage={"bad": True}),
+        lambda: ea.classify_paired_assertions({}, {}, token_usage={"nan": float("nan")}),
+        lambda: ea.classify_paired_assertions({}, {}, token_usage={"neg": -1}),
+    ):
+        with pytest.raises(ValueError):
+            bad_call()
+

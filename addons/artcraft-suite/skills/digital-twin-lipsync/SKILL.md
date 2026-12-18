@@ -1,6 +1,6 @@
 ---
 name: digital-twin-lipsync
-description: Commercial-safe <5 GB VRAM digital twin lip-sync, CPU MediaPipe, 6x6 optics, single-span bidi captions, and studio director.
+description: Commercial-safe under 5 GB VRAM digital twin lip-sync, CPU MediaPipe, 6x6 optics, single-span bidi captions, and studio director.
 license: MIT
 ---
 

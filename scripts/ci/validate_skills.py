@@ -190,31 +190,28 @@ def check_harness_map_and_l1_catalog_parity(root: Path = ROOT) -> list[str]:
     return findings
 
 
-_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _RAW_CE_PATH_RE = re.compile(r"(?:python3\s+\.chaos-engine/|\.chaos-engine/|\.chaos-engine-state/)")
 
 
 def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | None]:
-    if not text.startswith("---\n"):
-        return None, text, "missing YAML frontmatter opening '---'"
-    marker = text.find("\n---\n", 4)
-    if marker < 0:
-        return None, text, "unclosed YAML frontmatter"
-    raw_fm = text[4:marker]
-    body = text[marker + 5 :]
-    try:
-        import yaml  # type: ignore[import-untyped]
+    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    if not norm.startswith("---\n"):
+        return None, norm, "missing YAML frontmatter opening '---'"
+    end = norm.find("\n---", 3)
+    while end >= 0:
+        after = end + 4
+        if after == len(norm) or norm[after] == "\n":
+            raw_fm = norm[4 : end + 1] if end >= 4 else ""
+            body = norm[after + 1 :] if after < len(norm) else ""
+            break
+        end = norm.find("\n---", after)
+    else:
+        return None, norm, "unclosed YAML frontmatter"
+    from runtime.skill_compress_audit import _parse_frontmatter_unique
 
-        parsed = yaml.safe_load(raw_fm)
-    except ImportError:
-        from scripts.ci.validate_agent_guidance import parse_frontmatter
-
-        parsed = parse_frontmatter(text)
-    except Exception as exc:  # noqa: BLE001
-        return None, body, f"invalid YAML frontmatter: {exc}"
-    if not isinstance(parsed, dict):
-        return None, body, "YAML frontmatter must be a mapping"
-    return parsed, body, None
+    parsed, err = _parse_frontmatter_unique(raw_fm)
+    return parsed, body, err
 
 
 def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
@@ -224,21 +221,39 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
     idx_path = hroot / "manifests" / "harness-index.json"
     if not idx_path.is_file():
         idx_path = root / "manifests" / "harness-index.json"
+    has_index = idx_path.is_file()
     indexed_paths: set[str] = set()
-    if idx_path.is_file():
+    if has_index:
         try:
             doc = json.loads(idx_path.read_text(encoding="utf-8"))
-            indexed_paths = {str(e.get("path") or "") for e in (doc.get("entries") or []) if isinstance(e, dict)}
-        except (OSError, ValueError):
-            pass
+            entries = doc.get("entries") if isinstance(doc, dict) else None
+            if not isinstance(entries, list):
+                findings.append(f"agentskills: {idx_path.relative_to(root).as_posix()}: 'entries' must be a list")
+            else:
+                indexed_paths = {str(e.get("path") or "") for e in entries if isinstance(e, dict)}
+        except (OSError, ValueError) as exc:
+            findings.append(f"agentskills: {idx_path.relative_to(root).as_posix()}: unreadable harness-index.json: {exc}")
 
     skill_files: list[Path] = []
     for base in (hroot / "skills", root / "addons"):
-        if base.is_dir():
-            skill_files.extend(sorted(base.rglob("SKILL.md")))
+        if base.is_dir() and not base.is_symlink():
+            base_resolved = base.resolve()
+            for p in sorted(base.rglob("SKILL.md")):
+                if p.is_symlink() or p.parent.is_symlink() or not p.is_file():
+                    continue
+                try:
+                    if not p.resolve().is_relative_to(base_resolved):
+                        continue
+                except OSError:
+                    continue
+                skill_files.append(p)
     for skill_md in skill_files:
         rel = skill_md.relative_to(root).as_posix()
-        text = skill_md.read_text(encoding="utf-8", errors="replace")
+        try:
+            text = skill_md.read_text(encoding="utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            findings.append(f"agentskills: {rel}: invalid UTF-8: {exc}")
+            continue
         fm, body, err = _parse_yaml_frontmatter_strict(text)
         if err is not None or fm is None:
             findings.append(f"agentskills: {rel}: {err}")
@@ -252,10 +267,23 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
                 findings.append(f"agentskills: {rel}: name exceeds 64 chars ({len(name)})")
             if not _SLUG_RE.fullmatch(name):
                 findings.append(f"agentskills: {rel}: invalid slug name {name!r}")
+            if name != skill_md.parent.name:
+                findings.append(f"agentskills: {rel}: name {name!r} does not match parent directory {skill_md.parent.name!r}")
         if not isinstance(desc, str) or not desc.strip():
             findings.append(f"agentskills: {rel}: missing frontmatter 'description'")
-        elif len(desc) > 1024:
-            findings.append(f"agentskills: {rel}: description exceeds 1024 chars ({len(desc)})")
+        else:
+            if len(desc) > 1024:
+                findings.append(f"agentskills: {rel}: description exceeds 1024 chars ({len(desc)})")
+            if "<" in desc or ">" in desc:
+                findings.append(f"agentskills: {rel}: description contains XML angle bracket '<' or '>'")
+        if "allowed-tools" in fm:
+            findings.append(f"agentskills: {rel}: forbidden frontmatter 'allowed-tools' (closed #25)")
+        if "compatibility" in fm and fm.get("compatibility") is not None:
+            compat = fm.get("compatibility")
+            if not isinstance(compat, str):
+                findings.append(f"agentskills: {rel}: compatibility must be a string")
+            elif len(compat) > 500:
+                findings.append(f"agentskills: {rel}: compatibility exceeds 500 chars ({len(compat)})")
         body_lines = len(body.splitlines())
         if body_lines >= 500:
             findings.append(f"agentskills: {rel}: body has {body_lines} lines (must be < 500)")
@@ -267,7 +295,7 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
         # Registration check
         if skill_md.is_relative_to(hroot / "skills"):
             h_rel = skill_md.relative_to(hroot).as_posix()
-            if indexed_paths and h_rel not in indexed_paths:
+            if has_index and h_rel not in indexed_paths:
                 findings.append(f"agentskills: {rel}: unregistered in harness-index.json")
         elif skill_md.is_relative_to(root / "addons"):
             a_rel = skill_md.relative_to(root / "addons")

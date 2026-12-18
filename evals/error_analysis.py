@@ -93,3 +93,101 @@ def pin(name: str, evaluator: str, session: dict[str, Any], fixing_pr: str) -> d
         "fixture": session,
         "fixing_pr": fixing_pr,
     }
+
+
+ASSERTION_CLASSES = (
+    "always_pass_both",
+    "always_fail_both",
+    "treatment_regresses",
+    "discriminating_gain",
+    "high_variance",
+    "insufficient_data",
+)
+
+
+def _validate_token_usage(token_usage: dict[str, Any] | None) -> dict[str, int | float | None] | None:
+    import math
+
+    if token_usage is None:
+        return None
+    if not isinstance(token_usage, dict):
+        raise ValueError("token_usage must be a mapping or None")
+    out: dict[str, int | float | None] = {}
+    for key, val in token_usage.items():
+        if not isinstance(key, str):
+            raise ValueError(f"token_usage key {key!r} must be a string")
+        if val is not None and (
+            isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0
+        ):
+            raise ValueError(f"token_usage[{key!r}] must be finite non-negative number or None")
+        out[key] = val
+    return out
+
+
+def classify_paired_assertions(
+    treatment_runs: dict[str, list[bool]],
+    baseline_runs: dict[str, list[bool]],
+    *,
+    token_usage: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Classify paired treatment vs baseline assertion pass lists without coercing None usage.
+
+    `non_discriminating` tracks `always_pass_both` assertions (matching calibration review guidance);
+    `always_fail_both` is tracked separately in `summary`.
+    """
+    if not isinstance(treatment_runs, dict) or not isinstance(baseline_runs, dict):
+        raise ValueError("treatment_runs and baseline_runs must be dicts")
+    if any(not isinstance(k, str) for k in (*treatment_runs, *baseline_runs)):
+        raise ValueError("assertion names must be strings")
+    validated_usage = _validate_token_usage(token_usage)
+    assertions: dict[str, dict[str, Any]] = {}
+    counts: dict[str, int] = {label: 0 for label in ASSERTION_CLASSES}
+    non_discriminating: list[str] = []
+    for name in sorted(set(treatment_runs) | set(baseline_runs)):
+        raw_t = treatment_runs.get(name, ())
+        raw_b = baseline_runs.get(name, ())
+        if not isinstance(raw_t, (list, tuple)) or not isinstance(raw_b, (list, tuple)):
+            raise ValueError(f"{name}: run outcomes must be list or tuple of booleans")
+        t_vals = list(raw_t)
+        b_vals = list(raw_b)
+        for side, seq in (("treatment", t_vals), ("baseline", b_vals)):
+            if any(not isinstance(v, bool) for v in seq):
+                raise ValueError(f"{name}: {side} values must be booleans")
+        if not t_vals or not b_vals or len(t_vals) != len(b_vals):
+            label = "insufficient_data"
+            t_rate: float | None = (sum(t_vals) / len(t_vals)) if t_vals else None
+            b_rate: float | None = (sum(b_vals) / len(b_vals)) if b_vals else None
+        else:
+            n = len(t_vals)
+            t_ok = sum(t_vals)
+            b_ok = sum(b_vals)
+            t_rate = t_ok / n
+            b_rate = b_ok / n
+            t_mixed = 0 < t_ok < n
+            b_mixed = 0 < b_ok < n
+            if t_ok == n and b_ok == n:
+                label = "always_pass_both"
+            elif t_ok == 0 and b_ok == 0:
+                label = "always_fail_both"
+            elif t_ok == b_ok or ((t_mixed or b_mixed) and n >= 2 and 2 * abs(t_ok - b_ok) < n):
+                label = "high_variance"
+            elif t_ok < b_ok:
+                label = "treatment_regresses"
+            else:
+                label = "discriminating_gain"
+        counts[label] += 1
+        if label == "always_pass_both":
+            non_discriminating.append(name)
+        assertions[name] = {
+            "classification": label,
+            "treatment_rate": t_rate,
+            "baseline_rate": b_rate,
+            "treatment_n": len(t_vals),
+            "baseline_n": len(b_vals),
+        }
+    return {
+        "assertions": assertions,
+        "summary": counts,
+        "non_discriminating": non_discriminating,
+        "token_usage": validated_usage,
+    }

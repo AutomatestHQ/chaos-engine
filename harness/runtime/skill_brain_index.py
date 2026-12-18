@@ -297,7 +297,7 @@ def _collect_skill_entries(project: Path) -> tuple[str, dict[str, str], list[dic
     stat_parts: list[str] = [commit, json.dumps(addon_digests, sort_keys=True)]
 
     for sm, cluster, source_kind in candidates:
-        if sm.is_symlink() or not sm.is_file():
+        if sm.is_symlink() or sm.parent.is_symlink() or not sm.is_file():
             continue
         raw = sm.read_bytes()
         sha = hashlib.sha256(raw).hexdigest()
