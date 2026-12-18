@@ -115,7 +115,12 @@ def _is_binary_image(path: str, handle=None, *, file_size: int | None = None) ->
     except OSError:
         return False
     if suffix == ".png":
-        return len(header) >= 16 and header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR"
+        return (
+            len(header) >= 16
+            and header[:8] == b"\x89PNG\r\n\x1a\n"
+            and header[8:12] == b"\x00\x00\x00\x0d"
+            and header[12:16] == b"IHDR"
+        )
     if suffix in (".jpg", ".jpeg"):
         return len(header) >= 4 and header[:3] == b"\xff\xd8\xff" and header[3] in _JPEG_MARKERS
     if suffix == ".webp":
@@ -127,7 +132,7 @@ def _is_binary_image(path: str, handle=None, *, file_size: int | None = None) ->
         ):
             return False
         riff_size = int.from_bytes(header[4:8], "little")
-        return riff_size >= 8 and (file_size is None or riff_size + 8 == file_size)
+        return riff_size >= 12 and (file_size is None or riff_size + 8 == file_size)
     return False
 
 
@@ -151,17 +156,29 @@ def deny_reason(tool_name: object, tool_input: object, cwd: str | None = None) -
         return None
     is_image = False
     if size >= ANY_BYTES and suffix in IMAGE_SUFFIXES:
+        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
         try:
-            with open(path, "rb") as handle:
-                fst = os.fstat(handle.fileno())
+            fd = os.open(path, flags)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            is_image = False
+        else:
+            try:
+                fst = os.fstat(fd)
                 if not stat.S_ISREG(fst.st_mode):
                     return None
                 size = fst.st_size
                 if size < ANY_BYTES:
                     return None
-                is_image = _is_binary_image(path, handle, file_size=size)
-        except OSError:
-            return None
+                with os.fdopen(fd, "rb") as handle:
+                    fd = -1
+                    is_image = _is_binary_image(path, handle, file_size=size)
+            except OSError:
+                is_image = False
+            finally:
+                if fd >= 0:
+                    os.close(fd)
     name = path.replace("\\", "/").rsplit("/", 1)[-1] or path
     if is_image:
         if size < IMAGE_BYTES:

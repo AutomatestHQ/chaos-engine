@@ -170,16 +170,24 @@ def test_large_read_deny_binary_images(tmp_path: Path):
     valid_jpg = write("ok.jpg", jpg_magic, 300_000)
     valid_jpeg = write("ok.jpeg", jpg_magic, 300_000)
     valid_webp = write("ok.webp", webp_head(300_000), 300_000)
+    valid_webp_vp8l = write("ok_vp8l.webp", webp_head(300_000, b"VP8L"), 300_000)
+    valid_webp_vp8x = write("ok_vp8x.webp", webp_head(300_000, b"VP8X"), 300_000)
     upper_png = write("UPPER.PNG", png_magic, 300_000)
     upper_jpg = write("UPPER.JPG", jpg_magic, 300_000)
     upper_webp = write("UPPER.WEBP", webp_head(300_000), 300_000)
     spoof_png = write("spoof.png", b"not an image ", 300_000)
     mismatch_png = write("mismatch.png", jpg_magic, 300_000)
     no_ihdr_png = write("no_ihdr.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIDAT", 300_000)
+    bad_ihdr_len_png = write("bad_ihdr_len.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0cIHDR", 300_000)
     bad_jpg_marker = write("bad_marker.jpg", b"\xff\xd8\xff\x00", 300_000)
     polyglot_webp = write("polyglot.webp", webp_head(300_000 - 16), 300_000)
+    oversize_riff_webp = write("oversize_riff.webp", b"RIFF" + (300_001).to_bytes(4, "little") + b"WEBPVP8 ", 300_000)
     truncated_webp = tmp_path / "short.webp"
     truncated_webp.write_bytes(b"RIFF\x04\x00\x00\x00WEBP")
+    short_webp_8 = tmp_path / "short8.webp"
+    short_webp_8.write_bytes(b"RIFF" + (8).to_bytes(4, "little") + b"WEBPVP8 ")
+    short_webp_11 = tmp_path / "short11.webp"
+    short_webp_11.write_bytes(b"RIFF" + (11).to_bytes(4, "little") + b"WEBPVP8 \x00\x00\x00")
     near_cap_png = write_sparse("near_cap.png", png_magic, rule.IMAGE_BYTES - 1)
     huge_png = write_sparse("huge.png", png_magic, rule.IMAGE_BYTES)
     subdir = tmp_path / "dir.png"
@@ -193,10 +201,21 @@ def test_large_read_deny_binary_images(tmp_path: Path):
     assert log_deny is not None and "Read denied" in log_deny and "image cap" not in log_deny
     assert rule.deny_reason("read", {"file_path": str(log_edge)}) is None
 
-    for allowed in (valid_png, valid_jpg, valid_jpeg, valid_webp, upper_png, upper_jpg, upper_webp, near_cap_png):
+    for allowed in (
+        valid_png,
+        valid_jpg,
+        valid_jpeg,
+        valid_webp,
+        valid_webp_vp8l,
+        valid_webp_vp8x,
+        upper_png,
+        upper_jpg,
+        upper_webp,
+        near_cap_png,
+    ):
         assert rule.deny_reason("read", {"file_path": str(allowed)}) is None, allowed.name
 
-    for denied in (spoof_png, mismatch_png, no_ihdr_png, bad_jpg_marker, polyglot_webp):
+    for denied in (spoof_png, mismatch_png, no_ihdr_png, bad_ihdr_len_png, bad_jpg_marker, polyglot_webp, oversize_riff_webp):
         msg = rule.deny_reason("read", {"file_path": str(denied)})
         assert msg is not None and "Read denied" in msg and "image cap" not in msg, denied.name
 
@@ -212,4 +231,14 @@ def test_large_read_deny_binary_images(tmp_path: Path):
         assert rule._is_binary_image(str(fifo)) is False
     assert rule._is_binary_image(str(valid_png)) is True
     assert rule._is_binary_image(str(truncated_webp)) is False
+    assert rule._is_binary_image(str(short_webp_8)) is False
+    assert rule._is_binary_image(str(short_webp_11)) is False
     assert rule._is_binary_image(str(tmp_path / "missing.png")) is False
+    if os.name == "posix" and hasattr(os, "geteuid") and os.geteuid() != 0:
+        unreadable_png = write("unreadable.png", b"not an image ", 300_000)
+        try:
+            unreadable_png.chmod(0o000)
+            msg = rule.deny_reason("read", {"file_path": str(unreadable_png)})
+            assert msg is not None and "Read denied" in msg and "image cap" not in msg, unreadable_png.name
+        finally:
+            unreadable_png.chmod(0o644)

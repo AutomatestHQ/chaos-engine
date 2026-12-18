@@ -203,12 +203,15 @@ def _event_commands(tool_name: str, tool_input: object) -> tuple[str, ...]:
 
 
 def _tool_response_payload(event: dict) -> object:
-    """Return the first non-None tool response payload across supported host keys."""
+    """Return the first non-empty tool response payload across supported host keys."""
+    fallback: object = None
     for key in ("tool_response", "tool_result", "toolResponse"):
         value = event.get(key)
-        if value is not None:
+        if value not in (None, {}, ""):
             return value
-    return None
+        if fallback is None and value is not None:
+            fallback = value
+    return fallback
 
 
 def _tool_result_failed(event_name: str, result: object) -> bool:
@@ -228,8 +231,12 @@ def _tool_result_failed(event_name: str, result: object) -> bool:
     else:
         has_error = False
     code = result.get("exit_code")
+    if isinstance(code, str):
+        code = code.strip() or None
     if code is None:
         code = result.get("exitCode")
+        if isinstance(code, str):
+            code = code.strip() or None
     bad_exit = isinstance(code, bool) or code not in {0, None, "0"}
     return bool(
         result.get("isError") is True

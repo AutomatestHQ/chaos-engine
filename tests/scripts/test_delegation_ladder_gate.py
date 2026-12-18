@@ -1743,14 +1743,21 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
     guard_mod = importlib.util.module_from_spec(guard_spec)
     guard_spec.loader.exec_module(guard_mod)
 
-    # _tool_response_payload supports toolResponse camelCase and skips None values.
+    # _tool_response_payload supports toolResponse camelCase and skips None, {}, and "".
     assert guard_mod._tool_response_payload({"toolResponse": {"error": "boom"}}) == {"error": "boom"}
     assert guard_mod._tool_response_payload(
         {"tool_response": None, "tool_result": {"error": "boom"}}
     ) == {"error": "boom"}
+    assert guard_mod._tool_response_payload(
+        {"tool_response": {}, "tool_result": {"error": "boom"}}
+    ) == {"error": "boom"}
+    assert guard_mod._tool_response_payload(
+        {"tool_response": "", "toolResponse": {"error": "boom"}}
+    ) == {"error": "boom"}
+    assert guard_mod._tool_response_payload({"tool_response": {}, "tool_result": ""}) == {}
 
-    # Antigravity normalize_hook_input preserves top-level error when tool_response is None or {}.
-    for empty_resp in (None, {}):
+    # Antigravity normalize_hook_input preserves top-level error only when all response keys are empty.
+    for empty_resp in (None, {}, ""):
         raw = {
             "host": "antigravity",
             "conversationId": "conv-973-r1",
@@ -1761,15 +1768,43 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
         }
         normalized = KERNEL.normalize_hook_input(raw)
         assert normalized["tool_response"] == {"isError": True, "error": "dispatch failed"}, empty_resp
-    preserved = KERNEL.normalize_hook_input({
-        "host": "antigravity",
-        "conversationId": "conv-973-r1",
+    # Native Antigravity payload without explicit host field still projects genuine errors.
+    native_agy = KERNEL.normalize_hook_input({
+        "conversationId": "conv-973-r2",
         "hookEventName": "PostToolUse",
-        "toolCall": {"id": "tc-agy-ok", "name": "invoke_subagent", "args": {}},
-        "error": "ignored",
-        "tool_response": {"output": "ok"},
+        "toolCall": {"id": "tc-agy-native", "name": "invoke_subagent", "args": {}},
+        "error": {"message": "boom"},
     })
-    assert preserved["tool_response"] == {"output": "ok"}
+    assert native_agy["tool_response"] == {"isError": True, "error": {"message": "boom"}}
+    # Missing conversationId or toolCall with unknown host does not project.
+    no_agy_marker = KERNEL.normalize_hook_input({
+        "hookEventName": "PostToolUse",
+        "toolCall": {"id": "tc-x", "name": "invoke_subagent", "args": {}},
+        "error": "boom",
+    })
+    assert "tool_response" not in no_agy_marker
+    # Existing tool_response / tool_result / toolResponse is never shadowed by top-level error.
+    for resp_key in ("tool_response", "tool_result", "toolResponse"):
+        preserved = KERNEL.normalize_hook_input({
+            "host": "antigravity",
+            "conversationId": "conv-973-r1",
+            "hookEventName": "PostToolUse",
+            "toolCall": {"id": "tc-agy-ok", "name": "invoke_subagent", "args": {}},
+            "error": "ignored",
+            resp_key: {"output": "ok"},
+        })
+        assert preserved.get("tool_response") != {"isError": True, "error": "ignored"}, resp_key
+        assert preserved[resp_key] == {"output": "ok"}, resp_key
+    # Empty/whitespace/zero/false/empty-container errors are ignored.
+    for benign_err in ("", "   ", False, 0, 0.0, {}, [], None):
+        ignored = KERNEL.normalize_hook_input({
+            "host": "antigravity",
+            "conversationId": "conv-973-r2",
+            "hookEventName": "PostToolUse",
+            "toolCall": {"id": "tc-agy-benign", "name": "invoke_subagent", "args": {}},
+            "error": benign_err,
+        })
+        assert "tool_response" not in ignored, benign_err
 
     # _tool_result_failed matrix.
     for failing in (
@@ -1777,6 +1812,10 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
         {"error": 1},
         {"error": 0.5},
         {"exit_code": None, "exitCode": 1},
+        {"exit_code": "", "exitCode": 1},
+        {"exit_code": 1},
+        {"exit_code": "1"},
+        {"exit_code": 2},
         {"exit_code": True},
         {"exit_code": False},
         {"ok": False},
@@ -1791,9 +1830,14 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
         {"error": False},
         {"error": 0},
         {"error": 0.0},
+        {"exit_code": ""},
+        {"exit_code": "   "},
+        {"exit_code": " 0 "},
         {"exit_code": "0"},
         {"exit_code": 0},
+        {"exit_code": None},
         {"exit_code": None, "exitCode": 0},
+        {"exit_code": "   ", "exitCode": " 0 "},
         {"ok": True},
         {"success": True},
     ):
@@ -1855,6 +1899,21 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
         assert isinstance(denial, str) and "review-rounds" in denial, bad_line
         assert GATE.rollback_review_round(bad_repo, tool_call_id="c-bad", session_id="sess-a") is False
 
+    # Legacy row without session_id cannot be reused by a new session to bypass the 2-review cap.
+    legacy_cap_repo = tmp_path / "repo-973-legacy-cap"
+    lcstate = legacy_cap_repo / ".chaos-engine-state"
+    (legacy_cap_repo / ".git").mkdir(parents=True)
+    lcstate.mkdir(parents=True)
+    (lcstate / "review-rounds.json").write_text(json.dumps({"subjects": {"subj-973-r1": 1}}), encoding="utf-8")
+    (lcstate / "review-rounds.jsonl").write_text(
+        json.dumps({"subject": "subj-973-r1", "tool_call_id": "leg-same"}) + "\n",
+        encoding="utf-8",
+    )
+    assert GATE.record_review_round(rev_in, legacy_cap_repo, tool_call_id="leg-same", session_id="sess-new") is None
+    assert GATE._review_subjects(legacy_cap_repo).get("subj-973-r1") == 2
+    capped_leg = GATE.check_review_chain(rev_in, legacy_cap_repo)
+    assert capped_leg is not None and "(2/2)" in capped_leg
+
     # Legacy row without session_id still rolls back cleanly.
     legacy_repo = tmp_path / "repo-973-legacy"
     lstate = legacy_repo / ".chaos-engine-state"
@@ -1897,7 +1956,7 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
     ]
     assert isinstance(GATE._review_subjects(crash_repo), dict)
 
-    # Simulated crash on record JSONL append keeps recorded >= logged (no lockout).
+    # Catchable JSONL append OSError restores prior review-rounds.json (no phantom round burned).
     def fail_append(self: Path, mode: str = "r", *args, **kwargs):
         if self.name == "review-rounds.jsonl" and "a" in mode:
             raise OSError("disk full")
@@ -1907,7 +1966,15 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
         err = GATE.record_review_round(rev_in, crash_repo, tool_call_id="cr-2", session_id="sess-c")
     assert err == "delegation ladder: cannot record the review round."
     subjects_after = GATE._review_subjects(crash_repo)
-    assert isinstance(subjects_after, dict) and subjects_after.get("subj-973-r1") == 1
+    assert isinstance(subjects_after, dict) and subjects_after.get("subj-973-r1") == 0
+
+    # When review-rounds.json did not previously exist, failed append unlinks it.
+    fresh_repo = tmp_path / "repo-973-fresh-fail"
+    (fresh_repo / ".git").mkdir(parents=True)
+    with mock.patch.object(Path, "open", autospec=True, side_effect=fail_append):
+        err = GATE.record_review_round(rev_in, fresh_repo, tool_call_id="cr-3", session_id="sess-c")
+    assert err == "delegation ladder: cannot record the review round."
+    assert not (fresh_repo / ".chaos-engine-state" / "review-rounds.json").exists()
 
 
 

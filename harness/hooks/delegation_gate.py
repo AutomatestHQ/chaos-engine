@@ -8,6 +8,7 @@ that does not match a receipt for that rule.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -1403,7 +1404,7 @@ def record_review_round(
                 return replayed
             log_counts, active_calls = replayed
             if call_id and any(
-                s == subject and _session_matches(entry_sid, sid)
+                s == subject and entry_sid == sid
                 for s, entry_sid in active_calls.get(call_id, ())
             ):
                 return None
@@ -1421,10 +1422,19 @@ def record_review_round(
                 row["session_id"] = sid
             line = json.dumps(row, separators=(",", ":")) + "\n"
             path.parent.mkdir(parents=True, exist_ok=True)
+            prev_json = path.read_bytes() if path.is_file() else None
             # Write JSON counter first so a crash before JSONL append keeps recorded >= logged.
             _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
-            with log_path.open("a", encoding="utf-8") as handle:
-                handle.write(line)
+            try:
+                with log_path.open("a", encoding="utf-8") as handle:
+                    handle.write(line)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    if prev_json is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        _atomic_write_text(path, prev_json.decode("utf-8"))
+                raise
     except (OSError, TimeoutError):
         return "delegation ladder: cannot record the review round."
     return None
