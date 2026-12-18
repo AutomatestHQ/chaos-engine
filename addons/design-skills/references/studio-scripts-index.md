@@ -23,14 +23,14 @@ Canonical index of every executable script in `addons/design-skills/scripts/` so
 - `synth_bgm_sfx.py` — Procedural background music bed and UI SFX synthesizer for short-form edits.
 - `motion_graphics_gate.py` — Motion graphics timing, hold, flash, and easing verification gate.
 - `human_cue.py` — Human-review cue marker extraction and inspection helper.
-- `uncaptioned_speech.py` — Detect speech segments lacking active caption coverage.
+- `uncaptioned_speech.py` — Detect speech segments lacking active caption coverage (pairs with [`speech-clip-content-qa.md`](../../course-studio/references/speech-clip-content-qa.md)).
 
 ## Branding, Proofing, Decks & Watchers
 
 - `brief_contract.py` — Validate structured creative brief contracts before production begins.
 - `design_round.py` — Manage iterative design review rounds and screenshot capture sets.
 - `blind_ab_pair.py` — Generate randomized blind A/B pairs for impartial visual/audio preference checks.
-- `c2pa_provenance.py` — Attach and verify C2PA content provenance metadata on generated media assets.
+- `c2pa_provenance.py` — Attach and verify C2PA content provenance metadata on generated media assets (workflow & `PROVENANCE.md` template: [`ai-asset-provenance.md`](ai-asset-provenance.md)).
 - `deck_audit.py` — Audit presentation slide decks (`.pptx`/source) for spacing, contrast, and typography parity.
 - `glyph_coverage.py` — Check font files for required Latin/Arabic/UI glyph coverage before rendering.
 - `title_scope_gate.py` — Verify title-card scope, word count, and visual hierarchy budgets.

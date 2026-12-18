@@ -353,8 +353,10 @@ def _command_target_paths(commands: tuple[str, ...]) -> list[str]:
         idx = 0
         while idx < len(tokens):
             tok = tokens[idx]
-            if tok in {"-C", "--project", "--repo"} and idx + 1 < len(tokens):
-                found.append(tokens[idx + 1])
+            if tok in {"-C", "--project", "--repo", "cd", "chdir", "pushd"} and idx + 1 < len(tokens):
+                next_tok = tokens[idx + 1]
+                if next_tok not in {"--", "-", "~"} and not next_tok.startswith("$"):
+                    found.append(next_tok)
                 idx += 2
                 continue
             if tok.startswith(("--project=", "--repo=")):
@@ -1029,6 +1031,15 @@ def session_retrieve_gap(project: Path, session_id: str) -> str | None:
             repo_path = Path(raw_repo)
             if not repo_path.is_dir():
                 continue
+            try:
+                _up_rj = _load_user_paths_rj() if "_load_user_paths_rj" in globals() else None
+                if _up_rj is None:
+                    from runtime import user_paths as _up_rj  # type: ignore[no-redef]
+                if _up_rj.is_user_payload_root(repo_path):
+                    continue
+            except Exception:
+                if repo_path.parent.name == "payload" and (repo_path / "tool.py").is_file():
+                    continue
             gap = _single_project_retrieve_gap(repo_path, session_id)
             if gap:
                 return f"{gap} --repo {repo_path}"

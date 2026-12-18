@@ -377,6 +377,8 @@ def _resolve_project_root(cwd: Path | str | None = None) -> Path:
         current = raw.resolve()
     except OSError:
         current = raw
+    while not current.exists() and current != current.parent:
+        current = current.parent
     if current.is_file():
         current = current.parent
     for part_name in (".chaos-engine", ".chaos-engine-state"):

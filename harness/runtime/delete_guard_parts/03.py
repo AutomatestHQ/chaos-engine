@@ -1041,6 +1041,21 @@ def _worktree_locked(path: Path) -> bool:
     return (git_dir / "locked").is_file()
 
 
+def _is_ce_store_snapshot_worktree(wt_path: Path) -> bool:
+    """True when *wt_path* is ChaosEngine's own detached ``<git-common-dir>/chaos-engine/store-snapshot``."""
+    try:
+        resolved = wt_path.resolve()
+        if resolved.name != "store-snapshot" or resolved.parent.name != "chaos-engine":
+            return False
+        proc = _git(wt_path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return False
+        expected = (Path(proc.stdout.strip()).resolve() / "chaos-engine" / "store-snapshot").resolve()
+        return resolved == expected and _is_linked_worktree(wt_path)
+    except OSError:
+        return False
+
+
 def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
     hit = never_touch(wt_path)
     if hit:
@@ -1051,6 +1066,8 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
         return "refused `git worktree remove` on primary checkout or non-worktree path"
     if _worktree_locked(wt_path):
         return f"refused `git worktree remove`: `{wt_path}` is locked (another session)"
+    if _is_ce_store_snapshot_worktree(wt_path):
+        return ""
     status = _git(wt_path, "status", "--porcelain", "--ignored", "--untracked-files=all")
     if status.returncode != 0:
         return f"refused `git worktree remove`: git status failed for `{wt_path}`"

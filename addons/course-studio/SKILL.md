@@ -14,3 +14,4 @@ Optional add-on installed only with `--with-course-studio`.
 - [course_preflight.py](scripts/course_preflight.py): validate AI disclosure, pricing/coupon validity window, video loudness (`-14`/`-16 LUFS`), caption completeness, and cross-chapter slide-deck WCAG coherence.
 - [DESIGN-SPEC.md](references/DESIGN-SPEC.md): `1920x1080` slide-deck palette, contrast (`>= 4.5:1`), and layout coherence spec.
 - [short-form-video-production-and-qc.md](references/short-form-video-production-and-qc.md): `1080x1920` vertical 5-beat arc, Face-Exclusion Zone (`y: 120..860`), vocal-pocket audio, and 10-point `--audit-storyboard` QC.
+- [speech-clip-content-qa.md](references/speech-clip-content-qa.md): spoken-content publishability filter, post-edit full rescan, word-timestamp cuts, title meaning preservation, RAW-vs-normalized ASR split, `<= 2 s` / `<= 10%` hard-mute cap, whole-file loudness meter, and post-upload captions-OFF verification.

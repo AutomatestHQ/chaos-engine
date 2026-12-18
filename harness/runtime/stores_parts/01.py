@@ -537,6 +537,14 @@ def _refresh_graphify(
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def _stores_state_dir(cwd: Path) -> Path:
+    try:
+        from runtime.user_paths import workspace_state_dir
+        return workspace_state_dir(cwd)
+    except Exception:
+        return Path(cwd) / ".chaos-engine-state"
+
+
 def _write_brain_map(cwd: Path, graph_out: Path, palace: Path) -> Path:
     """Compact god-node and room card. Never larger than 600 bytes."""
     nodes: list[dict] = []
@@ -588,7 +596,7 @@ def _write_brain_map(cwd: Path, graph_out: Path, palace: Path) -> Path:
         cut = raw.rfind(b"\n")
         if cut > 0:
             raw = raw[: cut + 1]
-    destination = cwd / ".chaos-engine-state" / "brain-map.md"
+    destination = _stores_state_dir(cwd) / "brain-map.md"
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(raw)
     return destination
@@ -749,6 +757,25 @@ def _prune_orphaned_snapshot_locks(common: Path, snapshot: Path) -> list[Path]:
             removed.append(lock_path)
         except OSError:
             continue
+    return removed
+
+
+def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
+    """Remove and prune the detached ``store-snapshot`` worktree cleanly."""
+    snapshot = store_snapshot_path(common)
+    removed = False
+    if snapshot.exists() or snapshot.is_symlink():
+        try:
+            _git(cwd, "worktree", "remove", "--force", str(snapshot))
+            removed = True
+        except RuntimeError:
+            if snapshot.exists() and not snapshot.is_symlink():
+                shutil.rmtree(snapshot, ignore_errors=True)
+                removed = True
+    try:
+        _git(cwd, "worktree", "prune")
+    except RuntimeError:
+        pass
     return removed
 
 
@@ -1264,35 +1291,57 @@ def refresh(
                 return 0
             primary = resolve_primary_root(cwd)
             snapshot = ensure_store_snapshot(cwd, common, revision)
-            if "graphify" in selected and not _component_current(cwd, "graphify"):
-                scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
-                try:
-                    _refresh_graphify(
+            wall_cap = store_if_stale_wall_seconds() if if_stale else None
+            def _bounded_invoke(argv: list[str], run_cwd: Path):
+                completed = run_until_stalled(
+                    argv,
+                    cwd=run_cwd,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    stdin=subprocess.DEVNULL,
+                    wall_clock_seconds=wall_cap,
+                    max_wall_clock_seconds=wall_cap,
+                    extend_wall_on_progress=False,
+                )
+                if completed.returncode != 0:
+                    detail = (completed.stderr or completed.stdout or "command failed").strip()
+                    raise RuntimeError(detail or "command failed")
+                return completed.returncode
+            active_invoke = _bounded_invoke if (if_stale and invoke is subprocess.run and wall_cap is not None) else invoke
+            try:
+                if "graphify" in selected and not _component_current(cwd, "graphify"):
+                    scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
+                    try:
+                        _refresh_graphify(
+                            cwd,
+                            snapshot=snapshot,
+                            scratch=scratch,
+                            revision=revision,
+                            invoke=active_invoke,
+                        )
+                    finally:
+                        shutil.rmtree(scratch, ignore_errors=True)
+                if "mempalace" in selected and not _component_current(cwd, "mempalace"):
+                    _refresh_mempalace(
                         cwd,
                         snapshot=snapshot,
-                        scratch=scratch,
+                        primary=primary,
                         revision=revision,
-                        invoke=invoke,
+                        invoke=active_invoke,
                     )
-                finally:
-                    shutil.rmtree(scratch, ignore_errors=True)
-            if "mempalace" in selected and not _component_current(cwd, "mempalace"):
-                _refresh_mempalace(
-                    cwd,
-                    snapshot=snapshot,
-                    primary=primary,
-                    revision=revision,
-                    invoke=invoke,
-                )
-            if "memory" in selected and (not _component_current(cwd, "memory") or explicit_components):
-                _refresh_memory(
-                    cwd,
-                    primary=primary,
-                    common=common,
-                    revision=revision,
-                    invoke=invoke,
-                    explicit=explicit_components,
-                )
+                if "memory" in selected and (not _component_current(cwd, "memory") or explicit_components):
+                    _refresh_memory(
+                        cwd,
+                        primary=primary,
+                        common=common,
+                        revision=revision,
+                        invoke=active_invoke,
+                        explicit=explicit_components,
+                    )
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                cleanup_store_snapshot(cwd, common)
+                raise
     except RefreshBusy:
         if not if_stale:
             raise

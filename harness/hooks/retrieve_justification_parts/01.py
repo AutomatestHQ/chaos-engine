@@ -663,11 +663,19 @@ def _with_repo_flag(reason: str, project: Path, workspace_root: Path | None) -> 
     if workspace_root is None:
         return reason
     try:
-        if Path(project).resolve() == Path(workspace_root).resolve():
+        resolved_project = Path(project).resolve()
+        if resolved_project == Path(workspace_root).resolve():
             return reason
     except OSError:
         return reason
-    resolved_project = Path(project).resolve()
+    try:
+        from runtime import user_paths as _up_rj
+
+        if _up_rj.is_user_payload_root(resolved_project):
+            return reason
+    except Exception:
+        if resolved_project.parent.name == "payload" and (resolved_project / "tool.py").is_file():
+            return reason
     return re.sub(
         r"(retrieve\s+--store\s+graphify)",
         lambda match: f"{match.group(1)} --repo {resolved_project}",

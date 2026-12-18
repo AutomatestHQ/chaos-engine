@@ -80,7 +80,10 @@ page, poster, slide, or video frame.
   space does not fix it. In headings and card titles join Latin-term lists
   with the Arabic comma «،»; body text keeps «و».
 - Bilingual lines: an RTL paragraph plus a separate LTR paragraph in the
-  same style; never mix both directions in one paragraph.
+  same style; never mix both directions in one paragraph. Match punctuation to
+  script (Latin `?` in LTR, Arabic `؟` in RTL), keep trailing marks on the body
+  baseline, and zoom-crop mixed-script overlays to inspect shared baseline, word
+  gaps, and ambiguous bold glyphs.
 - RTL accordion arrows do not mirror: down when closed, up when open.
 - Code blocks are exempt from the measure rule but must scroll inside their
   own box, never the page.

@@ -195,7 +195,8 @@ def retrieve(
         raise ValueError("query required")
     if len(cleaned) > QUERY_MAX:
         raise ValueError(f"query exceeds {QUERY_MAX} characters")
-    root = _resolve_repo_root(repo) if repo is not None else project_root(project)
+    target_arg = repo if repo is not None else project
+    root = _resolve_repo_root(target_arg) if (repo is not None or (project is not None and Path(project).expanduser().exists())) else project_root(project)
     if store is None and mode != "impact":
         receipt = _retrieve_routed(
             cleaned,
@@ -428,8 +429,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--store", default=None)
     parser.add_argument("--wing", default=None)
     parser.add_argument("--room", default=None)
-    parser.add_argument("--project", type=Path, default=None)
-    parser.add_argument("--repo", type=Path, default=None, help="target sibling repository path for cross-repo retrieval")
+    parser.add_argument("--project", type=Path, default=None, help="target repository or external shared-brain path (parity with --repo)")
+    parser.add_argument("--repo", type=Path, default=None, help="target sibling repository or external shared-brain path for cross-repo retrieval")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--host", default=os.environ.get("CHAOS_ENGINE_HOST"))
     parser.add_argument("--mode", choices=RETRIEVE_MODES, default="search")
@@ -452,6 +453,8 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as error:
             print(str(error), file=sys.stderr)
             return 2
+    elif args.project is not None and Path(args.project).expanduser().exists():
+        target_proj = _resolve_repo_root(args.project)
     if args.scope == "overlay":
         import runtime.explore as explore_mod
 

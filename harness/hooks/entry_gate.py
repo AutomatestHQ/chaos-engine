@@ -143,6 +143,10 @@ def resolve_entry_root(root: Path | None = None) -> Path:
         resolved = Path(os.path.abspath(str(base)))
     except OSError:
         resolved = base
+    while not resolved.exists() and resolved != resolved.parent:
+        resolved = resolved.parent
+    if resolved.is_file():
+        resolved = resolved.parent
     parts = resolved.parts
     if ".agents" in parts:
         idx = parts.index(".agents")

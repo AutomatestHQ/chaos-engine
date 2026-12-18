@@ -25,6 +25,7 @@ Load this when the owner asks for a consultant or a product owner, or a scope cu
 - A decision names ship, defer, or close-only, and the behavior.
 - Parallel streams keep disjoint files.
 - Do not restore FILE_CAP. Do not raise SIZE_CAP or BUNDLE_CAP unless the measured tree is already over and the owner ordered those bytes merged. Name the measured size in the cap comment.
+- Billing, subscription, and refund actions follow [billing-action-verification.md](references/billing-action-verification.md) (live source, policy first, 5-state lifecycle, explicit owner approval before submit).
 
 ## Prompt
 

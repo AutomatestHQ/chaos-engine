@@ -34,7 +34,7 @@ If a delete-guard requires an upstream, push a start commit first, then delete i
 
 ## Skill and reference edits
 
-A change under `harness/skills/` or `harness/references/` runs the skill-doc contract on pre-push and in the Offline step `Skill-doc contract`. Full commands stay in one owner file. Other cards point at that owner. Load [drift guards and ratchets](references/drift-guards-and-ratchets.md) when adding automated doc, metric-count, `#anchor`/`#L<n>` link, `.gitignore`, or XML parity checks.
+A change under `harness/skills/` or `harness/references/` runs the skill-doc contract on pre-push and in the Offline step `Skill-doc contract`. Full commands stay in one owner file. Other cards point at that owner. Load [drift guards and ratchets](references/drift-guards-and-ratchets.md) when adding automated doc, metric-count, `#anchor`/`#L<n>` link, `.gitignore`, or XML parity checks. Load [privacy-safe authoring](references/privacy-safe-authoring.md) before exporting skills, lessons, or public issues (zero forbidden PII/client/financial data, archive-as-evidence rule, two-layer pre-publish scan).
 
 ## SHA-bound review
 

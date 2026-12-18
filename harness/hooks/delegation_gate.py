@@ -1664,9 +1664,52 @@ def _is_harness_script(resolved_script: Path) -> bool:
     return False
 
 
-def _python_sources(command: str, cwd: Path) -> list[str]:
+def _statement_cd_target(statement: str, cwd: Path) -> Path | None:
     try:
-        words = shlex.split(command)
+        words = shlex.split(statement)
+    except ValueError:
+        return None
+    if not words or words[0] not in {"cd", "chdir", "pushd"}:
+        return None
+    args = words[1:]
+    if args and args[0] == "--":
+        args = args[1:]
+    if not args or args[0] in {"-", "~"} or args[0].startswith("$"):
+        return None
+    target = Path(args[0]).expanduser()
+    if not target.is_absolute():
+        target = Path(cwd) / target
+    return _resolve_existing_ancestor(target)
+
+
+def _iter_statements_with_cwd_dg(command: str, cwd: Path) -> list[tuple[str, Path]]:
+    cur = Path(cwd)
+    out: list[tuple[str, Path]] = []
+    cleaned = _strip_quoted_heredocs_dg(command)
+    for statement in _split_shell_statements_dg(cleaned):
+        out.append((statement, cur))
+        next_dir = _statement_cd_target(statement, cur)
+        if next_dir is not None:
+            cur = next_dir
+    return out
+
+
+_READONLY_SCRIPT_FLAGS_DG = frozenset({"-h", "--help", "-V", "--version"})
+_HELP_HANDLER_RE_DG = re.compile(r"\b(?:argparse|ArgumentParser|OptionParser|click|typer)\b|['\"](?:--help|-h|--version|-V)['\"]")
+
+
+def _script_invoked_for_help_dg(script_text: str, trailing_args: list[str]) -> bool:
+    for arg in trailing_args:
+        if arg == "--":
+            return False
+        if arg in _READONLY_SCRIPT_FLAGS_DG:
+            return _HELP_HANDLER_RE_DG.search(script_text) is not None
+    return False
+
+
+def _python_sources_for_statement(statement: str, cwd: Path) -> list[str]:
+    try:
+        words = shlex.split(statement)
     except ValueError:
         return []
     sources: list[str] = []
@@ -1706,6 +1749,7 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
                 index += 1
         if not seen_module and not seen_code and index < len(words) and not words[index].startswith("-"):
             script = Path(words[index])
+            trailing_args = words[index + 1 :]
             if not script.is_absolute():
                 script = Path(cwd) / script
             try:
@@ -1726,10 +1770,19 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             except OSError:
                 pass
             try:
-                sources.append(script.read_text(encoding="utf-8")[:_SCRIPT_READ_MAX])
+                script_text = script.read_text(encoding="utf-8")[:_SCRIPT_READ_MAX]
+                if not _script_invoked_for_help_dg(script_text, trailing_args):
+                    sources.append(script_text)
             except (OSError, UnicodeError):
                 pass
             index += 1
+    return sources
+
+
+def _python_sources(command: str, cwd: Path) -> list[str]:
+    sources: list[str] = []
+    for statement, eff_cwd in _iter_statements_with_cwd_dg(command, cwd):
+        sources.extend(_python_sources_for_statement(statement, eff_cwd))
     if "<<" in command and ("\n" in command or "\r" in command):
         lines = command.splitlines()
         li = 0
@@ -1757,11 +1810,18 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
     return sources
 
 
+_NON_PATH_CHARS_DG = frozenset("\n\r\t|{}*?[]<>\"'")
+
+
 def _product_edit_path(raw: str, cwd: Path) -> str | None:
     text = raw.strip()
-    if not text or text.startswith(("http://", "https://")):
+    if not text or text.startswith(("http://", "https://", "#", "(?:", "^(", "\\")):
         return None
     if "/" not in text and "\\" not in text:
+        return None
+    if any(ch in _NON_PATH_CHARS_DG for ch in text) or "(?:" in text or "^(" in text or "\\n" in text:
+        return None
+    if " " in text and len(text.split()) > 6:
         return None
     path = Path(text)
     if not path.is_absolute():
@@ -2465,8 +2525,7 @@ def _split_shell_statements_dg(command: str) -> list[str]:
 
 def _shell_product_paths(command: str, cwd: Path) -> list[str]:
     found: list[str] = []
-    cleaned = _strip_quoted_heredocs_dg(command)
-    for statement in _split_shell_statements_dg(cleaned):
+    for statement, eff_cwd in _iter_statements_with_cwd_dg(command, cwd):
         try:
             words = shlex.split(statement)
         except ValueError:
@@ -2492,13 +2551,13 @@ def _shell_product_paths(command: str, cwd: Path) -> list[str]:
                         if not word.startswith("--") and word.endswith("m"):
                             skip_next = True
                         continue
-                named = _shell_path(word, cwd)
+                named = _shell_path(word, eff_cwd)
                 if named and named not in found:
                     found.append(named)
         if head != "printf":
             continue
         for raw in _redirect_targets(statement):
-            named = _shell_path(raw, cwd)
+            named = _shell_path(raw, eff_cwd)
             if named and named not in found:
                 found.append(named)
     return found
@@ -2818,14 +2877,50 @@ def stop_summary(cwd: Path, *, session_id: str = "") -> str:
 def _script_targets(blobs: list[str], cwd: Path) -> list[str]:
     targets: list[str] = []
     for blob in blobs:
-        for source in _python_sources(blob, cwd):
-            for path in _script_product_paths(source, cwd):
-                if path not in targets:
-                    targets.append(path)
+        for statement, eff_cwd in _iter_statements_with_cwd_dg(blob, cwd):
+            for source in _python_sources_for_statement(statement, eff_cwd):
+                for path in _script_product_paths(source, eff_cwd):
+                    if path not in targets:
+                        targets.append(path)
+        if "<<" in blob and ("\n" in blob or "\r" in blob):
+            for source in _python_heredoc_sources(blob):
+                for path in _script_product_paths(source, cwd):
+                    if path not in targets:
+                        targets.append(path)
         for path in _shell_product_paths(blob, cwd):
             if path not in targets:
                 targets.append(path)
     return targets
+
+
+def _python_heredoc_sources(command: str) -> list[str]:
+    sources: list[str] = []
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return sources
+    lines = command.splitlines()
+    li = 0
+    while li < len(lines):
+        opener = lines[li]
+        match = _unquoted_heredoc_match_dg(opener)
+        if match is None:
+            li += 1
+            continue
+        delim = match.group("delim")
+        before_op, _, after_op = opener.partition(match.group(0))
+        li += 1
+        body_lines: list[str] = []
+        while li < len(lines):
+            body_line = lines[li]
+            li += 1
+            if body_line.strip() == delim:
+                break
+            body_lines.append(body_line)
+        head_toks = _heredoc_pipeline_tokens_dg(before_op, after_op)
+        if any(_PY_BIN.fullmatch(Path(tok).name) is not None for tok in head_toks):
+            body_text = "\n".join(body_lines).strip()
+            if body_text:
+                sources.append(body_text[:_SCRIPT_READ_MAX])
+    return sources
 
 
 def _orchestrate_script_denial(

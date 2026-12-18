@@ -6,7 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Documented head-SHA review binding, GitHub HTTP 422 self-review `COMMENT` verdicts, merge-only re-review checklists, negative-tested quality gates (no constant-True/bypass flags, input-limited warnings, 2-option A/B), `changelog.d/` + glob test discovery for parallel PRs, and `set -a` env-file export in shell wrappers.
+- Documented head-SHA review binding, GitHub HTTP 422 self-review `COMMENT` verdicts, merge-only re-review checklists, negative-tested quality gates (no constant-True/bypass flags, input-limited warnings, 2-option A/B), `changelog.d/` + glob test discovery for parallel PRs, and `set -a` env-file export in shell wrappers; compacted `test-design.md` under its 80-line cap (`#970`).
+- Added operational and multi-agent distilled specs and references (`#960`–`#967`): external review triage (`review_findings_log.md`), billing/refund 5-state verification, privacy-safe authoring & archive-as-evidence gate, speech-clip content QA (`<= 2 s` / `<= 10%` mute cap), AI-asset provenance (`PROVENANCE.md`), live rich-editor/RTL composer & identity-switch hygiene, and orchestrator delivery proof / usage economy / hook transparency / headless CLI consult guardrails; regenerated `harness/manifests/harness-index.json`.
+- Added automated retrospective distillation & shared-brain manifest staleness detection (`harness/runtime/retro_distill.py`, `tool.py retro distill`) and bounded `--if-stale` store refresh with `store-snapshot` cleanup on timeout/interrupt (`#968`).
+- Fixed multi-repo `cd` relative path resolution, read-only `--help` script inspection and regex-literal filtering in `delegation_gate`, non-existent non-repo leaf path handling in `entry_gate`/`lifecycle`/`guard_parts/03.py`, user-payload exclusion in Stop `--repo` hints, delete-guard exemptions for gitignored venv/caches and ChaosEngine's `store-snapshot` worktree, user-scope store/state isolation in `stores.py`, and `retrieve --project`/`--repo` parity with `dependency-pointer-missing` local fallback (`#969`).
 
 ## 1.20261218.7 - 2026-12-18
 

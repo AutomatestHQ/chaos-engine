@@ -1435,6 +1435,30 @@ def _is_linked_worktree_root(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink() and (path / ".git").is_file() and _is_linked_worktree(path)
 
 
+_RECREATABLE_IGNORED_NAMES = frozenset({
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "node_modules",
+})
+
+
+def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[str]) -> bool:
+    """True when every status line under *path* is gitignored (``!!``) and inside a known venv/cache dir."""
+    if not dirty_lines or not all(line.startswith("!! ") for line in dirty_lines):
+        return False
+    try:
+        rel = path.resolve().relative_to(top.resolve())
+    except (OSError, ValueError):
+        return False
+    if not rel.parts:
+        return False
+    return any(part in _RECREATABLE_IGNORED_NAMES for part in rel.parts)
+
+
 def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:
     linked_top = _is_linked_worktree(top)
     if path != top and _is_linked_worktree_root(path):
@@ -1451,6 +1475,8 @@ def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:
         return "git status failed"
     dirty = [line for line in status.stdout.splitlines() if line.strip()]
     if dirty:
+        if _is_gitignored_recreatable_cache(path, top, dirty):
+            return ""
         if linked_top:
             remaining = _remaining_non_ce_dirty(top, lines=dirty)
             if not remaining:

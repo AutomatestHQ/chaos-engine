@@ -669,7 +669,7 @@ Report the triage result, the depth you took, and only the points that depth inc
 
 License: MIT.
 
-One send rule for every irreversible external send. Job skills point here.
+One send rule for every irreversible external send. Job skills point here. For subscriptions, plan changes, and refunds, also follow [`billing-action-verification.md`](../skills/owner-consult/references/billing-action-verification.md).
 This file is not a skill and it is not always loaded.
 
 ### Rule

@@ -243,7 +243,7 @@ def _keeps_in_tree_stores(cwd: Path, primary: Path) -> bool:
     if (cwd / ".chaos-engine").is_dir() or (primary / ".chaos-engine").is_dir():
         return True
     common = resolve_common_dir(cwd)
-    if common is not None and (common / "chaos-engine").exists():
+    if common is not None and _store_populated("palace", common / "chaos-engine" / "mempalace"):
         return True
     return (cwd / "graphify-out").exists() or (primary / "graphify-out").exists()
 
@@ -1769,6 +1769,15 @@ def restore_palace_database(cwd: Path, snapshot: Path) -> str:
 
 STORE_COMMAND_WALL_SECONDS = 900
 DEFAULT_STORE_MAX_WALL_SECONDS = 7200
+DEFAULT_IF_STALE_MAX_WALL_SECONDS = 300
+
+
+def store_if_stale_wall_seconds() -> float | None:
+    """Bounded wall-clock ceiling for ``stores refresh --if-stale`` (default 300s; 0/none = unbounded)."""
+    return _parse_wall_budget_env(
+        "CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS",
+        float(DEFAULT_IF_STALE_MAX_WALL_SECONDS),
+    )
 
 
 def _parse_wall_budget_env(name: str, default: float | None) -> float | None:
@@ -1802,8 +1811,15 @@ def _run(
     cwd: Path,
     *,
     progress_paths: list[Path] | tuple[Path, ...] | None = None,
+    max_wall_clock_seconds: float | None = None,
+    extend_wall_on_progress: bool = True,
 ) -> None:
     if runner is subprocess.run:
+        effective_max_wall = (
+            store_max_wall_seconds()
+            if max_wall_clock_seconds is None
+            else max_wall_clock_seconds
+        )
         completed = run_until_stalled(
             command,
             cwd=cwd,
@@ -1812,8 +1828,8 @@ def _run(
             check=False,
             stdin=subprocess.DEVNULL,
             wall_clock_seconds=store_wall_seconds(),
-            max_wall_clock_seconds=store_max_wall_seconds(),
-            extend_wall_on_progress=True,
+            max_wall_clock_seconds=effective_max_wall,
+            extend_wall_on_progress=extend_wall_on_progress,
             progress_paths=progress_paths,
         )
         if completed.returncode != 0:
