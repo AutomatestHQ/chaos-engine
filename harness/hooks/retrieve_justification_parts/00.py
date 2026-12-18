@@ -278,12 +278,27 @@ def project_root(start: Path | None = None) -> Path:
     return here
 
 
+def _resolve_existing_ancestor_rj(path: Path) -> Path:
+    probe = path
+    tail: list[str] = []
+    while not probe.exists():
+        parent = probe.parent
+        if parent == probe:
+            break
+        tail.append(probe.name)
+        probe = parent
+    try:
+        base = probe.resolve()
+    except OSError:
+        base = probe
+    for part in reversed(tail):
+        base = base / part
+    return base
+
+
 def _repo_root_for_target(path: Path) -> Path | None:
     """Return enclosing ChaosEngine or git repo root if *path* lies inside one."""
-    try:
-        cur = path.resolve()
-    except OSError:
-        cur = path
+    cur = _resolve_existing_ancestor_rj(path)
     try:
         if cur.is_file():
             cur = cur.parent

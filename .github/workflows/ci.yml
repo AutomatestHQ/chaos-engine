@@ -274,7 +274,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -294,15 +294,6 @@ jobs:
           tests/scripts/test_secret_guard_7177.py
           tests/scripts/test_chaos_engine_kernel.py
           tests/scripts/test_issue_448_parity.py
-
-      - name: macOS offline installer tests
-        if: runner.os == 'macOS'
-        env:
-          CHAOS_ENGINE_SKIP_TOOLS: "1"
-        run: >-
-          python -m pytest -q -n auto --dist worksteal -p no:cacheprovider
-          tests/installer
-          tests/scripts/test_chaos_engine_exit2_fidelity.py
 
       - name: Windows kernel startup median
         if: runner.os == 'Windows'
@@ -328,6 +319,45 @@ jobs:
           print(f"kernel startup median: {median:.1f} ms")
           raise SystemExit(1 if median > 80 else 0)
           PY
+
+      - name: Hook path latency
+        shell: bash
+        run: python3 scripts/ci/hook_latency.py
+
+  core-macos:
+    name: Core macos-15-intel
+    needs: offline-checks
+    if: needs.offline-checks.outputs.core == 'true'
+    # Decoupled from macos-latest arm64 pool so Core CI does not starve behind installer-contract.
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-py
+        with:
+          packages: pytest pyyaml pytest-xdist
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Core hooks rules and runtime tests
+        run: >-
+          python -m pytest -q -n auto --dist worksteal -p no:cacheprovider
+          tests/scripts/test_hook_parity.py
+          tests/scripts/test_quality_gate_hooks.py
+          tests/scripts/test_secret_guard_7177.py
+          tests/scripts/test_chaos_engine_kernel.py
+          tests/scripts/test_issue_448_parity.py
+
+      - name: macOS offline installer tests
+        env:
+          CHAOS_ENGINE_SKIP_TOOLS: "1"
+        run: >-
+          python -m pytest -q -n auto --dist worksteal -p no:cacheprovider
+          tests/installer
+          tests/scripts/test_chaos_engine_exit2_fidelity.py
 
       - name: Hook path latency
         shell: bash

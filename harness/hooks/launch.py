@@ -575,8 +575,45 @@ def note_hook_time() -> None:
     record_hook_time(root, _HOOK_NOTE["event"] or "unknown", (time.perf_counter() - started) * 1000.0)
 
 
+_USER_PATHS_LAUNCH_MOD = None
+
+
+def _user_paths_launch():
+    global _USER_PATHS_LAUNCH_MOD
+    if _USER_PATHS_LAUNCH_MOD is not None:
+        return _USER_PATHS_LAUNCH_MOD
+    here = pathlib.Path(__file__).resolve()
+    candidates = [
+        here.parents[1] / "runtime" / "user_paths.py",
+        here.parents[2] / "harness" / "runtime" / "user_paths.py" if len(here.parents) > 2 else None,
+        _user_data_dir() / "current" / "runtime" / "user_paths.py",
+    ]
+    for cand in candidates:
+        if cand is not None and cand.is_file():
+            try:
+                mod = _ce_load_module("_ce_user_paths_launch", cand, cache=True)
+                _USER_PATHS_LAUNCH_MOD = mod
+                return mod
+            except Exception:
+                continue
+    return None
+
+
+def _workspace_state_dir(root: pathlib.Path) -> pathlib.Path:
+    base = root if isinstance(root, pathlib.Path) else pathlib.Path(root)
+    if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file() or (base / ".chaos-engine-state").is_dir():
+        return base / ".chaos-engine-state"
+    mod = _user_paths_launch()
+    if mod is not None and hasattr(mod, "workspace_state_dir"):
+        try:
+            return mod.workspace_state_dir(base)
+        except Exception:
+            pass
+    return base / ".chaos-engine-state"
+
+
 def record_hook_time(root: pathlib.Path, event: str, elapsed_ms: float) -> None:
-    path = root / ".chaos-engine-state" / "hook-time.jsonl"
+    path = _workspace_state_dir(root) / "hook-time.jsonl"
     line = json.dumps(
         {"event": event or "unknown", "ms": round(float(elapsed_ms), 3)},
         separators=(",", ":"),
@@ -591,7 +628,7 @@ def record_hook_time(root: pathlib.Path, event: str, elapsed_ms: float) -> None:
 
 def read_hook_time(root: pathlib.Path) -> dict[str, object]:
     """Sum the session hook counter. Missing file is zero, not an error."""
-    path = root / ".chaos-engine-state" / "hook-time.jsonl"
+    path = _workspace_state_dir(root) / "hook-time.jsonl"
     total_ms = 0.0
     count = 0
     by_event: dict[str, dict[str, float]] = {}
@@ -665,7 +702,7 @@ def _python_pointer_paths(base: pathlib.Path | None) -> list[pathlib.Path]:
     state_env = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
     xdg_state = os.environ.get("XDG_STATE_HOME", "").strip()
     local_app = os.environ.get("LOCALAPPDATA", "").strip()
-    ptrs: list[pathlib.Path] = ([base / HOOK_PYTHON_POINTER] if base is not None else [])
+    ptrs: list[pathlib.Path] = ([_workspace_state_dir(base) / "hook-python"] if base is not None else [])
     if state_env:
         ptrs.append(pathlib.Path(state_env) / "hook-python")
     if xdg_state:
@@ -779,7 +816,9 @@ def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None, *, cwd: 
             except Exception:
                 pass
     overlay_roots = _overlay_roots(path)
-    ptr = base / HOOK_PYTHON_POINTER
+    ptr = _workspace_state_dir(base) / "hook-python"
+    if not ptr.is_file():
+        ptr = base / HOOK_PYTHON_POINTER
     try:
         py = ptr.read_text(encoding="utf-8").strip() if ptr.is_file() else ""
         if (not py or not os.path.isfile(py) or _is_windows_store_python_stub(py)) and sys.version_info < HOOK_PYTHON_FLOOR:
@@ -1122,7 +1161,7 @@ def _note_project_layer(start: pathlib.Path, data: str | None) -> None:
     root = _project_root(start, data)
     if not session or root is None:
         return
-    path = root / ".chaos-engine-state" / "sessions" / f"{session}.layer"
+    path = _workspace_state_dir(root) / "sessions" / f"{session}.layer"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         path.write_text("project\n", encoding="utf-8")
@@ -1133,7 +1172,7 @@ def _user_should_defer(start: pathlib.Path, data: str | None) -> bool:
     root = _project_root(start, data)
     if not session or root is None:
         return False
-    return (root / ".chaos-engine-state" / "sessions" / f"{session}.layer").is_file()
+    return (_workspace_state_dir(root) / "sessions" / f"{session}.layer").is_file()
 
 
 def _early_exit_ok(host: str, event: str | None) -> None:
