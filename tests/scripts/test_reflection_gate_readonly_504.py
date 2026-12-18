@@ -548,6 +548,28 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
         self.assertEqual(str(self.reflection.ledger_path(self.sid)), rcpt_doc["ledgerPath"])
         self.assertIsNone(self.reflection.pending_checkpoint(self.sid))
 
+    def test_948_replan_double_quoted_rca_allowed_and_injection_blocked(self) -> None:
+        intake = _load("architect_intake_948", runtime_root(ROOT) / "architect_intake.py")
+        allowed = (
+            'python3 .chaos-engine/tool.py architect replan --rca "a; b && c | d > out; rm old"',
+            'python3 .chaos-engine/tool.py architect replan --task t1 --rca="foo; bar"',
+            "python3 .chaos-engine/tool.py architect replan --rca 'a; b'",
+        )
+        for cmd in allowed:
+            self.assertTrue(intake._architect_diagnostic_command(cmd), cmd)
+        blocked = (
+            'python3 .chaos-engine/tool.py architect replan --rca "a; $(rm -rf /)"',
+            'python3 .chaos-engine/tool.py architect replan --rca "a; `id`"',
+            'python3 .chaos-engine/tool.py architect replan --rca "a; b" && rm -rf /',
+            'python3 .chaos-engine/tool.py architect replan --rca "a; b" > /tmp/x',
+            "python3 .chaos-engine/tool.py architect replan --rca 'x\\' ; rm -rf / '",
+            "python3 .chaos-engine/tool.py plan \\' ; rm -rf / '",
+            "git status \\' && rm -rf / '",
+            'python3 .chaos-engine/tool.py status; rm -rf /',
+        )
+        for cmd in blocked:
+            self.assertFalse(intake._architect_diagnostic_command(cmd), cmd)
+
 
 if __name__ == "__main__":
     unittest.main()

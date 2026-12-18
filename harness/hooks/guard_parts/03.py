@@ -225,10 +225,49 @@ def _delegation_block(
     if hasattr(module, "begin_diff"):
         with contextlib.suppress(Exception):
             module.begin_diff(cwd, tool_name, tool_input, commands)
+    parent_sid = _event_parent_session_id(event)
     try:
-        return module.writer_block(tool_name, tool_input, commands, cwd, commit_review=False, is_subagent=bool(event.get("agent_id") or event.get("agentId")), session_id=_scope_session(event), call_id=_tool_call_id(event)) or ""
+        return (
+            module.writer_block(
+                tool_name,
+                tool_input,
+                commands,
+                cwd,
+                commit_review=False,
+                is_subagent=bool(event.get("agent_id") or event.get("agentId")) or bool(event.get("subagent_id") or event.get("subagentId") or parent_sid),
+                session_id=_scope_session(event),
+                call_id=_tool_call_id(event),
+                parent_session_id=parent_sid,
+            )
+            or ""
+        )
     except TypeError:
-        return module.writer_block(tool_name, tool_input, commands, cwd, commit_review=False, is_subagent=bool(event.get("agent_id") or event.get("agentId"))) or ""
+        try:
+            return (
+                module.writer_block(
+                    tool_name,
+                    tool_input,
+                    commands,
+                    cwd,
+                    commit_review=False,
+                    is_subagent=bool(event.get("agent_id") or event.get("agentId")) or bool(event.get("subagent_id") or event.get("subagentId") or parent_sid),
+                    session_id=_scope_session(event),
+                    call_id=_tool_call_id(event),
+                )
+                or ""
+            )
+        except TypeError:
+            return (
+                module.writer_block(
+                    tool_name,
+                    tool_input,
+                    commands,
+                    cwd,
+                    commit_review=False,
+                    is_subagent=bool(event.get("agent_id") or event.get("agentId")) or bool(event.get("subagent_id") or event.get("subagentId") or parent_sid),
+                )
+                or ""
+            )
 
 
 def _delegation_commit_review(
@@ -1072,6 +1111,134 @@ def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -
     return True
 
 
+_SAFE_TRACKED_PY_ATTRS = frozenset({
+    "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs",
+    "touch", "open",
+})
+
+
+def _inline_python_anti_bypass_safe(
+    raw_seg: str,
+    cwd: Path,
+    data_dir: str,
+    state_dir: str,
+    protected_markers: tuple[str, ...],
+) -> bool:
+    """True when inline python3 -c AST resolves all mutating targets outside protected paths."""
+    if _has_command_substitution(raw_seg):
+        return False
+    if _UNQUOTED_REDIRECT_RE.search(_strip_shell_quotes(raw_seg)):
+        return False
+    code = _extract_inline_python_code(raw_seg)
+    if not code:
+        return False
+    import ast as _ast
+
+    try:
+        tree = _ast.parse(code)
+    except (SyntaxError, ValueError, TypeError):
+        return False
+    pa = _prompt_ast()
+    allowed_imports = pa._PY_ALLOWED_IMPORTS
+    banned_names = pa._PY_BANNED_NAMES
+    disallowed_attrs = pa._PY_MUTATING_ATTRS - _SAFE_TRACKED_PY_ATTRS
+    call_funcs = {node.func for node in _ast.walk(tree) if isinstance(node, _ast.Call)}
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Import):
+            if any(str(a.name or "") not in allowed_imports for a in node.names):
+                return False
+        elif isinstance(node, _ast.ImportFrom):
+            mod = str(node.module or "")
+            allowed_exports = pa._PY_ALLOWED_FROM_EXPORTS.get(mod)
+            if node.level != 0 or not allowed_exports:
+                return False
+            for alias in node.names:
+                if alias.name == "*" or alias.name not in allowed_exports:
+                    return False
+        elif isinstance(node, _ast.Name):
+            if node.id in banned_names:
+                return False
+            if node.id == "open" and node not in call_funcs:
+                return False
+        elif isinstance(node, _ast.Attribute):
+            if node.attr.startswith("_") or node.attr in disallowed_attrs:
+                return False
+            if node.attr in _SAFE_TRACKED_PY_ATTRS and node not in call_funcs:
+                return False
+        elif isinstance(node, _ast.Call):
+            if not isinstance(node.func, (_ast.Name, _ast.Attribute)):
+                return False
+    dg = _delegation_module()
+    if dg is None or not hasattr(dg, "_ast_mutating_paths"):
+        return False
+    targets = dg._ast_mutating_paths(code)
+    if targets is None:
+        return False
+    for raw_p in targets:
+        if _match_anti_bypass_marker(raw_p):
+            return False
+        try:
+            p = Path(os.path.expanduser(raw_p))
+            abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").casefold()
+        except OSError:
+            return False
+        if (
+            abs_p == data_dir
+            or abs_p.startswith(data_dir + "/")
+            or (state_dir and abs_p == f"{state_dir}/identity-policy.json")
+            or any(m in abs_p for m in protected_markers)
+        ):
+            return False
+    return True
+
+
+_ANTI_BYPASS_CODE_LANGS = frozenset({
+    "bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell",
+    "python", "python3", "py", "node", "nodejs", "deno", "bun", "perl", "ruby",
+})
+
+
+_ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
+
+
+def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
+    """Strip quoted non-code data/markdown heredoc bodies (keeping shell/python/node heredocs)."""
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return command
+    lines = command.splitlines()
+    out: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        out.append(line)
+        match = _unquoted_heredoc_match(line, _DESTRUCTIVE_HEREDOC_OP)
+        if match is None or not match.group("quote"):
+            index += 1
+            continue
+        lang, pipe_langs, redirect_targets = _heredoc_opener_targets(line)
+        keep_body = True
+        if lang in _ANTI_BYPASS_SAFE_DATA_HEADS:
+            keep_body = (
+                any(
+                    (not plang) or plang in _ANTI_BYPASS_CODE_LANGS or re.fullmatch(r"python3(?:\.\d+)?", plang)
+                    for plang in pipe_langs
+                )
+                or any(cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS) for cand in redirect_targets)
+            )
+        delim = match.group("delim")
+        index += 1
+        while index < len(lines):
+            body_line = lines[index]
+            if body_line.strip() == delim:
+                out.append(body_line)
+                index += 1
+                break
+            if keep_body:
+                out.append(body_line)
+            index += 1
+    return "\n".join(out)
+
+
 def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
     if _is_exempt_shell(tool_name, tool_input):
         return ""
@@ -1099,14 +1266,15 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                     )
         except Exception:
             pass
-    for cmd in raw_commands:
-        low_cmd = cmd.casefold()
+    for raw_cmd in raw_commands:
+        cmd = _strip_data_heredocs_for_anti_bypass(raw_cmd)
         matched_marker = _match_anti_bypass_marker(cmd)
         if matched_marker:
             segs = _split_raw_shell_segments(cmd)
             if segs and all(
                 (not _match_anti_bypass_marker(s))
                 or (".chaos-engine/hooks/" not in s.casefold() and reflection_recovery(s, cwd=cwd))
+                or (_INLINE_PY_EXEC_RE.match(_strip_shell_quotes(s).strip()) and _inline_python_anti_bypass_safe(s, cwd, data_dir, state_dir, protected_markers))
                 for s in segs
             ):
                 continue
@@ -1150,15 +1318,32 @@ def _record_identity_health(host: str, event_name: str, tier: str, policy: str, 
     return False
 
 
+def _event_parent_session_id(event: dict) -> str:
+    return str(
+        event.get("parent_session_id")
+        or event.get("parentSessionId")
+        or event.get("parent_conversation_id")
+        or event.get("parentConversationId")
+        or ""
+    ).strip()
+
+
 def _scope_session(event: dict) -> str:
     root_session_id = str(event.get("session_id") or event.get("sessionId") or "")
+    if not root_session_id:
+        root_session_id = str(event.get("conversation_id") or event.get("conversationId") or "")
     agent = (
         event.get("agent_id")
         or event.get("agentId")
         or event.get("subagent_id")
         or event.get("subagentId")
     )
-    return reflection.scope_session_id(root_session_id, agent)
+    scoped = reflection.scope_session_id(root_session_id, agent)
+    if scoped and ":agent:" not in scoped:
+        parent_id = _event_parent_session_id(event)
+        if parent_id and parent_id != scoped:
+            return reflection.scope_session_id(parent_id, scoped)
+    return scoped
 
 
 def _kernel_block(
@@ -1199,14 +1384,33 @@ def _kernel_block(
         if hasattr(justification, "record_cross_repo"):
             if target_proj.resolve() != ws_proj.resolve():
                 justification.record_cross_repo(ws_proj, target_proj, session_id=session_id)
-        read_reason = justification.file_read_block_reason(
-            project=target_proj,
-            event_name=str(normalized.name or event_name),
-            tool_name=str(normalized.tool_name or tool_name),
-            tool_input=tool_input if isinstance(tool_input, dict) else {},
-            commands=commands,
-            session_id=session_id,
-        )
+        try:
+            read_reason = justification.file_read_block_reason(
+                project=target_proj,
+                event_name=str(normalized.name or event_name),
+                tool_name=str(normalized.tool_name or tool_name),
+                tool_input=tool_input if isinstance(tool_input, dict) else {},
+                commands=commands,
+                session_id=session_id,
+                parent_session_id=_event_parent_session_id(event),
+                is_subagent=bool(
+                    event.get("agent_id")
+                    or event.get("agentId")
+                    or event.get("subagent_id")
+                    or event.get("subagentId")
+                    or _event_parent_session_id(event)
+                    or ":agent:" in str(session_id or "")
+                ),
+            )
+        except TypeError:
+            read_reason = justification.file_read_block_reason(
+                project=target_proj,
+                event_name=str(normalized.name or event_name),
+                tool_name=str(normalized.tool_name or tool_name),
+                tool_input=tool_input if isinstance(tool_input, dict) else {},
+                commands=commands,
+                session_id=session_id,
+            )
         if read_reason:
             return _deny(event, event_name, tool_name, read_reason), normalized
         impact_kwargs = {
@@ -1216,12 +1420,29 @@ def _kernel_block(
             "session_id": session_id,
             "tool_input": tool_input if isinstance(tool_input, dict) else {},
         }
+        event_parent_sid = _event_parent_session_id(event)
+        event_is_sub = bool(
+            event.get("agent_id")
+            or event.get("agentId")
+            or event.get("subagent_id")
+            or event.get("subagentId")
+            or event_parent_sid
+            or ":agent:" in str(session_id or "")
+        )
         try:
             impact_reason = justification.impact_edit_block_reason(
-                **impact_kwargs, workspace_root=ws_proj
+                **impact_kwargs,
+                workspace_root=ws_proj,
+                parent_session_id=event_parent_sid,
+                is_subagent=event_is_sub,
             )
         except TypeError:
-            impact_reason = justification.impact_edit_block_reason(**impact_kwargs)
+            try:
+                impact_reason = justification.impact_edit_block_reason(
+                    **impact_kwargs, workspace_root=ws_proj
+                )
+            except TypeError:
+                impact_reason = justification.impact_edit_block_reason(**impact_kwargs)
         if impact_reason:
             return _deny(event, event_name, tool_name, impact_reason), normalized
     research_reason = _research_before_mutation_reason(

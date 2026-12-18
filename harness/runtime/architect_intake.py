@@ -232,6 +232,11 @@ _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
     re.IGNORECASE,
 )
+_ARCHITECT_REPLAN_CMD = _LazyPattern(
+    r"^(?:\S*python(?:3(?:\.\d+)?)?\s+)?"
+    r"\S*(?:tool\.py|architect_escalation\.py)\s+architect\s+replan\b",
+    re.IGNORECASE,
+)
 _SHELL_COMPOSITION = _LazyPattern(
     r"&&|\|\||[;&|]|\r|\n|\$\(|`|<\(|>\(",
     re.IGNORECASE,
@@ -537,9 +542,72 @@ def escalation_state(project: Path, session_id: str) -> dict | None:
     return payload
 
 
+def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
+    """Strip POSIX single-quoted literals (respecting unquoted `\\'` escapes) and optional safe double quotes."""
+    out: list[str] = []
+    idx = 0
+    n = len(text)
+    while idx < n:
+        ch = text[idx]
+        if ch == "\\" and idx + 1 < n:
+            out.append(text[idx : idx + 2])
+            idx += 2
+            continue
+        if ch == "'":
+            end = idx + 1
+            while end < n:
+                if text[end] == "'":
+                    end += 1
+                    break
+                end += 1
+            out.append(" ")
+            idx = end
+            continue
+        if ch == '"':
+            end = idx + 1
+            closed = False
+            while end < n:
+                if text[end] == "\\" and end + 1 < n:
+                    end += 2
+                    continue
+                if text[end] == '"':
+                    closed = True
+                    end += 1
+                    break
+                end += 1
+            if strip_safe_double and closed and not _has_unescaped_dquote_expansion(text[idx + 1 : end - 1]):
+                out.append(" ")
+            else:
+                out.append(text[idx:end])
+            idx = end
+            continue
+        out.append(ch)
+        idx += 1
+    return "".join(out)
+
+
 def _single_quoted_stripped(text: str) -> str:
-    # Single quotes suppress expansion. Double quotes still run $(...) and backticks.
-    return re.sub(r"'(?:\\'|[^'])*'", " ", text)
+    # Single quotes suppress all escaping and expansion in POSIX sh; unquoted \' is literal '.
+    return _strip_quoted_literals(text, strip_safe_double=False)
+
+
+def _has_unescaped_dquote_expansion(body: str) -> bool:
+    idx = 0
+    n = len(body)
+    while idx < n:
+        ch = body[idx]
+        if ch == "\\" and idx + 1 < n:
+            idx += 2
+            continue
+        if ch == "`" or (ch == "$" and idx + 1 < n and body[idx + 1] == "("):
+            return True
+        idx += 1
+    return False
+
+
+def _strip_safe_double_quotes(text: str) -> str:
+    """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
+    return _strip_quoted_literals(text, strip_safe_double=True)
 
 
 def _architect_diagnostic_command(command: str) -> bool:
@@ -547,6 +615,8 @@ def _architect_diagnostic_command(command: str) -> bool:
     if not text:
         return True
     visible = _single_quoted_stripped(text)
+    if _ARCHITECT_REPLAN_CMD.match(visible):
+        visible = _strip_safe_double_quotes(text)
     if _SHELL_MUTATION_MARKER.search(visible):
         return False
     if _REFLECTION_RECEIPT.match(visible):

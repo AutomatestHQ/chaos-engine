@@ -261,6 +261,8 @@ def project_root(start: Path) -> Path:
     ``.chaos-engine-state/`` > *start* directory.
     """
     current = start.resolve()
+    while not current.exists() and current != current.parent:
+        current = current.parent
     if current.is_file():
         current = current.parent
     for part_name in (".chaos-engine", ".chaos-engine-state"):
@@ -299,6 +301,42 @@ def _env_session_id() -> str:
         if tier in {"T0", "T1"} and sid.strip():
             return sid.strip()
     return ""
+
+
+def _parent_session_candidates(
+    session_id: str = "",
+    parent_session_id: str = "",
+    *,
+    is_subagent: bool = False,
+) -> list[str]:
+    raw = str(session_id or "").strip()
+    out: list[str] = []
+    explicit = str(parent_session_id or "").strip()
+    if explicit and explicit != raw and explicit not in out:
+        out.append(explicit)
+    if ":agent:" in raw:
+        parent = raw.split(":agent:", 1)[0].strip()
+        if parent and parent != raw and parent not in out:
+            out.append(parent)
+    if is_subagent or ":agent:" in raw:
+        env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
+        if env_parent and env_parent != raw and env_parent not in out:
+            out.append(env_parent)
+    return out
+
+
+def _has_subagent_lineage(
+    session_id: str = "",
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str = "",
+) -> bool:
+    if is_subagent:
+        return True
+    raw = str(session_id or "").strip()
+    return ":agent:" in raw or bool(
+        _parent_session_candidates(raw, parent_session_id=parent_session_id, is_subagent=False)
+    )
 
 
 def _safe_session_key(session_id: str | None) -> str:
@@ -360,27 +398,53 @@ def delegate_receipt_path(root: Path, rung: str, session_id: str = "") -> Path:
     return root / RECEIPTS_DIR / f"{safe_rung}.json"
 
 
-def live_receipts(root: Path, now: float | None = None, *, session_id: str = "") -> list[dict]:
+def _scoped_receipts_for(
+    root: Path, session_id: str, now: float | None = None
+) -> tuple[bool, list[dict]]:
+    safe_sid = _safe_session_key(session_id)
+    if not safe_sid:
+        return False, []
+    s_dir = root / RECEIPTS_DIR / safe_sid
+    s_paths = sorted(s_dir.glob("*.json")) if s_dir.is_dir() else []
+    if s_paths:
+        found: list[dict] = []
+        for path in s_paths:
+            item = _read_receipt_file(path, root, now)
+            if item is not None:
+                found.append(item)
+        return True, found
+    s_primary_path = receipt_path(root, session_id)
+    if s_primary_path.is_file():
+        s_primary = _read_receipt_file(s_primary_path, root, now)
+        return True, ([s_primary] if s_primary is not None else [])
+    return False, []
+
+
+def live_receipts(
+    root: Path,
+    now: float | None = None,
+    *,
+    session_id: str = "",
+    parent_session_id: str = "",
+    is_subagent: bool = False,
+) -> list[dict]:
     """One live receipt per delegate rung, scoped by *session_id* when present.
 
     Session-scoped files win over legacy root-level receipts. Delegate files
     win over the primary receipt file so an expired delegate file cannot be
-    revived by that shared copy.
+    revived by that shared copy. Scoped subagents inherit their parent
+    session's scoped receipts when they have none of their own.
     """
-    safe_sid = _safe_session_key(session_id)
-    if safe_sid:
-        s_dir = root / RECEIPTS_DIR / safe_sid
-        s_paths = sorted(s_dir.glob("*.json")) if s_dir.is_dir() else []
-        if s_paths:
-            found: list[dict] = []
-            for path in s_paths:
-                item = _read_receipt_file(path, root, now)
-                if item is not None:
-                    found.append(item)
-            return found
-        s_primary = _read_receipt_file(receipt_path(root, session_id), root, now)
-        if s_primary is not None:
-            return [s_primary]
+    if session_id:
+        own_present, own = _scoped_receipts_for(root, session_id, now)
+        if own_present:
+            return own
+    for parent_sid in _parent_session_candidates(
+        session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ):
+        parent_present, inherited = _scoped_receipts_for(root, parent_sid, now)
+        if parent_present:
+            return inherited
     directory = root / RECEIPTS_DIR
     paths = sorted(directory.glob("*.json")) if directory.is_dir() else []
     if not paths:
@@ -1000,13 +1064,16 @@ def _path_in_repo(anchored: Path, session_root: Path) -> bool:
     if anchored == session_root or session_root in anchored.parents:
         return True
     for cand in (anchored, *anchored.parents):
-        if (cand / ".git").exists() or (cand / ".chaos-engine").is_dir():
+        if (cand / ".git").exists():
             return True
-        try:
-            if (cand / "skills" / "chaos-engine" / "SKILL.md").is_file():
+        if not _is_non_project_host_root(cand):
+            if (cand / ".chaos-engine").is_dir():
                 return True
-        except (ValueError, OSError):
-            pass
+            try:
+                if (cand / "skills" / "chaos-engine" / "SKILL.md").is_file():
+                    return True
+            except (ValueError, OSError):
+                pass
     return False
 
 
@@ -1033,16 +1100,29 @@ def _direct_edit_block(
     now: float | None,
     *,
     session_id: str = "",
+    parent_session_id: str = "",
+    is_subagent: bool = False,
 ) -> str | None:
     """Allow a product edit in single mode or when that file's project root receipt is direct.
 
     In ``orchestrated`` mode, a direct receipt does not authorize an edit in another root.
     A repair receipt with rung=direct and files permits only paths in that list even in single mode.
     """
-    session_receipts = live_receipts(session_root, now, session_id=session_id)
+    session_receipts = live_receipts(
+        session_root,
+        now,
+        session_id=session_id,
+        parent_session_id=parent_session_id,
+        is_subagent=is_subagent,
+    )
     targets = _edit_targets(tool_input)
     if not targets:
-        if not session_receipts and execution_mode(session_root, session_id=session_id) == "single":
+        if not session_receipts and execution_mode(
+            session_root,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
+        ) == "single":
             return None
         return _edit_denial(session_receipts, None)
     for raw in targets:
@@ -1051,13 +1131,26 @@ def _direct_edit_block(
             continue
         edit_root = project_root(anchored)
         file_receipts = (
-            session_receipts if edit_root == session_root else live_receipts(edit_root, now, session_id=session_id)
+            session_receipts
+            if edit_root == session_root
+            else live_receipts(
+                edit_root,
+                now,
+                session_id=session_id,
+                parent_session_id=parent_session_id,
+                is_subagent=is_subagent,
+            )
         )
         if _brief_path(raw, None) or any(
             _brief_path(raw, item) for item in (*file_receipts, *session_receipts)
         ):
             continue
-        if not file_receipts and execution_mode(edit_root, session_id=session_id) == "single":
+        if not file_receipts and execution_mode(
+            edit_root,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
+        ) == "single":
             _log_direct(edit_root, [raw], session_id=session_id)
             continue
         denied = _edit_denial(file_receipts, raw)
@@ -1307,7 +1400,8 @@ def _small_product_reviewer_denial(tool_input: object, cwd: Path) -> str | None:
 
 
 _SCRIPT_READ_MAX = 262144
-_PY_BIN = re.compile(r"^python(?:3(?:\.\d+)?)?$")
+_PY_BIN = re.compile(r"^python(?:3(?:\.\d+)?)?(?:\.exe)?$", re.IGNORECASE)
+_PY_SHORT_C = re.compile(r"^-[BEqsSuv]*c(.*)$")
 _QUOTED_PATH = re.compile(r"""(?P<q>['"])(?P<path>(?:\\.|(?!\1).){1,500})\1""")
 
 
@@ -1332,11 +1426,19 @@ def _read_mode_file(path: Path) -> str:
     return str(payload.get("mode") or "").strip().casefold()
 
 
-def _raw_session_mode(root: Path, *, session_id: str = "") -> str:
+def _raw_session_mode(
+    root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
+) -> str:
     if session_id:
         scoped = _read_mode_file(session_mode_path(root, session_id))
         if scoped:
             return scoped
+    for parent_sid in _parent_session_candidates(
+        session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ):
+        parent_scoped = _read_mode_file(session_mode_path(root, parent_sid))
+        if parent_scoped:
+            return parent_scoped
     return _read_mode_file(root / SESSION_MODE_NAME)
 
 
@@ -1359,12 +1461,16 @@ def _config_execution_mode(root: Path) -> str:
     return ""
 
 
-def execution_mode(root: Path, *, session_id: str = "") -> str:
+def execution_mode(
+    root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
+) -> str:
     """Return ``single`` (default) or ``orchestrated`` for *root*."""
     env_mode = os.environ.get("CHAOS_ENGINE_EXECUTION_MODE", "").strip().casefold()
     if env_mode in {"single", "orchestrated"}:
         return env_mode
-    session_mode = _raw_session_mode(root, session_id=session_id)
+    session_mode = _raw_session_mode(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    )
     if session_mode in {"orchestrated", "orchestrate-only"}:
         return "orchestrated"
     if session_mode == "single":
@@ -1385,10 +1491,37 @@ def set_execution_mode(root: Path, mode: str, *, session_id: str = "") -> Path:
     return target
 
 
-def _orchestrate_only(root: Path, *, session_id: str = "") -> bool:
-    return _raw_session_mode(root, session_id=session_id) in {"orchestrate-only", "orchestrated"} or (
-        execution_mode(root, session_id=session_id) == "orchestrated"
-    )
+def _orchestrate_only(
+    root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
+) -> bool:
+    return _raw_session_mode(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ) in {"orchestrate-only", "orchestrated"} or execution_mode(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ) == "orchestrated"
+
+
+def _is_harness_script(resolved_script: Path) -> bool:
+    try:
+        harness_root = Path(__file__).resolve().parents[1]
+        rel_self = resolved_script.relative_to(harness_root).parts
+        if rel_self and (
+            rel_self[0] in {"hooks", "runtime"} or rel_self == ("tool.py",)
+        ):
+            return True
+    except (ValueError, OSError):
+        pass
+    up_mod = _user_paths_dg()
+    if up_mod is not None:
+        try:
+            user_data = up_mod.data_dir().resolve()
+            for sub in ("payload", "current"):
+                base = user_data / sub
+                if resolved_script == base or base in resolved_script.parents:
+                    return True
+        except (OSError, RuntimeError, AttributeError):
+            pass
+    return False
 
 
 def _python_sources(command: str, cwd: Path) -> list[str]:
@@ -1403,34 +1536,50 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             index += 1
             continue
         index += 1
-        if index < len(words) and words[index] == "-c":
-            index += 1
-            if index < len(words):
-                sources.append(words[index])
-                index += 1
-            continue
+        seen_module = False
+        seen_code = False
         while index < len(words) and words[index].startswith("-") and words[index] != "-":
             flag = words[index]
             index += 1
-            if flag in {"-m", "-W", "-X", "-c"} and index < len(words):
-                if flag == "-c":
-                    sources.append(words[index])
+            if flag == "-m" and index < len(words):
+                seen_module = True
                 index += 1
-        if index < len(words) and not words[index].startswith("-"):
+                break
+            if flag == "-c" and index < len(words):
+                sources.append(words[index])
+                index += 1
+                seen_code = True
+                break
+            c_match = _PY_SHORT_C.fullmatch(flag)
+            if c_match is not None:
+                inline_tail = c_match.group(1)
+                if inline_tail:
+                    sources.append(inline_tail)
+                    seen_code = True
+                    break
+                if index < len(words):
+                    sources.append(words[index])
+                    index += 1
+                    seen_code = True
+                    break
+            if flag in {"-W", "-X"} and index < len(words):
+                index += 1
+        if not seen_module and not seen_code and index < len(words) and not words[index].startswith("-"):
             script = Path(words[index])
             if not script.is_absolute():
                 script = Path(cwd) / script
             try:
                 resolved_script = script.resolve()
-                skip = False
-                for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
-                    try:
-                        rel_parts = resolved_script.relative_to(root_cand).parts
-                        if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
-                            skip = True
-                            break
-                    except ValueError:
-                        continue
+                skip = _is_harness_script(resolved_script)
+                if not skip:
+                    for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
+                        try:
+                            rel_parts = resolved_script.relative_to(root_cand).parts
+                            if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                                skip = True
+                                break
+                        except ValueError:
+                            continue
                 if skip:
                     index += 1
                     continue
@@ -1441,6 +1590,30 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             except (OSError, UnicodeError):
                 pass
             index += 1
+    if "<<" in command and ("\n" in command or "\r" in command):
+        lines = command.splitlines()
+        li = 0
+        while li < len(lines):
+            opener = lines[li]
+            match = _unquoted_heredoc_match_dg(opener)
+            if match is None:
+                li += 1
+                continue
+            delim = match.group("delim")
+            before_op, _, after_op = opener.partition(match.group(0))
+            li += 1
+            body_lines: list[str] = []
+            while li < len(lines):
+                body_line = lines[li]
+                li += 1
+                if body_line.strip() == delim:
+                    break
+                body_lines.append(body_line)
+            head_toks = _heredoc_pipeline_tokens_dg(before_op, after_op)
+            if any(_PY_BIN.fullmatch(Path(tok).name) is not None for tok in head_toks):
+                body_text = "\n".join(body_lines).strip()
+                if body_text:
+                    sources.append(body_text[:_SCRIPT_READ_MAX])
     return sources
 
 
@@ -1692,7 +1865,7 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
 
     _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs", "rmtree"}
     _TWO_ARG_BOTH = {"rename", "renames", "replace", "link", "symlink", "move", "move_into", "copy", "copy2", "copyfile", "copytree", "copy_into"}
-    _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to"}
+    _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to", "copy", "copy_into", "move", "move_into"}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -1741,14 +1914,99 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
             elif attr in pa._SCRIPT_MUTATE_METHODS:
                 if not _record_target(func.value):
                     return None
+            elif attr in pa._OS_SHUTIL_MUTATE:
+                return None
     return raw_paths
+
+
+_CONTENT_WRITE_METHODS = frozenset({"write", "write_text", "write_bytes", "writelines"})
+
+
+def _mask_non_target_py_literals(source: str) -> str:
+    """Blank literal strings passed purely as print() or .write*() content before regex fallback."""
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, TypeError):
+        return source
+    lines = source.splitlines(keepends=True)
+    if not lines:
+        return source
+    line_bytes = [ln.encode("utf-8") for ln in lines]
+    offsets = [0]
+    for ln in lines:
+        offsets.append(offsets[-1] + len(ln))
+
+    def _byte_col_to_char(row: int, col: int) -> int:
+        raw_bytes = line_bytes[row]
+        if col <= 0:
+            return 0
+        if col >= len(raw_bytes):
+            return len(lines[row])
+        return len(raw_bytes[:col].decode("utf-8", errors="ignore"))
+
+    def _span(node) -> tuple[int, int] | None:
+        lineno = getattr(node, "lineno", None)
+        col = getattr(node, "col_offset", None)
+        end_lineno = getattr(node, "end_lineno", None)
+        end_col = getattr(node, "end_col_offset", None)
+        if None in (lineno, col, end_lineno, end_col):
+            return None
+        if lineno < 1 or end_lineno > len(lines):
+            return None
+        start = offsets[lineno - 1] + _byte_col_to_char(lineno - 1, col)
+        end = offsets[end_lineno - 1] + _byte_col_to_char(end_lineno - 1, end_col)
+        return (start, end) if 0 <= start < end <= len(source) else None
+
+    def _collect_literal_arg(node, out_spans: list[tuple[int, int]]) -> None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if sp := _span(node):
+                out_spans.append(sp)
+        elif isinstance(node, ast.JoinedStr):
+            parent_span = _span(node)
+            has_fv = any(isinstance(part, ast.FormattedValue) for part in node.values)
+            for part in node.values:
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    if sp := _span(part):
+                        # CPython < 3.12 assigns JoinedStr's full span to Constant segments.
+                        if has_fv and parent_span is not None and sp == parent_span:
+                            continue
+                        out_spans.append(sp)
+
+    spans: list[tuple[int, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if isinstance(node.func, ast.Name) and node.func.id == "print":
+            for arg in node.args:
+                _collect_literal_arg(arg, spans)
+            continue
+        if isinstance(node.func, ast.Attribute) and node.func.attr in _CONTENT_WRITE_METHODS:
+            content_nodes = list(node.args[:1]) + [
+                kw.value for kw in node.keywords if kw.arg in {"data", "text", "lines"}
+            ]
+            for arg in content_nodes:
+                _collect_literal_arg(arg, spans)
+    if not spans:
+        return source
+    buf = list(source)
+    for start, end in spans:
+        for i in range(start, end):
+            if buf[i] != "\n":
+                buf[i] = " "
+    return "".join(buf)
 
 
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
     if not _prompt_ast().python_source_mutates_files(source):
         return []
     ast_paths = _ast_mutating_paths(source)
-    candidates = ast_paths if ast_paths is not None else [m.group("path") for m in _QUOTED_PATH.finditer(source)]
+    if ast_paths is not None:
+        candidates = ast_paths
+    else:
+        masked = _mask_non_target_py_literals(source)
+        candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
     found: list[str] = []
     for raw in candidates:
         named = _product_edit_path(raw, cwd)
@@ -1797,9 +2055,197 @@ def _shell_path(raw: str, cwd: Path) -> str | None:
     return _product_edit_path(probe, cwd)
 
 
+_HEREDOC_OP_DG = re.compile(
+    r"<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
+)
+
+
+def _unquoted_heredoc_match_dg(line: str):
+    """Match <<DELIM or <<'DELIM' only when `<<` begins outside plain single/double quotes."""
+    if "<<" not in line:
+        return None
+    n = len(line)
+    flags = [False] * n
+    stack: list[str] = []
+    i = 0
+    while i < n:
+        ch = line[i]
+        top = stack[-1] if stack else ""
+        if top == "sq":
+            if ch == "'":
+                stack.pop()
+            i += 1
+            continue
+        if top == "dq":
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "$" and i + 1 < n and line[i + 1] == "(":
+                flags[i] = True
+                flags[i + 1] = True
+                stack.append("subst")
+                i += 2
+                continue
+            if ch == '"':
+                stack.pop()
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            flags[i] = True
+            flags[i + 1] = True
+            i += 2
+            continue
+        if ch == "'":
+            stack.append("sq")
+            i += 1
+            continue
+        if ch == '"':
+            stack.append("dq")
+            i += 1
+            continue
+        if ch == "$" and i + 1 < n and line[i + 1] == "(":
+            flags[i] = True
+            flags[i + 1] = True
+            stack.append("subst")
+            i += 2
+            continue
+        if top == "subst" and ch == ")":
+            flags[i] = True
+            stack.pop()
+            i += 1
+            continue
+        flags[i] = True
+        i += 1
+    for match in _HEREDOC_OP_DG.finditer(line):
+        pos = match.start()
+        if 0 <= pos < n and flags[pos]:
+            return match
+    return None
+
+
+_SHELL_LANGS_DG = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "fish"})
+_SAFE_DATA_HEREDOC_DG = frozenset({"cat", "gh", "git"})
+_SCRIPT_EXTS_DG = (".sh", ".bash", ".zsh", ".ps1", ".py")
+
+
+def _heredoc_pipeline_tokens_dg(before_op: str, after_op: str) -> list[str]:
+    """Return shell tokens belonging to the statement owning `<<` (before `<<` + after until separator)."""
+    stmt_before = re.split(r"(?:\$\(|&&|\|\||[;&(\{])", before_op)[-1]
+    stmt_after = re.split(r"(?:&&|\|\||[;&\)])", after_op)[0]
+    padded_after = re.sub(r"(\|&|\||>>|>)", r" \1 ", stmt_after)
+    combined = f"{stmt_before} {padded_after}".strip()
+    try:
+        return shlex.split(combined)
+    except ValueError:
+        return combined.split()
+
+
+def _heredoc_needs_body_dg(opener: str, match) -> bool:
+    before_op = opener[: match.start()]
+    after_op = opener[match.end() :]
+    stmt_before = re.split(r"(?:\$\(|&&|\|\||[;&(\{])", before_op)[-1]
+    try:
+        head_toks = shlex.split(stmt_before)
+    except ValueError:
+        head_toks = stmt_before.split()
+    head_lang = Path(head_toks[0]).name.removesuffix(".exe").casefold() if head_toks else ""
+    if head_lang not in _SAFE_DATA_HEREDOC_DG:
+        return True
+    toks = _heredoc_pipeline_tokens_dg(before_op, after_op)
+    for idx, tok in enumerate(toks):
+        if tok in {"|", "|&"} and idx + 1 < len(toks):
+            plang = Path(toks[idx + 1]).name.removesuffix(".exe").casefold()
+            if plang in _SHELL_LANGS_DG or _PY_BIN.fullmatch(plang) is not None:
+                return True
+        cand = tok.rsplit(">", 1)[-1] if ">" in tok else tok
+        if cand.casefold().endswith(_SCRIPT_EXTS_DG):
+            return True
+    return False
+
+
+def _strip_quoted_heredocs_dg(command: str) -> str:
+    """Drop quoted non-shell/data heredoc bodies while preserving shell-executed heredocs."""
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return command
+    lines = command.splitlines()
+    out: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        out.append(line)
+        match = _unquoted_heredoc_match_dg(line)
+        if match is None or not match.group("quote"):
+            index += 1
+            continue
+        keep_body = _heredoc_needs_body_dg(line, match)
+        delim = match.group("delim")
+        index += 1
+        while index < len(lines):
+            body_line = lines[index]
+            index += 1
+            if body_line.strip() == delim:
+                out.append(body_line)
+                break
+            if keep_body:
+                out.append(body_line)
+    return "\n".join(out)
+
+
+def _split_shell_statements_dg(command: str) -> list[str]:
+    """Split shell statements on unquoted &&, ||, ;, or newlines."""
+    statements: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    i = 0
+    n = len(command)
+    while i < n:
+        ch = command[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                buf.append(command[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(command[i + 1])
+            i += 2
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if command.startswith("&&", i) or command.startswith("||", i):
+            seg = "".join(buf).strip()
+            if seg:
+                statements.append(seg)
+            buf = []
+            i += 2
+            continue
+        if ch in {";", "\n", "\r"}:
+            seg = "".join(buf).strip()
+            if seg:
+                statements.append(seg)
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
 def _shell_product_paths(command: str, cwd: Path) -> list[str]:
     found: list[str] = []
-    for statement in re.split(r"&&|\|\||;", command):
+    cleaned = _strip_quoted_heredocs_dg(command)
+    for statement in _split_shell_statements_dg(cleaned):
         try:
             words = shlex.split(statement)
         except ValueError:
@@ -1808,9 +2254,23 @@ def _shell_product_paths(command: str, cwd: Path) -> list[str]:
             continue
         head = Path(words[0]).name
         if head == "mkdir":
+            skip_next = False
+            after_dash = False
             for word in words[1:]:
-                if word.startswith("-"):
+                if skip_next:
+                    skip_next = False
                     continue
+                if not after_dash:
+                    if word == "--":
+                        after_dash = True
+                        continue
+                    if word in {"-m", "--mode", "--context"}:
+                        skip_next = True
+                        continue
+                    if word.startswith("-"):
+                        if not word.startswith("--") and word.endswith("m"):
+                            skip_next = True
+                        continue
                 named = _shell_path(word, cwd)
                 if named and named not in found:
                     found.append(named)
@@ -2154,11 +2614,15 @@ def _orchestrate_script_denial(
     cwd: Path,
     *,
     session_id: str = "",
+    is_subagent: bool = False,
+    parent_session_id: str = "",
+    now: float | None = None,
 ) -> str | None:
     """In orchestrate-only, a script or mkdir/printf write into the worktree names that path.
 
     Outside that mode the same write is allowed and logged as rung=direct.
     A write whose path is outside the worktree, including /tmp, is not a product edit.
+    A delegated paid subagent inheriting an active ``rung=paid`` receipt is also allowed.
     """
     if _SHELL_TOOL.search(tool_name or "") is None:
         return None
@@ -2172,9 +2636,21 @@ def _orchestrate_script_denial(
     targets = _script_targets(blobs, cwd)
     if not targets:
         return None
-    if not _orchestrate_only(root, session_id=session_id):
+    if not _orchestrate_only(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ):
         _log_direct(root, targets, session_id=session_id)
         return None
+    if _has_subagent_lineage(session_id, is_subagent=is_subagent, parent_session_id=parent_session_id):
+        receipts = live_receipts(
+            root,
+            now,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
+        )
+        if any(item.get("rung") == "paid" and validate(item) is None for item in receipts):
+            return None
     return (
         "delegation ladder: orchestrate-only denies a script write to "
         + ", ".join(targets)
@@ -2788,8 +3264,18 @@ def writer_block(
     is_subagent: bool = False,
     session_id: str = "",
     call_id: str = "",
+    parent_session_id: str = "",
 ) -> str | None:
-    if script_denial := _orchestrate_script_denial(tool_name, tool_input, commands, cwd, session_id=session_id):
+    if script_denial := _orchestrate_script_denial(
+        tool_name,
+        tool_input,
+        commands,
+        cwd,
+        session_id=session_id,
+        is_subagent=is_subagent,
+        parent_session_id=parent_session_id,
+        now=now,
+    ):
         return script_denial
     kind = classify(tool_name, tool_input, commands)
     subagent_spawn = _WRITER_TOOL.search(tool_name or "") is not None or kind == "free-writer"
@@ -2809,11 +3295,25 @@ def writer_block(
         _maybe_open_subagent_step(tool_input, cwd, "review", session_id=session_id, call_id=call_id)
         return None
     root = project_root(cwd)
-    receipts = live_receipts(root, now, session_id=session_id)
+    receipts = live_receipts(
+        root,
+        now,
+        session_id=session_id,
+        parent_session_id=parent_session_id,
+        is_subagent=is_subagent,
+    )
     if kind == "direct-edit" and _briefs_only(tool_input, receipts):
         return None
     if kind == "direct-edit":
-        return _direct_edit_block(tool_input, cwd, root, now, session_id=session_id)
+        return _direct_edit_block(
+            tool_input,
+            cwd,
+            root,
+            now,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
+        )
     if len(receipts) > 1:
         if denied := _matched_writer_block(kind, tool_input, commands, cwd, receipts):
             return denied

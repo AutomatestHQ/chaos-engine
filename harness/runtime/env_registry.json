@@ -2169,6 +2169,46 @@
         "installer/bootstrap_parts/06.py"
       ],
       "since": "1.20261215"
+    },
+    {
+      "name": "CHAOS_ENGINE_CHECK_PAYLOAD_FRESHNESS",
+      "class": "internal",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "internal",
+      "effect": "Allow SessionStart payload-freshness notice checks during pytest/unittest test runs.",
+      "read_at": [
+        "hooks/lifecycle.py:694"
+      ],
+      "since": "1.20261218"
+    },
+    {
+      "name": "CHAOS_ENGINE_PARENT_SESSION_ID",
+      "class": "internal",
+      "type": "string",
+      "default": "",
+      "values": "non-empty session id",
+      "optin": "internal",
+      "effect": "Parent session identifier inherited by delegated subagent hooks when the child session ID lacks an inline :agent: suffix.",
+      "read_at": [
+        "hooks/delegation_gate.py:315",
+        "hooks/retrieve_justification_parts/00.py"
+      ],
+      "since": "1.20261218"
+    },
+    {
+      "name": "CHAOS_ENGINE_USER_RECEIPT",
+      "class": "internal",
+      "type": "string",
+      "default": "",
+      "values": "file path",
+      "optin": "internal",
+      "effect": "Override the user-receipt.json path inspected by update_check.payload_freshness_notice().",
+      "read_at": [
+        "runtime/update_check.py:339"
+      ],
+      "since": "1.20261218"
     }
   ]
 }

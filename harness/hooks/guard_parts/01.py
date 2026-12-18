@@ -2386,47 +2386,164 @@ def documented_installer_for_project(command: str, project: Path) -> bool:
 _DESTRUCTIVE_HEREDOC_OP = _LazyPattern(
     r"<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
 )
-_SCRIPT_REDIRECT_EXTS = (".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd")
+_SCRIPT_REDIRECT_EXTS = (
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".ps1",
+    ".psm1",
+    ".bat",
+    ".cmd",
+    ".py",
+    ".pyw",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".rb",
+    ".pl",
+    ".php",
+)
 _GIT_VALUE_FLAGS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 )
 
 
+def _unquoted_shell_spans(line: str) -> list[bool]:
+    """Return per-character True where *line* is outside single/double quotes (unquoted inside $(...))."""
+    n = len(line)
+    flags = [False] * n
+    stack: list[str] = []
+    i = 0
+    while i < n:
+        ch = line[i]
+        top = stack[-1] if stack else ""
+        if top == "sq":
+            if ch == "'":
+                stack.pop()
+            i += 1
+            continue
+        if top == "dq":
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "$" and i + 1 < n and line[i + 1] == "(":
+                flags[i] = True
+                flags[i + 1] = True
+                stack.append("subst")
+                i += 2
+                continue
+            if ch == '"':
+                stack.pop()
+            i += 1
+            continue
+        # Outside quotes (top == "" or top == "subst").
+        if ch == "\\" and i + 1 < n:
+            flags[i] = True
+            flags[i + 1] = True
+            i += 2
+            continue
+        if ch == "'":
+            stack.append("sq")
+            i += 1
+            continue
+        if ch == '"':
+            stack.append("dq")
+            i += 1
+            continue
+        if ch == "$" and i + 1 < n and line[i + 1] == "(":
+            flags[i] = True
+            flags[i + 1] = True
+            stack.append("subst")
+            i += 2
+            continue
+        if top == "subst" and ch == ")":
+            flags[i] = True
+            stack.pop()
+            i += 1
+            continue
+        flags[i] = True
+        i += 1
+    return flags
+
+
+def _unquoted_heredoc_match(line: str, pattern=_DESTRUCTIVE_HEREDOC_OP):
+    """Find a heredoc operator match whose `<<` begins outside plain quotes."""
+    if "<<" not in line:
+        return None
+    flags = _unquoted_shell_spans(line)
+    for match in pattern.finditer(line):
+        pos = match.start()
+        if 0 <= pos < len(flags) and flags[pos]:
+            return match
+    return None
+
+
 def _pad_unquoted_shell_ops(line: str) -> str:
-    """Space out unquoted | / |& / > / >> (preserving << heredoc ops) before tokenization."""
+    """Space out unquoted shell separators/pipes/redirects (preserving << heredoc ops)."""
+    flags = _unquoted_shell_spans(line)
     out: list[str] = []
-    quote = ""
     i = 0
     n = len(line)
     while i < n:
-        ch = line[i]
-        if quote:
-            out.append(ch)
-            if ch == "\\" and quote == '"' and i + 1 < n:
-                out.append(line[i + 1])
-                i += 2
-                continue
-            if ch == quote:
-                quote = ""
+        if not flags[i]:
+            out.append(line[i])
             i += 1
             continue
-        if ch in {"'", '"'}:
-            quote = ch
-            out.append(ch)
-            i += 1
-            continue
-        if line.startswith(("<<", "|&", ">>"), i):
+        if line.startswith(("<<", "|&", "&&", "||", ">>", "$("), i) and flags[i + 1]:
             op = line[i : i + 2]
-            out.append(op if op == "<<" else f" {op} ")
+            out.append(op if op in {"<<", "$("} else f" {op} ")
             i += 2
             continue
-        if ch in {"|", ">"}:
+        ch = line[i]
+        if ch in {"|", ">", ";", "(", ")"}:
             out.append(f" {ch} ")
+            i += 1
+            continue
+        if ch == "&" and (i == 0 or line[i - 1] != ">") and (i + 1 >= n or line[i + 1] != ">"):
+            out.append(" & ")
             i += 1
             continue
         out.append(ch)
         i += 1
     return "".join(out)
+
+
+def _heredoc_opener_targets(opener_line: str) -> tuple[str, list[str], list[str]]:
+    """Return (head_lang, pipe_langs, redirect_targets) for the statement owning `<<`."""
+    padded = _pad_unquoted_shell_ops(opener_line)
+    if "<<" not in padded:
+        return "", [], []
+    before_all, after_all = padded.split("<<", 1)
+    b_flags = _unquoted_shell_spans(before_all)
+    last_sep_end = 0
+    for match in re.finditer(r"(?:\$\(|&&|\|\||[;&(\{])", before_all):
+        if match.start() < len(b_flags) and b_flags[match.start()]:
+            last_sep_end = match.end()
+    stmt_before = before_all[last_sep_end:]
+    a_flags = _unquoted_shell_spans(after_all)
+    stmt_after = after_all
+    for match in re.finditer(r"(?:&&|\|\||[;&\)])", after_all):
+        if match.start() < len(a_flags) and a_flags[match.start()]:
+            stmt_after = after_all[: match.start()]
+            break
+    head_toks = tokens(stmt_before)
+    head_lang = ""
+    if head_toks:
+        head, _ = command_head(head_toks)
+        head_lang = head.removesuffix(".exe").casefold()
+    scan_src = f"{stmt_before}<<{stmt_after}"
+    full_toks = tokens(scan_src) or scan_src.split()
+    pipe_langs: list[str] = []
+    redirect_targets: list[str] = []
+    for idx, tok in enumerate(full_toks):
+        if tok in {"|", "|&"} and idx + 1 < len(full_toks):
+            phead, _ = command_head(full_toks[idx + 1 :])
+            if phead:
+                pipe_langs.append(phead.removesuffix(".exe").casefold())
+        cand = tok.rsplit(">", 1)[-1] if ">" in tok else tok
+        if cand:
+            redirect_targets.append(cand)
+    return head_lang, pipe_langs, redirect_targets
 
 
 def _split_unquoted_shell_segments(command: str) -> list[str]:
@@ -2489,23 +2606,12 @@ def _split_unquoted_shell_segments(command: str) -> list[str]:
 
 def _heredoc_opener_needs_body(opener_line: str) -> bool:
     """True when heredoc executes as shell code or writes a script file (not Python/data heredocs)."""
-    padded = _pad_unquoted_shell_ops(opener_line)
-    before = padded.split("<<", 1)[0]
-    head_toks = tokens(before)
-    if not head_toks:
+    head_lang, pipe_langs, redirect_targets = _heredoc_opener_targets(opener_line)
+    if not head_lang or head_lang in _SHELL_LANGS:
         return True
-    head, _ = command_head(head_toks)
-    lang = head.removesuffix(".exe").casefold()
-    if not lang or lang in _SHELL_LANGS:
+    if any(plang in _SHELL_LANGS for plang in pipe_langs):
         return True
-    # Piped heredoc (`cat <<EOF|bash`, `cat <<EOF | sh`) or script target (`cat <<EOF > run.sh`).
-    full_toks = tokens(padded) or padded.split()
-    for idx, tok in enumerate(full_toks):
-        if tok in {"|", "|&"} and idx + 1 < len(full_toks):
-            phead, _ = command_head(full_toks[idx + 1 :])
-            if phead.removesuffix(".exe").casefold() in _SHELL_LANGS:
-                return True
-        cand = tok.rsplit(">", 1)[-1] if ">" in tok else tok
+    for cand in redirect_targets:
         if cand.casefold().startswith("of="):
             cand = cand[3:]
         if cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS):
@@ -2523,7 +2629,7 @@ def _strip_heredoc_bodies_for_destructive(command: str) -> str:
     while index < len(lines):
         line = lines[index]
         out.append(line)
-        match = _DESTRUCTIVE_HEREDOC_OP.search(line)
+        match = _unquoted_heredoc_match(line, _DESTRUCTIVE_HEREDOC_OP)
         if match is None:
             index += 1
             continue

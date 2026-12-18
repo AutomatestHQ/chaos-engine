@@ -287,6 +287,125 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             )
             self.assertEqual(2, rc)
 
+    def test_948_subagent_enhancements_captured_and_grouped_by_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            sid = "pdca-enh-948"
+            handoff_md = project / "handoff.md"
+            handoff_md.write_text(
+                "## Summary\nDone.\n\n## Enhancements\n"
+                "- Inherit parent paid delegation receipts for :agent: children.\n"
+                "### Details\n"
+                "```sh\n# shell comment should not end section\n```\n"
+                "- Ignore /home/mohab/secret/path/foo.py in _python_sources.\n"
+                "\n## Next\nNone.\n",
+                encoding="utf-8",
+            )
+            extracted = session_scratch.extract_enhancements_from_text(handoff_md.read_text(encoding="utf-8"))
+            self.assertEqual(2, len(extracted))
+
+            rc = learning_session.main(
+                [
+                    "record-round",
+                    "--session-id",
+                    sid,
+                    "--round-id",
+                    "R1",
+                    "--role",
+                    "implementer",
+                    "--verdict",
+                    "fixed",
+                    "--agent-id",
+                    "repo-worker-1",
+                    "--target-repo",
+                    "AutomatestHQ/chaos-engine",
+                    "--enhancements-file",
+                    str(handoff_md),
+                    "--project",
+                    str(project),
+                ]
+            )
+            self.assertEqual(0, rc)
+            rc2 = learning_session.main(
+                [
+                    "record-round",
+                    "--session-id",
+                    sid,
+                    "--round-id",
+                    "R2",
+                    "--role",
+                    "reviewer",
+                    "--verdict",
+                    "approved",
+                    "--agent-id",
+                    "adv-rev-1",
+                    "--target-repo",
+                    "AutomatestHQ/shaft",
+                    "--enhancement",
+                    "- Allow custom.properties preflight artifacts in merged worktree cleanup.",
+                    "--project",
+                    str(project),
+                ]
+            )
+            self.assertEqual(0, rc2)
+
+            plain_file = project / "plain-enh.txt"
+            plain_file.write_text("- Line fallback without heading\n- **Bold** item\n", encoding="utf-8")
+            rc3 = learning_session.main(
+                [
+                    "record-round",
+                    "--session-id",
+                    sid,
+                    "--round-id",
+                    "R3",
+                    "--role",
+                    "reviewer",
+                    "--verdict",
+                    "approved",
+                    "--agent-id",
+                    "adv-rev-2",
+                    "--target-repo",
+                    "AutomatestHQ/shaft",
+                    "--enhancements-file",
+                    str(plain_file),
+                    "--project",
+                    str(project),
+                ]
+            )
+            self.assertEqual(0, rc3)
+
+            session_scratch.append_note(
+                project, sid, agent="child-observer", kind="prevention", text="Surface payload drift on SessionStart."
+            )
+
+            agg = learning_session.aggregate_subagent_enhancements(sid, project)
+            # Deduplicated across pdca-rounds.jsonl & scrubbed notes.jsonl: 2 + 1 + 2 + 1 = 6.
+            self.assertEqual(6, agg["count"])
+            self.assertIn("AutomatestHQ/chaos-engine", agg["byRepo"])
+            self.assertIn("AutomatestHQ/shaft", agg["byRepo"])
+            self.assertEqual(2, len(agg["byRepo"]["AutomatestHQ/chaos-engine"]))
+            self.assertEqual(
+                [
+                    "Allow custom.properties preflight artifacts in merged worktree cleanup.",
+                    "Line fallback without heading",
+                    "**Bold** item",
+                ],
+                agg["byRepo"]["AutomatestHQ/shaft"],
+            )
+            self.assertEqual(["Surface payload drift on SessionStart."], agg["byRepo"]["unscoped"])
+
+            prev_cwd = Path.cwd()
+            try:
+                os.chdir(project)
+                receipt = learning_session.finalize(
+                    sid, disposition="issues-first", extract_heuristics=False, note=None
+                )
+            finally:
+                os.chdir(prev_cwd)
+            self.assertIn("enhancementsByRepo", receipt)
+            self.assertIn("subagentEnhancements", receipt)
+            self.assertEqual(6, len(receipt["subagentEnhancements"]))
+
 
 class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
     """#842: Subprocess timeouts/DEVNULL, watchdogs, ticker/OSC 9;4, and report formatting."""

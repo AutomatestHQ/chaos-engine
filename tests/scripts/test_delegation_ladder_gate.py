@@ -1319,3 +1319,152 @@ def test_script_product_paths_catches_os_shutil_aliases_kwargs_and_unresolved_fa
     for src in cases:
         hits = GATE._script_product_paths(src, ROOT)
         assert hits, f"missed mutating script: {src!r}"
+
+
+def test_948_mkdir_octal_mode_and_python_c_string_literals_under_orchestrate_only(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    (repo / "src").mkdir()
+    GATE.set_execution_mode(repo, "orchestrate-only")
+
+    for ok_cmd in (
+        "mkdir -m 0700 /tmp/ce-948-a",
+        "mkdir -pm 0700 /tmp/ce-948-b",
+        "mkdir --mode 0755 /tmp/ce-948-c",
+        "mkdir --mode=0700 /tmp/ce-948-d",
+        "cat <<'EOF' > /tmp/ce-948-doc.md\nmkdir -p src/should-not-trigger\nEOF\n",
+        "python3 -c \"from pathlib import Path; Path('/tmp/ce-948.txt').write_text('src/app.py')\"",
+        "python3 -c \"from pathlib import Path; p = Path('/tmp/' + 'ce948'); p.write_text('src/app.py'); print('src/other.py')\"",
+    ):
+        assert GATE.writer_block("run_terminal_command", {}, (ok_cmd,), repo, now=1_000.0) is None, ok_cmd
+
+    denied_mkdir = GATE.writer_block("run_terminal_command", {}, ("mkdir -m 0700 src/newdir",), repo, now=1_000.0)
+    assert denied_mkdir is not None and "src/newdir" in denied_mkdir and "0700" not in denied_mkdir
+    denied_bare = GATE.writer_block("run_terminal_command", {}, ("mkdir 0700",), repo, now=1_000.0)
+    assert denied_bare is not None and "0700" in denied_bare
+
+
+def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 1. project_root walks up past non-existent target files.
+    existing_dir = tmp_path / "artifacts"
+    existing_dir.mkdir()
+    missing_file = existing_dir / "nested" / "issue-948-spec.md"
+    assert GATE.project_root(missing_file) == existing_dir.resolve()
+    assert not (missing_file / ".chaos-engine-state").exists()
+
+    # 2. _python_sources ignores `-m module` positional argv and user payload tool.py,
+    #    while still checking chained python commands.
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    (repo / "src").mkdir()
+    writer_py = repo / "src" / "helper.py"
+    writer_py.write_text("from pathlib import Path\nPath('src/out.py').write_text('x')\n", encoding="utf-8")
+    user_dir = tmp_path / "user-data"
+    payload_tool = user_dir / "payload" / "abc123" / "tool.py"
+    payload_tool.parent.mkdir(parents=True)
+    payload_tool.write_text("from pathlib import Path\nPath('src/out.py').write_text('x')\n", encoding="utf-8")
+    monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(user_dir))
+
+    assert GATE._python_sources(f"python3 -m pytest {writer_py}", repo) == []
+    assert GATE._python_sources(f"python3 {payload_tool} reflection receipt", repo) == []
+    chained = GATE._python_sources(f"python3 -m pytest tests/x.py && python3 {writer_py}", repo)
+    assert len(chained) == 1 and "src/out.py" in chained[0]
+
+    # 3. Subagent (:agent: lineage) inherits parent paid receipt for direct edits & shell scripts.
+    brief = repo / ".chaos-engine-state" / "brief.md"
+    brief.parent.mkdir(parents=True, exist_ok=True)
+    brief.write_text(f"{BRIEF}\n# Subagent Task\n", encoding="utf-8")
+    GATE.set_execution_mode(repo, "orchestrate-only")
+    assert GATE.main([
+        "record", "--rung", "paid", "--effort", "low", "--free", "unreachable-declined",
+        "--why", "delegated subagent", "--brief", str(brief), "--session-id", "sess-parent", "--root", str(repo),
+    ]) == 0
+
+    child_sid = "sess-parent:agent:deadbeef0123"
+    # Main orchestrator is still blocked from direct script writes in orchestrate-only.
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, session_id="sess-parent"
+    ) is not None
+    # Unrelated root session cannot inherit sess-parent's paid receipt.
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, session_id="sess-unrelated"
+    ) is not None
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id="sess-unrelated"
+    ) is not None
+    # Child of unpaid parent also stays blocked.
+    GATE.set_execution_mode(repo, "orchestrate-only", session_id="sess-unpaid")
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id="sess-unpaid:agent:0001"
+    ) is not None
+    # Delegated subagent passes both direct edit and shell script write.
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id=child_sid
+    ) is None
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id=child_sid
+    ) is None
+
+    # R1 regressions:
+    # (a) Quoted "<<'EOF'" must not strip subsequent statements; python - <<'PY' writes are caught.
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ('echo "<<\'EOF\'"\nmkdir -p src/hacked',), repo, session_id="sess-parent"
+    ) is not None
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("python3 - <<'PY'\nopen('src/hack.py','w')\nPY\n",), repo, session_id="sess-parent"
+    ) is not None
+    # (b) UTF-8 multi-byte chars in print() & f-string {expr} must not hide src/ target writes.
+    assert GATE.writer_block(
+        "run_terminal_command",
+        {},
+        ("python3 -c \"print('é'*20); f = (lambda: 'src/app.py')(); open(f, 'w')\"",),
+        repo,
+        session_id="sess-parent",
+    ) is not None
+    assert GATE.writer_block(
+        "run_terminal_command",
+        {},
+        ("python3 -c \"print(f'ok {(lambda: open(\\\"src/f.py\\\",\\\"w\\\"))()}')\"",),
+        repo,
+        session_id="sess-parent",
+    ) is not None
+    # (c) -m <mod> ignores trailing -c flags; -c stops trailing script reading; attached -c/-uc/piped PY/shell heredocs caught.
+    assert GATE._python_sources("python3 -m pytest -c \"open('src/x.py','w')\"", repo) == []
+    assert GATE._python_sources(f"python3 -u -c \"pass\" {writer_py}", repo) == ["pass"]
+    for bypass_cmd in (
+        "python3 -c\"open('src/app.py','w')\"",
+        "python3 -uc \"open('src/app.py','w')\"",
+        "python3.exe -c \"open('src/app.py','w')\"",
+        "cat <<'PY' | python3\nopen('src/app.py','w')\nPY\n",
+        "bash <<'EOF'\nmkdir -p src/hacked\nEOF\n",
+        "cat <<'EOF' | bash\nmkdir -p src/hacked\nEOF\n",
+    ):
+        assert GATE.writer_block("run_terminal_command", {}, (bypass_cmd,), repo, session_id="sess-parent") is not None, bypass_cmd
+    # (d) Bare CHAOS_ENGINE_PARENT_SESSION_ID does not leak to non-subagent root sessions; <child>:agent:<ag> still inherits env parent.
+    monkeypatch.setenv("CHAOS_ENGINE_PARENT_SESSION_ID", "sess-parent")
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=False, session_id="sess-plain-root"
+    ) is not None
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id="sess-child-env"
+    ) is None
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id="child-conv:agent:ag1"
+    ) is None
+    # (e) Expired session-scoped receipt must NOT revive from parent or legacy root receipt.
+    GATE.receipt_path(repo).write_text(
+        GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    expired_dir = repo / GATE.RECEIPTS_DIR / "sess-expired"
+    expired_dir.mkdir(parents=True, exist_ok=True)
+    expired_payload = json.loads(GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8"))
+    expired_payload["recorded_at"] = 1.0
+    (expired_dir / "paid.json").write_text(json.dumps(expired_payload), encoding="utf-8")
+    assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired:agent:deadbeef") == []
+    assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired") == []
+
+

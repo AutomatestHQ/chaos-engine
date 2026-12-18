@@ -1056,7 +1056,13 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
         return f"refused `git worktree remove`: git status failed for `{wt_path}`"
     dirty = [line for line in status.stdout.splitlines() if line.strip()]
     remaining = (
-        _remaining_non_ce_dirty(wt_path, lines=dirty, allow_gitignored=True, allow_build_artifacts=True)
+        _remaining_non_ce_dirty(
+            wt_path,
+            lines=dirty,
+            allow_gitignored=True,
+            allow_build_artifacts=True,
+            allow_tracked_ephemeral=True,
+        )
         if dirty
         else []
     )
@@ -1070,8 +1076,7 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
         branch_name = head_branch.stdout.strip() if head_branch.returncode == 0 else ""
         if not (branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref)):
             return f"refused `git worktree remove`: `{wt_path}` HEAD is not merged into `{remote_ref}`"
-    has_untracked_or_ignored = any(line[:2] in {"??", "!!"} for line in dirty)
-    if forced and not has_untracked_or_ignored:
+    if forced and not dirty:
         return f"refused `git worktree remove --force` on `{wt_path}`; omit `--force` after verifying clean and merged"
     return ""
 

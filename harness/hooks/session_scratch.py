@@ -810,6 +810,47 @@ def retrospective(project: Path, session_id: str, elapsed: float | None, *, run=
 
 
 PDCA_VERDICTS = frozenset({"approved", "changes_requested", "fixed", "pass", "passed", "fail", "failed", "blocked"})
+_ENHANCEMENTS_HDR = _LazyPattern(r"^\s*(?P<hashes>#{2,6})\s+enhancements?\b.*$", re.IGNORECASE)
+_ANY_HEADING = _LazyPattern(r"^\s*(?P<hashes>#{1,6})\s+\S")
+_FENCE_LINE = _LazyPattern(r"^\s*(?:```|~~~)")
+_LIST_ITEM_PREFIX = _LazyPattern(r"^\s*(?:[-*+]|\d+[.)])\s+")
+
+
+def extract_enhancements_from_text(text: str) -> list[str]:
+    """Extract cleaned items from a ``## Enhancements`` markdown section in subagent output."""
+    lines = str(text or "").splitlines()
+    in_section = False
+    section_level = 2
+    in_fence = False
+    found: list[str] = []
+    for raw in lines:
+        if _FENCE_LINE.match(raw):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        hdr = _ENHANCEMENTS_HDR.match(raw)
+        if hdr:
+            in_section = True
+            section_level = len(hdr.group("hashes"))
+            continue
+        if in_section:
+            other = _ANY_HEADING.match(raw)
+            if other:
+                if len(other.group("hashes")) <= section_level:
+                    break
+                continue
+        if not in_section:
+            continue
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        cleaned = _LIST_ITEM_PREFIX.sub("", stripped).strip()
+        if not cleaned or cleaned.casefold() in {"none", "none.", "n/a", "nil", "-"}:
+            continue
+        if cleaned not in found:
+            found.append(cleaned)
+    return found
 
 
 def pdca_rounds_path(project: Path, session_id: str) -> Path:
@@ -828,6 +869,8 @@ def record_pdca_round(
     findings: Sequence[str] = (),
     head_sha: str = "",
     deliverable_root: str = "",
+    enhancements: Sequence[str] | str = (),
+    target_repo: str = "",
 ) -> Path:
     """Append one structured PDCA round handoff record for session-end learning aggregation."""
     sid = str(session_id or "").strip()
@@ -843,7 +886,31 @@ def record_pdca_round(
     if verdict_clean not in PDCA_VERDICTS:
         raise ValueError(f"unsupported verdict {verdict!r}; expected one of {sorted(PDCA_VERDICTS)}")
     clean_findings = [str(item).strip() for item in findings if str(item or "").strip()]
-    entry = {
+    clean_enhancements: list[str] = []
+    if isinstance(enhancements, str):
+        extracted = extract_enhancements_from_text(enhancements)
+        raw_items = extracted if extracted else [
+            _LIST_ITEM_PREFIX.sub("", ln.strip()).strip()
+            for ln in enhancements.splitlines()
+            if ln.strip()
+        ]
+    else:
+        raw_items = []
+        for item in enhancements:
+            text_item = str(item or "").strip()
+            if not text_item:
+                continue
+            extracted = extract_enhancements_from_text(text_item)
+            if extracted:
+                raw_items.extend(extracted)
+            else:
+                raw_items.append(_LIST_ITEM_PREFIX.sub("", text_item).strip())
+    for item in raw_items:
+        cleaned = scrub(item)
+        if cleaned and cleaned.casefold() not in {"none", "none.", "n/a", "nil", "-"} and cleaned not in clean_enhancements:
+            clean_enhancements.append(cleaned)
+    repo_clean = str(target_repo or "").strip()
+    entry: dict[str, object] = {
         "roundId": rid,
         "role": role_clean,
         "verdict": verdict_clean,
@@ -853,10 +920,18 @@ def record_pdca_round(
         "deliverableRoot": str(deliverable_root or "").strip(),
         "recordedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
+    if repo_clean:
+        entry["targetRepo"] = repo_clean
+    if clean_enhancements:
+        entry["enhancements"] = clean_enhancements
     path = pdca_rounds_path(project, sid)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
+    if clean_enhancements:
+        agent_label = str(agent_id or role_clean).strip() or "subagent"
+        for item in clean_enhancements:
+            append_note(project, sid, agent=agent_label, kind="enhancement", text=item)
     return path
 
 
