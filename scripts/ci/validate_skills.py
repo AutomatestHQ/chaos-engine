@@ -343,10 +343,90 @@ def check_portable_skill_path_hygiene(root: Path = ROOT) -> list[str]:
     return findings
 
 
+def has_fork_context(text: str) -> bool:
+    """True when YAML frontmatter sets `context: fork` (plain, quoted, commented, or block scalar)."""
+    fm, _body, err = _parse_yaml_frontmatter_strict(text.lstrip("\ufeff"))
+    if err is not None or fm is None:
+        return False
+    val = fm.get("context")
+    return isinstance(val, str) and val.strip().casefold() == "fork"
+
+
+def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = False) -> list[str]:
+    """Deny `context: fork` skills in single-agent mode with cycle-safe walk & symlink containment."""
+    if not single_agent:
+        return []
+    import os
+
+    root_resolved = root.resolve()
+    findings: list[str] = []
+    visited: set[tuple[int, int, bool]] = set()
+    roots = [("harness/skills", True), ("skills", True), ("addons", False)]
+    for vbase in ("vendor", "harness/vendor"):
+        vd = root / vbase
+        if vd.is_dir():
+            for child in sorted(vd.iterdir()):
+                if (child / "skills").is_dir():
+                    roots.append((f"{vbase}/{child.name}/skills", True))
+    for base_name, inside_skills in roots:
+        top = root / base_name
+        if not top.exists() and not top.is_symlink():
+            continue
+        if top.is_symlink():
+            findings.append(f"skill-guard: {base_name}: symlinked skill root refused")
+            continue
+        if not top.is_dir():
+            continue
+        stack: list[tuple[Path, bool, int]] = [(top, inside_skills, 0)]
+        while stack:
+            cur, in_sk, depth = stack.pop()
+            try:
+                cur_res = cur.resolve()
+                if not cur_res.is_relative_to(root_resolved):
+                    findings.append(f"skill-guard: {cur}: escaped root refused")
+                    continue
+                st = os.stat(cur)
+            except OSError as exc:
+                findings.append(f"skill-guard: {cur}: unreadable dir: {exc}")
+                continue
+            key = (st.st_dev, st.st_ino, in_sk)
+            if st.st_ino and key in visited:
+                continue
+            visited.add(key)
+            try:
+                entries = sorted(cur.iterdir())
+            except OSError as exc:
+                findings.append(f"skill-guard: {cur}: cannot list dir: {exc}")
+                continue
+            for entry in entries:
+                is_addon_top = base_name == "addons" and depth == 1
+                if entry.is_dir():
+                    next_in = in_sk or (base_name == "addons" and depth == 1 and entry.name == "skills")
+                    stack.append((entry, next_in, depth + 1))
+                elif (in_sk or is_addon_top) and entry.name == "SKILL.md":
+                    rel = entry.relative_to(root).as_posix() if entry.is_relative_to(root) else str(entry)
+                    if entry.is_symlink():
+                        findings.append(f"skill-guard: {rel}: symlinked SKILL.md refused")
+                        continue
+                    try:
+                        txt = entry.read_text(encoding="utf-8", errors="strict")
+                    except (OSError, UnicodeDecodeError) as exc:
+                        findings.append(f"skill-guard: {rel}: unreadable SKILL.md: {exc}")
+                        continue
+                    fm, _body, err = _parse_yaml_frontmatter_strict(txt.lstrip("\ufeff"))
+                    if err is not None or fm is None:
+                        findings.append(f"skill-guard: {rel}: unparseable frontmatter: {err}")
+                        continue
+                    val = fm.get("context")
+                    if isinstance(val, str) and val.strip().casefold() == "fork":
+                        findings.append(f"skill-guard: {rel}: `context: fork` denied in single-agent mode")
+    return sorted(findings)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if args != ["--check"]:
-        print("usage: python3 scripts/ci/validate_skills.py --check", file=sys.stderr)
+    if args not in (["--check"], ["--check", "--single-agent"]):
+        print("usage: python3 scripts/ci/validate_skills.py --check [--single-agent]", file=sys.stderr)
         return 2
     findings = [
         *check_listing_budget(),
@@ -355,6 +435,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_harness_map_and_l1_catalog_parity(),
         *check_agentskills_frontmatter_and_body(),
         *check_portable_skill_path_hygiene(),
+        *check_no_fork_context_skills(single_agent="--single-agent" in args),
     ]
     for item in findings:
         print(item, file=sys.stderr)

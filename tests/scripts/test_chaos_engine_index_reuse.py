@@ -179,7 +179,6 @@ class RelocationReuseTest(NoGitEnvironment):
         self.assertIsNone(self.module.adopt_relocated_mempalace_palace(self.project))
 
 
-
 class GraphifyNestedIgnoreTest(NoGitEnvironment):
     def test_seed_graphify_ignore_adds_nested_repos_once(self):
         import runpy

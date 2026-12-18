@@ -100,7 +100,7 @@ class StdioMcpClient:
         return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
 
     def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
-        return self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec)
+        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
 
     def read_resource(self, uri: str, timeout_sec: float) -> Any:
         return self.request("resources/read", {"uri": uri}, timeout_sec)
@@ -196,13 +196,146 @@ class HttpMcpClient:
         return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
 
     def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
-        return self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec)
+        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
 
     def read_resource(self, uri: str, timeout_sec: float) -> Any:
         return self.request("resources/read", {"uri": uri}, timeout_sec)
 
     def close(self) -> None:
         return None
+
+
+def truncate_tool_output_utf8(text: str, max_bytes: int) -> str:
+    """UTF-8 head/tail truncation strictly <= max_bytes including marker bytes."""
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 0:
+        raise ValueError("max_bytes must be a non-negative int")
+    raw = str(text).encode("utf-8")
+    if len(raw) <= max_bytes:
+        return str(text)
+    marker = f"\n...[truncated {len(raw)}B to {max_bytes}B]...\n".encode("utf-8")
+    if max_bytes <= len(marker):
+        return raw[:max_bytes].decode("utf-8", errors="ignore")
+    budget = max_bytes - len(marker)
+    head_b = budget // 2
+    tail_b = budget - head_b
+    head = raw[:head_b].decode("utf-8", errors="ignore")
+    tail = raw[-tail_b:].decode("utf-8", errors="ignore") if tail_b else ""
+    out = head + marker.decode("utf-8") + tail
+    while len(out.encode("utf-8")) > max_bytes and head:
+        head = head[:-1]
+        out = head + marker.decode("utf-8") + tail
+    return out
+
+
+def apply_tool_output_policy(
+    result: Any,
+    *,
+    max_tool_output_bytes: int | None = None,
+    flatten_structured_content: bool = False,
+) -> Any:
+    """Enforce aggregate UTF-8 byte budget and optional structuredContent flattening."""
+    if not isinstance(result, dict):
+        return result
+    out = dict(result)
+    raw_content = out.get("content")
+    if raw_content is not None and not isinstance(raw_content, list):
+        return out
+    content = list(raw_content) if isinstance(raw_content, list) else []
+    if flatten_structured_content and "structuredContent" in out:
+        out.pop("outputSchema", None)
+        sc_raw = out.pop("structuredContent")
+        sc_text = json.dumps(sc_raw, ensure_ascii=False, separators=(",", ":"))
+        has_text = any(isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str) and b.get("text").strip() for b in content)
+        if not has_text:
+            content.append({"type": "text", "text": sc_text})
+    if max_tool_output_bytes is not None:
+        if type(max_tool_output_bytes) is not int or max_tool_output_bytes < 0:
+            raise ValueError("max_tool_output_bytes must be a non-negative int")
+        remaining = max_tool_output_bytes
+        if "structuredContent" in out:
+            sc_text = json.dumps(out["structuredContent"], ensure_ascii=False, separators=(",", ":"))
+            sc_len = len(sc_text.encode("utf-8"))
+            if sc_len > remaining:
+                out.pop("outputSchema", None)
+                out["structuredContent"] = {"truncated": True, "text": truncate_tool_output_utf8(sc_text, remaining)}
+                remaining = 0
+            else:
+                remaining -= sc_len
+        capped: list[Any] = []
+        for blk in content:
+            if isinstance(blk, dict) and blk.get("type") == "text" and isinstance(blk.get("text"), str):
+                nb = dict(blk)
+                btext = truncate_tool_output_utf8(blk["text"], remaining)
+                remaining = max(0, remaining - len(btext.encode("utf-8")))
+                nb["text"] = btext
+                capped.append(nb)
+            elif isinstance(blk, dict) and blk.get("type") == "resource" and isinstance(blk.get("resource"), dict) and isinstance(blk["resource"].get("text"), str):
+                nb = dict(blk)
+                res_copy = dict(blk["resource"])
+                rtext = truncate_tool_output_utf8(res_copy["text"], remaining)
+                remaining = max(0, remaining - len(rtext.encode("utf-8")))
+                res_copy["text"] = rtext
+                nb["resource"] = res_copy
+                capped.append(nb)
+            else:
+                if isinstance(blk, dict) and isinstance(blk.get("data"), str):
+                    remaining = max(0, remaining - len(blk["data"].encode("utf-8")))
+                capped.append(blk)
+        content = capped
+    if content or isinstance(raw_content, list):
+        out["content"] = content
+    return out
+
+
+def _apply_entry_policy(entry: dict, raw: Any) -> Any:
+    budget = entry.get("maxToolOutputBytes")
+    flatten = entry.get("flattenStructuredContent") is True
+    if budget is not None or flatten:
+        return apply_tool_output_policy(raw, max_tool_output_bytes=budget, flatten_structured_content=flatten)
+    return raw
+
+
+def _lookup_path(doc: Any, dotted: str) -> tuple[bool, Any]:
+    cur = doc
+    for part in dotted.split("."):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            return False, None
+    return True, cur
+
+
+def apply_description_overrides(
+    tools: list[dict[str, Any]],
+    overrides: dict[str, dict[str, Any]],
+    *,
+    warn: Any = None,
+) -> list[dict[str, Any]]:
+    """Apply ordered `paths` fallbacks for tool descriptions; warn and retain tool on zero match."""
+    out: list[dict[str, Any]] = []
+    for tool in tools:
+        if not isinstance(tool, dict):
+            out.append(tool)
+            continue
+        tcopy = dict(tool)
+        name = str(tcopy.get("name") or "")
+        spec = overrides.get(name) if isinstance(overrides, dict) else None
+        if isinstance(spec, dict):
+            raw_paths = spec.get("paths")
+            paths = raw_paths if isinstance(raw_paths, (list, tuple)) else ()
+            matched = False
+            for p in paths:
+                if not isinstance(p, str):
+                    continue
+                ok, val = _lookup_path(tcopy, p)
+                if ok and isinstance(val, str) and val.strip():
+                    tcopy["description"] = val
+                    matched = True
+                    break
+            if not matched and warn is not None:
+                warn(f"mcp description override missed for tool {name!r}; retaining upstream metadata")
+        out.append(tcopy)
+    return out
 
 
 def open_client(entry: dict):

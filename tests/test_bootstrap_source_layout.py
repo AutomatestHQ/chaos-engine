@@ -19,6 +19,7 @@ import shutil
 import subprocess  # nosec B404 - fixed local commands only
 import tarfile
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import urllib.error
 import unittest.mock as mock
@@ -172,7 +173,7 @@ def installed(source: Path) -> set[str]:
 class RootLayoutTest(unittest.TestCase):
     def test_root_tree_fixture_installs_root_source(self):
         fake = FakeGitHub(dict(SOURCE))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             source = download(fake, Path(temporary))
             self.assertTrue((source / "skills/chaos-engine/SKILL.md").is_file())
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
@@ -182,21 +183,21 @@ class RootLayoutTest(unittest.TestCase):
 
     def test_root_tree_tarball_fallback_verifies_root_identity(self):
         fake = FakeGitHub(dict(SOURCE), fail_raw=True)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             source = download(fake, Path(temporary))
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
         self.assertTrue(any("codeload.github.com" in u for u in fake.urls))
 
     def test_root_tree_tarball_when_listing_fails_is_bound_to_root_tree_sha(self):
         fake = FakeGitHub(dict(SOURCE), fail_recursive=True)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             source = download(fake, Path(temporary))
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
 
     def test_root_tree_tarball_with_tampered_bytes_fails_closed(self):
         fake = FakeGitHub(dict(SOURCE), fail_recursive=True)
         tampered = dict(SOURCE, **{"install.py": b"# evil\n"})
-        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(fake, "__call__", wraps=fake.__call__), mock.patch.object(BOOT.time, "sleep"):
+        with _TD() as temporary, mock.patch.object(fake, "__call__", wraps=fake.__call__), mock.patch.object(BOOT.time, "sleep"):
             # Cold cache: a warm git-oid hit skips the tarball integrity check.
             cache = Path(temporary) / "blob-cache"
             cache.mkdir(parents=True, exist_ok=True)
@@ -236,7 +237,7 @@ class HarnessLayoutTest(unittest.TestCase):
         self.assertNotIn("chaos-engine", {PurePosixPath(path).parts[0] for path in HARNESS_SOURCE})
         self.assertNotIn("skills/chaos-engine/SKILL.md", HARNESS_SOURCE)
         fake = FakeGitHub(dict(HARNESS_SOURCE))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             source = download(fake, Path(temporary))
             self.assertTrue((source / "harness/skills/chaos-engine/SKILL.md").is_file())
             self.assertTrue((source / "installer/install.py").is_file())
@@ -252,7 +253,7 @@ class NestedLayoutTest(unittest.TestCase):
         nested = {f"chaos-engine/{k}": v for k, v in SOURCE.items()}
         nested["src/Main.java"] = b"class Main {}\n"
         fake = FakeGitHub(nested)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             source = download(fake, Path(temporary))
             self.assertEqual(set(SOURCE) - ORIGIN_ONLY, installed(source))
         raw = [u for u in fake.urls if "raw.githubusercontent.com" in u]
@@ -264,7 +265,7 @@ class NestedLayoutTest(unittest.TestCase):
 class FailClosedTest(unittest.TestCase):
     def test_neither_layout_fails_closed(self):
         fake = FakeGitHub({"README.md": b"x\n", "src/Main.java": b"class Main {}\n"})
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with self.assertRaises(ValueError):
                 download(fake, Path(temporary))
             self.assertFalse((Path(temporary) / "chaos-engine").exists())
@@ -272,13 +273,13 @@ class FailClosedTest(unittest.TestCase):
     def test_root_hint_without_skill_fails_closed(self):
         files = {k: v for k, v in SOURCE.items() if k != "skills/chaos-engine/SKILL.md"}
         files["skills/other/SKILL.md"] = b"other\n"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with self.assertRaises(ValueError):
                 download(FakeGitHub(files), Path(temporary))
 
     def test_harness_hint_without_skill_fails_closed(self):
         files = {"harness/README.md": b"not a skill\n", "installer/install.py": b"# installer\n", "VERSION": b"0.4.20261114.1\n", "README.md": b"x\n", "src/Main.java": b"class Main {}\n", }
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with self.assertRaises(ValueError):
                 download(FakeGitHub(files), Path(temporary))
             self.assertFalse((Path(temporary) / "chaos-engine").exists())
@@ -286,7 +287,7 @@ class FailClosedTest(unittest.TestCase):
 
 class LocalCloneTest(unittest.TestCase):
     def test_root_layout_local_clone_copies_root_without_origin_files(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             clone = Path(temporary) / "clone"
             for path, content in SOURCE.items():
                 target = clone / path
@@ -301,7 +302,7 @@ class LocalCloneTest(unittest.TestCase):
 
 
     def test_root_skill_wins_over_a_nested_folder_in_the_same_clone(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             clone = Path(temporary) / "clone"
             for path, content in SOURCE.items():
                 target = clone / path
@@ -318,7 +319,7 @@ class LocalCloneTest(unittest.TestCase):
             self.assertEqual(b"skill\n", (source / "skills/chaos-engine/SKILL.md").read_bytes())
 
     def test_running_checkout_is_tried_before_its_parent(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             parent = Path(temporary)
             sibling = parent / "chaos-engine"
             (sibling / "skills/chaos-engine").mkdir(parents=True)
@@ -381,11 +382,11 @@ class InstallerOmitTest(unittest.TestCase):
             def extractfile(self, _member):
                 raise AssertionError("size gate must not read the member")
 
-        core, packs = BOOT._collect_tarball_files(Archive(Member("top/chaos-engine/experiments/huge.bin", over)), expected=None, expected_by_repo=None, identities={}, )
+        core, packs = BOOT._collect_tarball_files(Archive(Member("top/chaos-engine/experiments/huge.bin", over)), expected=None, expected_by_repo=None, identities={})
         self.assertEqual({}, core)
         self.assertEqual({}, packs)
         with self.assertRaisesRegex(ValueError, "download limit"):
-            BOOT._collect_tarball_files(Archive(Member("top/chaos-engine/skills/chaos-engine/SKILL.md", over)), expected=None, expected_by_repo=None, identities={}, )
+            BOOT._collect_tarball_files(Archive(Member("top/chaos-engine/skills/chaos-engine/SKILL.md", over)), expected=None, expected_by_repo=None, identities={})
 
 
 class KnownSizeDownloadProgressTest(unittest.TestCase):
@@ -448,7 +449,7 @@ class WrapperDefaultTest(unittest.TestCase):
         # installer's JDK preflight then fails before resolve-only prints.
         clean.pop("JAVA_HOME", None)
         clean.update(env, CHAOS_ENGINE_RESOLVE_ONLY="1")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             completed = subprocess.run(  # nosec B603 B607
                 ["sh", str(ROOT / "install.sh"), *args], cwd=temporary, env=clean,
                 capture_output=True, text=True, check=False,
@@ -457,11 +458,11 @@ class WrapperDefaultTest(unittest.TestCase):
         return completed.stdout.strip().split("|")
 
     def test_sh_defaults_to_standalone_main_root(self):
-        self.assertEqual([REPOSITORY, "main", "", f"https://raw.githubusercontent.com/{REPOSITORY}/main/bootstrap.py"], self.resolve_sh(), )
+        self.assertEqual([REPOSITORY, "main", "", f"https://raw.githubusercontent.com/{REPOSITORY}/main/bootstrap.py"], self.resolve_sh())
 
     def test_sh_explicit_url_still_wins(self):
         url = "https://raw.githubusercontent.com/acme/fork/dev/chaos-engine/install.sh"
-        self.assertEqual(["acme/fork", "dev", "chaos-engine", "https://raw.githubusercontent.com/acme/fork/dev/chaos-engine/bootstrap.py"], self.resolve_sh(url), )
+        self.assertEqual(["acme/fork", "dev", "chaos-engine", "https://raw.githubusercontent.com/acme/fork/dev/chaos-engine/bootstrap.py"], self.resolve_sh(url))
 
     def test_sh_root_url_parses_root_prefix(self):
         url = f"https://raw.githubusercontent.com/{REPOSITORY}/main/install.sh"

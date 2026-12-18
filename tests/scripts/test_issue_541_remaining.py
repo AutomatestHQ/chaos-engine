@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -50,38 +51,38 @@ class Remaining541Test(unittest.TestCase):
         self.assertTrue(self.guard.git_push_command("git -C /tmp/wt541 push"))
         self.assertFalse(self.guard.git_push_command("git -C /tmp/wt541 status"))
         self.assertEqual(self.guard.push_target_branch(command, "local-branch"), "local-branch")
-        self.assertEqual(self.guard.push_target_branch("git -C /tmp/wt541 push origin feature", "local-branch"), "feature", )
-        self.assertEqual(self.guard.push_target_branch("git push origin feature", "local-branch"), "feature", )
+        self.assertEqual(self.guard.push_target_branch("git -C /tmp/wt541 push origin feature", "local-branch"), "feature")
+        self.assertEqual(self.guard.push_target_branch("git push origin feature", "local-branch"), "feature")
 
     def test_direct_bootstrap_edit_names_bootstrap_parts(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
+        with _TD() as raw:
             root = Path(raw)
             _stamp_entry(root, "s541-bundle")
-            reason, _note = self.guard._open_pr_pretool({"cwd": str(root), "hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s541-bundle", "tool_input": {"path": "installer/bootstrap.py"}, }, "PreToolUse", (), )
+            reason, _note = self.guard._open_pr_pretool({"cwd": str(root), "hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s541-bundle", "tool_input": {"path": "installer/bootstrap.py"}, }, "PreToolUse", ())
             self.assertIn("bootstrap_parts", reason)
             failures = self.overlay.overlay_pre_push_failures(root, ["installer/bootstrap.py"])
             self.assertTrue(any("bootstrap_parts" in item for item in failures))
             _stamp_entry(root, "s541-forwarder")
-            forwarder_reason, _note = self.guard._open_pr_pretool({"cwd": str(root), "hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s541-forwarder", "tool_input": {"path": "bootstrap.py"}, }, "PreToolUse", (), )
+            forwarder_reason, _note = self.guard._open_pr_pretool({"cwd": str(root), "hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s541-forwarder", "tool_input": {"path": "bootstrap.py"}, }, "PreToolUse", ())
             self.assertNotIn("bootstrap_parts", forwarder_reason)
             forwarder = self.overlay.overlay_pre_push_failures(root, ["bootstrap.py"])
             self.assertFalse(any("bootstrap_parts" in item for item in forwarder))
             parts = self.overlay.overlay_pre_push_failures(root, ["installer/bootstrap_parts/05.py"])
             self.assertFalse(any("bootstrap_parts" in item for item in parts))
-        _receipt, _mutation, shell = self.guard._command_guard_state({"cwd": str(ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", ("tee installer/bootstrap.py",), "Bash", {"command": "tee installer/bootstrap.py"}, "", "", "s541b", )
+        _receipt, _mutation, shell = self.guard._command_guard_state({"cwd": str(ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", ("tee installer/bootstrap.py",), "Bash", {"command": "tee installer/bootstrap.py"}, "", "", "s541b")
         self.assertIn("bootstrap_parts", shell)
-        _receipt, _mutation, forwarder_shell = self.guard._command_guard_state({"cwd": str(ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", ("tee bootstrap.py",), "Bash", {"command": "tee bootstrap.py"}, "", "", "s541b2", )
+        _receipt, _mutation, forwarder_shell = self.guard._command_guard_state({"cwd": str(ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", ("tee bootstrap.py",), "Bash", {"command": "tee bootstrap.py"}, "", "", "s541b2")
         self.assertNotIn("bootstrap_parts", forwarder_shell)
-        _receipt, _mutation, read = self.guard._command_guard_state({"cwd": str(ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", ("git diff bootstrap.py",), "Bash", {"command": "git diff bootstrap.py"}, "", "", "s541c", )
+        _receipt, _mutation, read = self.guard._command_guard_state({"cwd": str(ROOT), "hook_event_name": "PreToolUse"}, "PreToolUse", ("git diff bootstrap.py",), "Bash", {"command": "git diff bootstrap.py"}, "", "", "s541c")
         self.assertNotIn("bootstrap_parts", read)
 
     def test_generator_matching_bootstrap_is_not_a_bundle_failure(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
+        with _TD() as raw:
             root = Path(raw)
             script = root / "scripts" / "ci" / "build_bootstrap.py"
             script.parent.mkdir(parents=True)
-            script.write_text("def bundle_bytes():\n    return b'generated\\n'\n", encoding="utf-8", )
-            (root / "bootstrap.py").write_text('"""Root forwarder for installer/bootstrap.py (SHIM_POLICY)."""\n', encoding="utf-8", )
+            script.write_text("def bundle_bytes():\n    return b'generated\\n'\n", encoding="utf-8")
+            (root / "bootstrap.py").write_text('"""Root forwarder for installer/bootstrap.py (SHIM_POLICY)."""\n', encoding="utf-8")
             installer = root / "installer"
             installer.mkdir()
             (installer / "bootstrap.py").write_bytes(b"generated\n")
@@ -101,9 +102,9 @@ class Remaining541Test(unittest.TestCase):
 
     def test_merged_pr_push_reads_the_named_repository(self) -> None:
         def git(repo: Path, *args: str) -> None:
-            subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, )
+            subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
 
-        with tempfile.TemporaryDirectory() as raw:
+        with _TD() as raw:
             base = Path(raw)
             hook = base / "hook"
             other = base / "other"
@@ -111,7 +112,7 @@ class Remaining541Test(unittest.TestCase):
             other.mkdir()
             for repo, branch in ((hook, "merged-head"), (other, "clean-head")):
                 git(repo, "init", "-b", branch)
-                git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "init", )
+                git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "init")
             seen: list[str] = []
 
             def inject(branch: str) -> str | None:
@@ -125,10 +126,10 @@ class Remaining541Test(unittest.TestCase):
             previous = Path.cwd()
             try:
                 os.chdir(hook)
-                blocked = self.guard.merged_pr_push_block(("git push origin HEAD:refs/heads/feature-b",), hook, )
+                blocked = self.guard.merged_pr_push_block(("git push origin HEAD:refs/heads/feature-b",), hook)
                 self.assertIn("merged-head", blocked)
                 self.assertEqual(seen, ["merged-head"])
-                for command in (f"git -C {other} push origin HEAD:refs/heads/feature-b", f"git --work-tree {other} push origin HEAD:refs/heads/feature-b", ):
+                for command in (f"git -C {other} push origin HEAD:refs/heads/feature-b", f"git --work-tree {other} push origin HEAD:refs/heads/feature-b"):
                     seen.clear()
                     allowed = self.guard.merged_pr_push_block((command,), hook)
                     self.assertEqual(allowed, "")
@@ -139,7 +140,7 @@ class Remaining541Test(unittest.TestCase):
 
     def test_remaining_new_files_at_1399_is_one(self) -> None:
         self.assertEqual(self.budget.FILE_BUDGET, 1400)
-        with tempfile.TemporaryDirectory() as raw:
+        with _TD() as raw:
             repo = Path(raw) / "repo"
             repo.mkdir()
             subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
@@ -151,11 +152,11 @@ class Remaining541Test(unittest.TestCase):
         self.assertEqual(remaining, 1)
 
     def test_known_red_uses_the_recorded_origin_main_row_only(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
+        with _TD() as raw:
             root = Path(raw)
             state = root / ".chaos-engine-state"
             state.mkdir()
-            (state / "known-red.json").write_text(json.dumps({"origin/main": {"commit": "f92100c", "tests": [NODE], }}), encoding="utf-8", )
+            (state / "known-red.json").write_text(json.dumps({"origin/main": {"commit": "f92100c", "tests": [NODE], }}), encoding="utf-8")
 
             def refuse(*_args, **_kwargs):
                 raise AssertionError("classify must not run pytest or git")
@@ -168,7 +169,7 @@ class Remaining541Test(unittest.TestCase):
             self.assertEqual(list(root.rglob("*worktree*")), [])
 
     def test_ensure_delegate_hooks_writes_host_skill_pointers(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
+        with _TD() as raw:
             base = Path(raw)
             primary = base / "primary"
             hooks = primary / ".chaos-engine" / "hooks"
@@ -188,7 +189,7 @@ class Remaining541Test(unittest.TestCase):
                 self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", text)
 
     def test_fallback_pointer_hash_lets_materialize_replace_it(self) -> None:
-        with tempfile.TemporaryDirectory() as raw:
+        with _TD() as raw:
             base = Path(raw)
             primary = base / "primary"
             hooks = primary / ".chaos-engine" / "hooks"

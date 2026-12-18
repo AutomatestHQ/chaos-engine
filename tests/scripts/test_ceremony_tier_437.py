@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def _quiet_env() -> dict[str, str]:
 
 class CeremonyTierTest(unittest.TestCase):
     def test_three_fixtures_per_tier_and_high_risk_wins_over_size(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             empty = root / "empty"
             empty.mkdir()
@@ -54,12 +55,12 @@ class CeremonyTierTest(unittest.TestCase):
             (planned / "app.py").write_text("\n".join(f"value = {i}" for i in range(100)), encoding="utf-8")
             large = root / "large"
             (large / "src").mkdir(parents=True)
-            (large / "src" / "app.py").write_text("\n".join(f"value = {i}" for i in range(2100)), encoding="utf-8", )
-            small = (TIER.classify_task("build me a calculator", root=empty), TIER.classify_task("make a todo app", root=near), TIER.classify_task("Add a clear button. Keep the layout.", root=planned, planned_files=2, planned_lines=40, ), )
+            (large / "src" / "app.py").write_text("\n".join(f"value = {i}" for i in range(2100)), encoding="utf-8")
+            small = (TIER.classify_task("build me a calculator", root=empty), TIER.classify_task("make a todo app", root=near), TIER.classify_task("Add a clear button. Keep the layout.", root=planned, planned_files=2, planned_lines=40), )
             normal = (
                 TIER.classify_task("update the parser", root=large, planned_files=10, planned_lines=800),
                 TIER.classify_task("build me a calculator", root=large),
-                TIER.classify_task("Build a notes tool. It stores text locally and opens on a desktop window.", root=empty, ),
+                TIER.classify_task("Build a notes tool. It stores text locally and opens on a desktop window.", root=empty),
             )
             high = (
                 TIER.classify_task("build me a calculator", root=empty, paths=["src/payments/charge.py"]),
@@ -75,8 +76,8 @@ class CeremonyTierTest(unittest.TestCase):
             for decision in high:
                 self.assertEqual("high-risk", decision["tier"])
                 self.assertTrue(decision["reasons"])
-            self.assertEqual("high-risk", TIER.classify_task("add a payments page", root=large)["tier"], )
-            stems = ("payments.py", "billing.py", "invoice.py", "auth.py", "login.py", "credentials.json", "api_key.txt", "src/session/store.py", )
+            self.assertEqual("high-risk", TIER.classify_task("add a payments page", root=large)["tier"])
+            stems = ("payments.py", "billing.py", "invoice.py", "auth.py", "login.py", "credentials.json", "api_key.txt", "src/session/store.py")
             for path in stems:
                 decision = TIER.classify_task("build me a calculator", root=empty, paths=[path])
                 self.assertEqual("high-risk", decision["tier"], path)
@@ -85,10 +86,10 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertEqual(recorded, TIER.tier_path(empty))
 
     def test_small_entry_is_at_most_4000_and_this_repo_stays_normal(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             empty = Path(temporary) / "empty"
             empty.mkdir()
-            text = TOOL.entry_output(ROOT, request="build me a calculator", project=empty, record=True, )
+            text = TOOL.entry_output(ROOT, request="build me a calculator", project=empty, record=True)
             self.assertIn("ChaosEngine tier: small", text)
             self.assertLessEqual(len(text), 4000)
             saved = json.loads((empty / ".chaos-engine-state" / "tier.json").read_text(encoding="utf-8"))
@@ -98,7 +99,7 @@ class CeremonyTierTest(unittest.TestCase):
         self.assertNotIn("ChaosEngine tier: small", full)
         self.assertIn("# ChaosEngine", full)
         self.assertGreater(len(full), 4000)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             large = Path(temporary) / "large"
             (large / "src").mkdir(parents=True)
             (large / "src" / "app.py").write_text("\n".join(f"value = {i}" for i in range(2100)), encoding="utf-8")
@@ -109,7 +110,7 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertEqual("normal", saved["tier"])
 
     def test_tool_entry_on_the_small_fixture_prints_small(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             empty = Path(temporary) / "empty"
             empty.mkdir()
             completed = subprocess.run(  # nosec B603 - fixed local tool.py argv.
@@ -125,7 +126,7 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertLessEqual(len(completed.stdout), 4000)
 
     def test_guards_still_deny_under_small(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             repo = Path(temporary)
             TIER.record_tier(repo, {"tier": "small", "reasons": ["test"]})
             before_delete = DELETE.block_reason("rm -rf /", repo, repo)
@@ -140,13 +141,13 @@ class CeremonyTierTest(unittest.TestCase):
             after_secret = SECRET.findings("notes.txt", blob, set(), [])
             self.assertEqual(["secret assignment"], before_secret)
             self.assertEqual(before_secret, after_secret)
-            before_ethics = ETHICS.assessment_block_reason(("https://example.test/exam/submit",), None, repo, )
-            after_ethics = ETHICS.assessment_block_reason(("https://example.test/exam/submit",), None, repo, )
+            before_ethics = ETHICS.assessment_block_reason(("https://example.test/exam/submit",), None, repo)
+            after_ethics = ETHICS.assessment_block_reason(("https://example.test/exam/submit",), None, repo)
             self.assertEqual(ETHICS.DENY_REASON, before_ethics)
             self.assertEqual(before_ethics, after_ethics)
 
     def test_small_product_change_denial_names_the_command_and_fields(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             TIER.record_tier(root, {"tier": "small", "reasons": ["test"]})
             readonly = {"subagent_type": "chaos-engine-reviewer", "prompt": "This is an adversarial review. Read only. Do not edit product files.\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS, }
@@ -159,16 +160,16 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertIn("--rung paid", denied)
 
     def test_small_readonly_reviewer_does_not_allow_a_free_writer_command(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             TIER.record_tier(root, {"tier": "small", "reasons": ["test"]})
             tool_input = {"subagent_type": "chaos-engine-reviewer", "prompt": "This is an adversarial review. Read only. Do not edit product files.", "command": "opencode run --variant low", }
-            denied = GATE.writer_block("run_terminal_command", tool_input, ("opencode run --variant low",), root, now=1_000.0, ) or ""
+            denied = GATE.writer_block("run_terminal_command", tool_input, ("opencode run --variant low",), root, now=1_000.0) or ""
             self.assertIn("receipt", denied)
             self.assertNotIn("does not need a paid-rung receipt", denied)
 
     def test_historical_writer_denial_is_unchanged_without_a_small_tier(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             editing = {"subagent_type": "chaos-engine-reviewer", "prompt": "This is an adversarial review. Implement the product file src/calc.py.", }
             denied = GATE.writer_block("spawn_subagent", editing, (), root, now=1_000.0) or ""
@@ -176,7 +177,7 @@ class CeremonyTierTest(unittest.TestCase):
             self.assertNotIn("Fields: rung, free, effort, brief, why", denied)
 
     def test_memory_template_dry_run_is_unchanged_and_writes_nothing(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             work = Path(temporary)
             template = subprocess.run(  # nosec B603 - fixed local tool.py argv.
                 [sys.executable, str(tool_entry(ROOT)), "memory", "save", "--template"],
@@ -208,7 +209,7 @@ class CeremonyTierTest(unittest.TestCase):
         self.assertEqual("small", receipt["tier"])
         self.assertEqual(9, receipt["harnessCalls"])
         self.assertEqual(25000, receipt["harnessChars"])
-        self.assertEqual(["delivery-cycle.md", "ui-delivery.md", "bot-entry.md"], receipt["references"], )
+        self.assertEqual(["delivery-cycle.md", "ui-delivery.md", "bot-entry.md"], receipt["references"])
         warnings = PRE_DONE.ceremony_warnings(obs)
         self.assertTrue(warnings)
         self.assertTrue(all("warning" in item for item in warnings))

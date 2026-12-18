@@ -559,7 +559,6 @@ def _path_without_agent_clis() -> str:
     return os.pathsep.join(kept) or "/usr/bin:/bin"
 
 
-
 _INSTALL_MOD = None
 
 
@@ -588,7 +587,6 @@ def _drop_overlay_imports(owner: unittest.TestCase | None = None) -> None:
         owner.addCleanup(_restore)
 
 
-
 @contextmanager
 def _install_env(env: dict[str, str]):
     saved = os.environ.copy()
@@ -598,9 +596,6 @@ def _install_env(env: dict[str, str]):
     finally:
         os.environ.clear()
         os.environ.update(saved)
-
-
-
 
 
 def _flatten_legacy_source(destination: Path) -> Path:

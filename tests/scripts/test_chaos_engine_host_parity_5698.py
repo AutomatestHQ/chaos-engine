@@ -55,7 +55,6 @@ def load(path: Path, name: str):
     return module
 
 
-
 def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
     """Parse `| name | kind | family | path | description |` rows from render_brain_catalog."""
     rows: dict[str, dict[str, str]] = {}

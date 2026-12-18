@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -45,7 +46,7 @@ def _populate_palace(palace: Path, drawers: int = 1) -> None:
     try:
         connection.execute("CREATE TABLE documents (id INTEGER PRIMARY KEY, body TEXT)")
         for index in range(drawers):
-            connection.execute("INSERT INTO documents (body) VALUES (?)", (f"drawer-{index}",), )
+            connection.execute("INSERT INTO documents (body) VALUES (?)", (f"drawer-{index}",))
         connection.commit()
     finally:
         connection.close()
@@ -81,34 +82,34 @@ class InstallNoteRouting181Tests(unittest.TestCase):
 
     def test_exclude_note_uses_step_detail_when_a_reporter_is_active(self):
         proxy = _Proxy()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             command = self.dependencies.mempalace_project_cli("/tools/mempalace", "mine", project)
             with mock.patch.object(self.dependencies, "project_setup_plan", return_value=[command]), mock.patch.object(
                 self.dependencies, "apply_owned_mempalace_excludes", return_value=True
             ), mock.patch.object(self.dependencies, "_run_transient_mempalace_mine"), mock.patch.object(sys, "stderr", proxy):
-                self.dependencies._run_account_mempalace_setup(project, {"mempalace": "/tools/mempalace"}, runner=lambda *_args, **_kwargs: None, local={}, background_mine=False, mine_spawner=None, )
+                self.dependencies._run_account_mempalace_setup(project, {"mempalace": "/tools/mempalace"}, runner=lambda *_args, **_kwargs: None, local={}, background_mine=False, mine_spawner=None)
         self.assertEqual(NOTE, proxy._reporter.detail)
         self.assertIn(NOTE, proxy._reporter.traces)
         self.assertNotIn(NOTE, proxy.written)
 
     def test_exclude_note_stays_on_stderr_without_a_reporter(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             command = self.dependencies.mempalace_project_cli("/tools/mempalace", "mine", project)
             captured = io.StringIO()
             with mock.patch.object(self.dependencies, "project_setup_plan", return_value=[command]), mock.patch.object(
                 self.dependencies, "apply_owned_mempalace_excludes", return_value=True
             ), mock.patch.object(self.dependencies, "_run_transient_mempalace_mine"), mock.patch.object(sys, "stderr", captured):
-                self.dependencies._run_account_mempalace_setup(project, {"mempalace": "/tools/mempalace"}, runner=lambda *_args, **_kwargs: None, local={}, background_mine=False, mine_spawner=None, )
+                self.dependencies._run_account_mempalace_setup(project, {"mempalace": "/tools/mempalace"}, runner=lambda *_args, **_kwargs: None, local={}, background_mine=False, mine_spawner=None)
         self.assertIn(NOTE, captured.getvalue())
 
     def test_nested_exclude_lack_uses_step_detail_when_a_reporter_is_active(self):
         proxy = _Proxy()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "mempalace.yaml").write_text("wing: x\n", encoding="utf-8")
-            with mock.patch.object(self.dependencies, "_stores_namespace", return_value={"nested_repository_roots": lambda _project: ["other"]}, ), mock.patch.object(
+            with mock.patch.object(self.dependencies, "_stores_namespace", return_value={"nested_repository_roots": lambda _project: ["other"]}), mock.patch.object(
                 self.dependencies, "apply_owned_mempalace_excludes", return_value=False
             ), mock.patch.object(self.dependencies, "missing_owned_mempalace_excludes", return_value=["owned"]), mock.patch.object(sys, "stderr", proxy):
                 self.dependencies.apply_nested_repository_excludes(project)
@@ -118,33 +119,33 @@ class InstallNoteRouting181Tests(unittest.TestCase):
 
     def test_graphify_extract_uses_step_detail_when_a_reporter_is_active(self):
         proxy = _Proxy()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             with mock.patch.object(self.stores, "_store_tool", return_value="graphify"), \
                     mock.patch.object(self.stores, "_seed_incremental_graph", return_value=False), \
                     mock.patch.object(self.stores, "resolve_graph_out", return_value=root / "graphify-out"), \
                     mock.patch.object(sys, "stderr", proxy):
                 with self.assertRaises(RuntimeError):
-                    self.stores._refresh_graphify(root, snapshot=root, scratch=root, revision="a" * 40, invoke=lambda *_args, **_kwargs: None, )
+                    self.stores._refresh_graphify(root, snapshot=root, scratch=root, revision="a" * 40, invoke=lambda *_args, **_kwargs: None)
         self.assertEqual(GRAPHIFY, proxy._reporter.detail)
         self.assertIn(GRAPHIFY, proxy._reporter.traces)
         self.assertNotIn(GRAPHIFY, proxy.written)
 
     def test_graphify_extract_stays_on_stderr_without_a_reporter(self):
         captured = io.StringIO()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             with mock.patch.object(self.stores, "_store_tool", return_value="graphify"), \
                     mock.patch.object(self.stores, "_seed_incremental_graph", return_value=False), \
                     mock.patch.object(self.stores, "resolve_graph_out", return_value=root / "graphify-out"), \
                     mock.patch.object(sys, "stderr", captured):
                 with self.assertRaises(RuntimeError):
-                    self.stores._refresh_graphify(root, snapshot=root, scratch=root, revision="a" * 40, invoke=lambda *_args, **_kwargs: None, )
+                    self.stores._refresh_graphify(root, snapshot=root, scratch=root, revision="a" * 40, invoke=lambda *_args, **_kwargs: None)
         self.assertIn(GRAPHIFY, captured.getvalue())
 
     def _emit_mempalace_index_notes(self, stderr) -> tuple[str, ...]:
         """Call the real note sites. Patch mine, prune, decision, the home palace path, and the tool lookup."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             nested = project / "nested-repo"
             nested.mkdir()
@@ -157,23 +158,23 @@ class InstallNoteRouting181Tests(unittest.TestCase):
                 relocated = project / ".git" / "chaos-engine" / "mempalace"
                 _populate_palace(relocated, drawers=1)
                 reused = (f"chaos-engine: MemPalace index reused from {relocated} " "(state location moved)")
-                with mock.patch.object(self.dependencies, "mempalace_mine_decision", return_value=("incremental", "reusing index with 1 drawers"), ), mock.patch.object(sys, "stderr", stderr):
+                with mock.patch.object(self.dependencies, "mempalace_mine_decision", return_value=("incremental", "reusing index with 1 drawers")), mock.patch.object(sys, "stderr", stderr):
                     self.dependencies.adopt_relocated_mempalace_palace(project)
-                    with mock.patch.object(self.dependencies, "prune_mempalace_drawers", side_effect=OSError("locked"), ):
+                    with mock.patch.object(self.dependencies, "prune_mempalace_drawers", side_effect=OSError("locked")):
                         self.dependencies.prepare_mempalace_mine(project, command)
-                    with mock.patch.object(self.dependencies, "prune_mempalace_drawers", return_value=(2, 4), ):
+                    with mock.patch.object(self.dependencies, "prune_mempalace_drawers", return_value=(2, 4)):
                         self.dependencies.prepare_mempalace_mine(project, command)
                     with mock.patch.object(self.stores, "_store_tool", return_value="mempalace"):
-                        self.stores._refresh_mempalace(project, snapshot=project, primary=project, revision="a" * 40, invoke=lambda _command, _cwd: 0, )
-                    with mock.patch.object(self.dependencies, "default_mempalace_palace", return_value=project / "empty-home-palace", ):
+                        self.stores._refresh_mempalace(project, snapshot=project, primary=project, revision="a" * 40, invoke=lambda _command, _cwd: 0)
+                    with mock.patch.object(self.dependencies, "default_mempalace_palace", return_value=project / "empty-home-palace"):
                         log_path = self.dependencies.mempalace_index_paths(project)[1]
-                        self.dependencies.start_background_mempalace_mine(command, project, spawner=lambda *_args, **_kwargs: None, )
+                        self.dependencies.start_background_mempalace_mine(command, project, spawner=lambda *_args, **_kwargs: None)
                     background = ("chaos-engine: MemPalace index running in the background; progress: " f"{log_path}")
-                    self.dependencies._run_project_setup_command([str(project / "graphify"), "extract"], project, runner=lambda argv, **_kwargs: subprocess.CompletedProcess(argv, 1, "", "graph is empty\n"), )
+                    self.dependencies._run_project_setup_command([str(project / "graphify"), "extract"], project, runner=lambda argv, **_kwargs: subprocess.CompletedProcess(argv, 1, "", "graph is empty\n"))
         return (reused, *INDEX_NOTES, background, GRAPHIFY_CONTINUED)
 
     def test_adopt_relocated_palace_emits_no_note_when_empty_or_target_populated(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with mock.patch.dict(os.environ):
                 os.environ.pop("CHAOS_ENGINE_MEMPALACE", None)

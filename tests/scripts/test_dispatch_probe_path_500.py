@@ -11,9 +11,7 @@ from types import ModuleType
 from unittest.mock import patch, PropertyMock
 from pathlib import Path
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
@@ -50,9 +48,7 @@ class _ModelsHandler(http.server.BaseHTTPRequestHandler):
         pass  # silence logging
 
 
-# ---------------------------------------------------------------------------
 # Tests
-# ---------------------------------------------------------------------------
 
 class TestProbeHelpersImportCleanly(unittest.TestCase):
     """Verify the three probe helpers load and expose expected attributes."""

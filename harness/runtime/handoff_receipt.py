@@ -7,7 +7,9 @@ one outcome line, not a second meter. Resume text comes from the receipt alone.
 
 from __future__ import annotations
 
+import re
 import sys
+import uuid
 from pathlib import Path
 
 _DIR = str(Path(__file__).resolve().parent)
@@ -19,6 +21,92 @@ import session_token_usage  # noqa: E402
 
 SCHEMA_VERSION = honesty.SCHEMA_VERSION
 NewerReceiptError = honesty.NewerReceiptError
+
+_INVISIBLE_RE = re.compile(r"[\ufeff\u200b\u200c\u200d\u2060\u00ad\u200e\u200f]+")
+_PLACEHOLDER_RE = re.compile(
+    r"^(?:[\(\[\"'<`*{_]\s*)*(?:tbd|pending|not verified|unverified|should work|should pass|"
+    r"looks right|looks correct|seems to work|to be verified|will verify|n/a)"
+    r"(?:$|[\s,;:!?\"\'\)\]>}`*]|(?:_|\.{2,}|\u2026)(?:$|[\s,;:!?\)\]>}\"'`*])|[.\u2026]+(?:\s|$|[\)\]>}\"'`*]))",
+    re.I,
+)
+
+
+def _validate_delivery_id(delivery_id: str | None) -> str | None:
+    if delivery_id is None:
+        return None
+    if not isinstance(delivery_id, str):
+        raise ValueError("delivery_id must be a UUID string")
+    return str(uuid.UUID(delivery_id))
+
+
+def _validate_event_ids(event_ids: list[int] | None) -> list[int] | None:
+    if event_ids is None:
+        return None
+    if not isinstance(event_ids, (list, tuple)):
+        raise ValueError("event_ids must be a sequence of positive ints")
+    cleaned: set[int] = set()
+    for val in event_ids:
+        if type(val) is not int or val <= 0:
+            raise ValueError("event_ids must contain positive ints only")
+        cleaned.add(val)
+    return sorted(cleaned)
+
+
+def normalize_and_validate_evidence(text: str, *, max_chars: int = 400) -> str:
+    """Normalize/truncate evidence and reject empty or leading placeholders pre- and post-truncation."""
+    if not isinstance(text, str):
+        raise ValueError("evidence must be a string")
+    if type(max_chars) is not int or max_chars < 0:
+        raise ValueError("max_chars must be a non-negative int")
+    full_norm = " ".join(_INVISIBLE_RE.sub("", text).split())
+    norm = full_norm[:max_chars].strip()
+    if not norm:
+        raise ValueError("placeholder evidence: empty")
+    if _PLACEHOLDER_RE.match(full_norm) or _PLACEHOLDER_RE.match(norm):
+        raise ValueError(f"placeholder evidence rejected: {norm!r}")
+    return norm
+
+
+def is_placeholder_evidence(text: str, *, max_chars: int = 400) -> bool:
+    try:
+        normalize_and_validate_evidence(text, max_chars=max_chars)
+        return False
+    except ValueError:
+        return True
+
+
+def verify_delivery(
+    receipt: dict | None,
+    *,
+    expected_delivery_id: str | None = None,
+    seen_event_ids: list[int] | None = None,
+) -> dict:
+    """Verify delivery_id/event_ids receipt ack, failing closed with uncertain_delivery."""
+    if not isinstance(receipt, dict):
+        return {"ok": False, "uncertain_delivery": True, "reason": "missing_receipt"}
+    if receipt.get("uncertainDelivery", False) is not False:
+        return {"ok": False, "uncertain_delivery": True, "reason": "marked_uncertain"}
+    if expected_delivery_id is None and seen_event_ids is None:
+        return {"ok": False, "uncertain_delivery": True, "reason": "no_expectations"}
+    if expected_delivery_id is None and seen_event_ids == []:
+        return {"ok": False, "uncertain_delivery": True, "reason": "empty_expectations"}
+    if expected_delivery_id is not None:
+        try:
+            exp = _validate_delivery_id(expected_delivery_id)
+            rec_did = _validate_delivery_id(receipt.get("deliveryId"))
+        except ValueError:
+            return {"ok": False, "uncertain_delivery": True, "reason": "delivery_id_invalid"}
+        if rec_did is None or rec_did != exp:
+            return {"ok": False, "uncertain_delivery": True, "reason": "delivery_id_mismatch"}
+    if seen_event_ids is not None:
+        try:
+            want = _validate_event_ids(seen_event_ids) or []
+        except ValueError:
+            return {"ok": False, "uncertain_delivery": True, "reason": "event_ids_invalid"}
+        got = receipt.get("eventIds")
+        if not isinstance(got, list) or not all(type(v) is int and v > 0 for v in got) or got != want:
+            return {"ok": False, "uncertain_delivery": True, "reason": "event_ids_mismatch"}
+    return {"ok": True, "uncertain_delivery": False, "reason": "acked"}
 
 
 def build(
@@ -45,6 +133,9 @@ def build(
     pr_size: int | str | None = None,
     cycle_time_seconds: int | str | None = None,
     feedback_receipt: dict | str | None = None,
+    delivery_id: str | None = None,
+    event_ids: list[int] | None = None,
+    uncertain_delivery: bool = False,
 ) -> dict:
     """Allow-listed handoff object. Waste fields are digests, not transcripts."""
     complete = coverage == "complete"
@@ -85,6 +176,14 @@ def build(
     receipt["feedbackReceipt"] = (
         session_token_usage.feedback_receipt(feedback) if feedback is not None else "unmeasured"
     )
+    did = _validate_delivery_id(delivery_id)
+    if did is not None:
+        receipt["deliveryId"] = did
+    eids = _validate_event_ids(event_ids)
+    if eids is not None:
+        receipt["eventIds"] = eids
+    if uncertain_delivery:
+        receipt["uncertainDelivery"] = True
     return receipt
 
 

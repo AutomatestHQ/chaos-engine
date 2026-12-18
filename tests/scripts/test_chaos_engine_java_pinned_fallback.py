@@ -19,8 +19,6 @@ def load():
     return module
 
 
-
-
 def http(code):
     return urllib.error.HTTPError("u", code, "x", {}, None)
 

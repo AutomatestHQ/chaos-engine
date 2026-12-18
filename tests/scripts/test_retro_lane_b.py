@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import threading
 import unittest
 from datetime import UTC, datetime
@@ -54,7 +55,7 @@ class RetroLaneBTest(unittest.TestCase):
         cls.reflection = _load("ce_reflection_laneb", hooks_root(ROOT) / "reflection.py")
 
     def test_atomic_io_file_lock_serializes_and_times_out(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             target = Path(td) / "counter.json"
             self.atomic_io.atomic_write_json(target, {"n": 0})
             errors: list[Exception] = []
@@ -98,7 +99,7 @@ class RetroLaneBTest(unittest.TestCase):
                 t_hold.join()
 
     def test_idempotent_ingest_and_no_duplicate_in_session_scratch(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             (proj / ".chaos-engine").mkdir(parents=True)
@@ -124,7 +125,7 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertEqual([], self.ledger.list_memories(proj2, scope="workspace"))
 
     def test_wake_up_digest_preserves_stop_rules_under_tight_budget(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             proj.mkdir()
@@ -147,7 +148,7 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertNotIn("[KEEP:", digest)
 
     def test_namespaced_user_pending_two_way_sync_reject_reason_and_user_feedback(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             state = base / "user-state"
             proj_a = base / "projA"
@@ -194,7 +195,7 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertEqual("helped in projA", fb["last_feedback_note"])
 
     def test_monotonic_episode_sequence_across_200_cap_pruning(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             proj.mkdir()
@@ -213,7 +214,7 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertEqual(f"EP-{day_tag}-202", r202["episode"]["id"])
 
     def test_decrement_deferred_sessions(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             proj.mkdir()
@@ -234,7 +235,7 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertTrue(any(p["id"] == apr_id for p in self.ledger.list_pending(proj)))
 
     def test_git_tracked_export_import_and_surface_matching(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             (proj / ".chaos-engine").mkdir(parents=True)
@@ -277,7 +278,7 @@ class RetroLaneBTest(unittest.TestCase):
         self.assertEqual("upstream-harness", port_cli)
 
     def test_retro_cli_honors_quiet_mode(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             (proj / ".chaos-engine").mkdir(parents=True)
@@ -302,7 +303,7 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertIn("memories", json.loads(buf_json.getvalue()))
 
     def test_run_learning_session_persists_pending_approval(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             (proj / ".chaos-engine").mkdir(parents=True)
@@ -314,7 +315,7 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertTrue(any(p["title"] == "Add pre-push size cap guard" for p in pending))
 
     def test_reflection_receipt_bridges_into_retro_ledger(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             (proj / ".chaos-engine").mkdir(parents=True)
@@ -350,7 +351,7 @@ class RetroLaneBTest(unittest.TestCase):
     def test_stage_first_default_and_triage_apply_flow(self):
         triage = _load("ce_retro_triage_laneb", runtime_root(ROOT) / "retro_triage.py")
         render = _load("ce_retro_render_laneb", runtime_root(ROOT) / "retro_render.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             proj = base / "repo"
             (proj / ".chaos-engine").mkdir(parents=True)
@@ -408,7 +409,7 @@ class AdversarialRetroLockTests(unittest.TestCase):
             return mod
         aio = _load_mod("ce_adv_aio", Path("harness/runtime/atomic_io.py"))
         rl = _load_mod("ce_adv_rl", Path("harness/runtime/retro_ledger.py"))
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             p = Path(td) / "state.json"
             with aio.file_lock(p, timeout=2.0):
                 with aio.file_lock(p, timeout=2.0):

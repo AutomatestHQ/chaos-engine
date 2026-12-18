@@ -9,6 +9,7 @@ import shutil
 import subprocess  # nosec B404 - fixed git/python invocations in temp dirs.
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from runtime.repo_layout import (  # noqa: E402
     skills_root,
     tool_entry,
 )
-from tests.scripts.ce_installed_fixture import (ROOT, SOURCE, build_installed_project, load_module, parity_hosts, )
+from tests.scripts.ce_installed_fixture import (ROOT, SOURCE, build_installed_project, load_module, parity_hosts)
 
 BUDGET = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
 
@@ -117,14 +118,14 @@ class LeanBootstrapTest(unittest.TestCase):
         for relative in hosts.ROLE_ADAPTER_PATHS:
             body = hosts.role_adapter_desired(relative).decode("utf-8")
             with self.subTest(adapter=relative):
-                self.assertRegex(body, r"(?<![.\w])chaos-engine/references/delegate-card\.md", )
+                self.assertRegex(body, r"(?<![.\w])chaos-engine/references/delegate-card\.md")
                 self.assertIn("roles.md#", body)
                 # Overlay fallback kept for consumer installs without the source tree.
                 self.assertIn(".chaos-engine/references/delegate-card.md", body)
 
     def test_pre_push_checks_skill_budgets(self):
         pre_push = load_module("ce_c_pre_push", ROOT / "scripts/ci/overlay_pre_push.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / "scripts/ci").mkdir(parents=True)
             shutil.copyfile(ROOT / "scripts/ci/agent_guidance_budget.json", root / "scripts/ci/agent_guidance_budget.json")
@@ -158,14 +159,14 @@ class AlwaysLoadedTest(unittest.TestCase):
 
     def test_instruction_only_hosts_are_registered(self):
         hosts = load_module("ce_e_hosts_rows", runtime_root(SOURCE) / "hosts.py")
-        self.assertEqual({"grok-bot", "independent-bot", "openbot"}, set(hosts.INSTRUCTION_ONLY_HOSTS), )
+        self.assertEqual({"grok-bot", "independent-bot", "openbot"}, set(hosts.INSTRUCTION_ONLY_HOSTS))
         matrix = (references_root(SOURCE) / "host-parity-matrix.md").read_text(encoding="utf-8")
-        for token in ("OpenCode", "Cursor", "Grok Bot", "OpenBot", "GAP-OPENCODE-HOOKS", "GAP-CURSOR-HOOKS", "GAP-GROKBOT-HOOKS", "GAP-OPENBOT-HOOKS", ):
+        for token in ("OpenCode", "Cursor", "Grok Bot", "OpenBot", "GAP-OPENCODE-HOOKS", "GAP-CURSOR-HOOKS", "GAP-GROKBOT-HOOKS", "GAP-OPENBOT-HOOKS"):
             self.assertIn(token, matrix)
 
     def test_ce_loads_from_subdirectory_session_worktree_and_fresh_clone(self):
         overlay = load_module("ce_e_overlay", runtime_root(SOURCE) / "worktree_overlay.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             primary = temp_repo(base / "primary")
             build_installed_project(primary)
@@ -187,7 +188,7 @@ class AlwaysLoadedTest(unittest.TestCase):
 
     def test_installer_refuses_linked_worktree_with_one_line_reason(self):
         overlay = load_module("ce_e_overlay_reason", runtime_root(SOURCE) / "worktree_overlay.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             primary = temp_repo(base / "primary")
             session = base / "wt"
@@ -227,14 +228,14 @@ class InstallHygieneTest(unittest.TestCase):
 
     def test_update_if_changed_is_a_noop_on_matching_bytes(self):
         install = load_module("ce_f_install", installer_entry(SOURCE, "install.py"))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = build_installed_project(Path(temporary) / "adopter")
             self.assertTrue(install.overlay_unchanged(harness_root(SOURCE), project / ".chaos-engine"))
             (project / ".chaos-engine/tool.py").write_text("# drift\n", encoding="utf-8")
             self.assertFalse(install.overlay_unchanged(harness_root(SOURCE), project / ".chaos-engine"))
 
     def test_ledger_only_records_existing_files(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = build_installed_project(Path(temporary) / "adopter")
             gate = load_module("ce_f_gate", project / ".chaos-engine/hooks/retrieve_justification.py")
             noisy = ("Downloading 0.00/79.3M\n12.3M/79.3M\n" "home/box/.cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx.tar.gz\n" "Source: src/Foo.java\n")
@@ -248,7 +249,7 @@ class InstallHygieneTest(unittest.TestCase):
 
     def test_installer_seeds_graphify_ignore(self):
         install = load_module("ce_f_install_ignore", installer_entry(SOURCE, "install.py"))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             install.seed_graphify_ignore(project)
             lines = (project / ".graphifyignore").read_text(encoding="utf-8").splitlines()
@@ -269,7 +270,7 @@ class InstallHygieneTest(unittest.TestCase):
 
     def test_desync_notice_skips_detached_session_worktrees(self):
         tool = load_module("ce_f_tool_desync", tool_entry(SOURCE))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             repo = temp_repo(Path(temporary) / "r")
             self.assertTrue(tool.desync_notice_applies(repo))
             git(repo, "checkout", "-q", "--detach")
@@ -333,7 +334,7 @@ class HarnessBugsTest(unittest.TestCase):
 
     def test_6195_overlay_pre_push_runs_without_pythonpath(self):
         environment = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             result = subprocess.run(  # nosec B603 - fixed interpreter and script.
                 [sys.executable, str(ROOT / "scripts/ci/overlay_pre_push.py"), str(ROOT)],
                 cwd=temporary, env=environment, capture_output=True, text=True, check=False, timeout=300,
@@ -389,7 +390,7 @@ class TokenEconomy7242And7293Tests(unittest.TestCase):
     def test_mempalace_receipt_addon_doctor_and_instruction_overflow(self):
         import sqlite3
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             t = Path(tmp)
             palace = t / "palace"
             palace.mkdir()

@@ -104,3 +104,61 @@ def test_checkpoint_resume_prints_recorded_sha(tmp_path: Path, monkeypatch, caps
     stored = json.loads((tmp_path / "tasks" / "t1.handoff.json").read_text(encoding="utf-8"))
     assert stored["usageRef"] == ""
     assert "localPromptTokens" not in stored
+
+
+def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
+    import os
+    import pytest
+    import atomic_io
+
+    # Symlink target refused by O_NOFOLLOW; FIFO refused by S_ISREG.
+    real = tmp_path / "real.txt"
+    real.write_text("secret", encoding="utf-8")
+    if hasattr(os, "symlink") and os.name == "posix":
+        link = tmp_path / "link.txt"
+        link.symlink_to(real)
+        with pytest.raises(OSError):
+            atomic_io.read_regular_file(link)
+    if hasattr(os, "mkfifo"):
+        fifo = tmp_path / "pipe.fifo"
+        os.mkfifo(fifo)
+        with pytest.raises(ValueError, match="regular file"):
+            atomic_io.read_regular_file(fifo)
+    assert atomic_io.read_regular_file(real, limit=16) == b"secret"
+    with pytest.raises(ValueError, match="limit"):
+        atomic_io.read_regular_file(real, limit=3)
+
+    fsynced: list[Path] = []
+    if os.name == "posix":
+        monkeypatch.setattr(atomic_io, "_fsync_dir", lambda d: fsynced.append(Path(d)))
+    out = tmp_path / "sub" / "state.json"
+    atomic_io.atomic_write_json(out, {"ok": True}, seal_ancestors=True)
+    assert json.loads(out.read_text(encoding="utf-8")) == {"ok": True}
+    if os.name == "posix":
+        assert out.parent in fsynced and tmp_path in fsynced
+
+
+def test_handoff_delivery_and_placeholder_evidence_976():
+    import pytest
+
+    did = "12345678-1234-5678-1234-567812345678"
+    rec = handoff_receipt.build(task="t", head_sha="a" * 40, delivery_id=did, event_ids=[5, 2, 5, 1])
+    assert rec["deliveryId"] == did
+    assert rec["eventIds"] == [1, 2, 5]
+    assert handoff_receipt.verify_delivery(rec, expected_delivery_id=did, seen_event_ids=[1, 2, 5])["ok"] is True
+    assert handoff_receipt.verify_delivery(rec, expected_delivery_id="00000000-0000-0000-0000-000000000000")["uncertain_delivery"] is True
+    assert handoff_receipt.verify_delivery(None, expected_delivery_id=did)["uncertain_delivery"] is True
+    unc = handoff_receipt.build(task="t", head_sha="a" * 40, uncertain_delivery=True)
+    assert handoff_receipt.verify_delivery(unc)["uncertain_delivery"] is True
+    with pytest.raises(ValueError):
+        handoff_receipt.build(task="t", head_sha="a" * 40, event_ids=[0])
+
+    for bad in ("", "   ", "TBD", "[TBD]", "tbd...", "\ufeffpending", "Pending: rerun", "not verified yet", "unverified", "should work!", "looks right", "seems to work", "to be verified", "will verify", "n/a"):
+        assert handoff_receipt.is_placeholder_evidence(bad) is True, bad
+    for good in ("pending_orders.py exit 0", "docs/pending/spec.md checked", "pending.py fixed", "pytest 42 passed", "verified build output"):
+        assert handoff_receipt.is_placeholder_evidence(good) is False, good
+    assert handoff_receipt.is_placeholder_evidence("pending   details clipped", max_chars=7) is True
+    assert handoff_receipt.is_placeholder_evidence("to be verified later", max_chars=8) is True
+    assert handoff_receipt.verify_delivery({"eventIds": [True]}, seen_event_ids=[1])["uncertain_delivery"] is True
+    assert handoff_receipt.verify_delivery({})["uncertain_delivery"] is True
+    assert handoff_receipt.verify_delivery({"deliveryId": did.upper()}, expected_delivery_id=did)["ok"] is True

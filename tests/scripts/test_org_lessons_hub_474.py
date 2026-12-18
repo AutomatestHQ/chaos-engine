@@ -144,9 +144,7 @@ def write_org_hub(project: Path, url: str, **overrides) -> Path:
     return path
 
 
-# ---------------------------------------------------------------------------
 # REQ-1 & REQ-2 — opt-in config + per-repo opt-out
-# ---------------------------------------------------------------------------
 
 
 def test_req1_feature_off_zero_git_no_config(project, monkeypatch):
@@ -249,9 +247,7 @@ def test_req2_consume_false_blocks_sync(project, tmp_path):
     assert row["state"] in {"opted-out", "ok", "stale"}
 
 
-# ---------------------------------------------------------------------------
 # REQ-3 — Lesson schema v1 + validator
-# ---------------------------------------------------------------------------
 
 
 def test_req3_schema_file_valid_json():
@@ -320,9 +316,7 @@ def test_req3_no_external_yaml_required(tmp_path, monkeypatch):
     assert validate_lesson_file(p) == []
 
 
-# ---------------------------------------------------------------------------
 # REQ-4 & REQ-5 — mandatory redaction + egress allowlist
-# ---------------------------------------------------------------------------
 
 
 def test_req4_propose_help_has_no_bypass_flag(capsys):
@@ -450,9 +444,7 @@ def test_req5_public_docs_allowlist_ok(project, tmp_path):
     assert out.get("reason") != "redaction", out
 
 
-# ---------------------------------------------------------------------------
 # REQ-6 & REQ-7 — propose PR/MR + dedup + outbox
-# ---------------------------------------------------------------------------
 
 
 def test_req6_proposal_branch_pr_and_dedup_e2e(env_isolated, tmp_path):
@@ -541,9 +533,7 @@ def test_req7_no_credential_files(env_isolated, tmp_path):
             assert not list(state.rglob(".git-credentials"))
 
 
-# ---------------------------------------------------------------------------
 # REQ-8 & REQ-15 — hub CI validation + contradiction handling
-# ---------------------------------------------------------------------------
 
 
 def test_req8_validate_hub_all_checks(env_isolated, tmp_path):
@@ -581,9 +571,7 @@ def test_req15_core_gate_disabling_check(env_isolated, tmp_path):
     assert (ROOT / ".chaos-engine" / "hooks").exists() or (rules_root(ROOT)).exists() or (runtime_root(ROOT) / "secret_guard.py").exists()
 
 
-# ---------------------------------------------------------------------------
 # REQ-9 — deterministic pack
-# ---------------------------------------------------------------------------
 
 
 def test_req9_pack_byte_identical(env_isolated, tmp_path):
@@ -606,9 +594,7 @@ def test_req9_pack_byte_identical(env_isolated, tmp_path):
     assert (hub / "PACK.json").read_bytes() == second
 
 
-# ---------------------------------------------------------------------------
 # REQ-10/12/13/16/17 — atomic sync, trust, data-not-code, retire, offline
-# ---------------------------------------------------------------------------
 
 
 def _synced_project(env_isolated, tmp_path, lessons, **cfg_overrides):
@@ -769,9 +755,7 @@ def test_req17_sync_on_upgrade_calls_sync_when_enabled(env_isolated, tmp_path, m
     assert called  # best-effort sync when syncOnUpgrade true
 
 
-# ---------------------------------------------------------------------------
 # REQ-11 — lifecycle survival (#465 carve-out)
-# ---------------------------------------------------------------------------
 
 
 def test_req11_doc_carveout():
@@ -781,9 +765,7 @@ def test_req11_doc_carveout():
     assert "org-lessons/" in install and "org-hub.json" in install
 
 
-# ---------------------------------------------------------------------------
 # REQ-12/14/19 — provenance, precedence, retrieval
-# ---------------------------------------------------------------------------
 
 
 def test_req12_org_hub_origin_not_promotable():
@@ -826,7 +808,7 @@ def test_req19_precedence(env_isolated, tmp_path):
     instructions.mkdir(exist_ok=True); (instructions / "y.md").write_text("When committing always run tests before pushing.\n", encoding="utf-8")
 
     # allowEnforce false: user overlay before advisory org; enforcement-org NOT outranking
-    sync(proj, ) if False else sync(proj)
+    sync(proj) if False else sync(proj)
     hits = explore.retrieve_overlay(proj, "committing run tests pushing", limit=10)["hits"]
     user_idx = [i for i, h in enumerate(hits) if h.get("origin") != "org-hub"]
     adv_idx = [i for i, h in enumerate(hits) if h.get("origin") == "org-hub" and h.get("enforcement") == "advisory"]
@@ -865,9 +847,7 @@ def test_req19_core_rules_immutable_golden(env_isolated, tmp_path):
     assert not (proj / ".chaos-engine-user" / "org-lessons" / HUB_ID / "runtime").exists()
 
 
-# ---------------------------------------------------------------------------
 # REQ-18 — doctor & status
-# ---------------------------------------------------------------------------
 
 
 def test_req18_doctor_row_shape_and_userinfo(project):
@@ -895,9 +875,7 @@ def test_req18_doctor_row_shape_and_userinfo(project):
     assert keys <= set(out)
 
 
-# ---------------------------------------------------------------------------
 # REQ-20 (S1) — automatic proposals from retros
-# ---------------------------------------------------------------------------
 
 
 def _consent(tmp_path, decision):
@@ -961,9 +939,7 @@ def test_req20_learning_session_wiring(env_isolated, tmp_path, monkeypatch):
     assert receipt["draftPrs"] is False
 
 
-# ---------------------------------------------------------------------------
 # REQ-21 (S2) — verdict-only reviewer
-# ---------------------------------------------------------------------------
 
 
 def test_req21_verdict_only_reviewer(env_isolated, tmp_path, monkeypatch):
@@ -1033,9 +1009,7 @@ def test_req21_no_git_merge_or_branch_write(env_isolated, tmp_path, monkeypatch)
     ol.review_proposal(hub, p)
 
 
-# ---------------------------------------------------------------------------
 # Public entrypoints: main(argv, project=...), doctor_row, sync_on_upgrade
-# ---------------------------------------------------------------------------
 
 
 def test_public_main_doctor_sync_signatures(project):

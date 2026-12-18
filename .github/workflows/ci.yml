@@ -160,6 +160,17 @@ jobs:
       - name: Skill OS portability
         run: python3 scripts/ci/validate_skill_os_portability.py --check
 
+      - name: Render snapshot PR diff
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          rc=0
+          python3 scripts/ci/render_snapshot.py --base "$BASE_SHA" || rc=$?
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; then exit 0; fi
+          exit "$rc"
+
   harness-tests:
     name: Harness tests shard ${{ matrix.shard }}
     runs-on: ubuntu-latest

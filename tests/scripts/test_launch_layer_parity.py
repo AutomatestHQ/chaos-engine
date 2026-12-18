@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def _module(name: str, path: Path):
 
 def _env(**overrides):
     env = dict(os.environ)
-    for key in ("GROK_HOOK_EVENT", "CLAUDE_CODE_ENTRYPOINT", "CURSOR_TRACE_ID", "CHAOS_ENGINE_USER_PAYLOAD", "CHAOS_ENGINE_USER_DIR", "CHAOS_ENGINE_USER_HOME", "CHAOS_ENGINE_HOOK_LAYER", "CHAOS_ENGINE_HOST", "CHAOS_ENGINE_HOOK_EVENT", ):
+    for key in ("GROK_HOOK_EVENT", "CLAUDE_CODE_ENTRYPOINT", "CURSOR_TRACE_ID", "CHAOS_ENGINE_USER_PAYLOAD", "CHAOS_ENGINE_USER_DIR", "CHAOS_ENGINE_USER_HOME", "CHAOS_ENGINE_HOOK_LAYER", "CHAOS_ENGINE_HOST", "CHAOS_ENGINE_HOOK_EVENT"):
         env.pop(key, None)
     env["CHAOS_ENGINE_USER_DIR"] = str(Path(os.environ.get("TMPDIR") or "/tmp") / "ce-nonexistent-user-dir")
     env.update(overrides)
@@ -82,17 +83,17 @@ class LaunchLayerParityTests(unittest.TestCase):
         self.assertEqual(ANTIGRAVITY_HOOK_FILE, launch._HOST_HOOK_FILES["antigravity"])
 
     def test_user_layer_project_wins_after_payload_read_subdir_cwd(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = self._project(Path(temporary), "claude")
             (project / "sub").mkdir()
             outside = Path(temporary) / "outside"
             outside.mkdir()
-            completed = _run_python(["claude", "SessionStart", "--layer", "user"], cwd=outside, payload={"session_id": "sess-parity-sub", "cwd": str(project / "sub")}, )
+            completed = _run_python(["claude", "SessionStart", "--layer", "user"], cwd=outside, payload={"session_id": "sess-parity-sub", "cwd": str(project / "sub")})
             self.assertEqual(0, completed.returncode, completed.stderr)
             self.assertEqual({}, json.loads(completed.stdout))
 
     def test_user_layer_project_wins_antigravity_pre_tool_use_host_correct_allow(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = self._project(Path(temporary), "antigravity")
             completed = _run_python(
                 ["antigravity", "PreToolUse", "--layer", "user"],
@@ -103,7 +104,7 @@ class LaunchLayerParityTests(unittest.TestCase):
             self.assertEqual({"decision": "allow"}, json.loads(completed.stdout))
 
     def test_user_layer_outside_cep_workspace_falls_back_to_early_exit(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             outside = Path(temporary) / "outside"
             outside.mkdir()
             payload = {"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-out", "name": "run_command", "args": {"CommandLine": "rm -rf /"}, }, }
@@ -112,24 +113,24 @@ class LaunchLayerParityTests(unittest.TestCase):
             self.assertEqual({"decision": "allow"}, json.loads(allowed.stdout))
             self.assertNotIn("Traceback", allowed.stderr)
 
-            ignored = _run_python(["claude", "PreToolUse", "--layer", "user"], cwd=outside, payload={"hook_event_name": "PreToolUse", "tool_name": "Bash"}, )
+            ignored = _run_python(["claude", "PreToolUse", "--layer", "user"], cwd=outside, payload={"hook_event_name": "PreToolUse", "tool_name": "Bash"})
             self.assertEqual(0, ignored.returncode, ignored.stderr)
             self.assertEqual("", ignored.stdout.strip())
             self.assertNotIn("Traceback", ignored.stderr)
 
     def test_launch_js_layer_parity_project_wins_and_outside_workspace(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = self._project(root, "gemini")
             (project / "sub").mkdir()
             outside = root / "outside"
             outside.mkdir()
 
-            owned = _run_node(["gemini", "SessionStart", "--layer", "user"], cwd=project, payload={"session_id": "sess-parity-js"}, )
+            owned = _run_node(["gemini", "SessionStart", "--layer", "user"], cwd=project, payload={"session_id": "sess-parity-js"})
             self.assertEqual(0, owned.returncode, owned.stderr)
             self.assertEqual({}, json.loads(owned.stdout))
 
-            owned_sub = _run_node(["gemini", "PreToolUse", "--layer", "user"], cwd=project / "sub", payload={"session_id": "sess-parity-js-sub", "cwd": str(project / "sub")}, )
+            owned_sub = _run_node(["gemini", "PreToolUse", "--layer", "user"], cwd=project / "sub", payload={"session_id": "sess-parity-js-sub", "cwd": str(project / "sub")})
             self.assertEqual(0, owned_sub.returncode, owned_sub.stderr)
             self.assertEqual({}, json.loads(owned_sub.stdout))
 
@@ -143,15 +144,15 @@ class LaunchLayerParityTests(unittest.TestCase):
             self.assertNotIn("Traceback", outside_allowed.stderr)
 
     def test_launch_layer_python_js_parity(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             gemini_project = self._project(root, "gemini", "proj-gemini")
             agy_project = self._project(root, "antigravity", "proj-agy")
             outside = root / "outside"
             outside.mkdir()
 
-            py_owned = _run_python(["gemini", "SessionStart", "--layer", "user"], cwd=gemini_project, payload={"session_id": "sess-parity-p1"}, )
-            js_owned = _run_node(["gemini", "SessionStart", "--layer", "user"], cwd=gemini_project, payload={"session_id": "sess-parity-p1"}, )
+            py_owned = _run_python(["gemini", "SessionStart", "--layer", "user"], cwd=gemini_project, payload={"session_id": "sess-parity-p1"})
+            js_owned = _run_node(["gemini", "SessionStart", "--layer", "user"], cwd=gemini_project, payload={"session_id": "sess-parity-p1"})
             self.assertEqual(py_owned.returncode, js_owned.returncode)
             self.assertEqual(json.loads(py_owned.stdout), json.loads(js_owned.stdout))
 
@@ -185,7 +186,7 @@ class LaunchLayerParityTests(unittest.TestCase):
         node = shutil.which("node")
         if not node:
             self.skipTest("node is required")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine" / "hooks").mkdir(parents=True)
             (root / ".chaos-engine" / "hooks" / "guard.py").write_text('import json; print(json.dumps({"decision":"allow"}))\n', encoding="utf-8")

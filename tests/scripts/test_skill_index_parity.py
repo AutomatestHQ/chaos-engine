@@ -15,6 +15,7 @@ import io
 import json
 import re
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -34,7 +35,6 @@ INDEX = manifest_path(SOURCE, "harness-index.json")
 BUDGET = ROOT / "scripts/ci/agent_guidance_budget.json"
 MECHANISM = re.compile(r"^(plugin|adapter|catalog|gap:GAP-[A-Z0-9-]+)$")
 NEAR_CAP_BYTES = 512
-
 
 
 def _tree(relative: str) -> Path:
@@ -65,7 +65,7 @@ class SkillIndexParityTest(unittest.TestCase):
         payload = index()
         self.assertEqual(1, payload["schemaVersion"])
         self.assertEqual(parity_hosts(), payload["hosts"])
-        self.assertEqual({"claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity"}, set(payload["hookHosts"]), )
+        self.assertEqual({"claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity"}, set(payload["hookHosts"]))
         self.assertIn(".chaos-engine/", payload["harnessRoots"])
         for entry in payload["entries"]:
             with self.subTest(entry=entry.get("name")):
@@ -183,12 +183,12 @@ class SkillIndexParityTest(unittest.TestCase):
             self.assertNotIn(description, body)
 
     def test_catalog_paths_are_allowed_by_the_guard(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = build_installed_project(Path(temporary) / "adopter")
             gate = load_module("ce_index_gate", project / ".chaos-engine/hooks/retrieve_justification.py")
             for entry in index()["entries"]:
                 with self.subTest(entry=entry["name"]):
-                    self.assertIsNone(gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Read", tool_input={"file_path": f".chaos-engine/{entry['path']}"}, commands=(), ))
+                    self.assertIsNone(gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Read", tool_input={"file_path": f".chaos-engine/{entry['path']}"}, commands=()))
 
     def test_validate_skills_lints_real_skill_roots(self):
         validator = load_module("ce_validate_skills", ROOT / "scripts/ci/validate_skills.py")
@@ -198,11 +198,11 @@ class SkillIndexParityTest(unittest.TestCase):
 
     def test_untangle_lesson_rejects_test_deletion(self):
         text = (references_root(SOURCE) / "work-github-playbook.md").read_text(encoding="utf-8")
-        for phrase in ("Do not remove tests", "Hidden links", "Needless links", "Surplus", "Do not untangle a whole repository", "never weaken, delete, or rewrite a test to reach green", "remove tests that would not catch a real bug", ):
+        for phrase in ("Do not remove tests", "Hidden links", "Needless links", "Surplus", "Do not untangle a whole repository", "never weaken, delete, or rewrite a test to reach green", "remove tests that would not catch a real bug"):
             self.assertIn(phrase, text)
 
 
-_GENERATED_SNAPSHOTS = (manifest_path(SOURCE, "harness-index.json"), references_root(SOURCE) / "catalog.md", skills_root(SOURCE) / "chaos-engine/SKILL.md", ROOT / "scripts/ci/agent_guidance_budget.json", )
+_GENERATED_SNAPSHOTS = (manifest_path(SOURCE, "harness-index.json"), references_root(SOURCE) / "catalog.md", skills_root(SOURCE) / "chaos-engine/SKILL.md", ROOT / "scripts/ci/agent_guidance_budget.json")
 
 
 def _snapshot_generated() -> dict[Path, bytes]:
@@ -224,7 +224,7 @@ def _write_skill(root: Path, relative: str, name: str, description: str) -> None
 def _write_listing_budget(root: Path, ceiling: int, hosts: dict[str, list[str]]) -> Path:
     path = root / "scripts/ci/agent_guidance_budget.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"max_skill_listing_chars": ceiling, "host_skill_metadata_globs": hosts}), encoding="utf-8", )
+    path.write_text(json.dumps({"max_skill_listing_chars": ceiling, "host_skill_metadata_globs": hosts}), encoding="utf-8")
     return path
 
 
@@ -233,7 +233,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
         module = load_module("ce_harness_index_foreign", runtime_root(SOURCE) / "harness_index.py")
         snapshot = _snapshot_generated()
         try:
-            with tempfile.TemporaryDirectory() as directory:
+            with _TD() as directory:
                 root = Path(directory)
                 script = root / "chaos-engine" / "harness_index.py"
                 script.parent.mkdir(parents=True)
@@ -256,7 +256,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
         module = load_module("ce_harness_index_same", runtime_root(SOURCE) / "harness_index.py")
         snapshot = _snapshot_generated()
         try:
-            with tempfile.TemporaryDirectory() as directory:
+            with _TD() as directory:
                 root = Path(directory)
                 overlay = root / "chaos-engine"
                 overlay.mkdir()
@@ -275,7 +275,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
         module = load_module("ce_harness_index_absent", runtime_root(SOURCE) / "harness_index.py")
         snapshot = _snapshot_generated()
         try:
-            with tempfile.TemporaryDirectory() as directory:
+            with _TD() as directory:
                 root = Path(directory)
                 self.assertIsNone(module.foreign_write_block(root.resolve()))
                 buffer = io.StringIO()
@@ -288,7 +288,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
 
     def test_listing_under_the_configured_cap_passes(self):
         module = load_module("ce_harness_index_listing_ok", runtime_root(SOURCE) / "harness_index.py")
-        with tempfile.TemporaryDirectory() as directory:
+        with _TD() as directory:
             root = Path(directory)
             hosts = {"codex": ["pack/codex/*/SKILL.md"]}
             budget_path = _write_listing_budget(root, 1000, hosts)
@@ -300,7 +300,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
 
     def test_check_fails_when_a_host_listing_exceeds_the_configured_cap(self):
         module = load_module("ce_harness_index_listing", runtime_root(SOURCE) / "harness_index.py")
-        with tempfile.TemporaryDirectory() as directory:
+        with _TD() as directory:
             root = Path(directory)
             hosts = {"codex": ["pack/codex/*/SKILL.md"], "claude": ["pack/claude/*/SKILL.md"], }
             budget_path = _write_listing_budget(root, 5, hosts)
@@ -453,7 +453,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
         sys.path.insert(0, str(harness_root(SOURCE)))
         from runtime import perspectives, skill_sync  # noqa: E402
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             panel = perspectives.evaluate_perspectives("Migrate billing queue to async worker", project=proj)
             md = perspectives.render_markdown(panel)
@@ -507,7 +507,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
         # Live repo has zero orphan skill dirs, zero broken links, and 100% <=2-hop L2 reachability
         self.assertEqual([], harness_index.verify_skill_entrypoints_and_links(SOURCE))
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             fake_root = Path(td)
             skill_ok = fake_root / "harness" / "skills" / "sample"
             (skill_ok / "references").mkdir(parents=True)

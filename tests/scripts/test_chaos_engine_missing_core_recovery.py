@@ -5,6 +5,7 @@ import json
 import shutil
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -37,9 +38,9 @@ class MissingCoreRecoveryTest(unittest.TestCase):
         cls.dependencies = dep_module
 
     def test_detects_installed_receipt_without_core(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8")
             self.assertTrue(self.install.missing_core_with_installed_hosts(project))
             status = self.install.missing_core_recovery_status(project)
             self.assertEqual("recovery-required", status["status"])
@@ -49,14 +50,14 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertIn("restore", detail.casefold())
 
     def test_absent_receipt_is_not_missing_core(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             self.assertFalse(self.install.missing_core_with_installed_hosts(project))
 
     def test_missing_core_quarantine_also_moves_stale_anchors(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8")
             stale = "b" * 64
             (project / f".chaos-engine-hosts.active-{stale}").write_bytes(b"")
             moved = self.install.quarantine_orphaned_host_receipt(project)
@@ -66,10 +67,10 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertTrue(list((project / ".chaos-engine-state").glob("orphaned-.chaos-engine-hosts.active-*")))
 
     def test_quarantine_moves_orphaned_receipt(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             receipt = project / ".chaos-engine-hosts.json"
-            receipt.write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8", )
+            receipt.write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8")
             moved = self.install.quarantine_orphaned_host_receipt(project)
             self.assertIsNotNone(moved)
             assert moved is not None
@@ -78,10 +79,10 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertFalse(self.install.missing_core_with_installed_hosts(project))
 
     def test_install_rematerializes_core_under_orphaned_receipt(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8")
             self.assertTrue(self.install.missing_core_with_installed_hosts(project))
             target = self.install.install(project, SOURCE, TEST_COMMIT)
             self.assertEqual(project / ".chaos-engine", target)
@@ -91,17 +92,17 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertFalse((project / ".chaos-engine-hosts.json").exists())
 
     def test_install_with_dependencies_quarantines_before_provision(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1}), encoding="utf-8")
             reporter = mock.Mock()
             # Source validates first; quarantine runs under the project lock,
             # then install() rematerializes core. Stop at install() to prove
             # the receipt was already moved aside.
-            with mock.patch.object(self.install, "install", side_effect=RuntimeError("stop-after-quarantine"), ) as mocked_install:
+            with mock.patch.object(self.install, "install", side_effect=RuntimeError("stop-after-quarantine")) as mocked_install:
                 with self.assertRaisesRegex(RuntimeError, "stop-after-quarantine"):
-                    self.install.install_with_dependencies(project, SOURCE, TEST_COMMIT, reporter=reporter, )
+                    self.install.install_with_dependencies(project, SOURCE, TEST_COMMIT, reporter=reporter)
             self.assertFalse((project / ".chaos-engine-hosts.json").exists())
             quarantined = list((project / ".chaos-engine-state").glob("orphaned-hosts-receipt*.json"))
             self.assertEqual(1, len(quarantined))
@@ -109,7 +110,7 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             reporter.trace.assert_called()
 
     def test_stale_host_receipt_after_rematerialized_core(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
             target = self.install.install(project, SOURCE, TEST_COMMIT)
@@ -119,7 +120,7 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             # Authenticated-looking receipt is not required: anchor token mismatch
             # against the rematerialized core hostToken is the wipe-class signal.
             # coreCommit mismatch alone must NOT quarantine (upgrade path).
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1, "coreCommit": OTHER_COMMIT, }), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1, "coreCommit": OTHER_COMMIT, }), encoding="utf-8")
             self.assertFalse(self.install.stale_host_state_after_wiped_runtime(project))
             (project / f".chaos-engine-hosts.active-{stale_token}").write_bytes(b"")
             self.assertTrue(self.install.account_dependency_receipt_missing(project))
@@ -127,7 +128,7 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertTrue(self.install.wiped_runtime_recovery_needed(project))
             status = self.install.wiped_runtime_recovery_status(project)
             self.assertEqual("CE_WIPED_RUNTIME", status["components"]["hosts"]["code"])
-            self.assertEqual("CE_DEPENDENCY_RECEIPT_MISSING", status["components"]["tools"]["code"], )
+            self.assertEqual("CE_DEPENDENCY_RECEIPT_MISSING", status["components"]["tools"]["code"])
             reporter = mock.Mock()
             moved = self.install.quarantine_orphaned_host_receipt(project, reporter=reporter)
             self.assertIsNotNone(moved)
@@ -139,21 +140,21 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertFalse(self.install.wiped_runtime_recovery_needed(project))
 
     def test_healthy_hosts_with_deps_receipt_are_not_quarantined(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
             target = self.install.install(project, SOURCE, TEST_COMMIT)
             manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
             commit = manifest["source"]["commit"]
-            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}, "checkedAt": "2026-01-01T00:00:00+00:00", "scope": "project", }), encoding="utf-8", )
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1, "coreCommit": commit, }), encoding="utf-8", )
+            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}, "checkedAt": "2026-01-01T00:00:00+00:00", "scope": "project", }), encoding="utf-8")
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"phase": "installed", "schemaVersion": 1, "coreCommit": commit, }), encoding="utf-8")
             # deps present → never auto-quarantine even if verify would fail
             self.assertFalse(self.install.stale_host_state_after_wiped_runtime(project))
             self.assertIsNone(self.install.quarantine_orphaned_host_receipt(project))
             self.assertTrue((project / ".chaos-engine-hosts.json").exists())
 
     def test_active_dispatch_missing_pointer_prints_fix_next(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with self.assertRaises(ValueError) as raised:
                 self.dependencies.active_dispatch(project, "mempalace", ["--version"])
@@ -168,7 +169,7 @@ class MissingCoreRecoveryTest(unittest.TestCase):
         import io
         from contextlib import redirect_stderr
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
             runtime = project / ".chaos-engine"
@@ -206,7 +207,7 @@ class MissingCoreRecoveryTest(unittest.TestCase):
             self.assertTrue("dependency pointer is missing" in combined or "install" in combined)
 
     def test_component_fix_next_for_wiped_runtime(self) -> None:
-        fix = self.install.component_fix_next("hosts", {"status": "recovery-required", "code": "CE_WIPED_RUNTIME", "taskImpact": "required", }, )
+        fix = self.install.component_fix_next("hosts", {"status": "recovery-required", "code": "CE_WIPED_RUNTIME", "taskImpact": "required", })
         self.assertIsNotNone(fix)
         if fix is None:
             raise AssertionError("expected wiped-runtime fix-next")

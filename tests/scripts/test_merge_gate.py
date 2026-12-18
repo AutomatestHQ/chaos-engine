@@ -8,8 +8,9 @@ import json as _json
 import os
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
-import unittest.mock
+import unittest.mock as mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -23,8 +24,6 @@ def _module_text(path: Path) -> str:
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
-
 
 
 def load():
@@ -63,13 +62,13 @@ class MergeGateTests(unittest.TestCase):
         self.assertIn("installer is not successful", self.reason("gh pr merge 76 --merge", snapshot))
 
     def test_empty_rollup_has_not_finished(self):
-        self.assertIn("CI checks have not finished", self.reason("gh pr merge 76 --merge", ready(checks=[])), )
+        self.assertIn("CI checks have not finished", self.reason("gh pr merge 76 --merge", ready(checks=[])))
 
     def test_success_and_no_open_threads_allows_merge(self):
         self.assertEqual("", self.reason("gh pr merge 76 --merge", ready()))
 
     def test_unresolved_thread_blocks(self):
-        self.assertIn("review comments are still open", self.reason("gh pr merge 76 --merge", ready(unresolved=1)), )
+        self.assertIn("review comments are still open", self.reason("gh pr merge 76 --merge", ready(unresolved=1)))
 
     def test_auto_does_not_bypass_a_pending_check(self):
         snapshot = ready(checks=[{"name": "installer", "status": "IN_PROGRESS", "conclusion": ""}])
@@ -101,8 +100,8 @@ class MergeGateTests(unittest.TestCase):
                 self.assertIn("is not successful", self.reason("gh pr merge 76 --merge", snapshot))
 
     def test_status_context_success_allows_and_pending_denies(self):
-        self.assertEqual("", self.reason("gh pr merge 76 --merge", ready(checks=[{"context": "ci", "state": "SUCCESS"}])), )
-        self.assertIn("has not finished", self.reason("gh pr merge 76 --merge", ready(checks=[{"context": "ci", "state": "PENDING"}])), )
+        self.assertEqual("", self.reason("gh pr merge 76 --merge", ready(checks=[{"context": "ci", "state": "SUCCESS"}])))
+        self.assertIn("has not finished", self.reason("gh pr merge 76 --merge", ready(checks=[{"context": "ci", "state": "PENDING"}])))
 
     def test_probe_exception_fails_closed(self):
         def boom(_target):
@@ -121,10 +120,10 @@ class MergeGateTests(unittest.TestCase):
         self.assertIn("could not be read", self.reason("gh pr merge 76 --merge", ready(unresolved=True)))
 
     def test_compound_merge_is_still_gated(self):
-        self.assertIn("CI checks have not finished", self.reason("true && gh pr merge 76 --merge", ready(checks=[])), )
+        self.assertIn("CI checks have not finished", self.reason("true && gh pr merge 76 --merge", ready(checks=[])))
 
     def test_piped_merge_cannot_skip_the_gate(self):
-        reason = self.guard.merge_before_ready_reason("gh pr checks 76 | gh pr merge 76 --merge", probe=lambda _target: ready(), )
+        reason = self.guard.merge_before_ready_reason("gh pr checks 76 | gh pr merge 76 --merge", probe=lambda _target: ready())
         self.assertIn("could not be read", reason)
 
     def test_repo_flag_keeps_the_pull_request_number(self):
@@ -134,7 +133,7 @@ class MergeGateTests(unittest.TestCase):
             seen.append(target)
             return ready()
 
-        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge --repo ShaftHQ/chaos-engine 76 --merge", probe=probe, ), )
+        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge --repo ShaftHQ/chaos-engine 76 --merge", probe=probe))
         self.assertEqual(["76"], seen)
 
     def test_attached_repo_flag_keeps_the_pull_request_number(self):
@@ -144,7 +143,7 @@ class MergeGateTests(unittest.TestCase):
             seen.append(target)
             return ready()
 
-        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge -R=ShaftHQ/chaos-engine 12 --merge", probe=probe, ), )
+        self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge -R=ShaftHQ/chaos-engine 12 --merge", probe=probe))
         self.assertEqual(["12"], seen)
 
     def test_merge_without_a_number_still_reads_the_current_pull_request(self):
@@ -162,7 +161,7 @@ class MergeGateTests(unittest.TestCase):
         self.assertIn("could not be read", reason)
 
     def test_unparsed_merge_fails_closed(self):
-        reason = self.guard.merge_before_ready_reason('gh pr merge 76 --body "unterminated', probe=lambda _target: ready(), )
+        reason = self.guard.merge_before_ready_reason('gh pr merge 76 --body "unterminated', probe=lambda _target: ready())
         self.assertIn("could not be read", reason)
 
     def test_removing_the_success_check_would_fail_this_test(self):
@@ -226,7 +225,7 @@ class MergeGateTests(unittest.TestCase):
 
     def test_quoted_body_separators_still_gate_the_merge(self):
         pending = ready(checks=[{"name": "installer", "status": "IN_PROGRESS", "conclusion": ""}])
-        commands = ('gh pr merge 76 --merge --body "a && b"', "gh pr merge 76 --merge --body \"line1\nline2\"", "gh pr merge 76 --merge --body 'a; b'", )
+        commands = ('gh pr merge 76 --merge --body "a && b"', "gh pr merge 76 --merge --body \"line1\nline2\"", "gh pr merge 76 --merge --body 'a; b'")
         for command in commands:
             seen = []
 
@@ -247,10 +246,10 @@ class MergeGateTests(unittest.TestCase):
             return ready()
 
         self.guard.live_merge_probe = probe
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             environment = {**os.environ, "TMPDIR": temporary, "TEMP": temporary}
             session = "merge-gate-403"
-            with unittest.mock.patch.dict(os.environ, environment):
+            with mock.patch.dict(os.environ, environment):
                 posted = self.guard._run_event(
                     {
                         "hook_event_name": "PostToolUse",
@@ -265,7 +264,7 @@ class MergeGateTests(unittest.TestCase):
                 self.assertEqual(0, posted)
                 captured = io.StringIO()
                 with redirect_stdout(captured):
-                    blocked = self.guard._run_event({"hook_event_name": "PreToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": "gh pr merge 99 --auto --merge"}, "session_id": session, }, "grok", )
+                    blocked = self.guard._run_event({"hook_event_name": "PreToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": "gh pr merge 99 --auto --merge"}, "session_id": session, }, "grok")
             text = captured.getvalue().casefold()
             self.assertNotEqual(0, blocked)
             self.assertIn("403", text)
@@ -286,10 +285,10 @@ class MergeGateTests(unittest.TestCase):
             return ready()
 
         self.guard.live_merge_probe = probe
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             environment = {**os.environ, "TMPDIR": temporary, "TEMP": temporary}
             session = "merge-gate-403-newline-body"
-            with unittest.mock.patch.dict(os.environ, environment):
+            with mock.patch.dict(os.environ, environment):
                 posted = self.guard._run_event(
                     {
                         "hook_event_name": "PostToolUse",
@@ -304,7 +303,7 @@ class MergeGateTests(unittest.TestCase):
                 self.assertEqual(0, posted)
                 captured = io.StringIO()
                 with redirect_stdout(captured):
-                    blocked = self.guard._run_event({"hook_event_name": "PreToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": multiline}, "session_id": session, }, "grok", )
+                    blocked = self.guard._run_event({"hook_event_name": "PreToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": multiline}, "session_id": session, }, "grok")
             text = captured.getvalue().casefold()
             self.assertNotEqual(0, blocked)
             self.assertIn("403", text)
@@ -312,7 +311,7 @@ class MergeGateTests(unittest.TestCase):
 
     def test_backslash_continuation_still_hits_the_probe(self):
         pending = ready(checks=[{"name": "installer", "status": "IN_PROGRESS", "conclusion": ""}])
-        commands = (("gh pr merge 99 --merge \\\n--auto", "99"), ('gh pr merge 76 --merge \\\n--body "long"', "76"), ("gh pr merge \\\n76 --merge", "76"), )
+        commands = (("gh pr merge 99 --merge \\\n--auto", "99"), ('gh pr merge 76 --merge \\\n--body "long"', "76"), ("gh pr merge \\\n76 --merge", "76"))
         for command, number in commands:
             seen = []
 
@@ -324,9 +323,9 @@ class MergeGateTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual([number], seen)
                 self.assertIn("installer has not finished", reason)
-        self.assertEqual(["gh pr merge 99 --merge --auto"], self.guard._merge_command_statements("gh pr merge 99 --merge \\\n--auto"), )
-        self.assertEqual(["echo \\\\", "gh pr merge 76 --merge"], self.guard._merge_command_statements("echo \\\\\ngh pr merge 76 --merge"), )
-        self.assertEqual(['gh pr merge 76 --merge --body "a\nb"'], self.guard._merge_command_statements('gh pr merge 76 --merge --body "a\nb"'), )
+        self.assertEqual(["gh pr merge 99 --merge --auto"], self.guard._merge_command_statements("gh pr merge 99 --merge \\\n--auto"))
+        self.assertEqual(["echo \\\\", "gh pr merge 76 --merge"], self.guard._merge_command_statements("echo \\\\\ngh pr merge 76 --merge"))
+        self.assertEqual(['gh pr merge 76 --merge --body "a\nb"'], self.guard._merge_command_statements('gh pr merge 76 --merge --body "a\nb"'))
 
 
 def _required_green():
@@ -339,20 +338,20 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         cls.guard = load()
 
     def test_installer_contract_paths_are_the_installer_surface(self):
-        self.assertEqual(("install.py", "bootstrap.py", "runtime/dependencies.py", "install.sh", "install.ps1", ), self.guard._INSTALLER_CONTRACT_PATHS, )
+        self.assertEqual(("install.py", "bootstrap.py", "runtime/dependencies.py", "install.sh", "install.ps1"), self.guard._INSTALLER_CONTRACT_PATHS)
 
     def test_failed_installer_cell_blocks_an_installer_diff(self):
         cell = {"name": "ubuntu-latest upgrade empty", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }
-        for files in (["runtime/dependencies.py"], ["./runtime/dependencies.py"], ["runtime\\dependencies.py"], ):
+        for files in (["runtime/dependencies.py"], ["./runtime/dependencies.py"], ["runtime\\dependencies.py"]):
             with self.subTest(files=files):
-                snapshot = ready(checks=[_required_green(), cell], files=files, mergeStateStatus="UNSTABLE", )
+                snapshot = ready(checks=[_required_green(), cell], files=files, mergeStateStatus="UNSTABLE")
                 reason = self.guard.merge_readiness_reason(snapshot)
                 self.assertIn("installer-contract", reason)
                 self.assertIn("ubuntu-latest upgrade empty", reason)
                 self.assertNotIn("UNSTABLE", reason)
 
     def test_workflow_name_blocks_an_installer_diff(self):
-        snapshot = ready(checks=[_required_green(), {"name": "build", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py"], )
+        snapshot = ready(checks=[_required_green(), {"name": "build", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py"])
         reason = self.guard.merge_readiness_reason(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("build", reason)
@@ -360,7 +359,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
     def test_pending_and_cancelled_installer_checks_block_installer_diffs(self):
         pending = {"name": "macos-latest upgrade empty", "status": "IN_PROGRESS", "conclusion": "", "isRequired": False, }
         cancelled = {"name": "windows-latest fresh empty", "workflowName": "Installer-Contract", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, }
-        cases = ((["install.py"], pending), (["bootstrap.py"], pending), (["install.sh"], cancelled), (["install.ps1"], cancelled), ([{"path": "./install.py"}], pending), )
+        cases = ((["install.py"], pending), (["bootstrap.py"], pending), (["install.sh"], cancelled), (["install.ps1"], cancelled), ([{"path": "./install.py"}], pending))
         for files, check in cases:
             with self.subTest(files=files, check=check["conclusion"] or check["status"]):
                 snapshot = ready(checks=[_required_green(), check], files=files)
@@ -377,17 +376,17 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
 
     def test_skipped_installer_cell_on_a_docs_diff_stays_allowed(self):
-        snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["docs/layout.md"], )
+        snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["docs/layout.md"])
         self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
 
     def test_non_installer_failure_still_does_not_block_an_installer_diff(self):
-        snapshot = ready(checks=[_required_green(), {"name": "codecov", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py", "runtime/dependencies.py"], )
+        snapshot = ready(checks=[_required_green(), {"name": "codecov", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py", "runtime/dependencies.py"])
         self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
 
     def test_empty_check_list_still_blocks(self):
-        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[], files=["install.py"])), )
-        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[])), )
-        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[], repoHasWorkflows=True)), )
+        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[], files=["install.py"])))
+        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[])))
+        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[], repoHasWorkflows=True)))
 
     def test_ci_less_repo_empty_rollup_clean_allows_merge_802(self):
         self.assertEqual("", self.guard.merge_readiness_reason(ready(checks=[], mergeStateStatus="CLEAN", repoHasWorkflows=False)))
@@ -454,12 +453,12 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.assertTrue(seen)
 
     def test_skipped_installer_cell_on_installer_diff_stays_allowed(self):
-        snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["install.py"], )
+        snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["install.py"])
         self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
 
     def test_incomplete_file_list_fails_closed_on_red_installer_contract(self):
         failed = {"name": "ubuntu-latest upgrade empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }
-        snapshot = ready(checks=[_required_green(), failed], files=["README.md"], filesComplete=False, )
+        snapshot = ready(checks=[_required_green(), failed], files=["README.md"], filesComplete=False)
         reason = self.guard.merge_readiness_reason(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("ubuntu-latest upgrade empty", reason)
@@ -696,7 +695,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         )
         self.assertIn("is not successful", self.guard.merge_readiness_reason(with_steps))
 
-        other_wf = ready(checks=[{"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "CANCELLED", "steps": []}, ], )
+        other_wf = ready(checks=[{"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "CANCELLED", "steps": []}, ])
         self.assertIn("is not successful", self.guard.merge_readiness_reason(other_wf))
 
     def test_cancelled_installer_contract_empty_steps_with_stepCount_zero(self):
@@ -724,7 +723,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.assertEqual("", self.guard.merge_readiness_reason(dict(no_waiver, runnerReclaimWaiver=waiver)))
         exec_cancel = dict(reclaim, name="ubuntu-latest upgrade", steps=[{"name": "Install", "conclusion": "cancelled"}], emptyStepCancelCount=2)
         self.assertIn("is not successful", self.guard.merge_readiness_reason(dict(no_waiver, checks=[base_ok, reclaim, exec_cancel], runnerReclaimWaiver=waiver)))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             import json as _json
             wf = Path(tmp) / "runner-reclaim-waiver.json"
             wf.write_text(_json.dumps(waiver), encoding="utf-8")
@@ -972,7 +971,7 @@ class WatchPrChecksTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("watch_pr_checks", ROOT / "scripts" / "agents" / "watch_pr_checks.py", )
+        spec = importlib.util.spec_from_file_location("watch_pr_checks", ROOT / "scripts" / "agents" / "watch_pr_checks.py")
         cls.wpc = importlib.util.module_from_spec(spec)
         sys.modules["watch_pr_checks"] = cls.wpc
         spec.loader.exec_module(cls.wpc)
@@ -1002,15 +1001,15 @@ class WatchPrChecksTests(unittest.TestCase):
                 has_is_merged = "isMerged" in cmd
                 has_head_ref = "headRefOid" in cmd
                 if has_is_merged:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": is_merged}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": is_merged}), stderr="")
                 if has_head_ref:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": head_sha}) if head_sha else _json.dumps({}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": head_sha}) if head_sha else _json.dumps({}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps(checks), stderr="", )
-            return unittest.mock.MagicMock(returncode=1, stdout="", stderr="gh error", )
+                return mock.MagicMock(returncode=0, stdout=_json.dumps(checks), stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="gh error")
 
-        with unittest.mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run, ):
-            result = self.wpc.main(["--pr", pr_number], _sleep=sleep_fn or (lambda n: None), _max_polls=max_polls, )
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+            result = self.wpc.main(["--pr", pr_number], _sleep=sleep_fn or (lambda n: None), _max_polls=max_polls)
         return result
 
     def test_green_exit_zero(self):
@@ -1039,21 +1038,21 @@ class WatchPrChecksTests(unittest.TestCase):
                 has_is_merged = "isMerged" in cmd
                 has_head_ref = "headRefOid" in cmd
                 if has_is_merged:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
                 if has_head_ref:
                     idx = sha_idx[0]
                     sha_idx[0] += 1
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": sha_sequence[idx]}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": sha_sequence[idx]}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
                 idx = check_idx[0]
                 check_idx[0] += 1
                 state = check_state[idx]
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": state, "bucket": ""}]), stderr="", )
-            return unittest.mock.MagicMock(returncode=1, stdout="", stderr="gh error")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": state, "bucket": ""}]), stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="gh error")
 
         args_list_local: list[list[str]] = []
-        with unittest.mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run, ):
-            exit_code = self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=2, )
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+            exit_code = self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=2)
         self.assertEqual(0, exit_code)
 
     def test_gh_error_does_not_exit_zero(self):
@@ -1065,16 +1064,16 @@ class WatchPrChecksTests(unittest.TestCase):
                 has_is_merged = "isMerged" in cmd
                 has_head_ref = "headRefOid" in cmd
                 if has_is_merged:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
                 if has_head_ref:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
                 # gh error — non-zero return code
-                return unittest.mock.MagicMock(returncode=1, stdout="", stderr="rate limit exceeded", )
-            return unittest.mock.MagicMock(returncode=1, stdout="", stderr="error")
+                return mock.MagicMock(returncode=1, stdout="", stderr="rate limit exceeded")
+            return mock.MagicMock(returncode=1, stdout="", stderr="error")
 
-        with unittest.mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run, ):
-            exit_code = self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1, )
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+            exit_code = self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1)
         self.assertEqual(1, exit_code)
 
     def test_closed_pr_not_merged_exits_non_zero(self):
@@ -1093,19 +1092,19 @@ class WatchPrChecksTests(unittest.TestCase):
         def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
             if cmd[:3] == ["gh", "pr", "view"]:
                 if "isMerged" in cmd:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": calls.pop()}), stderr="", )
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": calls.pop()}), stderr="")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": ""}]), stderr="", )
-            return unittest.mock.MagicMock(returncode=1, stdout="", stderr="error")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": ""}]), stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="error")
 
-        with unittest.mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run, ):
-            exit_code = self.wpc.main(["--pr", "42", "--until-merged"], _sleep=lambda n: None, _max_polls=3, )
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+            exit_code = self.wpc.main(["--pr", "42", "--until-merged"], _sleep=lambda n: None, _max_polls=3)
         self.assertEqual(0, exit_code)
 
     def test_until_merged_exits_non_zero_when_timeout(self):
         checks: list[dict] = [{"name": "ci", "state": "FAILURE", "bucket": ""}]
-        exit_code = self._run_main(checks=checks, is_merged=False, until_merged=True, max_polls=1, )
+        exit_code = self._run_main(checks=checks, is_merged=False, until_merged=True, max_polls=1)
         self.assertEqual(1, exit_code)
 
     def test_digest_prints_on_first_green(self):
@@ -1114,15 +1113,15 @@ class WatchPrChecksTests(unittest.TestCase):
         def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
             if cmd[:3] == ["gh", "pr", "view"]:
                 if "isMerged" in cmd:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="", )
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": ""}]), stderr="", )
-            return unittest.mock.MagicMock(returncode=1, stdout="", stderr="error")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": ""}]), stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="error")
 
-        with unittest.mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run, ):
-            with unittest.mock.patch("watch_pr_checks.sys.stdout") as mock_stdout:
-                self.wpc.main(["--pr", "42", "--digest"], _sleep=lambda n: None, _max_polls=1, )
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+            with mock.patch("watch_pr_checks.sys.stdout") as mock_stdout:
+                self.wpc.main(["--pr", "42", "--digest"], _sleep=lambda n: None, _max_polls=1)
 
         output = "".join(str(call[0][0]) for call in mock_stdout.write.call_args_list)
         self.assertIn("GREEN", output)
@@ -1137,20 +1136,20 @@ class WatchPrChecksTests(unittest.TestCase):
         def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
             captured_cmds.append(list(cmd))
             if cmd[:3] == ["gh", "pr", "view"]:
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="", )
+                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps([]), stderr="", )
-            return unittest.mock.MagicMock(returncode=1, stdout="", stderr="error")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps([]), stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="error")
 
-        with unittest.mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run, ):
-            self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1, )
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+            self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1)
 
         # Check that no command has --json appearing twice consecutively.
         for cmd in captured_cmds:
             json_indices = [i for i, a in enumerate(cmd) if a == "--json"]
             for idx in json_indices:
                 next_arg = cmd[idx + 1] if idx + 1 < len(cmd) else ""
-                self.assertNotEqual(next_arg, "--json", f"--json appended twice in command: {cmd}", )
+                self.assertNotEqual(next_arg, "--json", f"--json appended twice in command: {cmd}")
 
     def test_interval_le_zero_raises_value_error(self):
         with self.assertRaises(ValueError):
@@ -1172,14 +1171,14 @@ class WatchPrChecksTests(unittest.TestCase):
         def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
             if cmd[:3] == ["gh", "pr", "view"]:
                 if "isMerged" in cmd:
-                    return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="", )
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="", )
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
-                return unittest.mock.MagicMock(returncode=0, stdout=_json.dumps(checks), stderr="", )
-            return unittest.mock.MagicMock(returncode=1, stdout="", stderr="error")
+                return mock.MagicMock(returncode=0, stdout=_json.dumps(checks), stderr="")
+            return mock.MagicMock(returncode=1, stdout="", stderr="error")
 
-        with unittest.mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run, ):
-            exit_code = self.wpc.main(["--pr", "42"], _sleep=counting_sleep, _max_polls=1, )
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+            exit_code = self.wpc.main(["--pr", "42"], _sleep=counting_sleep, _max_polls=1)
         self.assertEqual(1, exit_code)
         # sleep should have been called once after the non-green poll before loop ends
         self.assertEqual(poll_count[0], 1)
@@ -1188,11 +1187,11 @@ class WatchPrChecksTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("ce_opp_855", ROOT / "scripts/ci/overlay_pre_push.py")
         opp = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(opp)
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
-            with unittest.mock.patch.object(opp, "_offline_cached", return_value=[]), unittest.mock.patch.object(
+            with mock.patch.object(opp, "_offline_cached", return_value=[]), mock.patch.object(
                 opp, "client_name_scrub_failures", return_value=[]
-            ), unittest.mock.patch.object(opp, "_upstream_changed_paths", return_value=["harness/runtime/foo.py"]) as up_mock, unittest.mock.patch.object(
+            ), mock.patch.object(opp, "_upstream_changed_paths", return_value=["harness/runtime/foo.py"]) as up_mock, mock.patch.object(
                 opp, "_docs_drift_failures", return_value=["docs_drift: unregistered env"]
             ) as drift_mock:
                 failures = opp.overlay_pre_push_failures(root, None)
@@ -1203,7 +1202,7 @@ class WatchPrChecksTests(unittest.TestCase):
     def test_934_pr_check_waiver_bound_to_sha_and_pr_number(self):
         """#934 W2: optional failing CI check waived only when headRefOid and prNumber match waiver file."""
         gp = load()
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             waiver = root / ".chaos-engine-state" / "pr-check-waiver.json"
             waiver.parent.mkdir(parents=True)

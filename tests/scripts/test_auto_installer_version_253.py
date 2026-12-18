@@ -11,6 +11,7 @@ import shutil
 import sys
 import subprocess
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import urllib.request
 from pathlib import Path
@@ -45,7 +46,7 @@ def _git(repo: Path, *args: str, when: str | None = None) -> str:
     if when is not None:
         env["GIT_AUTHOR_DATE"] = when
         env["GIT_COMMITTER_DATE"] = when
-    completed = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env, )
+    completed = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env)
     return completed.stdout.strip()
 
 
@@ -64,7 +65,7 @@ def _repository(root: Path, version: str = STALE_VERSION) -> Path:
     return root
 
 
-def _commit_document(sha: str, stamp: str, *, author_stamp: str | None = None, parents: list[str] | None = None, ) -> dict[str, object]:
+def _commit_document(sha: str, stamp: str, *, author_stamp: str | None = None, parents: list[str] | None = None) -> dict[str, object]:
     doc: dict[str, object] = {"sha": sha, "commit": {"committer": {"date": stamp}, "author": {"date": author_stamp or stamp}, }, }
     if parents is not None:
         doc["parents"] = [{"sha": parent} for parent in parents]
@@ -107,13 +108,13 @@ def _minimal_source(root: Path) -> Path:
     shutil.copy2(manifest_path(ROOT, "dependencies.json"), source / "dependencies.json")
     copies = {"profiles/portable": harness_root(ROOT) / "profiles" / "portable", "runtime": runtime_root(ROOT), "hooks": hooks_root(ROOT), "skills/chaos-engine": skills_root(ROOT) / "chaos-engine", }
     for name, origin in copies.items():
-        shutil.copytree(origin, source / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"), )
+        shutil.copytree(origin, source / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     return source
 
 
 class LocalCommitVersion253Test(unittest.TestCase):
     def test_first_commit_of_day_wins_over_stale_static_version(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             repo = _repository(Path(temporary) / "harness")
             self.assertEqual(EXPECTED_DAY + ".0", BOOTSTRAP.derive_commit_version(repo))
             self.assertEqual(EXPECTED_DAY + ".0", BOOTSTRAP.product_version(repo))
@@ -122,7 +123,7 @@ class LocalCommitVersion253Test(unittest.TestCase):
             self.assertEqual(STALE_VERSION, (repo / "VERSION").read_text(encoding="utf-8").strip())
 
     def test_second_and_third_commit_increment_and_next_day_resets(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             repo = _repository(Path(temporary) / "harness")
             _commit(repo, "2026-11-26T02:00:00Z", "second")
             self.assertEqual(EXPECTED_DAY + ".1", BOOTSTRAP.derive_commit_version(repo))
@@ -135,11 +136,11 @@ class LocalCommitVersion253Test(unittest.TestCase):
             self.assertEqual(NEXT_DAY + ".0", INSTALL.source_version(repo))
 
     def test_shallow_checkout_falls_back_to_static_version(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = _repository(Path(temporary) / "origin")
             _commit(base, "2026-11-26T02:00:00Z", "second")
             clone = Path(temporary) / "shallow"
-            _git(base, "clone", "-q", "--depth", "1", f"file://{base}", str(clone), )
+            _git(base, "clone", "-q", "--depth", "1", f"file://{base}", str(clone))
             self.assertEqual("true", _git(clone, "rev-parse", "--is-shallow-repository"))
             (clone / "VERSION").write_text(STALE_VERSION + "\n", encoding="utf-8")
             self.assertEqual(STALE_VERSION, BOOTSTRAP.product_version(clone))
@@ -156,7 +157,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
         side_branch = "9" * 40
         prev_day = "8" * 40
         # Real GitHub /commits?sha=<sha> returns newest-first with target sha at index 0.
-        commit = _commit_document(sha, "2026-11-26T03:00:00Z", author_stamp="2026-11-25T20:00:00Z", parents=[parent1, side_branch], )
+        commit = _commit_document(sha, "2026-11-26T03:00:00Z", author_stamp="2026-11-25T20:00:00Z", parents=[parent1, side_branch])
         commits = [
             commit,
             _commit_document(side_branch, "2026-11-26T02:30:00Z", parents=[parent0]),
@@ -165,7 +166,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
             _commit_document(prev_day, "2026-11-25T23:59:59Z", parents=[]),
         ]
         fetcher, calls = _api_fetcher(commit, commits)
-        self.assertEqual("1.20261126.2", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher), )
+        self.assertEqual("1.20261126.2", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher))
         self.assertTrue(any("since=2026-11-25T00:00:00Z" in call for call in calls))
         self.assertTrue(any("until=2026-11-26T03:00:00Z" in call for call in calls))
         self.assertTrue(any("per_page=100" in call for call in calls))
@@ -174,7 +175,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
         sha = "d" * 40
         commit = _commit_document(sha, "2026-11-26T01:00:00Z")
         fetcher, _calls = _api_fetcher(commit, [commit])
-        self.assertEqual("1.20261126.0", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher), )
+        self.assertEqual("1.20261126.0", BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher))
 
     def test_remote_derivation_network_error_is_graceful(self):
         def broken(_request, timeout=None):
@@ -182,7 +183,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(BOOTSTRAP.derive_remote_commit_version("ShaftHQ/chaos-engine", "e" * 40, fetcher=broken))
-            with tempfile.TemporaryDirectory() as temporary:
+            with _TD() as temporary:
                 repo = _repository(Path(temporary) / "harness")
                 self.assertEqual(EXPECTED_DAY + ".0", BOOTSTRAP.product_version(repo))
                 empty = Path(temporary) / "lone-bootstrap"
@@ -190,9 +191,9 @@ class RemoteCommitVersion253Test(unittest.TestCase):
                 self.assertEqual(BOOTSTRAP._EMBEDDED_VERSION, BOOTSTRAP.product_version(empty))
 
     def test_invalid_override_is_ignored(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             repo = _repository(Path(temporary) / "harness")
-            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "not-a-version"}, clear=True, ):
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "not-a-version"}, clear=True):
                 self.assertEqual(EXPECTED_DAY + ".0", BOOTSTRAP.product_version(repo))
                 self.assertEqual(EXPECTED_DAY + ".0", INSTALL.source_version(repo))
 
@@ -206,7 +207,7 @@ class RemoteCommitVersion253Test(unittest.TestCase):
 
 class InstallerDerivedVersion253Test(unittest.TestCase):
     def test_local_checkout_install_writes_derived_version_and_passes_l92(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "consumer"
             project.mkdir()
@@ -253,7 +254,7 @@ class InstallerDerivedVersion253Test(unittest.TestCase):
 
 class ManifestPayloadInvariant253Test(unittest.TestCase):
     def test_install_keeps_payload_bytes_and_records_version_in_manifest(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "consumer"
             project.mkdir()
@@ -280,7 +281,7 @@ class ManifestPayloadInvariant253Test(unittest.TestCase):
             self.assertNotEqual(first, second)
 
     def test_legacy_static_pin_is_never_replaced_by_commit_version(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "consumer"
             project.mkdir()
@@ -343,7 +344,7 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
         return INSTALL._ce_version_after_upgrade_finding(project, overlay)
 
     def test_manifest_version_recognizes_stale_checkout_as_drift(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project, first, second = self._checkout(Path(temporary), "1.20261126.0", "1.20261126.1")
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
                 finding = self._finding(project, second, "1.20261126.1")
@@ -356,7 +357,7 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
         self.assertIn(first[:12], str(finding["detail"]))
 
     def test_empty_version_at_installed_commit_still_derives_expected(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project, _first, second = self._checkout(Path(temporary), "1.20261126.0", "")
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
                 finding = self._finding(project, second, "1.20261126.1")
@@ -364,7 +365,7 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
         self.assertTrue(finding["checkoutDrift"])
 
     def test_legacy_pin_stale_checkout_is_healthy_drift(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project, first, second = self._checkout(Path(temporary), "0.4.20261115.1", "0.4.20261116.1")
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
                 finding = self._finding(project, second, "0.4.20261116.1")
@@ -376,7 +377,7 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
         self.assertIn(first[:12], str(finding["detail"]))
 
     def test_legacy_pin_mismatched_overlay_version_still_fails_closed(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project, _first, second = self._checkout(Path(temporary), "0.4.20261115.1", "0.4.20261116.1")
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}, clear=False):
                 finding = self._finding(project, second, "0.4.20261117.1")
@@ -406,7 +407,7 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
     def test_startup_version_yields_to_remote_and_is_cleared_on_failure(self):
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "_DERIVED_VERSION_FROM_STARTUP", False), mock.patch.object(
             BOOTSTRAP, "startup_commit_version", return_value="1.20261126.0"
-        ), mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": ""}, ):
+        ), mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": ""}):
             with mock.patch.object(BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0") as derive:
                 previous = BOOTSTRAP.apply_install_flags(argparse.Namespace())
                 try:
@@ -461,7 +462,7 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
     def test_standalone_announce_uses_remote_version_before_the_header(self):
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
-        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "", "CHAOS_ENGINE_QUIET": "", "NO_COLOR": "1", }, ):
+        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "", "CHAOS_ENGINE_QUIET": "", "NO_COLOR": "1", }):
             BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", None, urllib.request.urlopen, argparse.Namespace())
             derive.assert_called_once_with("ShaftHQ/chaos-engine", "main", fetcher=urllib.request.urlopen)
             stream = io.StringIO()
@@ -472,29 +473,29 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
     def test_announce_skips_remote_lookup_offline_external_and_bundle(self):
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
-        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "1"}, ):
+        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "1"}):
             BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", "main", urllib.request.urlopen, argparse.Namespace())
             derive.assert_not_called()
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", "1.20261126.0"), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
-        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "1.20261126.0", "CHAOS_ENGINE_OFFLINE": "", }, ):
+        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "1.20261126.0", "CHAOS_ENGINE_OFFLINE": "", }):
             BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", "main", urllib.request.urlopen, argparse.Namespace())
             derive.assert_not_called()
         with mock.patch.object(BOOTSTRAP, "_EXTERNAL_DERIVED_VERSION", None), mock.patch.object(BOOTSTRAP, "startup_commit_version", return_value=None), mock.patch.object(
             BOOTSTRAP, "derive_remote_commit_version", return_value="1.20261127.0"
-        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": ""}, ):
-            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", "main", urllib.request.urlopen, argparse.Namespace(from_bundle="bundle.tar.gz"), )
+        ) as derive, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": ""}):
+            BOOTSTRAP._resolve_announced_version("ShaftHQ/chaos-engine", "main", urllib.request.urlopen, argparse.Namespace(from_bundle="bundle.tar.gz"))
             derive.assert_not_called()
 
     def test_truncated_remote_page_fails_closed(self):
         day = "20261126"
-        entries = [_commit_document(f"{index:040x}", "2026-11-26T03:00:00Z", parents=[f"{index + 1:040x}"], ) for index in range(100)]
+        entries = [_commit_document(f"{index:040x}", "2026-11-26T03:00:00Z", parents=[f"{index + 1:040x}"]) for index in range(100)]
         self.assertIsNone(BOOTSTRAP._count_remote_same_day(entries, entries[0]["sha"], day))
         short = entries[:99]
         self.assertEqual(99, BOOTSTRAP._count_remote_same_day(short, short[0]["sha"], day))
 
     def test_startup_version_still_derives_locally_when_offline(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             repo = _repository(Path(temporary) / "harness")
             with mock.patch.object(BOOTSTRAP, "__file__", str(repo / "bootstrap.py")), mock.patch.dict(
                 os.environ,

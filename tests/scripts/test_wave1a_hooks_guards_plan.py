@@ -10,6 +10,7 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -57,7 +58,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         sh = shutil.which("sh")
         self.assertIsNotNone(sh)
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             winapps = base / "LocalAppData" / "Microsoft" / "WindowsApps"
             winapps.mkdir(parents=True)
@@ -147,7 +148,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         guard = _load("ce_w1a_guard_913", HARNESS / "hooks" / "guard.py")
         dg = _load("ce_w1a_dg_913", HARNESS / "runtime" / "delete_guard.py")
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td)
             _init_git_repo(repo)
             (repo / ".gitignore").write_text("target/\n", encoding="utf-8")
@@ -204,7 +205,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
     # ------------------------------------------------------------------ #912
     def test_912_pretooluse_false_positives_and_scoped_ast(self) -> None:
         guard = _load("ce_w1a_guard_912", HARNESS / "hooks" / "guard.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             allowed = (
                 'echo "=== Issues ==="; gh issue list --search guard.py',
@@ -267,7 +268,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         )
         cmds_js, hidden_js = guard._js_process_commands(js_spawn_var)
         self.assertIn("git reset", " ".join(cmds_js) + " " + hidden_js)
-        with tempfile.TemporaryDirectory() as td_r:
+        with _TD() as td_r:
             rt = Path(td_r)
             for mut in (
                 "awk '{print > \".chaos-engine/hooks/guard.py\"}' /etc/hosts",
@@ -284,7 +285,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         ret_mod = _load("ce_w1a_retrieve", HARNESS / "runtime" / "retrieve.py")
         rj = _load("ce_w1a_rj", HARNESS / "hooks" / "retrieve_justification.py")
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             ws = base / "workspace"
             sib = base / "sibling"
@@ -320,7 +321,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         sg = _load("ce_w1a_sg_899", HARNESS / "runtime" / "secret_guard.py")
         tool_mod = _load("ce_w1a_tool_899", HARNESS / "tool.py")
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td)
             _init_git_repo(repo)
             (repo / "Init.java").write_text("class Init {}\n", encoding="utf-8")
@@ -386,7 +387,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         self.assertIn("echo `# <#`>/dev/null", claude_cmd)
         self.assertIn("CLAUDE_PROJECT_DIR", claude_cmd)
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             base = Path(td)
             valid_proj = base / "UI Automation" / "valid repo"
             valid_proj.mkdir(parents=True)
@@ -433,7 +434,7 @@ class Wave1AHooksGuardsPlanTests(unittest.TestCase):
         plan_model = _load("ce_w1a_model_903", HARNESS / "runtime" / "plan_model.py")
         daemon_mod = _load("ce_w1a_daemon_903", HARNESS / "hooks" / "hook_daemon.py")
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             (proj / ".chaos-engine").mkdir()
             with mock.patch.dict(

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -116,7 +117,7 @@ class Wave1B911Tests(unittest.TestCase):
         install_mod = _load("w1b_install_911_addons", installer_entry(ROOT, "install.py"))
         commit1 = "1" * 40
         commit2 = "2" * 40
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             project = root / "proj"
             project.mkdir()
@@ -207,7 +208,7 @@ class Wave1B911Tests(unittest.TestCase):
             self.assertIn("local directory path", msg)
             self.assertNotIn("must be disjoint", msg)
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             _git_init_commit(proj)
             sha = _head_sha()
@@ -235,7 +236,7 @@ class Wave1B910Tests(unittest.TestCase):
     def test_fresh_clone_of_tracked_overlay_passes_verify_and_aborted_still_fails(self) -> None:
         install_mod = _load("w1b_install_910", installer_entry(ROOT, "install.py"))
         sha = _head_sha()
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             source = _clean_source_copy(root / "ce-source")
             repo_a = root / "repoA"
@@ -333,7 +334,7 @@ class Wave1B910Tests(unittest.TestCase):
 class Wave1B909Tests(unittest.TestCase):
     def test_consumer_write_exclude_omits_tracked_core_and_cleans_stale_pattern(self) -> None:
         consumer = _load("w1b_consumer_909", runtime_root(ROOT) / "consumer_mode.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td)
             _git_init_commit(repo)
 
@@ -368,7 +369,7 @@ class Wave1B909Tests(unittest.TestCase):
 class Wave1B901And902Tests(unittest.TestCase):
     def test_mempalace_file_and_broken_symlink_collisions_set_aside_before_cli(self) -> None:
         deps = _load("w1b_deps_902", runtime_root(ROOT) / "dependencies.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             # Case 1: non-git project with regular file at .chaos-engine-state/mempalace
             plain = root / "plain"
@@ -427,7 +428,7 @@ class Wave1B901And902Tests(unittest.TestCase):
     def test_sanitized_error_preserves_project_and_home_paths(self) -> None:
         boot = _load("w1b_boot_901_redact", installer_entry(ROOT, "bootstrap.py"))
         ce_ui = _load("w1b_ce_ui_901", runtime_root(ROOT) / "ce_ui.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td) / "hrsd-automation-tests"
             project.mkdir()
             target = project / ".git/chaos-engine/mempalace"
@@ -448,7 +449,7 @@ class Wave1B901And902Tests(unittest.TestCase):
 
     def test_rollback_renders_strictly_after_failed_step_and_tmux_dedup_header(self) -> None:
         boot = _load("w1b_boot_901_ui", installer_entry(ROOT, "bootstrap.py"))
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td) / "proj"
             project.mkdir()
             _git_init_commit(project)

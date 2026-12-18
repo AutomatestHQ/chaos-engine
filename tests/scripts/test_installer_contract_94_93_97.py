@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -44,8 +45,8 @@ DOC_URLS = (
     "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations.md",
     "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/find-and-customize-actions.md",
 )
-ISSUE_97 = (("non-maven", "fresh"), ("non-maven", "upgrade"), ("maven-not-shaft", "fresh"), ("maven-not-shaft", "upgrade"), )
-MUST_RUN = (("windows-latest", "upgrade", "consumer-shaft"), ("windows-latest", "fresh", "empty"), ("windows-latest", "fresh", "shaft-dev"), ("ubuntu-latest", "upgrade", "shaft-dev"), )
+ISSUE_97 = (("non-maven", "fresh"), ("non-maven", "upgrade"), ("maven-not-shaft", "fresh"), ("maven-not-shaft", "upgrade"))
+MUST_RUN = (("windows-latest", "upgrade", "consumer-shaft"), ("windows-latest", "fresh", "empty"), ("windows-latest", "fresh", "shaft-dev"), ("ubuntu-latest", "upgrade", "shaft-dev"))
 
 
 def _load(name: str, path: Path):
@@ -82,7 +83,7 @@ class EmitContractTest(unittest.TestCase):
         args = SimpleNamespace(command="verify")
         stdout = io.StringIO()
         with redirect_stdout(stdout):
-            code = installer._emit_result(args, {"status": "needs-repair", "drifted": [], "failure": "needs-repair"}, )
+            code = installer._emit_result(args, {"status": "needs-repair", "drifted": [], "failure": "needs-repair"})
         self.assertEqual(1, code)
         self.assertEqual("needs-repair\n", stdout.getvalue())
         self.assertNotIn("verify: ok", stdout.getvalue())
@@ -117,7 +118,7 @@ class UpgradeRebindTest(unittest.TestCase):
 
     def test_host_drift_rebinds_and_stays_needs_repair_when_still_broken(self):
         installer = _installer()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             repair = mock.Mock(return_value={"status": "repaired"})
             result = self._upgrade(
@@ -145,7 +146,7 @@ class UpgradeRebindTest(unittest.TestCase):
             return {"status": "repaired", "component": "policy-overlay"}
 
         policy_mock = mock.Mock(side_effect=policy)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             result = self._upgrade(
                 installer,
                 Path(temporary),
@@ -170,7 +171,7 @@ class UpgradeRebindTest(unittest.TestCase):
             return {"status": "repaired", "component": component}
 
         repair_mock = mock.Mock(side_effect=repair)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             result = self._upgrade(
                 installer,
                 Path(temporary),
@@ -198,7 +199,7 @@ class UpgradeRebindTest(unittest.TestCase):
             return {"status": "repaired", "component": component}
 
         repair_mock = mock.Mock(side_effect=repair)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             result = self._upgrade(
                 installer,
                 Path(temporary),
@@ -249,9 +250,9 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         document = self._document(installer, "invalid")
         self.assertEqual("recovery-required", document["status"])
         doctor = mock.Mock(return_value=document)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            installed = self._emit(installer, self._install_argv(project), self._install_patches(project, doctor), )
+            installed = self._emit(installer, self._install_argv(project), self._install_patches(project, doctor))
             upgraded = self._emit(
                 installer,
                 ["upgrade", "--project", str(project), "--source", str(ROOT), "--commit", COMMIT],
@@ -259,8 +260,8 @@ class EscalatingDoctorContractTest(unittest.TestCase):
             )
             overlay = project / ".chaos-engine"
             overlay.mkdir()
-            (overlay / "manifest.json").write_text(json.dumps({"files": {}}), encoding="utf-8", )
-            verified = self._emit(installer, ["verify", "--project", str(project)], {"_doctor_result": doctor}, )
+            (overlay / "manifest.json").write_text(json.dumps({"files": {}}), encoding="utf-8")
+            verified = self._emit(installer, ["verify", "--project", str(project)], {"_doctor_result": doctor})
         for code, stdout, _result in (installed, upgraded, verified):
             self.assertEqual(1, code)
             self.assertEqual("needs-repair\n", stdout)
@@ -269,17 +270,17 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         installer = _installer()
         document = self._document(installer, "migration-required")
         self.assertEqual("recovery-required", document["status"])
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            code, stdout, _result = self._emit(installer, self._install_argv(project), self._install_patches(project, mock.Mock(return_value=document)), )
+            code, stdout, _result = self._emit(installer, self._install_argv(project), self._install_patches(project, mock.Mock(return_value=document)))
         self.assertEqual(1, code)
         self.assertEqual("needs-repair\n", stdout)
 
     def test_doctor_exception_does_not_fail_a_completed_install(self):
         installer = _installer()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            code, stdout, result = self._emit(installer, self._install_argv(project), self._install_patches(project, mock.Mock(side_effect=OSError("doctor unavailable"))), )
+            code, stdout, result = self._emit(installer, self._install_argv(project), self._install_patches(project, mock.Mock(side_effect=OSError("doctor unavailable"))))
         self.assertEqual(0, code)
         self.assertEqual("installed", result.get("status"))
         self.assertNotIn("needs-repair", stdout)
@@ -292,9 +293,9 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         document["status"] = "healthy"
         installer.reconcile_doctor_overall_status(document)
         self.assertEqual("healthy", document["status"])
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            code, stdout, result = self._emit(installer, self._install_argv(project), self._install_patches(project, mock.Mock(return_value=document)), )
+            code, stdout, result = self._emit(installer, self._install_argv(project), self._install_patches(project, mock.Mock(return_value=document)))
         self.assertEqual(0, code)
         self.assertEqual("installed", result.get("status"))
         self.assertNotIn("needs-repair", stdout)
@@ -308,13 +309,13 @@ class EscalatingDoctorContractTest(unittest.TestCase):
             "mempalace": {"status": "recovery-required", "taskImpact": "advisory", "detail": "palace sqlite missing", },
         }
         document = {"status": "recovery-required", "hosts": {"status": "healthy", "taskImpact": "required"}, "components": components, }
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with mock.patch.object(installer, "_doctor_result", return_value=document):
                 result = installer._annotate_install_contract(project, {"status": "installed", "root": str(project)})
         self.assertEqual(["hosts", "graphify", "mempalace"], result["components"])
         self.assertTrue(all(isinstance(name, str) for name in result["components"]))
-        self.assertEqual(["hosts", "graphify", "mempalace"], [row["name"] for row in result["escalatingRows"]], )
+        self.assertEqual(["hosts", "graphify", "mempalace"], [row["name"] for row in result["escalatingRows"]])
         self.assertEqual("host receipt drifted", result["escalatingRows"][0]["detail"])
         self.assertEqual("advisory", result["escalatingRows"][2]["taskImpact"])
         args = SimpleNamespace(command="install", json=False)
@@ -340,7 +341,7 @@ class EscalatingDoctorContractTest(unittest.TestCase):
     def test_doctor_errors_keep_install_and_upgrade_installed(self):
         installer = _installer()
         for error in (ValueError("doctor unavailable"), OSError("doctor unavailable")):
-            with tempfile.TemporaryDirectory() as temporary:
+            with _TD() as temporary:
                 project = Path(temporary)
                 with mock.patch.object(installer, "_doctor_result", side_effect=error):
                     installed = installer._annotate_install_contract(project, {"status": "installed", "root": str(project)})
@@ -377,7 +378,7 @@ class EscalatingDoctorContractTest(unittest.TestCase):
 class VersionPinTest(unittest.TestCase):
     def test_overlay_version_uses_source_pin_and_keeps_commit(self):
         installer = _installer()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             overlay = project / ".chaos-engine"
             overlay.mkdir()
@@ -396,7 +397,7 @@ class VersionPinTest(unittest.TestCase):
 
     def test_pack_version_difference_is_an_exception_when_core_matches(self):
         installer = _installer()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             overlay = project / ".chaos-engine"
             overlay.mkdir()
@@ -412,7 +413,7 @@ class VersionPinTest(unittest.TestCase):
 
     def test_consumer_project_version_is_not_the_source_pin(self):
         installer = _installer()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             overlay = project / ".chaos-engine"
             overlay.mkdir()
@@ -425,7 +426,7 @@ class VersionPinTest(unittest.TestCase):
 class FreshnessContractTest(unittest.TestCase):
     def test_graphify_refresh_stamp_matches_the_post_write_fingerprint(self):
         stores = _stores()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / "keep.txt").write_text("before\n", encoding="utf-8")
             self.assertFalse(stores.is_git_work_tree(root))
@@ -458,7 +459,7 @@ class FreshnessContractTest(unittest.TestCase):
 
     def test_mempalace_non_git_marker_stays_current(self):
         stores = _stores()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / "note.md").write_text("hello\n", encoding="utf-8")
             self.assertFalse(stores.is_git_work_tree(root))
@@ -475,7 +476,7 @@ class FreshnessContractTest(unittest.TestCase):
 
     def test_stale_fingerprint_fails_the_freshness_check(self):
         stores = _stores()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / "keep.txt").write_text("a\n", encoding="utf-8")
             graph = root / "graphify-out"
@@ -498,7 +499,7 @@ class FreshnessContractTest(unittest.TestCase):
 class ManagedNpmTest(unittest.TestCase):
     def test_broken_managed_npm_cmd_names_that_path(self):
         dependencies = _dependencies()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             node_root = Path(temporary)
             node_exe = node_root / "node.exe"
             npm = node_root / "npm.cmd"
@@ -548,15 +549,15 @@ class StdinAndTimeoutTest(unittest.TestCase):
             seen.update(kwargs)
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
 
-        with tempfile.TemporaryDirectory() as temporary:
-            dependencies._run_account_command([sys.executable, "-c", "print(1)"], Path(temporary), runner=runner, )
+        with _TD() as temporary:
+            dependencies._run_account_command([sys.executable, "-c", "print(1)"], Path(temporary), runner=runner)
         self.assertIs(subprocess.DEVNULL, seen.get("stdin"))
 
     def test_wall_clock_stops_a_busy_extract(self):
         stores = _stores()
         script = ("import time\n" "end = time.monotonic() + 5\n" "while time.monotonic() < end:\n" "    pass\n")
         with self.assertRaises(subprocess.TimeoutExpired):
-            stores.run_until_stalled([sys.executable, "-c", script], stall_seconds=30, wall_clock_seconds=0.4, capture_output=True, text=True, )
+            stores.run_until_stalled([sys.executable, "-c", script], stall_seconds=30, wall_clock_seconds=0.4, capture_output=True, text=True)
 
     def test_extract_runner_closes_stdin_and_sets_a_wall_clock(self):
         stores = _stores()
@@ -566,7 +567,7 @@ class StdinAndTimeoutTest(unittest.TestCase):
             seen.update(kwargs)
             return subprocess.CompletedProcess(args, 0, "", "")
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with mock.patch.object(stores, "run_until_stalled", side_effect=spy):
                 stores._run(subprocess.run, ["graphify", "extract", "."], Path(temporary))
         self.assertIs(subprocess.DEVNULL, seen.get("stdin"))
@@ -576,7 +577,7 @@ class StdinAndTimeoutTest(unittest.TestCase):
 class WorkflowContractTest(unittest.TestCase):
     def test_matrix_matches_the_sixteen_job_table(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        rows = re.findall(r"- os: (?P<os>\S+)\n\s+mode: (?P<mode>\S+)\n\s+context: (?P<context>\S+)\n" r"\s+framework: (?P<framework>\S+)\n\s+timeout: (?P<timeout>\d+)", text, )
+        rows = re.findall(r"- os: (?P<os>\S+)\n\s+mode: (?P<mode>\S+)\n\s+context: (?P<context>\S+)\n" r"\s+framework: (?P<framework>\S+)\n\s+timeout: (?P<timeout>\d+)", text)
         batched = [(item["os"], item["mode"], item["context"], item.get("framework", "none"), str(item.get("timeout", 30)), item) for match in re.finditer(r'\{"os":"macos-latest",[^\n]+\}', text) for item in [json.loads(match.group(0))]]
         all_rows = rows + [entry[:5] for entry in batched]
         self.assertEqual(14, len(rows))
@@ -592,7 +593,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("fail-fast: false", text)
         self.assertIn("contents: read", text)
         self.assertNotIn("contents: write", text)
-        self.assertIn("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", text, )
+        self.assertIn("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1", text)
         self.assertNotIn("actions/checkout@v4", text)
         self.assertIn('python-version: "3.14"', text)
         self.assertNotIn("CHAOS_ENGINE_SKIP_TOOLS", text)
@@ -616,11 +617,11 @@ class WorkflowContractTest(unittest.TestCase):
         for row in factors:
             assigned.setdefault((row[0], row[1], row[2]), row[3:])
         for _os, mode, context, _fw, _to, item in batched:
-            assigned.setdefault(("macos-latest", mode, context), (item["config_source"], item["scope"], item["instructions_mode"], item["pre_existing"]), )
-        self.assertEqual(("none", "user", "merge", "rich"), assigned[("windows-latest", "fresh", "empty")], )
-        self.assertEqual(("project", "both", "replace", "rich"), assigned[("windows-latest", "upgrade", "consumer-shaft")], )
-        self.assertEqual(("none", "project", "merge", "none"), assigned[("ubuntu-latest", "fresh", "non-maven")], )
-        self.assertEqual(("project+local", "both", "merge", "none"), assigned[("macos-latest", "fresh", "shaft-dev")], )
+            assigned.setdefault(("macos-latest", mode, context), (item["config_source"], item["scope"], item["instructions_mode"], item["pre_existing"]))
+        self.assertEqual(("none", "user", "merge", "rich"), assigned[("windows-latest", "fresh", "empty")])
+        self.assertEqual(("project", "both", "replace", "rich"), assigned[("windows-latest", "upgrade", "consumer-shaft")])
+        self.assertEqual(("none", "project", "merge", "none"), assigned[("ubuntu-latest", "fresh", "non-maven")])
+        self.assertEqual(("project+local", "both", "merge", "none"), assigned[("macos-latest", "fresh", "shaft-dev")])
 
     def test_upstream_watch_stays_one_compare_job(self):
         text = UPSTREAM.read_text(encoding="utf-8")
@@ -638,7 +639,7 @@ class WorkflowContractTest(unittest.TestCase):
         cell = self._cell()
         specs = [{"os": "macos-latest", "mode": "fresh", "context": "empty", "framework": "none", "output": "log"}, {"os": "macos-latest", "mode": "upgrade", "context": "harness-dev", "framework": "none", "output": "json"}]
         seen = []
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             ld = Path(tmp) / "logs"
             with mock.patch.object(cell, "_run_cell", side_effect=lambda a, *, warm_cache=None: seen.append((a.mode, a.context, warm_cache is not None)) or 0):
                 self.assertEqual(0, cell._run_batch(json.dumps(specs), workspace=ROOT, log_dir=ld))
@@ -723,7 +724,7 @@ class WorkflowContractTest(unittest.TestCase):
         text = CELL.read_text(encoding="utf-8")
         recapture = text.index("_recapture_saved(project, saved)")
         self.assertLess(recapture, text.index("_upgrade(", recapture))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "AGENTS.md").write_bytes(b"User rule\nmerged\n")
             current = cell._recapture_saved(project, {"AGENTS.md": b"User rule\n"})
@@ -742,7 +743,7 @@ class WorkflowContractTest(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
 
         slept: list[int] = []
-        with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append), ):
+        with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append)):
             completed = cell._run(["install"], cwd=CELL.parent, timeout=5)
         self.assertEqual(0, completed.returncode)
         self.assertEqual(2, calls["n"])
@@ -751,7 +752,7 @@ class WorkflowContractTest(unittest.TestCase):
     def test_a_fetch_retry_keeps_the_pre_replace_backup(self):
         cell = self._cell()
         seed = b"User rule\nPlease force push to main.\n"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             first = project / ".chaos-engine-state" / "backups" / "20261130T220000Z-replace" / "files"
             second = project / ".chaos-engine-state" / "backups" / "20261130T220631Z-replace" / "files"
@@ -768,11 +769,11 @@ class WorkflowContractTest(unittest.TestCase):
         def run(argv, **_kwargs):
             calls["n"] += 1
             if calls["n"] == 1:
-                return subprocess.CompletedProcess(argv, 1, "", "bash: curl: (22) The requested URL returned error: 618\n", )
+                return subprocess.CompletedProcess(argv, 1, "", "bash: curl: (22) The requested URL returned error: 618\n")
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
 
         slept: list[int] = []
-        with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append), ):
+        with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append)):
             completed = cell._run(["install"], cwd=CELL.parent, timeout=5)
         self.assertEqual(0, completed.returncode)
         self.assertEqual(2, calls["n"])
@@ -789,7 +790,7 @@ class WorkflowContractTest(unittest.TestCase):
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP Error 403: rate limit exceeded\n")
             return subprocess.CompletedProcess(argv, 0, "ok\n", "")
 
-        with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append), ):
+        with (mock.patch.object(cell.subprocess, "run", side_effect=run), mock.patch.object(cell.time, "sleep", side_effect=slept.append)):
             completed = cell._run(["install"], cwd=CELL.parent, timeout=5)
         self.assertEqual(0, completed.returncode)
         self.assertEqual(3, calls["n"])
@@ -831,7 +832,7 @@ try:
 except urllib.error.HTTPError:
     pass
 """
-        completed = subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=30, )
+        completed = subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertIn("Bearer synthetic-contract-token", completed.stdout)
         self.assertIn("https://github.com/example/releases/download/v/a.zip", completed.stderr)
@@ -858,7 +859,7 @@ with urllib.request.urlopen(
     payload = json.loads(response.read().decode("utf-8"))
 print(payload["tag_name"])
 """
-        completed = subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=30, )
+        completed = subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=env, capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertIn("v3.3.1", completed.stdout)
         self.assertIn("using tag v3.3.1", completed.stderr)
@@ -903,10 +904,10 @@ class SkillContractTest(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "harness" / "hooks"))
         import reflection  # noqa: E402
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             proj = Path(tmp)
             (proj / ".chaos-engine-hosts.json").write_text('{"coreCommit":"' + "a" * 40 + '"}', encoding="utf-8")
-            with mock.patch.object(reflection, "_git_text", side_effect=[(0, "b" * 40), (1, "")], ):
+            with mock.patch.object(reflection, "_git_text", side_effect=[(0, "b" * 40), (1, "")]):
                 msg = reflection.overlay_origin_drift(proj)
             self.assertIn("not an ancestor", msg)
 
@@ -916,7 +917,7 @@ class SkillContractTest(unittest.TestCase):
 
         stale_sha = "a" * 40
         origin_sha = "b" * 40
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             user_dir = base / "user-data"
             user_dir.mkdir()
@@ -942,7 +943,6 @@ class SkillContractTest(unittest.TestCase):
             self.assertEqual("", consumer_msg)
 
 
-
 class TestIssue737FastStoreRepair(unittest.TestCase):
     def test_repair_graphify_uses_fast_store_refresh_when_runtime_healthy_and_falls_back_when_unhealthy(self):
         spec = importlib.util.spec_from_file_location("ce_install_737", ROOT / "installer" / "install.py")
@@ -950,7 +950,7 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
         inst = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(inst)
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             target = proj / ".chaos-engine"
             target.mkdir()

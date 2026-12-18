@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -45,7 +46,7 @@ class UserLayerTests(unittest.TestCase):
         return env
 
     def test_user_scope_writes_home_files_and_leaves_the_project_empty(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -57,9 +58,9 @@ class UserLayerTests(unittest.TestCase):
             (home / ".claude" / "CLAUDE.md").write_text("mine\n", encoding="utf-8")
             env = self._env(root)
             with mock.patch.dict(os.environ, env, clear=True):
-                first = LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("claude", "codex", "opencode", "grok"), hooks=True, )
+                first = LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("claude", "codex", "opencode", "grok"), hooks=True)
                 command = (home / ".codex" / "hooks.json").read_text(encoding="utf-8")
-                second = LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="b" * 40, hosts=("claude", "codex", "opencode", "grok"), hooks=True, )
+                second = LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="b" * 40, hosts=("claude", "codex", "opencode", "grok"), hooks=True)
                 command_again = (home / ".codex" / "hooks.json").read_text(encoding="utf-8")
             self.assertEqual("installed", first["status"])
             self.assertEqual(command, command_again)
@@ -75,7 +76,7 @@ class UserLayerTests(unittest.TestCase):
             self.assertFalse((home / ".claude" / "skills" / "chaos-engine-user").exists())
             names = {path.name for path in project.iterdir()}
             self.assertEqual({"README.md", ".git"}, names)
-            porcelain = subprocess.run(["git", "-C", str(project), "status", "--porcelain"], check=True, capture_output=True, text=True, )
+            porcelain = subprocess.run(["git", "-C", str(project), "status", "--porcelain"], check=True, capture_output=True, text=True)
             self.assertIn("README.md", porcelain.stdout)
             self.assertNotIn(".claude", porcelain.stdout)
             receipt = json.loads((root / "data" / "user-receipt.json").read_text(encoding="utf-8"))
@@ -89,19 +90,19 @@ class UserLayerTests(unittest.TestCase):
             self.assertEqual("installed", second["status"])
 
     def test_opencode_and_grok_rules_follow_the_claude_pointer(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             (home / ".claude").mkdir(parents=True)
             (home / ".claude" / "CLAUDE.md").write_text("mine\n", encoding="utf-8")
             env = self._env(root)
             with mock.patch.dict(os.environ, env, clear=True):
-                LAYER.install_user_layer(home=home, project=root / "empty", source=ROOT, commit="c" * 40, hosts=("claude", "grok", "opencode"), hooks=True, )
+                LAYER.install_user_layer(home=home, project=root / "empty", source=ROOT, commit="c" * 40, hosts=("claude", "grok", "opencode"), hooks=True)
             self.assertTrue((home / ".grok" / "rules" / "chaos-engine-user.md").is_file())
             self.assertFalse((home / ".config" / "opencode" / "AGENTS.md").exists())
 
     def test_shim_uses_the_project_install(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             overlay = project / ".chaos-engine"
@@ -110,7 +111,7 @@ class UserLayerTests(unittest.TestCase):
             home = root / "home"
             env = self._env(root)
             with mock.patch.dict(os.environ, env, clear=True):
-                LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="d" * 40, hosts=("claude",), hooks=False, )
+                LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="d" * 40, hosts=("claude",), hooks=False)
                 shim = Path(json.loads((root / "data" / "user-receipt.json").read_text(encoding="utf-8"))["shim"])
             shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
             self.assertEqual(shim.name, "chaosengine-harness.cmd" if os.name == "nt" else "chaosengine-harness")
@@ -127,7 +128,7 @@ class UserLayerTests(unittest.TestCase):
             self.assertIn("SENTINEL", completed.stdout)
 
     def test_windows_shim_script_prefers_the_project_install(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             overlay = project / ".chaos-engine"
@@ -136,23 +137,23 @@ class UserLayerTests(unittest.TestCase):
             script = root / "bin" / "chaosengine-harness.py"
             script.parent.mkdir()
             script.write_text(LAYER._windows_shim_py(), encoding="utf-8")
-            (root / "user-receipt.json").write_text(json.dumps({"commit": "f" * 40}), encoding="utf-8", )
-            completed = subprocess.run([sys.executable, str(script), "doctor"], cwd=project, capture_output=True, text=True, check=False, )
+            (root / "user-receipt.json").write_text(json.dumps({"commit": "f" * 40}), encoding="utf-8")
+            completed = subprocess.run([sys.executable, str(script), "doctor"], cwd=project, capture_output=True, text=True, check=False)
             self.assertEqual(0, completed.returncode, completed.stderr)
             self.assertIn("SENTINEL", completed.stdout)
 
     def test_user_guard_blocks_without_a_project_and_defers_with_one(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             project = root / "project"
             project.mkdir()
             env = self._env(root)
             with mock.patch.dict(os.environ, env, clear=True):
-                LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="e" * 40, hosts=("claude",), hooks=True, )
+                LAYER.install_user_layer(home=home, project=project, source=ROOT, commit="e" * 40, hosts=("claude",), hooks=True)
             launch = root / "data" / "current" / "launch.py"
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}, })
-            blocked = subprocess.run(["python3", str(launch), "claude", "PreToolUse", "--layer", "user"], input=payload, capture_output=True, text=True, cwd=project, env=env, check=False, )
+            blocked = subprocess.run(["python3", str(launch), "claude", "PreToolUse", "--layer", "user"], input=payload, capture_output=True, text=True, cwd=project, env=env, check=False)
             self.assertEqual(2, blocked.returncode, blocked.stderr + blocked.stdout)
             self.assertEqual("", blocked.stdout)
             self.assertEqual("block", json.loads(blocked.stderr)["decision"])
@@ -173,7 +174,7 @@ class UserLayerTests(unittest.TestCase):
             )
             self.assertEqual(0, deferred.returncode)
             self.assertEqual("", deferred.stdout)
-            foreign = subprocess.run(["python3", str(launch), "claude", "PreToolUse", "--layer", "user"], input=payload, capture_output=True, text=True, cwd=project, env={**env, "GROK_HOOK_EVENT": "1"}, check=False, )
+            foreign = subprocess.run(["python3", str(launch), "claude", "PreToolUse", "--layer", "user"], input=payload, capture_output=True, text=True, cwd=project, env={**env, "GROK_HOOK_EVENT": "1"}, check=False)
             self.assertEqual(0, foreign.returncode)
 
     def _wj(self,v,p):
@@ -209,7 +210,7 @@ class UserLayerTests(unittest.TestCase):
       m=[s for s in b if isinstance(s,dict)and C(s.get('command',''))]
       assert 1==len(m);assert m[0]['failClosed'] is False;assert not l.exists();assert(r/'.config/opencode/plugins/chaos-engine-user/index.js').is_file();assert{t,h}=={v.name for v in(q/'payload').iterdir()if v.is_dir()}
     def test_two_projects_do_not_retarget_the_store_timer(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             env = self._env(root)
@@ -229,7 +230,7 @@ class UserLayerTests(unittest.TestCase):
     def test_unified_chaos_engine_all_eight_hosts_and_externalized_workspace_state(self):
         from runtime import mcp_policy, plan_pane
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()

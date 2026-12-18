@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -34,7 +35,7 @@ class TestFastPathLaneC(unittest.TestCase):
         cls.fp = _load("ce_lane_c_fast_path", HOOKS / "fast_path.py")
 
     def test_symlink_escape_and_secret_target_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as outer, tempfile.TemporaryDirectory() as repo_s:
+        with _TD() as outer, tempfile.TemporaryDirectory() as repo_s:
             repo = Path(repo_s)
             outside = Path(outer) / "outside.txt"
             outside.write_text("secret outside\n", encoding="utf-8")
@@ -71,7 +72,7 @@ class TestFastPathLaneC(unittest.TestCase):
             )
 
     def test_in_repo_absolute_path_allowed_and_out_of_repo_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as outer, tempfile.TemporaryDirectory() as repo_s:
+        with _TD() as outer, tempfile.TemporaryDirectory() as repo_s:
             repo = Path(repo_s)
             inside = repo / "src" / "app.py"
             inside.parent.mkdir()
@@ -93,7 +94,7 @@ class TestFastPathLaneC(unittest.TestCase):
             )
 
     def test_event_casefold_includes_beforetool(self) -> None:
-        with tempfile.TemporaryDirectory() as repo_s:
+        with _TD() as repo_s:
             repo = Path(repo_s)
             (repo / "a.txt").write_text("ok\n", encoding="utf-8")
             for ev in ("PreToolUse", "pretooluse", "BeforeTool", "beforetool", "BEFORETOOL"):
@@ -112,7 +113,7 @@ class TestFastPathLaneC(unittest.TestCase):
             )
 
     def test_bounded_range_bypass_requires_positive_bounded_limit_or_end(self) -> None:
-        with tempfile.TemporaryDirectory() as repo_s:
+        with _TD() as repo_s:
             repo = Path(repo_s)
             big = repo / "big.txt"
             big.write_bytes(b"a" * (300 * 1024))
@@ -143,7 +144,7 @@ class TestDedupeLaneC(unittest.TestCase):
     def test_read_dedupe_open_ended_range_uses_maxsize(self) -> None:
         self.assertTrue(self.rd._overlaps({"start": 10, "end": None}, {"start": 50, "end": 100}))
         self.assertFalse(self.rd._overlaps({"start": 10, "end": None}, {"start": 1, "end": 9}))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             self.assertEqual("", self.rd.observe(root, agent="a1", kind="read", path="f.py", turn=1, start=10, end=None))
             self.assertEqual("", self.rd.observe(root, agent="a1", kind="read", path="f.py", turn=2, start=50, end=80))
@@ -172,7 +173,7 @@ class TestDedupeLaneC(unittest.TestCase):
 
                 return _cm()
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             with mock.patch.object(self.rd, "_atomic_io", return_value=FakeAtomic):
                 self.rd.observe(root, agent="a1", kind="read", path="x.py", turn=1, start=1, end=10)
@@ -197,7 +198,7 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
         cls.hd = _load("ce_lane_c_hook_daemon", HOOKS / "hook_daemon.py")
 
     def test_part_loader_defaults_to_cached_with_mtime_invalidation(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             mod_file = Path(tmp) / "sample_mod.py"
             mod_name = "ce_lane_c_mtime_default_test"
             try:
@@ -217,7 +218,7 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
                 sys.modules.pop(mod_name, None)
 
     def test_daemon_caches_modules_and_survives_deleted_cwd(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             hooks_dir = root / "hooks"
             hooks_dir.mkdir()
@@ -268,7 +269,7 @@ class TestLaunchParityLaneC(unittest.TestCase):
         src = (HOOKS / "launch.py").read_text(encoding="utf-8")
         self.assertNotIn("rglob(", src)
         lp = _load("ce_lane_c_launch_py", HOOKS / "launch.py")
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             py_root = Path(tmp) / "uvpy"
             d1 = py_root / "cpython-3.14" / "bin"
             d1.mkdir(parents=True)
@@ -286,7 +287,7 @@ class TestLaunchParityLaneC(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_launch_js_kill_switch_opencode_dir_and_agy_deny(self) -> None:
         launch_js = HOOKS / "launch.js"
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             ws = Path(tmp) / "ws"
             ws.mkdir()
             user_dir = Path(tmp) / "user-data"
@@ -367,7 +368,7 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
         self.assertNotIn('"chaos-engine/identity.md"', src)
 
         ls = _load("ce_lane_c_load_stamp", RUNTIME / "load_stamp.py")
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             overlay = Path(tmp) / ".chaos-engine"
             (overlay / "runtime").mkdir(parents=True)
             (overlay / "identity.md").write_text("# Identity\n", encoding="utf-8")
@@ -382,7 +383,7 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
 
     def test_ultra_lean_session_start_smaller_than_deep(self) -> None:
         lc = _load("ce_lane_c_lifecycle_budget", HOOKS / "lifecycle.py")
-        with tempfile.TemporaryDirectory() as iso:
+        with _TD() as iso:
             iso_root = Path(iso)
             iso_proj = iso_root / "proj"
             iso_proj.mkdir(parents=True, exist_ok=True)
@@ -405,7 +406,7 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
         guard = _load("ce_lane_c_guard", HOOKS / "guard.py")
         self.assertTrue(hasattr(guard, "_RE_NON_ALPHA"))
         self.assertTrue(hasattr(guard, "_RE_MEM_REDIR"))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             for rel in (
                 ".github/hooks/chaos-engine.json",
@@ -452,7 +453,7 @@ class AdversarialHooksReviewTests(unittest.TestCase):
         g = _load_mod("ce_adv_guard", ROOT / "harness/hooks/guard.py")
         lp = _load_mod("ce_adv_launch", ROOT / "harness/hooks/launch.py")
         pl = _load_mod("ce_adv_pl", ROOT / "harness/hooks/_part_loader.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             # P0-2: apply_patch targeting .claude/settings.json is blocked
             patch = "*** Begin Patch\n*** Update File: .claude/settings.json\n@@\n-a\n+b\n*** End Patch\n"

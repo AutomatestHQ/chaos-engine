@@ -7,6 +7,7 @@ import json
 import subprocess  # nosec B404 - tests spawn fixed interpreters for lock fixtures.
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import threading
 import unittest
 import unittest.mock as mock
@@ -31,7 +32,7 @@ def load():
 class ChaosEngineLearningTest(unittest.TestCase):
     def test_learning_lock_closes_descriptor_when_stream_creation_fails(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             with mock.patch.object(module.os, "fdopen", side_effect=OSError("stream failed")):
                 with mock.patch.object(module.os, "close", wraps=module.os.close) as close:
@@ -52,7 +53,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_harness_track_is_not_written_locally_or_described_for_chat(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             with self.assertRaisesRegex(ValueError, "GitHub issues only"):
                 module.queue_learning(state, self.candidate(), "example/chaos-engine", track="harness")
@@ -65,7 +66,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_safe_learning_is_redacted_deduplicated_and_queued_locally(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
 
             first = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
@@ -128,13 +129,13 @@ class ChaosEngineLearningTest(unittest.TestCase):
         module = load()
         candidate = self.candidate()
         candidate["lesson"] = "Token confirmation prevents accidental contribution."
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             queued = module.queue_learning(Path(temporary) / "learning", candidate, "example/chaos-engine", track="product")
         self.assertEqual("queued", queued["status"])
 
     def test_submit_searches_dedupe_and_opens_only_a_minimal_issue(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
             calls: list[list[str]] = []
@@ -143,7 +144,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
                 calls.append(command)
                 if command[1:3] == ["issue", "list"]:
                     return mock.Mock(returncode=0, stdout="[]", stderr="")
-                return mock.Mock(returncode=0, stdout="https://github.com/example/chaos-engine/issues/9\n", stderr="", )
+                return mock.Mock(returncode=0, stdout="https://github.com/example/chaos-engine/issues/9\n", stderr="")
 
             result = module.submit_learning(state, queued["id"], confirmed=True, runner=runner)
 
@@ -158,7 +159,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_network_or_auth_failure_keeps_the_learning_queued(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
             runner = mock.Mock(return_value=mock.Mock(returncode=1, stdout="", stderr="offline"))
@@ -178,7 +179,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_runner_launch_failure_and_invalid_search_output_stay_queued(self):
         module = load()
-        for runner in (mock.Mock(side_effect=OSError("gh is unavailable")), mock.Mock(return_value=mock.Mock(returncode=0, stdout="{invalid", stderr="")), ):
+        for runner in (mock.Mock(side_effect=OSError("gh is unavailable")), mock.Mock(return_value=mock.Mock(returncode=0, stdout="{invalid", stderr=""))):
             with self.subTest(runner=runner), tempfile.TemporaryDirectory() as temporary:
                 state = Path(temporary) / "learning"
                 queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
@@ -190,10 +191,10 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_existing_issue_is_reused_without_creating_another(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
-            runner = mock.Mock(return_value=mock.Mock(returncode=0, stdout='[{"url":"https://github.com/example/chaos-engine/issues/9"}]', stderr="", ))
+            runner = mock.Mock(return_value=mock.Mock(returncode=0, stdout='[{"url":"https://github.com/example/chaos-engine/issues/9"}]', stderr=""))
 
             result = module.submit_learning(state, queued["id"], confirmed=True, runner=runner)
 
@@ -203,7 +204,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_queue_link_is_rejected_without_touching_external_content(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             state = root / "learning"
             state.mkdir()
@@ -222,7 +223,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_linked_state_ancestor_is_rejected_without_external_writes(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             outside = root / "outside"
             outside.mkdir()
@@ -233,13 +234,13 @@ class ChaosEngineLearningTest(unittest.TestCase):
                 self.skipTest(f"symbolic links unavailable: {error}")
 
             with self.assertRaisesRegex(ValueError, "linked or reparse ancestor"):
-                module.queue_learning(linked / "nested/learning", self.candidate(), "example/chaos-engine", track="product", )
+                module.queue_learning(linked / "nested/learning", self.candidate(), "example/chaos-engine", track="product")
 
             self.assertEqual([], list(outside.iterdir()))
 
     def test_empty_lock_crash_residue_is_recoverable(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             state.mkdir()
             (state / module.LOCK_NAME).write_bytes(b"")
@@ -251,7 +252,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_concurrent_processes_preserve_every_candidate(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             processes = []
             for index in range(8):
@@ -279,7 +280,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_unknown_queue_item_is_rejected_before_submission(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
             document = json.loads((state / "queue.json").read_text(encoding="utf-8"))
@@ -296,11 +297,11 @@ class ChaosEngineLearningTest(unittest.TestCase):
         module = load()
         candidate = self.candidate()
         candidate["lesson"] = "Apply only for ac and me."
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with self.assertRaisesRegex(ValueError, "repository identity"):
                 module.queue_learning(Path(temporary) / "learning", candidate, "ac/me", track="product")
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
             document = json.loads((state / "queue.json").read_text(encoding="utf-8"))
@@ -315,7 +316,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_duplicate_digest_ids_in_the_queue_are_rejected(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
             document = json.loads((state / "queue.json").read_text(encoding="utf-8"))
@@ -327,7 +328,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_concurrent_queue_writers_preserve_both_candidates(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             first = self.candidate()
             second = self.candidate()
@@ -376,7 +377,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_concurrent_submitters_create_at_most_one_issue(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
             created = 0
@@ -400,7 +401,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
                     return mock.Mock(returncode=0, stdout="[]", stderr="")
                 with created_lock:
                     created += 1
-                return mock.Mock(returncode=0, stdout="https://github.com/example/chaos-engine/issues/9\n", stderr="", )
+                return mock.Mock(returncode=0, stdout="https://github.com/example/chaos-engine/issues/9\n", stderr="")
 
             errors: list[Exception] = []
 
@@ -425,14 +426,14 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_malformed_or_wrong_repository_issue_url_stays_queued(self):
         module = load()
-        invalid = ("", "https://github.com/other/repository/issues/9", "https://example.com/example/chaos-engine/issues/9", )
+        invalid = ("", "https://github.com/other/repository/issues/9", "https://example.com/example/chaos-engine/issues/9")
         for url in invalid:
             with self.subTest(url=url), tempfile.TemporaryDirectory() as temporary:
                 state = Path(temporary) / "learning"
                 queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
-                responses = iter((mock.Mock(returncode=0, stdout="[]", stderr=""), mock.Mock(returncode=0, stdout=url, stderr=""), ))
+                responses = iter((mock.Mock(returncode=0, stdout="[]", stderr=""), mock.Mock(returncode=0, stdout=url, stderr="")))
 
-                result = module.submit_learning(state, queued["id"], confirmed=True, runner=lambda *_args, **_kwargs: next(responses), )
+                result = module.submit_learning(state, queued["id"], confirmed=True, runner=lambda *_args, **_kwargs: next(responses))
 
                 self.assertEqual("queued", result["status"])
                 self.assertEqual("submission unavailable", result["lastError"])
@@ -440,18 +441,18 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
     def test_issue_url_repository_binding_is_case_insensitive(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "Example/Project", track="product")
-            responses = iter((mock.Mock(returncode=0, stdout="[]", stderr=""), mock.Mock(returncode=0, stdout="https://github.com/example/project/issues/9\n", stderr="", ), ))
+            responses = iter((mock.Mock(returncode=0, stdout="[]", stderr=""), mock.Mock(returncode=0, stdout="https://github.com/example/project/issues/9\n", stderr=""), ))
 
-            result = module.submit_learning(state, queued["id"], confirmed=True, runner=lambda *_args, **_kwargs: next(responses), )
+            result = module.submit_learning(state, queued["id"], confirmed=True, runner=lambda *_args, **_kwargs: next(responses))
 
             self.assertEqual("submitted", result["status"])
 
     def test_unconfirmed_submission_never_calls_the_network(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             state = Path(temporary) / "learning"
             queued = module.queue_learning(state, self.candidate(), "example/chaos-engine", track="product")
             runner = mock.Mock()

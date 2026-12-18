@@ -8,6 +8,7 @@ import io
 import os
 import sqlite3
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -45,18 +46,18 @@ class MempalacePrivacyTests(unittest.TestCase):
             return self.privacy.status(tmp)
 
     def test_clean_palace_passes(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             self.assertEqual("pass", self._status(Path(tmp), ["Fluid Engine block spacing."])[0])
 
     def test_generic_email_and_money_fail(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             verdict, detail = self._status(Path(tmp), ["mail trainee@example.com", "fee 4,500 EGP"])
         self.assertEqual("fail", verdict)
         self.assertIn("email=1", detail)
         self.assertIn("money=1", detail)
 
     def test_private_terms_file_and_allow_list(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             (root / ".chaos-engine-state").mkdir()
             (root / ".chaos-engine-state/privacy-terms.txt").write_text("# clients\nAcmeCorp\n", encoding="utf-8")
@@ -65,7 +66,7 @@ class MempalacePrivacyTests(unittest.TestCase):
         self.assertEqual(("fail", "terms=1"), (verdict, detail))
 
     def test_output_never_echoes_the_matched_text(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             palace = self._palace(Path(tmp), ["secret.person@example.com"])
             out = io.StringIO()
             with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(palace)}), contextlib.redirect_stdout(out):
@@ -74,12 +75,12 @@ class MempalacePrivacyTests(unittest.TestCase):
         self.assertNotIn("secret.person", out.getvalue())
 
     def test_fresh_install_without_a_palace_is_none(self):
-        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(Path(tmp) / "absent")}):
+        with _TD() as tmp, unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(Path(tmp) / "absent")}):
             self.assertEqual("none", self.privacy.status(Path(tmp))[0])
 
     def test_doctor_row_is_opt_in_and_reports_counts(self):
         install = load(CE / "install.py", "ce_install_privacy_7242")
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             palace = self._palace(root, ["fee 100 USD"])
             with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(palace)}):
@@ -89,7 +90,7 @@ class MempalacePrivacyTests(unittest.TestCase):
                 self.assertEqual("mempalace privacy: fail (money=1)", install.mempalace_privacy_line(root))
 
     def test_a_thousand_terms_compile_to_one_pattern(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             (root / ".chaos-engine-state").mkdir()
             (root / ".chaos-engine-state/privacy-terms.txt").write_text("\n".join(f"Person{i}" for i in range(1000)), encoding="utf-8")

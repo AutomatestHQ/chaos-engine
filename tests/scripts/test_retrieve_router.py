@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -101,8 +102,8 @@ class RetrieveRouterTest(unittest.TestCase):
         def responder(args, **kwargs):
             calls.append(list(args))
             if len(calls) == 1:
-                return mock.Mock(returncode=3, stdout="", stderr=("Ambiguous: 'pick_store' matches 2 nodes in different files.\n" "  runtime/keep.py\n" "    id: node-alpha\n" "  runtime/other.py\n" "    id: node-beta\n"), )
-            return mock.Mock(returncode=0, stdout="NODE pick_store [src=runtime/keep.py loc=L1\n", stderr="", )
+                return mock.Mock(returncode=3, stdout="", stderr=("Ambiguous: 'pick_store' matches 2 nodes in different files.\n" "  runtime/keep.py\n" "    id: node-alpha\n" "  runtime/other.py\n" "    id: node-beta\n"))
+            return mock.Mock(returncode=0, stdout="NODE pick_store [src=runtime/keep.py loc=L1\n", stderr="")
 
         receipt = self._run(project, "who calls pick_store", responder)
         store_calls = _store_calls(calls)
@@ -173,7 +174,7 @@ class RetrieveRouterTest(unittest.TestCase):
         project = _project()
 
         def responder(args, **kwargs):
-            return mock.Mock(returncode=0, stdout="missing/nope.py:3:x\nruntime/keep.py:1:def keep\n", stderr="", )
+            return mock.Mock(returncode=0, stdout="missing/nope.py:3:x\nruntime/keep.py:1:def keep\n", stderr="")
 
         receipt = self._run(project, "has this constraint bitten us", responder)
         self.assertEqual(["runtime/keep.py"], [hit["path"] for hit in receipt["hits"]])
@@ -263,15 +264,15 @@ class RetrieveRouterTest(unittest.TestCase):
         import sqlite3
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             database = root / "sqlite_exact.sqlite3"
             connection = sqlite3.connect(database)
             connection.execute("create table documents (id integer primary key, collection_id integer, metadata_json text)")
             connection.execute("create virtual table docs_fts using fts5(doc_id, document)")
-            for doc_id, source in ((1, str(root / "a" / "SKILL.md")), (2, str(root / "b" / "SKILL.md")), ):
-                connection.execute("insert into documents (id, collection_id, metadata_json) values (?, 1, ?)", (doc_id, json.dumps({"source_file": source})), )
-                connection.execute("insert into docs_fts (doc_id, document) values (?, ?)", (str(doc_id), "shared skill text"), )
+            for doc_id, source in ((1, str(root / "a" / "SKILL.md")), (2, str(root / "b" / "SKILL.md"))):
+                connection.execute("insert into documents (id, collection_id, metadata_json) values (?, 1, ?)", (doc_id, json.dumps({"source_file": source})))
+                connection.execute("insert into docs_fts (doc_id, document) values (?, ?)", (str(doc_id), "shared skill text"))
             connection.commit()
             connection.close()
             with mock.patch.object(self.retrieve.subprocess, "run", side_effect=AssertionError("cli")):
@@ -282,17 +283,17 @@ class RetrieveRouterTest(unittest.TestCase):
         import sqlite3
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             database = root / "sqlite_exact.sqlite3"
             connection = sqlite3.connect(database)
             connection.execute("create table documents (id integer primary key, collection_id integer, metadata_json text)")
             connection.execute("create virtual table docs_fts using fts5(doc_id, document)")
             snapshot = root / ".git" / "chaos-engine" / "store-snapshot" / "runtime" / "stores.py"
-            rows = ((1, str(snapshot)), (2, "/other/checkout/not-here.py"), )
+            rows = ((1, str(snapshot)), (2, "/other/checkout/not-here.py"))
             for doc_id, source in rows:
-                connection.execute("insert into documents (id, collection_id, metadata_json) values (?, 1, ?)", (doc_id, json.dumps({"source_file": source})), )
-                connection.execute("insert into docs_fts (doc_id, document) values (?, ?)", (str(doc_id), "stores refresh"), )
+                connection.execute("insert into documents (id, collection_id, metadata_json) values (?, 1, ?)", (doc_id, json.dumps({"source_file": source})))
+                connection.execute("insert into docs_fts (doc_id, document) values (?, ?)", (str(doc_id), "stores refresh"))
             connection.commit()
             connection.close()
             hits = self.retrieve.fts_source_hits(database, "stores", root)
@@ -301,7 +302,7 @@ class RetrieveRouterTest(unittest.TestCase):
     def test_natural_language_uses_docs_instead_of_no_rare_token(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
             (project / "chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
@@ -310,7 +311,7 @@ class RetrieveRouterTest(unittest.TestCase):
             overview.write_text("the palace stores shared memory\n", encoding="utf-8")
             graph = project / "graphify-out"
             graph.mkdir()
-            (graph / "documentation-pages.json").write_text(json.dumps({"pages": [{"path": "guides/overview.md", "text": "the palace stores shared memory", "headings": ["Palace"]}]}), encoding="utf-8", )
+            (graph / "documentation-pages.json").write_text(json.dumps({"pages": [{"path": "guides/overview.md", "text": "the palace stores shared memory", "headings": ["Palace"]}]}), encoding="utf-8")
             with mock.patch.object(self.retrieve.subprocess, "run", side_effect=AssertionError("cli")):
                 receipt = self.retrieve.retrieve("how does the palace work", project=project, store="graphify")
         self.assertNotEqual("no-rare-token", receipt.get("reason"))
@@ -321,7 +322,7 @@ class RetrieveRouterTest(unittest.TestCase):
     def test_docs_hits_follow_the_token_budget_and_live_files(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
             (project / "chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
@@ -351,7 +352,7 @@ class RetrieveRouterTest(unittest.TestCase):
     def test_punctuated_symbol_is_not_answered_from_every_doc_page(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
             (project / "chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
@@ -366,7 +367,7 @@ class RetrieveRouterTest(unittest.TestCase):
             graph.mkdir()
             (graph / "documentation-pages.json").write_text(json.dumps({"pages": pages}), encoding="utf-8")
             self.assertEqual(["OrderService"], self.retrieve.question_rare_tokens("OrderService?"))
-            with mock.patch.object(self.retrieve.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="No results found\n", stderr=""), ):
+            with mock.patch.object(self.retrieve.subprocess, "run", return_value=mock.Mock(returncode=0, stdout="No results found\n", stderr="")):
                 receipt = self.retrieve.retrieve("OrderService?", project=project, store="graphify", account=False)
         self.assertNotEqual("docs", receipt.get("reason"))
         self.assertLessEqual(len(receipt.get("hits") or []), self.retrieve._token_budget()[1])
@@ -375,7 +376,7 @@ class RetrieveRouterTest(unittest.TestCase):
     def test_hit_receipt_drops_duplicate_paths(self):
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "runtime").mkdir()
             paths = [f"runtime/f{index}.py" for index in range(6)]
@@ -392,7 +393,7 @@ class RetrieveRouterTest(unittest.TestCase):
         import subprocess
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "chaos-engine").mkdir()
             (project / "chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
@@ -443,7 +444,7 @@ class RetrieveRouterTest(unittest.TestCase):
         source = runtime_root(ROOT) / "stores_parts" / "00.py"
         expect_text = "def inject_graphify_arguments"
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             tmp_path = Path(temporary) / "00.py"
             shutil.copy2(source, tmp_path)
             original = tmp_path.read_text(encoding="utf-8")
@@ -480,12 +481,12 @@ class RetrieveRouterTest(unittest.TestCase):
     def test_offline_local_lexical_bm25_fallback_for_l2_and_wiki(self):
         import time
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             wiki_rule = project / ".chaos-engine-user" / "wiki" / "rules" / "pricing.md"
             wiki_rule.parent.mkdir(parents=True, exist_ok=True)
             wiki_rule.write_text("# Tiered Enterprise Pricing Rule\nDiscount caps at 25 percent.\n", encoding="utf-8")
-            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": "", "CHAOS_ENGINE_GRAPHIFY_OUT": "", "CHAOS_ENGINE_MEMORY": ""}, ):
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": "", "CHAOS_ENGINE_GRAPHIFY_OUT": "", "CHAOS_ENGINE_MEMORY": ""}):
                 for query, expected_substr in (
                     ("selenium bidi", "selenium-bidi.md"),
                     ("testng parallel", "testng.md"),

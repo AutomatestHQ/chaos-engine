@@ -41,6 +41,7 @@ HOOK = hooks_root(ROOT) / "guard.py"
 SOURCE_HOOK = hooks_root(ROOT) / "guard.py"
 
 _TD = tempfile.TemporaryDirectory
+_NODE_SKIP = "node is required for this launcher check"
 def _env(t: str) -> dict[str, str]: return {**os.environ, "TMPDIR": t, "TEMP": t}
 
 
@@ -353,7 +354,7 @@ class ChaosEngineHookTest(unittest.TestCase):
     def test_javascript_launch_denies_when_guard_is_missing(self):
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         launcher = hooks_root(ROOT) / "launch.js"
         with _TD() as temporary:
             completed = subprocess.run(  # nosec B603 - fixed node launcher.
@@ -373,7 +374,7 @@ class ChaosEngineHookTest(unittest.TestCase):
     def _run_launch_js(self, cwd, env, timeout=15):
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         launcher = hooks_root(ROOT) / "launch.js"
         return subprocess.run(  # nosec B603 - fixed node launcher.
             [node, str(launcher), "gemini"],
@@ -402,7 +403,7 @@ class ChaosEngineHookTest(unittest.TestCase):
         """#7425: guard reappears under journal → launch proceeds."""
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine.transaction.json").write_text('{"operation":"update"}\n', encoding="utf-8")
@@ -428,7 +429,7 @@ class ChaosEngineHookTest(unittest.TestCase):
         """#7492: backup.next + stage-* markers (TEMP timeout + success)."""
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         for marker_kind in ("backup.next", "stage"):
             with self.subTest(marker=marker_kind), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
@@ -458,7 +459,7 @@ class ChaosEngineHookTest(unittest.TestCase):
         """#7492: markers cleared mid-wait → permanent deny after re-sample."""
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         with _TD() as temporary:
             root = Path(temporary)
             marker = root / ".chaos-engine.transaction.json"
@@ -479,7 +480,7 @@ class ChaosEngineHookTest(unittest.TestCase):
         """#7492/#7434: markers + invalid WAIT_MS must not NaN-instant; default 60s."""
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         launcher = hooks_root(ROOT) / "launch.js"
         # Parse probe mirrors production guardWaitMs (invalid → 60000; negative → 0).
         probe = r"""
@@ -555,7 +556,7 @@ if (guardWaitMs("9999999") !== 600000) process.exit(4);
 
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         launcher = hooks_root(ROOT) / "launch.js"
         event = {"hook_event_name": "BeforeTool", "tool_name": "write_file"}
         with _TD() as temporary:
@@ -596,7 +597,7 @@ process.stderr.write(result.stderr || '');
     def test_javascript_launch_keeps_ordinary_guard_execution_when_cwd_restored(self):
         node = shutil.which("node")
         if not node:
-            self.skipTest("node is required for this launcher check")
+            self.skipTest(_NODE_SKIP)
         launcher = hooks_root(ROOT) / "launch.js"
         completed = subprocess.run(  # nosec B603 - fixed node launcher.
             [node, str(launcher), "gemini"],

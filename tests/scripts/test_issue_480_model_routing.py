@@ -9,6 +9,7 @@ import hashlib
 import json
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
@@ -141,7 +142,7 @@ class TestSchemaValidation(unittest.TestCase):
 
 class TestLoadProfile(unittest.TestCase):
     def test_load_absent_returns_none(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             result = mr.load_routing_profile(project)
             self.assertIsNone(result)
@@ -152,7 +153,7 @@ class TestLoadProfile(unittest.TestCase):
 class TestRoutingCLI(unittest.TestCase):
     def test_routing_explain_execute(self):
         import subprocess
-        result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "routing", "explain", "execute"], capture_output=True, text=True, cwd=str(ROOT), )
+        result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "routing", "explain", "execute"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(result.returncode, 0)
         self.assertIn("tier: execute", result.stdout)
 
@@ -191,7 +192,7 @@ class TestDataUseGate(unittest.TestCase):
         self.assertEqual(reason, "")
 
     def test_refusal_logged_once_per_task_alias(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             log_dir = Path(td)
             c = _candidate("x", data_use="may-train")
             mr.check_data_use(c, project_private=True, task_id="t1", log_dir=log_dir)
@@ -202,7 +203,7 @@ class TestDataUseGate(unittest.TestCase):
             self.assertEqual(len(lines), 1, "should be deduplicated to one line")
 
     def test_refusal_log_no_model_id(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             log_dir = Path(td)
             c = _candidate("alias-strong", data_use="may-train")
             mr.check_data_use(c, project_private=True, task_id="t1", log_dir=log_dir)
@@ -215,21 +216,21 @@ class TestDataUseGate(unittest.TestCase):
 
 class TestPromptAssembly(unittest.TestCase):
     def test_assemble_deterministic(self):
-        p1 = mr.assemble_prompt(identity_card="id", role_card="role", repo_context={"k": "v"}, tool_schemas=[{"name": "b"}, {"name": "a"}], )
-        p2 = mr.assemble_prompt(identity_card="id", role_card="role", repo_context={"k": "v"}, tool_schemas=[{"name": "b"}, {"name": "a"}], )
+        p1 = mr.assemble_prompt(identity_card="id", role_card="role", repo_context={"k": "v"}, tool_schemas=[{"name": "b"}, {"name": "a"}])
+        p2 = mr.assemble_prompt(identity_card="id", role_card="role", repo_context={"k": "v"}, tool_schemas=[{"name": "b"}, {"name": "a"}])
         self.assertEqual(p1["full_prompt"], p2["full_prompt"])
 
     def test_assemble_sorted_by_name(self):
-        result = mr.assemble_prompt(identity_card="id", role_card="role", repo_context={}, tool_schemas=[{"name": "z_tool"}, {"name": "a_tool"}], )
+        result = mr.assemble_prompt(identity_card="id", role_card="role", repo_context={}, tool_schemas=[{"name": "z_tool"}, {"name": "a_tool"}])
         prefix = result["prefix"]
         self.assertLess(prefix.index("a_tool"), prefix.index("z_tool"))
 
     def test_assemble_volatile_tail_appended(self):
-        result = mr.assemble_prompt(identity_card="id", role_card="role", repo_context="", tool_schemas={}, volatile_tail="tail content", )
+        result = mr.assemble_prompt(identity_card="id", role_card="role", repo_context="", tool_schemas={}, volatile_tail="tail content")
         self.assertIn("tail content", result["full_prompt"])
 
     def test_assemble_no_volatile_tail(self):
-        result = mr.assemble_prompt(identity_card="id", role_card="role", repo_context="", tool_schemas={}, volatile_tail="", )
+        result = mr.assemble_prompt(identity_card="id", role_card="role", repo_context="", tool_schemas={}, volatile_tail="")
         self.assertEqual(result["prefix"], result["full_prompt"])
 
 
@@ -292,7 +293,7 @@ class TestPrefixHash(unittest.TestCase):
 class TestPromptCLI(unittest.TestCase):
     def test_prompt_prefix_hash_kind_entry(self):
         import subprocess
-        result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "prompt", "prefix-hash", "--kind", "entry"], capture_output=True, text=True, cwd=str(ROOT), )
+        result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "prompt", "prefix-hash", "--kind", "entry"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(result.returncode, 0)
 
 
@@ -300,28 +301,28 @@ class TestPromptCLI(unittest.TestCase):
 
 class TestRecordTaskUsage(unittest.TestCase):
     def test_unknown_tokens_preserved(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
-            rec = stu.record_task_usage("t1", task_tier="plan", alias="alias-1", cost_class="strong", project=proj, )
+            rec = stu.record_task_usage("t1", task_tier="plan", alias="alias-1", cost_class="strong", project=proj)
             self.assertEqual(rec["input_tokens"], "unknown")
             self.assertEqual(rec["cached_input_tokens"], "unknown")
             self.assertEqual(rec["output_tokens"], "unknown")
 
     def test_cache_advisory_emitted(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
-            rec = stu.record_task_usage("t1", task_tier="plan", alias="alias-1", cost_class="strong", prefix_tokens=50, cache_min_tokens=100, project=proj, )
+            rec = stu.record_task_usage("t1", task_tier="plan", alias="alias-1", cost_class="strong", prefix_tokens=50, cache_min_tokens=100, project=proj)
             self.assertIsNotNone(rec["cache_advisory"])
             self.assertIn("prefix_tokens", rec["cache_advisory"])
 
     def test_no_cache_advisory_when_above_threshold(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
-            rec = stu.record_task_usage("t1", task_tier="plan", alias="alias-1", cost_class="strong", prefix_tokens=200, cache_min_tokens=100, project=proj, )
+            rec = stu.record_task_usage("t1", task_tier="plan", alias="alias-1", cost_class="strong", prefix_tokens=200, cache_min_tokens=100, project=proj)
             self.assertIsNone(rec["cache_advisory"])
 
     def test_summarize_no_task_routing(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             summary = stu.summarize("nonexistent-session", project=proj)
             self.assertIsInstance(summary, dict)
@@ -332,7 +333,7 @@ class TestRecordTaskUsage(unittest.TestCase):
 class TestUsageReportCLI(unittest.TestCase):
     def test_usage_report_fixture(self):
         import subprocess
-        result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "usage", "report"], capture_output=True, text=True, cwd=str(ROOT), )
+        result = subprocess.run([sys.executable, str(tool_entry(ROOT)), "usage", "report"], capture_output=True, text=True, cwd=str(ROOT))
         self.assertEqual(result.returncode, 0)
 
 
@@ -396,7 +397,7 @@ class TestBulkLane(unittest.TestCase):
         def dispatch_fn(item, candidate):
             raise Exception("503 Service Unavailable")
         fallback = _candidate("fallback-1", cost_class="free")
-        result = mr.run_bulk_lane(items, dispatch_fn, state_dir=state_dir, candidate=_candidate("primary-1"), fallback_candidates=[fallback], )
+        result = mr.run_bulk_lane(items, dispatch_fn, state_dir=state_dir, candidate=_candidate("primary-1"), fallback_candidates=[fallback])
         # All should fail with unrecoverable since both candidates get 503
         self.assertTrue(all(r.get("error") == "unrecoverable" for r in result["results"]))
 
@@ -502,19 +503,19 @@ class TestCooldown(unittest.TestCase):
 
 class TestReviewGate(unittest.TestCase):
     def test_free_write_with_cheap_reviewer_rejected(self):
-        problems = rp.strong_tier_review_problems(writer_cost_class="free", reviewer_cost_class="cheap", writer_alias="writer-1", reviewer_alias="reviewer-1", )
+        problems = rp.strong_tier_review_problems(writer_cost_class="free", reviewer_cost_class="cheap", writer_alias="writer-1", reviewer_alias="reviewer-1")
         self.assertTrue(any("strong-tier" in p for p in problems))
 
     def test_same_alias_rejected_without_opt_in(self):
-        problems = rp.strong_tier_review_problems(writer_cost_class="free", reviewer_cost_class="strong", writer_alias="same-alias", reviewer_alias="same-alias", )
+        problems = rp.strong_tier_review_problems(writer_cost_class="free", reviewer_cost_class="strong", writer_alias="same-alias", reviewer_alias="same-alias")
         self.assertTrue(any("same-alias" in p for p in problems))
 
     def test_free_write_with_strong_distinct_reviewer_passes(self):
-        problems = rp.strong_tier_review_problems(writer_cost_class="free", reviewer_cost_class="strong", writer_alias="writer-1", reviewer_alias="reviewer-1", )
+        problems = rp.strong_tier_review_problems(writer_cost_class="free", reviewer_cost_class="strong", writer_alias="writer-1", reviewer_alias="reviewer-1")
         self.assertEqual(problems, [])
 
     def test_strong_write_with_strong_reviewer_passes(self):
-        problems = rp.strong_tier_review_problems(writer_cost_class="strong", reviewer_cost_class="strong", writer_alias="writer-1", reviewer_alias="reviewer-1", )
+        problems = rp.strong_tier_review_problems(writer_cost_class="strong", reviewer_cost_class="strong", writer_alias="writer-1", reviewer_alias="reviewer-1")
         self.assertEqual(problems, [])
 
     def test_mechanical_problems_missing_proof(self):
@@ -538,7 +539,7 @@ class TestQualifyCandidate(unittest.TestCase):
         self.assertEqual(result["trials"], 2)
 
     def test_qualified_at_k3(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             ledger = Path(td) / "ledger.txt"
             result = mr.qualify_candidate("alias-1", trials=3, min_k=3, ledger_path=ledger)
             self.assertEqual(result["status"], "qualified")
@@ -560,14 +561,14 @@ class TestQualifyCandidate(unittest.TestCase):
 
 class TestDoctorRoutingSummary(unittest.TestCase):
     def test_off_no_profile(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             summary = mr.doctor_routing_summary(project)
             self.assertEqual(summary["status"], "off")
             self.assertEqual(summary["summary"], "off (no profile)")
 
     def test_summary_when_present(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             overlay_dir = project / ".chaos-engine-user"
             overlay_dir.mkdir(parents=True)
@@ -603,7 +604,7 @@ class TestAttachRoutingDoctor(unittest.TestCase):
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         result = {"status": "healthy"}
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             updated = mod.attach_routing_doctor(result, project)
             self.assertIn("routing", updated)

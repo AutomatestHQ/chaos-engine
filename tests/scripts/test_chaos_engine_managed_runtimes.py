@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import io
 import zipfile
 import tarfile
@@ -92,7 +93,7 @@ class ManagedRuntimeManifestTest(TestCase):
         maven_minimum = runtimes["maven"]["minimumVersion"]
         self.assertTrue(DEPENDENCIES.version_at_least(runtimes["maven"]["version"], maven_minimum))
         for runtime in ("uv", "node", "temurin", "maven"):
-            self.assertEqual(set(DEPENDENCIES.SUPPORTED_PLATFORMS), set(runtimes[runtime]["artifacts"]), )
+            self.assertEqual(set(DEPENDENCIES.SUPPORTED_PLATFORMS), set(runtimes[runtime]["artifacts"]))
             for artifact in runtimes[runtime]["artifacts"].values():
                 self.assertRegex(artifact["sha256"], r"^[0-9a-f]{64}$")
                 self.assertTrue(artifact["url"].startswith("https://"))
@@ -106,7 +107,7 @@ class ManagedRuntimeManifestTest(TestCase):
             DEPENDENCIES.select_runtime_artifact(self.specification, "node", system="freebsd", machine="x86_64")
 
     def test_node_dispatch_binds_owned_executable_and_digest(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             generation = Path(temporary)
             node = generation / "node/bin/node"
             script = generation / "npm/node_modules/@aictx/memory/dist/cli/main.js"
@@ -121,7 +122,7 @@ class ManagedRuntimeManifestTest(TestCase):
             self.assertEqual("npm/node_modules/@aictx/memory/dist/cli/main.js", dispatch["script"])
 
     def test_probe_plan_uses_owned_node_and_package_javascript(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             runtime = Path(temporary)
             node = runtime / ("node/node.exe" if os.name == "nt" else "node/bin/node")
             node.parent.mkdir(parents=True)
@@ -131,29 +132,29 @@ class ManagedRuntimeManifestTest(TestCase):
             (package / "dist/mcp").mkdir(parents=True)
             (package / "dist/cli/main.js").write_text("console.log('memory');\n", encoding="utf-8")
             (package / "dist/mcp/server.js").write_text("console.log('memory-mcp');\n", encoding="utf-8")
-            (package / "package.json").write_text(json.dumps({"name": "@aictx/memory", "bin": {"memory": "dist/cli/main.js", "memory-mcp": "dist/mcp/server.js", }, }), encoding="utf-8", )
+            (package / "package.json").write_text(json.dumps({"name": "@aictx/memory", "bin": {"memory": "dist/cli/main.js", "memory-mcp": "dist/mcp/server.js", }, }), encoding="utf-8")
             bindir = runtime / "npm/node_modules/.bin"
             bindir.mkdir(parents=True)
-            (bindir / "memory-mcp").write_text('#!/bin/sh\nexec node "$basedir/../@aictx/memory/dist/mcp/server.js" "$@"\n', encoding="utf-8", )
+            (bindir / "memory-mcp").write_text('#!/bin/sh\nexec node "$basedir/../@aictx/memory/dist/mcp/server.js" "$@"\n', encoding="utf-8")
             (bindir / "memory-mcp.cmd").write_text("@ECHO off\n", encoding="utf-8")
             (bindir / "memory-mcp.ps1").write_text("", encoding="utf-8")
             plan = DEPENDENCIES.probe_plan(runtime)
-            for command, suffix in zip(plan["memory"], ("dist/cli/main.js", "dist/mcp/server.js"), ):
+            for command, suffix in zip(plan["memory"], ("dist/cli/main.js", "dist/mcp/server.js")):
                 self.assertEqual(str(node), command[0], command)
                 self.assertTrue(command[1].replace("\\", "/").endswith(suffix), command)
                 self.assertNotIn(".bin/", " ".join(command).replace("\\", "/"))
 
     def test_windows_node_zip_places_node_exe_beside_npm_not_under_bin(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             archive = root / "node.zip"
             with zipfile.ZipFile(archive, "w") as bundle:
                 bundle.writestr("node-v24.19.0-win-x64/node.exe", b"node")
-                bundle.writestr("node-v24.19.0-win-x64/node_modules/npm/bin/npm-cli.js", b"npm-cli", )
+                bundle.writestr("node-v24.19.0-win-x64/node_modules/npm/bin/npm-cli.js", b"npm-cli")
             destination = root / "node"
             DEPENDENCIES._extract_runtime_archive(archive, destination)
             self.assertEqual(b"node", (destination / "node.exe").read_bytes())
-            self.assertEqual(b"npm-cli", (destination / "node_modules/npm/bin/npm-cli.js").read_bytes(), )
+            self.assertEqual(b"npm-cli", (destination / "node_modules/npm/bin/npm-cli.js").read_bytes())
             self.assertFalse((destination / "bin/node").exists())
             self.assertFalse((destination / "bin/node.exe").exists())
             with mock.patch.object(DEPENDENCIES.os, "name", "nt"):
@@ -162,7 +163,7 @@ class ManagedRuntimeManifestTest(TestCase):
             self.assertEqual(str(root / "node/node_modules/npm/bin/npm-cli.js"), plan[1])
 
     def test_safe_extraction_rejects_parent_traversal(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             archive = root / "bad.zip"
             with zipfile.ZipFile(archive, "w") as bundle:
@@ -172,7 +173,7 @@ class ManagedRuntimeManifestTest(TestCase):
             self.assertFalse((root / "outside").exists())
 
     def test_safe_extraction_omits_in_archive_relative_symlink(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             archive = root / "node.tar.gz"
             with tarfile.open(archive, "w:gz") as bundle:
@@ -192,21 +193,21 @@ class ManagedRuntimeManifestTest(TestCase):
         class Response(io.BytesIO):
             def __enter__(self): return self
             def __exit__(self, *_args): self.close()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             destination = Path(temporary) / "runtime.zip"
             with self.assertRaisesRegex(ValueError, "checksum"):
-                DEPENDENCIES._download_artifact("https://example.invalid/runtime.zip", destination, "0" * 64, opener=lambda *_args, **_kwargs: Response(b"wrong"), )
+                DEPENDENCIES._download_artifact("https://example.invalid/runtime.zip", destination, "0" * 64, opener=lambda *_args, **_kwargs: Response(b"wrong"))
             self.assertFalse(destination.exists())
 
     def test_download_limit_removes_partial(self):
         class Response(io.BytesIO):
             def __enter__(self): return self
             def __exit__(self, *_args): self.close()
-        with tempfile.TemporaryDirectory() as temporary, \
+        with _TD() as temporary, \
              mock.patch.object(DEPENDENCIES, "MAX_RUNTIME_ARCHIVE_BYTES", 4):
             destination = Path(temporary) / "runtime.zip"
             with self.assertRaisesRegex(ValueError, "download limit"):
-                DEPENDENCIES._download_artifact("https://example.invalid/runtime.zip", destination, "0" * 64, opener=lambda *_args, **_kwargs: Response(b"too-large"), )
+                DEPENDENCIES._download_artifact("https://example.invalid/runtime.zip", destination, "0" * 64, opener=lambda *_args, **_kwargs: Response(b"too-large"))
             self.assertFalse(destination.exists())
 
     def test_generation_provisions_uv_and_node_from_verified_archives(self):
@@ -236,7 +237,7 @@ class ManagedRuntimeManifestTest(TestCase):
         def opener(url, **_kwargs):
             return Response(node if "nodejs.org" in url else uv)
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             generation, transaction = root / "generation", root / "transaction"
             generation.mkdir(); transaction.mkdir()
@@ -258,7 +259,7 @@ class ManagedRuntimeCliTest(TestCase):
         minimum = specification["dependencies"]["uv"]["minimumVersion"]
         series = specification["dependencies"]["python"]["maximumSeries"]
         for document in (shell, powershell):
-            match = re.search(r"astral-sh/uv/releases/download/(?P<version>\d+\.\d+\.\d+)/", document, )
+            match = re.search(r"astral-sh/uv/releases/download/(?P<version>\d+\.\d+\.\d+)/", document)
             self.assertIsNotNone(match, msg="uv bootstrap download URL missing")
             self.assertTrue(DEPENDENCIES.version_at_least(match.group("version"), minimum))
             self.assertIn("python install", document)
@@ -301,8 +302,8 @@ class ManagedRuntimeCliTest(TestCase):
         self.assertIn(HOSTS.HOOK_LAUNCH_PY, command)
         self.assertLessEqual(len(command), HOSTS.HOOK_COMMAND_MAX_CHARS)
         self.assertNotIn(str(python), command)
-        self.assertIn(HOSTS.HOOK_PYTHON_POINTER, (hooks_root(ROOT) / "launch.py").read_text(encoding="utf-8"), )
-        with tempfile.TemporaryDirectory() as temporary:
+        self.assertIn(HOSTS.HOOK_PYTHON_POINTER, (hooks_root(ROOT) / "launch.py").read_text(encoding="utf-8"))
+        with _TD() as temporary:
             project = Path(temporary)
             HOSTS.write_hook_python_pointer(project, python)
             pointer = project / HOSTS.HOOK_PYTHON_POINTER
@@ -319,7 +320,7 @@ class ManagedRuntimeCliTest(TestCase):
         hosts.maven_tools_cache_status.return_value = {"status": "healthy", "version": "3.2.0"}
         hosts.discover_maven_tools_runtime.return_value = expected
         hosts.probe_maven_tools_runtime.return_value = True
-        dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0", )
+        dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
         specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
         with mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
              mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies):
@@ -328,7 +329,7 @@ class ManagedRuntimeCliTest(TestCase):
         hosts.discard_invalid_maven_tools_cache.assert_not_called()
 
     def test_maven_tools_invalid_cache_discards_then_rebuilds(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             java = root / "java"
             java.write_bytes(b"java")
@@ -350,7 +351,7 @@ class ManagedRuntimeCliTest(TestCase):
                 publish_maven_tools_cache=mock.Mock(),
                 probe_maven_tools_runtime=mock.Mock(return_value=True),
             )
-            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0", )
+            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
             specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
 
             def runner(command, **kwargs):
@@ -369,15 +370,15 @@ class ManagedRuntimeCliTest(TestCase):
             with mock.patch.dict("os.environ", {"CHAOSENGINE_JAVA": str(java)}, clear=False), \
                  mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
                  mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else ""), ):
-                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner), )
+                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
+                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
             self.assertEqual(["3.2.0"], discarded)
             hosts.publish_maven_tools_cache.assert_called_once()
 
     def test_maven_tools_busy_cache_hard_fails(self):
         hosts = mock.Mock()
         hosts.maven_tools_cache_status.return_value = {"status": "busy", "version": "3.2.0"}
-        dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0", )
+        dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
         specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
         with mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
              mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies):
@@ -386,7 +387,7 @@ class ManagedRuntimeCliTest(TestCase):
         hosts.discard_invalid_maven_tools_cache.assert_not_called()
 
     def test_maven_tools_discovers_owned_temurin_without_ambient_java(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             data_root = Path(temporary)
             java = data_root / "ChaosEngine/tools/temurin/25.0.4+7/linux-x64/bin/java"
             java.parent.mkdir(parents=True)
@@ -411,7 +412,7 @@ class ManagedRuntimeCliTest(TestCase):
         process.wait.return_value = 0
         self.assertTrue(HOSTS.probe_maven_tools_runtime(Path("/java"), Path("/tools.jar"), popen=lambda *_args, **_kwargs: process))
         requests = [json.loads(line) for line in process.stdin.getvalue().splitlines()]
-        self.assertEqual(["initialize", "notifications/initialized", "tools/list", "tools/call", "tools/call"], [item["method"] for item in requests], )
+        self.assertEqual(["initialize", "notifications/initialized", "tools/list", "tools/call", "tools/call"], [item["method"] for item in requests])
 
     def test_maven_tools_probe_rejects_empty_tools(self):
         process = mock.Mock()
@@ -448,11 +449,11 @@ class ManagedRuntimeCliTest(TestCase):
         java = Path("\\\\?\\C:\\Java\\java.exe")
         jar = Path("\\\\?\\C:\\tools.jar")
         self.assertFalse(HOSTS.probe_maven_tools_runtime(java, jar, popen=popen))
-        self.assertEqual(["C:\\Java\\java.exe", "-jar", "C:\\tools.jar", "--spring.profiles.active=no-context7"], seen[0], )
+        self.assertEqual(["C:\\Java\\java.exe", "-jar", "C:\\tools.jar", "--spring.profiles.active=no-context7"], seen[0])
         self.assertIn("Unable to access jarfile", HOSTS.probe_maven_tools_runtime.last_failure)
 
     def test_maven_tools_native_build_uses_system_java_and_publishes(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             java = root / "java"
             java.write_bytes(b"java")
@@ -471,7 +472,7 @@ class ManagedRuntimeCliTest(TestCase):
                 publish_maven_tools_cache=mock.Mock(),
                 probe_maven_tools_runtime=mock.Mock(return_value=True),
             )
-            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0", )
+            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
             specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
 
             def runner(command, **kwargs):
@@ -490,12 +491,12 @@ class ManagedRuntimeCliTest(TestCase):
             with mock.patch.dict("os.environ", {"CHAOSENGINE_JAVA": str(java)}, clear=False), \
                  mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
                  mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else ""), ):
-                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner), )
+                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
+                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
             hosts.publish_maven_tools_cache.assert_called_once()
 
     def test_maven_tools_provisions_managed_jdk_when_ambient_java_missing(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             managed_java = root / "managed" / "java"
             managed_java.parent.mkdir(parents=True)
@@ -518,7 +519,7 @@ class ManagedRuntimeCliTest(TestCase):
                 publish_maven_tools_cache=mock.Mock(),
                 probe_maven_tools_runtime=mock.Mock(return_value=True),
             )
-            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0", )
+            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
             specification = {
                 "dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}, "java": {"minimumVersion": "25.0.0"}, },
                 "runtimes": json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))["runtimes"],
@@ -531,7 +532,7 @@ class ManagedRuntimeCliTest(TestCase):
                     wrapper = source / "mvnw"
                     wrapper.write_bytes(b"#!/bin/sh\n")
                 if Path(command[0]).name == "mvnw":
-                    self.assertEqual(str(managed_java.parent.parent), kwargs["env"]["JAVA_HOME"], )
+                    self.assertEqual(str(managed_java.parent.parent), kwargs["env"]["JAVA_HOME"])
                     output = Path(kwargs["cwd"]) / "target/maven-tools-mcp-3.2.0.jar"
                     output.parent.mkdir(parents=True, exist_ok=True)
                     output.write_bytes(b"jar")
@@ -542,13 +543,13 @@ class ManagedRuntimeCliTest(TestCase):
             with mock.patch.dict("os.environ", {}, clear=False), \
                  mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
                  mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git) if name == "git" else None, ):
-                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner), )
+                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git) if name == "git" else None):
+                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
             self.assertEqual(["jdk", "maven"], provisioned)
             hosts.publish_maven_tools_cache.assert_called_once()
 
     def test_maven_tools_reuses_ambient_jdk_and_maven_when_above_minimum(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             java = root / "java"
             java.write_bytes(b"java")
@@ -569,7 +570,7 @@ class ManagedRuntimeCliTest(TestCase):
                 publish_maven_tools_cache=mock.Mock(),
                 probe_maven_tools_runtime=mock.Mock(return_value=True),
             )
-            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0", )
+            dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
             specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}, "java": {"minimumVersion": "25.0.0"}, }}
 
             def runner(command, **kwargs):
@@ -588,23 +589,23 @@ class ManagedRuntimeCliTest(TestCase):
             with mock.patch.dict("os.environ", {"CHAOSENGINE_JAVA": str(java)}, clear=False), \
                  mock.patch.object(INSTALLER, "load_installed_controller", return_value=hosts), \
                  mock.patch.object(INSTALLER, "load_dependency_controller", return_value=dependencies), \
-                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else ""), ):
-                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner), )
+                 mock.patch.object(INSTALLER.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
+                self.assertEqual(final, INSTALLER.ensure_maven_tools(Path("/core"), specification, runner=runner))
             # Ambient JDK reused; ensure_managed_maven still consulted (may reuse ambient mvn).
             self.assertNotIn("jdk", provisioned)
             self.assertEqual(["maven"], provisioned)
 
     def test_ensure_managed_maven_reuses_ambient_mvn_at_minimum_floor(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             ambient = Path(temporary) / "mvn"
             ambient.write_bytes(b"mvn")
             with mock.patch.object(HOSTS, "maven_version", return_value="3.9.0"), \
                  mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=DEPENDENCIES):
-                result = HOSTS.ensure_managed_maven({"runtimes": {"maven": {"version": "3.9.12", "minimumVersion": "3.9.0"}}}, which=lambda name: str(ambient) if name == "mvn" else None, )
+                result = HOSTS.ensure_managed_maven({"runtimes": {"maven": {"version": "3.9.12", "minimumVersion": "3.9.0"}}}, which=lambda name: str(ambient) if name == "mvn" else None)
             self.assertEqual(ambient.resolve(), result)
 
     def test_ensure_managed_maven_provisions_when_ambient_missing(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             version = "3.9.12"
             host_platform = "linux-x64"
@@ -661,14 +662,14 @@ class TemurinPartialTree7115Test(TestCase):
             java = destination / "bin" / "java"
             javac = destination / "bin" / "javac"
             java.parent.mkdir(parents=True, exist_ok=True)
-            java.write_text("#!/bin/sh\nprintf '%s\\n' 'openjdk version \"25.0.4\"' >&2\n", encoding="utf-8", )
+            java.write_text("#!/bin/sh\nprintf '%s\\n' 'openjdk version \"25.0.4\"' >&2\n", encoding="utf-8")
             java.chmod(0o755)
             javac.write_bytes(b"javac")
 
         return SimpleNamespace(_download_artifact=download, _extract_runtime_archive=extract)
 
     def test_partial_tree_is_quarantined_and_reprovisioned(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             data = Path(temporary)
             with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data)}, clear=False), \
                  mock.patch.object(HOSTS, "_load_dependencies_controller", return_value=self._controller()):
@@ -695,7 +696,7 @@ class TemurinPartialTree7115Test(TestCase):
         import subprocess
         import sys
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             data = Path(temporary)
             with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data)}, clear=False):
                 root = HOSTS.managed_temurin_root()
@@ -734,7 +735,7 @@ time.sleep(30)
                     holder.wait(timeout=5)
 
 
-_JAVA_INSTALLER_SPEC = importlib.util.spec_from_file_location("chaos_engine_java_installer_7170", packs_root(Path(__file__).resolve().parents[2]) / "java/installer.py", )
+_JAVA_INSTALLER_SPEC = importlib.util.spec_from_file_location("chaos_engine_java_installer_7170", packs_root(Path(__file__).resolve().parents[2]) / "java/installer.py")
 JAVA_INSTALLER = importlib.util.module_from_spec(_JAVA_INSTALLER_SPEC)
 if _JAVA_INSTALLER_SPEC.loader is None:
     raise ImportError("java pack installer is not loadable")
@@ -752,7 +753,7 @@ class MavenToolsCloneTest(TestCase):
             Path(command[-1]).mkdir(parents=True)
             return JAVA_INSTALLER.subprocess.CompletedProcess(command, 0, "", "")
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             JAVA_INSTALLER.clone_maven_tools_source(runner, "git", "v3.2.3", Path(tmp) / "source", sleep=lambda _: None)
         command, kwargs = calls[0]
         self.assertEqual(command[:3], ["git", "-c", "core.longpaths=true"])
@@ -771,7 +772,7 @@ class MavenToolsCloneTest(TestCase):
                 raise JAVA_INSTALLER.subprocess.CalledProcessError(128, command, "", "fatal: unable to access: Recv failure")
             return JAVA_INSTALLER.subprocess.CompletedProcess(command, 0, "", "")
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             JAVA_INSTALLER.clone_maven_tools_source(runner, "git", "v3.2.3", Path(tmp) / "source", sleep=lambda _: None)
         self.assertEqual(attempts, [False, False])
 
@@ -779,26 +780,24 @@ class MavenToolsCloneTest(TestCase):
         def runner(command, **kwargs):
             raise JAVA_INSTALLER.subprocess.CalledProcessError(128, command, "", "fatal: Filename too long")
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             with self.assertRaises(ValueError) as raised:
                 JAVA_INSTALLER.clone_maven_tools_source(runner, "git", "v3.2.3", Path(tmp) / "source", sleep=lambda _: None)
         self.assertIn("Filename too long", str(raised.exception))
         self.assertIn("exit 128", str(raised.exception))
 
 
-
-
 class ManagedMavenJavaHomeProbeTest(TestCase):
     def test_maven_version_injects_managed_java_home_when_unset(self):
         """#7558: empty JAVA_HOME must not make a healthy Maven tree look invalid."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             java_home = root / "jdk"
             (java_home / "bin").mkdir(parents=True)
             (java_home / "bin" / "java").write_text("#!/bin/sh\n", encoding="utf-8")
             (java_home / "bin" / "java").chmod(0o755)
             mvn = root / "mvn"
-            mvn.write_text("#!/bin/bash\n" "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n" "echo \"Apache Maven 3.9.12\"\n", encoding="utf-8", )
+            mvn.write_text("#!/bin/bash\n" "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n" "echo \"Apache Maven 3.9.12\"\n", encoding="utf-8")
             mvn.chmod(0o755)
             with mock.patch.dict(os.environ, {"JAVA_HOME": ""}, clear=False), \
                     mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
@@ -806,7 +805,7 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
 
     def test_maven_version_injects_managed_java_home_when_unusable(self):
         """#7558: set-but-unusable JAVA_HOME must fall back to managed JDK."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             java_home = root / "jdk"
             (java_home / "bin").mkdir(parents=True)
@@ -839,7 +838,7 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
                 self.assertEqual("3.9.12", HOSTS.maven_version(mvn))
 
     def test_ensure_managed_maven_names_java_home_when_no_jdk_for_probe(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             version = "3.9.12"
             maven_root = root / "maven" / version / "linux-x64"

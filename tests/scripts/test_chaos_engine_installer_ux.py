@@ -44,6 +44,15 @@ INSTALL = load("chaos_engine_install_ux", installer_entry(ROOT, "install.py"))
 _TD = tempfile.TemporaryDirectory
 
 
+def _rep(s): return BOOTSTRAP.InstallReporter(stream=s)
+def _repc(s, c): return BOOTSTRAP.InstallReporter(stream=s, clock=c)
+def _rep1(s, e): return BOOTSTRAP.InstallReporter(stream=s, clock=lambda: 1.0, environ=e)
+def _st_dl(r): r.start("Download source", remaining=("Install core",))
+def _proj(t): return Path(t) / "project"
+def _no_thread(): return mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None)
+def _err(s): return mock.patch.object(BOOTSTRAP.sys, "stderr", s)
+
+
 class Response(io.BytesIO):
     def __enter__(self):
         return self
@@ -82,7 +91,7 @@ class InstallerUxTests(unittest.TestCase):
         environment["TERM"] = "xterm"
         environment["COLORTERM"] = "truecolor"
         with mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(BOOTSTRAP.InstallReporter, "_enable_windows_vt", return_value=True):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
+            reporter = _rep1(stream, environment)
             try:
                 reporter.start("Download source", remaining=("Install core",), detail="https://example.invalid/source")
                 output = stream.getvalue()
@@ -139,7 +148,7 @@ class InstallerUxTests(unittest.TestCase):
         environment["TERM"] = "xterm"
         with mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(
             BOOTSTRAP.InstallReporter, "_enable_windows_vt", return_value=True
-        ), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+        ), _no_thread():
             tty = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0)
             tty.announce(Path("/project"), "owner/repo", "main")
             tty.start("Download source")
@@ -159,8 +168,8 @@ class InstallerUxTests(unittest.TestCase):
         environment.update({"TERM": "xterm", "COLUMNS": "100"})
         with mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(
             BOOTSTRAP.InstallReporter, "_enable_windows_vt", return_value=True
-        ), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
+        ), _no_thread():
+            reporter = _rep1(stream, environment)
             reporter.announce(Path("/very/long/project/path"), "owner/very-long-repo", "main")
             reporter.close()
         live = stream.getvalue()
@@ -250,8 +259,8 @@ class InstallerUxTests(unittest.TestCase):
         stream = NarrowTty()
         environment = {key: value for key, value in os.environ.items() if key not in {"CHAOS_ENGINE_BRAND_SHOWN", "NO_COLOR"}}
         environment.update({"TERM": "xterm", "COLUMNS": "20", "NO_COLOR": "1"})
-        with mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
+        with mock.patch.dict(os.environ, environment, clear=True), _no_thread():
+            reporter = _rep1(stream, environment)
             reporter.start("Resolve source", remaining=())
             reporter.close()
         output = stream.getvalue()
@@ -352,10 +361,10 @@ class InstallerUxTests(unittest.TestCase):
 
         clock = Clock()
         stream = Tty()
-        with mock.patch.dict(os.environ, {"TERM": "xterm"}), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+        with mock.patch.dict(os.environ, {"TERM": "xterm"}), _no_thread():
+            reporter = _repc(stream, clock)
             try:
-                reporter.start("Download source", remaining=("Install core",))
+                _st_dl(reporter)
                 reporter.begin_download(1000, detail="source files")
                 self.assertNotIn("calculating", stream.getvalue())
                 clock.now = 1.0
@@ -386,8 +395,8 @@ class InstallerUxTests(unittest.TestCase):
 
         clock = Clock()
         stream = Tty()
-        with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+        with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}), _no_thread():
+            reporter = _repc(stream, clock)
             try:
                 reporter.start("Resolve source", remaining=("Download source", "Install core", "Verify installation"))
                 clock.now = 4.0
@@ -424,10 +433,10 @@ class InstallerUxTests(unittest.TestCase):
 
         clock = Clock()
         stream = Tty()
-        with mock.patch.dict(os.environ, {"TERM": "xterm"}), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+        with mock.patch.dict(os.environ, {"TERM": "xterm"}), _no_thread():
+            reporter = _repc(stream, clock)
             try:
-                reporter.start("Download source", remaining=("Install core",))
+                _st_dl(reporter)
                 reporter.begin_download(1000)
                 clock.now = 1.0
                 reporter.downloaded(250)
@@ -459,13 +468,13 @@ class InstallerUxTests(unittest.TestCase):
 
         clock = Clock()
         stream = Tty()
-        with mock.patch.dict(os.environ, {"TERM": "xterm"}), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+        with mock.patch.dict(os.environ, {"TERM": "xterm"}), _no_thread():
+            reporter = _repc(stream, clock)
             try:
                 reporter.start("Resolve source", remaining=("Download source", "Install core"))
                 clock.now = 4.0
                 reporter.complete("Resolve source", remaining=("Download source", "Install core"))
-                reporter.start("Download source", remaining=("Install core",))
+                _st_dl(reporter)
                 reporter.begin_download(1000)
                 clock.now = 5.0
                 reporter.downloaded(500)
@@ -489,8 +498,8 @@ class InstallerUxTests(unittest.TestCase):
 
         clock = Clock()
         stream = io.StringIO()
-        with mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+        with _no_thread():
+            reporter = _repc(stream, clock)
             reporter.start("Download source")
             reporter.begin_download(1000)
         self.assertIsNotNone(reporter._thread)
@@ -515,7 +524,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_success_cta_reports_agent_session_and_user_guide_on_stderr(self):
         stream = io.StringIO()
-        reporter = BOOTSTRAP.InstallReporter(stream=stream)
+        reporter = _rep(stream)
         reporter.start("Activate clients")
         reporter.complete("Activate clients")
         commit = "a" * 40
@@ -551,7 +560,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_success_counts_compatible_legacy_in_healthy_total(self):
         stream = io.StringIO()
-        reporter = BOOTSTRAP.InstallReporter(stream=stream)
+        reporter = _rep(stream)
         reporter.success(
             Path("/project"),
             {"commit": "a" * 40, "status": "healthy", "components": {"memory": {"status": "compatible-legacy"}, "core": {"status": "healthy"}, }, },
@@ -578,8 +587,8 @@ class InstallerUxTests(unittest.TestCase):
                 return True
 
         stream = Tty()
-        with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+        with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}), _no_thread():
+            reporter = _rep(stream)
             reporter.start("Activate clients")
             reporter.success(Path("/project"), {}, {}, repository="owner/repo")
         self.assertTrue(reporter._stop.is_set())
@@ -595,7 +604,7 @@ class InstallerUxTests(unittest.TestCase):
         environment["TERM"] = "xterm"
         with mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(
             BOOTSTRAP.InstallReporter, "_enable_windows_vt", return_value=True
-        ), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+        ), _no_thread():
             reporter = BOOTSTRAP.InstallReporter(stream=stream, environ=environment)
             reporter.success(Path("/project"), {"commit": "b" * 40, "status": "healthy", "components": {}}, {"claude": {"status": "healthy"}}, repository="ShaftHQ/SHAFT_ENGINE")
         output = stream.getvalue()
@@ -622,8 +631,8 @@ class InstallerUxTests(unittest.TestCase):
 
         stream = Tty()
         clock = Clock()
-        with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+        with mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "1"}), _no_thread():
+            reporter = _repc(stream, clock)
             try:
                 reporter.start("Resolve source", remaining=("Install core", "Provision dependencies", "Verify installation"))
                 clock.now = 4.0
@@ -686,7 +695,7 @@ class InstallerUxTests(unittest.TestCase):
 
         clock = Clock()
         stream = io.StringIO()
-        reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+        reporter = _repc(stream, clock)
         reporter.start("Resolve source", remaining=("Download source",), detail="main")
         clock.now = 2.25
         reporter.complete("Resolve source", remaining=("Download source",))
@@ -891,7 +900,7 @@ class InstallerUxTests(unittest.TestCase):
             (RuntimeError("memory-mcp entrypoint probe failed"), "CE-INSTALL-PROBE-FAILED"),
         )
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             for error, code in cases:
                 with self.subTest(code=code):
@@ -962,7 +971,7 @@ class InstallerUxTests(unittest.TestCase):
             with mock.patch.dict(os.environ, environment, clear=True):
                 with mock.patch.object(BOOTSTRAP, "install_latest", boom):
                     with mock.patch.object(BOOTSTRAP.sys, "stdout", stdout):
-                        with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+                        with _err(stderr):
                             with mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", ".", "--repository", "owner/repo"]):
                                 self.assertEqual(1, BOOTSTRAP.main())
             return stderr.getvalue()
@@ -1024,10 +1033,10 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_cta_omits_missing_installer_cli(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             stderr = io.StringIO()
-            with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+            with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("probe failed"), "owner/repo", project=project)
             err = stderr.getvalue()
             self.assertIn("Installation failed", err)
@@ -1040,12 +1049,12 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_cta_names_installer_cli_only_when_present(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             installed = project / ".chaos-engine"
             installed.mkdir(parents=True)
             (installed / "install.py").write_text("# installer\n", encoding="utf-8")
             stderr = io.StringIO()
-            with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+            with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("probe failed"), "owner/repo", project=project)
             err = stderr.getvalue()
             self.assertIn("Installation failed", err)
@@ -1058,9 +1067,9 @@ class InstallerUxTests(unittest.TestCase):
         error = BOOTSTRAP.InstallHealthError("Verify installation", {"components": {"memory": {"status": "recovery-required", "taskImpact": "required"}}})
         stderr = io.StringIO()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
-            with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+            with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", error, "owner/repo", project=project)
             output = stderr.getvalue()
             prompt = (project / ".chaos-engine-state" / "agent-prompt.md").read_text(encoding="utf-8")
@@ -1137,7 +1146,7 @@ class InstallerUxTests(unittest.TestCase):
         private_path = Path("C:/private/consumer/state.json" if os.name == "nt" else "/private/consumer/state.json")
         error = RuntimeError(f"failed at {private_path} token=super-secret")
         stderr = io.StringIO()
-        with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+        with _err(stderr):
             BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", error, "owner/repo")
         output = stderr.getvalue()
         report = next(line for line in output.splitlines() if line.startswith("https://github.com/owner/repo/issues/new?"))
@@ -1194,11 +1203,11 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_prefill_uses_relative_trace_and_inlines_it(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             (project / ".chaos-engine-state").mkdir(parents=True)
             (project / ".chaos-engine-state" / "install-trace.json").write_text('{"status":"failed"}\n', encoding="utf-8")
             stderr = io.StringIO()
-            with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+            with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("ChaosEngine host adapter drift detected: " f"{project / 'plugins/chaos-engine/hooks/guard.py'}"), "owner/repo", project=project)
             output = stderr.getvalue()
             issue_line = next(line.split("Issue: ", 1)[1] for line in (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8").splitlines() if line.startswith("Issue: "))
@@ -1212,7 +1221,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_prefill_includes_runtime_and_writes_full_logs(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             (project / ".chaos-engine-state").mkdir(parents=True)
             (project / ".chaos-engine-state" / "install-trace.json").write_text('{"status":"failed"}\n', encoding="utf-8")
             error = BOOTSTRAP.InstallHealthError(
@@ -1229,7 +1238,7 @@ class InstallerUxTests(unittest.TestCase):
             stderr = io.StringIO()
             reporter = BOOTSTRAP.InstallReporter(stream=stderr)
             reporter.traces.append((1.0, "PASS Download source (00:01)"))
-            with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+            with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", error, "owner/repo", reporter=reporter, project=project)
             output = stderr.getvalue()
             report = next(line.split("Issue: ", 1)[1] for line in (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8").splitlines() if line.startswith("Issue: "))
@@ -1262,7 +1271,7 @@ class InstallerUxTests(unittest.TestCase):
     def test_provision_failure_writes_handoff_artifacts_named_by_prompt(self):
         """#5854: CE-INSTALL-FAILED with core present must write an honest handoff."""
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             core = project / ".chaos-engine"
             core.mkdir(parents=True)
             (core / "install.py").write_text("# installer\n", encoding="utf-8")
@@ -1275,7 +1284,7 @@ class InstallerUxTests(unittest.TestCase):
             reporter.traces.append((110.76, "kept installed core after provision failure for self-heal"))
             reporter.current_operation = "Provision dependencies"
             error = RuntimeError("MemPalace init did not create the exact target")
-            with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+            with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", error, "owner/repo", reporter=reporter, project=project)
             output = stderr.getvalue()
             expected = [".chaos-engine-state/heal-handoff.md", ".chaos-engine-state/install-trace.json", ".chaos-engine-state/install-console.log", ".chaos-engine-state/doctor-failure.json", ]
@@ -1307,7 +1316,7 @@ class InstallerUxTests(unittest.TestCase):
     def test_github_token_files_issue_via_api_with_inlined_logs(self):
 
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             (project / ".chaos-engine-state").mkdir(parents=True)
             (project / ".chaos-engine-state" / "install-trace.json").write_text('{"status":"failed"}\n', encoding="utf-8")
             error = BOOTSTRAP.InstallHealthError(
@@ -1325,7 +1334,7 @@ class InstallerUxTests(unittest.TestCase):
                 payload = json.dumps({"html_url": "https://github.com/owner/repo/issues/99"}).encode()
                 return Response(payload)
 
-            with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+            with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", error, "owner/repo", reporter=reporter, project=project, opener=opener, token="ghs_test_token")
             output = stderr.getvalue()
             self.assertIn("https://github.com/owner/repo/issues/99", output)
@@ -1352,7 +1361,7 @@ class InstallerUxTests(unittest.TestCase):
             raise urllib.error.HTTPError("https://api.github.com/repos/owner/repo/issues", 401, "Unauthorized", {}, None)
 
         stderr = io.StringIO()
-        with mock.patch.object(BOOTSTRAP.sys, "stderr", stderr):
+        with _err(stderr):
             BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("probe failed"), "owner/repo", opener=opener, token="ghs_test_token")
         output = stderr.getvalue()
         report = next(line for line in output.splitlines() if line.startswith("https://github.com/owner/repo/issues/new?"))
@@ -1377,7 +1386,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_first_install_unhealthy_doctor_writes_heal_handoff_and_returns(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
 
             def install_core(target_project, *_args, **_kwargs):
@@ -1398,7 +1407,7 @@ class InstallerUxTests(unittest.TestCase):
             }
             installer.load_installed_controller.return_value.activate_detected_plugins.return_value = {"clients": {}}
             stream = io.StringIO()
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+            reporter = _rep(stream)
             published: list[str] = []
             real_publish = BOOTSTRAP.publish_installer_issue
 
@@ -1439,14 +1448,14 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_healthy_success_drops_stale_heal_handoff(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             state = project / ".chaos-engine-state"
             state.mkdir(parents=True)
             (state / "heal-handoff.md").write_text("Issue: https://github.com/owner/repo/issues/new?" "template=chaos-engine-installer.yml&title=%5BChaosEngine+installer%5D+" "CE-INSTALL-FAILED\n", encoding="utf-8")
             (state / "doctor-failure.json").write_text('{"cause":"account rollback has no exact prior host receipt",' '"status":"failed"}\n', encoding="utf-8")
             (state / "install-console.log").write_text("PASS Provision dependencies\n", encoding="utf-8")
             stream = io.StringIO()
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+            reporter = _rep(stream)
             reporter.success(project, {"commit": "a" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"claude": {"status": "healthy"}}, repository="owner/repo")
             output = stream.getvalue()
             self.assertIn("Installed in", output)
@@ -1460,7 +1469,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def _upgrade_verify_failure(self, installer, *, probe, rollback_effect=None, expected="memory probe failed"):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             core = project / ".chaos-engine"
             core.mkdir()
@@ -1481,7 +1490,7 @@ class InstallerUxTests(unittest.TestCase):
             if rollback_effect is not None:
                 installer.rollback.side_effect = rollback_effect
             stream = io.StringIO()
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+            reporter = _rep(stream)
             with mock.patch.object(BOOTSTRAP, "resolve_latest", return_value=("b" * 40, "main")), mock.patch.object(
                 BOOTSTRAP, "download_source", return_value=ROOT
             ), mock.patch.object(BOOTSTRAP, "load_installer", return_value=installer):
@@ -1524,7 +1533,7 @@ class InstallerUxTests(unittest.TestCase):
             (outside / "install-console.log").write_text("trace\n", encoding="utf-8")
             (project / ".chaos-engine-state").symlink_to(outside, target_is_directory=True)
             stream = io.StringIO()
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+            reporter = _rep(stream)
             reporter.success(project, {"commit": "a" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {}, repository="owner/repo")
             output = stream.getvalue()
             self.assertNotIn("Open issue:", output)
@@ -1717,7 +1726,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_success_cta_includes_host_onboarding_cards(self):
         stream = io.StringIO()
-        reporter = BOOTSTRAP.InstallReporter(stream=stream)
+        reporter = _rep(stream)
         with mock.patch.object(
             BOOTSTRAP,
             "detect_install_hosts",
@@ -1832,8 +1841,8 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         stream = _Tty()
         environment = self._clean_env(CHAOS_ENGINE_ASCII="1", NO_COLOR="1")
         with mock.patch.dict(os.environ, environment, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
+                _no_thread():
+            reporter = _rep1(stream, environment)
             reporter.start("Resolve source", remaining=("Download source",))
             reporter.complete("Resolve source", remaining=("Download source",))
             reporter.close()
@@ -1852,8 +1861,8 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         clock = Clock()
         stream = io.StringIO()
         with mock.patch.dict(os.environ, self._clean_env(), clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=clock)
+                _no_thread():
+            reporter = _repc(stream, clock)
             reporter.start("Download source")
             reporter.begin_download(1000)
         reporter._stop = mock.Mock()
@@ -1910,9 +1919,9 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         stream = _Tty()
         environment = self._clean_env(NO_COLOR="1", CHAOS_ENGINE_ASCII="1")
         with mock.patch.dict(os.environ, environment, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
-            reporter.start("Download source", remaining=("Install core",))
+                _no_thread():
+            reporter = _rep1(stream, environment)
+            _st_dl(reporter)
             first = [line for line in stream.getvalue().splitlines() if "running" in line][-1]
             reporter._frame += 1
             reporter._render_locked()
@@ -1929,9 +1938,9 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         colored = _Tty()
         colored_env = self._clean_env()
         with mock.patch.dict(os.environ, colored_env, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+                _no_thread():
             reporter = BOOTSTRAP.InstallReporter(stream=colored, clock=lambda: 1.0, environ=colored_env)
-            reporter.start("Download source", remaining=("Install core",))
+            _st_dl(reporter)
             first = [line for line in colored.getvalue().splitlines() if "running" in line][-1]
             reporter._frame += 1
             reporter._render_locked()
@@ -1944,8 +1953,8 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         stream = _Tty()
         environment = self._clean_env(NO_COLOR="1")
         with mock.patch.dict(os.environ, environment, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
+                _no_thread():
+            reporter = _rep1(stream, environment)
             reporter.start("Resolve source", remaining=("Provision dependencies",))
             reporter.complete("Resolve source", remaining=("Provision dependencies",))
             reporter.start("Provision dependencies", remaining=())
@@ -1969,9 +1978,9 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         project.mkdir(parents=True, exist_ok=True)
         detected = [("claude", "Claude Code", True), ("codex", "Codex", False), ("grok", "Grok", False), ("gemini", "Gemini", False), ("copilot", "GitHub Copilot", False), ]
         with mock.patch.dict(os.environ, environment, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), \
+                _no_thread(), \
                 mock.patch.object(BOOTSTRAP, "detect_install_hosts", return_value=detected):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
+            reporter = _rep1(stream, environment)
             reporter.success(project, {"commit": "e" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"claude": {"status": "healthy"}}, repository="ShaftHQ/chaos-engine")
         visible = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", stream.getvalue())
         lines = visible.splitlines()
@@ -2012,9 +2021,9 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         project.mkdir(parents=True, exist_ok=True)
         version = (BOOTSTRAP._local_git_version(ROOT) or (ROOT / "VERSION").read_text(encoding="utf-8").strip())  # #475
         with mock.patch.dict(os.environ, environment, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), \
+                _no_thread(), \
                 mock.patch.object(BOOTSTRAP, "detect_install_hosts", return_value=[("grok", "Grok", True)]):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=environment)
+            reporter = _rep1(stream, environment)
             reporter.announce(project, "ShaftHQ/chaos-engine", "main")
             reporter.start("Resolve source", remaining=())
             reporter.success(project, {"commit": "a" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"grok": {"status": "healthy"}}, repository="ShaftHQ/chaos-engine")
@@ -2064,7 +2073,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         commit = "e" * 40
         with mock.patch.dict(os.environ, self._clean_env(), clear=True), \
                 mock.patch.object(BOOTSTRAP, "detect_install_hosts", return_value=[("claude", "Claude Code", True)]):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+            reporter = _rep(stream)
             reporter.success(project, {"commit": commit, "status": "healthy", "components": {"core": {"status": "healthy"}}, }, {"claude": {"status": "healthy"}}, repository="ShaftHQ/chaos-engine")
         output = stream.getvalue()
         trace = (project / ".chaos-engine-state" / "install-trace.json").as_posix()
@@ -2081,7 +2090,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
     def test_summary_headline_reflects_unhealthy_doctor_without_color(self):
         stream = io.StringIO()
         with mock.patch.dict(os.environ, self._clean_env(), clear=True):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+            reporter = _rep(stream)
             reporter.success(Path("/project"), {"commit": "c" * 40, "status": "degraded", "components": {"core": {"status": "healthy"}, "memory": {"status": "broken"}}}, {"codex": {"status": "healthy"}}, repository="ShaftHQ/SHAFT_ENGINE")
         output = stream.getvalue()
         self.assertNotIn("Installation Successful!", output)
@@ -2099,7 +2108,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
     def test_summary_rows_are_aligned_and_next_steps_are_numbered(self):
         stream = io.StringIO()
         with mock.patch.dict(os.environ, self._clean_env(CHAOS_ENGINE_ASCII="1"), clear=True):
-            reporter = BOOTSTRAP.InstallReporter(stream=stream)
+            reporter = _rep(stream)
             reporter.success(Path("/project"), {"commit": "d" * 40, "status": "healthy", "components": {"core": {"status": "healthy"}}}, {"claude": {"status": "healthy"}}, repository="ShaftHQ/SHAFT_ENGINE")
         output = stream.getvalue()
         report = output[output.index("Installed in"):]
@@ -2179,9 +2188,9 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
             env.pop(key, None)
         with mock.patch.object(BOOTSTRAP.subprocess, "run", run), \
                 mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+                _no_thread():
             reporter = BOOTSTRAP.InstallReporter(stream=tty_stream, environ=env)
-            reporter.start("Download source", remaining=("Install core",))
+            _st_dl(reporter)
             reporter.fail("disk full")
             BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("disk full"), "owner/repo", reporter=reporter)
         self.assertTrue(calls)
@@ -2199,7 +2208,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         tty = _Tty()
         environment = self._clean_env(NO_COLOR="1", CHAOS_ENGINE_ASCII="1")
         with mock.patch.dict(os.environ, environment, clear=True), \
-                mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+                _no_thread():
             reporter = BOOTSTRAP.InstallReporter(stream=tty, clock=lambda: 1.0, environ=environment)
             reporter.start("Provision dependencies", remaining=("Verify installation",))
             reporter.fail()

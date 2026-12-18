@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from contextlib import contextmanager
@@ -65,7 +66,7 @@ def _isolated(home: Path, data: Path):
 
 
 def _git(project: Path, *args: str) -> None:
-    subprocess.run(["git", "-c", "user.email=Mohab.MohieElDeen@outlook.com", "-c", "user.name=Mohab Mohie", "-C", str(project), *args, ], check=True, capture_output=True, text=True, )
+    subprocess.run(["git", "-c", "user.email=Mohab.MohieElDeen@outlook.com", "-c", "user.name=Mohab Mohie", "-C", str(project), *args, ], check=True, capture_output=True, text=True)
 
 
 def _fake_download(*_args, **_kwargs):
@@ -98,7 +99,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
 
     def test_user_scope_writes_no_project_files(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -107,7 +108,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
             home.mkdir()
             data.mkdir()
             with _isolated(home, data):
-                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--scope", "user", "--skip-tools", ], download=_fake_download, )
+                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--scope", "user", "--skip-tools", ], download=_fake_download)
             self.assertEqual(0, code, stderr)
             self.assertEqual([], list(project.iterdir()))
             receipt = data / "user-receipt.json"
@@ -116,7 +117,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
 
     def test_replace_without_yes_writes_nothing(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -127,7 +128,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
             data.mkdir()
             download = mock.Mock(side_effect=AssertionError("downloaded"))
             with _isolated(home, data):
-                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--mode", "replace", ], download=download, )
+                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--mode", "replace", ], download=download)
             self.assertEqual(2, code, stderr)
             self.assertIn("CE_MODE_REPLACE_NEEDS_YES", stderr)
             self.assertEqual("User rule\n", (project / "AGENTS.md").read_text(encoding="utf-8"))
@@ -138,7 +139,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
         module = load()
         import runtime.instruction_mode as instruction_mode
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -176,7 +177,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
 
     def test_env_replace_is_honored(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -188,7 +189,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
             download = mock.Mock(side_effect=AssertionError("downloaded"))
             with _isolated(home, data):
                 os.environ["CHAOS_ENGINE_MODE"] = "replace"
-                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project"], download=download, )
+                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project"], download=download)
             self.assertEqual(2, code, stderr)
             self.assertIn("CE_MODE_REPLACE_NEEDS_YES", stderr)
             self.assertEqual("User rule\n", (project / "AGENTS.md").read_text(encoding="utf-8"))
@@ -196,7 +197,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
 
     def test_user_scope_replace_conflicts(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -206,7 +207,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
             data.mkdir()
             download = mock.Mock(side_effect=AssertionError("downloaded"))
             with _isolated(home, data):
-                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--scope", "user", "--mode", "replace", "--yes", ], download=download, )
+                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--scope", "user", "--mode", "replace", "--yes", ], download=download)
             self.assertEqual(2, code, stderr)
             self.assertIn("CE_MODE_SCOPE_CONFLICT", stderr)
             self.assertEqual([], list(project.iterdir()))
@@ -215,7 +216,7 @@ class BootstrapScopeModeTests(unittest.TestCase):
 
     def test_replace_yes_backs_up_and_deletes_class_i(self):
         module = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -237,20 +238,20 @@ class BootstrapScopeModeTests(unittest.TestCase):
                 return source
 
             with _isolated(home, data):
-                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--mode", "replace", "--yes", "--skip-tools", ], download=download, )
+                code, _stdout, stderr = self._run(module, project, ["--project", str(project), "--repository", "Example/Project", "--mode", "replace", "--yes", "--skip-tools", ], download=download)
             self.assertEqual(0, code, stderr)
             self.assertEqual("keep\n", (project / "notes.txt").read_text(encoding="utf-8"))
             self.assertFalse((project / ".cursorrules").exists())
             backups = list((project / ".chaos-engine-state" / "backups").glob("*-replace"))
             self.assertEqual(1, len(backups), stderr)
-            self.assertEqual("User rule\n", (backups[0] / "files" / "AGENTS.md").read_text(encoding="utf-8"), )
-            self.assertEqual("old cursor\n", (backups[0] / "files" / ".cursorrules").read_text(encoding="utf-8"), )
+            self.assertEqual("User rule\n", (backups[0] / "files" / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertEqual("old cursor\n", (backups[0] / "files" / ".cursorrules").read_text(encoding="utf-8"))
             live = (project / "AGENTS.md").read_text(encoding="utf-8") if (project / "AGENTS.md").is_file() else ""
             self.assertNotIn("User rule", live)
 
     def test_isolated_does_not_leak_cursor_agent(self):
         os.environ.pop("CURSOR_AGENT", None)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             data = root / "data"

@@ -8,6 +8,7 @@ import json
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -90,7 +91,7 @@ class EntryRefreshTest(unittest.TestCase):
         stores_00 = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(stores_00)
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             tmp = Path(tmp)
             git = tmp / ".git"
             git.mkdir()
@@ -144,15 +145,15 @@ class UpgradeCommandTest(unittest.TestCase):
                 self.assertEqual("", stderr.getvalue())
 
     def test_upgrade_invokes_bootstrap_and_propagates_exit_code(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             installed = project / ".chaos-engine"
             installed.mkdir()
             bootstrap = installed / "bootstrap.py"
             bootstrap.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
-            (installed / "manifest.json").write_text(json.dumps({"source": {"repository": "ShaftHQ/chaos-engine", "branch": "dev"}}), encoding="utf-8", )
+            (installed / "manifest.json").write_text(json.dumps({"source": {"repository": "ShaftHQ/chaos-engine", "branch": "dev"}}), encoding="utf-8")
             runner = mock.Mock(return_value=subprocess.CompletedProcess(args=[], returncode=7))
-            code = self.tool.upgrade(installed, ["--branch", "main", "--yes", "--allow-dirty"], runner=runner, )
+            code = self.tool.upgrade(installed, ["--branch", "main", "--yes", "--allow-dirty"], runner=runner)
             self.assertEqual(7, code)
             runner.assert_called_once_with(
                 [sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "ShaftHQ/chaos-engine", "--branch", "main", "--yes", "--allow-dirty", ],
@@ -161,19 +162,19 @@ class UpgradeCommandTest(unittest.TestCase):
             )
 
     def test_upgrade_defaults_to_recorded_source_or_default_repository_and_branch(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             installed = project / ".chaos-engine"
             installed.mkdir()
             bootstrap = installed / "bootstrap.py"
             bootstrap.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
-            (installed / "manifest.json").write_text(json.dumps({"source": {"repository": "Acme/custom-harness", "branch": "release"}}), encoding="utf-8", )
+            (installed / "manifest.json").write_text(json.dumps({"source": {"repository": "Acme/custom-harness", "branch": "release"}}), encoding="utf-8")
             runner = mock.Mock(return_value=subprocess.CompletedProcess(args=[], returncode=0))
             code = self.tool.upgrade(installed, ["--yes"], runner=runner)
             self.assertEqual(0, code)
-            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "Acme/custom-harness", "--branch", "release", "--yes", ], cwd=project.resolve(), check=False, )
+            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "Acme/custom-harness", "--branch", "release", "--yes", ], cwd=project.resolve(), check=False)
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             installed = project / ".chaos-engine"
             installed.mkdir()
@@ -185,7 +186,7 @@ class UpgradeCommandTest(unittest.TestCase):
                 self.tool.os.environ.pop("CHAOS_ENGINE_BRANCH", None)
                 code = self.tool.upgrade(installed, [], runner=runner)
             self.assertEqual(0, code)
-            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "AutomatestHQ/chaos-engine", "--branch", "main", ], cwd=project.resolve(), check=False, )
+            runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "AutomatestHQ/chaos-engine", "--branch", "main", ], cwd=project.resolve(), check=False)
 
 
 class RunpyTest(unittest.TestCase):
@@ -204,14 +205,14 @@ class RunpyTest(unittest.TestCase):
             tmp_path.unlink()
 
     def test_missing_path_raises_file_not_found_error(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             missing = Path(tmp) / "does_not_exist.py"
             with self.assertRaises(FileNotFoundError) as ctx:
                 self.tool._runpy(missing, "_test_module")
             self.assertIn("does_not_exist.py", str(ctx.exception))
 
     def test_module_in_zip_loads_without_recursion_error(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             tmp = Path(tmp)
             pyz = tmp / "app.pyz"
             member_dir = Path("runtime")

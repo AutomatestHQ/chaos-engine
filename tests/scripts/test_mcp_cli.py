@@ -133,3 +133,50 @@ def test_stateful_lease_reuses_process_then_expires(tmp_path: Path) -> None:
     waiter.join(timeout=1)
     assert not any(folder.glob("*.json"))
     assert not _alive(int(pid_text))
+
+
+def test_mcp_output_policy_flatten_and_override_fallback_976() -> None:
+    sys.path.insert(0, str(ROOT / "harness"))
+    from runtime import mcp_cli_config, mcp_cli_transport
+
+    text = ("مرحبا🚀" * 40) + "TAIL"
+    for budget in (120, 60, 12):
+        out = mcp_cli_transport.truncate_tool_output_utf8(text, budget)
+        assert len(out.encode("utf-8")) <= budget
+    res = {
+        "callId": "cid-9",
+        "outputSchema": {"type": "object"},
+        "structuredContent": {"count": 3},
+        "content": [{"type": "image", "data": "AA=="}],
+    }
+    proc = mcp_cli_transport.apply_tool_output_policy(res, max_tool_output_bytes=80, flatten_structured_content=True)
+    assert "outputSchema" not in proc
+    assert "structuredContent" not in proc
+    assert proc["callId"] == "cid-9"
+    assert proc["content"][0] == {"type": "image", "data": "AA=="}
+    assert json.loads(proc["content"][1]["text"]) == {"count": 3}
+    multi = mcp_cli_transport.apply_tool_output_policy(
+        {"content": [{"type": "text", "text": "a" * 80}, {"type": "text", "text": "b" * 80}]},
+        max_tool_output_bytes=100,
+    )
+    assert sum(len(b["text"].encode("utf-8")) for b in multi["content"]) <= 100
+    assert "structuredContent" in mcp_cli_transport._apply_entry_policy({"flattenStructuredContent": "false"}, {"structuredContent": {"k": 1}, "content": []})
+
+    warns: list[str] = []
+    tools = [
+        {"name": "alpha", "description": "orig-a", "meta": {"alt": "override-a"}},
+        {"name": "beta", "description": "orig-b"},
+    ]
+    out_tools = mcp_cli_transport.apply_description_overrides(
+        tools,
+        {"alpha": {"paths": ["missing.x", "meta.alt"]}, "beta": {"paths": ["missing.y"]}},
+        warn=warns.append,
+    )
+    assert [t["name"] for t in out_tools] == ["alpha", "beta"]
+    assert out_tools[0]["description"] == "override-a"
+    assert out_tools[1]["description"] == "orig-b"
+    assert len(warns) == 1 and "beta" in warns[0]
+
+    assert any("maxToolOutputBytes" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "maxToolOutputBytes": True}, scope="project"))
+    assert any("flattenStructuredContent" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "flattenStructuredContent": "yes"}, scope="project"))
+    assert mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "maxToolOutputBytes": 2048, "flattenStructuredContent": True}, scope="project") == []

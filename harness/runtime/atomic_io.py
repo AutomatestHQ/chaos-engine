@@ -7,6 +7,7 @@ import errno
 import itertools
 import json
 import os
+import stat
 import threading
 import time
 from collections.abc import Iterator
@@ -127,29 +128,108 @@ def file_lock(
         tlock.release()
 
 
+def _fsync_dir(directory: Path) -> None:
+    """Fsync a directory FD on POSIX so rename/unlink entries survive crash. No-op on Windows."""
+    if os.name != "posix":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    fd = os.open(str(directory), flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+_DIR_FSYNC_IGNORED = frozenset(
+    code for name in ("EACCES", "EROFS", "EINVAL", "EPERM", "EOPNOTSUPP", "ENOTSUP", "ENOSYS")
+    if (code := getattr(errno, name, None)) is not None
+)
+
+
+def _seal_dirs(start: Path, *, seal_ancestors: bool) -> None:
+    if os.name != "posix":
+        return
+    resolved = start.resolve()
+    try:
+        _fsync_dir(resolved)
+    except OSError as exc:
+        if exc.errno in _DIR_FSYNC_IGNORED:
+            return
+        raise
+    if not seal_ancestors:
+        return
+    seen: set[Path] = {resolved}
+    for anc in resolved.parents:
+        if anc in seen:
+            break
+        seen.add(anc)
+        try:
+            _fsync_dir(anc)
+        except OSError as exc:
+            if exc.errno in _DIR_FSYNC_IGNORED:
+                break
+            raise
+
+
+def read_regular_file(path: Path | str, limit: int = 65536) -> bytes:
+    """Read a regular file without following symlinks or blocking on FIFOs (POSIX O_NOFOLLOW|O_NONBLOCK)."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+        raise ValueError("limit must be a non-negative int")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(path), flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(f"not a regular file: {path}")
+        chunks: list[bytes] = []
+        total = 0
+        want = limit + 1
+        while total < want:
+            buf = os.read(fd, min(65536, want - total))
+            if not buf:
+                break
+            chunks.append(buf)
+            total += len(buf)
+        data = b"".join(chunks)
+        if len(data) > limit:
+            raise ValueError(f"file exceeds {limit} byte limit: {path}")
+        return data
+    finally:
+        os.close(fd)
+
+
 def atomic_write_text(
     path: Path,
     text: str,
     *,
     encoding: str = "utf-8",
     fsync: bool = True,
+    seal_ancestors: bool = False,
 ) -> None:
-    """Write ``text`` via a PID+thread+nonce-unique sibling temp file and ``os.replace``."""
+    """Write via O_CREAT|O_EXCL|O_NOFOLLOW sibling temp file, os.replace, and POSIX dir fsync."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary: Path | None = target.with_name(
         f".{target.name}.{os.getpid()}.{threading.get_ident()}.{next(_NONCE)}.tmp"
     )
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    created = False
     try:
-        with temporary.open("w", encoding=encoding, newline="\n") as handle:
-            handle.write(text)
-            handle.flush()
-            if fsync:
-                os.fsync(handle.fileno())
+        fd = os.open(str(temporary), flags, 0o600)
+        created = True
+        try:
+            with os.fdopen(fd, "w", encoding=encoding, newline="\n", closefd=False) as handle:
+                handle.write(text)
+                handle.flush()
+                if fsync:
+                    os.fsync(handle.fileno())
+        finally:
+            os.close(fd)
         _replace(temporary, target)
         temporary = None
+        if fsync:
+            _seal_dirs(target.parent, seal_ancestors=seal_ancestors)
     finally:
-        if temporary is not None:
+        if created and temporary is not None:
             temporary.unlink(missing_ok=True)
 
 
@@ -160,10 +240,11 @@ def atomic_write_json(
     indent: int | None = 2,
     sort_keys: bool = True,
     fsync: bool = True,
+    seal_ancestors: bool = False,
 ) -> None:
     """Serialize JSON with a trailing newline and write it atomically."""
     text = json.dumps(payload, indent=indent, sort_keys=sort_keys) + "\n"
-    atomic_write_text(path, text, fsync=fsync)
+    atomic_write_text(path, text, fsync=fsync, seal_ancestors=seal_ancestors)
 
 
 def _replace(source: Path, target: Path) -> None:

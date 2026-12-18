@@ -32,7 +32,6 @@ HOST_CONTEXTS = {
 }
 
 
-
 def _reached(path: str) -> str:
     parts = Path(path).parts
     if parts and parts[0] == "skills":

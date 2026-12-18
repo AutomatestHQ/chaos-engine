@@ -10,6 +10,7 @@ import sqlite3
 import subprocess  # nosec B404 - tests invoke fixed local Python/sh scripts.
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -59,45 +60,45 @@ class OpenBotIssue260Tests(unittest.TestCase):
         self.assertIn("- OpenBot", bug_yml)
         self.assertIn('placeholder: "1.20261126.0"', bug_yml)
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             skill = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("# ChaosEngine\n", encoding="utf-8")
             self.assertEqual("openbot", self.hosts.classify_instruction_host(project))
-            self.assertEqual("openbot", self.hosts.classify_instruction_host(project, environ={"OPENBOT_SESSION_ID": "ob-1"}), )
+            self.assertEqual("openbot", self.hosts.classify_instruction_host(project, environ={"OPENBOT_SESSION_ID": "ob-1"}))
 
     def test_d2_grok_runtime_status_unbound_project_and_failed_probe_never_emit_hooks_trust(self):
         def result(stdout: str, returncode: int = 0):
             return subprocess.CompletedProcess([], returncode, stdout, "")
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            unbound = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result(json.dumps({"projectRoot": None, "projectTrusted": False})), )
+            unbound = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result(json.dumps({"projectRoot": None, "projectTrusted": False})))
             self.assertEqual("failed", unbound["status"])
             self.assertEqual("CE_GROK_PROJECT_UNBOUND", unbound["code"])
             self.assertIs(False, unbound["hooksLoaded"])
             self.assertNotIn("/hooks-trust", str(unbound["detail"]))
 
-            unbound_even_trusted = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result(json.dumps({"projectRoot": None, "projectTrusted": True, "hooks": []})), )
+            unbound_even_trusted = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result(json.dumps({"projectRoot": None, "projectTrusted": True, "hooks": []})))
             self.assertEqual("failed", unbound_even_trusted["status"])
             self.assertIs(False, unbound_even_trusted["hooksLoaded"])
             self.assertNotIn("/hooks-trust", str(unbound_even_trusted["detail"]))
 
             for bad in (result("", 1), result("not-json", 0), result("{}", 0)):
-                probe_fail = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, _r=bad, **_k: _r, )
+                probe_fail = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, _r=bad, **_k: _r)
                 self.assertEqual("failed", probe_fail["status"])
                 self.assertEqual("CE_GROK_INSPECT_FAILED", probe_fail["code"])
                 self.assertIs(False, probe_fail["hooksLoaded"])
                 self.assertNotIn("/hooks-trust", str(probe_fail["detail"]))
 
-            untrusted = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result(json.dumps({"projectRoot": str(project), "projectTrusted": False})), )
+            untrusted = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result(json.dumps({"projectRoot": str(project), "projectTrusted": False})))
             self.assertEqual("sync-advisory", untrusted["status"])
             self.assertIn("/hooks-trust", str(untrusted["detail"]))
 
     def test_d3_openbot_contract_requires_canonical_router_skill(self):
         canonical = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / ".chaos-engine"
             (target / "hooks").mkdir(parents=True)
@@ -169,7 +170,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
         self.assertIn("ChaosEngine doctor: recovery-required", required_rendered)
 
     def test_d5_non_git_graphify_refresh_matches_project_content_revision_and_recovers_backup(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "nongit"
             project.mkdir()
             (project / "app.py").write_text("def hello():\n    return 1\n", encoding="utf-8")
@@ -208,7 +209,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
     def test_d6_memory_command_resolves_in_clean_shell_with_user_bin_on_path(self):
         if os.name == "nt":
             self.skipTest("POSIX clean-PATH shell check")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             user_dir = root / "user-data"
             fake_memory = root / "tool" / "memory-bin"
@@ -216,17 +217,17 @@ class OpenBotIssue260Tests(unittest.TestCase):
             fake_memory.write_text("#!/bin/sh\necho memory-ok:$*\n", encoding="utf-8")
             fake_memory.chmod(0o755)
 
-            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(user_dir), "CHAOS_ENGINE_USER_PATHS": "1"}, ):
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(user_dir), "CHAOS_ENGINE_USER_PATHS": "1"}):
                 self.deps.publish_user_tool_paths({"memory": str(fake_memory)})
 
             bindir = user_dir / "bin"
             self.assertTrue((bindir / "memory").exists())
-            completed = subprocess.run(["memory", "--help"], env={"PATH": str(bindir)}, capture_output=True, text=True, check=False, )
+            completed = subprocess.run(["memory", "--help"], env={"PATH": str(bindir)}, capture_output=True, text=True, check=False)
             self.assertEqual(0, completed.returncode, completed.stderr)
             self.assertIn("memory-ok:--help", completed.stdout)
 
     def test_f3_memory_shim_repeat_calls_do_not_point_at_themselves(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             real = root / "tool" / "memory-bin"
             real.parent.mkdir(parents=True)
@@ -252,7 +253,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
             self.assertIn(str(real.resolve()), second)
 
     def test_f3_javascript_symlink_is_wrapped_with_node_not_linked_to_bin(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             script = root / "pkg" / "memory.js"
             script.parent.mkdir(parents=True)
@@ -282,11 +283,11 @@ class OpenBotIssue260Tests(unittest.TestCase):
         def record(project: Path, probe: dict, targets: tuple[str, ...], controller=None):
             result = {"hosts": {"status": "healthy"}}
             host = self.hosts if controller is None else controller
-            with mock.patch.dict(os.environ, {"OPENBOT_HOME": "", "OPENBOT_SESSION_ID": "", "CHAOS_ENGINE_HOST": ""}, ), mock.patch.object(host, "grok_runtime_status", return_value=probe):
+            with mock.patch.dict(os.environ, {"OPENBOT_HOME": "", "OPENBOT_SESSION_ID": "", "CHAOS_ENGINE_HOST": ""}), mock.patch.object(host, "grok_runtime_status", return_value=probe):
                 self.install._record_grok_doctor_probe(result, project, host, targets)
             return result
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             skill = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             skill.parent.mkdir(parents=True)
@@ -330,7 +331,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
             self.assertNotIn("/hooks-trust", str(bare_result["hosts"]["hostEnvironment"]["fixNext"]))
 
     def test_d7_empty_mempalace_reports_empty_not_healthy_even_without_index_record(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             palace = project / ".chaos-engine-state" / "mempalace"
             palace.mkdir(parents=True)
@@ -369,7 +370,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
         self.assertEqual("recovery-required", result["status"])
 
     def test_openbot_doctor_warns_above_instruction_cap(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / ".chaos-engine"
             (target / "hooks").mkdir(parents=True)
@@ -413,9 +414,9 @@ class OpenBotIssue260Tests(unittest.TestCase):
         def result(payload):
             return subprocess.CompletedProcess([], 0, json.dumps(payload), "")
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            state = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result({"projectTrusted": True, "projectRoot": str(project), "hooks": []}), )
+            state = self.hosts.grok_runtime_status(project, executable="grok", runner=lambda *_a, **_k: result({"projectTrusted": True, "projectRoot": str(project), "hooks": []}))
             self.assertEqual([], state["hooks"])
             self.assertIs(False, state["hooksLoaded"])
             self.assertNotIn("/hooks-trust", str(state["detail"]))

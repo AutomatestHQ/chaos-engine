@@ -6,6 +6,7 @@ import importlib.util
 import json
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -75,7 +76,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_orphan_active_anchor_missing_core_quarantines(self):
         install = load(INSTALL, "chaos_engine_install_5630_orphan")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             token = "a" * 64
             (project / f".chaos-engine-hosts.active-{token}").write_bytes(b"")
@@ -90,13 +91,13 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_healthy_deps_receipt_matching_token_not_quarantined(self):
         install = load(INSTALL, "chaos_engine_install_5630_live")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             core = project / ".chaos-engine"
             core.mkdir()
             # Minimal fake core that try_verify_install cannot validate → stale path
             # uses account_dependency_receipt_missing gate. Present deps receipt blocks.
-            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8", )
+            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8")
             (project / f".chaos-engine-hosts.active-{'b' * 64}").write_bytes(b"")
             self.assertFalse(install.account_dependency_receipt_missing(project))
             self.assertFalse(install.stale_host_state_after_wiped_runtime(project))
@@ -108,7 +109,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_mcp_runtime_desync_is_compatible_legacy_not_recovery(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_desync")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             palace = project / ".chaos-engine-state" / "mempalace"
             palace.mkdir(parents=True)
@@ -117,8 +118,8 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             tool.parent.mkdir(parents=True)
             tool.write_text("# tool\n", encoding="utf-8")
 
-            desync = mock.Mock(returncode=1, stdout="", stderr=("primary checkout HEAD (aaa) != origin/main (bbb) " "(not synchronized with origin/main). " "fix-next: git fetch origin main && git merge --ff-only origin/main\n"), )
-            healthy = mock.Mock(returncode=0, stdout="\n".join((json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}), json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": []}}), )) + "\n", )
+            desync = mock.Mock(returncode=1, stdout="", stderr=("primary checkout HEAD (aaa) != origin/main (bbb) " "(not synchronized with origin/main). " "fix-next: git fetch origin main && git merge --ff-only origin/main\n"))
+            healthy = mock.Mock(returncode=0, stdout="\n".join((json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}), json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": []}}))) + "\n")
 
             with mock.patch.object(hosts, "mempalace_directory_status", return_value={"status": "healthy"}), mock.patch.object(
                 hosts, "resolved_central_palace", return_value=palace
@@ -133,7 +134,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_mcp_runtime_real_memory_crash_still_recovery_required(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_crash")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             palace = project / ".chaos-engine-state" / "mempalace"
             palace.mkdir(parents=True)
@@ -150,7 +151,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_tool_memory_still_hard_fails_on_desync(self):
         tool = load(TOOL, "chaos_engine_tool_5630")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "tools/repository-map").mkdir(parents=True)
             (project / "tools/repository-map/resolve_mempalace.py").write_text("def find_shared_mempalace(p): return p\n", encoding="utf-8")
@@ -162,7 +163,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_jre_without_javac_provisions_managed_jdk(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_jdk")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             jre_java = root / "jre" / "bin" / "java"
             jre_java.parent.mkdir(parents=True)
@@ -200,7 +201,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_windows_missing_launcher_emits_named_diagnostic(self):
         deps = load(DEPENDENCIES, "chaos_engine_deps_5629")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
 
             def boom(*_args, **_kwargs):
@@ -219,7 +220,7 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
 
     def test_mempalace_operator_bak_quarantined(self):
         hosts = load(HOSTS, "chaos_engine_hosts_5630_bak")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             palace = Path(temporary)
             bak = palace / "sqlite_exact.sqlite3.bak"
             bak.write_bytes(b"operator-backup")

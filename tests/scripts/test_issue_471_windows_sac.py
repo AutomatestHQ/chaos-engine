@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -138,12 +139,12 @@ class DependencyVerificationErrorTest(unittest.TestCase):
         }
         commands = {"uv": "/tools/uv", "npm": "/tools/npm"}
         actions = {name: {"action": "reused"} for name in names}
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with mock.patch.object(
                 module,
                 "discover_account_commands",
-                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands), ),
+                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
             ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
                     mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
                     mock.patch.object(module, "account_tool_plan", return_value={}), \
@@ -190,24 +191,24 @@ class AppControlClassificationTest(unittest.TestCase):
         )
         for exit_code, text in cases:
             with self.subTest(exit_code=exit_code, text=text):
-                self.assertEqual("code-integrity-blocked", self.module.classify_probe_failure(exit_code, text), )
+                self.assertEqual("code-integrity-blocked", self.module.classify_probe_failure(exit_code, text))
         self.assertIsNone(self.module.classify_probe_failure(1, "ordinary failure"))
         self.assertIsNone(self.module.classify_probe_failure(0, ""))
 
     def test_winerror_and_injected_error_message_classify(self):
         error = OSError("blocked")
         error.winerror = 1260
-        self.assertEqual("code-integrity-blocked", self.module.classify_probe_failure(None, "", error=error), )
+        self.assertEqual("code-integrity-blocked", self.module.classify_probe_failure(None, "", error=error))
         class Boom(Exception):
             def __str__(self):
                 return "os error 4551"
-        self.assertEqual("code-integrity-blocked", self.module.classify_probe_failure(None, "", error=Boom()), )
+        self.assertEqual("code-integrity-blocked", self.module.classify_probe_failure(None, "", error=Boom()))
 
     def test_windows_app_control_registry_probe_is_safe(self):
         self.assertFalse(self.module.windows_app_control_enforced(platform_name="linux"))
         self.assertTrue(self.module.windows_app_control_enforced(platform_name="win32", reg_reader=lambda _path, _value: 1))
         self.assertFalse(self.module.windows_app_control_enforced(platform_name="win32", reg_reader=lambda _path, _value: 0))
-        self.assertTrue(self.module.windows_app_control_enforced(platform_name="windows", reg_reader=lambda _root, _path, _value: "1", ))
+        self.assertTrue(self.module.windows_app_control_enforced(platform_name="windows", reg_reader=lambda _root, _path, _value: "1"))
 
         def missing(*_args):
             raise FileNotFoundError("no key")
@@ -217,7 +218,7 @@ class AppControlClassificationTest(unittest.TestCase):
     def test_bootstrap_classification_and_fix_next(self):
         bootstrap = load_bootstrap()
         error = app_control_error(load_controller())
-        self.assertEqual("CE-OS-APP-CONTROL-BLOCKED", bootstrap.classify_install_error(error), )
+        self.assertEqual("CE-OS-APP-CONTROL-BLOCKED", bootstrap.classify_install_error(error))
         fix = bootstrap.next_fix_hint("CE-OS-APP-CONTROL-BLOCKED", error, "py -3 .chaos-engine/install.py")
         self.assertIn("signed python.org CPython 3.14", fix)
         self.assertIn("UV_PYTHON_PREFERENCE=only-system", fix)
@@ -225,12 +226,12 @@ class AppControlClassificationTest(unittest.TestCase):
 
     def test_agent_prompt_stops_repair_loop_for_app_control(self):
         bootstrap = load_bootstrap()
-        prompt = bootstrap.heal_handoff_prompt("py -3 .chaos-engine/install.py doctor --project . --json", "https://github.com/owner/repo/issues/99", app_control_blocked=True, )
+        prompt = bootstrap.heal_handoff_prompt("py -3 .chaos-engine/install.py doctor --project . --json", "https://github.com/owner/repo/issues/99", app_control_blocked=True)
         self.assertIn("Smart App Control", prompt)
         self.assertIn("signed python.org CPython 3.14", prompt)
         self.assertIn("UV_PYTHON_PREFERENCE=only-system", prompt)
         self.assertNotIn("repair --component", prompt)
-        normal = bootstrap.heal_handoff_prompt("py -3 .chaos-engine/install.py doctor --project . --json", "https://github.com/owner/repo/issues/99", )
+        normal = bootstrap.heal_handoff_prompt("py -3 .chaos-engine/install.py doctor --project . --json", "https://github.com/owner/repo/issues/99")
         self.assertIn("--component <name>", normal)
 
     def test_evidence_reaches_install_trace_doctor_and_failure_report(self):
@@ -241,14 +242,14 @@ class AppControlClassificationTest(unittest.TestCase):
         self.assertEqual(result["error"], "CE-OS-APP-CONTROL-BLOCKED")
         self.assertEqual(["graphify"], result["unhealthy"])
         self.assertEqual(4551, result["components"]["graphify"]["exitCode"])
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             bootstrap.write_install_trace(project, result, [])
             trace = json.loads((project / ".chaos-engine-state" / "install-trace.json").read_text(encoding="utf-8"))
             self.assertEqual(4551, trace["result"]["components"]["graphify"]["exitCode"])
             bootstrap.write_failure_artifacts(project, None, error)
             doctor = json.loads((project / ".chaos-engine-state" / "doctor-failure.json").read_text(encoding="utf-8"))
-            self.assertEqual("code-integrity-blocked", doctor["components"]["graphify"]["classification"], )
+            self.assertEqual("code-integrity-blocked", doctor["components"]["graphify"]["classification"])
             with mock.patch.object(bootstrap.sys, "stderr", new_callable=lambda: __import__("io").StringIO()):
                 bootstrap.emit_install_failure("CE-OS-APP-CONTROL-BLOCKED", error, "owner/repo", project=project)
             report = (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8")
@@ -265,18 +266,18 @@ class SignedInterpreterTest(unittest.TestCase):
 
     def _script(self, directory: Path, version: str) -> tuple[Path, list[str]]:
         helper = directory / f"python_{version.replace('.', '_')}.py"
-        helper.write_text(f"print({version!r})\nprint({str(helper)!r})\n", encoding="utf-8", )
+        helper.write_text(f"print({version!r})\nprint({str(helper)!r})\n", encoding="utf-8")
         return helper, [sys.executable, str(helper)]
 
     def test_find_signed_system_python_checks_version_and_signature(self):
         module = self.module
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             good, good_argv = self._script(root, "3.14.7")
-            self.assertEqual(str(good), module.find_signed_system_python("3.14", candidates=[good_argv], signature_checker=lambda _path: {"Status": "Valid"}, ), )
-            self.assertIsNone(module.find_signed_system_python("3.14", candidates=[good_argv], signature_checker=lambda _path: "NotSigned", ))
+            self.assertEqual(str(good), module.find_signed_system_python("3.14", candidates=[good_argv], signature_checker=lambda _path: {"Status": "Valid"}), )
+            self.assertIsNone(module.find_signed_system_python("3.14", candidates=[good_argv], signature_checker=lambda _path: "NotSigned"))
             _wrong, wrong_argv = self._script(root, "3.12.9")
-            self.assertIsNone(module.find_signed_system_python("3.14", candidates=[wrong_argv], signature_checker=lambda _path: "Valid", ))
+            self.assertIsNone(module.find_signed_system_python("3.14", candidates=[wrong_argv], signature_checker=lambda _path: "Valid"))
         self.assertIsNone(module.find_signed_system_python("3.14", candidates=[]))
 
     def test_sac_without_signed_python_fails_fast_with_code(self):
@@ -315,8 +316,8 @@ class SignedInterpreterTest(unittest.TestCase):
 
     def test_account_receipt_records_python_choice(self):
         module = self.module
-        with tempfile.TemporaryDirectory() as temporary:
-            receipt = module.write_account_receipt(Path(temporary), {"python": healthy("3.14.7")}, {"python3": "/opt/python3"}, python_executable="/opt/python3", python_signature_status="Valid", )
+        with _TD() as temporary:
+            receipt = module.write_account_receipt(Path(temporary), {"python": healthy("3.14.7")}, {"python3": "/opt/python3"}, python_executable="/opt/python3", python_signature_status="Valid")
         self.assertEqual("/opt/python3", receipt["pythonExecutable"])
         self.assertEqual("Valid", receipt["pythonSignatureStatus"])
 
@@ -334,12 +335,12 @@ class SignedInterpreterTest(unittest.TestCase):
         module = self.module
         specification = self.specification
         probed = [{"healthy": True, "extraImport": False, "detail": "extra-import-failed"}, {"healthy": True, "extraImport": True, "detail": "passed"}, ]
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with mock.patch.object(module, "probe_account_dependency", side_effect=probed), \
-                    mock.patch.object(module, "_locate_repair_command", side_effect=lambda _p, name, _w, _s: {"graphify": "/tools/graphify", "uv": "/tools/uv", "npm": "/tools/npm", }.get(name), ), \
+                    mock.patch.object(module, "_locate_repair_command", side_effect=lambda _p, name, _w, _s: {"graphify": "/tools/graphify", "uv": "/tools/uv", "npm": "/tools/npm", }.get(name)), \
                     mock.patch.object(module, "_graphify_tool_python", return_value=None), \
-                    mock.patch.object(module, "_resolve_account_python", return_value=("/system/python", "Valid", "system"), ) as resolve, \
+                    mock.patch.object(module, "_resolve_account_python", return_value=("/system/python", "Valid", "system")) as resolve, \
                     mock.patch.object(module, "account_tool_plan", return_value={}) as plan:
                 status = module.repair_graphify_extra_if_present(project, specification, runner=lambda *_a, **_k: None)
         self.assertEqual("repaired", status)
@@ -360,19 +361,19 @@ class OptOutTest(unittest.TestCase):
         local["mempalace"] = {"healthy": False, "status": "broken", "detail": "exit-4551"}
         commands = {"uv": "/tools/uv", "npm": "/tools/npm", "graphify": "/tools/graphify"}
         actions = {name: {"action": "reused"} for name in names}
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "project with spaces"
             project.mkdir()
             with mock.patch.object(
                 module,
                 "discover_account_commands",
-                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands), ),
+                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
             ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
                     mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
                     mock.patch.object(module, "account_tool_plan", return_value={}) as plan, \
                     mock.patch.object(module, "_run_account_mempalace_setup") as setup, \
                     mock.patch.object(module, "write_account_receipt", return_value={"ok": True}) as receipt:
-                result = module.install_account_dependencies(project, specification, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("graphify", "mempalace"), )
+                result = module.install_account_dependencies(project, specification, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("graphify", "mempalace"))
         self.assertEqual({"ok": True}, result)
         planned_actions = plan.call_args.kwargs["actions"]
         self.assertNotIn("graphify", planned_actions)
@@ -398,19 +399,19 @@ class OptOutTest(unittest.TestCase):
             seen_plans.append(dict(cmds))
             return [["/tools/graphify", "extract", ".", "--code-only"]] if "graphify" in cmds else []
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with mock.patch.object(
                 module,
                 "discover_account_commands",
-                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands), ),
+                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
             ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
                     mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
                     mock.patch.object(module, "account_tool_plan", return_value={}), \
                     mock.patch.object(module, "project_setup_plan", side_effect=fake_plan), \
                     mock.patch.object(module, "_run_project_setup_command") as run_cmd, \
                     mock.patch.object(module, "write_account_receipt", return_value={"ok": True}):
-                module.install_account_dependencies(project, specification, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("mempalace",), )
+                module.install_account_dependencies(project, specification, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("mempalace",))
         self.assertEqual(1, len(seen_plans))
         self.assertNotIn("mempalace", seen_plans[0])
         self.assertIn("graphify", seen_plans[0])
@@ -442,18 +443,18 @@ class OptOutTest(unittest.TestCase):
         local["graphify"] = {"healthy": False, "status": "broken"}
         commands = {"uv": "/tools/uv", "npm": "/tools/npm"}
         actions = {name: {"action": "reused"} for name in names}
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with mock.patch.object(
                 module,
                 "discover_account_commands",
-                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands), ),
+                side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
             ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
                     mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
                     mock.patch.object(module, "account_tool_plan", return_value={}), \
                     mock.patch.object(module, "_run_account_mempalace_setup"), \
                     mock.patch.object(module, "write_account_receipt", return_value={"ok": True}):
-                module.install_account_dependencies(project, specification, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("graphify",), )
+                module.install_account_dependencies(project, specification, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("graphify",))
 
 
 class CiAndDocsTest(unittest.TestCase):
@@ -550,7 +551,7 @@ class ProbeTimeoutTest(unittest.TestCase):
 
     def test_r7_hosts_allow_missing_mempalace_mcp_only_when_mempalace_disabled(self):
         hosts = _load(runtime_root(ROOT) / "hosts.py", "hosts_471_r7")
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             commands = {"memory-mcp": "/opt/bin/memory-mcp"}
             # Default (mempalace enabled): missing mempalace-mcp still fails closed.
@@ -562,8 +563,8 @@ class ProbeTimeoutTest(unittest.TestCase):
             state = project / ".chaos-engine-state"
             state.mkdir(parents=True)
             (state / "bundle-options.json").write_text(json.dumps({"enabled": {"mempalace": False}}), encoding="utf-8")
-            self.assertIsInstance(hosts.json_content(None, account_commands=commands, with_mcp=False, project=project), bytes, )
-            self.assertIsInstance(hosts.codex_content(None, account_commands=commands, with_mcp=False, project=project), bytes, )
+            self.assertIsInstance(hosts.json_content(None, account_commands=commands, with_mcp=False, project=project), bytes)
+            self.assertIsInstance(hosts.codex_content(None, account_commands=commands, with_mcp=False, project=project), bytes)
             # Missing memory-mcp STILL fails closed even with mempalace disabled.
             with self.assertRaisesRegex(ValueError, "account MCP executable receipt is incomplete"):
                 hosts.json_content(None, account_commands={}, with_mcp=False, project=project)
@@ -571,11 +572,11 @@ class ProbeTimeoutTest(unittest.TestCase):
     def test_r7_hosts_and_repair_omit_disabled_mempalace_and_failing_py_launcher(self):
         deps = load_controller()
         # Finding 4: failing launcher argv `[py.exe, "-3.14"]` must never match "3.14"
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             fake_py = project / "py.exe"
             fake_py.write_text("", encoding="utf-8")
-            self.assertIsNone(deps.find_signed_system_python("3.14", candidates=[[str(fake_py), "-3.14"]], signature_checker=lambda _p: {"Status": "Valid"}, ))
+            self.assertIsNone(deps.find_signed_system_python("3.14", candidates=[[str(fake_py), "-3.14"]], signature_checker=lambda _p: {"Status": "Valid"}))
             # Finding 3: owned_servers(with_mcp=True) and codex_content(with_mcp=True) omit mempalace when disabled
             hosts = _load(runtime_root(ROOT) / "hosts.py", "hosts_471_r7_omit")
             state = project / ".chaos-engine-state"
@@ -597,7 +598,7 @@ class ProbeTimeoutTest(unittest.TestCase):
             captured = {}
             def fake_install_account(proj, spec, *, runner=None, disabled_components=()):
                 captured["disabled"] = disabled_components
-            fake_ctrl = SimpleNamespace(load_specification=lambda _p: {}, install_account_dependencies=fake_install_account, dependencies_doctor_status=lambda _p, _s: {"status": "healthy"}, )
+            fake_ctrl = SimpleNamespace(load_specification=lambda _p: {}, install_account_dependencies=fake_install_account, dependencies_doctor_status=lambda _p, _s: {"status": "healthy"})
             with mock.patch.object(inst, "load_dependency_controller", return_value=fake_ctrl), \
                     mock.patch.object(inst, "load_specification", create=True, return_value={}):
                 res = inst._repair_dependency_component(project, "memory", target, hosts, lambda *_a, **_k: None, "deadbeef", None, None)
@@ -610,7 +611,7 @@ class ProbeTimeoutTest(unittest.TestCase):
         ev = deps._dependency_component_evidence({"status": "broken", "executable": raw_exec, "argv": [raw_exec, "--version"]})
         self.assertNotIn("alice", ev["executable"])
         self.assertNotIn("alice", ev["argv"][0])
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             blocked_probe = {
                 "healthy": False,
@@ -698,7 +699,7 @@ class Issue612SacAndPsModulePathTest(unittest.TestCase):
                 self.assertIsNone(m.find_signed_system_python("3.14"))
             with mock.patch.object(m, "_probe_python_candidate", side_effect=lambda a: (a[0], "3.14.2") if "314" in a[0] else (None, None)):
                 self.assertEqual(r"C:\Python314\python.exe", m.find_signed_system_python("3.14"))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             scripts = Path(tmp) / "graphifyy" / "Scripts"
             scripts.mkdir(parents=True)
             launcher, python = scripts / "graphify.exe", scripts / "python.exe"

@@ -35,9 +35,7 @@ def _init_git(repo: Path) -> None:
     subprocess.run(["git", "config", "user.name", "Tester"], cwd=repo, check=True)
 
 
-# ---------------------------------------------------------------------------
 # #921: PR review threads & actionable code-quality bot triage + merge gate
-# ---------------------------------------------------------------------------
 
 
 def test_921_classify_and_extract_bots_and_threads() -> None:
@@ -297,9 +295,7 @@ def test_921_live_merge_probe_and_cli_triage(tmp_path: Path, capsys) -> None:
     assert "failed" in t_err.get("error", "")
 
 
-# ---------------------------------------------------------------------------
 # #922: Significance-gated post-task ChaosBrain / Wiki / Graph / MemPalace refresh
-# ---------------------------------------------------------------------------
 
 
 def test_922_protected_checkout_and_consumer_mode_guard(tmp_path: Path, monkeypatch) -> None:
