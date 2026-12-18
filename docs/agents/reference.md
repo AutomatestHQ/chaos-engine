@@ -127,6 +127,7 @@ Version 1.20261218.7.
 | `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | user | opt-in | `0` | When 1, true, yes, or on,… | [owner](../../harness/runtime/plan_gate.py#L21) |
 | `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | user | opt-in | `unset` | Set to a truthy value to… | [owner](../../harness/hooks/guard.py#L3873) |
 | `CHAOS_ENGINE_EXECUTION_MODE` | user | opt-in | `single` | Override delivery executi… | [owner](../../harness/hooks/delegation_gate.py#L1096) |
+| `CHAOS_ENGINE_EXTERNAL_BRAIN` | user | user | `` | Root directory of an exte… | [owner](../../harness/runtime/chaosbrain_heal.py#L1) |
 | `CHAOS_ENGINE_FILE_ISSUE` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L1174) |
 | `CHAOS_ENGINE_FORCE_PATH_DIRS` | user | opt-in | `unset` | Set to 1 to treat the Hom… | [owner](../../harness/hooks/launch.js#L190) |
 | `CHAOS_ENGINE_FORCE_REPROVISION` | owner | opt-in | `unset` | Set to 1 to force depende… | [owner](../../harness/runtime/dependencies_parts/04.py#L1514) |

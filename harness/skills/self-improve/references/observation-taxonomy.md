@@ -20,6 +20,16 @@ Do not write them to a local queue or into chat. Product lessons may use
 `runtime/learning.py` `queue --track product`. Never put secrets, absolute
 paths, URLs (except after submit), emails, raw prompts, transcripts, or code
 fences into queued fields. Respect category allow-list and field length limits.
+`retro_triage.py` enforces unified sanitization (secrets, env values, home paths,
+emails, `hrsd-*` / `excludedPaths` firewall) and deterministic 4-way routing
+before owner confirmation:
+
+| Disposition | Targets |
+| --- | --- |
+| `distill-to-brain` | Local `retro_ledger` / ChaosBrain (`.memory/`, KG, Wiki) + optional external brain (`CHAOS_ENGINE_EXTERNAL_BRAIN` / `external-brain.json`) when cross-repo and non-excluded |
+| `track-as-enhancement` | Deduplicated GitHub issue on target/upstream repo (`<!-- ce-retro-fp:<sha16> -->` + `ticket_evidence`) |
+| `both` | Both Brain distillation and GitHub enhancement issue |
+| `drop-duplicate` | Already present in ChaosBrain, external brain, recent `git log`, or GitHub issues |
 
 ## Dual-track checklist
 

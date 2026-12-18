@@ -104,8 +104,7 @@ Learning Session after every final delivery (approval, publish, final merge), un
 ### Learned-lessons workflow
 
 1. Collect receipts from the root session and every delegate. Examine costs, decisions, structural changes, procedure gaps, deferred work, failed commands, dead ends, retrieval or memory use, and skill or research gaps. A clean run still gets this search; `no-durable` is the honest empty result.
-2. Classify each knowledge result with the entrypoint's Learning Session table and
-   use exactly one knowledge destination.
+2. Classify each knowledge result using [observation taxonomy](../skills/self-improve/references/observation-taxonomy.md) and [session procedure](../skills/self-improve/references/session-procedure.md) (`distill-to-brain`, `track-as-enhancement`, `both`, or `drop-duplicate`), staging via `pending-triage.json` before confirming with `tool.py retro triage` / `tool.py retro apply`.
 3. Separately classify actionability as `fixed-now`, `existing`, `new`,
    `blocked`, or `no-durable`. Deduplicate repeated incidents across root and
    delegate receipts. For every unfixed problem, follow-up action, or potential

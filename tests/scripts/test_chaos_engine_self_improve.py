@@ -280,6 +280,10 @@ def test_enhancements_nested_evidence_pack_and_wrapped_prefixes():
     assert disp.enhancement_errors(note) == []
     assert guard._terminal_note_accepted(note) is True
     assert guard._learning_paid_by_note({"last_assistant_message": note}) is True
+    confirm_note = note.replace("awaiting approval", "awaiting confirmation")
+    assert disp.enhancement_errors(confirm_note) == []
+    assert guard._terminal_note_accepted(confirm_note) is True
+    assert guard._learning_paid_by_note({"last_assistant_message": confirm_note}) is True
 
 
 if __name__ == "__main__":

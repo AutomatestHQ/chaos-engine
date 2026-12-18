@@ -30,10 +30,35 @@ def _clamp(line: str, limit: int) -> str:
     return line[: limit - 1] + "…"
 
 
+def _frame_box(title: str, content: list[str], cols: int, max_w: int, use_unicode: bool) -> str:
+    if cols >= 80 and use_unicode:
+        inner_w = min(max_w - 4, 86)
+        top = f"╭─ {_clamp(title, inner_w)} "
+        top = top + "─" * max(1, inner_w + 3 - len(top)) + "╮"
+        rows = [_clamp(top, max_w)]
+        for raw in content:
+            for wrapped in textwrap.wrap(raw, width=inner_w) or [""]:
+                rows.append(_clamp(f"│ {wrapped.ljust(inner_w)} │", max_w))
+        rows.append(_clamp("╰" + "─" * (inner_w + 2) + "╯", max_w))
+        return "\n".join(rows) + "\n"
+    rows = [_clamp(title, max_w)]
+    for raw in content:
+        for wrapped in textwrap.wrap(raw, width=max(16, max_w - 2)) or [""]:
+            rows.append(_clamp(f"  {wrapped}", max_w))
+    return "\n".join(rows) + "\n"
+
+
+def _cli_hint() -> str:
+    try:
+        import retro_ledger as _rl
+
+        return _rl._tool_cli_hint(None)
+    except Exception:
+        return "harness/tool.py" if (Path.cwd() / "harness" / "tool.py").is_file() and not (Path.cwd() / ".chaos-engine" / "tool.py").is_file() else ".chaos-engine/tool.py"
+
+
 def _detect_mode(caps: ce_ui.Capabilities, *, mode: str | None = None, environ: dict[str, str] | None = None) -> str:
-    if mode in {"tty", "log", "json", "quiet"}:
-        return mode
-    return ce_ui.select_mode(sys.stdout, tty=caps.tty, environ=environ)
+    return mode if mode in {"tty", "log", "json", "quiet"} else ce_ui.select_mode(sys.stdout, tty=caps.tty, environ=environ)
 
 
 def render_retro_card(
@@ -149,36 +174,62 @@ def render_retro_card(
             wt = int(mem.get("weight") or 1)
             txt = str(mem.get("text") or "")
             content.append(f"{badge} [{mid}] {st} w={wt}: {txt}")
+    elif payload.get("staged_memories"):
+        content.append("STAGED MEMORIES (awaiting confirmation):")
+        for mem in payload.get("staged_memories") or []:
+            badge = _POLARITY_BADGE.get(str(mem.get("polarity") or ""), "· RULE ")
+            content.append(f"{badge} [STAGED] {mem.get('scope')}: {mem.get('text')}")
     for sup in superseded:
         content.append(f"✕ SUPERSEDED [{sup.get('id')}] -> {sup.get('superseded_by')}")
     if pending:
         content.append(f"UPSTREAM & PENDING APPROVALS ({len(pending)}):")
         for apr in pending:
             content.append(f"⏳ [{apr.get('id')}] {apr.get('portability_class')} -> {apr.get('title')}")
-        try:
-            import retro_ledger as _rl  # local runtime sibling
-
-            cli_hint = _rl._tool_cli_hint(None)
-        except Exception:
-            cli_hint = "harness/tool.py" if (Path.cwd() / "harness" / "tool.py").is_file() and not (Path.cwd() / ".chaos-engine" / "tool.py").is_file() else ".chaos-engine/tool.py"
-        content.append(f"Approve: python3 {cli_hint} retro approve {pending[0].get('id')}")
+        content.append(f"Approve: python3 {_cli_hint()} retro approve {pending[0].get('id')}")
     content.append(f"Wake-Up Digest: {digest_bytes}/320 B · L1 Growth: +0 B")
+    return _frame_box(title, content, cols, max_w, active_caps.unicode)
 
-    if cols >= 80 and active_caps.unicode:
-        inner_w = min(max_w - 4, 86)
-        top = f"╭─ {_clamp(title, inner_w)} "
-        top = top + "─" * max(1, inner_w + 3 - len(top)) + "╮"
-        bot = "╰" + "─" * (inner_w + 2) + "╯"
-        rows = [_clamp(top, max_w)]
-        for raw in content:
-            for wrapped in textwrap.wrap(raw, width=inner_w) or [""]:
-                rows.append(_clamp(f"│ {wrapped.ljust(inner_w)} │", max_w))
-        rows.append(_clamp(bot, max_w))
-        return "\n".join(rows) + "\n"
 
-    # Compact / ASCII fallback (< 80 cols or unicode=False): 2-space indented keylines
-    rows = [_clamp(title, max_w)]
-    for raw in content:
-        for wrapped in textwrap.wrap(raw, width=max(16, max_w - 2)) or [""]:
-            rows.append(_clamp(f"  {wrapped}", max_w))
-    return "\n".join(rows) + "\n"
+def render_triage_card(
+    payload: dict[str, Any],
+    *,
+    state: str = "default",
+    caps: ce_ui.Capabilities | None = None,
+    mode: str | None = None,
+    environ: dict[str, str] | None = None,
+) -> str:
+    """Render consolidated numbered retrospective triage table & confirmation options."""
+    ui_state = state if state in _ALLOWED_STATES else "default"
+    env = os.environ if environ is None else environ
+    active_caps = caps if caps is not None else ce_ui.detect_capabilities(sys.stdout, environ=env)
+    active_mode = _detect_mode(active_caps, mode=mode, environ=env)
+    if active_mode == "json":
+        return json.dumps({"state": ui_state, **payload}, indent=2, sort_keys=True) + "\n"
+    items, counts = list(payload.get("items") or []), dict(payload.get("counts") or {})
+    if active_mode == "quiet":
+        return f"[retro-triage:{ui_state}] {payload.get('error') or ui_state}\n" if ui_state in {"error", "permission-denied"} else ""
+    cols = max(24, int(active_caps.width or 80))
+    max_w = max(20, cols - 1)
+    if active_mode == "log" or (active_caps.color in {"", "none"} and not active_caps.tty):
+        lines = []
+        for idx, it in enumerate(items, 1):
+            dest = ", ".join(it.get("brain_targets") or []) + (f" + gh:{it['issue_repo']}" if it.get("issue_repo") else "")
+            dd = it.get("dedupe") or {}
+            lines.append(_clamp(f"[retro:triage] #{idx} id={it.get('id')} disp={it.get('disposition')} dest={dest.lstrip(' +') or 'none'} dedupe={'dup:' + str(dd.get('matched_ref')) if dd.get('duplicate') else 'gh:' + str(dd.get('gh_dedupe', 'skip'))} why={it.get('rationale')} text={it.get('sanitized_text') or it.get('text')}", max_w))
+        return "\n".join(lines or [_clamp(f"[retro:triage:{ui_state}] pending=0", max_w)]) + "\n"
+    if ui_state == "empty" and not items:
+        return _clamp("RETRO TRIAGE: 0 staged items awaiting confirmation.", max_w) + "\n"
+    title = f"CHAOSENGINE RETRO TRIAGE ({counts.get('pending', len(items))} pending){' [OFFLINE]' if ui_state == 'offline' else ''}"
+    content = [
+        f"Summary: brain={counts.get('distill_to_brain', 0)} · issue={counts.get('track_as_enhancement', 0)} · both={counts.get('both', 0)} · drop-dup={counts.get('drop_duplicate', 0)}",
+        "# | ID      | Disposition          | Destination             | Dedupe",
+    ]
+    for idx, it in enumerate(items, 1):
+        dest = "+".join([",".join(it["brain_targets"])] * bool(it.get("brain_targets")) + ([f"gh:{it['issue_repo']}"] if it.get("issue_repo") else [])) or "-"
+        dd = it.get("dedupe") or {}
+        content.append(f"{idx} | {str(it.get('id') or ''):7s} | {str(it.get('disposition') or ''):20s} | {dest[:23]:23s} | {'DUP(' + str(dd.get('matched_in')) + ')' if dd.get('duplicate') else str(dd.get('gh_dedupe') or 'ok')}")
+        content.append(f"  Finding: {it.get('sanitized_text') or it.get('text') or ''}")
+        content.append(f"  Why: {it.get('rationale') or ''}")
+    hint = _cli_hint()
+    content.extend([f"Confirm all: python3 {hint} retro apply --approve-all", f"Per-item:    python3 {hint} retro apply --approve ID --override ID=DEST --drop ID --defer ID"])
+    return _frame_box(title, content, cols, max_w, active_caps.unicode)

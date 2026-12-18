@@ -2209,6 +2209,19 @@
         "runtime/update_check.py:339"
       ],
       "since": "1.20261218"
+    },
+    {
+      "name": "CHAOS_ENGINE_EXTERNAL_BRAIN",
+      "class": "user",
+      "type": "string",
+      "default": "",
+      "values": "directory path",
+      "optin": "user",
+      "effect": "Root directory of an external shared ecosystem brain (checked against manifest.json excludedPaths and hrsd-* firewall before confirmed retrospective writeback).",
+      "read_at": [
+        "runtime/chaosbrain_heal.py"
+      ],
+      "since": "1.20261218"
     }
   ]
 }

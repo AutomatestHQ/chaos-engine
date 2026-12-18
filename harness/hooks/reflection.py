@@ -1307,6 +1307,7 @@ def _bridge_receipt_to_retro_ledger(
             retro_text,
             session_id=session_id,
             failed_or_retried=True,
+            stage_only=False,
         )
     except Exception:
         return None

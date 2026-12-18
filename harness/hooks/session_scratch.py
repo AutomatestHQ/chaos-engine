@@ -89,7 +89,7 @@ _TRACKED_URL = _LazyPattern(
     re.IGNORECASE,
 )
 _AWAITING_APPROVAL = _LazyPattern(
-    r"-?\s*(?:`awaiting approval\s*:`|`awaiting approval`\s*:|\*\*awaiting approval\s*:\*\*|\*\*awaiting approval\*\*\s*:|awaiting approval\s*:)\s*\S+",
+    r"-?\s*(?:`(?:awaiting approval|awaiting confirmation)\s*:`|`(?:awaiting approval|awaiting confirmation)`\s*:|\*\*(?:awaiting approval|awaiting confirmation)\s*:\*\*|\*\*(?:awaiting approval|awaiting confirmation)\*\*\s*:|(?:awaiting approval|awaiting confirmation)\s*:)\s*\S+",
     re.IGNORECASE,
 )
 
@@ -157,9 +157,8 @@ def _howto(session_id: str) -> str:
         "Write the thinking, the repetition, the issue, the enhancement, "
         "the highlight, or the prevention when it happens. No secrets and no private paths.\n"
         "Every SessionEnd writes a report that asks the prevention question. "
-        "Enhancement and prevention notes are filed as GitHub issues only "
-        "when the session exceeded one hour. A note that was not filed stays "
-        "in this folder for a later session end.\n"
+        "Enhancement and prevention notes are staged into pending-triage.json for "
+        "owner confirmation (tool.py retro triage / apply) rather than auto-filed.\n"
     )
 
 
@@ -410,36 +409,29 @@ def _filing_identity(kind: str, text: str) -> str:
     return folded
 
 
-def _load_filed(target: Path) -> set[str]:
+def _load_marker(target: Path, name: str) -> set[str]:
     try:
-        lines = (target / "filed.txt").read_text(encoding="utf-8").splitlines()
+        return {ln for ln in (target / name).read_text(encoding="utf-8").splitlines() if ln}
     except (OSError, UnicodeError):
         return set()
-    return {line for line in lines if line}
 
 
-def _mark_filed(target: Path, identity: str) -> None:
-    descriptor = os.open(target / "filed.txt", os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o644)
+def _mark_marker(target: Path, name: str, identity: str) -> None:
+    fd = os.open(target / name, os.O_CREAT | os.O_WRONLY | os.O_APPEND, 0o644)
     try:
-        os.write(descriptor, (identity + "\n").encode("utf-8"))
+        os.write(fd, (identity + "\n").encode("utf-8"))
     finally:
-        os.close(descriptor)
+        os.close(fd)
 
 
-def _pending_filings(target: Path, notes: list[dict]) -> list[str]:
-    already = _load_filed(target)
-    pending: list[str] = []
-    seen: set[str] = set()
+def _pending_for(target: Path, notes: list[dict], name: str) -> list[tuple[str, str, str]]:
+    already, pending, seen = _load_marker(target, name), [], set()
     for note in notes:
-        kind = str(note.get("kind") or "")
-        if kind not in _FILED_KINDS:
-            continue
-        text = str(note.get("text") or "")
+        kind, text = str(note.get("kind") or ""), str(note.get("text") or "")
         identity = _filing_identity(kind, text)
-        if not text or identity in seen or identity in already:
-            continue
-        seen.add(identity)
-        pending.append(text)
+        if kind in _FILED_KINDS and text and identity not in seen and identity not in already:
+            seen.add(identity)
+            pending.append((kind, text, identity))
     return pending
 
 
@@ -460,28 +452,19 @@ def file_enhancements(
     session_id: str,
     notes: list[dict],
     run,
+    *,
+    confirmed: bool = False,
 ) -> tuple[list[str], list[str], dict[str, str]]:
-    """File each distinct enhancement or prevention note once.
+    """File each distinct enhancement or prevention note once when explicitly confirmed.
 
-    Return filed URLs, texts left unfiled, and prevention text keyed to its issue URL.
+    Unconfirmed calls never invoke `gh issue create` and leave notes staged.
     """
-    repo = upstream_repo(project)
-    filed: list[str] = []
-    skipped: list[str] = []
-    prevention_tracked: dict[str, str] = {}
-    seen: set[str] = set()
-    titles: set[str] = set()
     target = folder(project, session_id)
-    already = _load_filed(target)
-    for note in notes:
-        kind = str(note.get("kind") or "")
-        if kind not in _FILED_KINDS:
-            continue
-        text = str(note.get("text") or "")
-        identity = _filing_identity(kind, text)
-        if not text or identity in seen or identity in already:
-            continue
-        seen.add(identity)
+    if not confirmed:
+        return [], [t for _k, t, _i in _pending_for(target, notes, "filed.txt")], {}
+    repo = upstream_repo(project)
+    filed, skipped, prevention_tracked, titles = [], [], {}, set()
+    for kind, text, identity in _pending_for(target, notes, "filed.txt"):
         title = _issue_title(text, titles, kind)
         titles.add(title.casefold())
         if len(filed) >= MAX_FILED:
@@ -495,8 +478,7 @@ def file_enhancements(
             skipped.append(text)
             continue
         if title in _titles(stdout):
-            _mark_filed(target, identity)
-            already.add(identity)
+            _mark_marker(target, "filed.txt", identity)
             continue
         body = target / "pending-issue.txt"
         body.write_text(text + "\n\nFiled by the session retrospective.\n", encoding="utf-8")
@@ -507,8 +489,7 @@ def file_enhancements(
         match = _ISSUE_URL.search(stdout)
         if code == 0 and match is not None:
             url = match.group(0).rstrip(").,")
-            _mark_filed(target, identity)
-            already.add(identity)
+            _mark_marker(target, "filed.txt", identity)
             filed.append(url)
             if kind == "prevention":
                 prevention_tracked[text.casefold()] = url
@@ -607,7 +588,7 @@ def render_report(
     lines = [
         "# Session retrospective",
         "",
-        "The session exceeded one hour. SessionEnd wrote this report. A note still missing from filed.txt is filed on a later SessionEnd.",
+        "The session exceeded one hour. SessionEnd wrote this report and staged enhancement/prevention notes for owner confirmation.",
         "",
         f"Elapsed seconds: {int(elapsed)}.",
         "",
@@ -758,16 +739,40 @@ def delivery_merge_cleanup(repo: Path, paths: list[Path]) -> int:
     return stream_worktree_count(repo)
 
 
-def retrospective(project: Path, session_id: str, elapsed: float | None, *, run=None) -> str | None:
-    """Return the session-end report, or None once that report is sealed.
+def _stage_session_notes(project: Path, session_id: str, notes: list[dict]) -> list[dict]:
+    rt_path = Path(__file__).resolve().parents[1] / "runtime" / "retro_triage.py"
+    if not rt_path.is_file():
+        return []
+    try:
+        rt = _ce_load_module("ce_retro_triage_ss", rt_path)
+        findings = rt.collect_session_findings(project, session_id)
+        if not findings:
+            findings = [
+                {
+                    "text": str(n.get("text") or ""),
+                    "nature": "prevention" if n.get("kind") == "prevention" else "enhancement",
+                    "source": "session_scratch",
+                }
+                for n in notes
+                if n.get("kind") in _FILED_KINDS and str(n.get("text") or "").strip()
+            ]
+        if not findings:
+            return []
+        deadline = time.monotonic() + min(1.5, FILE_BUDGET_SECONDS)
+        budget_runner = _default_run(deadline)
 
-    A session at or under one hour, and a session with no elapsed time,
-    writes the prevention question and does not file. ``prevention.done``
-    seals that short report. A longer session files enhancement and
-    prevention notes. ``retro.done`` is created only after filing returns
-    with nothing left unfiled. A marker left by a kill does not hide a
-    note missing from ``filed.txt``.
-    """
+        def _bounded_gh(argv: list[str]):
+            code, out = budget_runner(argv)
+            return type("_GhRes", (), {"returncode": code, "stdout": out})()
+
+        res = rt.stage_triage_batch(project, findings, session_id=session_id, gh_runner=_bounded_gh)
+        return [it for it in (res.get("items") or []) if isinstance(it, dict) and it.get("status") == "pending"]
+    except Exception:
+        return []
+
+
+def retrospective(project: Path, session_id: str, elapsed: float | None, *, run=None) -> str | None:
+    """Return the session-end report, or None once sealed. Stages >1h notes without unconfirmed `gh issue create`."""
     if not str(session_id or "").strip():
         return None
     target = folder(project, session_id)
@@ -785,26 +790,31 @@ def retrospective(project: Path, session_id: str, elapsed: float | None, *, run=
         target.mkdir(parents=True, exist_ok=True)
     done = target / "retro.done"
     notes = load_notes(project, session_id)
-    if done.is_file() and not _pending_filings(target, notes):
+    to_stage = _pending_for(target, notes, "staged.txt")
+    if done.is_file() and not to_stage:
         return None
-    runner = run or _default_run(time.monotonic() + FILE_BUDGET_SECONDS)
-    try:
-        filed, skipped, prevention_tracked = file_enhancements(project, session_id, notes, runner)
-    except Exception:
-        filed, skipped, prevention_tracked = [], _pending_filings(target, notes), {}
+    staged_items = _stage_session_notes(project, session_id, notes)
+    for _kind, _text, identity in to_stage:
+        _mark_marker(target, "staged.txt", identity)
+    staged_lines = [
+        f"{it.get('id', 'TRI')}: {it.get('disposition', 'track-as-enhancement')} -> {it.get('sanitized_text') or it.get('text', '')}"
+        for it in staged_items
+    ] or [text for _k, text, _id in to_stage]
     report = render_report(
         notes,
         elapsed=float(elapsed),
-        filed=filed,
-        skipped=skipped,
+        filed=[],
+        skipped=staged_lines,
         still_open=open_agents(project, session_id),
-        prevention_tracked=prevention_tracked,
+        prevention_tracked={},
     )
+    if staged_lines:
+        confirm_block = "\n## Staged for Confirmation\n" + "\n".join(
+            f"- awaiting confirmation: {ln}" for ln in staged_lines
+        ) + "\n\nRun `retro triage` / `retro apply --approve-all` to confirm.\n"
+        report = report.rstrip() + "\n" + confirm_block
     (target / "report.md").write_text(report, encoding="utf-8")
-    if skipped:
-        done.unlink(missing_ok=True)
-        return report
-    _publish_latest_prevention(project, prevention_section(notes, prevention_tracked))
+    _publish_latest_prevention(project, prevention_section(notes))
     _seal_done(done)
     return report
 

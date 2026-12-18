@@ -436,3 +436,37 @@ def test_6239_chaosbrain_heal_skips_protected_checkout(tmp_path: Path, monkeypat
     assert not (repo / ".chaos-engine-user").exists()
     hooks_res = chaosbrain_heal.ensure_user_scope_project_hooks(repo)
     assert hooks_res["status"] == "skipped-protected"
+
+
+def test_retro_stage_only_and_external_brain_firewall(tmp_path: Path, monkeypatch) -> None:
+    ext = tmp_path / "ext-brain"
+    (ext / "knowledge").mkdir(parents=True)
+    client_excl = tmp_path / "excluded-ws"
+    client_excl.mkdir()
+    (ext / "manifest.json").write_text(json.dumps({"excludedPaths": [str(client_excl)]}), encoding="utf-8")
+    monkeypatch.setenv("CHAOS_ENGINE_EXTERNAL_BRAIN", str(ext))
+
+    repo = tmp_path / "chaos-engine-ws"
+    repo.mkdir()
+    _init_git_repo(repo)
+    (repo / "app.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
+
+    # 1. post_task_knowledge_refresh(allow_writeback=False default) refreshes graph delta only; zero .memory/ write
+    ref = chaosbrain_heal.post_task_knowledge_refresh(repo, session_id="s-ro", changed_files=["app.py"], message="KEEP: validate path inputs")
+    assert ref["ok"] is True and ref["writeback"]["skipped"] is True and ref["writeback"]["reason"] == "stage-only"
+    assert not (repo / ".memory" / "events.jsonl").exists()
+    assert chaosbrain_heal.chaosbrain_writeback(repo, {"title": "unconfirmed", "lessons": ["Never skip confirmation"]}, confirmed=False)["skipped"] is True
+
+    # 2. Firewall blocks hrsd-* and manifest excludedPaths
+    hrsd = tmp_path / "hrsd-mobile"
+    hrsd.mkdir()
+    assert chaosbrain_heal.resolve_external_brain(hrsd) is None
+    assert chaosbrain_heal.resolve_external_brain(client_excl) is None
+    assert chaosbrain_heal.resolve_external_brain(repo) == ext.resolve()
+
+    # 3. Confirmed write_external_brain_lesson writes + deduplicates; unconfirmed refuses
+    assert chaosbrain_heal.write_external_brain_lesson(repo, {"text": "Unconfirmed rule"}, confirmed=False)["skipped"] is True
+    w1 = chaosbrain_heal.write_external_brain_lesson(repo, {"text": "Always run CI gates across repos", "polarity": "KEEP"}, confirmed=True, refresh_stores=False)
+    assert w1["ok"] is True and w1["deduplicated"] is False
+    w2 = chaosbrain_heal.write_external_brain_lesson(repo, {"text": "Always run CI gates across repos", "polarity": "KEEP"}, confirmed=True, refresh_stores=False)
+    assert w2["deduplicated"] is True

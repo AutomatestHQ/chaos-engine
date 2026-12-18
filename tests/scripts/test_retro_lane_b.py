@@ -104,12 +104,12 @@ class RetroLaneBTest(unittest.TestCase):
             (proj / ".chaos-engine").mkdir(parents=True)
             env = {**os.environ, "CHAOS_ENGINE_STATE_DIR": str(base / "user-state")}
             with mock.patch.dict(os.environ, env, clear=True):
-                r1 = self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="sess-idem")
+                r1 = self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="sess-idem", stage_only=False)
                 self.assertFalse(r1.get("duplicate"))
                 self.assertEqual(3, len(r1["memories"]))
                 w_before = {m["id"]: m["weight"] for m in self.ledger.list_memories(proj, scope="workspace")}
 
-                r2 = self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="sess-idem")
+                r2 = self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="sess-idem", stage_only=False)
                 self.assertTrue(r2.get("duplicate"))
                 self.assertEqual([], r2["memories"])
                 self.assertEqual([], r2["pending"])
@@ -140,7 +140,7 @@ class RetroLaneBTest(unittest.TestCase):
                     "## Enhancements\n"
                     "- awaiting approval: enforce main branch force-push guard\n"
                 )
-                self.ledger.ingest_retrospective(proj, note, session_id="s-digest")
+                self.ledger.ingest_retrospective(proj, note, session_id="s-digest", stage_only=False)
                 digest = self.ledger.wake_up_digest(proj, max_bytes=160)
                 self.assertLessEqual(len(digest.encode("utf-8")), 160)
                 self.assertIn("[STOP:", digest)
@@ -158,8 +158,8 @@ class RetroLaneBTest(unittest.TestCase):
             with mock.patch.dict(os.environ, env, clear=True):
                 note_a = SAMPLE_RETRO.replace("add idempotent retro ingestion guard", "projA unique approval")
                 note_b = SAMPLE_RETRO.replace("add idempotent retro ingestion guard", "projB unique approval")
-                self.ledger.ingest_retrospective(proj_a, note_a, session_id="sa-1")
-                self.ledger.ingest_retrospective(proj_b, note_b, session_id="sb-1")
+                self.ledger.ingest_retrospective(proj_a, note_a, session_id="sa-1", stage_only=False)
+                self.ledger.ingest_retrospective(proj_b, note_b, session_id="sb-1", stage_only=False)
 
                 # User-global store namespaces both without collision
                 upend = json.loads((state / "retro" / "pending-approvals.json").read_text(encoding="utf-8"))
@@ -240,7 +240,7 @@ class RetroLaneBTest(unittest.TestCase):
             (proj / ".chaos-engine").mkdir(parents=True)
             env = {**os.environ, "CHAOS_ENGINE_STATE_DIR": str(base / "user-state")}
             with mock.patch.dict(os.environ, env, clear=True):
-                self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="s-git")
+                self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="s-git", stage_only=False)
                 rules_file = proj / ".chaos-engine" / "retro" / "rules.json"
                 ledger_file = proj / ".chaos-engine" / "retro" / "ledger.jsonl"
                 self.assertTrue(rules_file.is_file())
@@ -346,6 +346,50 @@ class RetroLaneBTest(unittest.TestCase):
                 self.assertEqual(sid, ep["session_id"])
                 mems = self.ledger.list_memories(proj, scope="workspace")
                 self.assertTrue(any("invalidate cache using file mtime" in m.get("text", "") for m in mems))
+
+    def test_stage_first_default_and_triage_apply_flow(self):
+        triage = _load("ce_retro_triage_laneb", runtime_root(ROOT) / "retro_triage.py")
+        render = _load("ce_retro_render_laneb", runtime_root(ROOT) / "retro_render.py")
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            proj = base / "repo"
+            (proj / ".chaos-engine").mkdir(parents=True)
+            env = {**os.environ, "CHAOS_ENGINE_STATE_DIR": str(base / "user-state"), "CHAOS_ENGINE_OFFLINE": "1"}
+            with mock.patch.dict(os.environ, env, clear=True):
+                res = self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="s-stage-first")
+                self.assertTrue(res["stage_only"])
+                self.assertEqual([], res["memories"])
+                self.assertEqual(3, len(res["staged_memories"]))
+                # Zero silent mutation of durable ChaosBrain stores
+                self.assertEqual([], self.ledger.list_memories(proj, scope="workspace"))
+                self.assertFalse((proj / ".memory" / "events.jsonl").exists())
+                self.assertFalse((proj / ".chaos-engine" / "retro" / "rules.json").exists())
+                tpath = self.ledger._workspace_retro_dir(proj) / "pending-triage.json"
+                self.assertTrue(tpath.is_file())
+                pend_doc = json.loads((self.ledger._workspace_retro_dir(proj) / "pending-approvals.json").read_text(encoding="utf-8"))
+                self.assertEqual(3, pend_doc["schema_version"])
+
+                batch = triage.load_triage_batch(proj)
+                self.assertGreaterEqual(batch["counts"]["pending"], 3)
+                for mode in ("tty", "log", "json", "quiet"):
+                    out = render.render_triage_card(batch, mode=mode)
+                    if mode == "quiet":
+                        self.assertEqual("", out)
+                    else:
+                        self.assertTrue(out.strip())
+
+                # Apply with per-item override & drop (offline GH creates prefilled fallback URL)
+                ids = [it["id"] for it in batch["items"] if it["status"] == "pending"]
+                applied = triage.apply_triage_decisions(
+                    proj,
+                    approve_ids=[ids[0]],
+                    overrides={ids[1]: "brain"},
+                    drop_ids=ids[2:],
+                    offline=True,
+                )
+                self.assertGreaterEqual(applied["brain_commits"], 1)
+                self.assertTrue((proj / ".memory" / "events.jsonl").is_file())
+                self.assertTrue(self.ledger.list_memories(proj, scope="workspace"))
 
 
 if __name__ == "__main__":

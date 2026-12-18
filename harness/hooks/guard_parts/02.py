@@ -638,7 +638,9 @@ def _terminal_note(event: dict) -> str:
     return message if isinstance(message, str) else ""
 
 
-def _terminal_note_accepted(message: str) -> bool:
+def _terminal_note_accepted(
+    message: str, *, project: Path | None = None, session_id: str = ""
+) -> bool:
     if not message or not message.strip():
         return False
     folded = message.casefold()
@@ -649,7 +651,10 @@ def _terminal_note_accepted(message: str) -> bool:
         if pattern is None or pattern.search(message) is None:
             return False
     if not enhancement_errors(message):
-        return session_scratch is not None and session_scratch.note_has_valid_close(message)
+        if session_scratch is not None and session_scratch.note_has_valid_close(message):
+            return True
+        if session_id and _has_staged_triage(project, session_id):
+            return True
     return False
 
 
@@ -734,7 +739,11 @@ def _terminal_unpaid(event: dict, session_id: str) -> bool:
         return False
     if _in_flight_background(event) or _delegates_still_open(event, session_id):
         return False
-    return not _terminal_note_accepted(_terminal_note(event))
+    return not _terminal_note_accepted(
+        _terminal_note(event),
+        project=Path(str(event.get("cwd") or Path.cwd())),
+        session_id=session_id,
+    )
 
 
 def _terminal_reflection_reason(event: dict, session_id: str) -> str:
@@ -753,7 +762,11 @@ def _terminal_reflection_reason(event: dict, session_id: str) -> str:
             str(event.get("hook_event_name") or "") != "SubagentStop"
             and str(event.get("reason") or "").strip().casefold() not in _IGNORED_STOP_REASONS
             and not reflection.has_valid_terminal_receipt(session_id)
-            and _terminal_note_accepted(_terminal_note(event))
+            and _terminal_note_accepted(
+                _terminal_note(event),
+                project=Path(str(event.get("cwd") or Path.cwd())),
+                session_id=session_id,
+            )
         ):
             elapsed = (
                 reflection.plan_elapsed_seconds(session_id)
