@@ -79,13 +79,16 @@ def sanitize_finding(text: str, *, target: str = "brain", project: Path | None =
     if scrub := getattr(heal, "_scrub_secrets", None):
         s = scrub(s, project=project)
     s = re.sub(r"(?i)((?:api[_-]?key|secret|password|passwd|access[_-]?token|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{4,})", r"\1[REDACTED]", s)
-    s = _HOME_RE.sub("<home>", _HRSD_RE.sub("<client-workspace>", _MAIL_RE.sub("<email>", s)))
     if (res_ext := getattr(heal, "resolve_external_brain", None)) and (ext := res_ext(None)) and (lm := getattr(heal, "_load_external_brain_manifest", None)):
         for ex in lm(ext).get("excludedPaths") or []:
             if xs := _s(ex):
-                s = s.replace(xs, "<excluded-path>")
-                if (bn := Path(xs).name).casefold().startswith("hrsd-"):
+                ep = Path(os.path.expandvars(xs)).expanduser()
+                cands = {xs, str(ep)} | ({str(ep.resolve())} if ep.exists() else set())
+                for c in sorted(cands, key=len, reverse=True):
+                    s = s.replace(c, "<excluded-path>")
+                if (bn := ep.name).casefold().startswith("hrsd-"):
                     s = s.replace(bn, "<client-workspace>")
+    s = _HOME_RE.sub("<home>", _HRSD_RE.sub("<client-workspace>", _MAIL_RE.sub("<email>", s)))
     if target in {"upstream", "external-brain"}:
         if project is not None:
             for c in {str(project), str(root)}:
@@ -120,24 +123,20 @@ def collect_session_findings(project: Path | None, session_id: str, *, note: str
     def _pt(t: Any, ld: str = "single-loop") -> tuple[str, list[str]]:
         return rp.classify_portability(str(t or ""), loop_depth=ld) if rp else ("upstream-harness", ["harness"])
 
-    def _add(raw: Any, nat: str, src: str, pol: str = "", sf: list[str] | None = None, ld: str = "single-loop",
-             pt: str = "workspace-local", tr: str = "", url: str = "", meta: dict[str, Any] | None = None) -> None:
+    def _add(raw: Any, nat: str, src: str, pol: str = "", sf: list[str] | None = None, ld: str = "single-loop", pt: str = "workspace-local", tr: str = "", url: str = "", meta: dict[str, Any] | None = None) -> None:
         if not (rc := " ".join(str(raw or "").split())) or rc.casefold() in _FILL:
             return
         with contextlib.suppress(ValueError):
             bt, ut = sanitize_finding(rc, target="brain", project=proj), sanitize_finding(rc, target="upstream", project=proj)
             if (f := _fp(bt, nat)) not in seen:
                 seen.add(f)
-                out.append({"fingerprint": f, "text": bt, "sanitized_text": bt, "upstream_text": ut, "nature": nat, "polarity": pol,
-                            "source": src, "surfaces": list(sf or ["workflow"]), "loop_depth": ld, "portability_class": pt,
-                            "target_repo": tr or (repo or ""), "url": url, "meta": dict(meta or {})})
+                out.append({"fingerprint": f, "text": bt, "sanitized_text": bt, "upstream_text": ut, "nature": nat, "polarity": pol, "source": src, "surfaces": list(sf or ["workflow"]), "loop_depth": ld, "portability_class": pt, "target_repo": tr or (repo or ""), "url": url, "meta": dict(meta or {})})
 
     if isinstance(note, str) and note.strip() and rp:
         pd = rp.parse_retrospective(note)
         ld = _s(pd.get("loop_depth"), "single-loop")
         for r in pd.get("rules") or []:
-            _add(r.get("canonical_text") or r.get("text"), "behavior", "retro_parser", _s(r.get("polarity")),
-                 r.get("surfaces"), _s(r.get("loop_depth"), "single-loop"), _s(r.get("portability_class"), "workspace-local"), meta={"section": r.get("section", "")})
+            _add(r.get("canonical_text") or r.get("text"), "behavior", "retro_parser", _s(r.get("polarity")), r.get("surfaces"), _s(r.get("loop_depth"), "single-loop"), _s(r.get("portability_class"), "workspace-local"), meta={"section": r.get("section", "")})
         for e in pd.get("enhancements") or []:
             if _s(e.get("kind")).lower() in {"awaiting approval", "awaiting confirmation"}:
                 pt, sf = _pt(e.get("text"), ld)
@@ -210,8 +209,7 @@ def classify_finding(finding: dict[str, Any] | str, *, project: Path | None = No
     else:
         b_targets, why, conf = ["local-retro", "local-chaosbrain"], "workspace lesson", 0.75
 
-    return {**item, "disposition": disp, "nature": nat, "brain_targets": b_targets, "issue_repo": irepo, "rationale": why,
-            "confidence": conf, "sanitized_text": bt, "upstream_text": ut, "fingerprint": item.get("fingerprint") or _fp(bt, nat)}
+    return {**item, "disposition": disp, "nature": nat, "brain_targets": b_targets, "issue_repo": irepo, "rationale": why, "confidence": conf, "sanitized_text": bt, "upstream_text": ut, "fingerprint": item.get("fingerprint") or _fp(bt, nat)}
 
 
 def _gh_run(argv: list[str]) -> subprocess.CompletedProcess[str]:
@@ -331,14 +329,18 @@ def stage_triage_batch(project: Path | None, findings: list[dict[str, Any]], *, 
         clf = classify_finding(raw, project=proj)
         if not clf.get("sanitized_text"):
             continue
+        fp, prev = str(clf["fingerprint"]), by_fp.get(str(clf["fingerprint"]))
+        if prev and prev.get("status") in {"applied", "dropped"}:
+            continue
         dd = dedupe_finding(clf, project=proj, gh_runner=gh_runner)
         gh_st.add(_s(dd.get("gh_dedupe"), "skipped"))
         clf["dedupe"] = dd
         if dd.get("duplicate"):
             clf["recommended_disposition"], clf["disposition"], clf["rationale"] = clf["disposition"], "drop-duplicate", f"duplicate ({dd['matched_in']}: {dd['matched_ref']})"
-        fp, prev = str(clf["fingerprint"]), by_fp.get(str(clf["fingerprint"]))
         tid = _s(prev.get("id")) if (prev and prev.get("status") in {"pending", "deferred", "offline-queued"}) else rl._next_id(seq, "TRI")
-        row = {"id": tid, "session_id": _s(session_id), "episode_id": _s(episode_id), "status": "dropped" if clf["disposition"] == "drop-duplicate" else "pending", "created_at": (prev or {}).get("created_at") or now, "updated_at": now, **clf}
+        st = "dropped" if clf["disposition"] == "drop-duplicate" else (_s(prev.get("status")) if (prev and prev.get("status") in {"deferred", "offline-queued"}) else "pending")
+        keep = {k: prev[k] for k in ("defer_sessions", "enhancement_url", "tracked_url", "brain_committed") if prev and k in prev}
+        row = {"id": tid, "session_id": _s(session_id), "episode_id": _s(episode_id), "status": st, "created_at": (prev or {}).get("created_at") or now, "updated_at": now, **keep, **clf}
         if prev and prev.get("id") == tid:
             items[items.index(prev)] = row
         else:
@@ -385,7 +387,10 @@ def _issue_body(project: Path, item: dict[str, Any]) -> str:
 
 def _apply_override(it: dict[str, Any], rd: str, proj: Path) -> bool:
     if rd.startswith("repo:"):
-        it["issue_repo"], it["disposition"] = rd.split(":", 1)[1].strip(), "track-as-enhancement"
+        rv = rd.split(":", 1)[1].strip()
+        if not _REPO_RE.fullmatch(rv):
+            raise ValueError(f"invalid repo override: {rd}")
+        it["issue_repo"], it["disposition"] = rv, "track-as-enhancement"
         return True
     if (mp := _DEST.get(rd.casefold())) is None:
         raise ValueError(f"unsupported override destination: {rd}")
@@ -481,14 +486,16 @@ def apply_triage_decisions(
         if (ov_k is not None and not _apply_override(it, ov_m[ov_k], proj)) or str(it.get("disposition") or "distill-to-brain") == "drop-duplicate":
             it.update({"status": "dropped", "updated_at": now})
             dropped.append(it)
+            _pend(pid, "reject", reason="dropped in retro triage")
             continue
 
         disp = str(it.get("disposition") or "distill-to-brain")
-        if disp in {"distill-to-brain", "both"}:
+        if disp in {"distill-to-brain", "both"} and not it.get("brain_committed"):
             pol = _s(it.get("polarity") or ("STOP" if it.get("nature") == "prevention" else "KEEP")).upper()
             rules.append({"polarity": pol if pol in {"KEEP", "STOP", "START"} else "KEEP", "canonical_text": _s(it.get("sanitized_text") or it.get("text")), "loop_depth": _s(it.get("loop_depth"), "single-loop"), "portability_class": _s(it.get("portability_class"), "workspace-local"), "surfaces": list(it.get("surfaces") or ["workflow"]), "nature": _s(it.get("nature"), "behavior")})
             if "external-brain" in (it.get("brain_targets") or []) and (we := getattr(heal, "write_external_brain_lesson", None)):
                 ext_res.append(we(proj, it, confirmed=True))
+            it["brain_committed"] = True
 
         if disp in {"track-as-enhancement", "both"} and it.get("issue_repo"):
             if url := _exec_gh(proj, it, gh_runner, offline):
@@ -500,8 +507,8 @@ def apply_triage_decisions(
         it["updated_at"] = now
         if it["status"] == "applied":
             applied.append(it)
-        tu = it.get("tracked_url")
-        _pend(pid, "approve", target="upstream" if tu else ("user" if it.get("portability_class") == "user-global" else "local"), track_url=tu)
+            tu = it.get("tracked_url")
+            _pend(pid, "approve", target="upstream" if tu else ("user" if it.get("portability_class") == "user-global" else "local"), track_url=tu)
 
     bcommits = 0
     if rules:

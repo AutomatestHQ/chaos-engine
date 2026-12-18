@@ -611,17 +611,15 @@ _SECRET_ASSIGN_RE = re.compile(
 
 def _scrub_secrets(text: str, *, project: Path | None = None) -> str:
     """Redact credential/token patterns and known env secret values before knowledge persistence."""
-    cleaned = _SECRET_TOKEN_RE.sub("[REDACTED]", str(text or ""))
-    cleaned = _SECRET_ASSIGN_RE.sub(r"\1[REDACTED]", cleaned)
-    sg = _sibling_module("secret_guard")
-    if sg is not None and hasattr(sg, "_env_values"):
-        try:
-            for raw_val in sg._env_values():
-                s = raw_val.decode("utf-8", errors="ignore")
-                if len(s) >= 8 and s in cleaned:
+    cleaned = _SECRET_ASSIGN_RE.sub(r"\1[REDACTED]", _SECRET_TOKEN_RE.sub("[REDACTED]", str(text or "")))
+    for k, v in os.environ.items():
+        if len(v) >= 8 and re.search(r"(?:KEY|SECRET|TOKEN|PASS|AUTH|CREDENTIAL)", k, re.I) and v in cleaned:
+            cleaned = cleaned.replace(v, "[REDACTED]")
+    if project is not None and (sv := getattr(_sibling_module("secret_guard"), "secret_values", None)):
+        with contextlib.suppress(Exception):
+            for raw_val in sv(Path(project), [".env", ".env.local"]):
+                if len(s := raw_val.decode("utf-8", errors="ignore")) >= 8 and s in cleaned:
                     cleaned = cleaned.replace(s, "[REDACTED]")
-        except Exception:
-            pass
     return cleaned
 
 
@@ -720,7 +718,8 @@ def _is_client_or_excluded(project: Path | None, ext_root: Path) -> bool:
         return True
     for raw in _load_external_brain_manifest(ext_root).get("excludedPaths") or []:
         if rs := str(raw or "").strip():
-            ex = Path(rs).resolve() if Path(rs).exists() else Path(rs)
+            ep = Path(os.path.expandvars(rs)).expanduser()
+            ex = ep.resolve() if ep.exists() else ep
             if rp == ex or ex in rp.parents:
                 return True
     return False
@@ -729,9 +728,8 @@ def _is_client_or_excluded(project: Path | None, ext_root: Path) -> bool:
 def resolve_external_brain(project: Path | None = None) -> Path | None:
     """Resolve external brain root, enforcing `manifest.json` `excludedPaths` & `hrsd-*` firewall."""
     raw = os.environ.get("CHAOS_ENGINE_EXTERNAL_BRAIN", "").strip()
-    if not raw:
-        up = _sibling_module("user_paths")
-        cfg_p = (Path(up.config_dir()) if hasattr(up, "config_dir") else Path.home() / ".config" / "chaos-engine") / "external-brain.json"
+    if not raw and (up := _sibling_module("user_paths")) and hasattr(up, "config_dir"):
+        cfg_p = Path(up.config_dir()) / "external-brain.json"
         if cfg_p.is_file() and not cfg_p.is_symlink():
             with contextlib.suppress(OSError, ValueError):
                 if isinstance(cfg := json.loads(cfg_p.read_text(encoding="utf-8")), dict):

@@ -765,8 +765,9 @@ def _stage_session_notes(project: Path, session_id: str, notes: list[dict]) -> l
             code, out = budget_runner(argv)
             return type("_GhRes", (), {"returncode": code, "stdout": out})()
 
-        res = rt.stage_triage_batch(project, findings, session_id=session_id, gh_runner=_bounded_gh)
-        return [it for it in (res.get("items") or []) if isinstance(it, dict) and it.get("status") == "pending"]
+        runner = None if os.environ.get("CHAOS_ENGINE_OFFLINE", "").strip() == "1" else _bounded_gh
+        res = rt.stage_triage_batch(project, findings, session_id=session_id, gh_runner=runner)
+        return [it for it in (res.get("items") or []) if isinstance(it, dict) and it.get("session_id") == session_id and it.get("status") == "pending"]
     except Exception:
         return []
 

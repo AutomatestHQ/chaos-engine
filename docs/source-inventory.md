@@ -85,7 +85,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | collections | stdlib | 44,71,75,76,81,82,88,94,95,96,120,121,137,148,158,159,184,201,212,244,245,248,249,250,267,270,272,278,298,301,306,346,347 | required | all | python | runtime | fails closed |
 | concurrent | stdlib | 27,346,347 | required | all | python | runtime | fails closed |
 | configparser | stdlib | 32 | required | all | python | runtime | fails closed |
-| contextlib | stdlib | 67,71,75,76,78,81,82,87,92,93,95,96,121,124,148,166,180,199,202,204,212,238,251,260,262,265,278,279,286,295,301,318,336,346,347,353 | required | all | python | runtime | fails closed |
+| contextlib | stdlib | 67,71,75,76,78,81,82,87,92,93,95,96,121,124,129,148,166,180,199,202,204,212,238,251,260,262,265,278,279,286,295,301,318,336,346,347,353 | required | all | python | runtime | fails closed |
 | contextvars | stdlib | 146 | required | all | python | runtime | fails closed |
 | copy | stdlib | 244 | required | all | python | runtime | fails closed |
 | csv | stdlib | 51,61 | required | all | python | runtime | fails closed |

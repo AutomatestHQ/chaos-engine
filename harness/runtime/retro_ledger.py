@@ -736,23 +736,10 @@ def ingest_retrospective(
             ledger["episodes"] = episodes
             ingested_keys = [str(k) for k in (ledger.get("ingested_keys") or []) if isinstance(k, str)]
 
-            existing_ep = next(
-                (
-                    e
-                    for e in reversed(episodes)
-                    if isinstance(e, dict)
-                    and str(e.get("session_id") or "") == sid
-                    and str(e.get("content_hash") or "") == msg_hash
-                ),
-                None,
-            )
+            existing_ep = next((e for e in reversed(episodes) if isinstance(e, dict) and str(e.get("session_id") or "") == sid and str(e.get("content_hash") or "") == msg_hash), None)
             if existing_ep is not None or dedupe_key in ingested_keys:
                 mem_doc = _read_json(rdir / "behavioral-memories.json", _empty_memories())
-                active_exp = sum(
-                    1
-                    for m in (mem_doc.get("items") or [])
-                    if isinstance(m, dict) and m.get("polarity") == "START" and m.get("status") == "experimenting"
-                )
+                active_exp = sum(1 for m in (mem_doc.get("items") or []) if isinstance(m, dict) and m.get("polarity") == "START" and m.get("status") == "experimenting")
                 dup_payload = (existing_ep or (episodes[-1] if episodes else {"id": "EP-dup"}), active_exp)
                 raise StopIteration
 
@@ -763,49 +750,24 @@ def ingest_retrospective(
             ep_id = _next_episode_id(ledger, episodes, day_tag)
             compilation = " ".join(parsed["sections"]["what_happened"][:2] + parsed["sections"]["why_it_happened"][:2])[:280]
             episode = {
-                "id": ep_id,
-                "session_id": sid,
-                "content_hash": msg_hash,
-                "loop_depth": parsed["loop_depth"],
-                "surprise_quadrant": surprise,
-                "what_happened": parsed["sections"]["what_happened"],
-                "why_it_happened": parsed["sections"]["why_it_happened"],
-                "next_action": parsed["sections"]["next_action"],
-                "compilation_summary": compilation,
-                "raw_anchors": {
-                    "commit_sha": commit_sha or "",
-                    "changed_surfaces": list(changed_surfaces or []),
-                    "session_id": sid,
-                },
-                "created_at": now,
+                "id": ep_id, "session_id": sid, "content_hash": msg_hash, "loop_depth": parsed["loop_depth"],
+                "surprise_quadrant": surprise, "what_happened": parsed["sections"]["what_happened"],
+                "why_it_happened": parsed["sections"]["why_it_happened"], "next_action": parsed["sections"]["next_action"],
+                "compilation_summary": compilation, "created_at": now,
+                "raw_anchors": {"commit_sha": commit_sha or "", "changed_surfaces": list(changed_surfaces or []), "session_id": sid},
             }
             episodes.append(episode)
-            ledger["episodes"] = episodes[-200:]
-            ingested_keys.append(dedupe_key)
-            ledger["ingested_keys"] = ingested_keys[-MAX_INGESTED_KEYS:]
+            ledger["episodes"], ingested_keys = episodes[-200:], [*ingested_keys, dedupe_key][-MAX_INGESTED_KEYS:]
+            ledger["ingested_keys"] = ingested_keys
 
             mem_doc = _read_json(rdir / "behavioral-memories.json", _empty_memories())
             items: list[dict[str, Any]] = list(mem_doc.get("items") or [])
-            persisted_now: list[dict[str, Any]] = []
-            superseded_now: list[dict[str, Any]] = []
-            staged_memories: list[dict[str, Any]] = []
+            persisted_now, superseded_now, staged_memories = [], [], []
             if stage_only:
                 active_experiments = sum(1 for m in items if m.get("polarity") == "START" and m.get("status") == "experimenting")
-                staged_memories = [
-                    {
-                        "polarity": r["polarity"],
-                        "scope": "user-global" if r["portability_class"] in {"upstream-harness", "user-global"} else "workspace-local",
-                        "text": r["canonical_text"],
-                        "loop_depth": r["loop_depth"],
-                        "surfaces": r["surfaces"],
-                        "portability_class": r["portability_class"],
-                    }
-                    for r in parsed["rules"]
-                ]
+                staged_memories = [{"polarity": r["polarity"], "scope": "user-global" if r["portability_class"] in {"upstream-harness", "user-global"} else "workspace-local", "text": r["canonical_text"], "loop_depth": r["loop_depth"], "surfaces": r["surfaces"], "portability_class": r["portability_class"]} for r in parsed["rules"]]
             else:
-                persisted_now, superseded_now, active_experiments = _reconcile_rules(
-                    items, parsed["rules"], ep_id=ep_id, commit_sha=commit_sha, surprise=surprise, compilation=compilation, now=now
-                )
+                persisted_now, superseded_now, active_experiments = _reconcile_rules(items, parsed["rules"], ep_id=ep_id, commit_sha=commit_sha, surprise=surprise, compilation=compilation, now=now)
                 mem_doc["items"] = _evict_memories(items)
 
             pend_doc = _read_json(rdir / "pending-approvals.json", _empty_pending())
@@ -819,50 +781,22 @@ def ingest_retrospective(
                 clean_title = title.strip()
                 if not clean_title or clean_title.casefold() in existing_titles or _rule_sig(clean_title) in rejected_sigs:
                     return
-                apr_id = _next_id(pend_items, "APR")
                 row = {
-                    "id": apr_id,
-                    "origin_section": origin,
-                    "source_memory_id": source_id,
-                    "candidate_kind": kind,
-                    "portability_class": portability,
-                    "loop_depth": loop_depth,
-                    "title": clean_title[:160],
-                    "rationale": compilation[:200],
-                    "target_surface": ", ".join(surfaces),
-                    "proof_anchor": ep_id,
-                    "status": "pending",
-                    "tracked_url": None,
-                    "created_at": now,
-                    "updated_at": now,
+                    "id": _next_id(pend_items, "APR"), "origin_section": origin, "source_memory_id": source_id,
+                    "candidate_kind": kind, "portability_class": portability, "loop_depth": loop_depth,
+                    "title": clean_title[:160], "rationale": compilation[:200], "target_surface": ", ".join(surfaces),
+                    "proof_anchor": ep_id, "status": "pending", "tracked_url": None, "created_at": now, "updated_at": now,
                 }
                 pend_items.append(row)
                 existing_titles.add(clean_title.casefold())
                 pending_now.append(row)
 
             for draft in parsed["awaiting_approval"]:
-                _enqueue(
-                    draft,
-                    origin="enhancements",
-                    kind="explicit-awaiting-approval",
-                    portability="upstream-harness",
-                    loop_depth=parsed["loop_depth"],
-                    surfaces=["harness"],
-                    source_id=None,
-                )
+                _enqueue(draft, origin="enhancements", kind="explicit-awaiting-approval", portability="upstream-harness", loop_depth=parsed["loop_depth"], surfaces=["harness"], source_id=None)
             for mem in (staged_memories if stage_only else persisted_now):
                 if mem.get("scope") == "user-global" and (mem.get("loop_depth") == "double-loop" or "hooks" in mem.get("surfaces", []) or "cli" in mem.get("surfaces", [])):
-                    _enqueue(
-                        str(mem.get("text") or ""),
-                        origin=f"{str(mem.get('polarity') or '').lower()}_doing",
-                        kind="double-loop-gate" if mem.get("loop_depth") == "double-loop" else "upstream-enhancement",
-                        portability="upstream-harness",
-                        loop_depth=str(mem.get("loop_depth") or "single-loop"),
-                        surfaces=list(mem.get("surfaces") or ["harness"]),
-                        source_id=str(mem.get("id")) if mem.get("id") else None,
-                    )
+                    _enqueue(str(mem.get("text") or ""), origin=f"{str(mem.get('polarity') or '').lower()}_doing", kind="double-loop-gate" if mem.get("loop_depth") == "double-loop" else "upstream-enhancement", portability="upstream-harness", loop_depth=str(mem.get("loop_depth") or "single-loop"), surfaces=list(mem.get("surfaces") or ["harness"]), source_id=str(mem.get("id")) if mem.get("id") else None)
             pend_doc["items"] = pend_items
-
             _atomic_write_json(rdir / "retro-ledger.json", ledger)
             if not stage_only:
                 _atomic_write_json(rdir / "behavioral-memories.json", mem_doc)
@@ -870,19 +804,7 @@ def ingest_retrospective(
     except StopIteration:
         ep_dup, active_exp = dup_payload  # type: ignore[misc]
         digest = wake_up_digest(project, max_bytes=MAX_WAKE_DIGEST_BYTES)
-        return {
-            "state": "default",
-            "duplicate": True,
-            "stage_only": stage_only,
-            "episode": ep_dup,
-            "memories": [],
-            "staged_memories": [],
-            "superseded": [],
-            "pending": [],
-            "active_experiments": active_exp,
-            "digest": digest,
-            "digest_bytes": len(digest.encode("utf-8")),
-        }
+        return {"state": "default", "duplicate": True, "stage_only": stage_only, "episode": ep_dup, "memories": [], "staged_memories": [], "superseded": [], "pending": [], "active_experiments": active_exp, "digest": digest, "digest_bytes": len(digest.encode("utf-8"))}
     except OSError as exc:
         return {"state": "permission-denied", "error": str(exc), "path": str(rdir), "memories": [], "staged_memories": [], "pending": [], "stage_only": stage_only}
 
@@ -899,26 +821,17 @@ def ingest_retrospective(
         with contextlib.suppress(Exception):
             rt = _sibling("retro_triage.py")
             if rt is not None and hasattr(rt, "collect_session_findings") and hasattr(rt, "stage_triage_batch"):
-                findings = rt.collect_session_findings(project, sid, note=message)
-                triage_doc = rt.stage_triage_batch(project, findings, session_id=sid, episode_id=ep_id)
+                triage_doc = rt.stage_triage_batch(project, rt.collect_session_findings(project, sid, note=message), session_id=sid, episode_id=ep_id)
     else:
         _maybe_export_git_tracked(project)
         _bridge_heuristics(project, parsed["rules"], sid)
 
     digest = wake_up_digest(project, max_bytes=MAX_WAKE_DIGEST_BYTES)
     return {
-        "state": ui_state,
-        "duplicate": False,
-        "stage_only": stage_only,
-        "episode": episode,
-        "memories": persisted_now,
-        "staged_memories": staged_memories,
-        "superseded": superseded_now,
-        "pending": pending_now,
-        "triage": triage_doc,
-        "active_experiments": active_experiments,
-        "digest": digest,
-        "digest_bytes": len(digest.encode("utf-8")),
+        "state": ui_state, "duplicate": False, "stage_only": stage_only, "episode": episode,
+        "memories": persisted_now, "staged_memories": staged_memories, "superseded": superseded_now,
+        "pending": pending_now, "triage": triage_doc, "active_experiments": active_experiments,
+        "digest": digest, "digest_bytes": len(digest.encode("utf-8")),
     }
 
 

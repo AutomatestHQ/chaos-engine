@@ -210,7 +210,7 @@ def render_triage_card(
         return f"[retro-triage:{ui_state}] {payload.get('error') or ui_state}\n" if ui_state in {"error", "permission-denied"} else ""
     cols = max(24, int(active_caps.width or 80))
     max_w = max(20, cols - 1)
-    if active_mode == "log" or (active_caps.color in {"", "none"} and not active_caps.tty):
+    if active_mode == "log" or (mode is None and active_caps.color in {"", "none"} and not active_caps.tty):
         lines = []
         for idx, it in enumerate(items, 1):
             dest = ", ".join(it.get("brain_targets") or []) + (f" + gh:{it['issue_repo']}" if it.get("issue_repo") else "")
@@ -225,7 +225,7 @@ def render_triage_card(
         "# | ID      | Disposition          | Destination             | Dedupe",
     ]
     for idx, it in enumerate(items, 1):
-        dest = "+".join([",".join(it["brain_targets"])] * bool(it.get("brain_targets")) + ([f"gh:{it['issue_repo']}"] if it.get("issue_repo") else [])) or "-"
+        dest = "+".join([",".join(it.get("brain_targets") or [])] * bool(it.get("brain_targets")) + ([f"gh:{it['issue_repo']}"] if it.get("issue_repo") else [])) or "-"
         dd = it.get("dedupe") or {}
         content.append(f"{idx} | {str(it.get('id') or ''):7s} | {str(it.get('disposition') or ''):20s} | {dest[:23]:23s} | {'DUP(' + str(dd.get('matched_in')) + ')' if dd.get('duplicate') else str(dd.get('gh_dedupe') or 'ok')}")
         content.append(f"  Finding: {it.get('sanitized_text') or it.get('text') or ''}")

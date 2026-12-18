@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_app = sub.add_parser("approve")
     p_app.add_argument("id")
-    p_app.add_argument("--target", choices=("local", "user", "upstream"), default="local")
+    p_app.add_argument("--target", choices=("local", "user", "upstream"), default=None)
     p_app.add_argument("--track-url")
     p_app.add_argument("--execute", action="store_true")
     p_app.add_argument("--json", action="store_true")
@@ -209,8 +209,8 @@ def main(argv: list[str] | None = None) -> int:
             findings = triage.collect_session_findings(project, args.session_id, note=note_text)
             if findings:
                 res = triage.stage_triage_batch(project, findings, session_id=args.session_id)
-            elif args.refresh_dedupe and res.get("items"):
-                res = triage.stage_triage_batch(project, res["items"], session_id=args.session_id or res.get("session_id", ""))
+            elif args.refresh_dedupe and (act := [r for r in (res.get("items") or []) if r.get("status") not in {"applied", "dropped"}]):
+                res = triage.stage_triage_batch(project, act, session_id=args.session_id or res.get("session_id", ""))
         _emit(res, as_json=args.json, render_state=str(res.get("state") or "default"))
         return 0
 
@@ -238,8 +238,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd in {"approve", "reject", "defer"}:
         if args.cmd == "approve" and getattr(args, "execute", False):
-            ov = {args.id: args.target} if args.target != "local" else None
-            t_res = _sibling("retro_triage.py").apply_triage_decisions(project, approve_ids=[args.id], overrides=ov)
+            ov = {args.id: args.target} if args.target else None
+            t_res = _sibling("retro_triage.py").apply_triage_decisions(project, approve_ids=[args.id], overrides=ov, offline=bool(args.track_url))
+            if args.track_url:
+                try:
+                    ledger.update_pending_status(project, args.id, "approve", target=args.target or "upstream", track_url=args.track_url)
+                except KeyError:
+                    pass
             if t_res.get("applied") or t_res.get("offline_queued"):
                 _emit(t_res, as_json=args.json, render_state=str(t_res.get("state") or "default"))
                 return 0
@@ -248,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
                 project,
                 args.id,
                 args.cmd,
-                target=getattr(args, "target", "local"),
+                target=getattr(args, "target", None) or "local",
                 track_url=getattr(args, "track_url", None),
                 reason=getattr(args, "reason", ""),
                 sessions=getattr(args, "sessions", 3),

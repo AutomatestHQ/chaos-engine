@@ -238,11 +238,13 @@ class Retro787Test(unittest.TestCase):
                 self.assertTrue(dd["duplicate"])
                 self.assertEqual("github_issue", dd["matched_in"])
 
-                # CLI retro triage + approve --execute
+                # CLI retro triage + approve --execute + refresh-dedupe idempotence
                 rc = cli.main(["triage", "--session-id", "s-cli", "--note", "What happened: x\nWhy: parser gate\nKeep: always validate paths\nStop: skip stderr\nStart: run retro triage\nNext action: apply\n## Enhancements\n- awaiting confirmation: stage triage gate\n", "--json"])
                 self.assertEqual(0, rc)
                 rc_app = cli.main(["apply", "--approve-all", "--offline", "--json"])
                 self.assertEqual(0, rc_app)
+                self.assertEqual(0, cli.main(["triage", "--refresh-dedupe", "--json"]))
+                self.assertRaises(ValueError, triage._apply_override, {}, "repo:bad", proj)
 
 
 if __name__ == "__main__":

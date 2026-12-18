@@ -375,21 +375,21 @@ class RetroLaneBTest(unittest.TestCase):
                     out = render.render_triage_card(batch, mode=mode)
                     if mode == "quiet":
                         self.assertEqual("", out)
+                    elif mode == "tty":
+                        self.assertIn("CHAOSENGINE RETRO TRIAGE", out)
                     else:
                         self.assertTrue(out.strip())
 
-                # Apply with per-item override & drop (offline GH creates prefilled fallback URL)
+                # Apply with per-item override & drop (offline GH preserves pending-approvals until tracked & skips re-weight)
                 ids = [it["id"] for it in batch["items"] if it["status"] == "pending"]
-                applied = triage.apply_triage_decisions(
-                    proj,
-                    approve_ids=[ids[0]],
-                    overrides={ids[1]: "brain"},
-                    drop_ids=ids[2:],
-                    offline=True,
-                )
+                applied = triage.apply_triage_decisions(proj, approve_ids=[ids[0]], overrides={ids[1]: "brain"}, drop_ids=ids[2:], offline=True)
                 self.assertGreaterEqual(applied["brain_commits"], 1)
                 self.assertTrue((proj / ".memory" / "events.jsonl").is_file())
-                self.assertTrue(self.ledger.list_memories(proj, scope="workspace"))
+                mems = self.ledger.list_memories(proj, scope="workspace")
+                self.assertTrue(mems)
+                if applied["offline_queued"]:
+                    triage.apply_triage_decisions(proj, approve_ids=[applied["offline_queued"][0]["id"]], offline=True)
+                    self.assertEqual(mems[0]["weight"], self.ledger.list_memories(proj, scope="workspace")[0]["weight"])
 
 
 if __name__ == "__main__":
