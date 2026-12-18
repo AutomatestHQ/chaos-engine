@@ -210,6 +210,9 @@ def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
     ):
         assert ob.force_push_block(ROOT, fp) == "force-push-without-approval", fp
     assert ob.relayed_delete_block(f'echo "$({c}\n{cl}\nEOF\n)" | bash') == "relayed-delete-code"
+    assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | bash') == "force-push-without-approval"
+    assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | sh') == "force-push-without-approval"
+    assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)"') is None
     for bad2 in (
         f"cat <<$'EOF'\nhi\nEOF\n{cl}",
         f"cat <<EO\\\nF\n$({d}ABC)\nEOF",

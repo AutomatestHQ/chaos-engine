@@ -122,6 +122,22 @@ def _collapsed_force(command: str) -> bool:
     return any(_FORCE.search(part) for part in segments)
 
 
+_PIPED_SHELL_RE = re.compile(r"\|\s*&?\s*(?:(?:/\S+/)?(?:ba|da|z|a|k)?sh)\b", re.I)
+_HEREDOC_BODY_RE = re.compile(r"<<-?\s*(?:['\"]|\$')?([A-Za-z_][A-Za-z0-9_]*)(?:['\"])?[^\n]*\n(.*?)\n[ \t]*\1(?:\n|$)", re.S)
+
+
+def _piped_shell_force_push(command: str) -> bool:
+    if not command or "push" not in command.casefold() or "|" not in command:
+        return False
+    for m in _HEREDOC_BODY_RE.finditer(command):
+        tail = command[m.end() :]
+        if _PIPED_SHELL_RE.search(tail):
+            body = m.group(2)
+            if any(_has_git_push(p) and (_FORCE.search(p) or _FORCE_WORD.search(_unquoted_code(p))) for p in _hparts(body)):
+                return True
+    return False
+
+
 def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
     text = _normalized(command)
     pieces = _hparts(command or "")
@@ -143,6 +159,7 @@ def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> st
         and not any(_FORCE_WORD.search(_unquoted_code(part)) for part in segments)
         and not borrowed
         and not _collapsed_force(command)
+        and not _piped_shell_force_push(command)
     ):
         return None
     path = _approval_root(root) / ".chaos-engine-state" / "force-push-approval.txt"

@@ -13,7 +13,7 @@ On demand for mobile UI runs.
 
 ## 3. Background Android Control
 
-1. **Route 0 (`ChaosControl` Relay + Queue):** Remote default (`"stop_bg_on_complete": true`, 90s idle `VirtualDisplay` watchdog, `tree` `max_nodes` `60–100`, commit gate) -> [android-background-control.md](android-background-control.md).
+1. **Route 0 (`ChaosControl` v3.2 Relay + Queue):** Remote default (`MAX_APPROVALS = 1` Phase 0–3, dual-slot Android + Desktop, intermediate `"stop_bg_on_complete": false` guard, 90s idle watchdog, 3-layer observation) -> [android-background-control.md](android-background-control.md) · [chaos-control-multidevice-v3.md](chaos-control-multidevice-v3.md).
 2. **Route A (`scripts/android_bg_ctl.py`):** Local ADB `VirtualDisplay`.
 3. **Route B (`shaft-cli` / `shaft-mcp`):** Persistent Appium.
 

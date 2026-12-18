@@ -15,3 +15,4 @@ Opt-in pack (`+0 B` always-loaded L1 growth). Load **one** skill below per task.
 | Mobile resume ANR/freeze elimination, Keystore caching, HWUI cache self-heal, WCAG themes | [mobile-resilience-and-anr-proofing](skills/mobile-resilience-and-anr-proofing/SKILL.md) |
 | Agentic CLI PTY/tmux turn-end vs sub-command exit & prompt detection state machines | [agentic-cli-turn-detection](skills/agentic-cli-turn-detection/SKILL.md) |
 | Soft-wrap unbroken copy, persistent session naming, resize-free HUDs, one-line setup prompts | [mobile-terminal-ux-patterns](skills/mobile-terminal-ux-patterns/SKILL.md) |
+| Sealed Android APK + companion daemon manifest, RSA-4096 cert check, archive & paired handoff | [apk-delivery](skills/apk-delivery/SKILL.md) |

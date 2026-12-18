@@ -132,7 +132,8 @@ _NEGATED_EDIT = re.compile(
     r"\b(?:do not|don't|does not|never)\s+"
     r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)\b"
     r"(?:\s*(?:,\s*(?:or\s+|and\s+)?|\s+(?:or|and|nor)\s+)"
-    r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)\b)*",
+    r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)\b)*"
+    r"|\b(?:edit|modify|change|write|touch|delete|mutate)\s+nothing\b",
     re.IGNORECASE,
 )
 _CONSULT_TYPE = re.compile(r"research|owner[-_\s]?consult|consultant|explore", re.IGNORECASE)
@@ -388,9 +389,7 @@ def brief_ok(text: str) -> bool:
 
 def load_receipt(root: Path, now: float | None = None, *, session_id: str = "") -> dict | None:
     if session_id:
-        scoped = _read_receipt_file(receipt_path(root, session_id), root, now)
-        if scoped is not None:
-            return scoped
+        return _read_receipt_file(receipt_path(root, session_id), root, now)
     return _read_receipt_file(receipt_path(root), root, now)
 
 

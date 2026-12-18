@@ -28,6 +28,7 @@ Open or rewrite a work item without vendoring Spec Kit or `.specify/`. One GitHu
 - **Brain first:** check prior decisions/issues via `tool.py retrieve --store mempalace` and hard invariants via `tool.py memory query` before speccing.
 - **Session handoff:** finish what can land, then open one pickup ticket stating where the next session resumes (never a second pickup ticket).
 - **One item, one problem:** trackers list children; rewrites preserve acceptance and specialize `FR-*` / `SC-*`.
+- **Non-blocking `macos-*` PR gate:** Treat queued, stalled, or runner-reclaimed hosted `macos-*` Actions jobs as non-blocking during PR triage and merge gates when Ubuntu, Windows, and security/governance checks are green; only genuine executed macOS compile/assertion failures block merge.
 - **Taxonomy:** one primary type, one lifecycle, >= 1 subsystem/module; `ready` needs proof plan; `blocked` needs >= 1 https dependency URL.
 - **Repository (`runtime/issue_repository.py`):** harness defects (installer, hooks, skills, doctor, CI, this repo) -> `AutomatestHQ/chaos-engine`; SHAFT_ENGINE product defects -> `ShaftHQ/SHAFT_ENGINE` (vendored `chaos-engine/` does not move harness bugs).
 - **Baby steps:** a multi-file work item decomposes into steps using `runtime/context_budget.micro_brief_budget()` (`DEFAULT_MICRO_BRIEF_CONTEXT = 65536` or `served_context`, at most `2` files, `1` verify command) whenever a small or local writer may implement it.

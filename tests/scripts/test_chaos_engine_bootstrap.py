@@ -31,7 +31,17 @@ COMMIT_TWO = "2" * 40
 
 _TD = tempfile.TemporaryDirectory
 
+class _TDP:
+    def __init__(self):
+        self._t = _TD()
+    def __enter__(self) -> Path:
+        return Path(self._t.__enter__())
+    def __exit__(self, *e):
+        return self._t.__exit__(*e)
 
+
+
+def _proj(t): return Path(t) / "project"
 def _iwd_rv(i, p): i.install_with_dependencies.return_value = p / ".chaos-engine"
 
 
@@ -357,9 +367,9 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_public_full_flow_activates_clients_and_runs_doctor(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             installer = mock.Mock()
             _iwd_rv(installer, project)
             installer.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": ["codex"]}
@@ -376,9 +386,9 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_healthy_install_completes_activate_before_verify(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             installer = mock.Mock()
             _iwd_rv(installer, project)
             installer.load_installed_controller.return_value.activate_detected_plugins.return_value = {"createdPlugins": ["codex"]}
@@ -395,10 +405,10 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_root_pom_xml_enables_maven_tools_without_flag(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             (project / "pom.xml").write_text("<project/>\n", encoding="utf-8")
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             installer = mock.Mock()
             _iwd_rv(installer, project)
             installer.doctor_with_dependencies.return_value = {"status": "healthy", "components": {}, "kernel": {"status": "healthy"}, "hosts": {"status": "healthy"}, "dependencies": {"status": "healthy"}, }
@@ -411,9 +421,9 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_advisory_memory_probe_does_not_fail_verify(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             installer = mock.Mock()
             _iwd_rv(installer, project)
             installer.doctor_with_dependencies.return_value = {
@@ -432,9 +442,9 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_failed_post_install_doctor_keeps_new_install_for_doctor_commands(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             installer = mock.Mock()
             _iwd_rv(installer, project)
             host = installer.load_installed_controller.return_value
@@ -455,10 +465,10 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_failed_doctor_after_unverified_prior_tree_keeps_current_generation(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             (project / ".chaos-engine").mkdir()
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             installer = mock.Mock()
             _iwd_rv(installer, project)
             installer.doctor_with_dependencies.side_effect = RuntimeError("probe failed")
@@ -473,11 +483,11 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_failed_doctor_after_prior_install_with_backup_rolls_back(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             (project / ".chaos-engine").mkdir()
             (project / ".chaos-engine.backup").mkdir()
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             installer = mock.Mock()
             _iwd_rv(installer, project)
             installer.doctor_with_dependencies.side_effect = RuntimeError("probe failed")
@@ -492,7 +502,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_failed_upgrade_doctor_retains_only_the_observed_candidate_commit(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             (project / ".chaos-engine").mkdir()
             (project / ".chaos-engine.backup").mkdir()
@@ -519,7 +529,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         """#6126: missing prior host receipt must not replace InstallHealthError."""
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             (project / ".chaos-engine").mkdir()
             (project / ".chaos-engine.backup").mkdir()
@@ -545,8 +555,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
 
     def test_install_failure_issue_query_includes_filesystem_diagnostics(self):
         module = load()
-        with _TD() as temporary:
-            project = Path(temporary)
+        with _TDP() as project:
             (project / ".chaos-engine-hosts.json").write_text("{}", encoding="utf-8")
             stderr = io.StringIO()
             with mock.patch.object(module.sys, "stderr", stderr):
@@ -580,10 +589,10 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         for interrupt in cases:
             with self.subTest(error=type(interrupt).__name__):
                 with _TD() as temporary:
-                    project = Path(temporary) / "project"
+                    project = _proj(temporary)
                     project.mkdir()
                     (project / "package.json").write_text("{}\n", encoding="utf-8")
-                    opener, _ = self.opener([(COMMIT_ONE, "full")])
+                    opener, _ = self._op1()
                     installer = mock.Mock()
                     _iwd_rv(installer, project)
                     installer.doctor_with_dependencies.side_effect = interrupt
@@ -636,8 +645,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_main_records_install_source_in_local_state_for_maintain(self):
         """A digest manifest names no repository; maintain reads this local record instead."""
         module = load()
-        with _TD() as temporary:
-            project = Path(temporary)
+        with _TDP() as project:
             result = {"status": "installed", "root": str(project / ".chaos-engine"), "commit": COMMIT_ONE}
             argv = ["bootstrap.py", "--project", str(project), "--repository", "Harness/Source", "--branch", "main"]
             with mock.patch.object(module, "install_latest", return_value=result), \
@@ -647,6 +655,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
                 self.assertEqual(0, module.main())
             self.assertEqual({"repository": "Harness/Source", "branch": "main"}, json.loads((project / module.INSTALL_SOURCE_RECORD).read_text(encoding="utf-8")))
 
+    def _op1(self): return self.opener([(COMMIT_ONE, "full")])
     def opener(self, commits: list[tuple[str, str]]):
         calls: list[str] = []
         # Materialize once per opener: Download source issues 1 tree + N blob
@@ -698,7 +707,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
 
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             open_one, calls = self.opener([(COMMIT_ONE, "one")])
 
@@ -733,9 +742,9 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         dependency_module = importlib.util.module_from_spec(dependency)
         dependency.loader.exec_module(dependency_module)
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
-            opener, _ = self.opener([(COMMIT_ONE, "full")])
+            opener, _ = self._op1()
             data_root = Path(temporary).resolve() / "user-data"
             data_variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
 
@@ -782,7 +791,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         dependency_module = importlib.util.module_from_spec(dependency)
         dependency.loader.exec_module(dependency_module)
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
 
             def provisioner(runtime, specification):
@@ -812,7 +821,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_existing_local_install_adopts_git_provenance_through_staged_update(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             installer = module.load_installer(ROOT)
             installer.install(project, ROOT, COMMIT_ONE)
@@ -832,7 +841,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_failed_full_migration_restores_the_prior_local_manifest(self):
         module = load()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             installer = module.load_installer(ROOT)
             installer.install(project, ROOT, COMMIT_ONE)
@@ -849,7 +858,7 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
         module = load()
         for kind in ("github", "other-git", "non-git"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
-                project = Path(temporary) / "project"
+                project = _proj(temporary)
                 project.mkdir()
                 if kind != "non-git":
                     subprocess.run(  # nosec B603 B607 - fixed local Git fixture command.
@@ -1318,8 +1327,7 @@ class InstallerPhase0DownloadTest(unittest.TestCase):
 
     def test_download_504_with_existing_core_is_soft_and_leaves_core(self):
         module = load()
-        with _TD() as temporary:
-            project = Path(temporary)
+        with _TDP() as project:
             before = self._core(project, COMMIT_ONE)
             stream = io.StringIO()
             reporter = module.InstallReporter(stream=stream)
@@ -1348,8 +1356,7 @@ class InstallerPhase0DownloadTest(unittest.TestCase):
 
     def test_download_504_with_existing_core_exits_zero(self):
         module = load()
-        with _TD() as temporary:
-            project = Path(temporary)
+        with _TDP() as project:
             before = self._core(project, COMMIT_ONE)
             stderr = io.StringIO()
             stdout = io.StringIO()
@@ -1374,8 +1381,7 @@ class InstallerPhase0DownloadTest(unittest.TestCase):
 
     def test_download_504_on_fresh_install_is_a_hard_download_failure(self):
         module = load()
-        with _TD() as temporary:
-            project = Path(temporary)
+        with _TDP() as project:
             stderr = io.StringIO()
             stdout = io.StringIO()
             argv = ["bootstrap.py", "--project", str(project), "--repository", "ShaftHQ/SHAFT_ENGINE", "--branch", "main", "--skip-tools", ]
@@ -1706,15 +1712,13 @@ class InstallerPhase0DownloadTest(unittest.TestCase):
                     self.assertFalse(list(destination.rglob("profile.json")))
                     self.assertFalse(list(destination.rglob("addon.json")))
 
-                with _TD() as temporary:
-                    project = Path(temporary)
+                with _TDP() as project:
                     with mock.patch.object(module.time, "sleep"), mock.patch.object(module, "resolve_local_clone", return_value=None), self.assertRaisesRegex(RuntimeError, r"unable to download"):
                         module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=opener(fail))
                     self.assertFalse((project / ".chaos-engine").exists())
                     self.assertFalse((project / "shaft-skills").exists())
 
-                with _TD() as temporary:
-                    project = Path(temporary)
+                with _TDP() as project:
                     before = self._core(project, COMMIT_ONE)
                     with mock.patch.object(module.time, "sleep"), mock.patch.object(module, "resolve_local_clone", return_value=None):
                         result = module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=opener(fail))
@@ -1801,8 +1805,7 @@ class Issue657BootstrapOrderAndUxTests(unittest.TestCase):
         reporter = module.InstallReporter(stream=stream)
         reporter.failure_cause = ("Doctor recovery-required (18/19) — 1 blocking check(s) failed\n" "! plugins: Detected client marketplace/plugin activation is unhealthy.")
         doctor = {"status": "recovery-required", "components": {"plugins": {"status": "recovery-required", "taskImpact": "required", "detail": "Detected client marketplace/plugin activation is unhealthy.", }}, }
-        with _TD() as temporary:
-            project = Path(temporary)
+        with _TDP() as project:
             module.emit_install_failure(
                 "CE-INSTALL-FAILED",
                 module.InstallHealthError("Verify installation", doctor),

@@ -1420,3 +1420,19 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
     with mock.patch.object(Path, "open", autospec=True, side_effect=fail_o):
         assert rec(rev, fr, tool_call_id="cr-3", session_id="sess-c") == "delegation ladder: cannot record the review round."
     assert not (fr / ".chaos-engine-state" / "review-rounds.json").exists()
+
+
+def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> None:
+    repo = tmp_path / "repo-980"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine-state").mkdir()
+    prompt = "Round: R1 read-only adversarial review. Inspect exec, eval, import, bypass, delete edge cases and edit nothing."
+    ti = {"TypeName": "adversarial-reviewer", "Role": "Reviewer R1", "Prompt": prompt}
+    assert GATE.classify("invoke_subagent", ti, ()) == "review"
+    # Legacy shared delegation-receipt.json must not bleed into a session-scoped caller.
+    GATE.receipt_path(repo).write_text(
+        json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": 1_000.0}),
+        encoding="utf-8",
+    )
+    assert GATE.load_receipt(repo, now=1_001.0) is not None
+    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-isolated-980") is None

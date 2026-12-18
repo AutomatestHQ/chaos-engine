@@ -53,6 +53,8 @@ class MergeGateTests(unittest.TestCase):
     def reason(self, command, snapshot):
         return self.guard.merge_before_ready_reason(command, probe=lambda _target: snapshot)
 
+    def _mrr(self, s): return self.guard.merge_readiness_reason(s)
+
     def test_in_progress_check_has_not_finished(self):
         snapshot = ready(checks=[{"name": "installer", "status": "IN_PROGRESS", "conclusion": ""}])
         self.assertIn("installer has not finished", self.reason("gh pr merge 76 --merge", snapshot))
@@ -337,6 +339,9 @@ class InstallerContractMergeGateTests(unittest.TestCase):
     def setUpClass(cls):
         cls.guard = load()
 
+    def _mrr(self, s):
+        return self.guard.merge_readiness_reason(s)
+
     def test_installer_contract_paths_are_the_installer_surface(self):
         self.assertEqual(("install.py", "bootstrap.py", "runtime/dependencies.py", "install.sh", "install.ps1"), self.guard._INSTALLER_CONTRACT_PATHS)
 
@@ -345,14 +350,14 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         for files in (["runtime/dependencies.py"], ["./runtime/dependencies.py"], ["runtime\\dependencies.py"]):
             with self.subTest(files=files):
                 snapshot = ready(checks=[_required_green(), cell], files=files, mergeStateStatus="UNSTABLE")
-                reason = self.guard.merge_readiness_reason(snapshot)
+                reason = self._mrr(snapshot)
                 self.assertIn("installer-contract", reason)
                 self.assertIn("ubuntu-latest upgrade empty", reason)
                 self.assertNotIn("UNSTABLE", reason)
 
     def test_workflow_name_blocks_an_installer_diff(self):
         snapshot = ready(checks=[_required_green(), {"name": "build", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py"])
-        reason = self.guard.merge_readiness_reason(snapshot)
+        reason = self._mrr(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("build", reason)
 
@@ -363,7 +368,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         for files, check in cases:
             with self.subTest(files=files, check=check["conclusion"] or check["status"]):
                 snapshot = ready(checks=[_required_green(), check], files=files)
-                reason = self.guard.merge_readiness_reason(snapshot)
+                reason = self._mrr(snapshot)
                 self.assertIn("installer-contract", reason)
                 self.assertIn(check["name"], reason)
 
@@ -373,15 +378,15 @@ class InstallerContractMergeGateTests(unittest.TestCase):
             files=["README.md"],
             mergeStateStatus="UNSTABLE",
         )
-        self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
+        self.assertEqual("", self._mrr(snapshot))
 
     def test_skipped_installer_cell_on_a_docs_diff_stays_allowed(self):
         snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["docs/layout.md"])
-        self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
+        self.assertEqual("", self._mrr(snapshot))
 
     def test_non_installer_failure_still_does_not_block_an_installer_diff(self):
         snapshot = ready(checks=[_required_green(), {"name": "codecov", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py", "runtime/dependencies.py"])
-        self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
+        self.assertEqual("", self._mrr(snapshot))
 
     def test_empty_check_list_still_blocks(self):
         self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[], files=["install.py"])))
@@ -447,19 +452,19 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         snapshot = self.guard.live_merge_probe("9")
         self.assertIn("runtime/dependencies.py", snapshot["files"])
         self.assertEqual("installer-contract", snapshot["checks"][0]["workflowName"])
-        reason = self.guard.merge_readiness_reason(snapshot)
+        reason = self._mrr(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("ubuntu-latest upgrade empty", reason)
         self.assertTrue(seen)
 
     def test_skipped_installer_cell_on_installer_diff_stays_allowed(self):
         snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["install.py"])
-        self.assertEqual("", self.guard.merge_readiness_reason(snapshot))
+        self.assertEqual("", self._mrr(snapshot))
 
     def test_incomplete_file_list_fails_closed_on_red_installer_contract(self):
         failed = {"name": "ubuntu-latest upgrade empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }
         snapshot = ready(checks=[_required_green(), failed], files=["README.md"], filesComplete=False)
-        reason = self.guard.merge_readiness_reason(snapshot)
+        reason = self._mrr(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("ubuntu-latest upgrade empty", reason)
 
@@ -516,7 +521,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         snapshot = self.guard.live_merge_probe("201")
         self.assertTrue(snapshot["filesComplete"])
         self.assertIn("runtime/dependencies.py", snapshot["files"])
-        reason = self.guard.merge_readiness_reason(snapshot)
+        reason = self._mrr(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("windows-latest fresh shaft-dev", reason)
 
@@ -565,7 +570,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.guard._gh_json = fake
         snapshot = self.guard.live_merge_probe("202")
         self.assertFalse(snapshot["filesComplete"])
-        reason = self.guard.merge_readiness_reason(snapshot)
+        reason = self._mrr(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("ubuntu-latest upgrade empty", reason)
 
@@ -616,7 +621,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
                 self.guard._gh_json = fake
                 snapshot = self.guard.live_merge_probe("203")
                 self.assertFalse(snapshot["filesComplete"])
-                reason = self.guard.merge_readiness_reason(snapshot)
+                reason = self._mrr(snapshot)
                 self.assertIn("installer-contract", reason)
                 self.assertIn("ubuntu-latest upgrade empty", reason)
 
@@ -654,7 +659,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.guard._gh_json = fake
         snapshot = self.guard.live_merge_probe("204")
         self.assertFalse(snapshot["filesComplete"])
-        reason = self.guard.merge_readiness_reason(snapshot)
+        reason = self._mrr(snapshot)
         self.assertIn("installer-contract", reason)
         self.assertIn("ubuntu-latest upgrade empty", reason)
 
@@ -785,7 +790,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         snapshot = self.guard.live_merge_probe("205")
         self.assertEqual(205, snapshot.get("number"))
         self.assertEqual("https://github.com/ShaftHQ/chaos-engine/pull/205", snapshot.get("url"))
-        reason = self.guard.merge_readiness_reason(snapshot)
+        reason = self._mrr(snapshot)
         self.assertIn("runner reclaim", reason)
         self.assertIn("pending a rerun", reason)
 
@@ -853,7 +858,7 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         )
         try:
             snapshot = self.guard.live_merge_probe("205")
-            reason = self.guard.merge_readiness_reason(snapshot)
+            reason = self._mrr(snapshot)
             self.assertIn("runner reclaim", reason)
             self.assertIn("pending a rerun", reason)
         finally:
