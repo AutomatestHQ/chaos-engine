@@ -69,6 +69,12 @@ Completion reports keep a requirement, check, and result row.
 
 Mega tip splits (#598, #604): one root cause, one fast check. 1) Thin-router content pin — `read_text` on a split router for topic prose (`python3 scripts/ci/check_thin_router.py`, repo-only). 2) Path-constant alias — `NAME = …/execution-workflows.md` then `NAME.read_text()`. 3) Version embed desync — VERSION bump without embed/reference refresh. 4) Snapshot and banner drift. 5) Push before the local subset — thin-router check before first push of a split. Router `is_file`, link-index, and direct `workflows/*.md` reads stay valid.
 
+## Quality gates & A/B changes
+
+- Every quality gate ships with an executable negative (failing-case) test proving it goes red on a known-bad fixture. Never ship constant-True placeholder gates or per-item bypass flags.
+- Separate proven **input-limited warnings** (source-input defect infeasible to fix downstream, emitted with upstream feedback) from blocking processing failures; never loosen thresholds to turn red green.
+- Compare only two options per A/B round (use successive head-to-head rounds for 3+ candidates), and replace a verified dependency only after a passing A/B test.
+
 ## Investigation
 
 A failing test flags an area for investigation. It does not change desired, agreed product behavior. If the failure is the desirable behavior showing up, fix or change the test — never strip agreed product behavior so an older assertion goes green.

@@ -202,6 +202,10 @@ refused: no marker (`not-own-scratch`), within TTL (`within-ttl`), never-touch /
 delete-guard unavailable. Listing is always safe; filesystem delete of scratch
 still needs `tool.py delete-check`.
 
+## Avoiding merge-conflict hotspots
+
+When parallel PRs land concurrently, avoid shared single-file append hotspots: use per-PR changelog fragments (`changelog.d/<slug>.md`) assembled at release time and glob-based test discovery instead of hand-maintained `README.md` test lists.
+
 ## Checkpoint
 
 Session-capped hosts: `tool.py resume` / `checkpoint` every step; on budget exit
