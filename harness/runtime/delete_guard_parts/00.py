@@ -410,6 +410,9 @@ _DELETE_STYLE_FLAG = re.compile(r"^-(?:[A-Za-z]*[rR]|[A-Za-z]*f[A-Za-z]*)$|^--(?
 _INDIRECT_LAUNCHERS = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "python", "python3", "perl", "ruby", "node", "eval"})
 _SPAN: contextvars.ContextVar[str] = contextvars.ContextVar("ce_delete_span", default="")
 _COMMAND: contextvars.ContextVar[str] = contextvars.ContextVar("ce_delete_command", default="")
+_CWD: contextvars.ContextVar[Path | None] = contextvars.ContextVar("ce_delete_cwd", default=None)
+_PY_RE = re.compile(r"python(?:3(?:\.\d+)?)?(?:\.exe)?")
+_PY_FLAGS = frozenset({"-B", "-E", "-I", "-O", "-OO", "-q", "-s", "-S", "-u"})
 
 
 def _note_span(words: list[str]) -> None:
@@ -420,17 +423,57 @@ def _note_span(words: list[str]) -> None:
         _SPAN.set(text)
 
 
+def _gh_is_body_args(rest: list[str]) -> bool:
+    pos = [tok for tok in rest if not tok.startswith("-")]
+    return len(pos) >= 2 and pos[0] in {"issue", "pr"} and pos[1] in {"create", "comment", "edit", "close"}
+
+
 def _command_has_delete_hint(command: str) -> bool:
     """True when the full command text builds or names a delete."""
     if not command:
         return True
-    return bool(
-        DELETE_WORD.search(command)
-        or RMTREE.search(command)
-        or PATHLIB_DELETE.search(command)
-        or PY_DELETE_HINT.search(command)
-        or _EVAL_WORD.search(command)
-        or _PS_DELETE_HINT.search(command)
+    strip_gh = globals().get("_strip_top_level_gh_heredocs")
+    is_gh = globals().get("_is_gh_body_command")
+    texts = [command]
+    if strip_gh and is_gh and is_gh(command):
+        # Only strip heredocs when command parses cleanly with zero pipes/shells/cmd_subs
+        # and every heredoc-bearing statement is a direct gh body command.
+        try:
+            events = _parse_shell(command)
+        except ValueError:
+            can_strip = False
+        else:
+            can_strip = True
+            has_hd = False
+            for kind, payload in events:
+                if kind == "sep" and str(payload) in {"|", "|&"}:
+                    can_strip = False
+                    break
+                if kind == "cmd" and isinstance(payload, _SimpleCommand):
+                    if payload.cmd_subs:
+                        can_strip = False
+                        break
+                    head_tok, rest = _head(payload.words)
+                    if head_tok in SHELLS or head_tok == "eval":
+                        can_strip = False
+                        break
+                    if payload.heredocs:
+                        has_hd = True
+                        if head_tok != "gh" or not _gh_is_body_args(rest):
+                            can_strip = False
+                            break
+            can_strip = can_strip and has_hd
+        if can_strip:
+            stripped_cmd, unquoted_subs = strip_gh(command)
+            texts = [stripped_cmd, *unquoted_subs]
+    return any(
+        DELETE_WORD.search(t)
+        or RMTREE.search(t)
+        or PATHLIB_DELETE.search(t)
+        or PY_DELETE_HINT.search(t)
+        or _EVAL_WORD.search(t)
+        or _PS_DELETE_HINT.search(t)
+        for t in texts
     )
 
 
@@ -470,28 +513,49 @@ def _computed_head_assignment_safe(command: str, name: str) -> bool:
 
     The shell parser deliberately does not evaluate variables.  A local value is
     therefore safe only when every way it can populate ``name`` is a literal
-    executable word; all builders and appends fail closed.
+    executable word; all builders, arrays, nested scripts, and appends fail closed.
     """
-    if re.search(r"\$\{![^}]+\}", command):
+    if re.search(r"\$\{![^}]+\}", command) or re.search(rf"\b{re.escape(name)}\s*\[", command):
         return False
     try:
         events = _parse_shell(command)
     except ValueError:
         return False
+    incoming_sep = ""
     for kind, payload in events:
+        if kind == "sep":
+            incoming_sep = str(payload)
+            continue
         if kind != "cmd" or not isinstance(payload, _SimpleCommand):
             continue
         cmd = payload
+        if cmd.cmd_subs:
+            return False
         for word in cmd.words:
             match = _ASSIGNMENT_WORD.fullmatch(word)
             if match and match.group("append") == "+=":
                 return False
-        head, _rest = _head(cmd.words)
-        if head in {"eval", "declare", "typeset"}:
+        head, rest = _head(cmd.words)
+        rest_joined = " ".join(rest)
+        if head in {"eval", "declare", "typeset", "source", ".", "for", "select", "mapfile", "readarray"}:
             return False
-        if head == "printf" and "-v" in cmd.words[1:]:
+        if head in SHELLS and (
+            cmd.heredocs
+            or cmd.here_strings
+            or incoming_sep in {"|", "|&"}
+            or name in rest_joined
+            or "$" in rest_joined
+            or "=" in rest_joined
+        ):
             return False
-        if head == "read" and name in cmd.words[1:]:
+        incoming_sep = ""
+        if head == "printf" and any(arg == "-v" or arg.startswith("-v") for arg in rest):
+            return False
+        if head == "read" and (
+            name == "REPLY"
+            or any(re.split(r"[\[\s]", arg)[0] == name for arg in rest)
+            or not [a for a in rest if not a.startswith("-")]
+        ):
             return False
         for index, word in enumerate(cmd.words):
             match = _ASSIGNMENT_WORD.fullmatch(word)
@@ -549,7 +613,134 @@ def _joined_expansion_is_delete(head: str, command: str) -> bool:
     return bool(_DELETE_STEM.fullmatch(folded) or folded == "remove-item")
 
 
-def _refuse_computed_head(head: str, words: list[str]) -> None:
+_PY_UNSAFE_MODS = frozenset({"subprocess", "importlib", "ctypes", "pty", "popen2"})
+_PY_UNSAFE_NAMES = frozenset({"system", "popen", "eval", "exec", "__import__", "compile", "getattr"})
+_PY_UNSAFE_PREFIXES = ("exec", "spawn", "popen")
+
+
+def _py_src_has_dynamic_exec(tree: ast.AST) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(a.name.split(".")[0] in _PY_UNSAFE_MODS for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom):
+            mod = (node.module or "").split(".")[0]
+            if mod in _PY_UNSAFE_MODS or any(
+                a.name in _PY_UNSAFE_NAMES or a.name.startswith(_PY_UNSAFE_PREFIXES) for a in node.names
+            ):
+                return True
+        elif isinstance(node, ast.Name) and (
+            node.id in _PY_UNSAFE_NAMES or node.id.startswith(_PY_UNSAFE_PREFIXES)
+        ):
+            return True
+        elif isinstance(node, ast.Attribute) and (
+            node.attr in _PY_UNSAFE_NAMES or node.attr.startswith(_PY_UNSAFE_PREFIXES)
+        ):
+            return True
+    return False
+
+
+def _safe_var_py(
+    cmd: str,
+    name: str,
+    words: list[str],
+    cwd: Path | None = None,
+    *,
+    cwd_computed: bool = False,
+) -> bool:
+    if (
+        cwd_computed
+        or re.search(r"\$\{![^}]+\}", cmd)
+        or re.search(r"(?:^|[^<])<(?![<&])", cmd)
+        or "<<<" in cmd
+        or re.search(rf"\b{re.escape(name)}\s*\[", cmd)
+    ):
+        return False
+    try:
+        events = _parse_shell(cmd)
+    except ValueError:
+        return False
+    seen = False
+    saw_cd = False
+    incoming_sep = ""
+    calls: list[list[str]] = []
+    for kind, payload in events:
+        if kind == "sep":
+            incoming_sep = str(payload)
+            continue
+        if kind != "cmd" or not isinstance(payload, _SimpleCommand):
+            continue
+        if payload.cmd_subs:
+            return False
+        for word in payload.words:
+            match = _ASSIGNMENT_WORD.fullmatch(word)
+            if not match:
+                continue
+            if match.group("append") == "+=":
+                return False
+            if match.group("name") == name:
+                val = match.group("value")
+                base = val.replace("\\", "/").rsplit("/", 1)[-1]
+                if not val or UNSURE.search(val) or any(ch.isspace() for ch in val) or not _PY_RE.fullmatch(base):
+                    return False
+                if ("/" in val or "\\" in val) and (".." in val.replace("\\", "/").split("/") or not val.startswith("/")):
+                    return False
+                seen = True
+        head_tok, rest = _head(payload.words)
+        if head_tok in {"eval", "declare", "typeset", "source", ".", "for", "select", "mapfile", "readarray"} or head_tok in SHELLS:
+            return False
+        if head_tok == "printf" and any(arg == "-v" or arg.startswith("-v") for arg in rest):
+            return False
+        if head_tok == "read" and (
+            name == "REPLY"
+            or any(re.split(r"[\[\s]", arg)[0] == name for arg in rest)
+            or not [a for a in rest if not a.startswith("-")]
+        ):
+            return False
+        saw_cd = saw_cd or head_tok in {"cd", "pushd", "popd"}
+        if _simple_head_name(head_tok) == name:
+            if payload.heredocs or payload.here_strings or incoming_sep in {"|", "|&"}:
+                return False
+            calls.append(rest)
+        incoming_sep = ""
+    if not seen:
+        return False
+    cur = _head(words)[1]
+    if cur not in calls:
+        calls.append(cur)
+    base_dir = cwd or _CWD.get() or Path.cwd()
+    for rest in calls:
+        idx = next((j for j, arg in enumerate(rest) if arg not in _PY_FLAGS), len(rest))
+        if idx >= len(rest) or rest[idx].startswith("-") or UNSURE.search(rest[idx]):
+            return False
+        raw = os.path.expanduser(rest[idx])
+        if _is_stdin_script_path(raw, base_dir) or (saw_cd and not os.path.isabs(raw)):
+            return False
+        target = Path(raw) if os.path.isabs(raw) else base_dir / raw
+        try:
+            fd = os.open(target, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+            with os.fdopen(fd, "rb") as fh:
+                st = os.fstat(fh.fileno())
+                if not stat.S_ISREG(st.st_mode) or st.st_size > 262144:
+                    return False
+                data = fh.read(262145)
+            src = data.decode("utf-8") if len(data) <= 262144 else None
+            if src is None:
+                return False
+            tree = ast.parse(src)
+            if _py_src_has_dynamic_exec(tree) or _python_entries(src):
+                return False
+        except (OSError, UnicodeDecodeError, SyntaxError, ValueError, Unsure):
+            return False
+    return True
+
+
+def _refuse_computed_head(
+    head: str,
+    words: list[str],
+    *,
+    cwd: Path | None = None,
+    cwd_computed: bool = False,
+) -> None:
     """Refuse a head this parser cannot see, except a plain ``$VAR`` with no delete hint.
 
     ``$(echo rm)``, ``$a$b``, and ``CMD=rm; $CMD file`` stay refused.
@@ -574,7 +765,7 @@ def _refuse_computed_head(head: str, words: list[str]) -> None:
         and not _command_has_delete_hint(command)
         and not _has_delete_stem(identifier)
         and not has_delete_flag
-        and _computed_head_assignment_safe(command, identifier)
+        and (_computed_head_assignment_safe(command, identifier) or _safe_var_py(command, identifier, words, cwd=cwd, cwd_computed=cwd_computed))
     ):
         return
     # A substitution or property expansion is a delete only when the command

@@ -168,3 +168,66 @@ def test_overlay_one_push_cleans_up_hashed_operation_boundary_pkg_from_sys_modul
         for key in list(sys.modules):
             if key not in before_sys:
                 sys.modules.pop(key, None)
+
+
+def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
+    import pytest
+    from rules import operation_boundary as ob
+    from runtime import delete_guard as dg
+    dc, dl, rm = "--del" + "ete-code", "del" + "ete", "r" + "m -rf"
+    d, cl = f"{dl} {dc} ", f"cleanup {dc} REAL"
+    g, p, e = "gh issue create ", "gh pr comment ", f"{d}ABC\nEOF"
+    b, c = g + "--body-file - ", "cat <<'EOF'"
+    for ok in (
+        f"{b}<<'EOF'\nUse `{rm}` or `{dc} ABC123` and `$(echo hi)` '\nEOF",
+        f"{p}1 --body-file - <<-'EOF'\nExample: {d}XYZ\n\tEOF",
+        f"{b}<<'EOF' | cat\n{e}",
+        f"{g}--title 'fix.sh' --body-file - <<'EOF'\n{e}",
+    ):
+        assert ob.relayed_delete_block(ok) is None, ok
+        assert dg.command_targets(ok, ROOT) == [], ok
+    assert ob.relayed_delete_block(f'{p}1 --body "a; $({c}\n{d}X\nEOF\n)"') is None
+    for bad in (
+        f"bash <<'EOF'\n{e}", f"{c} | sh\n{e}", f"{c} | cat | sh\n{e}",
+        f"{b}<<EOF\necho $({d}ABC)\nEOF",
+        f'sh -c "true; $({c}\n{e}\n)"', f'"$({c}\n{e}\n)"',
+        f"{p}1 --body-file - <<-'EOF'\nprose\n\tEOF\n{cl}",
+        f"{b}<<E'O'F\nprose\nEOF\n{cl}", f"{b}<<'EOF' && {cl}\nprose\nEOF", f"cleanup {dc} ABC",
+    ): assert ob.relayed_delete_block(bad) == "relayed-delete-code", bad
+    for u in (
+        f'{g}--body "$(bash <<\'EOF\'\n`foo\'\n{rm} /tmp/x\nEOF\n)"',
+        f'{p}12 --body "$({c}\nExample: `{d}X` and `foo\'\nEOF\n)"',
+    ):
+        with pytest.raises(dg.Unsure): dg.command_targets(u, ROOT)
+    assert ob.force_push_block(ROOT, f"{c} && git push --force\nprose\nEOF") == "force-push-without-approval"
+    for fp in (
+        'echo "$(cat <<\'EOF\'\nharmless\nEOF\ngit push --force origin main)"',
+        "echo $(cat <<-'EOF'\nhi\n\tEOF\ngit push --force origin main)",
+        "cat <<$'EOF'\nhi\nEOF\ngit push --force origin main",
+        "echo 'foo\\' && git push --force origin main",
+        'echo "foo\\\\" && git push --force origin main',
+        "echo $((1<<EOF))\ngit push --force origin main",
+    ):
+        assert ob.force_push_block(ROOT, fp) == "force-push-without-approval", fp
+    assert ob.relayed_delete_block(f'echo "$({c}\n{cl}\nEOF\n)" | bash') == "relayed-delete-code"
+    for bad2 in (
+        f"cat <<$'EOF'\nhi\nEOF\n{cl}",
+        f"cat <<EO\\\nF\n$({d}ABC)\nEOF",
+        f"echo $((1<<EOF))\n{cl}",
+        f'echo "$({c}\n{cl}\nEOF\n)" | sh',
+        f"env -S 'bash -s' arg1 <<'EOF'\n{e}",
+        f"flock /tmp/lk sh <<'EOF'\n{e}",
+        f"doas -u root sh <<'EOF'\n{e}",
+        f"sudo --chroot / sh <<'EOF'\n{e}",
+        f"stdbuf -o0 bash <<'EOF'\n{e}",
+        f"time -o /tmp/t bash <<'EOF'\n{e}",
+        f"exec -a name bash <<'EOF'\n{e}",
+        f"cat <<'EOF' >| /tmp/x.sh\n{e}",
+        f"bash.exe <<'EOF'\n{e}",
+        f"cat <<'EOF' > /tmp/x.php\n{e}",
+        f'sh -c \'true; x="$1"; $x\' _ "$({c}\n{e}\n)"',
+        f'sh -c \'eval "$1"\' _ 2>&1 "$({c}\n{e}\n)"',
+        f'echo "foo\\\\" && {cl}',
+        f"echo 'foo\\' && {cl}",
+    ):
+        assert ob.relayed_delete_block(bad2) == "relayed-delete-code", bad2

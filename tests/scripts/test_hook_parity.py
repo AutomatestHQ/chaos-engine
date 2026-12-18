@@ -1605,8 +1605,8 @@ class HookPathIssueTests(unittest.TestCase):
         report["pre_unmatched"] = {"p50": 45.231, "p95": 49.211}
         self.assertTrue(hl.linux_failures(report))
         self.assertEqual([], hl.linux_failures(report, floor_ms_val=13.266))
-        # Capped floor shift cannot mask a genuine regression
-        report["pre_unmatched"] = {"p50": 60.0, "p95": 65.0}
+        # Capped multiplicative floor scale (1.5x -> 67.5/82.5) cannot mask a genuine regression
+        report["pre_unmatched"] = {"p50": 68.5, "p95": 83.5}
         self.assertTrue(hl.linux_failures(report, floor_ms_val=100.0))
         # measure() retries once on p50 overrun (not just p95 overrun)
         src = (ROOT / "scripts" / "ci" / "hook_latency.py").read_text(encoding="utf-8")

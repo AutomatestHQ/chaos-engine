@@ -466,7 +466,10 @@ def _default_youtube_video_exists(video_id: str) -> bool:
 
 def youtube_video_exists(video_id: str) -> bool:
     if _youtube_video_verifier is not None:
-        return bool(_youtube_video_verifier(video_id))
+        try:
+            return bool(_youtube_video_verifier(video_id))
+        except Exception:
+            return False
     return _default_youtube_video_exists(video_id)
 
 
@@ -1270,7 +1273,9 @@ def check(
     # Parse before the visible-delete regex. Quote-split and ANSI-C command
     # names (r'm', $'r\x6d') never contain the raw word. The regex still fails
     # closed inside command_targets when an unparsable command shows a delete word.
+    resolved_cwd = (cwd or Path.cwd()).resolve()
     command_token = _COMMAND.set(command)
+    cwd_token = _CWD.set(resolved_cwd)
     span_token = _SPAN.set("")
     try:
         git_cleanup_reason = _git_session_cleanup_reason(command, cwd or project)
@@ -1327,6 +1332,7 @@ def check(
         ), []
     finally:
         _COMMAND.reset(command_token)
+        _CWD.reset(cwd_token)
         _SPAN.reset(span_token)
 
 
@@ -1529,8 +1535,22 @@ def main(arguments: list[str] | None = None) -> int:
     if arguments[:1] == ["--code"] and len(arguments) >= 2:
         code, arguments = arguments[1], arguments[2:]
     if arguments[:1] == ["--request-code"] and len(arguments) >= 2 and code is None:
+        raw_args = arguments[1:]
+        if "--" in raw_args:
+            sep_idx = raw_args.index("--")
+            pre_flags, req_paths = raw_args[:sep_idx], raw_args[sep_idx + 1 :]
+        else:
+            pre_flags, req_paths = raw_args, []
+        bad = next((a for a in pre_flags if a.startswith("-")), None)
+        if bad is not None:
+            print(f"delete-code: refused: --request-code takes explicit paths, not flags (cannot issue a code for {bad})", file=sys.stderr)
+            return 2
+        final_paths = pre_flags + req_paths
+        if not final_paths:
+            print("delete-code: refused: no paths", file=sys.stderr)
+            return 2
         try:
-            paths = list(dict.fromkeys(command_targets(_rm(arguments[1:]), Path.cwd())))
+            paths = list(dict.fromkeys(command_targets(_rm(final_paths), Path.cwd())))
             code = request_code(paths)
         except (PermissionError, Unsure) as error:
             print(f"delete-code: refused: {error}", file=sys.stderr)
@@ -1560,8 +1580,18 @@ def main(arguments: list[str] | None = None) -> int:
     if reason:
         print(reason, file=sys.stderr)
         print("code required: yes", file=sys.stderr)
-        literal = " ".join(arguments)
-        print(f"next: tool.py delete-check --request-code {literal}", file=sys.stderr)
+        if is_command_mode:
+            if _only_delete_segments(cmd, Path.cwd()):
+                try:
+                    tpaths = list(dict.fromkeys(command_targets(cmd, Path.cwd())))
+                except Unsure:
+                    tpaths = []
+                nxt = "tool.py delete-check --request-code " + " ".join(shlex.quote(str(p)) for p in tpaths) if tpaths else "request codes only for explicit delete paths"
+            else:
+                nxt = "--code applies only to delete-only commands; request codes only for explicit delete paths or fix non-literal deletes inside the script"
+            print(f"next: {nxt}", file=sys.stderr)
+        else:
+            print(f"next: tool.py delete-check --request-code {' '.join(shlex.quote(a) for a in arguments)}", file=sys.stderr)
         return 1
     for warning in warnings:
         print(f"delete-check: warning: {warning}", file=sys.stderr)

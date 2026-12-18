@@ -741,7 +741,7 @@ def _command_targets(
 
         head, rest = _head(cmd.words)
         rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
-        _refuse_computed_head(head, cmd.words)
+        _refuse_computed_head(head, cmd.words, cwd=cwd, cwd_computed=cwd_computed)
         if clean_tracked and _apply_clean_script_assignments(cmd.words, local_vars, local_mktemp, cwd, script_path):
             continue
         if clean_tracked and head == "trap" and rest:

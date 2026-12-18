@@ -44,11 +44,14 @@ from .parser import (
     _REMOTE_ADD,
     _UNSAFE_ARG,
     _command_basename,
-    _command_pieces,
+    _command_words,
+    _consume_heredoc,
     _escaped,
     _has_git_push,
+    _heredoc_delimiter,
     _is_approve_invocation,
     _normalized,
+    _raw_command_pieces,
     _shell_statements,
     _strip_unquoted_comment,
     _unquoted_code,
@@ -115,21 +118,13 @@ def _collapsed_force(command: str) -> bool:
     """
     if "\n" not in (command or "") and "\r" not in (command or "") and _is_approve_invocation(command):
         return False
-    segments = [
-        cleaned
-        for part in _shell_statements(command or "")
-        for cleaned in (strip_non_shell_heredocs(part, keep_unquoted_substitutions=True),)
-        if _has_git_push(cleaned)
-    ]
+    segments = [p for p in _hparts(command or "") if _has_git_push(p)]
     return any(_FORCE.search(part) for part in segments)
 
 
 def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
     text = _normalized(command)
-    pieces = [
-        strip_non_shell_heredocs(part, keep_unquoted_substitutions=True)
-        for part in _command_pieces(command or "")
-    ]
+    pieces = _hparts(command or "")
     segments = [
         part
         for part in pieces
@@ -428,7 +423,7 @@ def head_destination_block(root: Path, command: str) -> str | None:
     rev-parse only.
     """
     root_path = Path(root)
-    pieces = _command_pieces(command or "")
+    pieces = [part for raw in _raw_command_pieces(command or "") for part in _shell_statements(raw)]
     prefixed = _leading_directory(pieces, root_path)
     for part in pieces:
         if _is_approve_invocation(part):
@@ -575,18 +570,38 @@ def _strip_non_delete_text_flags(statement: str) -> str:
 _HEREDOC_SHELL_HEADS = frozenset(
     {
         "sh", "bash", "zsh", "dash", "ksh", "ash", "fish", "eval", "source", ".",
-        "pwsh", "powershell", "pwsh.exe", "powershell.exe", "cmd", "cmd.exe",
-        "node", "ruby", "perl", "php", "osascript",
+        "pwsh", "powershell", "cmd", "node", "ruby", "perl", "php", "osascript",
+        "lua", "deno", "bun", "tsx", "tclsh", "expect", "julia", "rscript", "make",
+        "sh.exe", "bash.exe", "zsh.exe", "dash.exe", "ksh.exe", "ash.exe", "fish.exe",
+        "pwsh.exe", "powershell.exe", "cmd.exe", "node.exe", "ruby.exe", "perl.exe", "php.exe",
     }
 )
-_HEREDOC_WRAPPERS = frozenset({"env", "command", "nohup", "nice", "timeout", "sudo", "time", "exec"})
+_HEREDOC_WRAPPERS = frozenset({
+    "env", "command", "builtin", "busybox", "nohup", "nice", "timeout", "sudo",
+    "time", "exec", "setsid", "stdbuf", "ionice", "doas", "flock", "xargs",
+})
 _WRAPPER_VAL_FLAGS = {
     "env": frozenset({"-u", "--unset", "-c", "--chdir", "-s", "--split-string", "-a"}),
     "timeout": frozenset({"-k", "--kill-after", "-s", "--signal"}),
     "nice": frozenset({"-n", "--adjustment"}),
-    "sudo": frozenset({"-u", "--user", "-g", "--group", "-c", "-d", "--chdir", "-h", "-p", "-r", "-t"}),
+    "sudo": frozenset({
+        "-u", "--user", "-g", "--group", "-c", "-d", "--chdir", "-h", "--host",
+        "-p", "--prompt", "-r", "--role", "-t", "--type",
+        "--chroot", "--close-from", "--command-timeout", "--other-user",
+    }),
+    "doas": frozenset({"-u", "-c"}),
+    "time": frozenset({"-o", "-f", "--format", "--output"}),
+    "exec": frozenset({"-a"}),
+    "stdbuf": frozenset({"-o", "-e", "-i", "--output", "--error", "--input"}),
+    "ionice": frozenset({"-n", "-p", "-c", "--class", "--classdata", "--pid", "--pgid", "--uid"}),
+    "flock": frozenset({"-w", "--timeout", "--wait", "-e", "--conflict-exit-code", "-c", "--command"}),
+    "xargs": frozenset({"-i", "-a", "-n", "-p", "-d", "-e", "-l", "-s", "--arg-file", "--delimiter", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}),
 }
-_SCRIPT_EXTS = (".sh", ".bash", ".zsh", ".ksh", ".py", ".ps1", ".rb", ".pl", ".js", ".ts", ".mjs", ".cjs")
+_SCRIPT_EXTS = (
+    ".sh", ".bash", ".zsh", ".ksh", ".dash", ".ash", ".fish",
+    ".py", ".pyw", ".ps1", ".bat", ".cmd", ".vbs",
+    ".rb", ".pl", ".php", ".lua", ".js", ".ts", ".mjs", ".cjs",
+)
 
 
 def _strip_opener_token(tok: str) -> str:
@@ -600,7 +615,7 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
         if not tok or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tok):
             idx += 1
             continue
-        base = _command_basename(tok)
+        base = _command_basename(tok).casefold()
         if base in _HEREDOC_WRAPPERS:
             idx += 1
             val_flags = _WRAPPER_VAL_FLAGS.get(base, frozenset())
@@ -609,57 +624,177 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
                 if not opt:
                     idx += 1
                     continue
+                if opt == "--":
+                    idx += 1
+                    break
                 if opt.startswith("-"):
+                    if base == "env" and opt in {"-S", "--split-string"} and idx + 1 < len(tokens):
+                        import shlex as _sx
+                        try:
+                            split_toks = _sx.split(tokens[idx + 1], posix=True)
+                        except ValueError:
+                            return "sh"
+                        return _effective_heredoc_head(split_toks + tokens[idx + 2 :], 0)
+                    if base == "env" and opt.startswith("--split-string="):
+                        import shlex as _sx
+                        try:
+                            split_toks = _sx.split(opt.partition("=")[2], posix=True)
+                        except ValueError:
+                            return "sh"
+                        return _effective_heredoc_head(split_toks + tokens[idx + 1 :], 0)
+                    if base == "flock" and opt in {"-c", "--command"} and idx + 1 < len(tokens):
+                        return "sh"
                     idx += 2 if opt.casefold() in val_flags else 1
                     continue
-                if base == "env" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", opt):
+                if base in {"env", "sudo"} and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", opt):
                     idx += 1
                     continue
+                if base == "flock":
+                    # First positional operand on flock is lockfile/fd, not the command.
+                    idx += 1
+                    break
                 if base == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", opt, re.IGNORECASE):
                     idx += 1
                     continue
                 break
             continue
-        return _command_basename(tok)
+        return base
     return ""
 
 
-def _is_shell_or_script_heredoc(statement: str) -> bool:
-    """True when a heredoc statement executes via a shell/interpreter or writes a script file."""
-    opener = statement.split("\n", 1)[0].split("\r", 1)[0]
+def _sh_head(h: str) -> bool:
+    folded = (h or "").casefold()
+    return not folded or folded in _HEREDOC_SHELL_HEADS or folded.startswith("python")
+
+
+def _sp(ts, ops):
+    out, cur = [], []
+    for t in ts:
+        if t in ops:
+            if cur:
+                out.append(cur)
+                cur = []
+        else:
+            cur.append(t)
+    return out + ([cur] if cur else [])
+
+
+def _hparts(cmd: str) -> list[str]:
+    return [
+        p
+        for r in (_raw_command_pieces(cmd) or [cmd])
+        for c in (strip_non_shell_heredocs(r),)
+        for p in (_shell_statements(c) or [c])
+    ]
+
+
+def _is_shell_heredoc(s):
+    op = s.split("\n", 1)[0].split("\r", 1)[0]
     try:
         import shlex
-
-        tokens = shlex.split(opener, posix=True)
+        lx = shlex.shlex(op, posix=True, punctuation_chars=";&|<>")
+        lx.whitespace_split = True
+        toks = list(lx)
     except ValueError:
         return True
-    head = _effective_heredoc_head(tokens, 0)
-    if not head or head in _HEREDOC_SHELL_HEADS or head.startswith("python"):
-        return True
-    # Piped heredocs (e.g. `cat <<'EOF' | sh`, `cat <<'EOF' | env sh`) still execute as shell code.
-    for pos, raw_tok in enumerate(tokens):
-        if raw_tok in {"|", "|&"} and pos + 1 < len(tokens):
-            pipe_head = _effective_heredoc_head(tokens, pos + 1)
-            if pipe_head in _HEREDOC_SHELL_HEADS or pipe_head.startswith("python"):
+    for pp in _sp(toks, {";", "&&", "||", "&"}):
+        if not any(t.startswith("<<") and not t.startswith("<<<") for t in pp):
+            continue
+        for st in _sp(pp, {"|", "|&"}):
+            h = _effective_heredoc_head(st, 0)
+            if _sh_head(h):
                 return True
-    # File writers (`cat <<EOF>f.sh`, `tee f.sh`, `dd of=f.sh`) whose target has a script extension stay protected.
-    for raw_tok in tokens:
-        for part in (_strip_opener_token(raw_tok), raw_tok.rsplit(">", 1)[-1] if ">" in raw_tok else ""):
-            cand = part.lstrip(">")
-            if cand.casefold().startswith("of="):
-                cand = cand[3:]
-            if cand and cand.casefold().endswith(_SCRIPT_EXTS):
-                return True
+            for i, t in enumerate(st):
+                p = st[i - 1] if i else ""
+                is_redir = p.endswith(">") or p == ">|" or p.endswith(">|")
+                c = (
+                    t if is_redir and not t.startswith(">")
+                    else t[3:] if h == "dd" and t.casefold().startswith("of=")
+                    else t if h == "tee" and not t.startswith("-")
+                    else ""
+                )
+                if c and c.casefold().endswith(_SCRIPT_EXTS):
+                    return True
     return False
+
+
+def _is_arith_shift(tx: str, pos: int) -> bool:
+    return pos > 0 and (tx[pos - 1].isalnum() or tx[pos - 1] in "_)]")
+
+
+def _scan_cs(tx, st):
+    i, n, d, q, ticks, pd = st, len(tx), 1, "", False, []
+    while i < n and d:
+        c = tx[i]
+        if ticks:
+            if c == "`" and not _escaped(tx, i):
+                ticks = False
+            i += 1
+        elif q:
+            if c == q and (q == "'" or not _escaped(tx, i)):
+                q = ""
+            i += 1
+        elif c == "`":
+            ticks = True
+            i += 1
+        elif c in "'\"":
+            q = c
+            i += 1
+        elif c == "\\" and i + 1 < n:
+            i += 2
+        elif c == "#" and (i == st or tx[i - 1] in " \t\n\r;&|("):
+            while i < n and tx[i] not in "\n\r":
+                i += 1
+        elif tx.startswith("<<", i) and not _is_arith_shift(tx, i) and (f := _heredoc_delimiter(tx, i)) is not None:
+            pd.append((f[0], tx.startswith("<<-", i)))
+            i = f[1]
+        elif pd and c in "\n\r":
+            i += 1 + (c == "\r" and i + 1 < n and tx[i + 1] == "\n")
+            while pd:
+                dl, s = pd.pop(0)
+                i = _consume_heredoc(tx, i, dl, [], s)
+        else:
+            d += (c == "(") - (c == ")")
+            i += 1
+    return i if d == 0 else None
+
+
+def _outer_sh(p: str) -> bool:
+    stmts = _shell_statements(p)
+    last = stmts[-1] if stmts else p
+    words = _command_words(last)
+    return not words or _sh_head(_effective_heredoc_head(words, 0))
+
+
+def _strip_dq_cmdsub(tx, kw):
+    if "$(" not in tx or "<<" not in tx: return tx
+    out, i, n, q, dq = [], 0, len(tx), "", 0
+    while i < n:
+        c = tx[i]
+        if q != "'" and c == "\\" and i + 1 < n: out.append(tx[i:i + 2]); i += 2; continue
+        if q == '"' and tx.startswith("$(", i) and not _outer_sh("".join(out[:dq])) and (e := _scan_cs(tx, i + 2)) is not None:
+            tail = tx[e:]
+            close_q = tail.find('"')
+            after = tail[close_q + 1 :] if close_q >= 0 else ""
+            if any(tok in after for tok in ("|", ">", ";", "&&", "||", "`", "$(")):
+                out.append(c)
+                i += 1
+                continue
+            inn = tx[i + 2:e - 1]
+            out.append("$(" + "\n".join(strip_non_shell_heredocs(p, keep_unquoted_substitutions=kw) for p in (_raw_command_pieces(inn) or [inn])) + ")")
+            i = e; continue
+        if not q and c in "'\"": q = c; dq = len(out) if c == '"' else dq
+        elif c == q: q = ""
+        out.append(c); i += 1
+    return "".join(out)
 
 
 def strip_non_shell_heredocs(statement: str, *, keep_unquoted_substitutions: bool = True) -> str:
     """Strip heredoc bodies attached to non-shell CLIs while preserving shell heredocs."""
     if "<<" not in statement or ("\n" not in statement and "\r" not in statement):
         return statement
-    if _is_shell_or_script_heredoc(statement):
-        return statement
-    return strip_heredoc_bodies(statement, keep_unquoted_substitutions=keep_unquoted_substitutions)
+    c = _strip_dq_cmdsub(statement, keep_unquoted_substitutions)
+    return c if _is_shell_heredoc(c) else strip_heredoc_bodies(c, keep_unquoted_substitutions=keep_unquoted_substitutions)
 
 
 def relayed_delete_block(command: str) -> str | None:
@@ -677,16 +812,11 @@ def relayed_delete_block(command: str) -> str | None:
     folded = text.casefold()
     if "delete" not in folded and "cleanup" not in folded:
         return None
-    statements = _command_pieces(text) or [text]
-    for statement in statements:
+    for statement in _hparts(text):
         stripped = _strip_unquoted_comment(statement)
-        if (
-            _DELETE_CHECK_INVOCATION.search(stripped)
-            and not _exemption_is_unsafe(stripped)
-        ):
+        if _DELETE_CHECK_INVOCATION.search(stripped) and not _exemption_is_unsafe(stripped):
             continue
-        no_heredoc = strip_non_shell_heredocs(stripped, keep_unquoted_substitutions=True)
-        candidate = _strip_non_delete_text_flags(no_heredoc)
+        candidate = _strip_non_delete_text_flags(stripped)
         if _DELETE.search(candidate) and _DELETE_CODE.search(candidate):
             return "relayed-delete-code"
     return None
