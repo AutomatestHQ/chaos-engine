@@ -251,6 +251,29 @@ def _is_non_temp_state_dir(candidate: Path) -> bool:
         return False
 
 
+def _resolve_existing_ancestor(path: Path) -> Path:
+    if path.exists():
+        try:
+            return path.resolve()
+        except OSError:
+            return path
+    probe = path
+    tail: list[str] = []
+    while not probe.exists():
+        parent = probe.parent
+        if parent == probe:
+            break
+        tail.append(probe.name)
+        probe = parent
+    try:
+        base = probe.resolve()
+    except OSError:
+        base = probe
+    for part in reversed(tail):
+        base = base / part
+    return base
+
+
 def project_root(start: Path) -> Path:
     """Resolve the governing ChaosEngine root for *start*.
 
@@ -260,7 +283,7 @@ def project_root(start: Path) -> Path:
     ``~/.chaos-engine-state`` cannot shadow a payload bundle) > non-temp
     ``.chaos-engine-state/`` > *start* directory.
     """
-    current = start.resolve()
+    current = _resolve_existing_ancestor(start)
     while not current.exists() and current != current.parent:
         current = current.parent
     if current.is_file():
@@ -350,10 +373,11 @@ def _safe_session_key(session_id: str | None) -> str:
 
 
 def receipt_path(root: Path, session_id: str = "") -> Path:
+    state = _state_dir_dg(root)
     safe = _safe_session_key(session_id)
     if safe:
-        return root / ".chaos-engine-state" / "sessions" / f"{safe}.delegation-receipt.json"
-    return root / RECEIPT_NAME
+        return state / "sessions" / f"{safe}.delegation-receipt.json"
+    return state / "delegation-receipt.json"
 
 
 def brief_ok(text: str) -> bool:
@@ -391,11 +415,12 @@ RECEIPTS_DIR = ".chaos-engine-state/delegation-receipts"
 
 
 def delegate_receipt_path(root: Path, rung: str, session_id: str = "") -> Path:
+    state = _state_dir_dg(root)
     safe_rung = re.sub(r"[^A-Za-z0-9._-]", "-", str(rung))[:64] or "unknown"
     safe_sid = _safe_session_key(session_id)
     if safe_sid:
-        return root / RECEIPTS_DIR / safe_sid / f"{safe_rung}.json"
-    return root / RECEIPTS_DIR / f"{safe_rung}.json"
+        return state / "delegation-receipts" / safe_sid / f"{safe_rung}.json"
+    return state / "delegation-receipts" / f"{safe_rung}.json"
 
 
 def _scoped_receipts_for(
@@ -404,7 +429,7 @@ def _scoped_receipts_for(
     safe_sid = _safe_session_key(session_id)
     if not safe_sid:
         return False, []
-    s_dir = root / RECEIPTS_DIR / safe_sid
+    s_dir = _state_dir_dg(root) / "delegation-receipts" / safe_sid
     s_paths = sorted(s_dir.glob("*.json")) if s_dir.is_dir() else []
     if s_paths:
         found: list[dict] = []
@@ -445,7 +470,7 @@ def live_receipts(
         parent_present, inherited = _scoped_receipts_for(root, parent_sid, now)
         if parent_present:
             return inherited
-    directory = root / RECEIPTS_DIR
+    directory = _state_dir_dg(root) / "delegation-receipts"
     paths = sorted(directory.glob("*.json")) if directory.is_dir() else []
     if not paths:
         primary = _read_receipt_file(receipt_path(root), root, now)
@@ -814,7 +839,9 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
             _CONSULT_TYPE.search(kind_all) is not None or _READ_ONLY_TEXT.search(text) is not None or _explicit_readonly_flag(tool_input)
         )
         if explicit_kind == "research" and not is_worker:
-            return "review" if (reviewer or adversarial) else None
+            if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
+                return "review"
+            return None if not reviewer else "host-writer"
         # A title or a noun keeps an edit verb. Ignore that for an adversarial reviewer
         # or a read-only research / owner-consult subagent when no change instruction remains.
         if reviewer and adversarial and not _review_instruction(_prompt_only(tool_input, text)):
@@ -1213,7 +1240,7 @@ def _review_rounds_denial(reason: str) -> str:
 
 
 def _review_log_counts(path: Path) -> dict[str, int] | str:
-    """Count append-only review rounds. Missing log is zero. A bad line denies."""
+    """Count append-only review rounds minus idempotent rollbacks. A bad line denies."""
     if not path.is_file():
         return {}
     try:
@@ -1221,6 +1248,8 @@ def _review_log_counts(path: Path) -> dict[str, int] | str:
     except (OSError, UnicodeError):
         return _review_rounds_denial(f"cannot read {REVIEW_ROUNDS_LOG}")
     counts: dict[str, int] = {}
+    committed_calls: dict[str, str] = {}
+    rolled_back: set[str] = set()
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -1231,7 +1260,19 @@ def _review_log_counts(path: Path) -> dict[str, int] | str:
         subject = row.get("subject") if isinstance(row, dict) else None
         if not isinstance(subject, str) or not subject:
             return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
+        action = row.get("action")
+        call_id = str(row.get("tool_call_id") or "").strip()
+        if action == "rollback":
+            if not call_id or committed_calls.get(call_id) != subject or call_id in rolled_back:
+                return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
+            rolled_back.add(call_id)
+            counts[subject] = max(0, counts.get(subject, 0) - 1)
+            continue
+        if action is not None:
+            return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
         counts[subject] = counts.get(subject, 0) + 1
+        if call_id and call_id not in committed_calls:
+            committed_calls[call_id] = subject
     return counts
 
 
@@ -1256,10 +1297,11 @@ def _review_json_counts(path: Path) -> dict[str, int] | str | None:
 
 def _review_subjects(root: Path) -> dict[str, int] | str:
     """Counter checked against the append-only log. A lowered count denies."""
-    json_counts = _review_json_counts(root / REVIEW_ROUNDS_NAME)
+    state = _state_dir_dg(root)
+    json_counts = _review_json_counts(state / "review-rounds.json")
     if isinstance(json_counts, str):
         return json_counts
-    log_counts = _review_log_counts(root / REVIEW_ROUNDS_LOG)
+    log_counts = _review_log_counts(state / "review-rounds.jsonl")
     if isinstance(log_counts, str):
         return log_counts
     recorded = json_counts or {}
@@ -1306,9 +1348,10 @@ def check_review_chain(
 def record_review_round(tool_input: object, cwd: Path, *, tool_call_id: str = "") -> str | None:
     """Increment ``review-rounds.json`` for the review subject after all PreToolUse gates pass."""
     root = project_root(cwd)
+    state = _state_dir_dg(root)
     subject = review_subject(tool_input, cwd)
     call_id = str(tool_call_id or "").strip()
-    log_path = root / REVIEW_ROUNDS_LOG
+    log_path = state / "review-rounds.jsonl"
     if call_id and log_path.is_file():
         for _line in log_path.read_text(encoding="utf-8").splitlines():
             _line = _line.strip()
@@ -1318,12 +1361,16 @@ def record_review_round(tool_input: object, cwd: Path, *, tool_call_id: str = ""
                 row = json.loads(_line)
             except (json.JSONDecodeError, ValueError):
                 continue
-            if str(row.get("subject") or "") == subject and str(row.get("tool_call_id") or "") == call_id:
+            if (
+                row.get("action") != "rollback"
+                and str(row.get("subject") or "") == subject
+                and str(row.get("tool_call_id") or "") == call_id
+            ):
                 return None
     subjects = _review_subjects(root)
     if isinstance(subjects, str):
         return subjects
-    path = root / REVIEW_ROUNDS_NAME
+    path = state / "review-rounds.json"
     subjects[subject] = subjects.get(subject, 0) + 1
     row: dict = {"subject": subject}
     if call_id:
@@ -1337,6 +1384,56 @@ def record_review_round(tool_input: object, cwd: Path, *, tool_call_id: str = ""
     except OSError:
         return "delegation ladder: cannot record the review round."
     return None
+
+
+def rollback_review_round(cwd: Path, *, tool_call_id: str) -> bool:
+    """Idempotently roll back a recorded review round when a host rejects/fails the call."""
+    call_id = str(tool_call_id or "").strip()
+    if not call_id:
+        return False
+    root = project_root(cwd)
+    state = _state_dir_dg(root)
+    log_path = state / "review-rounds.jsonl"
+    if not log_path.is_file():
+        return False
+    matched_subject = ""
+    try:
+        lines = log_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for raw in lines:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            row = json.loads(raw)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(row, dict) or str(row.get("tool_call_id") or "").strip() != call_id:
+            continue
+        if row.get("action") == "rollback":
+            return False
+        if not matched_subject and isinstance(row.get("subject"), str) and row.get("subject"):
+            matched_subject = row["subject"]
+    if not matched_subject:
+        return False
+    subjects = _review_subjects(root)
+    if isinstance(subjects, str):
+        return False
+    path = state / "review-rounds.json"
+    subjects[matched_subject] = max(0, subjects.get(matched_subject, 0) - 1)
+    rollback_row = json.dumps(
+        {"subject": matched_subject, "tool_call_id": call_id, "action": "rollback"},
+        separators=(",", ":"),
+    ) + "\n"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(rollback_row)
+        _atomic_write_text(path, json.dumps({"subjects": subjects}, indent=2) + "\n")
+    except OSError:
+        return False
+    return True
 
 
 def _review_chain_block(
@@ -1366,7 +1463,7 @@ _SMALL_REVIEWER_EDIT = (
 
 
 def _recorded_tier(cwd: Path) -> str:
-    path = project_root(cwd) / ".chaos-engine-state" / "tier.json"
+    path = _state_dir_dg(project_root(cwd)) / "tier.json"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
@@ -1410,10 +1507,11 @@ EXECUTION_MODES = ("single", "orchestrated")
 
 
 def session_mode_path(root: Path, session_id: str = "") -> Path:
+    state = _state_dir_dg(root)
     safe = _safe_session_key(session_id)
     if safe:
-        return root / ".chaos-engine-state" / "sessions" / f"{safe}.execution-mode.json"
-    return root / SESSION_MODE_NAME
+        return state / "sessions" / f"{safe}.execution-mode.json"
+    return state / "session-mode.json"
 
 
 def _read_mode_file(path: Path) -> str:
@@ -1439,7 +1537,7 @@ def _raw_session_mode(
         parent_scoped = _read_mode_file(session_mode_path(root, parent_sid))
         if parent_scoped:
             return parent_scoped
-    return _read_mode_file(root / SESSION_MODE_NAME)
+    return _read_mode_file(session_mode_path(root))
 
 
 def _config_execution_mode(root: Path) -> str:
@@ -1511,6 +1609,17 @@ def _is_harness_script(resolved_script: Path) -> bool:
             return True
     except (ValueError, OSError):
         pass
+    try:
+        repo_top = Path(__file__).resolve().parents[2]
+        rel_top = resolved_script.relative_to(repo_top).parts
+        if rel_top in {("tool.py",), ("scripts", "agents", "reflection.py")}:
+            return True
+    except (ValueError, OSError):
+        pass
+    if resolved_script.name == "tool.py" and (resolved_script.parent / "harness" / "tool.py").is_file():
+        return True
+    if resolved_script.name == "reflection.py" and resolved_script.parent.name in {"hooks", "agents"}:
+        return True
     up_mod = _user_paths_dg()
     if up_mod is not None:
         try:
@@ -1521,6 +1630,35 @@ def _is_harness_script(resolved_script: Path) -> bool:
                     return True
         except (OSError, RuntimeError, AttributeError):
             pass
+    return False
+
+
+_TOOL_PY_EXEMPT_SUBCMDS = frozenset({
+    "reflection",
+    "retrieve",
+    "brain",
+    "memory",
+    "catalog",
+    "state-path",
+    "status",
+    "retro",
+    "graphify",
+    "mempalace",
+})
+
+
+def _is_exempt_tool_invocation(words: list[str], script_index: int) -> bool:
+    script_name = Path(words[script_index]).name.casefold()
+    if script_name == "reflection.py":
+        return True
+    if script_name == "tool.py":
+        sub = ""
+        for tok in words[script_index + 1 :]:
+            if tok.startswith("-"):
+                continue
+            sub = tok.casefold()
+            break
+        return (not sub) or (sub in _TOOL_PY_EXEMPT_SUBCMDS)
     return False
 
 
@@ -1565,6 +1703,9 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             if flag in {"-W", "-X"} and index < len(words):
                 index += 1
         if not seen_module and not seen_code and index < len(words) and not words[index].startswith("-"):
+            if _is_exempt_tool_invocation(words, index):
+                index += 1
+                continue
             script = Path(words[index])
             if not script.is_absolute():
                 script = Path(cwd) / script
@@ -1911,6 +2052,8 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
             elif attr in _PATH_TWO_ARG:
                 if not (_record_target(func.value) and _record_target(_kw_call_arg(node, "target", 0))):
                     return None
+            elif attr == "dump" and mod_name == "ast":
+                continue
             elif attr in pa._SCRIPT_MUTATE_METHODS:
                 if not _record_target(func.value):
                     return None
@@ -1920,10 +2063,14 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
 
 
 _CONTENT_WRITE_METHODS = frozenset({"write", "write_text", "write_bytes", "writelines"})
+_READONLY_PATH_METHODS = frozenset({
+    "read_text", "read_bytes", "exists", "is_file", "is_dir", "is_symlink",
+    "stat", "lstat", "glob", "rglob", "iterdir", "readlink", "resolve", "samefile",
+})
 
 
 def _mask_non_target_py_literals(source: str) -> str:
-    """Blank literal strings passed purely as print() or .write*() content before regex fallback."""
+    """Blank literal strings passed purely as print(), .write*() content, or readonly path probes."""
     import ast
 
     try:
@@ -1974,6 +2121,14 @@ def _mask_non_target_py_literals(source: str) -> str:
                             continue
                         out_spans.append(sp)
 
+    def _collect_path_ctor_literals(node, out_spans: list[tuple[int, int]]) -> None:
+        if isinstance(node, (ast.Constant, ast.JoinedStr)):
+            _collect_literal_arg(node, out_spans)
+        elif isinstance(node, ast.Call):
+            for arg in node.args:
+                _collect_literal_arg(arg, out_spans)
+
+    pa = _prompt_ast()
     spans: list[tuple[int, int]] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
@@ -1982,12 +2137,27 @@ def _mask_non_target_py_literals(source: str) -> str:
             for arg in node.args:
                 _collect_literal_arg(arg, spans)
             continue
-        if isinstance(node.func, ast.Attribute) and node.func.attr in _CONTENT_WRITE_METHODS:
-            content_nodes = list(node.args[:1]) + [
-                kw.value for kw in node.keywords if kw.arg in {"data", "text", "lines"}
-            ]
-            for arg in content_nodes:
-                _collect_literal_arg(arg, spans)
+        if isinstance(node.func, ast.Name) and node.func.id == "open" and pa.is_readonly_open_call(node):
+            for arg in node.args[:1]:
+                _collect_path_ctor_literals(arg, spans)
+            for kw in node.keywords:
+                if kw.arg == "file":
+                    _collect_path_ctor_literals(kw.value, spans)
+            continue
+        if isinstance(node.func, ast.Attribute):
+            attr = node.func.attr
+            if attr in _CONTENT_WRITE_METHODS:
+                content_nodes = list(node.args[:1]) + [
+                    kw.value for kw in node.keywords if kw.arg in {"data", "text", "lines"}
+                ]
+                for arg in content_nodes:
+                    _collect_literal_arg(arg, spans)
+            elif attr == "open" and pa.is_readonly_open_call(node):
+                _collect_path_ctor_literals(node.func.value, spans)
+            elif attr in _READONLY_PATH_METHODS:
+                _collect_path_ctor_literals(node.func.value, spans)
+                for arg in node.args:
+                    _collect_literal_arg(arg, spans)
     if not spans:
         return source
     buf = list(source)
@@ -1999,7 +2169,10 @@ def _mask_non_target_py_literals(source: str) -> str:
 
 
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
-    if not _prompt_ast().python_source_mutates_files(source):
+    pa = _prompt_ast()
+    if pa.inline_python_is_readonly(source):
+        return []
+    if not pa.python_source_mutates_files(source):
         return []
     ast_paths = _ast_mutating_paths(source)
     if ast_paths is not None:
@@ -2300,14 +2473,14 @@ def _read_json(path: Path) -> dict | None:
 def _write_snapshot(root: Path, payload: dict) -> None:
     if _is_non_project_host_root(root):
         return
-    path = root / DIFF_SNAPSHOT_NAME
+    path = _state_dir_dg(root) / "diff-snapshot.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write_text(path, json.dumps(payload, separators=(",", ":")), fsync=False)
 
 
 def _mark_logged(root: Path, paths: list[str]) -> None:
     snap_root = _diff_root(root)
-    path = snap_root / DIFF_SNAPSHOT_NAME
+    path = _state_dir_dg(snap_root) / "diff-snapshot.json"
     payload = _read_json(path)
     if payload is None:
         return
@@ -2338,7 +2511,7 @@ def _log_direct(root: Path, paths: list[str], *, session_id: str = "") -> None:
         }
         if session_id:
             entry["session_id"] = session_id
-        _append_jsonl(root / DIRECT_EDITS_NAME, entry)
+        _append_jsonl(_state_dir_dg(root) / "direct-edits.jsonl", entry)
     _mark_logged(root, paths)
 
 
@@ -2363,7 +2536,7 @@ def _writer_name(tool_name: str, tool_input: object, commands: tuple[str, ...]) 
 
 
 def _diff_root(start: Path) -> Path:
-    current = start.resolve()
+    current = _resolve_existing_ancestor(start)
     for candidate in (current, *current.parents):
         if (candidate / ".git").exists():
             return candidate
@@ -2439,7 +2612,7 @@ def begin_diff(
 ) -> None:
     root = _diff_root(cwd)
     names = _tracked_names(root)
-    path = root / DIFF_SNAPSHOT_NAME
+    path = _state_dir_dg(root) / "diff-snapshot.json"
     if not names:
         writer = _writer_name(tool_name, tool_input, commands)
         if writer:
@@ -2469,7 +2642,7 @@ def finish_diff(
     session_id: str = "",
 ) -> list[str]:
     root = _diff_root(cwd)
-    payload = _read_json(root / DIFF_SNAPSHOT_NAME)
+    payload = _read_json(_state_dir_dg(root) / "diff-snapshot.json")
     if payload is None:
         return []
     if str(payload.get("writer") or ""):
@@ -2493,7 +2666,7 @@ def finish_diff(
     writer = str(payload.get("writer") or "") or _writer_name(tool_name, tool_input, commands)
     project = project_root(cwd)
     if writer:
-        _append_jsonl(project / WRITER_ATTRIBUTION_NAME, {"writer": writer, "paths": changed})
+        _append_jsonl(_state_dir_dg(project) / "writer-attributions.jsonl", {"writer": writer, "paths": changed})
         return []
     _log_direct(project, changed, session_id=session_id)
     return changed
@@ -2550,7 +2723,7 @@ def session_mode_line(cwd: Path, *, session_id: str = "") -> str:
 
 
 def _direct_rows(root: Path) -> list[dict]:
-    path = root / DIRECT_EDITS_NAME
+    path = _state_dir_dg(root) / "direct-edits.jsonl"
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
@@ -2901,6 +3074,14 @@ def _role_target(tool_input: object, receipt: dict | None, kind: str) -> tuple[s
 
 
 def _state_dir_dg(root: Path) -> Path:
+    if (root / ".chaos-engine").is_dir() or (root / "harness" / "tool.py").is_file():
+        return root / ".chaos-engine-state"
+    up = _user_paths_dg()
+    if up is not None and hasattr(up, "workspace_state_dir"):
+        try:
+            return up.workspace_state_dir(root)
+        except Exception:
+            pass
     try:
         return _plan_model()._state_dir_for(root)
     except Exception:
@@ -3420,7 +3601,7 @@ def _payload_from_args(args: argparse.Namespace, root: Path) -> dict:
 
 
 def outcomes_path(root: Path) -> Path:
-    return root / OUTCOMES_NAME
+    return _state_dir_dg(root) / "delegation-outcomes.jsonl"
 
 
 def load_outcome_rows(root: Path) -> list[dict]:

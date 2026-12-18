@@ -704,6 +704,20 @@ class WorkflowContractTest(unittest.TestCase):
                 cell._upgrade(source, "d" * 40, project, 30, "json")
         self.assertIn("json stdout is not one document", str(caught.exception))
 
+    def test_maven_central_429_triggers_transient_retry_detection(self):
+        cell = self._cell()
+        maven_429 = subprocess.CompletedProcess(
+            ["mvn"],
+            1,
+            "",
+            "[ERROR] Could not transfer artifact org.springframework.boot:spring-boot-starter-parent:pom:4.2.0 from/to central: HTTP Status: 429\n",
+        )
+        self.assertTrue(cell._rate_limited(maven_429))
+        self.assertTrue(cell._fetch_flake(maven_429))
+        ok_proc = subprocess.CompletedProcess(["mvn"], 0, "BUILD SUCCESS\n", "")
+        self.assertFalse(cell._rate_limited(ok_proc))
+        self.assertFalse(cell._fetch_flake(ok_proc))
+
     def test_upgrade_replace_recaptures_bytes_after_the_pinned_install(self):
         cell = self._cell()
         text = CELL.read_text(encoding="utf-8")

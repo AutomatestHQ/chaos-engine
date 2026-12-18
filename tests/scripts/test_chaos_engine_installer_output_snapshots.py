@@ -241,9 +241,20 @@ def capture_plain(drive) -> str:
     return stream.getvalue()
 
 
-def render(mode: str, width: int, no_color: bool, ascii_mode: bool, outcome: str) -> str:
+def render(
+    mode: str,
+    width: int,
+    no_color: bool,
+    ascii_mode: bool,
+    outcome: str,
+    *,
+    project: Path | None = None,
+) -> str:
     name = case_name(mode, width, no_color, ascii_mode, outcome)
-    project = project_for(name)
+    if project is None:
+        project = project_for(name)
+    else:
+        project.mkdir(parents=True, exist_ok=True)
     env = environment(width, mode, no_color, ascii_mode)
     EMPTY_PATH.mkdir(parents=True, exist_ok=True)
     Path("/tmp/ce-golden-home").mkdir(parents=True, exist_ok=True)
@@ -275,13 +286,14 @@ CASES = tuple((mode, width, no_color, ascii_mode, outcome) for mode in MODES for
     CASES,
     ids=[case_name(*case) for case in CASES],
 )
-def test_installer_output_semantics(mode, width, no_color, ascii_mode, outcome):
+def test_installer_output_semantics(mode, width, no_color, ascii_mode, outcome, tmp_path):
     if os.name == "nt":
         pytest.skip("semantic capture is pinned from the Linux pty path")
-    receipt_path = PROJECT_ROOT / ".chaos-engine-state" / "install-receipt.json"
+    project = tmp_path / "project"
+    receipt_path = project / ".chaos-engine-state" / "install-receipt.json"
     if mode == "json" and outcome == "success":
         receipt_path.unlink(missing_ok=True)
-    text = render(mode, width, no_color, ascii_mode, outcome)
+    text = render(mode, width, no_color, ascii_mode, outcome, project=project)
     if mode != "tty":
         assert "\x1b[" not in text
     if no_color and mode != "tty":

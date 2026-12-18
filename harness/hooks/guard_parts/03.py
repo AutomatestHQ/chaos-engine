@@ -137,12 +137,38 @@ def _shell_commands_from_input(tool_input: object, commands: tuple) -> list[str]
     return found
 
 
+_SAFE_NULL_REDIRECT_RE = _LazyPattern(
+    r"(?:(?:1|2|&)?>>?\s*(?:/dev/null|'/dev/null'|\"/dev/null\")|(?:1|2)?>&[12])(?=$|[\s;|&)])"
+)
+
+
+def _strip_safe_null_redirections(command: str) -> str:
+    """Strip unquoted null-sink (/dev/null) and fd-dup (2>&1) redirections."""
+    if ">" not in command:
+        return command
+    flags = _unquoted_shell_spans(command)
+    out = list(command)
+    for match in _SAFE_NULL_REDIRECT_RE.finditer(command):
+        start, end = match.span()
+        gt_pos = command.find(">", start, end)
+        if gt_pos < 0 or gt_pos >= len(flags) or not flags[gt_pos]:
+            continue
+        if start > 0 and command[start - 1].isalnum():
+            continue
+        for idx in range(start, end):
+            out[idx] = " "
+    return "".join(out)
+
+
 def _is_safe_readonly_shell_command(command: str) -> bool:
-    """True only for plain read-only/test commands with zero shell metacharacters."""
-    if not command or any(tok in command for tok in _SHELL_META_TOKENS):
+    """True only for plain read-only/test commands with zero non-null shell metacharacters."""
+    if not command:
+        return False
+    cleaned = _strip_safe_null_redirections(command)
+    if any(tok in cleaned for tok in _SHELL_META_TOKENS):
         return False
     try:
-        tokens = shlex.split(command)
+        tokens = shlex.split(cleaned)
     except ValueError:
         return False
     if not tokens:
@@ -162,20 +188,23 @@ def _is_safe_readonly_shell_command(command: str) -> bool:
 
 def _has_delegation_state(cwd: Path) -> bool:
     for candidate in (cwd, *cwd.parents):
-        state = candidate / ".chaos-engine-state"
-        if state.is_dir():
-            if (
-                (state / "delegation-receipt.json").is_file()
-                or (state / "session-mode.json").is_file()
-                or (state / "diff-snapshot.json").is_file()
-            ):
-                return True
-            receipts_dir = state / "delegation-receipts"
-            try:
-                if receipts_dir.is_dir() and any(receipts_dir.iterdir()):
+        states = (candidate / ".chaos-engine-state",)
+        if not (candidate / ".chaos-engine").is_dir() and not (candidate / "harness" / "tool.py").is_file():
+            states = (candidate / ".chaos-engine-state", _workspace_state_g03(candidate))
+        for state in states:
+            if state.is_dir():
+                if (
+                    (state / "delegation-receipt.json").is_file()
+                    or (state / "session-mode.json").is_file()
+                    or (state / "diff-snapshot.json").is_file()
+                ):
                     return True
-            except OSError:
-                return True
+                receipts_dir = state / "delegation-receipts"
+                try:
+                    if receipts_dir.is_dir() and any(receipts_dir.iterdir()):
+                        return True
+                except OSError:
+                    return True
         if (candidate / ".git").exists() or (candidate / ".chaos-engine").is_dir():
             break
     return False
@@ -184,6 +213,12 @@ def _has_delegation_state(cwd: Path) -> bool:
 def _has_diff_snapshot(cwd: Path) -> bool:
     for candidate in (cwd, *cwd.parents):
         if (candidate / ".chaos-engine-state" / "diff-snapshot.json").is_file():
+            return True
+        if (
+            not (candidate / ".chaos-engine").is_dir()
+            and not (candidate / "harness" / "tool.py").is_file()
+            and (_workspace_state_g03(candidate) / "diff-snapshot.json").is_file()
+        ):
             return True
         if (candidate / ".git").exists() or (candidate / ".chaos-engine").is_dir():
             return False
@@ -303,6 +338,21 @@ def _delegation_commit_review(
         return module.record_review_round(tool_input, cwd) or ""
 
 
+def _delegation_rollback_review(event: dict, event_name: str) -> None:
+    """Roll back a committed review round on PostToolUseFailure by tool_call_id (#955)."""
+    if event_name != "PostToolUseFailure":
+        return
+    call_id = _tool_call_id(event)
+    if not call_id:
+        return
+    module = _delegation_module()
+    if module is None or not hasattr(module, "rollback_review_round"):
+        return
+    cwd = Path(str(event.get("cwd") or Path.cwd()))
+    with contextlib.suppress(Exception):
+        module.rollback_review_round(cwd, tool_call_id=call_id)
+
+
 def _finish_delegation_diff(event: dict, tool_name: str, tool_input: object, commands: tuple) -> None:
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     if not _has_diff_snapshot(cwd):
@@ -365,8 +415,11 @@ def _user_paths_g03():
 
 
 def _workspace_state_g03(root: Path) -> Path:
+    base = Path(root)
+    if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file():
+        return base / ".chaos-engine-state"
     up = _user_paths_g03()
-    return up.workspace_state_dir(root) if up is not None else Path(root) / ".chaos-engine-state"
+    return up.workspace_state_dir(base) if up is not None else base / ".chaos-engine-state"
 
 
 def _target_project_for_event(
@@ -1080,10 +1133,11 @@ def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -
     del markers
     if _has_command_substitution(cmd):
         return False
-    unquoted = _strip_shell_quotes(cmd)
+    cleaned_cmd = _strip_safe_null_redirections(cmd)
+    unquoted = _strip_shell_quotes(cleaned_cmd)
     if _UNQUOTED_REDIRECT_RE.search(unquoted):
         return False
-    raw_segments = _split_raw_shell_segments(cmd)
+    raw_segments = _split_raw_shell_segments(cleaned_cmd)
     if not raw_segments:
         return False
     unquoted_has_marker = bool(_match_anti_bypass_marker(unquoted))
@@ -1127,9 +1181,10 @@ def _inline_python_anti_bypass_safe(
     """True when inline python3 -c AST resolves all mutating targets outside protected paths."""
     if _has_command_substitution(raw_seg):
         return False
-    if _UNQUOTED_REDIRECT_RE.search(_strip_shell_quotes(raw_seg)):
+    cleaned_seg = _strip_safe_null_redirections(raw_seg)
+    if _UNQUOTED_REDIRECT_RE.search(_strip_shell_quotes(cleaned_seg)):
         return False
-    code = _extract_inline_python_code(raw_seg)
+    code = _extract_inline_python_code(cleaned_seg)
     if not code:
         return False
     import ast as _ast
@@ -1201,6 +1256,14 @@ _ANTI_BYPASS_CODE_LANGS = frozenset({
 _ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
 
 
+def _has_line_continuation(line: str) -> bool:
+    stripped = line.rstrip()
+    if not stripped.endswith("\\"):
+        return False
+    slashes = len(stripped) - len(stripped.rstrip("\\"))
+    return slashes % 2 == 1
+
+
 def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
     """Strip quoted non-code data/markdown heredoc bodies (keeping shell/python/node heredocs)."""
     if "<<" not in command or ("\n" not in command and "\r" not in command):
@@ -1215,7 +1278,14 @@ def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
         if match is None or not match.group("quote"):
             index += 1
             continue
-        lang, pipe_langs, redirect_targets = _heredoc_opener_targets(line)
+        start_idx = index
+        while start_idx > 0 and _has_line_continuation(lines[start_idx - 1]):
+            start_idx -= 1
+        if start_idx < index:
+            logical_opener = " ".join(ln.rstrip()[:-1] for ln in lines[start_idx:index]) + " " + line
+        else:
+            logical_opener = line
+        lang, pipe_langs, redirect_targets = _heredoc_opener_targets(logical_opener)
         keep_body = True
         if lang in _ANTI_BYPASS_SAFE_DATA_HEADS:
             keep_body = (
@@ -1280,10 +1350,10 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                 continue
             if _is_safe_inspection_or_gh_command(cmd):
                 continue
-            stripped = _strip_shell_quotes(cmd)
+            stripped = _strip_safe_null_redirections(_strip_shell_quotes(cmd))
             matched_op_m = _SHELL_MUTATOR_RE.search(stripped)
             if matched_op_m is None and _has_command_substitution(cmd):
-                matched_op_m = _SHELL_MUTATOR_RE.search(cmd)
+                matched_op_m = _SHELL_MUTATOR_RE.search(_strip_safe_null_redirections(cmd))
             if matched_op_m:
                 return (
                     "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel "
@@ -2799,6 +2869,7 @@ def _run_event(event: dict, _host: str) -> int:
     injected = _prompt_entry(event, event_name, session_id, _host)
     if injected is not None:
         return injected
+    _delegation_rollback_review(event, event_name)
     if _record_failed_result(event, event_name, commands, tool_name, session_id):
         return 0
     review_commit_error = _delegation_commit_review(event, event_name, tool_name, tool_input, commands)

@@ -34,6 +34,42 @@ def _pr_watch_triage_helpers():
     return None
 
 
+_USER_PATHS_G01_MOD = None
+
+
+def _user_paths_g01():
+    global _USER_PATHS_G01_MOD
+    if _USER_PATHS_G01_MOD is not None:
+        return _USER_PATHS_G01_MOD
+    for mod_name in ("_ce_user_paths_g01", "_ce_user_paths_g02", "_ce_user_paths_g03", "harness.runtime.user_paths", "runtime.user_paths"):
+        mod = sys.modules.get(mod_name)
+        if mod is not None and hasattr(mod, "workspace_state_dir"):
+            _USER_PATHS_G01_MOD = mod
+            return mod
+    parents = Path(__file__).resolve().parents
+    for parent_idx in (1, 2):
+        if parent_idx < len(parents):
+            cand = parents[parent_idx] / "runtime" / "user_paths.py"
+            if cand.is_file():
+                mod = _ce_load_module("_ce_user_paths_g01", cand, cache=True)
+                _USER_PATHS_G01_MOD = mod
+                return mod
+    return None
+
+
+def _workspace_state_g01(cwd: Path) -> Path:
+    base = Path(cwd)
+    if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file():
+        return base / ".chaos-engine-state"
+    mod = _user_paths_g01()
+    if mod is not None and hasattr(mod, "workspace_state_dir"):
+        try:
+            return mod.workspace_state_dir(base)
+        except Exception:
+            pass
+    return base / ".chaos-engine-state"
+
+
 def _bot_comments_waived(snapshot: Mapping) -> bool:
     if snapshot.get("waiveBotComments") is True:
         return True
@@ -44,7 +80,7 @@ def _bot_comments_waived(snapshot: Mapping) -> bool:
     for raw in (snapshot.get("stateDir"), os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()):
         if raw:
             state_dirs.append(Path(str(raw)))
-    state_dirs.append(Path.cwd() / ".chaos-engine-state")
+    state_dirs.append(_workspace_state_g01(Path.cwd()))
     head_sha = str(snapshot.get("headRefOid") or "").strip()
     for sdir in state_dirs:
         waiver = sdir / "pr-bot-waiver.json"
@@ -753,7 +789,7 @@ def live_merge_probe(
         **({"repoHasWorkflows": repo_has_workflows} if repo_has_workflows is not None else {}),
     }
     if cwd is not None:
-        snapshot["stateDir"] = str(Path(cwd) / ".chaos-engine-state")
+        snapshot["stateDir"] = str(_workspace_state_g01(Path(cwd)))
     return snapshot
 
 
@@ -1356,7 +1392,7 @@ def _pr_check_waived(check: object, snapshot: Mapping) -> bool:
     inline = snapshot.get("prCheckWaiver")
     if isinstance(inline, Mapping):
         candidates.append(dict(inline))
-    cands = [snapshot.get("stateDir"), os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip(), Path.cwd() / ".chaos-engine-state"]
+    cands = [snapshot.get("stateDir"), os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip(), _workspace_state_g01(Path.cwd())]
     seen: set[Path] = set()
     for base in cands:
         if not base:
@@ -1428,7 +1464,7 @@ def _find_runner_reclaim_waiver(snapshot: Mapping) -> tuple[dict | None, Path | 
     inline = snapshot.get("runnerReclaimWaiver")
     if _waiver_matches_snapshot(inline, snapshot):
         return dict(inline), None
-    cands = [snapshot.get("stateDir"), os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip(), Path.cwd() / ".chaos-engine-state"]
+    cands = [snapshot.get("stateDir"), os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip(), _workspace_state_g01(Path.cwd())]
     seen: set[Path] = set()
     for base in cands:
         if not base:
@@ -1566,24 +1602,48 @@ GIT_READONLY_BRANCH_FLAGS = frozenset({
 GIT_GLOBAL_OPTIONS_WITH_VALUE = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix"})
 
 
+_SAFE_OUTPUT_REDIR_RE = _LazyPattern(
+    r"(?:(?:1|2|&)?>>?\s*(?:/dev/null|'/dev/null'|\"/dev/null\")|(?:1|2)?>&[12])(?=$|[\s;|&)])"
+)
+
+
+def _strip_safe_output_redirections(command: str) -> str:
+    """Remove unquoted safe null-sink (/dev/null) and fd-dup (2>&1) redirections."""
+    if ">" not in command:
+        return command
+    flags = _unquoted_shell_spans(command)
+    out = list(command)
+    for match in _SAFE_OUTPUT_REDIR_RE.finditer(command):
+        start, end = match.span()
+        gt_pos = command.find(">", start, end)
+        if gt_pos < 0 or gt_pos >= len(flags) or not flags[gt_pos]:
+            continue
+        if start > 0 and command[start - 1].isalnum():
+            continue
+        for idx in range(start, end):
+            out[idx] = " "
+    return "".join(out)
+
+
 def _has_output_redirection(command: str) -> bool:
-    """True if an unquoted ``>`` or ``>>`` appears in the command."""
+    """True if an unquoted non-null ``>`` or ``>>`` appears in the command."""
+    cleaned = _strip_safe_output_redirections(command)
     quote = ""
     index = 0
-    while index < len(command):
-        char = command[index]
+    while index < len(cleaned):
+        char = cleaned[index]
         if quote:
             index += 1
-            if char == quote and command[index - 1] != "\\":
+            if char == quote and cleaned[index - 1] != "\\":
                 quote = ""
             continue
         if char in {"'", '"'}:
             quote = char
             index += 1
             continue
-        if command.startswith(">>", index):
+        if cleaned.startswith(">>", index):
             return True
-        if command[index] == ">" and (index + 1 >= len(command) or command[index + 1] != ">"):
+        if cleaned[index] == ">" and (index + 1 >= len(cleaned) or cleaned[index + 1] != ">"):
             return True
         index += 1
     return False

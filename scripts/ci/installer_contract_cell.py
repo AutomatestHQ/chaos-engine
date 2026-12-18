@@ -73,11 +73,22 @@ def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
     text = _output_text(completed)
     if completed.returncode == 0:
         return False
+    low = text.casefold()
+    if "could not transfer " in low and any(
+        tok in low for tok in ("http status: 429", "http status: 5", "status 5", "timed out", "connection reset")
+    ):
+        return True
     return "Failed to fetch" in text or "wget:" in text or "error: 618" in text
 
 
 def _rate_limited(completed: subprocess.CompletedProcess[str]) -> bool:
-    return completed.returncode != 0 and "rate limit exceeded" in _output_text(completed)
+    if completed.returncode == 0:
+        return False
+    low = _output_text(completed).casefold()
+    return any(
+        marker in low
+        for marker in ("rate limit exceeded", "http status: 429", "status 429", "too many requests")
+    )
 
 
 def _emit(completed: subprocess.CompletedProcess[str]) -> None:

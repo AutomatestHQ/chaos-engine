@@ -8,7 +8,9 @@ exits 1 when the committed bundle bytes differ.
 from __future__ import annotations
 
 import ast
+import base64
 import sys
+import zlib
 from pathlib import Path
 
 MARKER = "# GENERATED-BUNDLE-OK: scripts/ci/build_bootstrap.py\n"
@@ -48,6 +50,29 @@ def _runtime_catalog_dir(parts_dir: Path) -> Path | None:
     return None
 
 
+_EMBED_ZLIB_PREFIX = "z:"
+
+
+def _encode_install_catalog(catalog: dict[str, str]) -> dict[str, str]:
+    return {
+        key: _EMBED_ZLIB_PREFIX
+        + base64.b85encode(zlib.compress(src.encode("utf-8"), 9)).decode("ascii")
+        for key, src in catalog.items()
+    }
+
+
+def _decode_install_catalog_entry(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    if value.startswith(_EMBED_ZLIB_PREFIX):
+        try:
+            raw = base64.b85decode(value[len(_EMBED_ZLIB_PREFIX) :].encode("ascii"))
+            return zlib.decompress(raw).decode("utf-8")
+        except (ValueError, zlib.error, UnicodeDecodeError):
+            return None
+    return value
+
+
 def _expected_install_catalog(runtime_dir: Path) -> dict[str, str]:
     return {
         key: (runtime_dir / fname).read_text(encoding="utf-8")
@@ -83,7 +108,7 @@ def install_catalog_drift(parts_dir: Path = PARTS) -> list[str]:
     if embed is None:
         return ["_INSTALL_CATALOG_EMBED(missing_or_invalid)"]
     expected = _expected_install_catalog(runtime_dir)
-    return [key for key, src in expected.items() if embed.get(key) != src]
+    return [key for key, src in expected.items() if _decode_install_catalog_entry(embed.get(key)) != src]
 
 
 def sync_install_catalog(parts_dir: Path = PARTS) -> bool:
@@ -99,7 +124,7 @@ def sync_install_catalog(parts_dir: Path = PARTS) -> bool:
     end = original.index(_INSTALL_CATALOG_END)
     if end < start:
         raise SystemExit("bootstrap_parts/05.py install_catalog markers are out of order")
-    payload = f"_INSTALL_CATALOG_EMBED = {repr(_expected_install_catalog(runtime_dir))}\n"
+    payload = f"_INSTALL_CATALOG_EMBED = {repr(_encode_install_catalog(_expected_install_catalog(runtime_dir)))}\n"
     updated = (
         original[:start]
         + _INSTALL_CATALOG_START

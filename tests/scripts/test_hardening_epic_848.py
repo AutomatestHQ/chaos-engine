@@ -455,6 +455,41 @@ class HardeningEpic848Tests(unittest.TestCase):
             ):
                 self.assertTrue(guard.catastrophic_posix(dcmd), dcmd)
 
+    def test_954_null_sink_redirections_continued_gh_heredocs_and_inline_python(self) -> None:
+        guard = _load("ce_954_guard", ROOT / "harness/hooks/guard.py")
+        for ro_cmd in (
+            "ls -la /tmp 2>/dev/null",
+            "ls -la /tmp >/dev/null",
+            "ls -la /tmp &>/dev/null",
+            "ls -la /tmp 2>&1",
+        ):
+            self.assertTrue(guard.read_only_diagnostic_command(ro_cmd), ro_cmd)
+            self.assertTrue(guard._is_safe_readonly_shell_command(ro_cmd), ro_cmd)
+        for non_ro in (
+            "ls -la /tmp > out.txt",
+            "ls -la /tmp 2>/dev/null > out.txt",
+            "ls -la /tmp 2>/dev/null/extra",
+        ):
+            self.assertFalse(guard.read_only_diagnostic_command(non_ro), non_ro)
+            self.assertFalse(guard._is_safe_readonly_shell_command(non_ro), non_ro)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".git").mkdir()
+            allowed = (
+                "gh issue create \\\n  --title demo \\\n  --body-file - <<'EOF'\nSee .claude/settings.json\nEOF\n",
+                "echo ok && cat <<'EOF' > /tmp/note.md\nMention .chaos-engine/hooks/guard.py\nEOF\n",
+                "python3 -c \"from pathlib import Path; print(Path('.chaos-engine/hooks/guard.py').name)\" 2>/dev/null",
+            )
+            for cmd in allowed:
+                self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
+            blocked = (
+                "cat <<'EOF' > /tmp/note.md\nok\nEOF\necho x > .claude/settings.json",
+                "python3 -c \"from pathlib import Path; Path('.claude/settings.json').write_text('x')\" 2>/dev/null",
+            )
+            for cmd in blocked:
+                self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
+
 
 if __name__ == "__main__":
     unittest.main()

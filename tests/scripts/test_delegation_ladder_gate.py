@@ -1468,3 +1468,85 @@ def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(
     assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired") == []
 
 
+def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflection_and_review_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #952: user-scoped workspace writes zero .chaos-engine-state/ inside repo worktree.
+    user_state = tmp_path / "user-state"
+    repo = tmp_path / "user-repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "src").mkdir()
+    (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(user_state))
+    monkeypatch.setenv("CHAOS_ENGINE_HOOK_LAYER", "user")
+
+    GATE.set_execution_mode(repo, "orchestrate-only", session_id="s-user-952")
+    GATE.begin_diff(repo, "Bash", {}, ("true",))
+    GATE.finish_diff(repo, "Bash", {}, ("true",))
+    GATE.record_review_round(
+        {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: s952"},
+        repo,
+        tool_call_id="call-952",
+    )
+    assert GATE.rollback_review_round(repo, tool_call_id="call-952") is True
+    assert not (repo / ".chaos-engine-state").exists()
+
+    launch_spec = importlib.util.spec_from_file_location("ce_launch_952", ROOT / "harness/hooks/launch.py")
+    assert launch_spec and launch_spec.loader
+    launch_mod = importlib.util.module_from_spec(launch_spec)
+    launch_spec.loader.exec_module(launch_mod)
+    launch_mod.record_hook_time(repo, "PreToolUse", 1.2)
+    assert not (repo / ".chaos-engine-state").exists()
+
+    # #952: _diff_root and _repo_root_for_target walk non-existent nested targets via symlinked parent.
+    link_repo = tmp_path / "repo-link"
+    try:
+        link_repo.symlink_to(repo, target_is_directory=True)
+    except OSError:
+        link_repo = repo
+    nested_missing = link_repo / "missing" / "deep" / "new_file.py"
+    assert GATE._diff_root(nested_missing) == repo.resolve()
+    rj_spec = importlib.util.spec_from_file_location("ce_rj_952", ROOT / "harness/hooks/retrieve_justification.py")
+    assert rj_spec and rj_spec.loader
+    rj_mod = importlib.util.module_from_spec(rj_spec)
+    rj_spec.loader.exec_module(rj_mod)
+    assert rj_mod._repo_root_for_target(nested_missing) == repo.resolve()
+
+    # #953: orchestrate-only + active third-fix reflection checkpoint allows readonly python CLIs & receipt cmds.
+    refl_spec = importlib.util.spec_from_file_location("ce_refl_953", ROOT / "harness/hooks/reflection.py")
+    assert refl_spec and refl_spec.loader
+    refl_mod = importlib.util.module_from_spec(refl_spec)
+    refl_spec.loader.exec_module(refl_mod)
+    guard_spec = importlib.util.spec_from_file_location("ce_guard_953", ROOT / "harness/hooks/guard.py")
+    assert guard_spec and guard_spec.loader
+    guard_mod = importlib.util.module_from_spec(guard_spec)
+    guard_spec.loader.exec_module(guard_mod)
+
+    sid = "sess-953"
+    for target in ("t1", "t2", "t3"):
+        refl_mod.record_failure(sid, phase="tool-outcome", target=target, failure_class="tool-failure", attempted=True)
+    assert refl_mod.pending_checkpoint(sid) is not None
+    GATE.set_execution_mode(repo, "orchestrate-only", session_id=sid)
+
+    ro_ast_cmd = 'python3 -c "import ast; print(ast.dump(ast.parse(open(\'src/app.py\').read())))"'
+    ro_tmp_cmd = 'python3 -c "from pathlib import Path; d = Path(\'src/app.py\').read_text(); p = \'/tmp/\' + \'r953\'; Path(p).write_text(d)"'
+    receipt_cmd = f"python3 {ROOT / 'tool.py'} reflection receipt --session-id {sid} --assumption a --alternative b --change c --proof p --outcome pass"
+    for ok_cmd in (ro_ast_cmd, ro_tmp_cmd, receipt_cmd):
+        assert GATE.writer_block("Bash", {"command": ok_cmd}, (ok_cmd,), repo, session_id=sid) is None, ok_cmd
+    mut_cmd = 'python3 -c "from pathlib import Path; Path(\'src/app.py\').write_text(\'mutated\')"'
+    assert GATE.writer_block("Bash", {"command": mut_cmd}, (mut_cmd,), repo, session_id=sid) is not None
+
+    # #955: PostToolUseFailure rolls back review-rounds idempotently by tool_call_id; explicit research is not review.
+    rev_in = {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: subj-955\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
+    assert guard_mod._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1", "tool_input": rev_in}, "PreToolUse", "Agent", rev_in, ()) == ""
+    assert GATE._review_subjects(repo).get("subj-955") == 1
+    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1"}, "PostToolUseFailure")
+    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1"}, "PostToolUseFailure")
+    assert GATE._review_subjects(repo).get("subj-955") == 0
+
+    research_payload = {"TypeName": "research", "Role": "Codebase Researcher", "Prompt": "Investigate adversarial review round exhaustion\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
+    assert GATE.classify("invoke_subagent", research_payload, ()) is None
+    assert GATE.writer_block("invoke_subagent", research_payload, (), repo, session_id=sid) is None
+    assert GATE._review_subjects(repo).get("subj-955") == 0
+
+
