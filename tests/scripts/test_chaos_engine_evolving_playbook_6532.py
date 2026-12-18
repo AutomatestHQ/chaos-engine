@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import pathlib
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 
@@ -43,14 +44,14 @@ class EvolvingPlaybookTest(unittest.TestCase):
         self.assertIn("harness-learn.md#evolving-playbook-helpful-harmful-deltas", permanent)
 
     def test_new_items_start_at_zero_counters(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
-            item = self.heuristics.add_heuristic("Prefer event wake over CI poll", project=project, )
+            item = self.heuristics.add_heuristic("Prefer event wake over CI poll", project=project)
             self.assertEqual(item["helpful"], 0)
             self.assertEqual(item["harmful"], 0)
 
     def test_feedback_increments_and_ranks(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             low = self.heuristics.add_heuristic("Low score tip", project=project)
             time.sleep(0.01)
@@ -65,11 +66,11 @@ class EvolvingPlaybookTest(unittest.TestCase):
             self.assertEqual(top[1]["harmful"], 1)
 
     def test_delta_keeps_id_and_counters(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             item = self.heuristics.add_heuristic("Original tip text", project=project)
             self.heuristics.record_feedback(item["id"], "helpful", project=project)
-            updated = self.heuristics.apply_delta(item["id"], text="Revised tip text after outcome", project=project, )
+            updated = self.heuristics.apply_delta(item["id"], text="Revised tip text after outcome", project=project)
             self.assertEqual(updated["id"], item["id"])
             self.assertEqual(updated["text"], "Revised tip text after outcome")
             self.assertEqual(updated["helpful"], 1)
@@ -77,7 +78,7 @@ class EvolvingPlaybookTest(unittest.TestCase):
             self.assertEqual(updated.get("trust"), item.get("trust"))
 
     def test_legacy_missing_counters_rank_as_zero(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             store = project / ".chaos-engine-state" / "heuristics"
             store.mkdir(parents=True)
@@ -92,10 +93,10 @@ class EvolvingPlaybookTest(unittest.TestCase):
             self.assertEqual(bumped["harmful"], 0)
 
     def test_quarantined_skipped_despite_helpful(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
-            trusted = self.heuristics.add_heuristic("Trusted tip", origin="learning-session", project=project, )
-            quarantined = self.heuristics.add_heuristic("Untrusted tip", origin="web", project=project, )
+            trusted = self.heuristics.add_heuristic("Trusted tip", origin="learning-session", project=project)
+            quarantined = self.heuristics.add_heuristic("Untrusted tip", origin="web", project=project)
             for _ in range(5):
                 self.heuristics.record_feedback(quarantined["id"], "helpful", project=project)
             top = self.heuristics.retrieve_top(5, project)
@@ -104,7 +105,7 @@ class EvolvingPlaybookTest(unittest.TestCase):
             self.assertNotIn(quarantined["id"], ids)
 
     def test_unknown_id_and_bad_outcome_fail_closed(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             with self.assertRaises(ValueError):
                 self.heuristics.record_feedback("missing", "helpful", project=project)
@@ -113,7 +114,7 @@ class EvolvingPlaybookTest(unittest.TestCase):
                 self.heuristics.record_feedback(item["id"], "maybe", project=project)
 
     def test_entry_stamp_excluded_from_verify_payload(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             overlay = pathlib.Path(tmp) / ".chaos-engine"
             overlay.mkdir()
             (overlay / "install.py").write_text("# core\n", encoding="utf-8")
@@ -125,7 +126,7 @@ class EvolvingPlaybookTest(unittest.TestCase):
             import json
 
             digest = hashlib.sha256(b"# core\n").hexdigest()
-            (overlay / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "commit": "0" * 40, "distribution": "default", "files": {"install.py": digest}, "capabilities": {}, "source": "local", }), encoding="utf-8", )
+            (overlay / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "commit": "0" * 40, "distribution": "default", "files": {"install.py": digest}, "capabilities": {}, "source": "local", }), encoding="utf-8")
             payload = self.install.installed_payload(overlay)
             self.assertNotIn("runtime/entry-stamp", payload)
             self.assertIn("install.py", payload)
@@ -134,7 +135,7 @@ class EvolvingPlaybookTest(unittest.TestCase):
 
     def test_packaged_runtime_modules_remain_owned(self):
         self.assertFalse(self.install.is_generated_runtime_file(pathlib.Path("runtime/hosts.py")))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = pathlib.Path(tmp)
             overlay = project / ".chaos-engine"
             runtime = overlay / "runtime"
@@ -143,7 +144,7 @@ class EvolvingPlaybookTest(unittest.TestCase):
             (runtime / "hosts.py").write_text("# hosts\n", encoding="utf-8")
             (runtime / "entry-stamp").write_text("deadbeef\n", encoding="utf-8")
             payload = self.install.installed_payload(overlay)
-            self.assertEqual({"install.py", "runtime/hosts.py"}, set(payload), )
+            self.assertEqual({"install.py", "runtime/hosts.py"}, set(payload))
             bootstrap = load(installer_entry(ROOT, "bootstrap.py"), "ce_bootstrap_6532_runtime")
             _base, local = bootstrap.read_installed_file_index(project)
             self.assertIn("runtime/hosts.py", local)

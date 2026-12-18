@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import threading
 import unittest
 from pathlib import Path
@@ -45,24 +46,24 @@ class ContextBudget495Test(unittest.TestCase):
         env["CHAOS_ENGINE_TASKS_DIR"] = str(root / "tasks")
         env["HOME"] = str(root / "home")
         env["USERPROFILE"] = str(root / "home")
-        for key in ("CHAOS_ENGINE_CONTEXT_WINDOW", "CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD", "CHAOS_ENGINE_TOKEN_BUDGET", "CHAOS_ENGINE_HOST_CONFIG", "CHAOS_ENGINE_LOOPBACK_URL", ):
+        for key in ("CHAOS_ENGINE_CONTEXT_WINDOW", "CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD", "CHAOS_ENGINE_TOKEN_BUDGET", "CHAOS_ENGINE_HOST_CONFIG", "CHAOS_ENGINE_LOOPBACK_URL"):
             env.pop(key, None)
         env.update(extra)
         return env
 
     def test_req1_ac1_env_and_threshold_detection(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
-            r60 = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="60000"), capture_output=True, text=True, check=True, )
+            r60 = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="60000"), capture_output=True, text=True, check=True)
             self.assertIn("context-budget: on (window 60000, source env)", r60.stdout)
 
-            r300 = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="300000"), capture_output=True, text=True, check=True, )
+            r300 = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="300000"), capture_output=True, text=True, check=True)
             self.assertIn("context-budget: off (window 300000, source env)", r300.stdout)
 
             r_thresh = subprocess.run(
                 [sys.executable, str(tool_entry(ROOT)), "entry", "--full"],
                 cwd=ROOT,
-                env=self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="200000", CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD="128000", ),
+                env=self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="200000", CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD="128000"),
                 capture_output=True,
                 text=True,
                 check=True,
@@ -70,21 +71,21 @@ class ContextBudget495Test(unittest.TestCase):
             self.assertIn("context-budget: off (window 200000, source env)", r_thresh.stdout)
 
     def test_req1_ac2_explicit_token_budget_override(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             env_default = self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="60000")
             self.assertEqual("ultra-lean", self.lc.resolve_token_budget_mode(env_default, root))
 
-            env_deep = self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="60000", CHAOS_ENGINE_TOKEN_BUDGET="deep", )
+            env_deep = self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="60000", CHAOS_ENGINE_TOKEN_BUDGET="deep")
             self.assertEqual("deep", self.lc.resolve_token_budget_mode(env_deep, root))
-            r_deep = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env_deep, capture_output=True, text=True, check=True, )
+            r_deep = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env_deep, capture_output=True, text=True, check=True)
             self.assertIn("Token budget: deep", r_deep.stdout)
 
     def test_req1_ac3_host_config_readonly_mtime_unchanged(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             cfg = root / "opencode.json"
-            cfg.write_text(json.dumps({"provider": {"local": {"models": {"q": {"limit": {"context": 60000}}}}}}), encoding="utf-8", )
+            cfg.write_text(json.dumps({"provider": {"local": {"models": {"q": {"limit": {"context": 60000}}}}}}), encoding="utf-8")
             before = cfg.stat().st_mtime_ns
             env = self._isolated_env(root, CHAOS_ENGINE_HOST_CONFIG=str(cfg))
             info = self.cb.detect_context_budget(root, environ=env)
@@ -115,8 +116,8 @@ class ContextBudget495Test(unittest.TestCase):
         thread.start()
         try:
             port = srv.server_address[1]
-            with tempfile.TemporaryDirectory() as td:
-                env = self._isolated_env(Path(td), CHAOS_ENGINE_LOOPBACK_URL=f"http://127.0.0.1:{port}", )
+            with _TD() as td:
+                env = self._isolated_env(Path(td), CHAOS_ENGINE_LOOPBACK_URL=f"http://127.0.0.1:{port}")
                 info = self.cb.detect_context_budget(Path(td), environ=env)
             self.assertTrue(info["enabled"])
             self.assertEqual(65536, info["window"])
@@ -126,21 +127,21 @@ class ContextBudget495Test(unittest.TestCase):
             srv.server_close()
 
     def test_req1_ac4_and_ac5_token_cap_safety_blocks_and_prefix_order(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             env = self._isolated_env(root, CHAOS_ENGINE_CONTEXT_WINDOW="60000")
             # Seed an unfinished task in isolated tasks dir to test Prefix-Order Invariant.
             tasks_dir = Path(env["CHAOS_ENGINE_TASKS_DIR"])
-            (tasks_dir / "t1.jsonl").write_text(json.dumps({"t": 1700000000, "step": "s1", "workdir": str(ROOT), "next": "finish I1"}) + "\n", encoding="utf-8", )
-            small_out = subprocess.check_output([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env, text=True, )
+            (tasks_dir / "t1.jsonl").write_text(json.dumps({"t": 1700000000, "step": "s1", "workdir": str(ROOT), "next": "finish I1"}) + "\n", encoding="utf-8")
+            small_out = subprocess.check_output([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env, text=True)
             # AC4: entry + loop card <= 1200 tokens (chars / 4).
             static_only = small_out.split("Unfinished tasks", 1)[0]
             self.assertLessEqual(len(static_only) // 4, 1200)
             self.assertIn("# Micro-Worker Loop Card", small_out)
 
             # Prefix-Order Invariant: static safety/loop cards MUST appear before dynamic Unfinished tasks.
-            self.assertLess(small_out.index("<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->"), small_out.index("Unfinished tasks"), )
-            self.assertLess(small_out.index("# Micro-Worker Loop Card"), small_out.index("Unfinished tasks"), )
+            self.assertLess(small_out.index("<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->"), small_out.index("Unfinished tasks"))
+            self.assertLess(small_out.index("# Micro-Worker Loop Card"), small_out.index("Unfinished tasks"))
 
             # AC5: protected safety blocks byte-identical between lean and default profiles.
             identity = (harness_root(ROOT) / "identity.md").read_text(encoding="utf-8")
@@ -149,7 +150,7 @@ class ContextBudget495Test(unittest.TestCase):
             truth_block = identity[start:end]
             ethics_block = (harness_root(ROOT) / "companions" / "ethics-card.md").read_text(encoding="utf-8").strip()
 
-            default_out = subprocess.check_output([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=self._isolated_env(root), text=True, )
+            default_out = subprocess.check_output([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=self._isolated_env(root), text=True)
             self.assertIn(truth_block, small_out)
             self.assertIn(truth_block, default_out)
             self.assertIn(ethics_block, small_out)
@@ -184,11 +185,11 @@ class ProductReadBudget545Test(unittest.TestCase):
         for _ in range(24):
             self._read()
         self.assertTrue(all(note == "" for note in self.notes))
-        self.assertIsNone(self.cb.product_read_block_reason(self.session, "Read", {"file_path": "harness/identity.md"}, (), execution_mode="orchestrated", ))
-        warning = self.cb.product_read_post_note(self.session, "Read", {"file_path": "harness/identity.md"}, (), execution_mode="orchestrated", )
+        self.assertIsNone(self.cb.product_read_block_reason(self.session, "Read", {"file_path": "harness/identity.md"}, (), execution_mode="orchestrated"))
+        warning = self.cb.product_read_post_note(self.session, "Read", {"file_path": "harness/identity.md"}, (), execution_mode="orchestrated")
         self.assertIn("25", warning)
         self.assertIn("dispatch a scoped writer or consultant", warning.casefold())
-        self.assertEqual("", self.cb.product_read_post_note(self.session, "Grep", {"pattern": "budget"}, (), execution_mode="orchestrated"), )
+        self.assertEqual("", self.cb.product_read_post_note(self.session, "Grep", {"pattern": "budget"}, (), execution_mode="orchestrated"))
         for _ in range(23):
             self.cb.product_read_post_note(self.session, "Read", {"file_path": "README.md"}, (), execution_mode="orchestrated")
         denied = self.cb.product_read_block_reason(self.session, "Read", {"file_path": "README.md"}, (), execution_mode="orchestrated")
@@ -201,8 +202,8 @@ class ProductReadBudget545Test(unittest.TestCase):
         for _ in range(49):
             self.cb.product_read_post_note(self.session, "Read", {"file_path": "README.md"}, (), execution_mode="orchestrated")
         command = ("python3 harness/tool.py retrieve --store graphify",)
-        self.assertIsNone(self.cb.product_read_block_reason(self.session, "Shell", {"command": command[0]}, command, execution_mode="orchestrated", ))
-        self.assertEqual("", self.cb.product_read_post_note(self.session, "Shell", {"command": command[0]}, command, execution_mode="orchestrated", ), )
+        self.assertIsNone(self.cb.product_read_block_reason(self.session, "Shell", {"command": command[0]}, command, execution_mode="orchestrated"))
+        self.assertEqual("", self.cb.product_read_post_note(self.session, "Shell", {"command": command[0]}, command, execution_mode="orchestrated"), )
         denied = self.cb.product_read_block_reason(self.session, "Read", {"file_path": "README.md"}, (), execution_mode="orchestrated")
         self.assertIsNotNone(denied)
 
@@ -213,7 +214,7 @@ class ProductReadBudget545Test(unittest.TestCase):
         self.assertIsNone(self.cb.product_read_block_reason(self.session, "Read", {"file_path": "README.md"}, (), execution_mode="orchestrated"))
 
     def test_session_card_lists_titles_and_loads_at_most_five_topics(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             topics = Path(td) / ".memory" / "topics"
             topics.mkdir(parents=True)
             for index in range(1, 8):
@@ -257,10 +258,10 @@ class ProductReadBudget545Test(unittest.TestCase):
         return env
 
     def _run_hook(self, event: dict) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps(event), capture_output=True, text=True, check=False, env=self._hook_env(), cwd=str(ROOT), )
+        return subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps(event), capture_output=True, text=True, check=False, env=self._hook_env(), cwd=str(ROOT))
 
     def test_hook_warns_at_25_denies_at_50_in_orchestrated_and_exempts_single(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             state = project / ".chaos-engine-state"
             state.mkdir()
@@ -280,18 +281,18 @@ class ProductReadBudget545Test(unittest.TestCase):
             self.assertEqual(0, retrieve.returncode, retrieve.stdout + retrieve.stderr)
             self.assertNotIn("product read budget", retrieve.stdout.casefold())
             # Switch back to single mode (default): >50 reads and rg shells succeed without budget block.
-            for tool_name, tool_input in (("Read", {"file_path": "README.md"}), ("Shell", {"command": "rg README.md"}), ):
+            for tool_name, tool_input in (("Read", {"file_path": "README.md"}), ("Shell", {"command": "rg README.md"})):
                 blocked = self._run_hook({"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_input": tool_input, "session_id": self.session, "cwd": str(project), })
                 self.assertEqual(2, blocked.returncode, blocked.stdout + blocked.stderr)
             (state / "session-mode.json").write_text('{"mode": "single"}\n', encoding="utf-8")
-            for tool_name, tool_input in (("Read", {"file_path": "README.md"}), ("Shell", {"command": "rg README.md"}), ):
+            for tool_name, tool_input in (("Read", {"file_path": "README.md"}), ("Shell", {"command": "rg README.md"})):
                 with self.subTest(tool=tool_name):
                     allowed = self._run_hook({"hook_event_name": "PreToolUse", "tool_name": tool_name, "tool_input": tool_input, "session_id": self.session, "cwd": str(project), })
                     self.assertEqual(0, allowed.returncode, allowed.stdout + allowed.stderr)
                     self.assertNotIn("product read budget", allowed.stdout.casefold())
 
     def test_hook_session_start_lists_memory_titles(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             topics = project / ".memory" / "topics"
             topics.mkdir(parents=True)
@@ -309,20 +310,20 @@ class ProductReadBudget545Test(unittest.TestCase):
 
     def test_dead_reference_fails_until_the_path_is_removed(self) -> None:
         script = ROOT / "scripts" / "ci" / "dead_reference.py"
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             skill_dir = root / "harness" / "skills" / "demo"
             skill_dir.mkdir(parents=True)
             skill = skill_dir / "SKILL.md"
             skill.write_text("See [missing](references/missing.md).\n", encoding="utf-8")
             (root / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
-            failed = subprocess.run([sys.executable, str(script), str(root)], capture_output=True, text=True, check=False, )
+            failed = subprocess.run([sys.executable, str(script), str(root)], capture_output=True, text=True, check=False)
             self.assertNotEqual(0, failed.returncode)
             self.assertIn("references/missing.md", failed.stderr)
             skill.write_text("See the local [skill](SKILL.md).\n", encoding="utf-8")
-            passed = subprocess.run([sys.executable, str(script), str(root)], capture_output=True, text=True, check=False, )
+            passed = subprocess.run([sys.executable, str(script), str(root)], capture_output=True, text=True, check=False)
             self.assertEqual(0, passed.returncode, passed.stderr)
-        live = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False, cwd=str(ROOT), )
+        live = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False, cwd=str(ROOT))
         self.assertEqual(0, live.returncode, live.stderr)
 
 

@@ -11,7 +11,7 @@ import subprocess  # nosec B404 - tests run fixed local Git and Python commands.
 import sys
 import tempfile
 import unittest
-import unittest.mock
+import unittest.mock as mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -99,13 +99,13 @@ class GrokBotTest(unittest.TestCase):
         stopped2 = tool.entry_bundle(SOURCE, "normal mode")
         self.assertNotIn("<!-- companions/caveman-ultra.md -->", stopped2)
         self.assertNotIn("<!-- companions/ponytail-ultra.md -->", stopped2)
-        self.assertNotIn("<!-- companions/ponytail-ultra.md -->", tool.entry_bundle(SOURCE, "stop ponytail"), )
+        self.assertNotIn("<!-- companions/ponytail-ultra.md -->", tool.entry_bundle(SOURCE, "stop ponytail"))
 
     def test_entry_command_applies_the_stop_phrase(self):
         """Drives tool.py main, the documented bot start path."""
         tool = _load("tool")
         argv = ["tool.py", "entry", "please", "stop", "caveman"]
-        with unittest.mock.patch.object(sys, "argv", argv):
+        with mock.patch.object(sys, "argv", argv):
             stdout = io.StringIO()
             with redirect_stdout(stdout):
                 code = tool.main()
@@ -114,7 +114,7 @@ class GrokBotTest(unittest.TestCase):
         self.assertNotIn("<!-- companions/caveman-ultra.md -->", printed)
         self.assertIn("<!-- companions/ponytail-ultra.md -->", printed)
         self.assertNotIn("vendor/caveman/skills/caveman/SKILL.md\n", printed)
-        with unittest.mock.patch.object(sys, "argv", ["tool.py", "entry", "stop", "ponytail"]):
+        with mock.patch.object(sys, "argv", ["tool.py", "entry", "stop", "ponytail"]):
             stdout = io.StringIO()
             with redirect_stdout(stdout):
                 code = tool.main()
@@ -122,7 +122,7 @@ class GrokBotTest(unittest.TestCase):
         printed = stdout.getvalue()
         self.assertIn("<!-- companions/caveman-ultra.md -->", printed)
         self.assertNotIn("<!-- companions/ponytail-ultra.md -->", printed)
-        with unittest.mock.patch.object(sys, "argv", ["tool.py", "entry", "normal", "mode"]):
+        with mock.patch.object(sys, "argv", ["tool.py", "entry", "normal", "mode"]):
             stdout = io.StringIO()
             with redirect_stdout(stdout):
                 code = tool.main()
@@ -173,23 +173,23 @@ class StallWatchdogTest(unittest.TestCase):
 
     def test_progressing_process_outlives_the_stall_window(self):
         script = "import time\nend = time.monotonic() + 2.5\nwhile time.monotonic() < end:\n    pass\nprint('ok')"
-        completed = self.stores.run_until_stalled([sys.executable, "-c", script], stall_seconds=1, capture_output=True, text=True, timeout=0.1, )
+        completed = self.stores.run_until_stalled([sys.executable, "-c", script], stall_seconds=1, capture_output=True, text=True, timeout=0.1)
         self.assertEqual(0, completed.returncode)
         self.assertIn("ok", completed.stdout)
 
     def test_idle_process_is_stopped_as_stalled(self):
         with self.assertRaises(subprocess.TimeoutExpired):
-            self.stores.run_until_stalled([sys.executable, "-c", "import time; time.sleep(30)"], stall_seconds=1, capture_output=True, text=True, )
+            self.stores.run_until_stalled([sys.executable, "-c", "import time; time.sleep(30)"], stall_seconds=1, capture_output=True, text=True)
 
     def test_ps_fallback_measures_cpu_without_proc(self):
-        with unittest.mock.patch.object(self.stores, "_descendant_cpu_ticks", return_value=None):
+        with mock.patch.object(self.stores, "_descendant_cpu_ticks", return_value=None):
             self.assertIsNotNone(self.stores.process_tree_cpu(os.getpid()))
 
     def test_unmeasurable_cpu_still_stops_a_silent_hang(self):
-        with unittest.mock.patch.object(self.stores, "process_tree_cpu", return_value=None), \
-                unittest.mock.patch.object(self.stores, "OUTPUT_ONLY_STALL_FACTOR", 2):
+        with mock.patch.object(self.stores, "process_tree_cpu", return_value=None), \
+                mock.patch.object(self.stores, "OUTPUT_ONLY_STALL_FACTOR", 2):
             with self.assertRaises(subprocess.TimeoutExpired):
-                self.stores.run_until_stalled([sys.executable, "-c", "import time; time.sleep(30)"], stall_seconds=1, capture_output=True, text=True, )
+                self.stores.run_until_stalled([sys.executable, "-c", "import time; time.sleep(30)"], stall_seconds=1, capture_output=True, text=True)
 
     def test_independent_bots_never_drift_from_the_grok_bot_path(self):
         hosts = _load("hosts")
@@ -204,9 +204,9 @@ class StallWatchdogTest(unittest.TestCase):
         self.assertIn(bot.removeprefix("chaos-engine/"), parity)
 
     def test_stall_window_env_override(self):
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STALL_SECONDS": "7"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STALL_SECONDS": "7"}):
             self.assertEqual(7, self.stores.stall_seconds())
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_STALL_SECONDS": "junk"}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STALL_SECONDS": "junk"}):
             self.assertEqual(self.stores.DEFAULT_STALL_SECONDS, self.stores.stall_seconds())
 
     def test_mine_paths_use_the_watchdog(self):
@@ -244,22 +244,22 @@ class EmptyPalaceTest(unittest.TestCase):
 
     def test_empty_palace_is_not_current(self):
         empty = self._make(0)
-        with unittest.mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: empty}):
+        with mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: empty}):
             self.assertFalse(self.stores._component_current(self.tmp, "mempalace"))
         full = self._make(2, "b")
-        with unittest.mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full}):
+        with mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full}):
             self.assertFalse(self.stores._component_current(self.tmp, "mempalace"))
         revision = "ab" * 20
-        (full / self.stores.GENERIC_MARKER).write_text(json.dumps({"schema_version": 1, "indexed_revision": revision}) + "\n", encoding="utf-8", )
-        with unittest.mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full, "is_git_work_tree": lambda _cwd: True, "default_branch_commit": lambda _cwd: revision, }, ):
+        (full / self.stores.GENERIC_MARKER).write_text(json.dumps({"schema_version": 1, "indexed_revision": revision}) + "\n", encoding="utf-8")
+        with mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full, "is_git_work_tree": lambda _cwd: True, "default_branch_commit": lambda _cwd: revision, }):
             self.assertTrue(self.stores._component_current(self.tmp, "mempalace"))
-        with unittest.mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full, "is_git_work_tree": lambda _cwd: True, "default_branch_commit": lambda _cwd: "cd" * 20, }, ):
+        with mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full, "is_git_work_tree": lambda _cwd: True, "default_branch_commit": lambda _cwd: "cd" * 20, }):
             self.assertFalse(self.stores._component_current(self.tmp, "mempalace"))
 
     def test_setup_incomplete_when_empty(self):
         dependencies = _load("dependencies")
         empty = self._make(0)
-        with unittest.mock.patch.dict(dependencies.mempalace_project_setup_complete.__globals__, {"mempalace_project_palace": lambda _p: empty}):
+        with mock.patch.dict(dependencies.mempalace_project_setup_complete.__globals__, {"mempalace_project_palace": lambda _p: empty}):
             self.assertFalse(dependencies.mempalace_project_setup_complete(self.tmp))
 
 
@@ -274,7 +274,7 @@ class DoctorEmptyPalaceTest(unittest.TestCase):
 
     def _finding(self, index, *, drawer_count=0):
         stores = {"palace_drawer_count": lambda _p: drawer_count, "resolve_palace": lambda _p: self.empty}
-        with unittest.mock.patch.object(self.install, "_load_stores_module", return_value=stores):
+        with mock.patch.object(self.install, "_load_stores_module", return_value=stores):
             return self.install._mempalace_empty_finding(self.tmp, index)
 
     def test_running_mine_or_absent_palace_is_not_empty(self):
@@ -300,7 +300,7 @@ class SynchronousMineTest(unittest.TestCase):
             seen.update(kwargs)
             return subprocess.CompletedProcess(args, 0, "", "")
 
-        with unittest.mock.patch.object(dependencies, "resolve_account_launcher", lambda c, **_k: c):
+        with mock.patch.object(dependencies, "resolve_account_launcher", lambda c, **_k: c):
             dependencies._run_transient_mempalace_mine([sys.executable, "-V"], Path.cwd(), runner=runner)
         self.assertIsNone(seen["timeout"])
 
@@ -313,8 +313,8 @@ class SynchronousMineTest(unittest.TestCase):
                 pass
 
         traced = install._tracing_dependency_runner(Reporter(), subprocess.run)
-        with unittest.mock.patch.object(dependencies, "run_until_stalled") as watchdog, \
-                unittest.mock.patch.object(dependencies, "resolve_account_launcher", lambda c, **_k: c):
+        with mock.patch.object(dependencies, "run_until_stalled") as watchdog, \
+                mock.patch.object(dependencies, "resolve_account_launcher", lambda c, **_k: c):
             watchdog.return_value = subprocess.CompletedProcess([], 0, "", "")
             dependencies._run_transient_mempalace_mine([sys.executable, "-V"], Path.cwd(), runner=traced)
         watchdog.assert_called_once()
@@ -377,7 +377,7 @@ class MaintainTest(unittest.TestCase):
     def test_reinstall_uses_recorded_source(self):
         root = self.tmp / "core"
         root.mkdir()
-        (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "portable"}}', encoding="utf-8", )
+        (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "portable"}}', encoding="utf-8")
         commands = self.tool.maintain_commands(root, self.work)
         self.assertIn("o/r", commands[0])
         self.assertNotIn("--distribution", commands[0])
@@ -390,7 +390,7 @@ class MaintainTest(unittest.TestCase):
         """A rerun reidentifies. Maintain must not pin a stale distribution id."""
         root = self.tmp / "repo-dist-core"
         root.mkdir()
-        (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "repository"}}', encoding="utf-8", )
+        (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "repository"}}', encoding="utf-8")
         reinstall = self.tool.maintain_commands(root, self.work)[0]
         self.assertNotIn("--distribution", reinstall)
         self.assertNotIn("repository", reinstall)
@@ -421,7 +421,7 @@ class MaintainTest(unittest.TestCase):
     def test_digest_install_in_consumer_repo_falls_back_to_harness_source(self):
         """A consumer repo's origin is not the harness source; the official one still matches."""
         root = self._digest_manifest("Harness/Source", "main")
-        with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_REPOSITORY": ""}):
+        with mock.patch.dict(os.environ, {"CHAOS_ENGINE_REPOSITORY": ""}):
             with self.assertRaisesRegex(ValueError, "install one-liner"):
                 self.tool.maintain_commands(root, self.work)
             record = self.work / self.tool.INSTALL_SOURCE_RECORD
@@ -469,8 +469,8 @@ class MaintainTest(unittest.TestCase):
             self.tool.maintain_commands(root, self.work)
         (root / "bootstrap.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
         calls = []
-        with unittest.mock.patch.object(self.tool, "shared_project_root", return_value=self.work), \
-                unittest.mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")):
+        with mock.patch.object(self.tool, "shared_project_root", return_value=self.work), \
+                mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")):
             code = self.tool.maintain(root, runner=lambda *a, **k: calls.append(a))
         self.assertEqual(1, code)
         self.assertEqual([], calls)
@@ -488,10 +488,10 @@ class MaintainTest(unittest.TestCase):
 
         def runner(command, **_):
             calls.append(command)
-            return unittest.mock.Mock(returncode=0)
+            return mock.Mock(returncode=0)
 
-        with unittest.mock.patch.object(self.tool, "shared_project_root", return_value=self.work), \
-                unittest.mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
+        with mock.patch.object(self.tool, "shared_project_root", return_value=self.work), \
+                mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(0, self.tool.maintain(root, runner=runner))
         stops = [index for index, command in enumerate(calls) if command[-2:] == ["stop", "stores-refresh"]]
@@ -508,10 +508,10 @@ class MaintainTest(unittest.TestCase):
 
         def runner(command, **_):
             failed = "stores-refresh" in command
-            return unittest.mock.Mock(returncode=7 if failed else 0)
+            return mock.Mock(returncode=7 if failed else 0)
 
-        with unittest.mock.patch.object(self.tool, "shared_project_root", return_value=self.work), \
-                unittest.mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
+        with mock.patch.object(self.tool, "shared_project_root", return_value=self.work), \
+                mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
             code = self.tool.maintain(root, runner=runner)
         self.assertEqual(0, code)
@@ -536,10 +536,10 @@ class MaintainTest(unittest.TestCase):
 
         def runner(command, **_):
             calls.append(command)
-            return unittest.mock.Mock(returncode=0)
+            return mock.Mock(returncode=0)
 
-        with unittest.mock.patch.object(self.tool, "shared_project_root", return_value=repo), \
-                unittest.mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
+        with mock.patch.object(self.tool, "shared_project_root", return_value=repo), \
+                mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             code = self.tool.maintain(source_harness, runner=runner)
         self.assertEqual(0, code)
@@ -565,9 +565,9 @@ class MaintainTest(unittest.TestCase):
 
         def runner(command, **_):
             seen.append(command)
-            return unittest.mock.Mock(returncode=0)
+            return mock.Mock(returncode=0)
 
-        with unittest.mock.patch.object(self.tool, "shared_project_root", return_value=repo):
+        with mock.patch.object(self.tool, "shared_project_root", return_value=repo):
             code = self.tool.upgrade(source_harness, [], runner=runner)
         self.assertEqual(0, code)
         self.assertEqual(1, len(seen))
@@ -656,13 +656,13 @@ class MaintainTest(unittest.TestCase):
         source_harness = repo / "harness"
         source_harness.mkdir(parents=True)
         (repo / "bootstrap.py").write_text("# root bootstrap\n", encoding="utf-8")
-        with unittest.mock.patch.object(self.tool, "shared_project_root", return_value=repo), \
-                unittest.mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
+        with mock.patch.object(self.tool, "shared_project_root", return_value=repo), \
+                mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(FileNotFoundError):
                 self.tool.maintain(source_harness)
         seen = []
-        with unittest.mock.patch.object(self.tool, "shared_project_root", return_value=repo):
-            code = self.tool.upgrade(source_harness, [], runner=lambda cmd, **_: (seen.append(cmd) or unittest.mock.Mock(returncode=0)))
+        with mock.patch.object(self.tool, "shared_project_root", return_value=repo):
+            code = self.tool.upgrade(source_harness, [], runner=lambda cmd, **_: (seen.append(cmd) or mock.Mock(returncode=0)))
         self.assertEqual(0, code)
         self.assertEqual(str(repo / "bootstrap.py"), seen[0][1])

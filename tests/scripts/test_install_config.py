@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -59,9 +60,9 @@ class FlagParityTests(unittest.TestCase):
         self.assertIsNone(args.maven_tools_mode)
         self.assertIsNone(getattr(args, "channel", None))
         self.assertIsNone(getattr(args, "scope", None))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            resolved = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(project / "absent")}, )
+            resolved = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(project / "absent")})
         self.assertEqual(resolved.sources["source.channel"], "default")
         self.assertEqual(resolved.sources["install.scope"], "default")
         self.assertEqual(resolved.sources["mcp.maven_tools.mode"], "default")
@@ -74,7 +75,7 @@ class FlagParityTests(unittest.TestCase):
         self.assertFalse(bundle["icm-architect"])
 
     def test_copied_bootstrap_parses_without_icm_architect(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             target = Path(temporary) / "bootstrap.py"
             target.write_bytes((installer_entry(ROOT, "bootstrap.py")).read_bytes())
             copied = load(target, "copied_bootstrap_config")
@@ -82,11 +83,11 @@ class FlagParityTests(unittest.TestCase):
         self.assertTrue(args.without_icm_architect)
 
     def test_upgrade_persists_a_configured_component_opt_out(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            (project / ".chaos-engine.toml").write_text("schema = 1\n[components]\nmempalace = false\n", encoding="utf-8", )
+            (project / ".chaos-engine.toml").write_text("schema = 1\n[components]\nmempalace = false\n", encoding="utf-8")
             INSTALL.write_bundle_options(project, {"mempalace": True})
             args = argparse.Namespace(
                 project=project,
@@ -121,22 +122,22 @@ class FlagParityTests(unittest.TestCase):
 
 class PrecedenceTests(unittest.TestCase):
     def test_flag_beats_env_beats_local_beats_project_beats_user(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             project = root / "project"
             home.mkdir()
             project.mkdir()
-            (home / "config.toml").write_text('schema = 1\nhosts.enabled = ["claude"]\n', encoding="utf-8", )
-            (project / ".chaos-engine.toml").write_text('schema = 1\nhosts.enabled = ["codex"]\n', encoding="utf-8", )
-            (project / ".chaos-engine.local.toml").write_text('schema = 1\nhosts.enabled = ["grok"]\n', encoding="utf-8", )
+            (home / "config.toml").write_text('schema = 1\nhosts.enabled = ["claude"]\n', encoding="utf-8")
+            (project / ".chaos-engine.toml").write_text('schema = 1\nhosts.enabled = ["codex"]\n', encoding="utf-8")
+            (project / ".chaos-engine.local.toml").write_text('schema = 1\nhosts.enabled = ["grok"]\n', encoding="utf-8")
             environ = {"CHAOS_ENGINE_CONFIG_HOME": str(home), "CHAOS_ENGINE_HOST": "gemini", }
             resolved = CONFIG.resolve_config(project, environ=environ)
             self.assertEqual(resolved.values["hosts.enabled"], ("gemini",))
             self.assertTrue(str(resolved.sources["hosts.enabled"]).startswith("env:"))
             parser = BOOTSTRAP.parser()
             args = parser.parse_args(["--repository", "ShaftHQ/chaos-engine", "--hosts", "cursor"])
-            flagged = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
+            flagged = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertEqual(flagged.values["hosts.enabled"], ("cursor",))
             self.assertEqual(flagged.sources["hosts.enabled"], "cli")
             both = CONFIG.resolve_config(project, args=args, environ=environ)
@@ -144,10 +145,10 @@ class PrecedenceTests(unittest.TestCase):
             self.assertEqual(both.sources["hosts.enabled"], "cli")
 
     def test_copied_bootstrap_flag_beats_env(self):
-        module_keys = ("ce_user_paths", "ce_install_options", "ce_install_config", "runtime.user_paths", "runtime.install_options", )
+        module_keys = ("ce_user_paths", "ce_install_options", "ce_install_config", "runtime.user_paths", "runtime.install_options")
         saved_modules = {k: sys.modules[k] for k in module_keys if k in sys.modules}
         try:
-            with tempfile.TemporaryDirectory() as temporary:
+            with _TD() as temporary:
                 root = Path(temporary)
                 target = root / "bootstrap.py"
                 target.write_bytes((installer_entry(ROOT, "bootstrap.py")).read_bytes())
@@ -160,7 +161,7 @@ class PrecedenceTests(unittest.TestCase):
                     sys.modules.pop(name, None)
                 _options, config = copied._load_install_catalog()
                 self.assertIsNot(config, previous)
-                resolved = config.resolve_config(project, args=args, environ={"CHAOS_ENGINE_HOST": "gemini", "CHAOS_ENGINE_CONFIG_HOME": str(root / "absent"), }, )
+                resolved = config.resolve_config(project, args=args, environ={"CHAOS_ENGINE_HOST": "gemini", "CHAOS_ENGINE_CONFIG_HOME": str(root / "absent"), })
             self.assertEqual(resolved.values["hosts.enabled"], ("cursor",))
             self.assertEqual(resolved.sources["hosts.enabled"], "cli")
         finally:
@@ -171,7 +172,7 @@ class PrecedenceTests(unittest.TestCase):
                     sys.modules.pop(name, None)
 
     def test_replace_from_a_file_is_refused(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             path = project / ".chaos-engine.toml"
             path.write_text('schema = 1\n[instructions]\nmode = "replace"\n', encoding="utf-8")
@@ -180,7 +181,7 @@ class PrecedenceTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "CE_CONFIG_REPLACE_FROM_FILE")
 
     def test_secret_key_is_refused_and_known_token_key_stays(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             path = project / ".chaos-engine.toml"
             path.write_text('schema = 1\napi_token = "nope"\n', encoding="utf-8")
@@ -190,13 +191,13 @@ class PrecedenceTests(unittest.TestCase):
             path.write_text("schema = 1\n", encoding="utf-8")
             home = project / "home"
             home.mkdir()
-            (home / "config.toml").write_text("schema = 1\n[network]\nuse_gh_token = false\n", encoding="utf-8", )
-            resolved = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
+            (home / "config.toml").write_text("schema = 1\n[network]\nuse_gh_token = false\n", encoding="utf-8")
+            resolved = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertFalse(resolved.values["network.use_gh_token"])
             self.assertEqual("user", resolved.sources["network.use_gh_token"])
 
     def test_config_set_keeps_crlf_and_bom(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             path = Path(temporary) / "config.toml"
             path.write_bytes(b"\xef\xbb\xbfschema = 1\r\n[hosts]\r\nenabled = [\"claude\"]\r\n")
             CONFIG.config_set(path, "components.mempalace", "false")
@@ -206,12 +207,12 @@ class PrecedenceTests(unittest.TestCase):
         self.assertIn(b"mempalace = false", raw)
 
     def test_show_json_names_sources_and_validate_rejects_a_bad_file(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            (project / ".chaos-engine.toml").write_text('schema = 1\nhosts.enabled = ["claude"]\n', encoding="utf-8", )
-            show = argparse.Namespace(config_command="show", project=project, config_path=None, json=True, )
+            (project / ".chaos-engine.toml").write_text('schema = 1\nhosts.enabled = ["claude"]\n', encoding="utf-8")
+            show = argparse.Namespace(config_command="show", project=project, config_path=None, json=True)
             stdout = io.StringIO()
             with redirect_stdout(stdout):
                 self.assertEqual(0, CONFIG.run_config_command(show))
@@ -221,16 +222,16 @@ class PrecedenceTests(unittest.TestCase):
             self.assertEqual("project", hosts["source"])
             bad = project / "broken.toml"
             bad.write_text("schema = [\n", encoding="utf-8")
-            validate = argparse.Namespace(config_command="validate", project=project, config_path=None, json=False, file=bad, )
+            validate = argparse.Namespace(config_command="validate", project=project, config_path=None, json=False, file=bad)
             stderr = io.StringIO()
             with redirect_stderr(stderr):
                 self.assertEqual(1, CONFIG.run_config_command(validate))
             self.assertIn("CE_CONFIG_INVALID", stderr.getvalue())
 
     def test_cli_only_key_in_a_file_warns_and_is_ignored(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            (project / ".chaos-engine.toml").write_text("schema = 1\ndry_run = true\n", encoding="utf-8", )
+            (project / ".chaos-engine.toml").write_text("schema = 1\ndry_run = true\n", encoding="utf-8")
             resolved = CONFIG.resolve_config(project, environ={})
         self.assertEqual("default", resolved.sources["dry_run"])
         self.assertFalse(resolved.values["dry_run"])
@@ -285,26 +286,26 @@ class PrecedenceTests(unittest.TestCase):
         return f"configured-{index}"
 
     def test_project_file_cannot_set_install_scope(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             home = root / "home"
             project.mkdir()
             home.mkdir()
-            (project / ".chaos-engine.toml").write_text('schema = 1\n[install]\nscope = "user"\n', encoding="utf-8", )
-            blocked = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
+            (project / ".chaos-engine.toml").write_text('schema = 1\n[install]\nscope = "user"\n', encoding="utf-8")
+            blocked = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             # Project files cannot set install.scope; the catalog default stays.
             self.assertEqual("user", blocked.values["install.scope"])
             self.assertEqual("default", blocked.sources["install.scope"])
             self.assertTrue(any("install.scope" in item and " in project;" in item for item in blocked.warnings))
-            (home / "config.toml").write_text('schema = 1\n[install]\nscope = "project"\n', encoding="utf-8", )
-            allowed = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
+            (home / "config.toml").write_text('schema = 1\n[install]\nscope = "project"\n', encoding="utf-8")
+            allowed = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertEqual("project", allowed.values["install.scope"])
             self.assertEqual("user", allowed.sources["install.scope"])
 
     def _assert_layers(self, row):
         letters = set(row.levels)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             project = root / "project"
@@ -312,20 +313,20 @@ class PrecedenceTests(unittest.TestCase):
             project.mkdir()
             user = home / "config.toml"
             CONFIG.config_set(user, row.key, self._raw(row, 0))
-            user_resolved = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
+            user_resolved = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             if "U" in letters:
                 self.assertEqual("user", user_resolved.sources[row.key])
             else:
                 self.assertNotEqual("user", user_resolved.sources[row.key])
-                self.assertTrue(any(row.key in item and " in user;" in item for item in user_resolved.warnings), user_resolved.warnings, )
+                self.assertTrue(any(row.key in item and " in user;" in item for item in user_resolved.warnings), user_resolved.warnings)
             project_file = project / ".chaos-engine.toml"
             CONFIG.config_set(project_file, row.key, self._raw(row, 1))
-            project_resolved = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
+            project_resolved = CONFIG.resolve_config(project, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             if "P" in letters:
                 self.assertEqual("project", project_resolved.sources[row.key])
             else:
                 self.assertNotEqual("project", project_resolved.sources[row.key])
-                self.assertTrue(any(row.key in item and " in project;" in item for item in project_resolved.warnings), project_resolved.warnings, )
+                self.assertTrue(any(row.key in item and " in project;" in item for item in project_resolved.warnings), project_resolved.warnings)
             if row.env:
                 env_name = row.env[0]
                 environ = {"CHAOS_ENGINE_CONFIG_HOME": str(home), env_name: self._env_raw(row), }
@@ -338,7 +339,7 @@ class PrecedenceTests(unittest.TestCase):
             if row.action not in {"store_true", "secret_guard_off"}:
                 argv.append(self._raw(row, 0))
             args = BOOTSTRAP.parser().parse_args(argv)
-            flagged = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)}, )
+            flagged = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertEqual("cli", flagged.sources[row.key])
 
 
@@ -377,7 +378,7 @@ class PathAllowlistTests(unittest.TestCase):
         import runtime.instruction_mode as instruction_mode
         import runtime.mcp_policy as mcp_policy
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             clean_env = {"PATH": "", "TEMP": tmp}
             with mock.patch.dict(os.environ, clean_env, clear=True):
                 with mock.patch.object(Path, "home", side_effect=RuntimeError("Could not determine home directory.")):

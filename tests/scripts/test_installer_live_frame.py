@@ -17,7 +17,7 @@ import subprocess
 import sys
 import textwrap
 import time
-import unittest.mock
+import unittest.mock as mock
 from pathlib import Path
 
 import pytest
@@ -31,7 +31,7 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import brand_root, ensure_import_path, installer_entry, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 GOLDEN = ROOT / "tests" / "scripts" / "golden" / "installer-frame"
-OPS = ("Resolve source", "Download source", "Install core", "Provision dependencies", "Verify installation", "Activate clients", )
+OPS = ("Resolve source", "Download source", "Install core", "Provision dependencies", "Verify installation", "Activate clients")
 COMMIT = "ab" * 20
 LONG_URL = "https://example.invalid/chaos-engine/" + ("a" * 240)
 NOTE = "injected-provision-note"
@@ -86,7 +86,7 @@ def _screen(stream: io.StringIO, columns: int) -> str:
 
 def _frame_version() -> str:
     """Version the frame shows under its git-less test PATH (#475: no derive without git)."""
-    with unittest.mock.patch.dict(os.environ, {"PATH": "/tmp/ce-frame-empty"}, clear=True):
+    with mock.patch.dict(os.environ, {"PATH": "/tmp/ce-frame-empty"}, clear=True):
         return BOOTSTRAP.product_version()
 
 
@@ -125,7 +125,7 @@ def _play(width: int, *, environ: dict[str, str] | None = None, stream=None):
     def shot(name: str) -> None:
         shots.append((name, _screen(tty, int(env["COLUMNS"]))))
 
-    with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), unittest.mock.patch("sys.stderr", tty):
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), mock.patch("sys.stderr", tty):
         reporter = BOOTSTRAP.InstallReporter(stream=tty, clock=lambda: 1_700_000_000.0, environ=env)
         try:
             shots = _drive(reporter, tty, shots, shot, width)
@@ -162,7 +162,7 @@ def _drive(reporter, tty, shots, shot, width):
     reporter.start("Install core", remaining=_remaining("Install core"))
     reporter.complete("Install core", remaining=_remaining("Install core"))
     shot("complete-core")
-    reporter.start("Provision dependencies", remaining=_remaining("Provision dependencies"), detail="provision detail", )
+    reporter.start("Provision dependencies", remaining=_remaining("Provision dependencies"), detail="provision detail")
     shot("provision-detail")
     print(NOTE, file=sys.stderr)
     shot("stray-stderr")
@@ -235,7 +235,7 @@ def test_live_frame_screen_after_each_transition(width: int) -> None:
 
 def test_narrow_lang_c_and_ascii_use_one_line_identity() -> None:
     wide = UI.BRAND_MARK_WIDE[0][0]
-    for extra, width in (({}, 28), ({"LANG": "C", "LC_ALL": "C"}, 120), ({"CHAOS_ENGINE_ASCII": "1"}, 120), ):
+    for extra, width in (({}, 28), ({"LANG": "C", "LC_ALL": "C"}, 120), ({"CHAOS_ENGINE_ASCII": "1"}, 120)):
         shots, text = _play(width, environ=_env(width, **extra))
         if width >= 50:
             assert "\x1b[?25l" in text
@@ -264,7 +264,7 @@ def test_log_pipe_dumb_and_json_have_no_cursor_moves(kind: str) -> None:
         stream = _Tty()
     else:
         stream = io.StringIO()
-    with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
         reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=env)
         reporter.announce(Path("/tmp/ce-frame-project"), "AutomatestHQ/chaos-engine", "main")
         reporter.start("Resolve source", remaining=("Download source",))
@@ -289,11 +289,11 @@ def test_no_color_has_no_sgr_colour() -> None:
 def test_non_tty_stray_stderr_does_not_reprint_the_header(capsys: pytest.CaptureFixture[str]) -> None:
     env = _env(80)
     stream = io.StringIO()
-    with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
         reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=env)
-        reporter.start("Provision dependencies", remaining=("Verify installation", "Activate clients"), )
+        reporter.start("Provision dependencies", remaining=("Verify installation", "Activate clients"))
         print("provision-stray-once", file=sys.stderr)
-        reporter.complete("Provision dependencies", remaining=("Verify installation", "Activate clients"), )
+        reporter.complete("Provision dependencies", remaining=("Verify installation", "Activate clients"))
         reporter.close()
     text = stream.getvalue()
     captured = capsys.readouterr().err
@@ -309,14 +309,14 @@ def test_windows_vt_on_and_vt_off(monkeypatch: pytest.MonkeyPatch) -> None:
     real_detect = BOOTSTRAP.detect_capabilities
 
     def detect_nt(stream=None, environ=None, *, vt=None):
-        with unittest.mock.patch.object(BOOTSTRAP.os, "name", "nt"):
+        with mock.patch.object(BOOTSTRAP.os, "name", "nt"):
             return real_detect(stream, environ, vt=vt)
 
     monkeypatch.setattr(BOOTSTRAP, "detect_capabilities", detect_nt)
 
     def drive(vt: bool) -> tuple[str, str]:
         stream = _Tty()
-        with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), unittest.mock.patch.object(
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None), mock.patch.object(
             BOOTSTRAP.InstallReporter, "_enable_windows_vt", lambda self: vt
         ):
             reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=env)
@@ -343,7 +343,7 @@ def test_windows_vt_on_and_vt_off(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_legacy_code_pages_use_ascii(encoding: str) -> None:
     stream = _EncodedTty(encoding)
     env = _env(100)
-    with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
         reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=env)
         reporter.start("Resolve source", remaining=())
         reporter.close()
@@ -386,15 +386,15 @@ def test_bootstrap_has_no_return_break_or_continue_in_finally() -> None:
 
 def test_certificate_fix_next_names_the_macos_command() -> None:
     error = RuntimeError("dependency setup blocked: context7 (stable-channel lookup failed: " "SSL certificate verification failed)")
-    hint = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py", )
+    hint = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py")
     assert "SSL certificate verification failed" in hint
     assert "SSL_CERT_FILE" in hint
     assert "repair --project . --component hosts" not in hint
-    with unittest.mock.patch.object(BOOTSTRAP.sys, "platform", "linux"):
-        linux = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py", )
+    with mock.patch.object(BOOTSTRAP.sys, "platform", "linux"):
+        linux = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py")
     assert "Install Certificates.command" not in linux
-    with unittest.mock.patch.object(BOOTSTRAP.sys, "platform", "darwin"):
-        darwin = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py", )
+    with mock.patch.object(BOOTSTRAP.sys, "platform", "darwin"):
+        darwin = BOOTSTRAP.next_fix_hint("CE-INSTALL-FAILED", error, "python3 .chaos-engine/install.py")
     assert "Install Certificates.command" in darwin
     assert "SSL certificate verification failed" in darwin
 
@@ -425,10 +425,10 @@ def _run_cursor_child(tmp_path: Path, body: str, sig: signal.Signals | None) -> 
     script.write_text(_cursor_script(body), encoding="utf-8")
     master, slave = pty.openpty()
     env = os.environ.copy()
-    for key in ("CI", "GITHUB_ACTIONS", "CHAOS_ENGINE_JSON", "CHAOS_ENGINE_QUIET", "CHAOS_ENGINE_ASCII", "NO_COLOR", ):
+    for key in ("CI", "GITHUB_ACTIONS", "CHAOS_ENGINE_JSON", "CHAOS_ENGINE_QUIET", "CHAOS_ENGINE_ASCII", "NO_COLOR"):
         env.pop(key, None)
     env.update({"TERM": "xterm-256color", "COLUMNS": "80", "LINES": "48", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PYTHONUNBUFFERED": "1", })
-    proc = subprocess.Popen([sys.executable, "-u", str(script)], stdin=slave, stdout=slave, stderr=slave, start_new_session=True, env=env, )
+    proc = subprocess.Popen([sys.executable, "-u", str(script)], stdin=slave, stdout=slave, stderr=slave, start_new_session=True, env=env)
     os.close(slave)
     blob = b""
     sent = sig is None
@@ -486,7 +486,7 @@ def test_resize_keeps_one_header_and_the_step_count() -> None:
     env = _env(120)
     stream = _Tty()
     screen = Screen(120)
-    with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
         reporter = BOOTSTRAP.InstallReporter(stream=stream, clock=lambda: 1.0, environ=env)
         reporter.start("Resolve source", remaining=_remaining("Resolve source"))
         chunk = stream.getvalue()

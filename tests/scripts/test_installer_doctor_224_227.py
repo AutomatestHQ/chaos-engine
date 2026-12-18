@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import textwrap
 import unittest
 import unittest.mock as mock
@@ -37,9 +38,9 @@ SURFACE_PATHS = {
     "cursor": ".cursor/hooks.json",
     "antigravity": ".agents/hooks.json",
 }
-HOOK_HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity", )
-SELF_ENFORCED = ("entry --full", "retrieve", "delete-check", "ethics-check", "pre-done", "dod", "checkpoint", "resume", "maintain", )
-CORE_HOOKS = ("hooks/guard.py", "hooks/kernel.py", "hooks/_part_loader.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/reflection.py", )
+HOOK_HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity")
+SELF_ENFORCED = ("entry --full", "retrieve", "delete-check", "ethics-check", "pre-done", "dod", "checkpoint", "resume", "maintain")
+CORE_HOOKS = ("hooks/guard.py", "hooks/kernel.py", "hooks/_part_loader.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/reflection.py")
 
 
 def load(name: str, path: Path):
@@ -103,7 +104,7 @@ class ReleaseCommitTests(unittest.TestCase):
             # The implementation must replace a 12-hex advisory, not pass it through.
             rendered = self.install.format_agent_summary(document)
         # Drive the real formatter with a full advisory the new helper returns.
-        with mock.patch.object(self.install, "source_behind_advisory", return_value=("release:", self.version, "commit:", SHA), ):
+        with mock.patch.object(self.install, "source_behind_advisory", return_value=("release:", self.version, "commit:", SHA)):
             rendered = self.install.format_agent_summary(document)
         self.assertLessEqual(len(rendered.splitlines()), self.install.AGENT_SUMMARY_MAX_LINES)
         self.assertIn(f"release: {self.version} commit: {SHA}", rendered)
@@ -156,7 +157,7 @@ class GitHuskTests(unittest.TestCase):
         (git_dir / "config").write_text(config, encoding="utf-8")
 
     def test_config_text_keeps_a_remote_when_git_remote_fails(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             self._husk(project, remote=True)
             self.assertTrue(self.install._git_has_remote(project))
@@ -172,7 +173,7 @@ class GitHuskTests(unittest.TestCase):
         self.assertTrue("do not" in lowered or "don't" in lowered)
 
     def test_local_husk_advice_backs_up_git_and_commits_explicit_paths(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             self._husk(project, remote=False)
             self.assertFalse(self.install._git_has_remote(project))
@@ -187,7 +188,7 @@ class GitHuskTests(unittest.TestCase):
         self.assertIn(".git", advice)
 
     def test_recovery_required_husk_blocks_graphify_and_mempalace_repairs(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             self._husk(project, remote=True)
             result = {
@@ -212,7 +213,7 @@ class GitHuskTests(unittest.TestCase):
             self.assertIn("references/box-durability.md", str(row["fixNext"]))
 
     def test_repair_store_is_blocked_before_the_secret_guard_schedule(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / ".chaos-engine").mkdir()
             self._husk(project, remote=False)
@@ -232,7 +233,7 @@ class GitHuskTests(unittest.TestCase):
             self.assertNotIn("git add -A", str(result["fixNext"]))
 
     def test_secret_guard_husk_points_at_box_durability_and_the_flag_still_skips(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             self._husk(project, remote=True)
             guard = project / "secret_guard.py"
@@ -248,7 +249,7 @@ class GitHuskTests(unittest.TestCase):
         self.assertEqual("skipped", skipped["status"])
 
     def test_unborn_graphify_hint_uses_tracked_paths_and_a_husk_has_no_commit_command(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             graph = root / "graph"
             graph.mkdir()
@@ -286,7 +287,7 @@ class GitHuskTests(unittest.TestCase):
 
     def test_nested_directory_husk_is_not_hidden_by_parent_walk(self):
         """A directory husk inside a committed repo must not inherit that commit."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             parent = root / "parent"
             parent.mkdir()
@@ -298,7 +299,7 @@ class GitHuskTests(unittest.TestCase):
             env = os.environ.copy()
             env["CHAOS_ENGINE_GRAPHIFY_OUT"] = str(graph)
             env["CHAOS_ENGINE_STORE_REGISTRY"] = str(registry)
-            for label, extra in (("missing-objects-and-refs", ()), ("missing-refs", ("objects",)), ):
+            for label, extra in (("missing-objects-and-refs", ()), ("missing-refs", ("objects",))):
                 with self.subTest(label=label):
                     nested = parent / label
                     nested.mkdir()
@@ -322,7 +323,7 @@ class GitHuskTests(unittest.TestCase):
 
     def test_linked_worktree_is_not_a_git_metadata_husk(self):
         """A gitfile pointing at ``worktrees/<name>`` uses the common dir, not the gitdir."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             parent = root / "parent"
             parent.mkdir()
@@ -347,7 +348,7 @@ class GitHuskTests(unittest.TestCase):
         with no ``objects/`` or ``refs/`` blocks refresh and store repair
         before the secret-guard schedule.
         """
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             parent = root / "parent"
             parent.mkdir()
@@ -392,7 +393,7 @@ class GitHuskTests(unittest.TestCase):
         points at ``worktrees/<name>`` and is a symlink to ``modules/<name>``
         resolves to the module and is a husk.
         """
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             parent = root / "parent"
             parent.mkdir()
@@ -448,7 +449,7 @@ class CompletionHookTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
 
-        for relative in ("skills/chaos-engine/SKILL.md", "vendor/caveman/PIN.json", "vendor/ponytail/PIN.json", "vendor/icm-architect/PIN.json", "skills/self-improve/SKILL.md", "references/work-github-playbook.md", "manifest.json", ):
+        for relative in ("skills/chaos-engine/SKILL.md", "vendor/caveman/PIN.json", "vendor/ponytail/PIN.json", "vendor/icm-architect/PIN.json", "skills/self-improve/SKILL.md", "references/work-github-playbook.md", "manifest.json"):
             touch(target / relative, "#\n")
         for relative in (
             ".agents/skills/chaos-engine/SKILL.md",
@@ -488,11 +489,11 @@ class CompletionHookTests(unittest.TestCase):
                 mock.patch.object(self.install, "_attach_l84_l92_doctor_findings"), \
                 mock.patch.object(self.install, "_apply_shared_store_doctor"), \
                 mock.patch.object(self.install, "read_bundle_options", return_value={}):
-            self.install.attach_component_status(result, project, target, "healthy", controller, inspect_retrieval_state=False, )
+            self.install.attach_component_status(result, project, target, "healthy", controller, inspect_retrieval_state=False)
         return result
 
     def test_unattended_install_expects_every_hook_surface(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / ".chaos-engine"
             self._overlay_scripts(target)
@@ -501,11 +502,11 @@ class CompletionHookTests(unittest.TestCase):
         self.assertEqual("degraded", hooks["status"])
         self.assertEqual("advisory", hooks["taskImpact"])
         self.assertEqual("healthy", result["status"])
-        self.assertEqual([SURFACE_PATHS[host] for host in HOOK_HOSTS], list(hooks["hookHostsMissing"]), )
+        self.assertEqual([SURFACE_PATHS[host] for host in HOOK_HOSTS], list(hooks["hookHostsMissing"]))
         self.assertIn("repair --project . --component hooks", str(hooks["fixNext"]))
 
     def test_selected_hook_host_ignores_unselected_receipts(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / ".chaos-engine"
             self._overlay_scripts(target)
@@ -531,7 +532,7 @@ class CompletionHookTests(unittest.TestCase):
         self.assertNotIn("hookHostsMissing", healthy)
 
     def test_grok_bot_only_is_an_instruction_only_advisory(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / ".chaos-engine"
             self._overlay_scripts(target)
@@ -563,7 +564,7 @@ class CompletionHookTests(unittest.TestCase):
         self.assertEqual("healthy", result["status"])
 
     def test_mixed_targets_require_the_hook_surface_and_keep_the_advisory(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / ".chaos-engine"
             self._overlay_scripts(target)

@@ -124,6 +124,10 @@ Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upst
 
 - **anthropics/skills `skills/skill-creator`** (frontmatter angle-bracket/compatibility checks, near-miss trigger/holdout evals, non-discriminating paired assertion diagnostics; ideas only, zero code/templates/prose copied; pinned commit `c82f95bc9d46711013adb11f692bcd915f559ce0`, studied 2026-12-18) — Apache-2.0 (`skills/skill-creator/LICENSE.txt`), Copyright 2026 Anthropic, PBC. (`https://github.com/anthropics/skills`).
 
+## Microsoft Agensh v1.5 (ideas only, MIT)
+
+- **microsoft/Agensh** (POSIX dir-fsync/`O_NOFOLLOW` regular-file IO, delivery-id/uncertain-delivery receipt & post-truncation placeholder-evidence checks, MCP UTF-8 byte cap / `structuredContent` flatten / description fallback, headless Claude `--replay-user-messages` echo gating, `context: fork` guard with cycle-safe walk, throttled `activity` heartbeat, and render-snapshot PR diff CI; ideas only, zero code/prompts copied; pinned commit `b1b4a11e67d5dae759240b56c2babbbbf1344f73`, studied 2026-12-18) — MIT, Copyright Microsoft Corporation (`https://github.com/microsoft/Agensh`).
+
 ## ArtCraft suite add-on (optional)
 
 Optional `addons/artcraft-suite/` ships `scripts/artcraft_ctl.py` (stdlib Python) and 4 ChaosEngine-only skills (`artcraft-studio`, `artcraft-services`, `tokencraft`, `video-restore-relight`), while pointing to the 26 canonical `MIT OR Apache-2.0` tool skills in `storytold/craft-ai-integrations` (`crates/app/ai-mcp/skills/`) without duplicating them in git; `artcraft_ctl.py sync-skills` caches those upstream guides into user space (`~/.local/opt/artcraft/skills`) on demand.

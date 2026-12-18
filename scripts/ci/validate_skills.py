@@ -343,6 +343,56 @@ def check_portable_skill_path_hygiene(root: Path = ROOT) -> list[str]:
     return findings
 
 
+def has_fork_context(text: str) -> bool:
+    """True when YAML frontmatter sets `context: fork` (plain, quoted, commented, or block scalar)."""
+    fm, _body, err = _parse_yaml_frontmatter_strict(text)
+    if err is not None or fm is None:
+        return False
+    val = fm.get("context")
+    return isinstance(val, str) and val.strip().casefold() == "fork"
+
+
+def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = False) -> list[str]:
+    """Deny `context: fork` skills in single-agent mode with cycle-safe `(st_dev, st_ino, inside_skills)` walk."""
+    if not single_agent:
+        return []
+    import os
+
+    findings: list[str] = []
+    visited: set[tuple[int, int, bool]] = set()
+    for base_name, inside_skills in (("harness/skills", True), ("skills", True), ("addons", False)):
+        top = root / base_name
+        if not top.is_dir():
+            continue
+        stack: list[tuple[Path, bool]] = [(top, inside_skills)]
+        while stack:
+            cur, in_sk = stack.pop()
+            try:
+                st = os.stat(cur)
+            except OSError:
+                continue
+            key = (st.st_dev, st.st_ino, in_sk)
+            if key in visited:
+                continue
+            visited.add(key)
+            try:
+                entries = sorted(cur.iterdir())
+            except OSError:
+                continue
+            for entry in entries:
+                if entry.is_dir():
+                    stack.append((entry, in_sk or entry.name == "skills"))
+                elif entry.name == "SKILL.md" and entry.is_file():
+                    try:
+                        txt = entry.read_text(encoding="utf-8", errors="strict")
+                    except (OSError, UnicodeDecodeError):
+                        continue
+                    if has_fork_context(txt):
+                        rel = entry.relative_to(root).as_posix() if entry.is_relative_to(root) else str(entry)
+                        findings.append(f"skill-guard: {rel}: `context: fork` denied in single-agent mode")
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args != ["--check"]:

@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
@@ -32,8 +33,6 @@ def _module_text(path: Path) -> str:
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
-
 
 
 def load(name: str, path: Path):
@@ -62,6 +61,11 @@ BRIEF = "\n".join(
 )
 
 
+def _seed_skill(root: Path) -> None:
+    d = root / "skills" / "chaos-engine"
+    d.mkdir(parents=True)
+    (d / "SKILL.md").write_text("x", encoding="utf-8")
+
 class DelegationReceiptTest(unittest.TestCase):
     def _receipt(self, root: Path, **overrides: object) -> dict:
         payload = {
@@ -85,14 +89,13 @@ class DelegationReceiptTest(unittest.TestCase):
         return payload
 
     def test_host_writer_is_refused_without_a_paid_receipt(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
-            reason = GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-implementer", "prompt": "implement the fix\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0, )
+            _seed_skill(root)
+            reason = GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-implementer", "prompt": "implement the fix\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0)
             self.assertIn("record a receipt", reason or "")
             self._receipt(root, rung="paid", free="too-complex", effort="low")
-            self.assertIsNone(GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-implementer", "prompt": "implement the fix\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0, ))
+            self.assertIsNone(GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-implementer", "prompt": "implement the fix\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0))
 
     def _brief(self, root: Path, text: str = BRIEF) -> str:
         path = root / "brief.md"
@@ -100,21 +103,19 @@ class DelegationReceiptTest(unittest.TestCase):
         return path.resolve().as_posix()
 
     def test_free_opencode_requires_high_effort_and_a_free_receipt(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief = self._brief(root)
             self._receipt(root, brief=brief)
-            blocked = GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant medium --model example {brief}",), root, now=1_000.0, )
+            blocked = GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant medium --model example {brief}",), root, now=1_000.0)
             self.assertIn("--variant high", blocked or "")
-            self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant high --model example {brief}",), root, now=1_100.0, ))
+            self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant high --model example {brief}",), root, now=1_100.0))
 
     def test_free_opencode_accepts_repo_relative_brief_path(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief_dir = root / ".chaos-engine-state" / "session-scratch"
             brief_dir.mkdir(parents=True)
             brief_path = brief_dir / "brief-1.md"
@@ -129,8 +130,8 @@ class DelegationReceiptTest(unittest.TestCase):
                 f"opencode run --variant high --model example ./{rel}",
                 f"opencode run --variant high --model example {(root / rel).resolve().as_posix()}",
             ):
-                self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (cmd,), root, now=1_200.0, ))
-            denial = GATE.writer_block("run_terminal_command", {}, ("opencode run --variant high --model example .chaos-engine-state/session-scratch/other-brief.md",), root, now=1_300.0, )
+                self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (cmd,), root, now=1_200.0))
+            denial = GATE.writer_block("run_terminal_command", {}, ("opencode run --variant high --model example .chaos-engine-state/session-scratch/other-brief.md",), root, now=1_300.0)
             self.assertIsNotNone(denial)
 
     def test_unlabeled_host_spawns_need_a_paid_receipt(self) -> None:
@@ -140,7 +141,7 @@ class DelegationReceiptTest(unittest.TestCase):
             ("Task", {"prompt": "Implement the parser fix. Do not edit unrelated files."}),
             ("Agent", {"agent_type": "coder", "prompt": "change the gate"}),
         )
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             for tool, payload in prompts:
                 with self.subTest(tool=tool, prompt=payload.get("prompt")):
@@ -148,12 +149,12 @@ class DelegationReceiptTest(unittest.TestCase):
                     self.assertIn("record a receipt", reason or "")
 
     def test_read_only_spawn_is_not_a_writer(self) -> None:
-        prompts = ("Read the file. Do not edit.", "Read hooks/delegation_gate.py and report whether classify returns host-writer.", "Do not change any files. Only read and report.", )
-        with tempfile.TemporaryDirectory() as temporary:
+        prompts = ("Read the file. Do not edit.", "Read hooks/delegation_gate.py and report whether classify returns host-writer.", "Do not change any files. Only read and report.")
+        with _TD() as temporary:
             root = Path(temporary)
             for prompt in prompts:
                 with self.subTest(prompt=prompt):
-                    self.assertIsNone(GATE.writer_block("spawn_subagent", {"prompt": prompt + "\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0, ))
+                    self.assertIsNone(GATE.writer_block("spawn_subagent", {"prompt": prompt + "\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0))
 
     def test_a_disclaimer_does_not_hide_the_edit(self) -> None:
         prompts = (
@@ -162,7 +163,7 @@ class DelegationReceiptTest(unittest.TestCase):
             "Create the missing regression test. Do not edit unrelated files.",
             "Implement the parser fix. Do not edit unrelated files.",
         )
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             for prompt in prompts:
                 with self.subTest(prompt=prompt):
@@ -173,7 +174,7 @@ class DelegationReceiptTest(unittest.TestCase):
         read_only = "This is an adversarial review. Read only. Do not edit."
         described = {"subagent_type": "chaos-engine-reviewer", "description": "Review Claude hook deny fix", "prompt": read_only, }
         named = {"subagent_type": "chaos-engine-reviewer", "description": "Adversarial review of PR 290", "prompt": read_only + " Judge the impact edit.", }
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             for payload in (described, named):
                 with self.subTest(prompt=payload["prompt"]):
@@ -222,58 +223,54 @@ class DelegationReceiptTest(unittest.TestCase):
         self.assertEqual("host-writer", GATE.classify("Task", plain, ()))
 
     def test_the_last_variant_is_the_effort_that_counts(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief = self._brief(root)
             self._receipt(root, brief=brief)
-            slipped = GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant high --variant low {brief}",), root, now=1_000.0, )
+            slipped = GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant high --variant low {brief}",), root, now=1_000.0)
             self.assertIn("--variant high", slipped or "")
 
     def test_mechanical_free_writer_allows_low_effort(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief = self._brief(root, BRIEF + "\nmechanical: true\n")
             payload = self._receipt(root, brief=brief, mechanical=True, effort="low")
             self.assertIsNone(GATE.validate(payload))
-            self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant low {brief}",), root, now=1_000.0, ))
+            self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant low {brief}",), root, now=1_000.0))
 
     def test_opencode_run_help_is_not_free_writer(self) -> None:
         self.assertIsNone(GATE.classify("run_terminal_command", {}, ("opencode run --help",)))
         self.assertIsNone(GATE.classify("run_terminal_command", {}, ("opencode run -h",)))
         self.assertIsNone(GATE.classify("Bash", {"command": "opencode run --help 2>&1 | head -n 20"}, ()))
-        self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, ('opencode run --help "edit foo.py"',)), )
-        self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, ("opencode run --help && opencode run --variant high brief.md",), ), )
+        self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, ('opencode run --help "edit foo.py"',)))
+        self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, ("opencode run --help && opencode run --variant high brief.md",)), )
 
     def test_substitution_before_opencode_help_is_a_free_writer(self) -> None:
-        for command in ('X=$(opencode run -m foo "edit") opencode run --help', '$(opencode run --model free "edit file") opencode run --help', ):
+        for command in ('X=$(opencode run -m foo "edit") opencode run --help', '$(opencode run --model free "edit file") opencode run --help'):
             with self.subTest(command=command):
-                self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, (command,)), )
-        self.assertIsNone(GATE.classify("run_terminal_command", {}, ("FOO=1 opencode run --help",)), )
+                self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, (command,)))
+        self.assertIsNone(GATE.classify("run_terminal_command", {}, ("FOO=1 opencode run --help",)))
 
     def test_paid_receipt_with_valid_brief_allows_subagent_direct_edit(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief = self._brief(root)
             self._receipt(root, rung="paid", free="too-complex", effort="low", brief=brief, brief_ok=True)
             denied_main = GATE.writer_block("edit_file", {"path": "hooks/guard.py"}, (), root, now=1_000.0)
             self.assertIsNone(denied_main)
-            self.assertIsNone(GATE.writer_block("edit_file", {"path": "hooks/guard.py"}, (), root, now=1_000.0, is_subagent=True, ))
+            self.assertIsNone(GATE.writer_block("edit_file", {"path": "hooks/guard.py"}, (), root, now=1_000.0, is_subagent=True))
             self._receipt(root, rung="free", free="selected", effort="high", brief=brief, brief_ok=True)
             denied = GATE.writer_block("edit_file", {"path": "hooks/guard.py"}, (), root, now=1_000.0)
             self.assertIn("rung=direct", denied or "")
 
     def test_dispatch_carries_the_receipt_brief(self) -> None:
-        dispatch = load("ce_dispatch_brief_test", skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py", )
-        with tempfile.TemporaryDirectory() as temporary:
+        dispatch = load("ce_dispatch_brief_test", skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py")
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief = self._brief(root)
             missing = SimpleNamespace(project=str(root), prompt="apply the change", workdir=None)
             refused = dispatch._free_writer_block(missing, "opencode run --variant high")
@@ -287,14 +284,13 @@ class DelegationReceiptTest(unittest.TestCase):
             self.assertIn(brief, chat.prompt)
 
     def test_direct_edit_needs_rung_direct(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             GATE.set_execution_mode(root, "orchestrated")
             reason = GATE.writer_block("Write", {"path": "rules/operation_boundary.py"}, (), root, now=1_000.0)
             self.assertIn("rung=direct", reason or "")
-            for tool in ("write_to_file", "replace_file_content", "multi_replace_file_content", "create_file", "replace_string_in_file", ):
+            for tool in ("write_to_file", "replace_file_content", "multi_replace_file_content", "create_file", "replace_string_in_file"):
                 with self.subTest(tool=tool):
                     missed = GATE.writer_block(tool, {"path": "rules/operation_boundary.py"}, (), root, now=1_000.0)
                     self.assertIn("rung=direct", missed or "")
@@ -302,10 +298,9 @@ class DelegationReceiptTest(unittest.TestCase):
             self.assertIsNone(GATE.writer_block("Edit", {"path": "rules/operation_boundary.py"}, (), root, now=1_000.0))
 
     def test_outside_repo_edit_needs_no_direct_receipt(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             GATE.set_execution_mode(root, "orchestrated")
             scratch = Path("/tmp/ce-scratch-496")
             scratch.mkdir(exist_ok=True)
@@ -315,25 +310,23 @@ class DelegationReceiptTest(unittest.TestCase):
             self.assertIn("rung=direct", inside_reason or "")
 
     def test_paid_receipt_accepts_owner_approved_free_value(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief_path = self._brief(root)
             result = GATE.main(["record", "--root", str(root), "--rung", "paid", "--free", "owner-approved", "--effort", "low", "--brief", brief_path, "--why", "owner approved paid reviewer"])
             self.assertEqual(result, 0)
 
     def test_orchestrator_may_write_a_brief_without_rung_direct(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             state = root / ".chaos-engine-state"
             state.mkdir()
             GATE.set_execution_mode(root, "orchestrated")
             master = state / "mega-brief.md"
             master.write_text(BRIEF, encoding="utf-8")
-            allowed = ({"file_path": ".ce-brief.md"}, {"path": str(master)}, {"target_file": ".chaos-engine-state/mega-brief.md"}, )
+            allowed = ({"file_path": ".ce-brief.md"}, {"path": str(master)}, {"target_file": ".chaos-engine-state/mega-brief.md"})
             for tool_input in allowed:
                 with self.subTest(receipt="none", tool_input=tool_input):
                     self.assertIsNone(GATE.writer_block("search_replace", tool_input, (), root, now=1_000.0))
@@ -343,34 +336,33 @@ class DelegationReceiptTest(unittest.TestCase):
             self._receipt(root, brief=brief)
             self.assertIsNone(GATE.writer_block("search_replace", {"file_path": brief}, (), root, now=1_000.0))
             self.assertIsNone(GATE.writer_block("Write", {"file_path": ".ce-brief.md"}, (), root, now=1_000.0))
-            product = GATE.writer_block("search_replace", {"file_path": "rules/operation_boundary.py"}, (), root, now=1_000.0, )
+            product = GATE.writer_block("search_replace", {"file_path": "rules/operation_boundary.py"}, (), root, now=1_000.0)
             self.assertIn("rung=direct", product or "")
-            mixed = GATE.writer_block("search_replace", {"file_path": ".ce-brief.md", "path": "hooks/guard.py"}, (), root, now=1_000.0, )
+            mixed = GATE.writer_block("search_replace", {"file_path": ".ce-brief.md", "path": "hooks/guard.py"}, (), root, now=1_000.0)
             self.assertIn("rung=direct", mixed or "")
             unnamed = GATE.writer_block("search_replace", {}, (), root, now=1_000.0)
             self.assertIn("rung=direct", unnamed or "")
-            escaped = GATE.writer_block("search_replace", {"file_path": ".chaos-engine-state/../docs/api-brief.md"}, (), root, now=1_000.0, )
+            escaped = GATE.writer_block("search_replace", {"file_path": ".chaos-engine-state/../docs/api-brief.md"}, (), root, now=1_000.0)
             self.assertIn("rung=direct", escaped or "")
 
     def test_free_receipt_is_bound_to_its_brief_and_variant(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             brief = self._brief(root)
             self._receipt(root, brief=brief)
-            unrelated = GATE.writer_block("run_terminal_command", {}, ("opencode run --variant high --prompt other",), root, now=1_000.0, )
+            unrelated = GATE.writer_block("run_terminal_command", {}, ("opencode run --variant high --prompt other",), root, now=1_000.0)
             self.assertIn("brief file", unrelated or "")
-            low = GATE.writer_block("run_terminal_command", {}, (f"dispatch.py argv --variant low {brief}",), root, now=1_000.0, )
+            low = GATE.writer_block("run_terminal_command", {}, (f"dispatch.py argv --variant low {brief}",), root, now=1_000.0)
             self.assertIn("--variant high", low or "")
             self._receipt(root, brief=brief, mechanical=True, effort="medium")
-            medium = GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant medium {brief}",), root, now=1_000.0, )
+            medium = GATE.writer_block("run_terminal_command", {}, (f"opencode run --variant medium {brief}",), root, now=1_000.0)
             self.assertIn("mechanical", medium or "")
 
     def test_reviewer_spawn_is_not_a_writer(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            self.assertIsNone(GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-reviewer", "prompt": "adversarial review\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0, ))
+            self.assertIsNone(GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-reviewer", "prompt": "adversarial review\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0))
 
     def test_paid_effort_starts_low_until_escalated(self) -> None:
         payload = {"rung": "paid", "effort": "high", "free": "too-complex", "why": "the free writer failed the acceptance checks", "mechanical": False, "escalated": False, "prior": "", "tier": "cheapest", "brief_ok": True, }
@@ -396,7 +388,7 @@ class AllHostsShareTheGateTest(unittest.TestCase):
         guard = _module_text(hooks_root(ROOT) / "guard.py")
         self.assertIn("def _delegation_block", guard)
         self.assertIn("delegation_gate", guard)
-        self.assertIn('is_subagent=bool(event.get("agent_id") or event.get("agentId"))', guard, )
+        self.assertIn('is_subagent=bool(event.get("agent_id") or event.get("agentId"))', guard)
         matchers = json.loads((hooks_root(ROOT) / "matchers.json").read_text(encoding="utf-8"))
         preventive = " ".join(matchers["preventive"])
         for tool in ("spawn_subagent", "spawn_agent", "Task", "run_terminal_command", "Bash", "search_replace"):
@@ -417,7 +409,7 @@ class AllHostsShareTheGateTest(unittest.TestCase):
         skill = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(1, skill.count("### Delegation ladder"))
         self.assertIn("highest available reasoning effort", skill)
-        for relative in ("references/execution-workflows.md", "references/roles.md", "skills/local-agency/SKILL.md", "skills/local-runtimes/SKILL.md", "docs/guides/local-agency.md", ):
+        for relative in ("references/execution-workflows.md", "references/roles.md", "skills/local-agency/SKILL.md", "skills/local-runtimes/SKILL.md", "docs/guides/local-agency.md"):
             if relative == "references/execution-workflows.md":
                 body = execution_workflows_corpus(ROOT)
             else:
@@ -427,7 +419,7 @@ class AllHostsShareTheGateTest(unittest.TestCase):
                 self.assertIn("delegation ladder", body.casefold())
 
     def test_runtime_failure_prose_follows_the_ladder(self) -> None:
-        paths = ("skills/local-runtimes/references/freetoken.md", "skills/local-runtimes/references/omniroute.md", "skills/local-runtimes/references/local-openai-compat.md", "skills/local-agency/scripts/dispatch.py", )
+        paths = ("skills/local-runtimes/references/freetoken.md", "skills/local-runtimes/references/omniroute.md", "skills/local-runtimes/references/local-openai-compat.md", "skills/local-agency/scripts/dispatch.py")
         for relative in paths:
             body = _layout_file(relative).read_text(encoding="utf-8")
             with self.subTest(path=relative):
@@ -438,16 +430,15 @@ class AllHostsShareTheGateTest(unittest.TestCase):
     def test_a_quoted_mention_is_not_a_free_writer(self) -> None:
         mentioned = "python3 -c 'print(\"opencode run\")'"
         self.assertIsNone(GATE.classify("run_terminal_command", {}, (mentioned,)))
-        self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, ("opencode run --variant high",)), )
+        self.assertEqual("free-writer", GATE.classify("run_terminal_command", {}, ("opencode run --variant high",)))
 
     def _review(self, root: Path, prompt: str) -> str | None:
-        return GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-reviewer", "prompt": prompt + "\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0, )
+        return GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-reviewer", "prompt": prompt + "\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0)
 
     def test_a_third_adversarial_review_of_one_subject_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             prompt = "Read-only adversarial review. Do not edit. review-subject: ChaosEngine/one"
             self.assertIsNone(self._review(root, prompt))
             self.assertIsNone(self._review(root, prompt))
@@ -459,10 +450,9 @@ class AllHostsShareTheGateTest(unittest.TestCase):
             self.assertIsNone(self._review(root, other))
 
     def test_an_unscoped_review_chain_stops_at_two(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             prompt = "Read-only adversarial review. Do not edit."
             self.assertIsNone(self._review(root, prompt))
             self.assertIsNone(self._review(root, prompt))
@@ -471,11 +461,11 @@ class AllHostsShareTheGateTest(unittest.TestCase):
             self.assertIn("review-subject", denied or "")
 
     def test_a_worktree_path_in_the_prompt_is_its_own_subject(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             repo = root / "repo"
             repo.mkdir()
-            subprocess.run(["git", "init", "-b", "ChaosEngine/sample"], cwd=repo, check=True, capture_output=True, )
+            subprocess.run(["git", "init", "-b", "ChaosEngine/sample"], cwd=repo, check=True, capture_output=True)
             prompt = f"Read-only adversarial review. Do not edit. Look at {repo}"
             self.assertIsNone(self._review(root, prompt))
             self.assertIsNone(self._review(root, prompt))
@@ -484,10 +474,9 @@ class AllHostsShareTheGateTest(unittest.TestCase):
 
     def test_downstream_pretooluse_denial_does_not_consume_review_round(self) -> None:
         guard = load("ce_guard_review_chain_test", hooks_root(ROOT) / "guard.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             prompt = "Read-only adversarial review. Do not edit. review-subject: ChaosEngine/downstream\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS
             tool_input = {"subagent_type": "chaos-engine-reviewer", "prompt": prompt}
             self.assertIsNone(GATE.writer_block("spawn_subagent", tool_input, (), root, now=1_000.0, commit_review=False))
@@ -511,10 +500,9 @@ class AllHostsShareTheGateTest(unittest.TestCase):
             self.assertEqual(1, saved["subjects"]["ChaosEngine/downstream"])
 
     def test_owner_session_lift_via_receipt_and_env(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             prompt = "Read-only adversarial review. Do not edit. review-subject: ChaosEngine/lifted"
 
             # Smaller/invalid review_cap is rejected and never lowers default cap below 2.
@@ -551,12 +539,12 @@ class AllHostsShareTheGateTest(unittest.TestCase):
 
     def test_review_subject_drops_trailing_punctuation(self) -> None:
         root = Path("/tmp")
-        for prompt in ("`review-subject: ChaosEngine/foo`", "review-subject: ChaosEngine/foo.", "review-subject: ChaosEngine/foo,", "review-subject: ChaosEngine/foo)", ):
+        for prompt in ("`review-subject: ChaosEngine/foo`", "review-subject: ChaosEngine/foo.", "review-subject: ChaosEngine/foo,", "review-subject: ChaosEngine/foo)"):
             with self.subTest(prompt=prompt):
-                self.assertEqual("ChaosEngine/foo", GATE.review_subject({"prompt": prompt}, root), )
+                self.assertEqual("ChaosEngine/foo", GATE.review_subject({"prompt": prompt}, root))
 
     def test_windows_cwd_and_drive_path_are_review_subjects(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             real_is_dir = Path.is_dir
             real_exists = Path.exists
@@ -573,11 +561,11 @@ class AllHostsShareTheGateTest(unittest.TestCase):
                     return self.name == ".git"
                 return real_exists(self)
 
-            with (mock.patch.object(Path, "is_dir", is_dir), mock.patch.object(Path, "exists", exists), mock.patch.object(GATE, "_git_branch", return_value="ChaosEngine/winwt"), ):
-                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"cwd": "C:/repo"}, root), )
-                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"directory": "C:\\repo"}, root), )
-                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"prompt": "Read-only adversarial review. Do not edit. Look at C:/repo/wt"}, root, ), )
-                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"prompt": "Read-only adversarial review. Do not edit. Look at C:\\repo\\wt"}, root, ), )
+            with (mock.patch.object(Path, "is_dir", is_dir), mock.patch.object(Path, "exists", exists), mock.patch.object(GATE, "_git_branch", return_value="ChaosEngine/winwt")):
+                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"cwd": "C:/repo"}, root))
+                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"directory": "C:\\repo"}, root))
+                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"prompt": "Read-only adversarial review. Do not edit. Look at C:/repo/wt"}, root), )
+                self.assertEqual("ChaosEngine/winwt", GATE.review_subject({"prompt": "Read-only adversarial review. Do not edit. Look at C:\\repo\\wt"}, root), )
 
 
 class RepairReceiptPathScopeTest(unittest.TestCase):
@@ -603,36 +591,32 @@ class RepairReceiptPathScopeTest(unittest.TestCase):
         return payload
 
     def test_repair_receipt_allows_edit_when_path_in_files_list(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             self._direct_receipt_with_files(root, ["rules/operation_boundary.py"])
             self.assertIsNone(GATE.writer_block("Edit", {"path": "rules/operation_boundary.py"}, (), root, now=1_000.0))
 
     def test_repair_receipt_denies_edit_when_path_not_in_files_list(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             self._direct_receipt_with_files(root, ["rules/operation_boundary.py"])
             denied = GATE.writer_block("Edit", {"path": "hooks/guard.py"}, (), root, now=1_000.0)
             self.assertIsNotNone(denied)
             self.assertIn("rung=direct", denied or "")
 
     def test_repair_receipt_allows_any_path_when_files_is_empty(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             self._direct_receipt_with_files(root, [])
             self.assertIsNone(GATE.writer_block("Edit", {"path": "hooks/guard.py"}, (), root, now=1_000.0))
 
     def test_repair_receipt_allows_multiple_paths_in_files_list(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             self._direct_receipt_with_files(root, ["rules/operation_boundary.py", "hooks/guard.py"])
             self.assertIsNone(GATE.writer_block("Edit", {"path": "rules/operation_boundary.py"}, (), root, now=1_000.0))
             self.assertIsNone(GATE.writer_block("Edit", {"path": "hooks/guard.py"}, (), root, now=1_000.0))
@@ -640,20 +624,18 @@ class RepairReceiptPathScopeTest(unittest.TestCase):
             self.assertIsNotNone(denied)
 
     def test_repair_receipt_denies_when_missing(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             GATE.set_execution_mode(root, "orchestrated")
             denied = GATE.writer_block("Edit", {"path": "rules/operation_boundary.py"}, (), root, now=1_000.0)
             self.assertIsNotNone(denied)
             self.assertIn("rung=direct", denied or "")
 
     def test_repair_receipt_with_invalid_validate_still_denies(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             payload = {"rung": "direct", "effort": "low", "free": "not-applicable", "why": "", "files": ["rules/operation_boundary.py"], "root": root.resolve().as_posix(), "recorded_at": 1_000.0, }
             path = GATE.receipt_path(root)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -680,7 +662,7 @@ def _delegate_rows(root: Path) -> list[tuple[Path, dict]]:
 
 class DelegateReceiptsTest(unittest.TestCase):
     def test_free_and_paid_receipts_stay_live_on_one_checkout(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _mark_project(root)
             free_brief = root / "free-brief.md"
@@ -688,8 +670,8 @@ class DelegateReceiptsTest(unittest.TestCase):
             free_brief.write_text(BRIEF, encoding="utf-8")
             paid_brief.write_text(BRIEF, encoding="utf-8")
             moment = time.time()
-            self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "free", "--free", "selected", "--effort", "high", "--brief", str(free_brief), "--why", "free delegate", ]), )
-            self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "paid", "--free", "too-complex", "--effort", "low", "--brief", str(paid_brief), "--why", "paid delegate", ]), )
+            self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "free", "--free", "selected", "--effort", "high", "--brief", str(free_brief), "--why", "free delegate", ]))
+            self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "paid", "--free", "too-complex", "--effort", "low", "--brief", str(paid_brief), "--why", "paid delegate", ]))
             rows = _delegate_rows(root)
             free_rows = [(path, payload) for path, payload in rows if payload.get("rung") == "free"]
             paid_rows = [(path, payload) for path, payload in rows if payload.get("rung") == "paid"]
@@ -702,7 +684,7 @@ class DelegateReceiptsTest(unittest.TestCase):
             self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (free_command,), root, now=moment))
             self.assertIsNone(GATE.writer_block("Task", paid_prompt, (), root, now=moment))
             paid_bytes = paid_rows[0][0].read_bytes()
-            self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "free", "--free", "selected", "--effort", "high", "--brief", str(free_brief), "--why", "replaced free delegate", ]), )
+            self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "free", "--free", "selected", "--effort", "high", "--brief", str(free_brief), "--why", "replaced free delegate", ]))
             self.assertEqual(paid_bytes, paid_rows[0][0].read_bytes())
             self.assertEqual("paid", json.loads(paid_rows[0][0].read_text(encoding="utf-8"))["rung"])
             expired = json.loads(free_rows[0][0].read_text(encoding="utf-8"))
@@ -719,7 +701,7 @@ class DelegateReceiptsTest(unittest.TestCase):
 
 class OrchestrateOnlyScriptWriteTest(unittest.TestCase):
     def test_script_write_under_the_worktree_is_denied_and_tmp_is_not(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary)
             root = base / "repo"
             outside = base / "outside"
@@ -728,7 +710,7 @@ class OrchestrateOnlyScriptWriteTest(unittest.TestCase):
             target = root / "bootstrap.py"
             target.write_text("x\n", encoding="utf-8")
             script = outside / "swap.py"
-            script.write_text("from pathlib import Path\n" f"Path({target.resolve().as_posix()!r}).write_text('y')\n", encoding="utf-8", )
+            script.write_text("from pathlib import Path\n" f"Path({target.resolve().as_posix()!r}).write_text('y')\n", encoding="utf-8")
             command = f"python3 {script.as_posix()}"
             self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (command,), root, now=1_000.0))
             mode = root / ".chaos-engine-state" / "session-mode.json"
@@ -744,7 +726,7 @@ class OrchestrateOnlyScriptWriteTest(unittest.TestCase):
 
 
 def _git(root: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True, )
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True)
 
 
 def _tracked_repo(root: Path) -> Path:
@@ -758,7 +740,7 @@ def _tracked_repo(root: Path) -> Path:
 
 class OrchestrateEvidenceTest(unittest.TestCase):
     def test_mkdir_printf_is_denied_and_names_the_path(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _mark_project(root)
             skill = root / ".agents" / "skills" / "chaos-engine" / "SKILL.md"
@@ -776,7 +758,7 @@ class OrchestrateEvidenceTest(unittest.TestCase):
             self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (outside,), root, now=1_000.0))
 
     def test_out_of_mode_script_writes_are_logged_rung_direct(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _mark_project(root)
             target = root / "bootstrap.py"
@@ -792,7 +774,7 @@ class OrchestrateEvidenceTest(unittest.TestCase):
             self.assertIn(skill.resolve().as_posix(), log)
 
     def test_dispatch_writer_is_attributed(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             target = _tracked_repo(root)
             command = "python3 dispatch.py argv --prompt implement"
@@ -836,7 +818,7 @@ class OrchestrateEvidenceTest(unittest.TestCase):
         guard = _module_text(hooks_root(ROOT) / "guard.py")
         self.assertIn("gate.session_mode_line(", guard)
         self.assertIn("gate.stop_summary(", guard)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _mark_project(root)
             self.assertEqual("", GATE.session_mode_line(root))
@@ -852,7 +834,7 @@ class OrchestrateEvidenceTest(unittest.TestCase):
 
 class ProjectRootReceiptTest(unittest.TestCase):
     def test_chaos_engine_dir_wins_over_a_nested_skill_file(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary) / "wt"
             skill = root / "harness" / "skills" / "chaos-engine"
             skill.mkdir(parents=True)
@@ -864,7 +846,7 @@ class ProjectRootReceiptTest(unittest.TestCase):
             nested = bare / "harness" / "skills" / "chaos-engine"
             nested.mkdir(parents=True)
             (nested / "SKILL.md").write_text("skill\n", encoding="utf-8")
-            self.assertEqual((bare / "harness").resolve(), GATE.project_root(bare / "harness" / "runtime" / "x.py"), )
+            self.assertEqual((bare / "harness").resolve(), GATE.project_root(bare / "harness" / "runtime" / "x.py"))
             git_wt = Path(temporary) / "git-wt"
             git_wt.mkdir(parents=True)
             (git_wt / ".git").write_text("gitdir: /tmp/main/.git/worktrees/git-wt\n", encoding="utf-8")
@@ -927,10 +909,9 @@ class ProjectRootReceiptTest(unittest.TestCase):
 
 class SingleModeDelivery679Test(unittest.TestCase):
     def test_default_single_mode_allows_direct_edits_logs_and_keeps_review_cap(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
+            _seed_skill(root)
             for tool in ("Write", "Edit", "StrReplace"):
                 with self.subTest(tool=tool):
                     self.assertIsNone(GATE.writer_block(tool, {"path": f"src/{tool.lower()}.py"}, (), root, now=1_000.0, session_id="s679"))
@@ -948,7 +929,7 @@ class SingleModeDelivery679Test(unittest.TestCase):
     def test_orchestrated_config_and_prompts_toggle_mode_and_unpushed_guard(self) -> None:
         guard = load("ce_guard_679", hooks_root(ROOT) / "guard.py")
         gate = load("ce_entry_gate_679", hooks_root(ROOT) / "entry_gate.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine").mkdir()
             (root / ".chaos-engine.toml").write_text('[execution]\nmode = "orchestrated"\n', encoding="utf-8")
@@ -956,9 +937,9 @@ class SingleModeDelivery679Test(unittest.TestCase):
             denied = GATE.writer_block("Write", {"path": "app.py"}, (), root, now=1_000.0)
             self.assertIn("rung=direct", denied or "")
             (root / ".chaos-engine.toml").unlink()
-            guard._prompt_entry({"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "s679", "prompt": "act as orchestrator"}, "UserPromptSubmit", "s679", "claude", )
+            guard._prompt_entry({"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "s679", "prompt": "act as orchestrator"}, "UserPromptSubmit", "s679", "claude")
             self.assertEqual("orchestrated", GATE.execution_mode(root, session_id="s679"))
-            guard._prompt_entry({"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "s679", "prompt": "work alone without delegation and keep unpushed"}, "UserPromptSubmit", "s679", "claude", )
+            guard._prompt_entry({"hook_event_name": "UserPromptSubmit", "cwd": str(root), "session_id": "s679", "prompt": "work alone without delegation and keep unpushed"}, "UserPromptSubmit", "s679", "claude")
             self.assertEqual("single", GATE.execution_mode(root, session_id="s679"))
             self.assertTrue(gate.is_unpushed("s679", root=root))
             for cmd, blocked in (
@@ -989,7 +970,7 @@ class SingleModeDelivery679Test(unittest.TestCase):
 
             # MINOR 5: --direct and --orchestrated are rejected when passed together
             import sys
-            proc = subprocess.run([sys.executable, str(ROOT / "harness" / "tool.py"), "entry", "--project", str(root), "--direct", "--orchestrated"], capture_output=True, text=True, check=False, )
+            proc = subprocess.run([sys.executable, str(ROOT / "harness" / "tool.py"), "entry", "--project", str(root), "--direct", "--orchestrated"], capture_output=True, text=True, check=False)
             self.assertEqual(2, proc.returncode)
 
 if __name__ == "__main__":

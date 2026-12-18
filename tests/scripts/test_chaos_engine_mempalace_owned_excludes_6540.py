@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import contextlib
 import io
 import json
@@ -51,7 +52,7 @@ class OwnedExcludesTest(unittest.TestCase):
             self.assertIn(pattern, owned)
 
     def test_installer_created_config_gets_valid_owned_excludes(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "mempalace.yaml").write_text(INIT_GENERATED, encoding="utf-8")
             self.assertTrue(self.dependencies.apply_owned_mempalace_excludes(project))
@@ -63,7 +64,7 @@ class OwnedExcludesTest(unittest.TestCase):
 
     def test_existing_exclude_key_merges_missing_owned_keeps_user(self):
         """#7465: partial exclude_patterns keeps user entries and gains owned ones."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             config = INIT_GENERATED + "exclude_patterns: [docs/**]\n"
             (project / "mempalace.yaml").write_text(config, encoding="utf-8")
@@ -94,15 +95,15 @@ class OwnedExcludesTest(unittest.TestCase):
         return stderr.getvalue()
 
     def test_init_created_config_is_given_owned_excludes(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             init = self.dependencies.mempalace_project_cli("/tools/mempalace", "init", project)
-            self._install(project, init, on_run=lambda argv: (project / "mempalace.yaml").write_text(INIT_GENERATED, encoding="utf-8"), )
+            self._install(project, init, on_run=lambda argv: (project / "mempalace.yaml").write_text(INIT_GENERATED, encoding="utf-8"))
             self.assertEqual([], self.dependencies.missing_owned_mempalace_excludes(project))
 
     def test_user_config_merges_owned_excludes_on_mine(self):
         """#7465: mine merges owned excludes into a user/consumer mempalace.yaml."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / "mempalace.yaml").write_text(INIT_GENERATED, encoding="utf-8")
             mine = self.dependencies.mempalace_project_cli("/tools/mempalace", "mine", project)
@@ -113,7 +114,7 @@ class OwnedExcludesTest(unittest.TestCase):
 
     def test_block_style_partial_excludes_merge_preserves_placeholder(self):
         """Placeholders only: user private path stays; owned gaps fill (#7465)."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             config = (INIT_GENERATED + "exclude_patterns:\n" + "  - 'user-private-placeholder/**'\n" + "  - mempalace.yaml\n")
             (project / "mempalace.yaml").write_text(config, encoding="utf-8")
@@ -133,9 +134,9 @@ class OwnedExcludesTest(unittest.TestCase):
 
     def test_doctor_flags_missing_owned_excludes(self):
         overlay = load("overlay_match")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            (project / "mempalace.yaml").write_text(INIT_GENERATED + "exclude_patterns:\n  - 'user-only-placeholder/**'\n", encoding="utf-8", )
+            (project / "mempalace.yaml").write_text(INIT_GENERATED + "exclude_patterns:\n  - 'user-only-placeholder/**'\n", encoding="utf-8")
             result = {"status": "healthy", "components": {}}
             overlay.apply_mempalace_owned_excludes_doctor(result, project)
             row = result["components"]["mempalace-owned-excludes"]
@@ -161,7 +162,7 @@ class OwnedExcludesTest(unittest.TestCase):
 
     def test_removed_owned_exclude_is_re_added_by_design(self):
         """#7465: a user who deletes an owned pattern gets it restored on merge."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             # Full owned list minus one harness path.
             owned = list(self.dependencies.MEMPALACE_OWNED_EXCLUDES)
@@ -176,9 +177,9 @@ class OwnedExcludesTest(unittest.TestCase):
 
     def test_mine_decision_merges_owned_excludes_before_mine_7436(self):
         """#7436: user-owned yaml still gets harness excludes before mine."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            (project / "mempalace.yaml").write_text(INIT_GENERATED + "exclude_patterns:\n  - 'custom-only/**'\n", encoding="utf-8", )
+            (project / "mempalace.yaml").write_text(INIT_GENERATED + "exclude_patterns:\n  - 'custom-only/**'\n", encoding="utf-8")
             mode, _reason = self.dependencies.mempalace_mine_decision(project, command=["mempalace", "mine", "."])
             text = (project / "mempalace.yaml").read_text(encoding="utf-8")
             self.assertIn(".chaos-engine/**", text)

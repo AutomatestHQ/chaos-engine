@@ -10,8 +10,9 @@ import re
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
-import unittest.mock
+import unittest.mock as mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -108,7 +109,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
     """#840: --deliverable-root / work_roots and delegated multi-agent PDCA tracking."""
 
     def test_deliverable_root_inspected_while_primary_stays_clean(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             primary = base / "primary-readonly"
             primary.mkdir()
@@ -138,7 +139,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             self.assertEqual(0, exit_code)
 
     def test_deliverable_root_invalid_partitions_fail_closed(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             primary = base / "primary"
             primary.mkdir()
@@ -174,7 +175,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             self.assertEqual(1, pre_done_review.main(["--gate", str(bad_combo), "--deliverable-root", str(valid_deliv)]))
 
     def test_pdca_round_recording_and_learning_session_aggregation(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             sid = "pdca-session-840"
             deliverable = str(project / "work-out")
@@ -264,7 +265,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             self.assertEqual(["fix A", "fix B"], self_approved["openFindings"])
 
     def test_pdca_round_invalid_partitions_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             with self.assertRaises(ValueError):
                 session_scratch.record_pdca_round(project, "", round_id="R1", role="reviewer", verdict="approved")
@@ -288,7 +289,7 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
             self.assertEqual(2, rc)
 
     def test_948_subagent_enhancements_captured_and_grouped_by_repo(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             sid = "pdca-enh-948"
             handoff_md = project / "handoff.md"
@@ -419,7 +420,7 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 0, stdout="abc\n", stderr="")
 
         git_sub = stores._git.__globals__["subprocess"]
-        with unittest.mock.patch.object(git_sub, "run", side_effect=fake_run):
+        with mock.patch.object(git_sub, "run", side_effect=fake_run):
             out = stores._git(ROOT, "fetch", "origin")
         self.assertEqual("abc", out)
         kw = seen["kwargs"]
@@ -429,22 +430,22 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         self.assertEqual("never", kw["env"]["GCM_INTERACTIVE"])
         self.assertIn("BatchMode=yes", kw["env"]["GIT_SSH_COMMAND"])
 
-        with unittest.mock.patch.object(git_sub, "run", side_effect=fake_run):
+        with mock.patch.object(git_sub, "run", side_effect=fake_run):
             stores._git(ROOT, "rev-parse", "HEAD")
         self.assertEqual(subprocess.DEVNULL, seen["kwargs"]["stdin"])
         self.assertNotIn("timeout", seen["kwargs"])
 
-        with unittest.mock.patch.object(
+        with mock.patch.object(
             git_sub, "run", side_effect=subprocess.TimeoutExpired(["git"], 120)
         ):
             with self.assertRaisesRegex(RuntimeError, "timed out after 120s"):
                 stores._git(ROOT, "fetch", "origin")
 
     def test_copy_install_prompt_closes_fds_and_handles_timeout(self) -> None:
-        with unittest.mock.patch.object(
+        with mock.patch.object(
             BOOTSTRAP, "_clipboard_argv", return_value=["xclip", "-selection", "clipboard"]
         ):
-            with unittest.mock.patch.object(
+            with mock.patch.object(
                 BOOTSTRAP.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
             ) as mock_run:
                 self.assertTrue(BOOTSTRAP.copy_install_prompt("hello", mode="native", stream=io.StringIO()))
@@ -453,27 +454,27 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
             self.assertEqual(subprocess.DEVNULL, kwargs["stderr"])
             self.assertEqual(5, kwargs["timeout"])
 
-            with unittest.mock.patch.object(
+            with mock.patch.object(
                 BOOTSTRAP.subprocess, "run", side_effect=subprocess.TimeoutExpired(["xclip"], 5)
             ):
                 self.assertFalse(BOOTSTRAP.copy_install_prompt("hello", mode="native", stream=io.StringIO()))
 
     def test_host_cli_and_ce_ui_pass_devnull_when_using_subprocess_run(self) -> None:
         host_sub = hosts.client_command.__globals__["subprocess"]
-        with unittest.mock.patch.object(
+        with mock.patch.object(
             host_sub, "run", return_value=subprocess.CompletedProcess([], 0, stdout="ok", stderr="")
         ) as mock_host:
             hosts.client_command("claude", ["plugin", "list"], ROOT, runner=host_sub.run)
             self.assertEqual(subprocess.DEVNULL, mock_host.call_args.kwargs["stdin"])
 
         grok_sub = hosts.grok_runtime_status.__globals__["subprocess"]
-        with unittest.mock.patch.object(
+        with mock.patch.object(
             grok_sub, "run", return_value=subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
         ) as mock_grok:
             hosts.grok_runtime_status(ROOT, executable="grok", runner=grok_sub.run)
             self.assertEqual(subprocess.DEVNULL, mock_grok.call_args.kwargs["stdin"])
 
-        with unittest.mock.patch.object(
+        with mock.patch.object(
             ce_ui.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout="", stderr="")
         ) as mock_ce:
             ce_ui.run_captured(["echo", "hi"], runner=ce_ui.subprocess.run)
@@ -500,7 +501,7 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         self.assertEqual(dependencies.ACCOUNT_COMMAND_TIMEOUT_SECONDS, seen_kwargs.get("wall_clock_seconds"))
 
     def test_repair_policy_overlay_passes_no_input_flag(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             project = base / "proj"
             overlay = project / ".chaos-engine"
@@ -514,16 +515,16 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
                 seen["argv"] = argv
                 return subprocess.CompletedProcess(argv, 0)
 
-            match_mod = unittest.mock.Mock()
+            match_mod = mock.Mock()
             match_mod.is_repository_checkout.return_value = True
             match_mod.nested_overlay_drift.return_value = False
             match_mod.published_commit_ahead_of_checkout.return_value = False
             match_mod.policy_hash_mismatches.side_effect = [["drift"], []]
-            with unittest.mock.patch.object(INSTALL, "_overlay_match_module", return_value=match_mod), \
-                    unittest.mock.patch.object(INSTALL, "linked_worktree_refusal", return_value=""), \
-                    unittest.mock.patch.object(INSTALL, "stage_project_packs", return_value=None), \
-                    unittest.mock.patch.object(INSTALL, "resolve_rematerialize_distribution", return_value="core"), \
-                    unittest.mock.patch.object(
+            with mock.patch.object(INSTALL, "_overlay_match_module", return_value=match_mod), \
+                    mock.patch.object(INSTALL, "linked_worktree_refusal", return_value=""), \
+                    mock.patch.object(INSTALL, "stage_project_packs", return_value=None), \
+                    mock.patch.object(INSTALL, "resolve_rematerialize_distribution", return_value="core"), \
+                    mock.patch.object(
                         subprocess,
                         "run",
                         return_value=subprocess.CompletedProcess([], 0, stdout="a" * 40 + "\n", stderr=""),
@@ -532,7 +533,7 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
             self.assertIn("--no-input", seen["argv"])
 
     def test_run_until_stalled_kills_on_wait_timeout(self) -> None:
-        fake_proc = unittest.mock.Mock()
+        fake_proc = mock.Mock()
         fake_proc.pid = 424242
         fake_proc.poll.return_value = None
         fake_proc.wait.side_effect = [
@@ -540,10 +541,10 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
             subprocess.TimeoutExpired(["cmd"], 5),
         ]
         ns = stores.run_until_stalled.__globals__
-        mock_stop = unittest.mock.Mock()
-        with unittest.mock.patch.object(ns["subprocess"], "Popen", return_value=fake_proc), \
-                unittest.mock.patch.dict(ns, {"stop_process_tree": mock_stop}), \
-                unittest.mock.patch.object(ns["time"], "monotonic", side_effect=[0.0, 10.0]):
+        mock_stop = mock.Mock()
+        with mock.patch.object(ns["subprocess"], "Popen", return_value=fake_proc), \
+                mock.patch.dict(ns, {"stop_process_tree": mock_stop}), \
+                mock.patch.object(ns["time"], "monotonic", side_effect=[0.0, 10.0]):
             with self.assertRaises(subprocess.TimeoutExpired) as ctx:
                 stores.run_until_stalled(["slow"], max_wall_clock_seconds=4.0, capture_output=True)
         self.assertEqual(4.0, ctx.exception.timeout)
@@ -551,15 +552,15 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         fake_proc.kill.assert_called_once()
 
     def test_user_scope_provision_failure_does_not_mark_complete(self) -> None:
-        reporter = unittest.mock.Mock()
-        with tempfile.TemporaryDirectory() as tmp:
+        reporter = mock.Mock()
+        with _TD() as tmp:
             root = Path(tmp)
             spec = root / "dependencies.json"
             spec.write_text("{}", encoding="utf-8")
-            ctl = unittest.mock.Mock()
+            ctl = mock.Mock()
             ctl.load_specification.return_value = {}
             ctl.install_account_dependencies.side_effect = RuntimeError("boom")
-            with unittest.mock.patch.dict(
+            with mock.patch.dict(
                 INSTALL._provision.__globals__,
                 {"_dep_spec": lambda *_a: spec, "_dep_ctl": lambda *_a: ctl},
             ):
@@ -568,10 +569,10 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
             reporter.complete.assert_not_called()
 
     def test_format_install_report_single_next_width_folding_handoff_and_extra_hosts(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             state_root = Path(tmp) / "very-long-user-state-root-path" / "nested" / "chaos"
             state_root.mkdir(parents=True)
-            with unittest.mock.patch.object(
+            with mock.patch.object(
                 BOOTSTRAP,
                 "detect_install_hosts",
                 return_value=[("claude", "claude", False), ("codex", "codex", False)],
@@ -611,7 +612,7 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
             if not BOOTSTRAP.line_may_exceed_width(line):
                 self.assertLessEqual(len(visible), 60, line)
 
-        with unittest.mock.patch.object(
+        with mock.patch.object(
             BOOTSTRAP,
             "detect_install_hosts",
             return_value=[("claude", "claude", False), ("codex", "codex", False)],
@@ -638,7 +639,7 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         pipe = io.StringIO()
         clock_vals = iter([10.0, 10.0, 30.0, 30.0]).__next__
         rep = BOOTSTRAP.InstallReporter(stream=pipe, clock=clock_vals, environ={"TERM": "xterm"})
-        with unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+        with mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
             rep.start("Provision dependencies", remaining=())
         with rep._lock:
             rep._heartbeat_locked()
@@ -648,7 +649,7 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         tty = TtyStream()
         env = {"TERM": "xterm", "COLUMNS": "80", "NO_COLOR": "1"}
         tty_rep = BOOTSTRAP.InstallReporter(stream=tty, clock=lambda: 1.0, environ=env)
-        with unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+        with mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
             tty_rep.start("Resolve source", remaining=())
             tty_rep.close()
         self.assertIn("\x1b]9;4;1;50\x07", tty.getvalue())
@@ -670,10 +671,10 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
         self.assertIn("--disable-interactivity", ps1_text)
 
     def test_narrow_color_report_wraps_scope_and_action_without_truncating_or_trailing_spaces(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             state_root = Path(tmp) / "very-long-user-state-root-path" / "nested" / "chaos"
             state_root.mkdir(parents=True)
-            with unittest.mock.patch.object(
+            with mock.patch.object(
                 BOOTSTRAP,
                 "detect_install_hosts",
                 return_value=[("codex", "Codex", True)],
@@ -733,10 +734,10 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
     def test_begin_download_restarts_finished_heartbeat_thread(self) -> None:
         pipe = io.StringIO()
         rep = BOOTSTRAP.InstallReporter(stream=pipe, clock=lambda: 1.0, environ={"TERM": "xterm"})
-        dead = unittest.mock.Mock()
+        dead = mock.Mock()
         dead.is_alive.return_value = False
         rep._thread = dead
-        with unittest.mock.patch.object(BOOTSTRAP.threading.Thread, "start"):
+        with mock.patch.object(BOOTSTRAP.threading.Thread, "start"):
             rep.begin_download(1024, detail="fetching")
         self.assertIsNot(dead, rep._thread)
         rep.close()

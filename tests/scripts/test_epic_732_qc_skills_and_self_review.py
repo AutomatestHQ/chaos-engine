@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -52,7 +53,7 @@ class TestEpic732WebAndVideoQC(unittest.TestCase):
     def test_mirrorgate_directivescan_and_axebarrier(self):
         wm = _load(ROOT / "addons" / "design-skills" / "scripts" / "web_and_media_qc.py", "ce_wm_732")
         surface_qc = ROOT / "addons" / "design-skills" / "scripts" / "design_qc.py"
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             build = Path(td) / "build"
             (build / "md").mkdir(parents=True)
             (build / "docs").mkdir()
@@ -94,7 +95,7 @@ class TestEpic732WebAndVideoQC(unittest.TestCase):
         good = _valid_storyboard()
         self.assertEqual([], wm.audit_short_storyboard_spec(good))
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             spec_file = Path(td) / "spec.json"
             spec_file.write_text(json.dumps(good), encoding="utf-8")
             cli = subprocess.run(
@@ -161,7 +162,7 @@ class TestEpic732SkillsAndSelfReview(unittest.TestCase):
         self.assertFalse(any(f["code"] == "rtl-ltr-direction" for f in r2["findings"]))
 
         evc = _load(ROOT / "addons" / "owned-channel-comms" / "scripts" / "extract_voice_card.py", "ce_evc_732")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             old_cfg = os.environ.get("CHAOS_ENGINE_CONFIG_HOME")
             os.environ["CHAOS_ENGINE_CONFIG_HOME"] = td
             try:
@@ -186,10 +187,9 @@ class TestEpic732SkillsAndSelfReview(unittest.TestCase):
         self.assertNotIn("docs/maintainers/self-review-and-enhancement-playbook.md", bundle)
 
 
-
     def test_issue_738_mirrorgate_scopes_absolute_llms_links_to_same_origin(self):
         wm = _load(ROOT / "addons" / "design-skills" / "scripts" / "web_and_media_qc.py", "ce_wm_738")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             build = Path(td)
             (build / "index.html").write_text(
                 '<html><head><link rel="canonical" href="https://docs.example.org/"/></head><body>ok</body></html>',
@@ -249,7 +249,7 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
         acb = _load(ROOT / "harness/skills/token-and-context-efficiency/scripts/audit_context_budget.py", "ce_acb_w3")
         cgp = _load(ROOT / "harness/skills/grok-host-hardening/scripts/check_grok_posture.py", "ce_cgp_w3")
         self.assertEqual([], acb.audit_tree(ROOT))
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             spec = Path(td) / "view.tsx"
             spec.write_text("<div>default loading</div>", encoding="utf-8")
             self.assertTrue(any("offline" in m for m in wm.audit_ui_state_coverage(spec)))
@@ -284,7 +284,7 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
     def test_static_map_and_l1_catalog_parity_gate_flags_drift(self):
         vs = _load(ROOT / "scripts/ci/validate_skills.py", "ce_vs_752")
         self.assertEqual([], vs.check_harness_map_and_l1_catalog_parity(ROOT))
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             fx = Path(td)
             (fx / "harness/manifests").mkdir(parents=True)
             (fx / "harness/references").mkdir(parents=True)
@@ -305,7 +305,7 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
     def test_antigravity_stop_transcript_fallback_and_merge_queue_delete_branch_guard(self):
         from hooks import guard, kernel
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             tr = Path(td) / "transcript.jsonl"
             tr.write_text(
                 '{"role":"user","content":"ship it"}\n'

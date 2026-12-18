@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -33,7 +34,7 @@ class HardeningEpic848Tests(unittest.TestCase):
         self.assertEqual([], pp._hook_lazy_and_standalone_failures(ROOT, []))
         self.assertEqual([], pp._hook_lazy_and_standalone_failures(ROOT, ["docs/guide.md"]))
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             # Sparse fixture without guard.py skips cleanly.
             self.assertEqual([], pp._hook_lazy_and_standalone_failures(root, []))
@@ -54,7 +55,7 @@ class HardeningEpic848Tests(unittest.TestCase):
 
     def test_slice2_dirty_generated_artifacts_uncached(self) -> None:
         pp = _load("ce_848_pre_push_s2", ROOT / "scripts/ci/overlay_pre_push.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             self.assertEqual([], pp._dirty_generated_artifact_failures(root))
 
@@ -86,7 +87,7 @@ class HardeningEpic848Tests(unittest.TestCase):
 
     def test_slice3_ast_inline_python_antibypass(self) -> None:
         guard = _load("ce_848_guard", ROOT / "harness/hooks/guard.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             allowed = (
                 "python3.14 -c \"from pathlib import Path; print(len(Path('harness/hooks/guard.py').read_text()))\"",
@@ -185,7 +186,7 @@ class HardeningEpic848Tests(unittest.TestCase):
         self.assertTrue(intake._is_writer_subagent_dispatch(writer_payload, ()))
 
         # 4b: Out-of-repo Antigravity brain/scratch edit exempt even when simulated HOME has .chaos-engine-state/.
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             td_root = Path(td)
             fake_home = td_root / "home"
             (fake_home / ".chaos-engine-state").mkdir(parents=True)
@@ -320,7 +321,7 @@ class HardeningEpic848Tests(unittest.TestCase):
     def test_slice7_python_314_conftest_ergonomics(self) -> None:
         import tests.conftest as ce_conf
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             rel_exe = "Scripts/python.exe" if os.name == "nt" else "bin/python"
             venv_py = root / ".venv314" / rel_exe
@@ -375,7 +376,7 @@ class HardeningEpic848Tests(unittest.TestCase):
             os.environ, {"CHAOS_ENGINE_USER_HOME": "", "HOME": "/tmp/ce-fallback-home"}, clear=False
         ):
             self.assertEqual(Path("/tmp/ce-fallback-home"), loader.safe_home())
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             (root / "harness/hooks").mkdir(parents=True)
             (root / "harness/hooks/bad.py").write_text(
@@ -416,7 +417,7 @@ class HardeningEpic848Tests(unittest.TestCase):
 
     def test_948_quoted_heredocs_and_inline_python_string_literals_in_anti_bypass(self) -> None:
         guard = _load("ce_948_guard", ROOT / "harness/hooks/guard.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             (root / ".git").mkdir()
             allowed = (
@@ -473,7 +474,7 @@ class HardeningEpic848Tests(unittest.TestCase):
             self.assertFalse(guard.read_only_diagnostic_command(non_ro), non_ro)
             self.assertFalse(guard._is_safe_readonly_shell_command(non_ro), non_ro)
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             (root / ".git").mkdir()
             allowed = (

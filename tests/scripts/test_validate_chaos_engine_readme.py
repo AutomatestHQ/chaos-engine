@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -69,12 +70,12 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
     def test_write_generated_refreshes_inventory_and_second_run_is_clean(self):
         write_generated = getattr(readme_owner, "write_generated", None)
         self.assertTrue(callable(write_generated))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_repo(root)
             readme = root / "docs/source-inventory.md"
             original = readme.read_text(encoding="utf-8")
-            readme.write_text(original.replace("| uv |", "| ux |", 1), encoding="utf-8", )
+            readme.write_text(original.replace("| uv |", "| ux |", 1), encoding="utf-8")
             self.assertTrue(any("managed-dependencies" in error for error in validate(root)))
 
             write_generated(root)
@@ -90,9 +91,9 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
         uv_pin = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))["tools"]["uv"]["package"]
         self.assertIn(uv_pin, sections["managed-dependencies"])
         self.assertIn("tree-sitter-sql==0.3.13", sections["managed-dependencies"])
-        for skill in ("chaos-engine", "caveman", "ponytail", "local-agency", "local-runtimes", "work-item", ):
+        for skill in ("chaos-engine", "caveman", "ponytail", "local-agency", "local-runtimes", "work-item"):
             self.assertIn(skill, sections["skills"])
-        for retired in ("colibri", "freetoken", "local-coding-delegate", "local-openai-compat", "omniroute", ):
+        for retired in ("colibri", "freetoken", "local-coding-delegate", "local-openai-compat", "omniroute"):
             self.assertNotIn(retired, sections["skills"])
         for host in ("codex", "claude", "gemini", "grok", "copilot"):
             self.assertIn(f"| {host} |", sections["hosts"])
@@ -102,7 +103,7 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
         self.assertIn("| platform |", sections["python-libraries"])
 
     def test_unknown_skill_and_one_changed_inventory_byte_fail_closed(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_repo(root)
             skills = root / "harness" / "skills"
@@ -110,7 +111,7 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
                 skills = root / "skills"
             extra = skills / "untracked-capability/SKILL.md"
             extra.parent.mkdir(parents=True)
-            extra.write_text("---\nname: untracked-capability\ndescription: Newly declared skill.\n---\n", encoding="utf-8", )
+            extra.write_text("---\nname: untracked-capability\ndescription: Newly declared skill.\n---\n", encoding="utf-8")
             errors = validate(root)
             self.assertTrue(any("skills" in error for error in errors), errors)
 
@@ -120,10 +121,10 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
             content = readme.read_text(encoding="utf-8").replace("| uv |", "| ux |", 1)
             readme.write_text(content, encoding="utf-8")
             byte_errors = validate(root)
-            self.assertTrue(any("managed-dependencies" in error for error in byte_errors), byte_errors, )
+            self.assertTrue(any("managed-dependencies" in error for error in byte_errors), byte_errors)
 
     def test_missing_mermaid_flow_is_reported(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_repo(root)
             diagram = root / "docs/guides/architecture.md"
@@ -141,12 +142,12 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             name = Path(temporary).name
             self.assertTrue(name.startswith("tmp"), name)
-            with tempfile.TemporaryDirectory() as destination:
+            with _TD() as destination:
                 _copy_repo(Path(destination))
                 self.assertFalse((Path(destination) / name).exists(), name)
 
     def test_new_packaged_python_source_cannot_disappear_from_inventory(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_repo(root)
             (root / "new_runtime.py").write_text("import fractions\n", encoding="utf-8")
@@ -156,11 +157,11 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
             self.assertTrue(any("python-libraries" in error for error in errors), errors)
 
     def test_malformed_mermaid_edge_is_rejected_by_the_parser(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_repo(root)
             diagram = root / "docs/guides/architecture.md"
-            content = diagram.read_text(encoding="utf-8").replace("Intent[Write rollback intent] --> Previous[Authenticate prior core and hosts]", "Intent[[Write rollback intent] --> Previous[Authenticate prior core and hosts]", 1, )
+            content = diagram.read_text(encoding="utf-8").replace("Intent[Write rollback intent] --> Previous[Authenticate prior core and hosts]", "Intent[[Write rollback intent] --> Previous[Authenticate prior core and hosts]", 1)
             diagram.write_text(content, encoding="utf-8")
 
             self.assertTrue(any("Mermaid syntax" in error for error in validate(root)))
@@ -172,38 +173,38 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
         """
         table = inventory_sections(ROOT)["python-libraries"]
         self.assertNotIn("docs/research/", table)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_repo(root)
             subprocess.run(["git", "-C", str(root), "init"], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@test.com"], check=True, capture_output=True, )
-            subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True, )
+            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@test.com"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True)
             research = root / "docs/research/acceptance-repro/extra.py"
             research.parent.mkdir(parents=True)
             research.write_text("import graphlib\n", encoding="utf-8")
             research_errors = validate(root)
-            self.assertFalse(any("python-libraries" in error for error in research_errors), research_errors, )
+            self.assertFalse(any("python-libraries" in error for error in research_errors), research_errors)
             researched = inventory_sections(root)["python-libraries"]
             self.assertNotIn("docs/research/", researched)
             self.assertNotIn("| graphlib |", researched)
 
             outside = root / "docs/packaged_outside_research.py"
             outside.write_text("import graphlib\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", str(outside)], check=True, capture_output=True, )
+            subprocess.run(["git", "-C", str(root), "add", str(outside)], check=True, capture_output=True)
             outside_errors = validate(root)
-            self.assertTrue(any("python-libraries" in error for error in outside_errors), outside_errors, )
+            self.assertTrue(any("python-libraries" in error for error in outside_errors), outside_errors)
             outside.unlink()
 
-            for relative in ("runtime/acceptance_new_import.py", "hooks/acceptance_new_import.py", ):
+            for relative in ("runtime/acceptance_new_import.py", "hooks/acceptance_new_import.py"):
                 planted = root / relative
                 if not planted.parent.is_dir():
                     moved = root / "harness" / relative
                     if moved.parent.is_dir():
                         planted = moved
                 planted.write_text("import graphlib\n", encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", str(planted)], check=True, capture_output=True, )
+                subprocess.run(["git", "-C", str(root), "add", str(planted)], check=True, capture_output=True)
                 planted_errors = validate(root)
-                self.assertTrue(any("python-libraries" in error for error in planted_errors), (relative, planted_errors), )
+                self.assertTrue(any("python-libraries" in error for error in planted_errors), (relative, planted_errors))
                 planted.unlink()
 
 
@@ -222,8 +223,8 @@ class UntrackedPythonInventoryTest(unittest.TestCase):
 
             # Create a fresh isolated git repo so _git_tracked_py works correctly
             subprocess.run(["git", "-C", str(root), "init"], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@test.com"], check=True, capture_output=True, )
-            subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True, )
+            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@test.com"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True)
 
             runtime = root / "harness" / "runtime"
             if not runtime.is_dir():
@@ -249,8 +250,8 @@ class UntrackedPythonInventoryTest(unittest.TestCase):
 
             # Create a fresh isolated git repo so _git_tracked_py works correctly
             subprocess.run(["git", "-C", str(root), "init"], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@test.com"], check=True, capture_output=True, )
-            subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True, )
+            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@test.com"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True)
 
             # Add a .gitignore that ignores a specific file
             (root / ".gitignore").write_text("ignored_module.py\n", encoding="utf-8")

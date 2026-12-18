@@ -162,6 +162,12 @@ def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
             raw = str(arg or "")
             if raw.endswith(".jar") and Path(raw).is_absolute():
                 errors.append("project mcp-cli.json rejects workstation-absolute jar paths")
+    if "maxToolOutputBytes" in entry:
+        val = entry["maxToolOutputBytes"]
+        if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
+            errors.append("maxToolOutputBytes must be a positive integer")
+    if "flattenStructuredContent" in entry and not isinstance(entry["flattenStructuredContent"], bool):
+        errors.append("flattenStructuredContent must be a boolean")
     return errors
 
 

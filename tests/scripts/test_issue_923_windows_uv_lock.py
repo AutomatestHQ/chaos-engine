@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -108,7 +109,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             )
 
     def test_rename_aside_and_retry_succeeds_even_if_stale_unlink_is_locked(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -165,7 +166,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertFalse(stale_leftover.exists())
 
     def test_partial_rename_aside_rolls_back_all_moved_binaries(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -189,7 +190,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual([], list(install_dir.glob("*.ce-stale-*")))
 
     def test_symlinks_are_untouched_by_rename_aside_and_stale_cleanup(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             install_dir = Path(tmp)
             target = install_dir / "real-target.exe"
             target.write_text("target", encoding="utf-8")
@@ -206,7 +207,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertTrue(uv_link.is_symlink())
 
     def test_rename_aside_restores_original_binaries_if_retry_fails_with_non_lock_error(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -236,7 +237,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual("old-uvx", uvx_exe.read_text(encoding="utf-8"))
 
     def test_rename_aside_restores_original_binaries_if_retry_times_out(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -263,7 +264,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual("old-uv", uv_exe.read_text(encoding="utf-8"))
 
     def test_retry_hits_second_lock_then_falls_back_to_reusing_healthy_uv(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -296,7 +297,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertIn("reusing healthy uv 0.13.15", stderr_buf.getvalue())
 
     def test_raw_winerror_32_oserror_triggers_healthy_reuse_fallback(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -318,7 +319,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual(str(uv_exe), bound_commands["uv"])
 
     def test_fails_with_actionable_redacted_fix_next_when_unhealthy_uv_is_locked(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -344,7 +345,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertNotIn(str(home), ctx.exception.stderr)
 
     def test_non_lock_error_on_first_attempt_raises_without_rename(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             install_dir = home / ".local" / "bin"
             install_dir.mkdir(parents=True)
@@ -366,7 +367,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual("upgraded", actions["uv"]["action"])
 
     def test_posix_error_does_not_trigger_windows_recovery(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
 
             def runner(command, **_kwargs):
@@ -390,7 +391,7 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
                 )
 
     def test_install_account_dependencies_succeeds_when_windows_uv_locked_and_healthy(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             home = Path(tmp)
             project = home / "repo"
             project.mkdir()

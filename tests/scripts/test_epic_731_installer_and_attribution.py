@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import types
 import unittest
@@ -32,7 +33,7 @@ def _load(path: Path, name: str):
 class TestEpic731InstallerSelfHeal(unittest.TestCase):
     def test_memory_timeout_lock_sweep_and_inprocess_fallback(self):
         hosts = _load(ROOT / "harness" / "runtime" / "hosts.py", "ce_hosts_731")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             mem = project / ".memory"
             (mem / "objects").mkdir(parents=True)
@@ -75,7 +76,7 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
 
     def test_final_install_doctor_catches_subprocess_error_and_headline_styling(self):
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_731")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             fallback = {"status": "healthy", "components": {"core": {"status": "healthy"}}}
 
@@ -108,7 +109,7 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
 
     def test_setup_optimizer_aligns_git_mempalace_via_resolve_palace(self):
         opt = _load(ROOT / "harness" / "runtime" / "setup_optimizer.py", "ce_opt_731")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", str(repo)], check=True)
             palace = repo / ".git" / "chaos-engine" / "mempalace"
@@ -127,7 +128,7 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
         else:
             self.assertIn("bash -s -- --migrate-to-user", hint)
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             project = Path(td)
             script = project / "scripts" / "mcp" / "install_shaft_agentic_tools.py"
             script.parent.mkdir(parents=True)
@@ -165,7 +166,7 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
         opt = install_options.BY_KEY["install.migrate_to_user"]
         self.assertEqual(("CHAOS_ENGINE_MIGRATE_TO_USER",), opt.env)
         self.assertFalse(opt.cli_only)
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             resolved = install_config.resolve_config(Path(td), environ={"CHAOS_ENGINE_MIGRATE_TO_USER": "1"})
             self.assertTrue(resolved.values["install.migrate_to_user"])
         self.assertIn("CHAOS_ENGINE_MIGRATE_TO_USER", (ROOT / "install.sh").read_text(encoding="utf-8"))
@@ -282,7 +283,7 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             prune.normalize_git_identity("GitHub", "noreply@github.com", mailmap=mm, aliases=aliases, is_committer=True),
         )
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
             (repo / ".github").mkdir()
@@ -352,7 +353,7 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
         self.assertEqual(2, len(trailers))
 
         # Tier 0 Epic-to-child propagation including state_reason="not_planned" consolidated children
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td)
             subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
             subprocess.run(["git", "-C", str(repo), "config", "user.name", "Mohab Mohie"], check=True)
@@ -385,7 +386,6 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
             self.assertNotIn("19201898+MohabMohie@users.noreply.github.com", msg)
 
 
-
 class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
     def test_migrate_to_user_routing_across_cli_user_layer_install_and_hint(self):
         cli = _load(ROOT / "installer" / "cli.py", "ce_cli_mig_fix")
@@ -402,7 +402,7 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
         win_shim = ul._windows_shim_py()
         self.assertIn("--migrate-to-user", win_shim)
         self.assertIn("bootstrap.py", win_shim)
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             shim_path = ul._write_shim(Path(td))
             shim_txt = shim_path.read_text(encoding="utf-8")
             self.assertIn("--migrate-to-user", shim_txt)
@@ -430,7 +430,7 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
         opt = _load(ROOT / "harness" / "runtime" / "setup_optimizer.py", "ce_opt_consumer_mig")
         cfg = _load(ROOT / "harness" / "runtime" / "install_config.py", "ce_cfg_consumer_mig")
         cm = _load(ROOT / "harness" / "runtime" / "consumer_mode.py", "ce_cm_consumer_mig")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             marker = proj / ".chaos-engine-state" / "consumer-mode"
             marker.parent.mkdir(parents=True)
@@ -453,7 +453,7 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
     def test_stale_graphify_auto_refreshes_in_optimizer_and_worktree_advisory_counts_healthy(self):
         opt = _load(ROOT / "harness" / "runtime" / "setup_optimizer.py", "ce_opt_graphify_fix")
         boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_counts_fix")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             with (
                 mock.patch.dict(os.environ, {"CHAOS_ENGINE_SKIP_TOOLS": "0"}, clear=False),
@@ -508,7 +508,7 @@ class TestIssues742To744SelectiveHostsDryRunAndWindowsStoreStub(unittest.TestCas
         boot = _load(ROOT / "installer/bootstrap.py", "ce_boot_742")
         hosts = _load(ROOT / "harness/runtime/hosts.py", "ce_hosts_742")
         self.assertIn("; updated files: ", (ROOT / "installer/bootstrap_parts/05.py").read_text(encoding="utf-8"))
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             (proj / ".claude").mkdir()
             (proj / ".claude/settings.json").write_text("{}\n", encoding="utf-8")

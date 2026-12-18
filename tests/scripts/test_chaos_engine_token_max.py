@@ -6,6 +6,7 @@ import importlib.util
 import json
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 from pathlib import Path
 from unittest import TestCase, mock
 
@@ -23,8 +24,7 @@ def _module_text(path: Path) -> str:
     return "".join(chunks)
 
 
-
-RUNTIME_FILES = ("hooks/kernel.py", "hooks/launch.js", "hooks/lifecycle.py", "hooks/matchers.json", )
+RUNTIME_FILES = ("hooks/kernel.py", "hooks/launch.js", "hooks/lifecycle.py", "hooks/matchers.json")
 
 DISTRIBUTIONS = {
     "schemaVersion": 1,
@@ -49,7 +49,7 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def seed_repository_project(root: Path, *, mutate: str | None = None, omit: str | None = None, extra: str | None = None, ) -> Path:
+def seed_repository_project(root: Path, *, mutate: str | None = None, omit: str | None = None, extra: str | None = None) -> Path:
     """Build a temp origin-shaped tree; overlay follows owned source_files()."""
     source = root / "chaos-engine"
     _write(source / "skills/chaos-engine/SKILL.md", "# skill\n")
@@ -58,7 +58,7 @@ def seed_repository_project(root: Path, *, mutate: str | None = None, omit: str 
     _write(source / "profiles/shaft/entrypoint.md", "shaft profile\n")
     _write(source / "profiles/shaft/profile.json", '{"schemaVersion":1,"name":"shaft"}\n')
     _write(source / "profiles/portable/entrypoint.md", "portable only\n")
-    _write(source / "profiles/portable/profile.json", '{"schemaVersion":1,"name":"portable"}\n', )
+    _write(source / "profiles/portable/profile.json", '{"schemaVersion":1,"name":"portable"}\n')
     for relative in RUNTIME_FILES:
         _write(source / relative, f"runtime:{relative}\n")
     _write(source / "distributions.json", json.dumps(DISTRIBUTIONS))
@@ -101,7 +101,7 @@ class TokenMaxTests(TestCase):
         self.assertIn("CLI over MCP when both exist", text)
         self.assertIn(".chaos-engine/", self.hosts.instruction_block("chaos-engine"))
         self.assertIn(".chaos-engine/", self.hosts.instruction_block(".chaos-engine"))
-        self.assertEqual(".chaos-engine", self.hosts.guidance_tree(ROOT), )
+        self.assertEqual(".chaos-engine", self.hosts.guidance_tree(ROOT))
         self.assertIn("when gh auth status succeeds", self.policy.HEAL_PROMPT)
         self.assertIn("CLI over MCP when both exist", self.policy.HEAL_PROMPT)
         block = self.hosts.instruction_block(".chaos-engine")
@@ -109,7 +109,7 @@ class TokenMaxTests(TestCase):
         self.assertIn("CLI over MCP when both exist", block)
 
     def test_overlay_match_adopter_is_true(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             adopter = Path(temporary) / "adopter"
             adopter.mkdir()
             _write(adopter / ".chaos-engine/hooks/kernel.py", "overlay only\n")
@@ -118,23 +118,23 @@ class TokenMaxTests(TestCase):
         self.assertEqual("adopter", matched["scope"])
 
     def test_overlay_match_owned_bytes_and_missing_file(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             matched = seed_repository_project(Path(temporary) / "ok")
             self.assertTrue(self.overlay.core_matches_source(matched)["coreMatchesSource"])
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             drifted = seed_repository_project(Path(temporary) / "drift", mutate="LICENSE")
             result = self.overlay.core_matches_source(drifted)
             self.assertFalse(result["coreMatchesSource"])
             self.assertIn("LICENSE", result["mismatches"])
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             missing = seed_repository_project(Path(temporary) / "missing", omit="LICENSE")
             result = self.overlay.core_matches_source(missing)
             self.assertFalse(result["coreMatchesSource"])
             self.assertIn("LICENSE", result["mismatches"])
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             extra = seed_repository_project(Path(temporary) / "extra", extra="local-only.txt")
             self.assertTrue(self.overlay.core_matches_source(extra)["coreMatchesSource"])
             # Origin-only README and non-selected shaft profile are not owned (#7564).
@@ -143,7 +143,7 @@ class TokenMaxTests(TestCase):
             self.assertTrue((extra / ".chaos-engine/profiles/portable/entrypoint.md").is_file())
 
     def test_doctor_flips_status_only_on_owned_mismatch(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             matched = seed_repository_project(Path(temporary) / "ok")
             healthy = {"status": "healthy", "components": {"core": {"status": "healthy"}}, }
             self.overlay.apply_doctor_overlay_match(healthy, matched)
@@ -151,7 +151,7 @@ class TokenMaxTests(TestCase):
             self.assertEqual("healthy", healthy["components"]["core"]["status"])
             self.assertTrue(healthy["components"]["core"]["coreMatchesSource"])
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             # Doctor one-shot heal restores owned bytes from SOURCE (#5794).
             drifted = seed_repository_project(Path(temporary) / "drift", omit="hooks/kernel.py")
             self.assertFalse(self.overlay.core_matches_source(drifted)["coreMatchesSource"])
@@ -165,7 +165,7 @@ class TokenMaxTests(TestCase):
 
     def test_sync_overlay_from_source_heals_schema_and_playbook_drift(self):
         """Regression #5794: memory-v5 / shaft playbook style owned drift heals."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = seed_repository_project(Path(temporary) / "repo")
             # Seed the same class of owned paths observed on ROG after curl install.
             for relative in (
@@ -209,7 +209,7 @@ class TokenMaxTests(TestCase):
             self.assertTrue(doctor["components"]["core"]["coreMatchesSource"])
 
     def test_doctor_overlay_handoff_when_heal_impossible(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             drifted = seed_repository_project(Path(temporary) / "drift", mutate="LICENSE")
             # Remove SOURCE skill marker after seed so sync sees repository… wait,
             # that would flip scope to adopter. Instead make overlay file immutable
@@ -233,7 +233,7 @@ class TokenMaxTests(TestCase):
             self.assertIn("overlay-handoff.md", result["components"]["core"]["agentPrompt"])
 
     def test_adopter_sync_is_noop(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             adopter = Path(temporary) / "adopter"
             adopter.mkdir()
             _write(adopter / ".chaos-engine/hooks/kernel.py", "overlay only\n")

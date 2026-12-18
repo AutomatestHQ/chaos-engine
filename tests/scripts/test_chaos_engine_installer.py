@@ -94,6 +94,14 @@ def _acct(fn):
     return lambda installed_root: AccountDependencyController(fn(installed_root))
 
 
+def _iwd(p, c):
+    return MODULE.install_with_dependencies(p, SOURCE, c)
+
+
+def _iwd_noop(p):
+    return MODULE.install_with_dependencies(p, SOURCE, TEST_COMMIT, provisioner=lambda *_a, **_k: None)
+
+
 def _load_dep():
     return load_module(runtime_root(SOURCE) / "dependencies.py")
 
@@ -317,8 +325,8 @@ class ChaosEngineInstallerTest(unittest.TestCase):
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 MODULE.rollback(project)
 
             self.assertEqual("1" * 40, MODULE.status(project)["commit"])
@@ -349,7 +357,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
                 MODULE.install_with_dependencies(project, base_source, "1" * 40)
                 base_controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
                 self.assertNotIn("antigravity", base_controller.host_routes())
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "2" * 40)
                 candidate = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
                 self.assertIn("antigravity", candidate.read_receipt(project)[0]["hosts"])
                 MODULE.rollback(project)
@@ -366,14 +374,14 @@ class ChaosEngineInstallerTest(unittest.TestCase):
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
+                _iwd(project, "1" * 40)
                 base_hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
                 _base_receipt, base_raw = base_hosts.read_receipt(project)
                 base_images = base_hosts.decode_images(_base_receipt["after"], nullable=True)
                 base_account_receipt = project / ".chaos-engine-dependencies.json"
                 base_account_raw = base_account_receipt.read_bytes() + b"\n"
                 base_account_receipt.write_bytes(base_account_raw)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "2" * 40)
                 self.assertNotEqual(base_account_raw, base_account_receipt.read_bytes())
                 with mock.patch.object(MODULE, "write_cross_rollback_journal") as journal:
                     MODULE.rollback(project)
@@ -394,7 +402,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
                 return AccountDependencyController(load_controller(installed_root))
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
+                _iwd(project, "1" * 40)
             base_receipt = project.joinpath(".chaos-engine-dependencies.json").read_bytes()
             changed_source = copy_source(Path(temporary) / "changed")
             changed_hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
@@ -456,7 +464,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
+                _iwd(project, "1" * 40)
             receipt_path = project / ".chaos-engine-dependencies.json"
             base_receipt = receipt_path.read_bytes()
 
@@ -513,7 +521,7 @@ module.install_with_dependencies(project, source, "2" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_resuming_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "2" * 40)
 
             self.assertEqual([base_receipt], seen_receipts)
             self.assertFalse(project.joinpath(".chaos-engine-state/mempalace").exists())
@@ -527,7 +535,7 @@ module.install_with_dependencies(project, source, "2" * 40)
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
+                _iwd(project, "1" * 40)
             host_receipt = project / ".chaos-engine-hosts.json"
             exact_raw = host_receipt.read_bytes() + b"\n"
             host_receipt.write_bytes(exact_raw)
@@ -570,7 +578,7 @@ module.install_with_dependencies(project, source, "2" * 40)
             self.assertTrue(project.joinpath(".chaos-engine-account-rollback/journal.json").is_file())
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "2" * 40)
 
             self.assertFalse(project.joinpath(".chaos-engine-account-rollback").exists())
             self.assertEqual("2" * 40, MODULE.status(project)["commit"])
@@ -582,7 +590,7 @@ module.install_with_dependencies(project, source, "2" * 40)
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
+                _iwd(project, "1" * 40)
 
             crash_script = """
 import importlib.util
@@ -700,8 +708,8 @@ module.install_with_dependencies(project, source, "2" * 40)
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
 
             host_receipt = project / ".chaos-engine-hosts.json"
             account_receipt = project / ".chaos-engine-dependencies.json"
@@ -773,7 +781,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
+                _iwd(project, "1" * 40)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             raw = project.joinpath(".chaos-engine-hosts.json").read_bytes()
@@ -839,8 +847,8 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 MODULE.rollback(project)
 
             self.assertFalse(project.joinpath(".chaos-engine-state/mempalace").exists())
@@ -892,8 +900,8 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 state = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
                 state.write_bytes(b"user changed")
                 with self.assertRaisesRegex(ValueError, "candidate MemPalace state changed"):
@@ -923,8 +931,8 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 state = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
                 state.write_bytes(b"user changed")
                 with self.assertRaises(ValueError) as raised:
@@ -965,8 +973,8 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 MODULE.rollback(project)
 
             palace = project / ".chaos-engine-state/mempalace"
@@ -997,8 +1005,8 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 project.joinpath(".chaos-engine-state/mempalace/unexpected.sqlite3").write_bytes(b"foreign")
                 with self.assertRaisesRegex(ValueError, "candidate MemPalace state changed"):
                     MODULE.rollback(project)
@@ -1012,8 +1020,8 @@ module.install_with_dependencies(project, source, "3" * 40)
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 original_load_hosts = MODULE.load_installed_controller
 
                 def load_hosts_without_receipt(installed_root, name):
@@ -1049,8 +1057,8 @@ module.install_with_dependencies(project, source, "3" * 40)
             load_account_controller = _acct(load_controller)
 
             with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "1" * 40)
-                MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                _iwd(project, "1" * 40)
+                _iwd(project, "2" * 40)
                 original_load_hosts = MODULE.load_installed_controller
 
                 def load_hosts_without_dependency_receipt(installed_root, name):
@@ -1257,7 +1265,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_status_and_explain_json_v2_are_deterministic_and_secret_free(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
 
             with mock.patch.object(
                 MODULE,
@@ -1493,7 +1501,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_initializer):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+                _iwd_noop(project)
 
             controller = controllers[-1]
             controller.initialize_mempalace_runtime.assert_called_once_with(project)
@@ -1503,7 +1511,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_status_rejects_semantically_invalid_retrieval_configuration(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             original_load = MODULE.load_installed_controller
             with mock.patch.object(controller, "retrieval_configs_healthy", return_value=False), mock.patch.object(
@@ -1518,7 +1526,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_doctor_rejects_a_memory_runtime_that_cannot_use_its_store(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             original_load = MODULE.load_installed_controller
             with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "recovery-required", "reason": "memory check reported invalid store", "code": "memory-check-invalid-store", }), mock.patch.object(
@@ -1536,7 +1544,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_doctor_reports_known_legacy_memory_as_compatible_but_not_healthy(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             original_load = MODULE.load_installed_controller
             legacy_reason = "installed Memory runtime rejects known legacy v5 storage"
@@ -1553,7 +1561,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_doctor_rejects_an_mcp_runtime_that_cannot_initialize(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             original_load = MODULE.load_installed_controller
             with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
@@ -1613,7 +1621,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_doctor_names_missing_managed_python_on_hooks_and_mcps(self):
         """#5680 / #5667: never emit bare dual recovery-required without detail."""
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             original_load = MODULE.load_installed_controller
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
@@ -1765,7 +1773,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         """Prefer one deterministic heal when the interpreter is missing (#5680)."""
         with _TD() as temporary:
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             healed = Path(temporary) / "healed/python"
             healed.parent.mkdir(parents=True)
             healed.write_text("fixture", encoding="utf-8")
@@ -1813,7 +1821,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return controller
 
             with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_initializer):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+                _iwd_noop(project)
             palace = project / ".chaos-engine-state/mempalace"
             palace.mkdir(parents=True, exist_ok=True)
             create_chroma_state(palace / "chroma.sqlite3")
@@ -1986,13 +1994,13 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_full_status_reports_distribution_identity(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
 
             self.assertEqual("portable", MODULE.status_with_dependencies(project)["distribution"])
 
     def test_full_status_is_not_healthy_when_runtime_is_absent(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
 
             result = MODULE.status_with_dependencies(project)
 
@@ -2174,7 +2182,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         # 2026.10.31.4: doctor/status must not short-circuit on host-adapter drift;
         # report recovery-required with CE_HOST_ADAPTER_DRIFT so other rows still appear.
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             project.joinpath(".agents/skills/chaos-engine/SKILL.md").unlink()
 
             status = MODULE.status_with_dependencies(project)
@@ -2238,7 +2246,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
                 with mock.patch.object(MODULE, "install") as core_install:
                     with self.assertRaisesRegex(ValueError, "host adapter drift"):
-                        MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                        _iwd(project, "2" * 40)
 
             core_install.assert_not_called()
             account_setup.assert_not_called()
@@ -2257,7 +2265,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             controller = SimpleNamespace(load_specification=lambda _path: specification, install_account_dependencies=account_setup)
             with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
                 with mock.patch.object(MODULE, "install", wraps=MODULE.install) as core_install:
-                    MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                    _iwd(project, "2" * 40)
 
             core_install.assert_called_once()
             account_setup.assert_called_once_with(project.resolve(), specification)
@@ -2275,7 +2283,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
                 with mock.patch.object(MODULE, "install") as core_install:
                     with self.assertRaisesRegex(ValueError, "integrity drift"):
-                        MODULE.install_with_dependencies(project, SOURCE, "2" * 40)
+                        _iwd(project, "2" * 40)
 
             core_install.assert_not_called()
             account_setup.assert_not_called()
@@ -2361,7 +2369,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_keyboard_interrupt_skips_uninstall_compensation(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             original_hosts = MODULE.load_installed_controller
             cancelled = []
 
@@ -2431,7 +2439,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             before_receipt = project.joinpath(".chaos-engine-hosts.json").read_bytes()
             before_adapter = project.joinpath(".agents/skills/chaos-engine/SKILL.md").read_bytes()
             changed_source = copy_source(root / "changed")
@@ -2449,7 +2457,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             changed_source = copy_source(root / "changed")
             hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
             rewrite_split(hosts, "Load the canonical installed ChaosEngine before every task.", "UPDATED host generation.")
@@ -2467,7 +2475,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             old_adapter = project.joinpath(".agents/skills/chaos-engine/SKILL.md").read_bytes()
             changed_source = copy_source(root / "changed")
             hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
@@ -2484,7 +2492,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             changed_source = copy_source(root / "changed")
             hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
             rewrite_split(hosts, "Load the canonical installed ChaosEngine before every task.", "UPDATED host generation.")
@@ -2502,7 +2510,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             changed_source = copy_source(root / "changed")
             MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
             MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
@@ -2517,7 +2525,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             changed_source = copy_source(root / "changed")
             MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
             journal = MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
@@ -2537,7 +2545,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_cross_rollback_recovery_never_executes_a_drifted_controller(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
             marker = project / "controller-executed.txt"
             hosts = project / MODULE.INSTALL_DIRECTORY / "runtime" / "hosts.py"
@@ -2552,7 +2560,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             changed = copy_source(root / "changed")
             MODULE.install_with_dependencies(project, changed, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
             MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
@@ -2570,7 +2578,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_cross_rollback_journal_does_not_require_hard_links(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             hosts.set_rollback_intent(project, "2" * 40, TEST_COMMIT)
             with mock.patch.object(MODULE.os, "link", side_effect=OSError("unsupported")):
@@ -2620,7 +2628,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             before_agents = project.joinpath("AGENTS.md").read_bytes()
             before_mcp = project.joinpath(".mcp.json").read_bytes()
 
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             MODULE.uninstall_with_dependencies(project)
 
             self.assertEqual(before_agents, project.joinpath("AGENTS.md").read_bytes())
@@ -2632,7 +2640,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         # A chaos-only .agents/hooks.json recorded as the before image is restored
         # by prepare, then unlinked by unwire. The byte check must run first.
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project)
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
             receipt, raw = hosts.read_receipt(project)
             after = receipt["after"][".agents/hooks.json"]

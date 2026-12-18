@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
@@ -39,7 +40,7 @@ class Wave2ARoleDerivation887Tests(unittest.TestCase):
         self.assertNotIn("expected_roles += 6", attach_fn)
         self.assertNotIn("expected_roles += 1", attach_fn)
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             base_paths = (
                 ".claude/agents/chaos-engine-orchestrator.md",
@@ -66,7 +67,7 @@ class Wave2ARoleDerivation887Tests(unittest.TestCase):
 class Wave2AUpgrade906Tests(unittest.TestCase):
     def test_discover_or_provision_python314_and_uv_provisioning(self) -> None:
         uh = _load("wave2a_uh", HARNESS / "runtime" / "upgrade_helper.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             state_dir = root / "state"
             data_dir = root / "data"
@@ -108,7 +109,7 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
 
     def test_select_newest_bootstrap_by_embedded_version(self) -> None:
         uh = _load("wave2a_uh_boot", HARNESS / "runtime" / "upgrade_helper.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             t = Path(td)
             overlay = t / "proj" / ".chaos-engine"
             checkout = t / "proj" / "installer"
@@ -128,7 +129,7 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
     def test_self_host_layout_detection_and_launch_precedence(self) -> None:
         install = _load("wave2a_install_906", INSTALLER / "install.py")
         launch = _load("wave2a_launch_906", HARNESS / "hooks" / "launch.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td)
             (repo / "VERSION").write_text("1.20261215.1\n", encoding="utf-8")
             (repo / "install.py").write_text("# entry\n", encoding="utf-8")
@@ -146,7 +147,7 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
 
     def test_maintain_local_fallback_for_consumer_overlay(self) -> None:
         tool = _load("wave2a_tool_906", HARNESS / "tool.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             proj = root / "consumer"
             proj.mkdir()
@@ -160,7 +161,7 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
 
     def test_sweep_workspaces_keeps_pinned_migrates_unpinned_and_isolates_errors(self) -> None:
         uh = _load("wave2a_uh_sweep", HARNESS / "runtime" / "upgrade_helper.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             pinned = root / "client-pinned"
             keep_glob = root / "keep-me-app"
@@ -210,7 +211,7 @@ class Wave2AUpgrade906Tests(unittest.TestCase):
 class Wave2AChaosBrainAndUserHooksTests(unittest.TestCase):
     def test_first_prompt_user_hooks_non_destructive_and_cached(self) -> None:
         heal = _load("wave2a_heal", HARNESS / "runtime" / "chaosbrain_heal.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             proj = root / "repo"
             state_dir = root / "state"
@@ -251,7 +252,7 @@ class Wave2AChaosBrainAndUserHooksTests(unittest.TestCase):
 
     def test_chaosbrain_probe_and_heal_dsl_plus_callback_and_warm_latency(self) -> None:
         heal = _load("wave2a_heal_dsl", HARNESS / "runtime" / "chaosbrain_heal.py")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             proj = Path(td)
             callbacks: list[dict] = []
             res = heal.probe_and_heal_pillars(proj, auto_heal=True, post_pillar_heal=lambda _p, rep: callbacks.append(rep) or "ok")

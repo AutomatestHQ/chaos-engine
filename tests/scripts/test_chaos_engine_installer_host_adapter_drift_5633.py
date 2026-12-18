@@ -7,6 +7,7 @@ import json
 import shutil
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -104,7 +105,7 @@ class AccountDependencyController:
         receipt = {
             "schemaVersion": 2,
             "scope": "user",
-            "components": {name: {"status": "healthy", "action": "reused"} for name in ("uv", "python", "node", "java", "mempalace", "graphify", "memory", "context7", )},
+            "components": {name: {"status": "healthy", "action": "reused"} for name in ("uv", "python", "node", "java", "mempalace", "graphify", "memory", "context7")},
             "commands": {name: str(Path(sys.executable).resolve()) for name in ("python3", "node", "memory-mcp", "mempalace-mcp")},
         }
         project.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
@@ -116,7 +117,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
     def test_invalid_full_snapshot_falls_back_to_receipt_bytes(self):
         """#6127: an image-map mismatch must not hide the original failure."""
         install = load(INSTALL, "chaos_engine_install_6127_invalid_full")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             raw = b'{"phase":"installed"}\n'
 
@@ -124,14 +125,14 @@ class HostAdapterDrift5633Test(unittest.TestCase):
                 def restore_snapshot(self, project, saved):
                     raise ValueError("ChaosEngine host snapshot is invalid")
 
-            install._restore_captured_host_snapshot(project, Controller(), {"raw": raw, "receipt": {"phase": "installed"}, "images": {"AGENTS.md": b""}}, )
+            install._restore_captured_host_snapshot(project, Controller(), {"raw": raw, "receipt": {"phase": "installed"}, "images": {"AGENTS.md": b""}})
             self.assertEqual((project / ".chaos-engine-hosts.json").read_bytes(), raw)
 
 
     def test_receipt_only_snapshot_is_written_back_without_restore(self):
         """#6127: compensation must not call restore_snapshot for a raw receipt."""
         install = load(INSTALL, "chaos_engine_install_6127_restore_bytes")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             raw = b'{"schemaVersion":1,"phase":"installed"}\n'
             calls = []
@@ -148,9 +149,9 @@ class HostAdapterDrift5633Test(unittest.TestCase):
     def test_prior_host_receipt_image_keeps_parsed_receipt(self):
         """#6127: restore_snapshot needs the receipt dict, not raw bytes alone."""
         install = load(INSTALL, "chaos_engine_install_6127_prior_image")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             path = Path(temporary) / ".chaos-engine-hosts.json"
-            path.write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "a" * 40}), encoding="utf-8", )
+            path.write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "a" * 40}), encoding="utf-8")
             image = install._prior_host_receipt_image(path)
         self.assertIsInstance(image, dict)
         self.assertIsInstance(image["raw"], bytes)
@@ -158,12 +159,12 @@ class HostAdapterDrift5633Test(unittest.TestCase):
 
     def test_corecommit_mismatch_with_deps_quarantines(self):
         install = load(INSTALL, "chaos_engine_install_5633_corecommit")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             core = project / ".chaos-engine"
             core.mkdir()
-            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8", )
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "a" * 40, }), encoding="utf-8", )
+            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8")
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "a" * 40, }), encoding="utf-8")
             (project / f".chaos-engine-hosts.active-{'c' * 64}").write_bytes(b"")
             manifest = {"source": {"commit": "b" * 40}, "distribution": {"id": "repository", "policySha256": "0" * 64}, }
             with mock.patch.object(install, "try_verify_install", return_value=manifest), mock.patch.object(
@@ -180,11 +181,11 @@ class HostAdapterDrift5633Test(unittest.TestCase):
 
     def test_token_mismatch_with_deps_quarantines_without_receipt_commit_check(self):
         install = load(INSTALL, "chaos_engine_install_5633_token")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / ".chaos-engine").mkdir()
-            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8", )
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40, }), encoding="utf-8", )
+            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8")
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40, }), encoding="utf-8")
             (project / f".chaos-engine-hosts.active-{'d' * 64}").write_bytes(b"")
             manifest = {"source": {"commit": "b" * 40}, "distribution": {"id": "repository", "policySha256": "0" * 64}, }
             with mock.patch.object(install, "try_verify_install", return_value=manifest), mock.patch.object(
@@ -197,11 +198,11 @@ class HostAdapterDrift5633Test(unittest.TestCase):
 
     def test_healthy_matching_deps_core_not_quarantined(self):
         install = load(INSTALL, "chaos_engine_install_5633_healthy")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / ".chaos-engine").mkdir()
-            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8", )
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40, }), encoding="utf-8", )
+            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8")
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40, }), encoding="utf-8")
             token = "c" * 64
             (project / f".chaos-engine-hosts.active-{token}").write_bytes(b"")
             manifest = {"source": {"commit": "b" * 40}, "distribution": {"id": "repository", "policySha256": "0" * 64}, }
@@ -217,11 +218,11 @@ class HostAdapterDrift5633Test(unittest.TestCase):
 
     def test_adapter_verify_drift_with_deps_quarantines(self):
         install = load(INSTALL, "chaos_engine_install_5633_verify")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / ".chaos-engine").mkdir()
-            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8", )
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40, }), encoding="utf-8", )
+            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "components": {}, "commands": {}}), encoding="utf-8")
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40, }), encoding="utf-8")
             token = "c" * 64
             (project / f".chaos-engine-hosts.active-{token}").write_bytes(b"")
             manifest = {"source": {"commit": "b" * 40}, "distribution": {"id": "repository", "policySha256": "0" * 64}, }
@@ -241,7 +242,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
 
     def test_repair_hosts_heals_live_adapter_drift_preserving_foreign_mcp(self):
         install = load(INSTALL, "chaos_engine_install_5633_repair")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -288,11 +289,11 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             self.assertTrue((project / ".chaos-engine-hosts.json").exists())
             healed_mcp = json.loads(mcp_path.read_text(encoding="utf-8"))
             self.assertIn("user-foreign-5633", healed_mcp.get("mcpServers", {}))
-            self.assertEqual("keep-me", healed_mcp["mcpServers"]["user-foreign-5633"]["command"], )
+            self.assertEqual("keep-me", healed_mcp["mcpServers"]["user-foreign-5633"]["command"])
 
     def test_reinstall_heals_drift_without_manual_quarantine(self):
         install = load(INSTALL, "chaos_engine_install_5633_reinstall")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -322,7 +323,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
     def test_rematerialize_preflight_drift_self_heals_without_fail_close(self):
         """#5685: provision-path preflight drift after core rematerialize must not CE-INSTALL-FAILED."""
         install = load(INSTALL, "chaos_engine_install_5685_provision_drift")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -355,13 +356,13 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             receipt = json.loads((project / ".chaos-engine-hosts.json").read_text(encoding="utf-8"))
             self.assertEqual("2" * 40, receipt.get("coreCommit"))
             healed_mcp = json.loads(mcp_path.read_text(encoding="utf-8"))
-            self.assertEqual("keep-me", healed_mcp["mcpServers"]["user-foreign-5685"]["command"], )
+            self.assertEqual("keep-me", healed_mcp["mcpServers"]["user-foreign-5685"]["command"])
             self.assertTrue((project / ".chaos-engine").is_dir())
 
     def test_preflight_snapshot_invalid_self_heals_on_upgrade_bind(self):
         """#7463: upgrade_snapshot validation failure must quarantine+rebind, not CE-INSTALL-FAILED."""
         install = load(INSTALL, "chaos_engine_install_7463_snapshot_invalid")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -407,7 +408,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
     def test_live_bind_drift_rebind_keeps_exact_prior_receipt(self):
         """#6126: quarantine+rebind must keep upgrade_snapshot for a real rollback."""
         install = load(INSTALL, "chaos_engine_install_6126_rebind")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -460,7 +461,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
 class OrphanCoreMissingHosts5636Test(unittest.TestCase):
     def test_recover_clears_account_journal_when_hosts_receipt_absent(self):
         install = load(INSTALL, "chaos_engine_install_5636_journal")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             core = project / ".chaos-engine"
             core.mkdir()
@@ -500,7 +501,7 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
 
     def test_orphan_core_gate_and_repair_writes_hosts_receipt(self):
         install = load(INSTALL, "chaos_engine_install_5636_repair")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
@@ -547,7 +548,7 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
     def test_issue_692_missing_anchor_self_heals_crlf_and_state_anchor(self):
         install = load(INSTALL, "chaos_engine_install_692")
         hosts = load(ROOT / "harness" / "runtime" / "hosts.py", "chaos_engine_hosts_692")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             project.mkdir()

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
 import shlex
 import shutil
@@ -17,6 +18,8 @@ import stat
 import subprocess  # nosec B404 - executes explicit owner-configured worker command
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -99,6 +102,120 @@ def _substitute_prompt(cmd: list[str], prompt: str) -> list[str]:
     return [prompt if tok == "{prompt}" else tok.replace("{prompt}", prompt) for tok in cmd]
 
 
+def build_claude_echo_args(argv: list[str]) -> list[str]:
+    """Add `--replay-user-messages` for headless Claude CLI so autonomous background turns are distinguishable."""
+    if not argv:
+        return argv
+    head = Path(argv[0]).name.casefold()
+    if head in {"claude", "claude.exe", "claude-code"} and "--replay-user-messages" not in argv:
+        if any(flag in argv for flag in ("-p", "--print")):
+            return [argv[0], "--replay-user-messages", *argv[1:]]
+    return list(argv)
+
+
+def is_echoed_user_prompt(line: str, expected_prompt: str) -> bool:
+    """True when a streamed JSON line echoes the queued user prompt (`--replay-user-messages`)."""
+    text = line.strip()
+    if not text.startswith("{"):
+        return False
+    try:
+        msg = json.loads(text)
+    except ValueError:
+        return False
+    if not isinstance(msg, dict) or msg.get("type") not in {"user", "user_message"}:
+        return False
+    content = msg.get("message", msg).get("content") if isinstance(msg.get("message", msg), dict) else None
+    if isinstance(content, str):
+        return content == expected_prompt
+    if isinstance(content, list):
+        joined = "".join(str(b.get("text") or "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        return joined == expected_prompt
+    return False
+
+
+class ActivityHeartbeat:
+    """Throttled regular-file heartbeat (`O_NOFOLLOW | O_NONBLOCK`, <= 1 touch per interval)."""
+
+    def __init__(self, path: Path, *, min_interval_sec: float = 5.0) -> None:
+        self.path = Path(path)
+        self.min_interval_sec = max(0.0, float(min_interval_sec))
+        self._last_touch: float | None = None
+        self._lock = threading.Lock()
+
+    def touch(self, *, force: bool = False) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            if not force and self._last_touch is not None and (now - self._last_touch) < self.min_interval_sec:
+                return False
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            flags = os.O_CREAT | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            fd = os.open(str(self.path), flags, 0o600)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise ValueError(f"activity heartbeat is not a regular file: {self.path}")
+                os.write(fd, b"")
+            finally:
+                os.close(fd)
+            os.utime(self.path, None)
+            self._last_touch = now
+            return True
+
+
+def _run_with_heartbeat(
+    argv: list[str],
+    *,
+    cwd: str,
+    env: dict[str, str],
+    prompt: str,
+    timeout: float | None,
+    heartbeat: ActivityHeartbeat | None,
+) -> tuple[int, str, str]:
+    proc = subprocess.Popen(  # nosec B603 - explicit owner-configured worker command
+        argv,
+        cwd=cwd,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    out_chunks: list[str] = []
+    err_chunks: list[str] = []
+
+    def _drain(stream: Any, buf: list[str]) -> None:
+        if stream is None:
+            return
+        for chunk in iter(stream.readline, ""):
+            buf.append(chunk)
+            if heartbeat is not None and proc.poll() is None:
+                try:
+                    heartbeat.touch()
+                except (OSError, ValueError):
+                    pass
+
+    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
+    t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
+    t_out.start()
+    t_err.start()
+    if proc.stdin is not None:
+        try:
+            proc.stdin.write(prompt)
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+    try:
+        rc = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=5)
+        t_out.join(timeout=1)
+        t_err.join(timeout=1)
+        raise
+    t_out.join(timeout=2)
+    t_err.join(timeout=2)
+    return rc, "".join(out_chunks), "".join(err_chunks)
+
+
 def run_loop(
     task_name: str,
     cmd: list[str],
@@ -108,6 +225,7 @@ def run_loop(
     session_id: str = "",
     workdir: str = "",
     check_cmd: str = "",
+    activity_path: str = "",
 ) -> int:
     """Execute *cmd* repeatedly until *task_name* closes or continuation halts."""
     if not cmd:
@@ -162,7 +280,7 @@ def run_loop(
                 return 2
 
             prompt = str(decision.get("prompt") or "")
-            argv = _substitute_prompt(cmd, prompt)
+            argv = build_claude_echo_args(_substitute_prompt(cmd, prompt))
             child_env = os.environ.copy()
             child_env["CHAOS_ENGINE_LOOP_PROMPT"] = prompt
             child_env["CHAOS_ENGINE_LOOP_TASK"] = task_name
@@ -170,17 +288,16 @@ def run_loop(
             if session_id:
                 child_env["CHAOS_ENGINE_SESSION_ID"] = session_id
             child_env["PATH"] = f"{bin_dir}{os.pathsep}{child_env.get('PATH', '')}"
+            hb = ActivityHeartbeat(Path(activity_path)) if activity_path else None
 
             try:
-                completed = subprocess.run(
+                rc, stdout_txt, stderr_txt = _run_with_heartbeat(
                     argv,
                     cwd=str(wd),
                     env=child_env,
-                    input=prompt,
-                    capture_output=True,
-                    text=True,
+                    prompt=prompt,
                     timeout=idle_timeout if idle_timeout > 0 else None,
-                    check=False,
+                    heartbeat=hb,
                 )
             except subprocess.TimeoutExpired:
                 print("blocked: idle_timeout", file=sys.stderr)
@@ -189,6 +306,8 @@ def run_loop(
                 cg.set_cont_flags(ledger_mod.tasks_root(), task_name, user_aborted=True)
                 print("user_aborted", file=sys.stderr)
                 return 130
+
+            completed = subprocess.CompletedProcess(argv, rc, stdout_txt, stderr_txt)
 
             if completed.stdout:
                 print(completed.stdout, end="")
@@ -255,6 +374,7 @@ def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, list[
     parser.add_argument("--session-id", default="", help="Session ID scope for ledger matching")
     parser.add_argument("--workdir", default="", help="Work root override")
     parser.add_argument("--check", dest="check_cmd", default="", help="Harness-run Check command")
+    parser.add_argument("--activity-path", dest="activity_path", default="", help="Throttled activity heartbeat file")
     parser.add_argument("extra", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     ns = parser.parse_args(head)
     cmd = tail if tail else list(ns.extra)
@@ -273,6 +393,7 @@ def main(argv: list[str] | None = None) -> int:
         session_id=ns.session_id,
         workdir=ns.workdir,
         check_cmd=ns.check_cmd,
+        activity_path=ns.activity_path,
     )
 
 

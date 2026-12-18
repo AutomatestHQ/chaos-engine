@@ -11,6 +11,7 @@ import http.server
 import importlib
 import json
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import socketserver
 import threading
 import time
@@ -19,9 +20,7 @@ from pathlib import Path
 from typing import Any, Mapping
 from unittest.mock import patch
 
-# ---------------------------------------------------------------------------
 # Import the modules under test via their package-relative paths.
-# ---------------------------------------------------------------------------
 
 import sys
 _ROOT = Path(__file__).resolve().parents[2]
@@ -35,13 +34,11 @@ ensure_import_path(_ROOT)
 _script_dir = skills_root(_ROOT) / "local-runtimes" / "scripts" / "local-openai-compat"
 sys.path.insert(0, str(_script_dir))
 
-from budget import (analyze_memory_budget, build_local_endpoint_config, validate_no_literal_cloud_keys, )
-from verify import (evaluate_benchmark, run_tool_call_smoke, run_verify, validate_benchmark_receipt, )
+from budget import (analyze_memory_budget, build_local_endpoint_config, validate_no_literal_cloud_keys)
+from verify import (evaluate_benchmark, run_tool_call_smoke, run_verify, validate_benchmark_receipt)
 
 
-# ===================================================================
 # Fixtures / helpers
-# ===================================================================
 
 _MIXED_DIMM_HARDWARE: dict[str, Any] = {
     "total_ram_bytes": 24 * (1024 ** 3),
@@ -147,9 +144,7 @@ def stop_mock_server(server: socketserver.TCPServer) -> None:
     server.server_close()
 
 
-# ===================================================================
 # AC-2: Budget analysis with mixed DIMMs
-# ===================================================================
 
 class TestAC2BudgetAnalysis(unittest.TestCase):
     """AC-2: fixture hardware (mixed DIMMs 16 GiB + 8 GiB, 8 GiB VRAM,
@@ -197,7 +192,7 @@ class TestAC2BudgetAnalysis(unittest.TestCase):
         hw_path = Path("/tmp/hw_483_test.json")
         hw_path.write_text(json.dumps(_MIXED_DIMM_HARDWARE), encoding="utf-8")
         try:
-            result = subprocess.run([sys.executable, str(_script_dir / "budget.py"), "--hardware-json", str(hw_path), "--json"], capture_output=True, text=True, timeout=10, )
+            result = subprocess.run([sys.executable, str(_script_dir / "budget.py"), "--hardware-json", str(hw_path), "--json"], capture_output=True, text=True, timeout=10)
             assert result.returncode == 0, f"CLI failed: {result.stderr}"
             data = json.loads(result.stdout)
             assert "recommendations" in data
@@ -206,9 +201,7 @@ class TestAC2BudgetAnalysis(unittest.TestCase):
             hw_path.unlink(missing_ok=True)
 
 
-# ===================================================================
 # AC-3: Benchmark receipt validation + verify pipeline
-# ===================================================================
 
 class TestAC3BenchmarkReceipt(unittest.TestCase):
     """AC-3: validate_benchmark_receipt passes PASS/FAIL schemas and rejects
@@ -249,7 +242,7 @@ class TestAC3BenchmarkReceipt(unittest.TestCase):
         base_url, server, thread = start_mock_server()
         try:
             receipt_path = Path("/tmp/test-verify-483-receipt.json")
-            receipt = run_verify(base_url, "default", receipt_path=receipt_path, )
+            receipt = run_verify(base_url, "default", receipt_path=receipt_path)
 
             # Check receipt has required fields
             assert receipt.get("schema") == "ce-local-benchmark.v1"
@@ -272,9 +265,7 @@ class TestAC3BenchmarkReceipt(unittest.TestCase):
                 receipt_path.unlink()
 
 
-# ===================================================================
 # AC-4: Tool-call smoke without tool_calls -> FAIL
-# ===================================================================
 
 class TestAC4NoToolCall(unittest.TestCase):
     """AC-4: local mock HTTPServer returning chat text with NO tool_calls ->
@@ -298,7 +289,7 @@ class TestAC4NoToolCall(unittest.TestCase):
         base_url, server, thread = start_mock_server()
         try:
             receipt_path = Path("/tmp/test-verify-483-no-tool-call.json")
-            receipt = run_verify(base_url, "default", receipt_path=receipt_path, )
+            receipt = run_verify(base_url, "default", receipt_path=receipt_path)
             benchmark = receipt.get("benchmark", {})
             if isinstance(benchmark, dict):
                 assert receipt.get("status") == "FAIL"
@@ -311,9 +302,7 @@ class TestAC4NoToolCall(unittest.TestCase):
                 receipt_path.unlink()
 
 
-# ===================================================================
 # AC-6: Local endpoint config validation
-# ===================================================================
 
 class TestAC6LocalEndpointConfig(unittest.TestCase):
     """AC-6: build_local_endpoint_config sets "local-dummy" and {env:OPENAI_API_KEY};
@@ -321,7 +310,7 @@ class TestAC6LocalEndpointConfig(unittest.TestCase):
     with ValueError and rejects non-loopback "local-dummy"."""
 
     def test_build_local_endpoint_config(self):
-        config = build_local_endpoint_config("http://127.0.0.1:8080", "test-model", cloud_env_vars={"OPENAI_API_KEY": "MY_OPENAI_KEY"}, )
+        config = build_local_endpoint_config("http://127.0.0.1:8080", "test-model", cloud_env_vars={"OPENAI_API_KEY": "MY_OPENAI_KEY"})
         assert config["apiKey"] == "local-dummy"
         assert config["api_key"] == "local-dummy"
         assert config["cloud_env_vars"]["OPENAI_API_KEY"] == "{env:MY_OPENAI_KEY}"
@@ -352,9 +341,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-# ===================================================================
 # AC-1: absent local runtime
-# ===================================================================
 
 
 def _load_07_module():
@@ -423,7 +410,7 @@ class TestAC1AbsentLocalRuntime(unittest.TestCase):
         cls._mod07 = _load_07_module()
 
     def test_attach_leaves_result_unchanged_when_no_service_file(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with _TD() as tmpdir:
             tmppath = Path(tmpdir)
             # No .chaos-engine-state directory, no local-runtime-service.json
             result = {"some": "data"}
@@ -432,7 +419,7 @@ class TestAC1AbsentLocalRuntime(unittest.TestCase):
             self.assertNotIn("localRuntime", out)
 
     def test_format_health_report_no_unhealthy_when_absent(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with _TD() as tmpdir:
             tmppath = Path(tmpdir)
             # Build a minimal document without localRuntime key
             document: dict[str, object] = {}
@@ -452,9 +439,7 @@ class TestAC1AbsentLocalRuntime(unittest.TestCase):
             self.assertIsNone(result.get("chosen"))
 
 
-# ===================================================================
 # AC-5: stopped supervised service fixture
-# ===================================================================
 
 class TestAC5StoppedService(unittest.TestCase):
     """AC-5: a stopped supervised service produces UNHEALTHY in doctor output."""
@@ -470,7 +455,7 @@ class TestAC5StoppedService(unittest.TestCase):
         spec.loader.exec_module(cls.install)
 
     def test_attach_and_report_unhealthy(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with _TD() as tmpdir:
             tmppath = Path(tmpdir)
             state_dir = tmppath / ".chaos-engine-state"
             state_dir.mkdir(parents=True, exist_ok=True)
@@ -484,14 +469,12 @@ class TestAC5StoppedService(unittest.TestCase):
             self.assertEqual(lr["status"], "UNHEALTHY")
             self.assertIn("/var/log/llama-server.log", lr.get("logPath", ""))
 
-            report = self.install.format_health_report({"localRuntime": lr}, release_root=Path("/tmp"), )
+            report = self.install.format_health_report({"localRuntime": lr}, release_root=Path("/tmp"))
             self.assertIn("UNHEALTHY", report)
             self.assertIn("/var/log/llama-server.log", report)
 
 
-# ===================================================================
 # AC-7: every install/download/build/start/service section has approval marker
-# ===================================================================
 
 class TestAC7OwnerApprovalMarker(unittest.TestCase):
     """AC-7: every install/download/build/start/service section in local-runtime-bringup.md contains 'Owner approval required'."""
@@ -622,7 +605,7 @@ class LocalRuntimeKV495Test(unittest.TestCase):
         self.assertEqual(["systemctl", "--user", "stop", "my llm"], mod._service_argv("stop", "my llm", "linux"))
         self.assertEqual(["sc.exe", "start", "my llm"], mod._service_argv("start", "my llm", "win32"))
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td) / "dir with spaces"
             root.mkdir()
             lease = root / ".gpu-lease.json"

@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
@@ -46,7 +47,7 @@ def _project(root: Path) -> None:
 
 
 def _deny(root: Path) -> str:
-    denied = GATE.check_review_chain({"subagent_type": "chaos-engine-reviewer", "prompt": PROMPT}, root, now=1_000.0, )
+    denied = GATE.check_review_chain({"subagent_type": "chaos-engine-reviewer", "prompt": PROMPT}, root, now=1_000.0)
     if not denied:
         raise AssertionError("gate passed")
     return denied
@@ -60,7 +61,7 @@ class StateFileAudit367(unittest.TestCase):
         self.assertIn("Counter gate.", text)
 
     def test_invalid_json_names_the_file_and_the_recovery_step(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             path = root / GATE.REVIEW_ROUNDS_NAME
@@ -72,18 +73,18 @@ class StateFileAudit367(unittest.TestCase):
             self.assertIn("Do not lower a count.", denied)
 
     def test_unknown_field_does_not_drop_the_count(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             path = root / GATE.REVIEW_ROUNDS_NAME
             path.parent.mkdir(parents=True)
-            path.write_text(json.dumps({"subjects": {"ChaosEngine/audit": 2}, "foreign": "not a harness field", }), encoding="utf-8", )
+            path.write_text(json.dumps({"subjects": {"ChaosEngine/audit": 2}, "foreign": "not a harness field", }), encoding="utf-8")
             denied = _deny(root)
             self.assertIn("ChaosEngine/audit", denied)
             self.assertIn("two adversarial reviews", denied)
 
     def test_a_lowered_counter_is_denied_against_the_append_only_log(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             tool_input = {"subagent_type": "chaos-engine-reviewer", "prompt": PROMPT}
@@ -99,7 +100,7 @@ class StateFileAudit367(unittest.TestCase):
             self.assertIn(GATE.REVIEW_ROUNDS_LOG, denied)
 
     def test_same_tool_call_id_increments_review_round_only_once(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             tool_input = {"subagent_type": "chaos-engine-reviewer", "prompt": PROMPT}
@@ -121,7 +122,7 @@ class StateFileAudit367(unittest.TestCase):
             self.assertIn("two adversarial reviews", denied)
 
     def test_a_missing_counter_file_does_not_pass_when_the_log_has_rounds(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             log = root / GATE.REVIEW_ROUNDS_LOG
@@ -133,7 +134,7 @@ class StateFileAudit367(unittest.TestCase):
             self.assertIn(GATE.REVIEW_ROUNDS_NAME, denied)
 
     def test_an_unknown_field_on_the_log_still_counts(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             log = root / GATE.REVIEW_ROUNDS_LOG
@@ -144,18 +145,18 @@ class StateFileAudit367(unittest.TestCase):
             self.assertIn(GATE.REVIEW_ROUNDS_NAME, denied)
 
     def test_a_shortened_log_does_not_lower_a_higher_counter(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             state = root / ".chaos-engine-state"
             state.mkdir(parents=True)
-            (state / "review-rounds.json").write_text(json.dumps({"subjects": {"ChaosEngine/audit": 2}}), encoding="utf-8", )
+            (state / "review-rounds.json").write_text(json.dumps({"subjects": {"ChaosEngine/audit": 2}}), encoding="utf-8")
             (state / "review-rounds.jsonl").write_text("", encoding="utf-8")
             denied = _deny(root)
             self.assertIn("two adversarial reviews", denied)
 
     def test_a_corrupt_log_line_denies(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _project(root)
             log = root / GATE.REVIEW_ROUNDS_LOG
@@ -187,7 +188,7 @@ class CorruptStateFailsClosed(unittest.TestCase):
         self.assertIn(RECOVERY[0].lower() + RECOVERY[1:], text)
 
     def test_open_pull_request_invalid_json_and_non_object_deny(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             path = root / OPEN_PR
             path.parent.mkdir(parents=True)
@@ -201,17 +202,17 @@ class CorruptStateFailsClosed(unittest.TestCase):
             self.assertEqual("", GUARD._open_pull_request_reason("s", {"cwd": str(root)}))
 
     def test_open_pull_request_unknown_field_still_demands(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             path = root / OPEN_PR
             path.parent.mkdir(parents=True)
-            path.write_text(json.dumps({"active": True, "state": "open", "pullRequest": 7, "foreign": "ignored", }), encoding="utf-8", )
+            path.write_text(json.dumps({"active": True, "state": "open", "pullRequest": 7, "foreign": "ignored", }), encoding="utf-8")
             denied = GUARD._open_pull_request_reason("s", {"cwd": str(root)})
             self.assertIn("pull request is open", denied)
             self.assertNotIn(RECOVERY, denied)
 
     def test_phase_ledger_invalid_json_and_non_object_deny_mutation(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _marked_checkout(root)
             path = root / PHASE_LEDGER
@@ -236,7 +237,7 @@ class CorruptStateFailsClosed(unittest.TestCase):
                 os.chdir(previous)
 
     def test_phase_ledger_unknown_field_keeps_public_contract_triage(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _marked_checkout(root)
             PHASE.record_phase("s", "triage", triage="public-contract", project=root)
@@ -254,7 +255,7 @@ class CorruptStateFailsClosed(unittest.TestCase):
             self.assertNotIn(RECOVERY, denied or "")
 
     def test_retrieve_ledger_invalid_json_and_non_object_deny(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             path = root / RETRIEVE_LEDGER
             path.parent.mkdir(parents=True)
@@ -270,9 +271,9 @@ class CorruptStateFailsClosed(unittest.TestCase):
             self.assertIsNone(RETRIEVE.session_retrieve_gap(root, "s"))
 
     def test_retrieve_ledger_unknown_field_keeps_the_debt(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             path = root / RETRIEVE_LEDGER
             path.parent.mkdir(parents=True)
-            path.write_text(json.dumps({"foreign": True, "sessions": {"s": {"retrieveOwed": True, "retrieved": False, "updated": time.time(), }}, }), encoding="utf-8", )
+            path.write_text(json.dumps({"foreign": True, "sessions": {"s": {"retrieveOwed": True, "retrieved": False, "updated": time.time(), }}, }), encoding="utf-8")
             self.assertEqual(RETRIEVE.RETRIEVE_COMMAND, RETRIEVE.session_retrieve_gap(root, "s"))

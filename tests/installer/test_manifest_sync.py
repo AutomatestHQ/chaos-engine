@@ -7,6 +7,7 @@ import importlib.util
 import json
 import shutil
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -38,7 +39,7 @@ class PlanSyncTest(unittest.TestCase):
         import subprocess
         import tempfile
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             path = Path(temporary) / "install.sh"
             path.write_text(truncated, encoding="utf-8")
             path.chmod(0o755)
@@ -66,7 +67,7 @@ def _install():
 class AddonReceiptStageTest(unittest.TestCase):
     def test_candidate_stage_does_not_seal_addon_receipts(self):
         install = _install()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             source = Path(temporary) / "source"
             receipt = source / "addons" / "shaft-engine-users" / "receipt.json"
             receipt.parent.mkdir(parents=True)
@@ -86,7 +87,7 @@ class AddonReceiptStageTest(unittest.TestCase):
         install = _install()
         source = Path(__file__).resolve().parents[2]
         relative = "addons/shaft-engine-users/receipt.json"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             install.install(project, source, "1" * 40)
@@ -137,7 +138,7 @@ class AddonReceiptStageTest(unittest.TestCase):
         install = _install()
         source = Path(__file__).resolve().parents[2]
         relative = "addons/shaft-engine-users/receipt.json"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             install.install(project, source, "1" * 40)
@@ -157,7 +158,7 @@ class AddonReceiptStageTest(unittest.TestCase):
     def test_uninstall_refuses_a_drifted_pack_neighbor(self):
         install = _install()
         source = Path(__file__).resolve().parents[2]
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             install.install(project, source, "1" * 40)
@@ -171,7 +172,7 @@ class AddonReceiptStageTest(unittest.TestCase):
 class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
     def test_keep_edits_ignores_receipts_and_matching_cr_bytes(self):
         boot = _bootstrap()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             overlay = project / ".chaos-engine"
             overlay.mkdir()
@@ -188,9 +189,9 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
 
     def test_absolute_pack_script_and_bad_ref_do_not_run(self):
         boot = _bootstrap()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             profile = Path(temporary) / "profile.json"
-            profile.write_text(json.dumps({"postInstall": {"script": "/tmp/evil.py", "args": ["--install-shaft-cli"]}}) + "\n", encoding="utf-8", )
+            profile.write_text(json.dumps({"postInstall": {"script": "/tmp/evil.py", "args": ["--install-shaft-cli"]}}) + "\n", encoding="utf-8")
             self.assertIsNone(boot._post_install_entry(profile))
             calls: list[str] = []
 
@@ -199,13 +200,13 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 raise OSError("network")
 
             with self.assertRaises(ValueError):
-                boot.run_pack_post_install(Path(temporary), "ShaftHQ/SHAFT_ENGINE", "main", {"script": "scripts/mcp/install_shaft_agentic_tools.py", "args": [], "ref": "../main"}, opener=opener, )
+                boot.run_pack_post_install(Path(temporary), "ShaftHQ/SHAFT_ENGINE", "main", {"script": "scripts/mcp/install_shaft_agentic_tools.py", "args": [], "ref": "../main"}, opener=opener)
             self.assertEqual([], calls)
             import os
             os.environ["CHAOS_ENGINE_OFFLINE"] = "1"
             try:
                 with self.assertRaises(ValueError) as raised:
-                    boot.run_pack_post_install(Path(temporary), "ShaftHQ/SHAFT_ENGINE", "a" * 40, {"script": "scripts/mcp/install_shaft_agentic_tools.py", "args": [], "ref": "main"}, opener=opener, )
+                    boot.run_pack_post_install(Path(temporary), "ShaftHQ/SHAFT_ENGINE", "a" * 40, {"script": "scripts/mcp/install_shaft_agentic_tools.py", "args": [], "ref": "main"}, opener=opener)
                 self.assertIn("offline", str(raised.exception))
                 self.assertEqual([], calls)
             finally:
@@ -218,7 +219,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
         skill = b"skill\n"
         cached = b"cached\n"
         fresh = b"fresh\n"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             os.environ["CHAOS_ENGINE_CACHE_DIR"] = str(root / "cache")
             try:
@@ -280,7 +281,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
     def test_tools_optional_only_when_skip_was_recorded(self):
         install = _install()
         source = Path(__file__).resolve().parents[2]
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             target = install.install(project, source, "1" * 40)
@@ -321,7 +322,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
         commit = "ab" * 20
         script = "scripts/mcp/install_shaft_agentic_tools.py"
         profile = {"name": "shaft", "repository": "evil/repo", "defaultBranch": "main", "postInstall": {"script": script, "args": ["--install-shaft-cli"]}, }
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             home = project / "shaft-skills" / "ce-pack"
             home.mkdir(parents=True)
@@ -336,7 +337,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 raise OSError("network")
 
             with self.assertRaises(ValueError) as raised:
-                boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener, )
+                boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener)
             self.assertIn("no local script", str(raised.exception))
             self.assertEqual([], calls)
             local = project.joinpath(*script.split("/"))
@@ -348,7 +349,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 ran.append(list(argv))
                 return types.SimpleNamespace(returncode=0)
 
-            code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener, runner=runner, )
+            code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, entries[0], opener=opener, runner=runner)
             self.assertEqual(0, code)
             self.assertEqual([], calls)
             self.assertIn(str(local), ran[0][1])
@@ -368,7 +369,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
 
             boot.read_response = read_response
             try:
-                code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, sealed_entries[0], opener=opener, runner=runner, )
+                code = boot.run_pack_post_install(project, "ShaftHQ/chaos-engine", commit, sealed_entries[0], opener=opener, runner=runner)
             finally:
                 boot.read_response = original
             self.assertEqual(0, code)
@@ -382,7 +383,7 @@ class KeepEditsAndFallbackDownloadTest(unittest.TestCase):
                 raise boot.UpstreamReadError("unable to download", url_path="/shaft", http_status=500)
 
             boot.read_response = explode
-            args = types.SimpleNamespace(project=str(project), repository="ShaftHQ/chaos-engine", branch=commit, skip_pack_post_install=False, )
+            args = types.SimpleNamespace(project=str(project), repository="ShaftHQ/chaos-engine", branch=commit, skip_pack_post_install=False)
             stderr = io.StringIO()
             try:
                 with redirect_stderr(stderr):

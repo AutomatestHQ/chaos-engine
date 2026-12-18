@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -29,7 +30,7 @@ from runtime import (  # noqa: E402
 
 class SharedBrainHarnessLessonsTests(unittest.TestCase):
     def test_scratch_edit_exempts_brain_dir_even_when_project_is_dot_gemini(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             gemini_root = Path(tmp) / ".gemini"
             scratch = gemini_root / "antigravity-cli" / "brain" / "sess-1" / "scratch" / "plan.md"
             scratch.parent.mkdir(parents=True)
@@ -37,7 +38,7 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             self.assertTrue(retrieve_justification._scratch_edit(gemini_root, {"Path": str(scratch)}))
 
     def test_external_overlay_does_not_crash_promoted_or_pre_code_brief(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             proj = base / "repo"
             proj.mkdir()
@@ -53,7 +54,7 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
                 self.assertIn(skill_md.as_posix(), brief["resident_po_skills"])
 
     def test_entry_lines_skips_tech_walk_and_includes_user_scope_markers(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             proj = base / "repo"
             proj.mkdir()
@@ -78,7 +79,7 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             self.assertIn("overlay-instruction: marker: shared-brain=/tmp/shared", lines)
 
     def test_write_pointer_excludes_agents_readme_from_git_status(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             proj = Path(tmp) / "repo"
             (proj / ".git" / "info").mkdir(parents=True)
             (proj / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
@@ -90,7 +91,7 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             self.assertIn(".agents/skills/README.md", exclude_txt.splitlines())
 
     def test_session_start_context_surfaces_overlay_marker_within_budget(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             proj = base / "repo"
             proj.mkdir()
@@ -104,7 +105,7 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             self.assertLessEqual(len(out.encode("utf-8")), lifecycle.SESSION_START_MAX_BYTES)
 
     def test_brain_bridge_map_honors_project_flag(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             cwd_dir = base / "cwd_dir"
             target = base / "target_repo"
@@ -124,7 +125,7 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             self.assertFalse((cwd_dir / ".chaos-engine-state" / "brain-map.md").exists())
 
     def test_tech_prunes_fixtures_layers_accepts_additive_spec_and_lint_skips_tech(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             proj = Path(tmp) / "repo"
             proj.mkdir()
             (proj / "pyproject.toml").write_text("[project]\nname='real'\ndependencies=['numpy>=1.24']\n", encoding="utf-8")
@@ -180,7 +181,7 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             self.assertFalse(any(f["code"] == "near-duplicate" for f in findings), findings)
 
     def test_skill_brain_index_discovers_user_overlay_skills_and_skips_drafts(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             base = Path(tmp)
             proj = base / "repo"
             proj.mkdir()

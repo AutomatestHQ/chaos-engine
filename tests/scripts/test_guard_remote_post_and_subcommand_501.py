@@ -10,9 +10,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-# ---------------------------------------------------------------------------
 # Load hooks/guard.py dynamically (never hard-code paths).
-# ---------------------------------------------------------------------------
 _ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = _ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:

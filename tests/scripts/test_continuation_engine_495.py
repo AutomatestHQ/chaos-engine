@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import textwrap
 import unittest
 from pathlib import Path
@@ -56,7 +57,7 @@ class ContinuationEngine495Test(unittest.TestCase):
         return repo
 
     def _run_tool(self, *args: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(TOOL), *args], cwd=cwd, env=env, capture_output=True, text=True, check=False, )
+        return subprocess.run([sys.executable, str(TOOL), *args], cwd=cwd, env=env, capture_output=True, text=True, check=False)
 
     def test_req5_ac1_decision_matrix_states(self) -> None:
         base_item = [{"item": "I1", "status": "todo", "files": ["a.py"]}]
@@ -68,15 +69,15 @@ class ContinuationEngine495Test(unittest.TestCase):
         self.assertEqual(2, open_d["exit_code"])
         self.assertIn("Resume at: I1", open_d["prompt"])
         self.assertIn("Do the `Resume at:` action, then checkpoint.", open_d["prompt"])
-        self.assertEqual("max_iterations_reached", CG.evaluate_continuation(ledger_active=True, open_items=base_item, iterations_used=25)["reason"], )
-        self.assertEqual("blocked: stalled", CG.evaluate_continuation(ledger_active=True, open_items=base_item, stalled_iterations=2)["reason"], )
-        self.assertEqual("blocked: repeated_failure", CG.evaluate_continuation(ledger_active=True, open_items=base_item, same_fail_hash_count=3)["reason"], )
-        self.assertEqual("user_aborted", CG.evaluate_continuation(ledger_active=True, open_items=base_item, user_aborted=True)["reason"], )
-        self.assertEqual("compaction_pending", CG.evaluate_continuation(ledger_active=True, open_items=base_item, compaction_pending=True)["reason"], )
-        self.assertEqual("foreign_session_ledger", CG.evaluate_continuation(ledger_active=True, open_items=base_item, session_matches=False)["reason"], )
+        self.assertEqual("max_iterations_reached", CG.evaluate_continuation(ledger_active=True, open_items=base_item, iterations_used=25)["reason"])
+        self.assertEqual("blocked: stalled", CG.evaluate_continuation(ledger_active=True, open_items=base_item, stalled_iterations=2)["reason"])
+        self.assertEqual("blocked: repeated_failure", CG.evaluate_continuation(ledger_active=True, open_items=base_item, same_fail_hash_count=3)["reason"])
+        self.assertEqual("user_aborted", CG.evaluate_continuation(ledger_active=True, open_items=base_item, user_aborted=True)["reason"])
+        self.assertEqual("compaction_pending", CG.evaluate_continuation(ledger_active=True, open_items=base_item, compaction_pending=True)["reason"])
+        self.assertEqual("foreign_session_ledger", CG.evaluate_continuation(ledger_active=True, open_items=base_item, session_matches=False)["reason"])
 
         # Verify evaluate_task_stop checks foreign session and check_result fail hashes.
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             repo = self._init_repo(root)
             env = self._env(root)
@@ -95,23 +96,23 @@ class ContinuationEngine495Test(unittest.TestCase):
                     os.environ["CHAOS_ENGINE_TASKS_DIR"] = old
 
     def test_req5_ac2_stop_hook_reprompts_three_items_and_halts_on_stall(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             repo = self._init_repo(root)
             env = self._env(root)
             for idx in (1, 2, 3):
-                r = self._run_tool("checkpoint", "t-stop", "--item", f"I{idx}", "--files", "a.py", "--goal", f"step {idx}", "--check", "python3 -c 'pass'", "--workdir", str(repo), "--session-id", "s-stop", cwd=repo, env=env, )
+                r = self._run_tool("checkpoint", "t-stop", "--item", f"I{idx}", "--files", "a.py", "--goal", f"step {idx}", "--check", "python3 -c 'pass'", "--workdir", str(repo), "--session-id", "s-stop", cwd=repo, env=env)
                 self.assertEqual(0, r.returncode, r.stderr)
 
             def call_stop() -> subprocess.CompletedProcess[str]:
-                return subprocess.run([sys.executable, str(GUARD)], input=json.dumps({"hook_event_name": "Stop", "session_id": "s-stop", "cwd": str(repo)}), cwd=repo, env=env, capture_output=True, text=True, check=False, )
+                return subprocess.run([sys.executable, str(GUARD)], input=json.dumps({"hook_event_name": "Stop", "session_id": "s-stop", "cwd": str(repo)}), cwd=repo, env=env, capture_output=True, text=True, check=False)
 
             # While open items exist, closing 1 item per iteration keeps progressing & re-prompting.
             for idx in (1, 2, 3):
                 stop_r = call_stop()
                 self.assertEqual(2, stop_r.returncode, stop_r.stdout + stop_r.stderr)
                 self.assertIn("Do the `Resume at:` action, then checkpoint.", stop_r.stdout)
-                done_r = self._run_tool("checkpoint", "t-stop", "--item", f"I{idx}", "--status", "done", "--run-check", "--workdir", str(repo), "--session-id", "s-stop", cwd=repo, env=env, )
+                done_r = self._run_tool("checkpoint", "t-stop", "--item", f"I{idx}", "--status", "done", "--run-check", "--workdir", str(repo), "--session-id", "s-stop", cwd=repo, env=env)
                 self.assertEqual(0, done_r.returncode, done_r.stderr)
 
             # All 3 items done -> Stop allowed (exit 0).
@@ -131,18 +132,18 @@ class ContinuationEngine495Test(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("node is not installed")
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             repo = self._init_repo(root)
             env = self._env(root)
-            r = self._run_tool("checkpoint", "t-oc", "--item", "I1", "--files", "a.py", "--goal", "opencode", "--check", "python3 -c 'pass'", "--workdir", str(repo), "--session-id", "oc-1", cwd=repo, env=env, )
+            r = self._run_tool("checkpoint", "t-oc", "--item", "I1", "--files", "a.py", "--goal", "opencode", "--check", "python3 -c 'pass'", "--workdir", str(repo), "--session-id", "oc-1", cwd=repo, env=env)
             self.assertEqual(0, r.returncode, r.stderr)
 
             ce_dir = repo / ".chaos-engine"
             hooks_dir = ce_dir / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
             # Symlink source hooks/runtime/rules so launch.py works inside isolated repo.
-            for sub, target in (("hooks", hooks_root(ROOT)), ("runtime", runtime_root(ROOT)), ("rules", rules_root(ROOT)), ):
+            for sub, target in (("hooks", hooks_root(ROOT)), ("runtime", runtime_root(ROOT)), ("rules", rules_root(ROOT))):
                 link = ce_dir / sub
                 if sub == "hooks":
                     shutil.rmtree(hooks_dir)
@@ -203,13 +204,13 @@ class ContinuationEngine495Test(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            run_node = subprocess.run([node, str(driver)], cwd=repo, env={**env, "CE_OPENCODE_PYTHON": sys.executable, "CE_OPENCODE_IDLE_COOLDOWN_MS": "5000"}, capture_output=True, text=True, check=True, )
+            run_node = subprocess.run([node, str(driver)], cwd=repo, env={**env, "CE_OPENCODE_PYTHON": sys.executable, "CE_OPENCODE_IDLE_COOLDOWN_MS": "5000"}, capture_output=True, text=True, check=True)
             parsed = json.loads(run_node.stdout.strip().splitlines()[-1])
             self.assertEqual(1, parsed["count"], run_node.stdout)
             self.assertIn("Do the `Resume at:` action, then checkpoint.", parsed["prompts"][0]["text"])
 
     def test_req5_ac4_and_ac5_outer_runner_exits_and_force_push_guard(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             repo = self._init_repo(root)
             env = self._env(root)
@@ -234,8 +235,8 @@ class ContinuationEngine495Test(unittest.TestCase):
                 encoding="utf-8",
             )
             for idx in (1, 2):
-                self.assertEqual(0, self._run_tool("checkpoint", "t-ok", "--item", f"I{idx}", "--files", "a.py", "--goal", f"ok {idx}", "--check", "python3 -c 'pass'", "--workdir", str(repo), cwd=repo, env=env, ).returncode, )
-            ok = self._run_tool("loop", "t-ok", "--workdir", str(repo), "--max-iterations", "5", "--", sys.executable, str(worker), cwd=repo, env=env, )
+                self.assertEqual(0, self._run_tool("checkpoint", "t-ok", "--item", f"I{idx}", "--files", "a.py", "--goal", f"ok {idx}", "--check", "python3 -c 'pass'", "--workdir", str(repo), cwd=repo, env=env).returncode)
+            ok = self._run_tool("loop", "t-ok", "--workdir", str(repo), "--max-iterations", "5", "--", sys.executable, str(worker), cwd=repo, env=env)
             self.assertEqual(0, ok.returncode, ok.stdout + ok.stderr)
 
             # assert-justified: table-driven subTest consolidation preserves all AC4/AC5 loop exit assertions (#715)
@@ -268,7 +269,7 @@ class ContinuationEngine495Test(unittest.TestCase):
                     self.assertIn(expected_needle, res.stdout + res.stderr)
 
     def test_req5_progress_detects_equal_line_edit_and_split_resets_fail_hash(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             root = Path(td)
             repo = self._init_repo(root)
             (repo / "a.py").write_text("x = 10\n", encoding="utf-8")
@@ -278,12 +279,12 @@ class ContinuationEngine495Test(unittest.TestCase):
             self.assertNotEqual(sig1, sig2)
 
             env = self._env(root)
-            self.assertEqual(0, self._run_tool("checkpoint", "t-sp", "--item", "I1", "--files", "a.py", "--goal", "parent", "--check", "false", "--workdir", str(repo), cwd=repo, env=env, ).returncode, )
+            self.assertEqual(0, self._run_tool("checkpoint", "t-sp", "--item", "I1", "--files", "a.py", "--goal", "parent", "--check", "false", "--workdir", str(repo), cwd=repo, env=env).returncode)
             for _ in range(3):
-                self._run_tool("checkpoint", "t-sp", "--item", "I1", "--check-rc", "1", "--check-tail", "same err", "--workdir", str(repo), cwd=repo, env=env, )
+                self._run_tool("checkpoint", "t-sp", "--item", "I1", "--check-rc", "1", "--check-tail", "same err", "--workdir", str(repo), cwd=repo, env=env)
             # Mark I1 blocked and split to fresh child I1.1 -> continuation must resume on I1.1.
-            self._run_tool("checkpoint", "t-sp", "--item", "I1", "--status", "blocked: split", "--workdir", str(repo), cwd=repo, env=env, )
-            self._run_tool("checkpoint", "t-sp", "--item", "I1.1", "--split", "I1", "--files", "a.py", "--goal", "child", "--check", "python3 -c 'pass'", "--workdir", str(repo), cwd=repo, env=env, )
+            self._run_tool("checkpoint", "t-sp", "--item", "I1", "--status", "blocked: split", "--workdir", str(repo), cwd=repo, env=env)
+            self._run_tool("checkpoint", "t-sp", "--item", "I1.1", "--split", "I1", "--files", "a.py", "--goal", "child", "--check", "python3 -c 'pass'", "--workdir", str(repo), cwd=repo, env=env)
             prev = os.environ.get("CHAOS_ENGINE_TASKS_DIR")
             os.environ["CHAOS_ENGINE_TASKS_DIR"] = env["CHAOS_ENGINE_TASKS_DIR"]
             try:
@@ -294,6 +295,51 @@ class ContinuationEngine495Test(unittest.TestCase):
                     os.environ.pop("CHAOS_ENGINE_TASKS_DIR", None)
                 else:
                     os.environ["CHAOS_ENGINE_TASKS_DIR"] = prev
+
+    def test_agensh_976_echo_heartbeat_skill_guard_and_render_snapshot(self) -> None:
+        lr = _load("ce_test_lr", runtime_root(ROOT) / "loop_runner.py")
+        vs = _load("ce_test_vs", ROOT / "scripts" / "ci" / "validate_skills.py")
+        rs = _load("ce_test_rs", ROOT / "scripts" / "ci" / "render_snapshot.py")
+
+        self.assertIn("--replay-user-messages", lr.build_claude_echo_args(["claude", "-p", "hi"]))
+        self.assertNotIn("--replay-user-messages", lr.build_claude_echo_args(["codex", "-p", "hi"]))
+        self.assertTrue(lr.is_echoed_user_prompt('{"type":"user","message":{"content":"go"}}', "go"))
+        self.assertFalse(lr.is_echoed_user_prompt('{"type":"user","message":{"content":"bg"}}', "go"))
+
+        with _TD() as td:
+            root = Path(td)
+            hb = lr.ActivityHeartbeat(root / "activity", min_interval_sec=5.0)
+            self.assertTrue(hb.touch())
+            self.assertFalse(hb.touch())
+            self.assertTrue(hb.touch(force=True))
+
+            # skill_guard: plain, quoted, block scalar |, inline allowed, symlink cycle terminates safely.
+            for slug, val in (("plain-f", "fork"), ("q-f", '"fork"'), ("blk-f", "|\n  fork\n"), ("inline-ok", "inline")):
+                d = root / "skills" / slug
+                d.mkdir(parents=True)
+                (d / "SKILL.md").write_text(f"---\nname: {slug}\ndescription: ok\ncontext: {val}\n---\n", encoding="utf-8")
+            if hasattr(os, "symlink") and os.name == "posix":
+                (root / "skills" / "loop-link").symlink_to(root / "skills", target_is_directory=True)
+            errs = "\n".join(vs.check_no_fork_context_skills(root, single_agent=True))
+            for bad in ("plain-f", "q-f", "blk-f"):
+                self.assertIn(bad, errs)
+            self.assertNotIn("inline-ok", errs)
+
+            # render_snapshot: 0 identical, 3 diff + warning summary, 1 bad ref.
+            repo = self._init_repo(root)
+            (repo / "harness" / "skills" / "demo").mkdir(parents=True)
+            (repo / "harness" / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: v1\n---\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "v1"], check=True)
+            rc_same, _ = rs.compare_with_base(repo, "HEAD")
+            self.assertEqual(0, rc_same)
+            (repo / "harness" / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: v2\n---\n", encoding="utf-8")
+            rc_diff, diff_txt = rs.compare_with_base(repo, "HEAD")
+            self.assertEqual(3, rc_diff)
+            self.assertIn("-      \"description\": \"v1\"", diff_txt)
+            self.assertIn("+      \"description\": \"v2\"", diff_txt)
+            rc_err, _ = rs.compare_with_base(repo, "no-such-ref-xyz")
+            self.assertEqual(1, rc_err)
 
 
 if __name__ == "__main__":

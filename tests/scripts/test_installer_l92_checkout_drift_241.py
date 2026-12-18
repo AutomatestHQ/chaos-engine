@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -30,7 +31,7 @@ INSTALL = _load_install()
 
 
 def _git(repo: Path, *args: str) -> str:
-    completed = subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.com", "-c", "user.name=Test User", *args, ], check=True, capture_output=True, text=True, )
+    completed = subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.com", "-c", "user.name=Test User", *args, ], check=True, capture_output=True, text=True)
     return completed.stdout.strip()
 
 
@@ -72,7 +73,7 @@ class _AccountDependencyController:
 
 class InstallerL92CheckoutDrift241Test(unittest.TestCase):
     def test_stale_harness_checkout_with_fetched_newer_commit_is_healthy_advisory(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "harness"
             commit_a = _init_harness_repo(project, "0.4.20261115.5")
             _git(project, "checkout", "-q", "-b", "newer")
@@ -100,7 +101,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
         self.assertIn(commit_b[:12], str(components["core"].get("detail", "")))
 
     def test_stale_harness_checkout_with_unfetched_newer_commit_is_healthy_advisory(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "harness"
             commit_a = _init_harness_repo(project, "0.4.20261115.5")
             remote_commit = "b" * 40
@@ -116,7 +117,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
         self.assertIn("git checkout main && git pull --ff-only", str(finding["detail"]))
 
     def test_stale_overlay_on_newer_checkout_still_fails_closed_l92(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "harness"
             commit_a = _init_harness_repo(project, "0.4.20261115.5")
             (project / "VERSION").write_text("1.20261126.0\n", encoding="utf-8")
@@ -136,7 +137,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
             self.assertIn("(L92)", str(finding["detail"]))
 
     def test_same_commit_version_mismatch_still_fails_closed_l92(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "harness"
             commit_a = _init_harness_repo(project, "0.4.20261115.5")
             overlay = _write_overlay(project, "1.20261126.0", commit_a)
@@ -148,7 +149,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
         self.assertIn("(L92)", str(finding["detail"]))
 
     def test_non_git_project_mismatch_still_fails_closed_l92(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "plain-harness"
             project.mkdir()
             (project / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -164,7 +165,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
         self.assertIn("(L92)", str(finding["detail"]))
 
     def test_fetched_commit_with_tampered_overlay_version_fails_closed_l92(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "harness"
             commit_a = _init_harness_repo(project, "0.4.20261115.5")
             _git(project, "checkout", "-q", "-b", "mid")
@@ -183,7 +184,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
         self.assertIn("(L92)", str(finding["detail"]))
 
     def test_unparseable_overlay_version_fails_closed_l92(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "harness"
             _init_harness_repo(project, "0.4.20261115.5")
             overlay = _write_overlay(project, "not-a-semver", "b" * 40)
@@ -197,7 +198,7 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
     def test_unicode_superscript_version_fails_closed_l92(self):
         self.assertIsNone(INSTALL._parse_numeric_version_tuple("1.\u00b2.0"))
         self.assertIsNone(INSTALL._parse_numeric_version_tuple("1.\u0662.0"))
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "harness"
             _init_harness_repo(project, "0.4.20261115.5")
             overlay = _write_overlay(project, "1.\u00b2.0", "b" * 40)
@@ -224,7 +225,7 @@ class RollbackPluginReconciliation241Test(unittest.TestCase):
         return base_raw
 
     def test_account_rollback_reconciles_stale_client_plugins(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             self._setup_upgraded_account_project(project)
@@ -259,7 +260,7 @@ class RollbackPluginReconciliation241Test(unittest.TestCase):
             self.assertEqual([("1" * 40, project.resolve())], activations)
 
     def test_account_rollback_skips_activation_when_plugins_are_absent_and_preserves_receipt(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             base_raw = self._setup_upgraded_account_project(project)
@@ -293,7 +294,7 @@ class RollbackPluginReconciliation241Test(unittest.TestCase):
     def test_account_rollback_survives_plugin_reconciliation_errors(self):
         for failure_mode in ("activate", "detect"):
             with self.subTest(failure_mode=failure_mode):
-                with tempfile.TemporaryDirectory() as temporary:
+                with _TD() as temporary:
                     project = Path(temporary) / "consumer"
                     project.mkdir()
                     self._setup_upgraded_account_project(project)

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -27,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'harness'))
 from runtime.repo_layout import packs_root  # noqa: E402
 from runtime.repo_layout import install_doc, installer_entry, references_root, runtime_root  # noqa: E402
-from tests.scripts.test_chaos_engine_installer import (MODULE, REAL_REPAIR_COMPONENT, SOURCE, TEST_COMMIT, )
+from tests.scripts.test_chaos_engine_installer import (MODULE, REAL_REPAIR_COMPONENT, SOURCE, TEST_COMMIT)
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD_COMMIT = "1" * 40
@@ -126,7 +127,7 @@ class SelectedMavenToolsStatus6336Test(unittest.TestCase):
 
 class DoctorRowUsesSelectedVersion6336Test(unittest.TestCase):
     def test_install_doctor_row_is_healthy_for_a_reused_newer_cache(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "consumer"
             project.mkdir()
@@ -134,7 +135,7 @@ class DoctorRowUsesSelectedVersion6336Test(unittest.TestCase):
             publish(data / "ChaosEngine/tools/maven-tools-mcp", "3.2.2")
             variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
             dependency_module = _load("ce_dependencies_6336", runtime_root(SOURCE) / "dependencies.py")
-            from tests.scripts.test_chaos_engine_installer import (ChaosEngineDependenciesRunner, )
+            from tests.scripts.test_chaos_engine_installer import (ChaosEngineDependenciesRunner)
 
             def provision(runtime, specification):
                 return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
@@ -199,7 +200,7 @@ class MavenToolsRepair6337Test(unittest.TestCase):
         self.assertEqual("3.2.2", result["version"])
 
     def test_repair_component_dispatches_to_the_maven_tools_repair(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             MODULE.install(project, SOURCE, TEST_COMMIT)
@@ -210,7 +211,7 @@ class MavenToolsRepair6337Test(unittest.TestCase):
         repair.assert_called_once()
 
     def test_corrupt_cache_row_names_the_repair_even_under_a_heal_handoff(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             state = project / ".chaos-engine-state"
             state.mkdir()
@@ -232,7 +233,7 @@ class MavenToolsRepair6337Test(unittest.TestCase):
 
     def test_install_failure_checksum_hint_names_the_repair(self):
         bootstrap = _load("ce_bootstrap_6337", installer_entry(SOURCE, "bootstrap.py"))
-        for cause in ("Maven Tools MCP JAR checksum mismatch", "Maven Tools MCP probe failed: invalid CRC in maven-tools-mcp-3.2.0.jar", ):
+        for cause in ("Maven Tools MCP JAR checksum mismatch", "Maven Tools MCP probe failed: invalid CRC in maven-tools-mcp-3.2.0.jar"):
             hint = bootstrap.next_fix_hint("CE-INSTALL-FAILED", ValueError(cause), "python3 .chaos-engine/install.py")
             self.assertIn(REPAIR, hint, cause)
 
@@ -258,7 +259,7 @@ class RollbackTruth6338Test(unittest.TestCase):
 
     def test_failed_verify_reports_the_rollback_and_the_restored_commit(self):
         module = self.bootstrap
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = (Path(temporary) / "project").resolve()
             project.mkdir()
             self.manifest(project / ".chaos-engine", NEW_COMMIT)
@@ -288,7 +289,7 @@ class RollbackTruth6338Test(unittest.TestCase):
             self.assertEqual(OLD_COMMIT, error.rolled_back_to)
             self.assertEqual(NEW_COMMIT, error.rolled_back_from)
             marker = json.loads((project / ".chaos-engine-state/install-rollback.json").read_text(encoding="utf-8"))
-            self.assertEqual({"schemaVersion": 1, "status": "rolled-back", "requestedCommit": NEW_COMMIT, "restoredCommit": OLD_COMMIT, }, marker, )
+            self.assertEqual({"schemaVersion": 1, "status": "rolled-back", "requestedCommit": NEW_COMMIT, "restoredCommit": OLD_COMMIT, }, marker)
             stderr = io.StringIO()
             with contextlib.redirect_stderr(stderr):
                 module.emit_install_failure("CE-INSTALL-FAILED", error, "Example/Project", project=project)
@@ -301,22 +302,22 @@ class RollbackTruth6338Test(unittest.TestCase):
             self.assertIn(OLD_COMMIT[:12], report)
 
     def test_status_and_doctor_name_the_installed_commit_and_the_rollback(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "consumer"
             project.mkdir()
             MODULE.install(project, SOURCE, TEST_COMMIT)
             state = project / ".chaos-engine-state"
             state.mkdir(exist_ok=True)
             marker = state / "install-rollback.json"
-            marker.write_text(json.dumps({"schemaVersion": 1, "status": "rolled-back", "requestedCommit": NEW_COMMIT, "restoredCommit": TEST_COMMIT, }), encoding="utf-8", )
+            marker.write_text(json.dumps({"schemaVersion": 1, "status": "rolled-back", "requestedCommit": NEW_COMMIT, "restoredCommit": TEST_COMMIT, }), encoding="utf-8")
             observed = MODULE.read_install_rollback(project, TEST_COMMIT)
-            self.assertEqual({"status": "rolled-back", "requestedCommit": NEW_COMMIT, "restoredCommit": TEST_COMMIT}, observed, )
+            self.assertEqual({"status": "rolled-back", "requestedCommit": NEW_COMMIT, "restoredCommit": TEST_COMMIT}, observed)
             status = MODULE.status(project)
             self.assertEqual(TEST_COMMIT, status["commit"])
             self.assertEqual(observed, status["lastInstall"])
             # A marker for a different installed core is stale and ignored.
             self.assertIsNone(MODULE.read_install_rollback(project, NEW_COMMIT))
-            report = MODULE.format_health_report({"status": "healthy", "commit": TEST_COMMIT, "lastInstall": observed, "components": {}}, kind="doctor", )
+            report = MODULE.format_health_report({"status": "healthy", "commit": TEST_COMMIT, "lastInstall": observed, "components": {}}, kind="doctor")
             self.assertIn("rolled back", report)
             self.assertIn(NEW_COMMIT[:12], report)
             self.assertIn("lastInstall", MODULE._DIAGNOSTIC_FIELDS["doctor"])
@@ -324,7 +325,7 @@ class RollbackTruth6338Test(unittest.TestCase):
             self.assertIn("lastInstall", MODULE._DIAGNOSTIC_OPTIONAL_FIELDS["doctor"])
 
     def test_a_healthy_install_clears_the_rollback_marker(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             state = project / ".chaos-engine-state"
             state.mkdir()

@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -79,7 +80,7 @@ class TestSpecs960To966(unittest.TestCase):
 
 class TestRetroDistill968(unittest.TestCase):
     def test_dedupe_scrub_and_pillar_routing(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             kdir = Path(tmp) / "knowledge"
             kdir.mkdir()
             (kdir / "invariants-and-contracts.md").write_text(
@@ -128,7 +129,7 @@ class TestRetroDistill968(unittest.TestCase):
             self.assertEqual(rerun["routed"], [])
 
     def test_manifest_staleness_detect_and_reconcile(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             repo = _init_repo(Path(tmp) / "repo")
             (repo / "VERSION").write_text("2.0.0\n", encoding="utf-8")
             (repo / "run.py").write_text("print('ok')\n", encoding="utf-8")
@@ -216,7 +217,7 @@ class TestRetroDistill968(unittest.TestCase):
         self.assertEqual(rd.route_pillar("Monthly budget review with sponsor"), "business")
         self.assertEqual(rd.route_pillar("Monthly pricing cap for customer SLA"), "business")
         # Symlink target & symlink parent refused atomically.
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             victim = Path(tmp) / "victim.txt"
             victim.write_text("SAFE", encoding="utf-8")
             link = Path(tmp) / "out.md"
@@ -231,7 +232,7 @@ class TestRetroDistill968(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rd._atomic_write_text(sym_dir / "note.md", "X")
         # End-to-end CLI smoke preserving **bold** markdown and honoring manifest excludedPaths.
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             notes = Path(tmp) / "notes.md"
             notes.write_text("- **Bold rule:** Never leak /custom/private/file.txt\n", encoding="utf-8")
             manifest = Path(tmp) / "manifest.json"
@@ -310,7 +311,7 @@ class TestRetroDistill968(unittest.TestCase):
 
 class TestHooksAndStores969(unittest.TestCase):
     def test_help_invocation_and_regex_literals_not_flagged(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             parent = Path(tmp)
             _init_repo(parent / "child")
             ext_script = parent / "helper.py"
@@ -353,7 +354,7 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertIsNotNone(dg._product_edit_path("docs/my very long draft release notes file", parent / "child"))
 
     def test_cd_relative_path_targets_child_repo(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             parent = Path(tmp)
             child = _init_repo(parent / "child")
             cmd = "cd child && mkdir -p build/out"
@@ -377,7 +378,7 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(dg._script_targets([hd_cmd], parent), [(child / "src" / "rel.py").resolve().as_posix()])
 
     def test_nonexistent_non_repo_file_does_not_become_root_dir(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             target = Path(tmp) / "missing-dir" / "artifact.md"
             resolved_eg = eg.resolve_entry_root(target)
             resolved_lc = lc.resolve_project_root(target)
@@ -387,7 +388,7 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(resolved_lc, Path(tmp).resolve())
 
     def test_payload_root_omitted_from_stop_repo_flag(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             payload = Path(tmp) / "payload" / "deadbeef"
             payload.mkdir(parents=True)
             (payload / "tool.py").write_text("# stub\n", encoding="utf-8")
@@ -398,7 +399,7 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(rj._with_repo_flag(msg, payload, workspace), msg)
 
     def test_delete_guard_gitignored_venv_and_store_snapshot(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             repo = _init_repo(Path(tmp) / "repo")
             (repo / ".gitignore").write_text(".venv/\n", encoding="utf-8")
             _git(repo, "add", ".gitignore")
@@ -452,7 +453,7 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertFalse(snap.exists())
 
     def test_stores_user_scope_not_defeated_by_empty_git_dir_and_bounded_timeout(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             repo = _init_repo(Path(tmp) / "repo")
             (repo / ".git" / "chaos-engine" / "store-snapshot").mkdir(parents=True)
             env = {
@@ -479,7 +480,7 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertFalse((repo / ".git" / "chaos-engine" / "store-snapshot").exists())
 
     def test_retrieve_project_repo_parity_and_dependency_pointer_fallback(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             ext = Path(tmp) / "shared-brain"
             ext.mkdir()
             (ext / "architecture.md").write_text("ChaosBrain shared architecture invariant note\n", encoding="utf-8")

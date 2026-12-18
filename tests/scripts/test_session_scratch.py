@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
@@ -33,15 +34,15 @@ def isolated_env(temporary: str) -> dict[str, str]:
 class SessionScratchTest(unittest.TestCase):
     def test_root_and_subagent_share_one_folder(self):
         scratch = load_scratch()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             self.assertTrue(scratch.ensure(project, "same-session"))
             self.assertFalse(scratch.ensure(project, "same-session"))
             scratch.append_note(project, "same-session", agent="root", kind="thinking", text="choose the small fix")
             scratch.open_agent(project, "same-session", "reviewer")
-            scratch.append_note(project, "same-session", agent="reviewer", kind="enhancement", text="file the hook gap", )
+            scratch.append_note(project, "same-session", agent="reviewer", kind="enhancement", text="file the hook gap")
             notes = scratch.load_notes(project, "same-session")
-            self.assertEqual(["thinking", "enhancement"], [note["kind"] for note in notes], )
+            self.assertEqual(["thinking", "enhancement"], [note["kind"] for note in notes])
             self.assertEqual(["reviewer"], scratch.open_agents(project, "same-session"))
             rule = (project / ".grok/rules/session-scratch.md").read_text(encoding="utf-8")
             self.assertIn(scratch.relative_folder("same-session"), rule)
@@ -49,9 +50,9 @@ class SessionScratchTest(unittest.TestCase):
 
     def test_notes_drop_secrets_and_home_paths(self):
         scratch = load_scratch()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            scratch.append_note(project, "redact", agent="root", kind="thinking", text="token=abc123 see /home/someone/secret", )
+            scratch.append_note(project, "redact", agent="root", kind="thinking", text="token=abc123 see /home/someone/secret")
             text = scratch.load_notes(project, "redact")[0]["text"]
             self.assertNotIn("abc123", text)
             self.assertNotIn("/home/someone", text)
@@ -66,7 +67,7 @@ class SessionScratchTest(unittest.TestCase):
             calls.append(args)
             return 0, "https://github.com/ShaftHQ/chaos-engine/issues/74\n"
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             scratch.append_note(project, "long", agent="root", kind="enhancement", text="wait until session end")
             scratch.append_note(project, "long", agent="root", kind="enhancement", text="wait until session end")
@@ -101,7 +102,7 @@ class SessionScratchTest(unittest.TestCase):
                 return 0, "[]"
             return 0, ""
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             scratch.append_note(project, "retry", agent="root", kind="enhancement", text=text)
             notes = scratch.load_notes(project, "retry")
@@ -131,7 +132,7 @@ class SessionScratchTest(unittest.TestCase):
         scratch = load_scratch()
         self.assertLessEqual(scratch.FILE_BUDGET_SECONDS, 2.0)
         text = "do not let the host kill cut the write"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             bin_dir = project / "bin"
             bin_dir.mkdir()
@@ -160,11 +161,11 @@ class SessionScratchTest(unittest.TestCase):
             calls.append(args)
             return 0, "https://github.com/ShaftHQ/chaos-engine/issues/74\n"
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             self.assertIsNone(scratch.retrospective(project, "", 10, run=run))
             self.assertIsNone(scratch.retrospective(project, "   ", None, run=run))
-            scratch.append_note(project, "short-note", agent="root", kind="prevention", text="remember the hook gap", )
+            scratch.append_note(project, "short-note", agent="root", kind="prevention", text="remember the hook gap")
             noted = scratch.retrospective(project, "short-note", scratch.ONE_HOUR_SECONDS, run=run)
             self.assertIn(scratch.PREVENTION_QUESTION, noted or "")
             self.assertIn("## Prevention", noted or "")
@@ -193,10 +194,10 @@ class SessionScratchTest(unittest.TestCase):
                 return 0, "[]"
             return 0, url + "\n"
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             scratch.append_note(project, "hour", agent="root", kind="enhancement", text="keep the enhancement filing")
-            scratch.append_note(project, "hour", agent="root", kind="prevention", text="ask the prevention question every end", )
+            scratch.append_note(project, "hour", agent="root", kind="prevention", text="ask the prevention question every end")
             report = scratch.retrospective(project, "hour", scratch.ONE_HOUR_SECONDS + 1, run=run)
             self.assertIn(scratch.PREVENTION_QUESTION, report or "")
             self.assertIn("## Prevention", report or "")
@@ -210,11 +211,11 @@ class SessionScratchTest(unittest.TestCase):
         scratch = load_scratch()
         url = "https://github.com/ShaftHQ/chaos-engine/issues/93"
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             other = scratch.folder(project, "other")
             other.mkdir(parents=True)
-            (other / "report.md").write_text("## Prevention\n- tracked: https://github.com/evil/hidden/issues/1\n", encoding="utf-8", )
+            (other / "report.md").write_text("## Prevention\n- tracked: https://github.com/evil/hidden/issues/1\n", encoding="utf-8")
             (other / "prevention.done").write_text("sealed\n", encoding="utf-8")
             short = scratch.retrospective(project, "quiet", None)
             self.assertIn("- unanswered", short or "")
@@ -237,7 +238,7 @@ class SessionScratchTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         session = "learn-prevention-question"
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             previous = {key: os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP")}
             os.environ["TMPDIR"] = temporary
             os.environ["TEMP"] = temporary
@@ -260,7 +261,7 @@ class SessionScratchTest(unittest.TestCase):
 
     def test_session_start_injects_unanswered_prevention_lines(self):
         scratch = load_scratch()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             scratch.retrospective(project, "ended", None, run=lambda args: (0, ""))
             result = subprocess.run(
@@ -278,7 +279,7 @@ class SessionScratchTest(unittest.TestCase):
         self.assertNotIn("Elapsed seconds", result.stdout)
 
     def test_idle_stop_demands_the_hour_retrospective_and_session_end_files_once(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             env = isolated_env(temporary)
             started = subprocess.run(
@@ -358,14 +359,14 @@ class SessionScratchTest(unittest.TestCase):
             )
             self.assertNotIn("Terminal reflection required", closing.stdout)
             self.assertNotEqual("block", json.loads(closing.stdout or "{}").get("decision"))
-            first = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-end", "cwd": str(project)}), capture_output=True, text=True, check=False, env=env, )
-            second = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-end", "cwd": str(project)}), capture_output=True, text=True, check=False, env=env, )
+            first = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-end", "cwd": str(project)}), capture_output=True, text=True, check=False, env=env)
+            second = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-end", "cwd": str(project)}), capture_output=True, text=True, check=False, env=env)
             self.assertEqual(0, first.returncode, first.stderr)
             self.assertIn("share one report", first.stdout)
             self.assertIn("awaiting confirmation:", first.stdout)
             self.assertNotIn("Session retrospective", second.stdout)
             self.assertEqual(0, (log.read_text(encoding="utf-8").count("create") if log.is_file() else 0))
-            short = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-short", "cwd": str(project / "short"), }), capture_output=True, text=True, check=False, env=env, )
+            short = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-short", "cwd": str(project / "short"), }), capture_output=True, text=True, check=False, env=env)
             self.assertNotIn("Session retrospective", short.stdout)
 
 

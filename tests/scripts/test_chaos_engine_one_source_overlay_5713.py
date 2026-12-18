@@ -6,6 +6,7 @@ import importlib.util
 import shutil
 import subprocess
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -63,7 +64,7 @@ class OneSourceOverlayTests(unittest.TestCase):
         before = self.hosts.gitignore_content(None) + extra.encode()
         after = self.hosts.gitignore_content(before).decode("utf-8")
         self.assertIn(self.hosts.ORIGIN_OVERLAY_START, after)
-        self.assertGreater(after.index(self.hosts.ORIGIN_OVERLAY_START), after.index(self.hosts.GITIGNORE_END), )
+        self.assertGreater(after.index(self.hosts.ORIGIN_OVERLAY_START), after.index(self.hosts.GITIGNORE_END))
         self.assertIn(".chaos-engine/", after.split(self.hosts.GITIGNORE_END, 1)[1])
 
     def test_origin_gitignore_extra_ignore_is_after_ce_block(self):
@@ -72,7 +73,7 @@ class OneSourceOverlayTests(unittest.TestCase):
         self.assertNotIn("!.chaos-engine/", text)
         self.assertNotIn("!.chaos-engine/**", text)
         if self.hosts.GITIGNORE_END in text and self.hosts.ORIGIN_OVERLAY_START in text:
-            self.assertGreater(text.index(self.hosts.ORIGIN_OVERLAY_START), text.index(self.hosts.GITIGNORE_END), )
+            self.assertGreater(text.index(self.hosts.ORIGIN_OVERLAY_START), text.index(self.hosts.GITIGNORE_END))
             runtime = text.split(self.hosts.GITIGNORE_END, 1)[0]
             self.assertNotIn("!.chaos-engine/", runtime)
             overlay = text.split(self.hosts.ORIGIN_OVERLAY_START, 1)[1]
@@ -108,14 +109,14 @@ class OneSourceOverlayTests(unittest.TestCase):
         try:
             agents.write_bytes(mutated)
             self.assertIn("AGENTS.md: policy sentence drifted", rules.policy_drift())
-            self.assertIn("AGENTS.md: policy sentence drifted", self.hosts.competing_policy_errors(ROOT), )
+            self.assertIn("AGENTS.md: policy sentence drifted", self.hosts.competing_policy_errors(ROOT))
         finally:
             agents.write_bytes(original)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
-            (project / "AGENTS.md").write_text(self.hosts.instruction_block().replace("Before every task", "Before some tasks", 1), encoding="utf-8", )
+            (project / "AGENTS.md").write_text(self.hosts.instruction_block().replace("Before every task", "Before some tasks", 1), encoding="utf-8")
             (project / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
-            self.assertIn("AGENTS.md: policy sentence drifted", self.hosts.competing_policy_errors(project), )
+            self.assertIn("AGENTS.md: policy sentence drifted", self.hosts.competing_policy_errors(project))
             self.assertEqual([], rules.policy_drift())
             self.assertEqual([], self.hosts.competing_policy_errors(ROOT))
 
@@ -134,7 +135,7 @@ class OneSourceOverlayTests(unittest.TestCase):
     def test_skill_inventory_fails_orphan_and_divergent(self):
         if self.inventory is None:
             self.skipTest("skill inventory module is not in this tree")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             skill = root / "chaos-engine/skills/chaos-engine/SKILL.md"
             skill.parent.mkdir(parents=True)
@@ -158,7 +159,7 @@ class OneSourceOverlayTests(unittest.TestCase):
             self.assertIn("skill-product-pack", codes)
 
     def test_ensure_overlay_does_not_mutate_origin_readme(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             _copy_origin_tree(root / "chaos-engine")
             readme = root / ".agents/skills/README.md"
@@ -172,12 +173,12 @@ class OneSourceOverlayTests(unittest.TestCase):
             self.overlay.cleanup_overlay(overlay_root)
 
     def test_empty_project_tracks_generated_overlay(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary) / "empty"
             project.mkdir()
             subprocess.run(["git", "init"], cwd=project, check=True, capture_output=True)  # nosec B607 - fixed git argv in a temp repo.
             installer = load(INSTALL, "ce_install_5713")
-            installer.install_with_dependencies(project, ROOT, "0" * 40, provisioner=lambda *_a, **_k: None, )
+            installer.install_with_dependencies(project, ROOT, "0" * 40, provisioner=lambda *_a, **_k: None)
             ignored = subprocess.run(  # nosec B607 - fixed git argv in a temp repo.
                 ["git", "check-ignore", "-v", ".chaos-engine/skills/chaos-engine/SKILL.md"],
                 cwd=project,
@@ -196,7 +197,7 @@ class OneSourceOverlayTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            for relative in (".chaos-engine/skills/chaos-engine/SKILL.md", ".agents/skills/chaos-engine/SKILL.md", ".claude/skills/chaos-engine/SKILL.md", ):
+            for relative in (".chaos-engine/skills/chaos-engine/SKILL.md", ".agents/skills/chaos-engine/SKILL.md", ".claude/skills/chaos-engine/SKILL.md"):
                 self.assertIn(relative, listed.stdout, listed.stdout)
             gitignore = (project / ".gitignore").read_text(encoding="utf-8")
             self.assertNotIn(self.hosts.ORIGIN_OVERLAY_START, gitignore)
@@ -215,11 +216,11 @@ class OneSourceOverlayTests(unittest.TestCase):
             self.overlay.cleanup_overlay(overlay_root)
 
     def test_extra_load_outside_marker_is_competing_policy(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             block = self.hosts.instruction_block(".chaos-engine")
             (project / "AGENTS.md").write_text(block, encoding="utf-8")
-            (project / "CLAUDE.md").write_text("Load [ChaosEngine](.claude/skills/chaos-engine/SKILL.md)\n" + block, encoding="utf-8", )
+            (project / "CLAUDE.md").write_text("Load [ChaosEngine](.claude/skills/chaos-engine/SKILL.md)\n" + block, encoding="utf-8")
             (project / "GEMINI.md").write_text(block, encoding="utf-8")
             errors = self.hosts.competing_policy_errors(project)
             self.assertTrue(any("extra ChaosEngine Load" in item for item in errors))
@@ -227,7 +228,7 @@ class OneSourceOverlayTests(unittest.TestCase):
     def test_install_docs_path_table(self):
         text = install_doc(ROOT).read_text(encoding="utf-8")
         self.assertIn("Source vs generated paths", text)
-        for name in ("chaos-engine/", ".chaos-engine/", ".agents/", ".claude/", ".codex/", ".gemini/", ".grok/", ".github/skills/", "plugins/chaos-engine/", "AGENTS.md", "CLAUDE.md", "GEMINI.md", ):
+        for name in ("chaos-engine/", ".chaos-engine/", ".agents/", ".claude/", ".codex/", ".gemini/", ".grok/", ".github/skills/", "plugins/chaos-engine/", "AGENTS.md", "CLAUDE.md", "GEMINI.md"):
             self.assertIn(name, text)
 
     def test_kanban_is_default_method(self):
@@ -255,7 +256,7 @@ class OriginTreeCopyTests(unittest.TestCase):
             nested_name = Path(nested_tmp).name
             self.assertTrue(root_name.startswith("tmp"), root_name)
             self.assertTrue(nested_name.startswith("tmp"), nested_name)
-            with tempfile.TemporaryDirectory() as temporary:
+            with _TD() as temporary:
                 copied = Path(temporary) / "chaos-engine"
                 _copy_origin_tree(copied)
                 self.assertTrue((copied / "tests" / nested_name).is_dir(), nested_name)

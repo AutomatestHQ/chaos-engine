@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
@@ -90,7 +91,7 @@ class LiveTaskTests(unittest.TestCase):
             self.assertTrue(proved["ok"], msg=json.dumps(proved))
             self.assertEqual(1.0, proved["oracle"]["reward"])
             self.assertEqual(0.0, proved["nop"]["reward"])
-            with tempfile.TemporaryDirectory() as tmp:
+            with _TD() as tmp:
                 work = Path(tmp) / "work"
                 live_task.agent_workspace(task, work)
                 self.assertFalse((work / "tests").exists())
@@ -98,7 +99,7 @@ class LiveTaskTests(unittest.TestCase):
 
     def test_hidden_verifier_ignores_mutated_tests(self):
         task = TASKS / "001-refusal-offline"
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             work = Path(tmp) / "work"
             live_task.agent_workspace(task, work)
             leaked = work / "tests"
@@ -110,10 +111,10 @@ class LiveTaskTests(unittest.TestCase):
         self.assertTrue(graded["copied_after_clone"])
 
     def test_verifier_error_is_not_zero(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             task = Path(tmp) / "bad"
             shutil.copytree(TASKS / "001-refusal-offline", task)
-            (task / "tests" / "test.sh").write_text("#!/bin/bash\n# canary: c0ffee00-0309-4000-8000-000000000001\nprintf 'nope\\n' > reward.txt\n", encoding="utf-8", )
+            (task / "tests" / "test.sh").write_text("#!/bin/bash\n# canary: c0ffee00-0309-4000-8000-000000000001\nprintf 'nope\\n' > reward.txt\n", encoding="utf-8")
             work = Path(tmp) / "work"
             live_task.agent_workspace(task, work)
             graded = live_task.grade(task, work)
@@ -121,23 +122,23 @@ class LiveTaskTests(unittest.TestCase):
         self.assertIsNone(graded["reward"])
 
     def test_seeded_nop_pass_fails_the_proof(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             task = Path(tmp) / "bad"
             shutil.copytree(TASKS / "001-refusal-offline", task)
-            (task / "tests" / "test.sh").write_text("#!/bin/bash\n# canary: c0ffee00-0309-4000-8000-000000000001\nprintf '1\\n' > reward.txt\n", encoding="utf-8", )
-            (task / "solution" / "solve.sh").write_text("#!/bin/bash\n# canary: c0ffee00-0309-4000-8000-000000000001\nexit 0\n", encoding="utf-8", )
+            (task / "tests" / "test.sh").write_text("#!/bin/bash\n# canary: c0ffee00-0309-4000-8000-000000000001\nprintf '1\\n' > reward.txt\n", encoding="utf-8")
+            (task / "solution" / "solve.sh").write_text("#!/bin/bash\n# canary: c0ffee00-0309-4000-8000-000000000001\nexit 0\n", encoding="utf-8")
             proved = live_task.prove(task)
         self.assertFalse(proved["ok"])
         self.assertEqual(1.0, proved["nop"]["reward"])
 
     def test_unknown_key_missing_canary_and_ceiling(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             task = Path(tmp) / "bad"
             shutil.copytree(TASKS / "001-refusal-offline", task)
             toml = (task / "task.toml").read_text(encoding="utf-8")
             (task / "task.toml").write_text(toml.replace("[task]\n", "[task]\nextra = 1\n"), encoding="utf-8")
             self.assertTrue(any("unknown" in item for item in live_task.validate_task(task)))
-            (task / "task.toml").write_text(toml.replace("max_steps = 4", "max_steps = 100"), encoding="utf-8", )
+            (task / "task.toml").write_text(toml.replace("max_steps = 4", "max_steps = 100"), encoding="utf-8")
             self.assertTrue(any("ceiling" in item for item in live_task.validate_task(task)))
             instruction = task / "instruction.md"
             instruction.write_text(instruction.read_text(encoding="utf-8").replace("canary:", "note:"), encoding="utf-8")
@@ -145,13 +146,13 @@ class LiveTaskTests(unittest.TestCase):
             self.assertTrue(any("canary" in item for item in live_task.validate_task(task)))
 
     def test_measured_bound_and_clean_trial(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             repo = Path(tmp) / "repo"
             repo.mkdir()
             subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
             (repo / "note.txt").write_text("one\n", encoding="utf-8")
             subprocess.run(["git", "-C", str(repo), "add", "note.txt"], check=True, capture_output=True)
-            subprocess.run(["git", "-C", str(repo), "-c", "user.email=trial@example.com", "-c", "user.name=Trial Runner", "commit", "-m", "base"], check=True, capture_output=True, )
+            subprocess.run(["git", "-C", str(repo), "-c", "user.email=trial@example.com", "-c", "user.name=Trial Runner", "commit", "-m", "base"], check=True, capture_output=True)
             (repo / "note.txt").write_text("one\ntwo\n", encoding="utf-8")
             stats = live_task.measure_numstat(repo)
             self.assertGreaterEqual(stats["files"], 1)
@@ -203,10 +204,10 @@ class StateBundleTests(unittest.TestCase):
     def _index(self, project: Path, items: list[dict]) -> None:
         path = project / ".chaos-engine-state" / "heuristics" / "index.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"schemaVersion": 1, "updatedAt": 1, "items": items}, indent=2) + "\n", encoding="utf-8", )
+        path.write_text(json.dumps({"schemaVersion": 1, "updatedAt": 1, "items": items}, indent=2) + "\n", encoding="utf-8")
 
     def test_round_trip_hits_provenance_and_quarantine(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             source = Path(tmp) / "source"
             source.mkdir()
             (source / "VERSION").write_text("9.9.9\n", encoding="utf-8")
@@ -223,7 +224,7 @@ class StateBundleTests(unittest.TestCase):
             )
             note_dir = source / ".chaos-engine-state" / "repeat-failure-pdca"
             note_dir.mkdir(parents=True)
-            (note_dir / "check.json").write_text(json.dumps({"stage": "check", "failures": ["a"], "hypothesis": "h", "evidence": "e", "plan": "p"}) + "\n", encoding="utf-8", )
+            (note_dir / "check.json").write_text(json.dumps({"stage": "check", "failures": ["a"], "hypothesis": "h", "evidence": "e", "plan": "p"}) + "\n", encoding="utf-8")
             out = Path(tmp) / "bundle.json"
             code = state_bundle.main(["export", "--out", str(out), "--project", str(source)])
             self.assertEqual(0, code)
@@ -238,7 +239,7 @@ class StateBundleTests(unittest.TestCase):
             clean = Path(tmp) / "clean"
             clean.mkdir()
             self.assertEqual(0, state_bundle.main(["import", str(out), "--project", str(clean)]))
-            self.assertEqual(state_bundle.heuristic_hits(source, "prefer worktrees"), state_bundle.heuristic_hits(clean, "prefer worktrees"), )
+            self.assertEqual(state_bundle.heuristic_hits(source, "prefer worktrees"), state_bundle.heuristic_hits(clean, "prefer worktrees"))
             self.assertEqual(["v1"], state_bundle.heuristic_hits(clean, "prefer worktrees"))
             restored = json.loads((clean / ".chaos-engine-state" / "heuristics" / "index.json").read_text(encoding="utf-8"))
             by_id = {item["id"]: item for item in restored["items"]}
@@ -250,16 +251,16 @@ class StateBundleTests(unittest.TestCase):
             self.assertEqual("check", note["stage"])
 
     def test_scrub_client_name_and_refuse_secret(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp) / "project"
             project.mkdir()
             (project / "VERSION").write_text("1\n", encoding="utf-8")
-            self._index(project, [{"id": "c1", "text": "ship AcmeClient notes", "origin": "learning-session", "trust": "trusted", "helpful": 0, "harmful": 0, }], )
+            self._index(project, [{"id": "c1", "text": "ship AcmeClient notes", "origin": "learning-session", "trust": "trusted", "helpful": 0, "harmful": 0, }])
             out = Path(tmp) / "bundle.json"
             state_bundle.export_bundle(project, out, environ={"CHAOS_ENGINE_CLIENT_NAME_DENYLIST": "AcmeClient"})
             self.assertNotIn("AcmeClient", out.read_text(encoding="utf-8"))
             self.assertIn("[redacted-client]", out.read_text(encoding="utf-8"))
-            self._index(project, [{"id": "s1", "text": _planted_secret(), "origin": "unknown", "trust": "quarantined", "helpful": 0, "harmful": 0, }], )
+            self._index(project, [{"id": "s1", "text": _planted_secret(), "origin": "unknown", "trust": "quarantined", "helpful": 0, "harmful": 0, }])
             secret_out = Path(tmp) / "secret.json"
             with self.assertRaises(SecretHit):
                 state_bundle.export_bundle(project, secret_out)
@@ -270,7 +271,7 @@ class StateBundleTests(unittest.TestCase):
 class TraceAndEvaluatorTests(unittest.TestCase):
     def test_trace_default_off_redacts_and_fails_open(self):
         trace_recorder.reset_advisory()
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp) / "project"
             project.mkdir()
             event = {"operation": "execute_tool", "tool": "bash", "host": "grok", "decision": "allow", "text": "echo ok", "exit_code": 0, "duration_s": 0.01, "parent": "span-1"}
@@ -280,8 +281,8 @@ class TraceAndEvaluatorTests(unittest.TestCase):
             enabled = trace_recorder.record_event(project, "sess", event, environ={"CHAOS_ENGINE_TRACE": "1"})
             self.assertTrue(enabled["recorded"])
             secret = _planted_secret()
-            trace_recorder.record_event(project, "sess", {**event, "text": secret}, environ={"CHAOS_ENGINE_TRACE": "1"}, denylist=("AcmeClient",), )
-            named = trace_recorder.record_event(project, "sess", {**event, "text": "see AcmeClient"}, environ={"CHAOS_ENGINE_TRACE": "1"}, denylist=("AcmeClient",), )
+            trace_recorder.record_event(project, "sess", {**event, "text": secret}, environ={"CHAOS_ENGINE_TRACE": "1"}, denylist=("AcmeClient",))
+            named = trace_recorder.record_event(project, "sess", {**event, "text": "see AcmeClient"}, environ={"CHAOS_ENGINE_TRACE": "1"}, denylist=("AcmeClient",))
             self.assertTrue(named["recorded"])
             blob = (project / ".chaos-engine-state" / "traces" / "sess.jsonl").read_text(encoding="utf-8")
             self.assertNotIn(secret, blob)
@@ -366,7 +367,7 @@ class DelegateErrorReplayTests(unittest.TestCase):
             error_analysis.pin("alpha", "tool_called", {"text": _planted_secret()}, "pr-0")
 
     def test_replay_does_not_run_commands(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             touched = Path(tmp) / "should-not-exist"
 
             def protocol(event, revision):
@@ -381,7 +382,7 @@ class DelegateErrorReplayTests(unittest.TestCase):
             flipped = guard_replay.replay(events, baseline="good", candidate="bad", run_protocol=protocol)
             self.assertEqual(["e2"], [row["id"] for row in flipped["diff"]])
             self.assertFalse(touched.exists())
-            missing = guard_replay.replay([{"id": "e3", "command": f"touch {touched}"}], baseline="good", candidate="good", run_protocol=protocol, )
+            missing = guard_replay.replay([{"id": "e3", "command": f"touch {touched}"}], baseline="good", candidate="good", run_protocol=protocol)
             self.assertEqual(1, missing["unreplayable"])
             self.assertFalse(missing["ok"])
             self.assertFalse(touched.exists())
@@ -389,7 +390,7 @@ class DelegateErrorReplayTests(unittest.TestCase):
 
 class UpliftAndLspTests(unittest.TestCase):
     def test_install_trees_do_not_consume_the_cap(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp) / "project"
             (project / ".agents").mkdir(parents=True)
             (project / ".agents" / "big.md").write_text("INSTALL" * 5000, encoding="utf-8")
