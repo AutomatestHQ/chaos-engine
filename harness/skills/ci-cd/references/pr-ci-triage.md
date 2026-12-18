@@ -36,3 +36,8 @@ Load whenever PR CI has red jobs. Diagnose all failing jobs together before edit
 
 - Before concluding a review bot stalled, fetch top-level PR issue comments (`gh api repos/<owner>/<repo>/issues/<n>/comments`) alongside inline review threads.
 - Automated reviewers (e.g. `@coderabbitai`) post top-level auto-pause, rate-limit, or commit-limit notices requiring an explicit resume comment such as `@coderabbitai resume`.
+
+## 5. Live GitHub Pre-Flight & IPv4 Keep-Alive Batching (#946)
+
+- Query live `GET /repos/{owner}/{repo}/issues/{n}` (`state == "open"`), `GET /repos/{owner}/{repo}/pulls/{n}`, and `GET /repos/{owner}/{repo}` (`allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge`, `delete_branch_on_merge`, `default_branch`) before mutating or calling `PUT /pulls/{n}/merge` (avoids `HTTP 405 Method Not Allowed` and stale post-compaction mutations), then verify remote branch deletion (`HTTP 404` on `GET /git/ref/heads/<branch>`) and clean up temporary local worktrees.
+- In container VMs with unrouted IPv6, avoid `80–120s` per-call `urllib` stalls by resolving `socket.gethostbyname("api.github.com")` once and reusing one TLS-wrapped `http.client.HTTPSConnection` (`Connection: keep-alive`, `Accept-Encoding: gzip`) across multi-step REST/Git Data batches.

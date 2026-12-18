@@ -1257,3 +1257,35 @@ def test_script_product_paths_uses_ast_not_regex_on_comments() -> None:
     mutating = "from pathlib import Path\nPath('harness/hooks/guard.py').write_text('x')\n"
     hits = GATE._script_product_paths(mutating, ROOT)
     assert any(item.endswith("harness/hooks/guard.py") for item in hits), hits
+
+
+def test_orchestrate_only_allows_repo_script_reading_repo_and_writing_tmp(tmp_path: Path) -> None:
+    parent = tmp_path / "workspace"
+    repo = parent / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    (repo / "src").mkdir()
+    (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+    ce_tool = repo / ".chaos-engine" / "tool.py"
+    ce_tool.write_text("from pathlib import Path\nPath('src/app.py').write_text('y')\n", encoding="utf-8")
+    reader_script = repo / "scripts" / "inspect.py"
+    reader_script.parent.mkdir(parents=True)
+    reader_script.write_text(
+        "from pathlib import Path\n"
+        "data = open('src/app.py', 'r', encoding='utf-8').read()\n"
+        "Path('/tmp/out-report.json').write_text(data, encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    GATE.set_execution_mode(repo, "orchestrate-only")
+    assert GATE.writer_block("run_terminal_command", {}, (f"python3 {reader_script}",), repo, now=1_000.0) is None
+    assert GATE.writer_block("run_terminal_command", {}, (f"python3 {ce_tool}",), parent, now=1_000.0) is None
+
+    writer_script = repo / "scripts" / "mutate.py"
+    writer_script.write_text(
+        "from pathlib import Path\n"
+        "p = 'src/app.py'\n"
+        "Path(p).write_text('z', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    denied = GATE.writer_block("run_terminal_command", {}, (f"python3 {writer_script}",), repo, now=1_000.0)
+    assert denied is not None and "src/app.py" in denied

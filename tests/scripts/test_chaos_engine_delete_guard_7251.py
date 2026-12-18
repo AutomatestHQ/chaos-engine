@@ -810,6 +810,14 @@ class SessionCloseWorktreeCleanupTests(unittest.TestCase):
         self.assertEqual("", GUARD.block_reason(f"git worktree remove {merged_wt}", self.repo, self.repo))
         self.assertEqual("", GUARD.block_reason("git branch -d feat-merged", self.repo, self.repo))
 
+        # Harmless untracked Maven/build artifacts (custom.properties, target/, allure-results/) in a merged worktree allow removal.
+        props = merged_wt / "src" / "main" / "resources" / "properties" / "custom.properties"
+        props.parent.mkdir(parents=True, exist_ok=True)
+        props.write_text("executionAddress=local\n", encoding="utf-8")
+        (merged_wt / "target").mkdir(exist_ok=True)
+        (merged_wt / "target" / "out.txt").write_text("ok\n", encoding="utf-8")
+        self.assertEqual("", GUARD.block_reason(f"git worktree remove --force {merged_wt}", self.repo, self.repo))
+
         # Dirty worktree -> refused.
         (merged_wt / "dirty.txt").write_text("wip\n", encoding="utf-8")
         self.assertIn("dirty", GUARD.block_reason(f"git worktree remove {merged_wt}", self.repo, self.repo))
@@ -1685,6 +1693,39 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
             unittest.mock.patch.object(GUARD, "_branch_squash_merged_ok", return_value=True),
         ):
             self.assertEqual("", GUARD._branch_force_delete_reason(Path("."), "feature/done"))
+
+    def test_bash_conditional_runner_flags_and_conform_only_allowed(self):
+        """#7251: bash [[ ... && "$CONFORM_ONLY" ... ]] conditionals do not trigger computed head false positives."""
+        with (
+            unittest.mock.patch.object(GUARD, "DEFAULT_ALLOW", ()),
+            tempfile.TemporaryDirectory() as td,
+        ):
+            repo = Path(td)
+            git(repo, "init", "-q", "-b", "main")
+            (repo / "precious.txt").write_text("only\n", encoding="utf-8")
+            script = repo / "render_short.sh"
+            script.write_text(
+                "#!/usr/bin/env bash\n"
+                "AUDIO_REMUX=0\nCONFORM_ONLY=0\nSKIP_PREFLIGHT=0\n"
+                'if [[ "$AUDIO_REMUX" -eq 0 && "$CONFORM_ONLY" -eq 0 && "$SKIP_PREFLIGHT" -eq 0 ]]; then\n'
+                "  echo ok\n"
+                "fi\n",
+                encoding="utf-8",
+            )
+            self.assertEqual("", GUARD.block_reason(f"bash {script} --conform-only", repo, repo))
+            self.assertEqual(
+                "",
+                GUARD.block_reason('if [[ "$AUDIO_REMUX" -eq 0 && "$CONFORM_ONLY" -eq 0 ]]; then echo ok; fi', repo, repo),
+            )
+            self.assertEqual(
+                "",
+                GUARD.block_reason('CONFORM_ONLY=echo; "$CONFORM_ONLY" hi', repo, repo),
+            )
+            self.assertIn(
+                "precious.txt",
+                GUARD.block_reason('if [[ -f $(rm -f precious.txt) ]]; then echo ok; fi', repo, repo),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@ Open or rewrite a work item without vendoring Spec Kit or `.specify/`. One GitHu
 | Speaker & Decisions | Message id + quote for owner; `use-case:` on lessons REQ | [spec-and-explore.md](references/spec-and-explore.md) |
 | Required Spec Kit headings | Scenarios, Edge Cases, FR, SC, Assumptions/Out of scope | [spec-and-explore.md](references/spec-and-explore.md) |
 | Backlog grooming & non-binding specs | Code-grounded full-body edits; challenge plans vs code | [backlog-grooming-and-specs.md](references/backlog-grooming-and-specs.md), [backlog-grooming-and-direct-filing.md](references/backlog-grooming-and-direct-filing.md) |
+| Live GitHub API pre-flight & batching | Live `GET` state/merge-method check; IPv4 keep-alive batch | [backlog-grooming-and-direct-filing.md](references/backlog-grooming-and-direct-filing.md#live-github-api-pre-flight--ipv4-keep-alive-batching) |
 
 ## Core gates
 

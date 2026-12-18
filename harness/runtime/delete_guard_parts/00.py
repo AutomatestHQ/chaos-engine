@@ -389,6 +389,21 @@ _SIMPLE_VAR_HEAD = re.compile(r"^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0
 _ASSIGNMENT_WORD = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)(?P<append>\+?=)(?P<value>.*)$")
 _EVAL_WORD = re.compile(r"(?:^|[^\w.-])eval\b")
 _DELETE_STEM = re.compile(r"rm|del|unlink|shred|clean|wipe|purge|erase|remove", re.IGNORECASE)
+_DELETE_STEM_TOKEN = re.compile(
+    r"^(?:rm|del|delete|unlink|shred|clean|cleanup|wipe|purge|erase|remove|rmtree)$",
+    re.IGNORECASE,
+)
+
+
+def _has_delete_stem(text: str) -> bool:
+    """True when any identifier/camelCase segment of *text* is a delete verb stem."""
+    for chunk in re.split(r"[^A-Za-z0-9]+", text or ""):
+        if not chunk:
+            continue
+        for part in re.split(r"(?<=[a-z0-9])(?=[A-Z])", chunk):
+            if _DELETE_STEM_TOKEN.fullmatch(part):
+                return True
+    return False
 # PowerShell delete verbs. Literal rmdir stays off this hint.
 _PS_DELETE_HINT = re.compile(r"(?:^|[^\w.-])(?:remove-item|ri|del)\b", re.IGNORECASE)
 _DELETE_STYLE_FLAG = re.compile(r"^-(?:[A-Za-z]*[rR]|[A-Za-z]*f[A-Za-z]*)$|^--(?:recursive|force)$|^-delete$")
@@ -437,7 +452,7 @@ def _literal_executable(value: str, mask: str) -> bool:
             and "$" not in base
             and "`" not in base
             and not DELETE_WORD.search(base)
-            and not _DELETE_STEM.search(base)
+            and not _has_delete_stem(base)
             and base not in _INDIRECT_LAUNCHERS
         ):
             return True
@@ -445,7 +460,7 @@ def _literal_executable(value: str, mask: str) -> bool:
         return False
     if "$" in value or "`" in value:
         return False
-    if DELETE_WORD.search(value) or _DELETE_STEM.search(Path(value).name):
+    if DELETE_WORD.search(value) or _has_delete_stem(Path(value).name):
         return False
     return Path(value).name not in _INDIRECT_LAUNCHERS
 
@@ -557,7 +572,7 @@ def _refuse_computed_head(head: str, words: list[str]) -> None:
     if (
         identifier is not None
         and not _command_has_delete_hint(command)
-        and not _DELETE_STEM.search(identifier)
+        and not _has_delete_stem(identifier)
         and not has_delete_flag
         and _computed_head_assignment_safe(command, identifier)
     ):

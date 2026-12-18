@@ -1195,8 +1195,8 @@ def _kernel_block(
         return None, normalized
     if justification is not None:
         target_proj = _target_project_for_event(event, tool_input, commands)
+        ws_proj = justification.project_root(Path(str(event.get("cwd") or Path.cwd())))
         if hasattr(justification, "record_cross_repo"):
-            ws_proj = justification.project_root(Path(str(event.get("cwd") or Path.cwd())))
             if target_proj.resolve() != ws_proj.resolve():
                 justification.record_cross_repo(ws_proj, target_proj, session_id=session_id)
         read_reason = justification.file_read_block_reason(
@@ -1209,13 +1209,19 @@ def _kernel_block(
         )
         if read_reason:
             return _deny(event, event_name, tool_name, read_reason), normalized
-        impact_reason = justification.impact_edit_block_reason(
-            project=target_proj,
-            event_name=str(normalized.name or event_name),
-            tool_name=str(normalized.tool_name or tool_name),
-            session_id=session_id,
-            tool_input=tool_input if isinstance(tool_input, dict) else {},
-        )
+        impact_kwargs = {
+            "project": target_proj,
+            "event_name": str(normalized.name or event_name),
+            "tool_name": str(normalized.tool_name or tool_name),
+            "session_id": session_id,
+            "tool_input": tool_input if isinstance(tool_input, dict) else {},
+        }
+        try:
+            impact_reason = justification.impact_edit_block_reason(
+                **impact_kwargs, workspace_root=ws_proj
+            )
+        except TypeError:
+            impact_reason = justification.impact_edit_block_reason(**impact_kwargs)
         if impact_reason:
             return _deny(event, event_name, tool_name, impact_reason), normalized
     research_reason = _research_before_mutation_reason(

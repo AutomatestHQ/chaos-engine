@@ -1422,12 +1422,19 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
                 script = Path(cwd) / script
             try:
                 resolved_script = script.resolve()
-                root = project_root(cwd).resolve()
-                rel_parts = resolved_script.relative_to(root).parts
-                if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                skip = False
+                for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
+                    try:
+                        rel_parts = resolved_script.relative_to(root_cand).parts
+                        if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                            skip = True
+                            break
+                    except ValueError:
+                        continue
+                if skip:
                     index += 1
                     continue
-            except (OSError, ValueError):
+            except OSError:
                 pass
             try:
                 sources.append(script.read_text(encoding="utf-8")[:_SCRIPT_READ_MAX])
@@ -1451,12 +1458,13 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
         root = project_root(cwd).resolve()
     except OSError:
         return None
-    try:
-        rel = resolved.relative_to(root)
-        if rel.parts and rel.parts[0] in {".chaos-engine", ".chaos-engine-state"}:
-            return None
-    except ValueError:
-        pass
+    for root_cand in (root, project_root(resolved).resolve()):
+        try:
+            rel = resolved.relative_to(root_cand)
+            if rel.parts and rel.parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                return None
+        except ValueError:
+            pass
     if resolved == root or root in resolved.parents:
         return resolved.as_posix()
     for cand in (resolved, *resolved.parents):
@@ -1467,12 +1475,108 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
     return None
 
 
+def _ast_const_path(node, env: dict[str, str]) -> str | None:
+    import ast
+
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name):
+        return env.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left = _ast_const_path(node.left, env)
+        right = _ast_const_path(node.right, env)
+        if left and right:
+            return f"{left.rstrip('/')}/{right.lstrip('/')}"
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in {"Path", "PosixPath", "WindowsPath", "PurePath"}
+        and not node.keywords
+    ):
+        parts: list[str] = []
+        for arg in node.args:
+            part = _ast_const_path(arg, env)
+            if not part:
+                return None
+            parts.append(part)
+        return "/".join(p.rstrip("/") if i < len(parts) - 1 else p for i, p in enumerate(parts)) if parts else None
+    return None
+
+
+def _ast_mutating_paths(source: str) -> list[str] | None:
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, TypeError):
+        return None
+    pa = _prompt_ast()
+    env: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            val = _ast_const_path(node.value, env)
+            if val:
+                env[node.targets[0].id] = val
+    raw_paths: list[str] = []
+    _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs"}
+    _TWO_ARG_BOTH = {"rename", "renames", "replace", "link", "symlink", "move", "move_into", "copy", "copy2", "copyfile", "copytree", "copy_into"}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name):
+            if func.id in {"exec", "eval", "compile", "__import__"}:
+                return None
+            if func.id == "open" and not pa.is_readonly_open_call(node) and node.args:
+                val = _ast_const_path(node.args[0], env)
+                if val:
+                    raw_paths.append(val)
+        elif isinstance(func, ast.Attribute):
+            attr = func.attr
+            if attr in {"write_text", "write_bytes", "writelines", "unlink", "rmdir", "rmtree", "mkdir", "makedirs", "touch", "truncate", "ftruncate"}:
+                val = _ast_const_path(func.value, env)
+                if val:
+                    raw_paths.append(val)
+            elif attr in {"rename", "replace", "symlink_to", "hardlink_to"}:
+                val = _ast_const_path(func.value, env)
+                if val:
+                    raw_paths.append(val)
+                if node.args:
+                    dst = _ast_const_path(node.args[0], env)
+                    if dst:
+                        raw_paths.append(dst)
+            elif attr == "open":
+                if isinstance(func.value, ast.Name) and func.value.id == "os":
+                    if node.args:
+                        val = _ast_const_path(node.args[0], env)
+                        if val:
+                            raw_paths.append(val)
+                elif not pa.is_readonly_open_call(node):
+                    val = _ast_const_path(func.value, env)
+                    if val:
+                        raw_paths.append(val)
+            elif isinstance(func.value, ast.Name) and func.value.id in {"os", "shutil"}:
+                if attr in _OS_ONE_ARG or attr == "rmtree":
+                    if node.args:
+                        val = _ast_const_path(node.args[0], env)
+                        if val:
+                            raw_paths.append(val)
+                elif attr in _TWO_ARG_BOTH:
+                    for arg in node.args[:2]:
+                        val = _ast_const_path(arg, env)
+                        if val:
+                            raw_paths.append(val)
+    return raw_paths
+
+
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
     if not _prompt_ast().python_source_mutates_files(source):
         return []
+    ast_paths = _ast_mutating_paths(source)
+    candidates = ast_paths if ast_paths is not None else [m.group("path") for m in _QUOTED_PATH.finditer(source)]
     found: list[str] = []
-    for match in _QUOTED_PATH.finditer(source):
-        named = _product_edit_path(match.group("path"), cwd)
+    for raw in candidates:
+        named = _product_edit_path(raw, cwd)
         if named and named not in found:
             found.append(named)
     return found

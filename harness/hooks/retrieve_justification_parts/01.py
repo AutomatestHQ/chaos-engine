@@ -567,6 +567,50 @@ def branch_delta_paths(project: Path) -> set[str]:
     return {_norm(item) for item in found}
 
 
+def _is_standalone_nonrepo_dir(project: Path) -> bool:
+    """True when *project* has neither git nor ChaosEngine overlay/index (e.g. artifact dir)."""
+    try:
+        resolved = Path(project).resolve()
+    except OSError:
+        return False
+    if (
+        (resolved / ".git").exists()
+        or (resolved / ".chaos-engine").is_dir()
+        or (resolved / "installer" / "install.py").is_file()
+        or (resolved / "harness" / "tool.py").is_file()
+    ):
+        return False
+    return project_index_state(resolved) != "ok"
+
+
+def _session_has_impact_receipt(project: Path, session_id: str | None, tool_input: dict | None) -> bool:
+    sink = _workspace_state_rj(project) / "research-receipt.md"
+    try:
+        text = sink.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        text = ""
+    if _receipt_covers(text, tool_input):
+        return True
+    row = _resolve_session_row(project, session_id)
+    return isinstance(row, dict) and bool(row.get("retrieved")) and not _explicit_stale(text)
+
+
+def _with_repo_flag(reason: str, project: Path, workspace_root: Path | None) -> str:
+    if workspace_root is None:
+        return reason
+    try:
+        if Path(project).resolve() == Path(workspace_root).resolve():
+            return reason
+    except OSError:
+        return reason
+    return re.sub(
+        r"(retrieve\s+--store\s+graphify)",
+        rf"\1 --repo {Path(project).resolve()}",
+        reason,
+        count=1,
+    )
+
+
 def impact_edit_block_reason(
     *,
     project: Path,
@@ -574,6 +618,7 @@ def impact_edit_block_reason(
     tool_name: str,
     session_id: str | None = None,
     tool_input: dict | None = None,
+    workspace_root: Path | None = None,
 ) -> str | None:
     """Deny the first edit until this session has an impact receipt.
 
@@ -597,6 +642,9 @@ def impact_edit_block_reason(
     row = _resolve_session_row(project, session_id)
     if isinstance(row, dict) and row.get("retrieved") and not _explicit_stale(text):
         return None
+    if workspace_root is not None and _is_standalone_nonrepo_dir(project):
+        if _session_has_impact_receipt(workspace_root, session_id, tool_input):
+            return None
     edited = [
         _norm(_project_relative(project, item))
         for item in _input_paths(tool_input or {})
@@ -608,8 +656,8 @@ def impact_edit_block_reason(
     targets = edited or [item for item in _input_paths(tool_input or {}) if item]
     suffix = f" (target: {', '.join(targets[:3])})" if targets else ""
     if _needs_refresh(text, tool_input):
-        return _rewrite_cli_rj(STALE_EDIT_BLOCK, project) + suffix
-    return _rewrite_cli_rj(IMPACT_EDIT_BLOCK, project) + suffix
+        return _with_repo_flag(_rewrite_cli_rj(STALE_EDIT_BLOCK, project), project, workspace_root) + suffix
+    return _with_repo_flag(_rewrite_cli_rj(IMPACT_EDIT_BLOCK, project), project, workspace_root) + suffix
 
 
 def record_instruction_only_impact_line(project: Path, host: str, status: str = "used") -> str:

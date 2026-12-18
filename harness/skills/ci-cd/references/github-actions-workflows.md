@@ -20,6 +20,7 @@ Load when writing, optimizing, or auditing `.github/workflows/*.yml` and composi
 - **Self-hosted runners & public repositories:** never attach persistent self-hosted runners to public repositories or untrusted fork PRs; use GitHub-hosted ephemeral runners or single-use disposable VMs wiped after each job (GitHub Docs: *Self-hosted runner security*).
 - **AI review jobs in CI:** load reviewer instructions/scripts strictly from the trusted base branch (`github.base_ref`), grant read-only tools and minimal permissions, withhold secrets on fork PRs, enforce `timeout-minutes`, and fail closed (non-zero status, never green) when a run times out or is incomplete.
 - **Install hooks & package confusion:** disable lifecycle install scripts where practical (`--ignore-scripts`), verify lockfiles, and protect private package scopes against public-registry name confusion.
+- **All-workflow static build `vars.*` parity:** require every static-site build workflow (`deploy.yml`, `pr-build.yml`, `a11y-nightly.yml`, `update-sitemap.yml`) and edge preview/production builder (Workers Builds environment variables, never hardcoded in `wrangler.toml`) to inject the identical public feature/auth `vars.*` set, backed by a static workflow parity contract test so nightly `axe-core` WCAG 2.2 AA scans audit the true production DOM.
 
 ## 3. Test Evidence & Artifacts (`if: always()`)
 

@@ -71,7 +71,7 @@ When an orchestrator and a reviewer agent deliver together, follow the
 multi-agent PDCA loop in the harness references (`multi-agent-pdca.md`).
 Reviewer replies are either an issue list per output and slide/page number
 (each with the measured and the expected value, see
-[S05](deck-qc-measurable.md)), or `SIGN-OFF`. Review order, cheapest first:
+[S05](deck-qa-and-import.md#s05-deck-qc-measurable)), or `SIGN-OFF`. Review order, cheapest first:
 
 1. Automated: `pdffonts` (off-brand fonts, including empty runs), a
    stale-figure grep, footer and slide-number counts, `design_qc.py

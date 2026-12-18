@@ -120,6 +120,11 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
                 _, pos, _, _ = _read_shell_word(text, pos, current.cmd_subs)
             continue
 
+        if at_command_start and text.startswith("[[", pos) and (pos + 2 == n or text[pos + 2] in " \t\n"):
+            pos = _scan_bash_cond(text, pos, current.cmd_subs)
+            at_command_start = False
+            continue
+
         word, next_pos, had_quotes, quote_mask = _read_shell_word(text, pos, current.cmd_subs)
         if next_pos == pos:
             pos += 1
@@ -1227,6 +1232,38 @@ def _grok_unmodified_bytes(wt_path: Path, rel: str, primary: Path | None) -> boo
     return False
 
 
+_EPHEMERAL_BUILD_EXACT = frozenset({"custom.properties"})
+_EPHEMERAL_BUILD_DIRS = frozenset({
+    "target",
+    "build",
+    "dist",
+    "out",
+    "allure-results",
+    "test-output",
+    ".gradle",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "__pycache__",
+})
+
+
+def _is_ephemeral_build_artifact_rel(rel_clean: str) -> bool:
+    """True for harmless untracked Maven/build/test artifacts inside merged temporary worktrees (#489)."""
+    norm = rel_clean.strip("/")
+    if not norm:
+        return False
+    parts = norm.split("/")
+    if parts[-1] in _EPHEMERAL_BUILD_EXACT:
+        return True
+    if any(part in _EPHEMERAL_BUILD_DIRS for part in parts):
+        return True
+    for idx in range(len(parts) - 1):
+        if parts[idx] == "node_modules" and parts[idx + 1] == ".cache":
+            return True
+    return False
+
+
 def _is_ce_self_cleanup_entry(
     wt_path: Path,
     porcelain_line: str,
@@ -1234,6 +1271,7 @@ def _is_ce_self_cleanup_entry(
     adopted: dict[str, str],
     primary: Path | None,
     allow_gitignored: bool = False,
+    allow_build_artifacts: bool = False,
 ) -> tuple[bool, str]:
     """Return (allowed, display_rel) for a git status porcelain line inside a linked worktree."""
     code = porcelain_line[:2] if len(porcelain_line) >= 2 else ""
@@ -1283,10 +1321,17 @@ def _is_ce_self_cleanup_entry(
                 continue
             child_rel = child.relative_to(wt_path).as_posix()
             ok, bad = _is_ce_self_cleanup_entry(
-                wt_path, f"{code} {child_rel}", adopted=adopted, primary=primary
+                wt_path,
+                f"{code} {child_rel}",
+                adopted=adopted,
+                primary=primary,
+                allow_gitignored=allow_gitignored,
+                allow_build_artifacts=allow_build_artifacts,
             )
             if not ok:
                 return False, bad
+        return True, rel_clean
+    if code == "??" and allow_build_artifacts and _is_ephemeral_build_artifact_rel(rel_clean):
         return True, rel_clean
     norm_key = os.path.normcase(rel_clean)
     expected_sha = adopted.get(norm_key)
@@ -1317,6 +1362,7 @@ def _remaining_non_ce_dirty(
     scope_path: Path | None = None,
     primary: Path | None = None,
     allow_gitignored: bool = False,
+    allow_build_artifacts: bool = False,
 ) -> list[str]:
     if lines is None:
         args = ["status", "--porcelain", "--ignored", "--untracked-files=all"]
@@ -1338,6 +1384,7 @@ def _remaining_non_ce_dirty(
             adopted=adopted,
             primary=primary_root,
             allow_gitignored=allow_gitignored,
+            allow_build_artifacts=allow_build_artifacts,
         )
         if not ok:
             remaining.append(display_rel)
