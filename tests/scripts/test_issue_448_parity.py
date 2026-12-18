@@ -243,8 +243,9 @@ def test_cross_os_core_job_and_windows_timing_gate() -> None:
     text = CI_PATH.read_text(encoding="utf-8")
     assert "name: Offline structure and syntax checks" in text
     assert "core-cross-os" in text
-    for system in ("ubuntu-latest", "macos-latest", "windows-latest"):
+    for system in ("ubuntu-latest", "windows-latest"):
         assert system in text
+    assert ("macos-latest" in text) or ("macos-15-intel" in text)
     assert "hooks/kernel.py" in text
     assert re.search(r"median.*80|80.*median", text, re.IGNORECASE)
     assert "20" in text

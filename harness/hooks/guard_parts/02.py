@@ -803,21 +803,25 @@ _PULL_REQUEST_URL = _LazyPattern(r"/pull/(\d+)\b")
 
 
 def _workspace_state_g02(cwd: Path) -> Path:
-    import importlib.util
     import sys
 
-    for mod_name in ("_ce_user_paths_g02", "_ce_user_paths_g03", "_ce_user_paths_g00", "harness.runtime.user_paths", "runtime.user_paths"):
+    base = cwd if isinstance(cwd, Path) else Path(cwd)
+    if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file():
+        return base / ".chaos-engine-state"
+    for mod_name in ("_ce_user_paths_g02", "_ce_user_paths_g03", "_ce_user_paths_g01", "_ce_user_paths_g00", "harness.runtime.user_paths", "runtime.user_paths"):
         mod = sys.modules.get(mod_name)
         if mod is not None and hasattr(mod, "workspace_state_dir"):
-            return mod.workspace_state_dir(Path(cwd))
+            return mod.workspace_state_dir(base)
     parents = Path(__file__).resolve().parents
-    for parent_idx in (1, 2):
-        if parent_idx < len(parents):
-            cand = parents[parent_idx] / "runtime" / "user_paths.py"
-            if cand.is_file():
-                mod = _ce_load_module("_ce_user_paths_g02", cand, cache=True)
-                return mod.workspace_state_dir(Path(cwd))
-    return Path(cwd) / ".chaos-engine-state"
+    for cand in (
+        parents[1] / "runtime" / "user_paths.py" if len(parents) > 1 else None,
+        parents[2] / "runtime" / "user_paths.py" if len(parents) > 2 else None,
+        parents[2] / "harness" / "runtime" / "user_paths.py" if len(parents) > 2 else None,
+    ):
+        if cand is not None and cand.is_file():
+            mod = _ce_load_module("_ce_user_paths_g02", cand, cache=True)
+            return mod.workspace_state_dir(base)
+    return base / ".chaos-engine-state"
 
 
 def _open_pull_request_state_path(cwd: Path) -> Path:

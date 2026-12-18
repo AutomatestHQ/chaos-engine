@@ -253,9 +253,11 @@ def python_source_mutates_files(source: str) -> bool:
                     return True
         elif isinstance(func, ast.Attribute):
             attr = func.attr
+            mod_name = mod_aliases.get(func.value.id, func.value.id) if isinstance(func.value, ast.Name) else ""
+            if attr == "dump" and mod_name == "ast":
+                continue
             if attr in _SCRIPT_MUTATE_METHODS:
                 return True
-            mod_name = mod_aliases.get(func.value.id, func.value.id) if isinstance(func.value, ast.Name) else ""
             if attr == "open":
                 if mod_name == "os":
                     return True

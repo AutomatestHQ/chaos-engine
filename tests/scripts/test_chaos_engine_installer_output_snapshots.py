@@ -12,6 +12,7 @@ processing off. Windows uses a plain ``isatty`` stream; the two agree on Linux.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import io
 import json
@@ -97,12 +98,14 @@ def case_name(mode: str, width: int, no_color: bool, ascii_mode: bool, outcome: 
 def project_for(name: str) -> Path:
     if name.startswith("failure"):
         path = Path("/tmp/ce-golden-failure") / name
-        if path.exists():
-            shutil.rmtree(path)
-        path.mkdir(parents=True)
-        return path
-    PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
-    return PROJECT_ROOT
+    else:
+        # Keep the 22-character path length matching PROJECT_ROOT so line wrapping matches golden files while isolating cases.
+        digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:12]
+        path = Path(f"/tmp/ce-g-{digest}")
+    if path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True)
+    return path
 
 
 GOLDEN_RUN_STAMP = "20261215T000000Z-golden"
@@ -241,9 +244,20 @@ def capture_plain(drive) -> str:
     return stream.getvalue()
 
 
-def render(mode: str, width: int, no_color: bool, ascii_mode: bool, outcome: str) -> str:
+def render(
+    mode: str,
+    width: int,
+    no_color: bool,
+    ascii_mode: bool,
+    outcome: str,
+    *,
+    project: Path | None = None,
+) -> str:
     name = case_name(mode, width, no_color, ascii_mode, outcome)
-    project = project_for(name)
+    if project is None:
+        project = project_for(name)
+    else:
+        project.mkdir(parents=True, exist_ok=True)
     env = environment(width, mode, no_color, ascii_mode)
     EMPTY_PATH.mkdir(parents=True, exist_ok=True)
     Path("/tmp/ce-golden-home").mkdir(parents=True, exist_ok=True)
@@ -275,13 +289,14 @@ CASES = tuple((mode, width, no_color, ascii_mode, outcome) for mode in MODES for
     CASES,
     ids=[case_name(*case) for case in CASES],
 )
-def test_installer_output_semantics(mode, width, no_color, ascii_mode, outcome):
+def test_installer_output_semantics(mode, width, no_color, ascii_mode, outcome, tmp_path):
     if os.name == "nt":
         pytest.skip("semantic capture is pinned from the Linux pty path")
-    receipt_path = PROJECT_ROOT / ".chaos-engine-state" / "install-receipt.json"
+    project = tmp_path / "project"
+    receipt_path = project / ".chaos-engine-state" / "install-receipt.json"
     if mode == "json" and outcome == "success":
         receipt_path.unlink(missing_ok=True)
-    text = render(mode, width, no_color, ascii_mode, outcome)
+    text = render(mode, width, no_color, ascii_mode, outcome, project=project)
     if mode != "tty":
         assert "\x1b[" not in text
     if no_color and mode != "tty":
@@ -351,20 +366,21 @@ def test_tty_snapshot(mode, width, no_color, ascii_mode, outcome):
     assert text == path.read_text(encoding="utf-8")
 
 
-def test_quiet_success_emits_fewer_lines_than_log():
+def test_quiet_success_emits_fewer_lines_than_log(tmp_path):
     if os.name == "nt":
         pytest.skip("semantic capture is pinned from the Linux pty path")
-    quiet = render("quiet", 80, True, False, "success")
-    log = render("log", 80, True, False, "success")
+    project = tmp_path / "project"
+    quiet = render("quiet", 80, True, False, "success", project=project)
+    log = render("log", 80, True, False, "success", project=project)
     assert len(quiet.splitlines()) < len(log.splitlines())
 
 
-def test_plain_tty_matches_pty_capture():
+def test_plain_tty_matches_pty_capture(tmp_path):
     if os.name == "nt":
         pytest.skip("pty capture is the POSIX path")
-    plain = render("tty", 80, False, False, "success")
+    project = tmp_path / "project"
+    plain = render("tty", 80, False, False, "success", project=project)
     # render() already used the pty for tty. Drive the plain stream with the same inputs.
-    project = project_for(case_name("tty", 80, False, False, "success"))
     env = environment(80, "tty", False, False)
 
     def drive(stream) -> None:
@@ -374,10 +390,10 @@ def test_plain_tty_matches_pty_capture():
     assert normalize(capture_plain(drive), project) == plain
 
 
-def test_no_color_tty_redraws_in_place():
+def test_no_color_tty_redraws_in_place(tmp_path):
     if os.name == "nt":
         pytest.skip("redraw capture uses the POSIX pty")
-    text = render("tty", 80, True, False, "success")
+    text = render("tty", 80, True, False, "success", project=tmp_path / "project")
     assert CURSOR_UP.search(text), "NO_COLOR=1 TTY appended frames instead of redrawing"
     # AC-02: colour SGR is gone. Bold and dim stay.
     for code in re.findall(r"\x1b\[([0-9;]*)m", text):
