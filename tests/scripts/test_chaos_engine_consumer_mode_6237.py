@@ -75,7 +75,6 @@ class ConsumerFixture(unittest.TestCase):
         return git(self.project, "status", "--porcelain", "--untracked-files=all")
 
 
-
 class ConsumerModeInstallTest(ConsumerFixture):
     def test_consumer_install_leaves_git_status_empty_and_tracked_files_untouched(self):
         self.install()

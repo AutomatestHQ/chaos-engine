@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+_TD = tempfile.TemporaryDirectory
 import textwrap
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -170,7 +171,7 @@ class HookParityTests(unittest.TestCase):
                 "tool_input": {"command": secret},
             }
         )
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             unset = project / "unset.log"
             env = os.environ.copy()
@@ -257,7 +258,7 @@ class HookParityTests(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("node is not installed")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             fake = textwrap.dedent(
                 """\
@@ -553,7 +554,7 @@ class HookParityTests(unittest.TestCase):
         # 2. Simulate a host firing hooks/launch.py with CE_HOOK_TRACE across
         # project hook and --layer user (including foreign host env and active
         # project layer markers).
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
@@ -740,7 +741,7 @@ class HookParityTests(unittest.TestCase):
 
     def test_symlinked_guard_is_refused_in_launch_py(self):
         """launch.py must deny when the guard file is a symlink."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
@@ -766,7 +767,7 @@ class HookParityTests(unittest.TestCase):
 
     def test_bom_stripped_before_payload_parse_in_launch_py(self):
         """launch.py must decode stdin as UTF-8 and strip a leading BOM."""
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
@@ -798,7 +799,7 @@ class HookParityTests(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("node is not installed")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
@@ -830,7 +831,7 @@ class HookParityTests(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("node is not installed")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
@@ -865,7 +866,7 @@ class RetrieveGateTests(unittest.TestCase):
 
     def test_skill_shell_and_prompt_expansion_share_pretool_denies(self):
         justify = self.justification
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             docs = project / "docs"
             docs.mkdir()
@@ -929,7 +930,7 @@ class RetrieveGateTests(unittest.TestCase):
         self.assertIn("apply_patch", self.justification.EDIT_TOOLS)
         self.assertNotIn("cursor", self.justification.INSTRUCTION_ONLY_HOSTS)
         self.assertNotIn("opencode", self.justification.INSTRUCTION_ONLY_HOSTS)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             with self.assertRaises(ValueError):
                 self.justification.record_instruction_only_impact_line(project, "cursor")
@@ -983,7 +984,7 @@ class RetrieveGateTests(unittest.TestCase):
 
     def test_branch_delta_edit_clears_and_ledger_write_is_atomic(self):
         justification = self.justification
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             subprocess.run(["git", "init"], cwd=project, check=True, capture_output=True)
             subprocess.run(
@@ -1067,7 +1068,7 @@ class RetrieveGateTests(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("node is not installed")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
@@ -1102,7 +1103,7 @@ class RetrieveGateTests(unittest.TestCase):
         node = shutil.which("node")
         if node is None:
             self.skipTest("node is not installed")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
             hooks_dir.mkdir(parents=True, exist_ok=True)
@@ -1194,7 +1195,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertEqual({}, document.get("hooks"))
 
     def test_safe_read_does_not_load_guard_secret_and_dotdot_do(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks = project / ".chaos-engine" / "hooks"
             hooks.mkdir(parents=True)
@@ -1273,7 +1274,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertTrue(log.is_file())
 
     def test_run_guard_does_not_execv_the_current_interpreter(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             state = root / ".chaos-engine-state"
             state.mkdir()
@@ -1285,7 +1286,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertFalse(execv.called)
 
     def test_hook_time_counter_persists(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             self.launch.record_hook_time(root, "PreToolUse", 3.5)
             self.launch.record_hook_time(root, "PreToolUse", 1.5)
@@ -1294,7 +1295,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertEqual(5.0, report["milliseconds"])
 
     def test_cached_branch_skips_rev_parse(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             git_dir = root / ".git"
             git_dir.mkdir()
@@ -1312,7 +1313,7 @@ class HookPathIssueTests(unittest.TestCase):
                 self.assertTrue(run.called)
 
     def test_upgrade_copies_cached_part_loader(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             target = Path(temporary) / ".chaos-engine"
             hooks = target / "hooks"
             hooks.mkdir(parents=True)
@@ -1328,7 +1329,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertFalse(any("compiles part text" in item for item in after))
 
     def test_install_precompile_writes_pyc_when_bytecode_flag_is_set(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             hooks = project / ".chaos-engine" / "hooks"
             hooks.mkdir(parents=True)
@@ -1376,7 +1377,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertEqual(expected, self.launch._detect_invoking_host(env, {}))
         node = shutil.which("node")
         self.assertIsNotNone(node)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / ".chaos-engine" / "hooks").mkdir(parents=True)
             guard_hits = project / "guard-hits.log"
@@ -1455,7 +1456,7 @@ class HookPathIssueTests(unittest.TestCase):
             self.assertFalse(guard_hits.exists())
 
     def test_wave13_lazy_loads_delegation_gate_and_delete_guard(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine").mkdir()
             with (
@@ -1527,7 +1528,7 @@ class HookPathIssueTests(unittest.TestCase):
     def test_wave2_grok_gemini_deny_exit_and_antigravity_preinvocation_dedupe(self):
         import uuid
 
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine").mkdir()
             # Grok and Gemini exit 2 on Stop and PreToolUse denials per test_chaos_engine_hook.py:277,391.

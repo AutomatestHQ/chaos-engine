@@ -9,6 +9,9 @@ import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
+def _src(r): return r / "chaos-engine-source"
+def _iwd1(m, p, s): return m.install_with_dependencies(p, s, "1" * 40)
+def _patch_acct(m, f): return mock.patch.object(m, "load_dependency_controller", side_effect=f)
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
@@ -246,7 +249,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            source = root / "chaos-engine-source"
+            source = _src(root)
             _copy_checkout(source)
 
             load_controller = install.load_dependency_controller
@@ -254,8 +257,8 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             def account_loader(installed_root: Path):
                 return AccountDependencyController(load_controller(installed_root))
 
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
-                install.install_with_dependencies(project, source, "1" * 40)
+            with _patch_acct(install, account_loader):
+                _iwd1(install, project, source)
 
             mcp_path = project / ".mcp.json"
             before_mcp = (mcp_path.read_text(encoding="utf-8") if mcp_path.is_file() else "{}\n")
@@ -269,7 +272,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             servers["user-foreign-5633"] = {"command": "keep-me", "args": ["--foreign"], }
             mcp_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             # Rebind once so receipt after images include the foreign MCP server.
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
+            with _patch_acct(install, account_loader):
                 repaired = install.repair_component(project, "hosts")
             self.assertEqual("repaired", repaired["status"])
 
@@ -281,7 +284,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
 
             self.assertTrue(install.upgrade_host_receipt_drift_needed(project))
             # Pre-heal repair path used to fail closed; must succeed now.
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
+            with _patch_acct(install, account_loader):
                 result = install.repair_component(project, "hosts")
             self.assertEqual("repaired", result["status"])
             self.assertEqual("rebind", result["action"])
@@ -297,15 +300,15 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            source = root / "chaos-engine-source"
+            source = _src(root)
             _copy_checkout(source)
             load_controller = install.load_dependency_controller
 
             def account_loader(installed_root: Path):
                 return AccountDependencyController(load_controller(installed_root))
 
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
-                install.install_with_dependencies(project, source, "1" * 40)
+            with _patch_acct(install, account_loader):
+                _iwd1(install, project, source)
 
             marketplace = project / ".claude-plugin" / "marketplace.json"
             drifted = json.loads(marketplace.read_text(encoding="utf-8"))
@@ -313,7 +316,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             marketplace.write_text(json.dumps(drifted, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             self.assertTrue(install.upgrade_host_receipt_drift_needed(project))
 
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
+            with _patch_acct(install, account_loader):
                 install.install_with_dependencies(project, source, "2" * 40)
 
             self.assertFalse(install.upgrade_host_receipt_drift_needed(project))
@@ -327,15 +330,15 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            source = root / "chaos-engine-source"
+            source = _src(root)
             _copy_checkout(source)
             load_controller = install.load_dependency_controller
 
             def account_loader(installed_root: Path):
                 return AccountDependencyController(load_controller(installed_root))
 
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
-                install.install_with_dependencies(project, source, "1" * 40)
+            with _patch_acct(install, account_loader):
+                _iwd1(install, project, source)
 
             mcp_path = project / ".mcp.json"
             payload = json.loads(mcp_path.read_text(encoding="utf-8"))
@@ -366,15 +369,15 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            source = root / "chaos-engine-source"
+            source = _src(root)
             _copy_checkout(source)
             load_controller = install.load_dependency_controller
 
             def account_loader(installed_root: Path):
                 return AccountDependencyController(load_controller(installed_root))
 
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
-                install.install_with_dependencies(project, source, "1" * 40)
+            with _patch_acct(install, account_loader):
+                _iwd1(install, project, source)
 
             real_load = install.load_installed_controller
             raised = {"done": False}
@@ -412,15 +415,15 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            source = root / "chaos-engine-source"
+            source = _src(root)
             _copy_checkout(source)
             load_controller = install.load_dependency_controller
 
             def account_loader(installed_root: Path):
                 return AccountDependencyController(load_controller(installed_root))
 
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
-                install.install_with_dependencies(project, source, "1" * 40)
+            with _patch_acct(install, account_loader):
+                _iwd1(install, project, source)
 
             real_load = install.load_installed_controller
             raised = {"done": False}
@@ -452,7 +455,7 @@ class HostAdapterDrift5633Test(unittest.TestCase):
             self.assertTrue(receipt["rollbackPreviousReceipt"])
             manifest = install.verify_install(project / ".chaos-engine")
             self.assertEqual("2" * 40, manifest["source"]["commit"])
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
+            with _patch_acct(install, account_loader):
                 install.rollback(project)
             restored = install.verify_install(project / ".chaos-engine")
             self.assertEqual("1" * 40, restored["source"]["commit"])
@@ -505,15 +508,15 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            source = root / "chaos-engine-source"
+            source = _src(root)
             _copy_checkout(source)
             load_controller = install.load_dependency_controller
 
             def account_loader(installed_root: Path):
                 return AccountDependencyController(load_controller(installed_root))
 
-            with mock.patch.object(install, "load_dependency_controller", side_effect=account_loader):
-                install.install_with_dependencies(project, source, "1" * 40)
+            with _patch_acct(install, account_loader):
+                _iwd1(install, project, source)
 
             # Simulate #5631 keep-core + lost hosts receipt + stale account journal.
             hosts = project / ".chaos-engine-hosts.json"
@@ -552,11 +555,11 @@ class OrphanCoreMissingHosts5636Test(unittest.TestCase):
             root = Path(temporary)
             project = root / "project"
             project.mkdir()
-            source = root / "chaos-engine-source"
+            source = _src(root)
             _copy_checkout(source)
             load_controller = install.load_dependency_controller
             with mock.patch.object(install, "load_dependency_controller", side_effect=lambda root_p: AccountDependencyController(load_controller(root_p))):
-                install.install_with_dependencies(project, source, "1" * 40)
+                _iwd1(install, project, source)
             # Newly created anchors live under .chaos-engine-state/hosts.active-*
             state_anchors = list((project / ".chaos-engine-state").glob("hosts.active-*"))
             self.assertEqual(1, len(state_anchors))

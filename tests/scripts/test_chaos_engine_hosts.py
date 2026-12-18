@@ -71,6 +71,7 @@ def _mt_st(m, r): return m.maven_tools_cache_status(root=r)["status"]
 def _mp_st(m, p): return m.mempalace_runtime_status(p)["status"]
 
 
+def _imp(m, p): return m.initialize_mempalace_runtime(p)
 def _inst1(m, p): return m.install(p, core_commit="1" * 40)
 
 
@@ -1075,6 +1076,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
         self.assertIn(module.LAUNCH_GUARD_UNAVAILABLE, rendered)
         self.assertNotEqual({}, payload)
 
+    def _glc(self, m): return self._guard_locator_command(m)
     def _guard_locator_command(self, module):
         return module.chaos_guard_locator_command(windows=os.name == "nt", host="codex")
 
@@ -1110,7 +1112,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_waits_then_runs_when_guard_reappears_during_install(self):
         """#7425: journal present → wait for guard.py instead of permanent deny."""
         module = load(HOSTS, "chaos_engine_hook_guard_wait")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine.transaction.json").write_text('{"operation":"update","commit":"abc"}\n', encoding="utf-8")
@@ -1127,7 +1129,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_temp_denies_after_wait_when_install_marker_stays(self):
         """#7425: timeout with journal still present → temporary retryable deny."""
         module = load(HOSTS, "chaos_engine_hook_guard_temp")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine.transaction.json").write_text('{"operation":"update","commit":"abc"}\n', encoding="utf-8")
@@ -1143,7 +1145,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_backup_next_marker_temp_and_success(self):
         """#7492: .chaos-engine.backup.next drives wait (timeout TEMP + success)."""
         module = load(HOSTS, "chaos_engine_hook_backup_next")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine.backup.next").mkdir()
@@ -1160,7 +1162,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_stage_marker_temp_and_success(self):
         """#7492: .chaos-engine-stage-* drives wait (timeout TEMP + success)."""
         module = load(HOSTS, "chaos_engine_hook_stage")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine-stage-abc").mkdir()
@@ -1175,7 +1177,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_markers_cleared_mid_wait_permanent_deny(self):
         """#7492: markers gone after deadline → permanent deny (re-sample)."""
         module = load(HOSTS, "chaos_engine_hook_markers_gone")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             root = Path(temporary)
             marker = root / ".chaos-engine.transaction.json"
@@ -1193,7 +1195,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_invalid_wait_ms_still_emits_deny_json(self):
         """#7492: CHAOS_ENGINE_GUARD_WAIT_MS garbage → JSON deny; parse defaults to 60s."""
         module = load(HOSTS, "chaos_engine_hook_bad_wait")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             env = {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "not-a-number"}
             completed = self._run_locator(command, temporary, env)
@@ -1213,7 +1215,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_invalid_wait_ms_with_markers_waits(self):
         """#7492/#7434: markers + invalid WAIT_MS must not NaN-instant; default 60s (JS parity)."""
         module = load(HOSTS, "chaos_engine_hook_bad_wait_markers")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             self._seed_launch(temporary)
             Path(temporary, ".chaos-engine.transaction.json").write_text('{"operation":"install"}\n', encoding="utf-8")
@@ -1258,7 +1260,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     def test_lifecycle_hook_negative_wait_ms_with_markers_temps_immediately(self):
         """#7434: negative WAIT_MS → 0s budget; markers still present → TEMP deny."""
         module = load(HOSTS, "chaos_engine_hook_neg_wait")
-        command = self._guard_locator_command(module)
+        command = self._glc(module)
         with _TD() as temporary:
             Path(temporary, ".chaos-engine.transaction.json").write_text('{"operation":"install"}\n', encoding="utf-8")
             env = {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "-5"}
@@ -2073,7 +2075,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             project = Path(temporary)
             project.joinpath(".chaos-engine").mkdir()
             project.joinpath(".chaos-engine/tool.py").write_text("# owned\n")
-            module.initialize_mempalace_runtime(project)
+            _imp(module, project)
             with mock.patch.object(module.subprocess, "run", side_effect=[memory_response, mempalace_response]) as run:
                 self.assertTrue(module.mcp_runtime_healthy(project))
 
@@ -2126,7 +2128,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             tool = project / ".chaos-engine/tool.py"
             tool.parent.mkdir()
             tool.write_text("# owned\n", encoding="utf-8")
-            module.initialize_mempalace_runtime(project)
+            _imp(module, project)
             managed_python = project / "managed/python"
             managed_python.parent.mkdir()
             managed_python.write_bytes(b"python")
@@ -2153,7 +2155,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
             tool.parent.mkdir(parents=True)
             tool.write_text("# owned\n", encoding="utf-8")
             project.joinpath("mempalace.yaml").write_text("owned\n", encoding="utf-8")
-            module.initialize_mempalace_runtime(project)
+            _imp(module, project)
             managed_python = root / "python/bin/python"
             managed_python.parent.mkdir(parents=True)
             managed_python.write_bytes(b"python")
@@ -2387,17 +2389,17 @@ class ChaosEngineHostsTest(unittest.TestCase):
             project = Path(temporary)
             self.assertEqual("initialization-required", module.mempalace_runtime_status(project)["status"])
 
-            module.initialize_mempalace_runtime(project)
+            _imp(module, project)
             database = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
             self.assertTrue(database.is_file())
             self.assertEqual("healthy", _mp_st(module, project))
             before = database.read_bytes()
-            module.initialize_mempalace_runtime(project)
+            _imp(module, project)
             self.assertEqual(before, database.read_bytes())
 
             database.unlink()
             (database.parent / "user-owned.bin").write_bytes(b"preserve")
-            module.initialize_mempalace_runtime(project)
+            _imp(module, project)
             self.assertEqual(b"preserve", (database.parent / "user-owned.bin").read_bytes())
 
     def test_fresh_mempalace_initializer_revalidates_paths_after_creation(self):
@@ -2418,7 +2420,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
 
             with mock.patch.object(module, "validate_path", side_effect=reject_post_creation):
                 with self.assertRaisesRegex(ValueError, "link or reparse"):
-                    module.initialize_mempalace_runtime(project)
+                    _imp(module, project)
 
             self.assertFalse((palace / "sqlite_exact.sqlite3").exists())
 

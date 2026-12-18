@@ -47,6 +47,8 @@ _TD = tempfile.TemporaryDirectory
 def _rep(s): return BOOTSTRAP.InstallReporter(stream=s)
 def _repc(s, c): return BOOTSTRAP.InstallReporter(stream=s, clock=c)
 def _rep1(s, e): return BOOTSTRAP.InstallReporter(stream=s, clock=lambda: 1.0, environ=e)
+def _st_dl(r): r.start("Download source", remaining=("Install core",))
+def _proj(t): return Path(t) / "project"
 def _no_thread(): return mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None)
 def _err(s): return mock.patch.object(BOOTSTRAP.sys, "stderr", s)
 
@@ -362,7 +364,7 @@ class InstallerUxTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TERM": "xterm"}), _no_thread():
             reporter = _repc(stream, clock)
             try:
-                reporter.start("Download source", remaining=("Install core",))
+                _st_dl(reporter)
                 reporter.begin_download(1000, detail="source files")
                 self.assertNotIn("calculating", stream.getvalue())
                 clock.now = 1.0
@@ -434,7 +436,7 @@ class InstallerUxTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"TERM": "xterm"}), _no_thread():
             reporter = _repc(stream, clock)
             try:
-                reporter.start("Download source", remaining=("Install core",))
+                _st_dl(reporter)
                 reporter.begin_download(1000)
                 clock.now = 1.0
                 reporter.downloaded(250)
@@ -472,7 +474,7 @@ class InstallerUxTests(unittest.TestCase):
                 reporter.start("Resolve source", remaining=("Download source", "Install core"))
                 clock.now = 4.0
                 reporter.complete("Resolve source", remaining=("Download source", "Install core"))
-                reporter.start("Download source", remaining=("Install core",))
+                _st_dl(reporter)
                 reporter.begin_download(1000)
                 clock.now = 5.0
                 reporter.downloaded(500)
@@ -898,7 +900,7 @@ class InstallerUxTests(unittest.TestCase):
             (RuntimeError("memory-mcp entrypoint probe failed"), "CE-INSTALL-PROBE-FAILED"),
         )
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             for error, code in cases:
                 with self.subTest(code=code):
@@ -1031,7 +1033,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_cta_omits_missing_installer_cli(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             stderr = io.StringIO()
             with _err(stderr):
@@ -1047,7 +1049,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_cta_names_installer_cli_only_when_present(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             installed = project / ".chaos-engine"
             installed.mkdir(parents=True)
             (installed / "install.py").write_text("# installer\n", encoding="utf-8")
@@ -1065,7 +1067,7 @@ class InstallerUxTests(unittest.TestCase):
         error = BOOTSTRAP.InstallHealthError("Verify installation", {"components": {"memory": {"status": "recovery-required", "taskImpact": "required"}}})
         stderr = io.StringIO()
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             with _err(stderr):
                 BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", error, "owner/repo", project=project)
@@ -1201,7 +1203,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_prefill_uses_relative_trace_and_inlines_it(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             (project / ".chaos-engine-state").mkdir(parents=True)
             (project / ".chaos-engine-state" / "install-trace.json").write_text('{"status":"failed"}\n', encoding="utf-8")
             stderr = io.StringIO()
@@ -1219,7 +1221,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_failure_prefill_includes_runtime_and_writes_full_logs(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             (project / ".chaos-engine-state").mkdir(parents=True)
             (project / ".chaos-engine-state" / "install-trace.json").write_text('{"status":"failed"}\n', encoding="utf-8")
             error = BOOTSTRAP.InstallHealthError(
@@ -1269,7 +1271,7 @@ class InstallerUxTests(unittest.TestCase):
     def test_provision_failure_writes_handoff_artifacts_named_by_prompt(self):
         """#5854: CE-INSTALL-FAILED with core present must write an honest handoff."""
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             core = project / ".chaos-engine"
             core.mkdir(parents=True)
             (core / "install.py").write_text("# installer\n", encoding="utf-8")
@@ -1314,7 +1316,7 @@ class InstallerUxTests(unittest.TestCase):
     def test_github_token_files_issue_via_api_with_inlined_logs(self):
 
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             (project / ".chaos-engine-state").mkdir(parents=True)
             (project / ".chaos-engine-state" / "install-trace.json").write_text('{"status":"failed"}\n', encoding="utf-8")
             error = BOOTSTRAP.InstallHealthError(
@@ -1384,7 +1386,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_first_install_unhealthy_doctor_writes_heal_handoff_and_returns(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
 
             def install_core(target_project, *_args, **_kwargs):
@@ -1446,7 +1448,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def test_healthy_success_drops_stale_heal_handoff(self):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             state = project / ".chaos-engine-state"
             state.mkdir(parents=True)
             (state / "heal-handoff.md").write_text("Issue: https://github.com/owner/repo/issues/new?" "template=chaos-engine-installer.yml&title=%5BChaosEngine+installer%5D+" "CE-INSTALL-FAILED\n", encoding="utf-8")
@@ -1467,7 +1469,7 @@ class InstallerUxTests(unittest.TestCase):
 
     def _upgrade_verify_failure(self, installer, *, probe, rollback_effect=None, expected="memory probe failed"):
         with _TD() as temporary:
-            project = Path(temporary) / "project"
+            project = _proj(temporary)
             project.mkdir()
             core = project / ".chaos-engine"
             core.mkdir()
@@ -1919,7 +1921,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         with mock.patch.dict(os.environ, environment, clear=True), \
                 _no_thread():
             reporter = _rep1(stream, environment)
-            reporter.start("Download source", remaining=("Install core",))
+            _st_dl(reporter)
             first = [line for line in stream.getvalue().splitlines() if "running" in line][-1]
             reporter._frame += 1
             reporter._render_locked()
@@ -1938,7 +1940,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
         with mock.patch.dict(os.environ, colored_env, clear=True), \
                 _no_thread():
             reporter = BOOTSTRAP.InstallReporter(stream=colored, clock=lambda: 1.0, environ=colored_env)
-            reporter.start("Download source", remaining=("Install core",))
+            _st_dl(reporter)
             first = [line for line in colored.getvalue().splitlines() if "running" in line][-1]
             reporter._frame += 1
             reporter._render_locked()
@@ -2188,7 +2190,7 @@ class InstallerVisualLanguage6325Tests(unittest.TestCase):
                 mock.patch.dict(os.environ, env, clear=True), \
                 _no_thread():
             reporter = BOOTSTRAP.InstallReporter(stream=tty_stream, environ=env)
-            reporter.start("Download source", remaining=("Install core",))
+            _st_dl(reporter)
             reporter.fail("disk full")
             BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("disk full"), "owner/repo", reporter=reporter)
         self.assertTrue(calls)

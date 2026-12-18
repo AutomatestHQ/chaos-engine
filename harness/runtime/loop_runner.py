@@ -199,13 +199,16 @@ def _run_with_heartbeat(
     def _drain(stream: Any, buf: list[str]) -> None:
         if stream is None:
             return
-        for chunk in iter(stream.readline, ""):
-            buf.append(chunk)
-            if heartbeat is not None and proc.poll() is None:
-                try:
-                    heartbeat.touch()
-                except (OSError, ValueError) as exc:
-                    print(f"activity heartbeat warning: {exc}", file=sys.stderr)
+        try:
+            for chunk in iter(stream.readline, ""):
+                buf.append(chunk)
+                if heartbeat is not None and proc.poll() is None:
+                    try:
+                        heartbeat.touch()
+                    except (OSError, ValueError):
+                        pass
+        except (OSError, ValueError):
+            pass
 
     def _feed_stdin() -> None:
         if proc.stdin is None:
@@ -213,12 +216,12 @@ def _run_with_heartbeat(
         try:
             proc.stdin.write(prompt)
             proc.stdin.flush()
-        except (BrokenPipeError, OSError):
+        except (BrokenPipeError, OSError, ValueError):
             pass
         finally:
             try:
                 proc.stdin.close()
-            except OSError:
+            except (OSError, ValueError):
                 pass
 
     t_in = threading.Thread(target=_feed_stdin, daemon=True)
@@ -230,23 +233,26 @@ def _run_with_heartbeat(
     try:
         rc = proc.wait(timeout=timeout)
     except BaseException:
-        if proc.poll() is None:
-            proc.kill()
+        try:
+            if proc.poll() is None:
+                proc.kill()
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
         try:
             proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, OSError):
             pass
-        for s in (proc.stdout, proc.stderr):
+        raise
+    finally:
+        t_in.join(timeout=1)
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
+        for s in (proc.stdin, proc.stdout, proc.stderr):
             if s is not None:
                 try:
                     s.close()
-                except OSError:
+                except (OSError, ValueError):
                     pass
-        t_out.join(timeout=1)
-        t_err.join(timeout=1)
-        raise
-    t_out.join(timeout=2)
-    t_err.join(timeout=2)
     return rc, "".join(out_chunks), "".join(err_chunks)
 
 

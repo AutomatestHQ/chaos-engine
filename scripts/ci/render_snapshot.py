@@ -29,15 +29,17 @@ def _safe_contained(path: Path, root_resolved: Path) -> bool:
 
 
 def _load_json(path: Path, root_resolved: Path) -> Any:
+    if path.is_symlink():
+        raise ValueError(f"refusing symlink path: {path}")
     if not path.is_file():
         return None
     if not _safe_contained(path, root_resolved):
-        raise ValueError(f"refusing symlink/escaped path: {path}")
+        raise ValueError(f"refusing escaped path: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _extract_description(text: str) -> str:
-    norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    norm = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     if not norm.startswith("---\n"):
         return ""
     end = norm.find("\n---", 3)
@@ -52,18 +54,27 @@ def _extract_description(text: str) -> str:
     try:
         import yaml  # type: ignore[import-untyped]
         fm = yaml.safe_load(block)
-        if isinstance(fm, dict) and isinstance(fm.get("description"), str):
-            return fm["description"]
-    except Exception:  # noqa: BLE001
+        if isinstance(fm, dict):
+            return fm["description"] if isinstance(fm.get("description"), str) else ""
+    except ImportError:
         pass
+    except Exception:  # noqa: BLE001
+        return ""
     lines = block.splitlines()
     for i, ln in enumerate(lines):
         if ln.startswith("description:"):
             rest = ln.split(":", 1)[1].strip()
             if rest[:1] in {">", "|"}:
-                parts = [c.strip() for c in lines[i + 1 :] if c.startswith((" ", "\t"))]
-                return " ".join(parts)
-            return rest
+                parts: list[str] = []
+                for cont in lines[i + 1 :]:
+                    if cont.startswith((" ", "\t")):
+                        parts.append(cont.strip())
+                    elif not cont.strip():
+                        parts.append("")
+                    else:
+                        break
+                return ("\n" if rest[:1] == "|" else " ").join(parts).strip()
+            return rest[1:-1] if len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in {"'", '"'} else rest
     return ""
 
 
@@ -115,9 +126,11 @@ def _diff_text(base_txt: str, head_txt: str, *, base_label: str, max_lines: int 
         omitted = len(lines) - max_lines
         lines = [*lines[:max_lines], f"... ({omitted} diff lines omitted)\n"]
     joined = "".join(lines)
+    suffix = "\n... (diff truncated)\n"
     raw = joined.encode("utf-8")
     if len(raw) > _MAX_DIFF_BYTES:
-        joined = raw[:_MAX_DIFF_BYTES].decode("utf-8", errors="ignore") + "\n... (diff truncated)\n"
+        cap = max(0, _MAX_DIFF_BYTES - len(suffix.encode("utf-8")))
+        joined = raw[:cap].decode("utf-8", errors="ignore") + suffix
     return joined
 
 
@@ -131,6 +144,7 @@ def compare_with_base(root: Path, base_ref: str) -> tuple[int, str]:
         text=True,
         encoding="utf-8",
         errors="replace",
+        timeout=30,
         check=False,
     )
     if rev.returncode != 0:
@@ -138,6 +152,7 @@ def compare_with_base(root: Path, base_ref: str) -> tuple[int, str]:
     head_txt = render_tree_snapshot(root)
     with tempfile.TemporaryDirectory(prefix="ce-render-snap-") as td:
         wt = Path(td) / "base"
+        added = False
         try:
             add = subprocess.run(
                 ["git", "-C", str(root), "worktree", "add", "--detach", str(wt), rev.stdout.strip()],
@@ -145,28 +160,24 @@ def compare_with_base(root: Path, base_ref: str) -> tuple[int, str]:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
+                timeout=30,
                 check=False,
             )
             if add.returncode != 0:
                 return 1, f"git worktree add failed for {base_ref}: {add.stderr.strip()}"
+            added = True
             base_txt = render_tree_snapshot(wt)
         finally:
-            subprocess.run(
-                ["git", "-C", str(root), "worktree", "remove", "--force", str(wt)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-            )
-            subprocess.run(
-                ["git", "-C", str(root), "worktree", "prune"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                check=False,
-            )
+            if added:
+                subprocess.run(
+                    ["git", "-C", str(root), "worktree", "remove", "--force", str(wt)],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=30,
+                    check=False,
+                )
     if base_txt == head_txt:
         return 0, ""
     return 3, _diff_text(base_txt, head_txt, base_label=base_ref)

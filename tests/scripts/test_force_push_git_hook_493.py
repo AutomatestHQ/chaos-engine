@@ -249,6 +249,5 @@ class ForcePushGitHook493Test(unittest.TestCase):
                 self.assertEqual("force-push-without-approval", self.boundary.force_push_block(root, blocked), blocked)
 
 
-
 if __name__ == "__main__":
     unittest.main()

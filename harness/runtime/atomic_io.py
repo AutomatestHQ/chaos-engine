@@ -140,6 +140,12 @@ def _fsync_dir(directory: Path) -> None:
         os.close(fd)
 
 
+_DIR_FSYNC_IGNORED = frozenset(
+    code for name in ("EACCES", "EROFS", "EINVAL", "EPERM", "EOPNOTSUPP", "ENOTSUP", "ENOSYS")
+    if (code := getattr(errno, name, None)) is not None
+)
+
+
 def _seal_dirs(start: Path, *, seal_ancestors: bool) -> None:
     if os.name != "posix":
         return
@@ -147,7 +153,7 @@ def _seal_dirs(start: Path, *, seal_ancestors: bool) -> None:
     try:
         _fsync_dir(resolved)
     except OSError as exc:
-        if exc.errno in {errno.EACCES, errno.EROFS, errno.EINVAL, errno.EPERM}:
+        if exc.errno in _DIR_FSYNC_IGNORED:
             return
         raise
     if not seal_ancestors:
@@ -160,7 +166,7 @@ def _seal_dirs(start: Path, *, seal_ancestors: bool) -> None:
         try:
             _fsync_dir(anc)
         except OSError as exc:
-            if exc.errno in {errno.EACCES, errno.EROFS, errno.EINVAL, errno.EPERM}:
+            if exc.errno in _DIR_FSYNC_IGNORED:
                 break
             raise
 

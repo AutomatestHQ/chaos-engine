@@ -237,12 +237,15 @@ def apply_tool_output_policy(
     if not isinstance(result, dict):
         return result
     out = dict(result)
-    content = list(out.get("content") or []) if isinstance(out.get("content"), list) else []
+    raw_content = out.get("content")
+    if raw_content is not None and not isinstance(raw_content, list):
+        return out
+    content = list(raw_content) if isinstance(raw_content, list) else []
     if flatten_structured_content and "structuredContent" in out:
         out.pop("outputSchema", None)
         sc_raw = out.pop("structuredContent")
         sc_text = json.dumps(sc_raw, ensure_ascii=False, separators=(",", ":"))
-        has_text = any(isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str) and b.get("text") for b in content)
+        has_text = any(isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str) and b.get("text").strip() for b in content)
         if not has_text:
             content.append({"type": "text", "text": sc_text})
     if max_tool_output_bytes is not None:
@@ -251,11 +254,13 @@ def apply_tool_output_policy(
         remaining = max_tool_output_bytes
         if "structuredContent" in out:
             sc_text = json.dumps(out["structuredContent"], ensure_ascii=False, separators=(",", ":"))
-            if len(sc_text.encode("utf-8")) > remaining:
-                out["structuredContent"] = truncate_tool_output_utf8(sc_text, remaining)
+            sc_len = len(sc_text.encode("utf-8"))
+            if sc_len > remaining:
+                out.pop("outputSchema", None)
+                out["structuredContent"] = {"truncated": True, "text": truncate_tool_output_utf8(sc_text, remaining)}
                 remaining = 0
             else:
-                remaining -= len(sc_text.encode("utf-8"))
+                remaining -= sc_len
         capped: list[Any] = []
         for blk in content:
             if isinstance(blk, dict) and blk.get("type") == "text" and isinstance(blk.get("text"), str):
@@ -264,10 +269,20 @@ def apply_tool_output_policy(
                 remaining = max(0, remaining - len(btext.encode("utf-8")))
                 nb["text"] = btext
                 capped.append(nb)
+            elif isinstance(blk, dict) and blk.get("type") == "resource" and isinstance(blk.get("resource"), dict) and isinstance(blk["resource"].get("text"), str):
+                nb = dict(blk)
+                res_copy = dict(blk["resource"])
+                rtext = truncate_tool_output_utf8(res_copy["text"], remaining)
+                remaining = max(0, remaining - len(rtext.encode("utf-8")))
+                res_copy["text"] = rtext
+                nb["resource"] = res_copy
+                capped.append(nb)
             else:
+                if isinstance(blk, dict) and isinstance(blk.get("data"), str):
+                    remaining = max(0, remaining - len(blk["data"].encode("utf-8")))
                 capped.append(blk)
         content = capped
-    if content or "content" in out:
+    if content or isinstance(raw_content, list):
         out["content"] = content
     return out
 

@@ -102,7 +102,6 @@ class ScrubSurfacesTest(unittest.TestCase):
         self.assertEqual([], failures)
 
 
-
 class LessonAndWiringTest(unittest.TestCase):
     def test_lesson_and_map_exist(self) -> None:
         lesson = execution_workflows_corpus(ROOT)

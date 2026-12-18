@@ -46,7 +46,6 @@ class CeBriefTests(unittest.TestCase):
         self.assertLessEqual(brief["bytes"], 6144)
 
 
-
     def test_brief_text_is_locator_only_paths(self):
         """#6072: brief text is path locators, not skill-body prose."""
         brief = self.mod.build_brief(project=ROOT, max_bytes=4096)

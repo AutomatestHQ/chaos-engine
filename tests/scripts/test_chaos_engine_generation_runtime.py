@@ -35,6 +35,10 @@ TEST_COMMIT = "1" * 40
 _TD = tempfile.TemporaryDirectory
 
 
+def _core_deps(c):
+    return dict(load_specification=c.load_specification, specification_digest=c.specification_digest, active_generation=c.active_generation)
+
+
 def _copy_source(destination: Path) -> None:
     """Copy the checkout. Skip root ``tmp*`` dirs that parallel tests delete mid-walk."""
 
@@ -266,9 +270,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return controller.publish_pointer(project, active, **kwargs)
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=publish,
             pointer_records=controller.pointer_records,
@@ -327,9 +329,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return record
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=controller.publish_pointer,
             pointer_records=controller.pointer_records,
@@ -400,9 +400,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return record
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=controller.publish_pointer,
             pointer_records=controller.pointer_records,
@@ -466,9 +464,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return previous
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=publish,
             remove_generation=controller.remove_generation,
@@ -547,9 +543,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return record
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=controller.publish_pointer,
             pointer_records=controller.pointer_records,
@@ -584,9 +578,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return record
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=controller.publish_pointer,
             pointer_records=controller.pointer_records,
@@ -628,9 +620,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return record
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=controller.publish_pointer,
             pointer_records=controller.pointer_records,
@@ -674,9 +664,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return controller.validated_previous(project, expected_specification_sha256, expected_core_sha256, runner=lambda *_args: SimpleNamespace(stdout="ok\n", stderr=""))
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=controller.publish_pointer,
             pointer_records=controller.pointer_records,
@@ -724,9 +712,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return controller.validated_previous(project, expected_specification_sha256, expected_core_sha256, runner=lambda *_args: SimpleNamespace(stdout="ok\n", stderr=""))
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=controller.publish_pointer,
             pointer_records=controller.pointer_records,
@@ -774,9 +760,7 @@ class GenerationRuntimeTests(unittest.TestCase):
             return controller.validated_previous(project, expected_specification_sha256, expected_core_sha256, runner=lambda *_args: SimpleNamespace(stdout="ok\n", stderr=""))
 
         fake_dependencies = SimpleNamespace(
-            load_specification=controller.load_specification,
-            specification_digest=controller.specification_digest,
-            active_generation=controller.active_generation,
+            **_core_deps(controller),
             prepare_candidate=prepare,
             publish_pointer=publish,
             pointer_records=controller.pointer_records,

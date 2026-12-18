@@ -361,19 +361,33 @@ def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = Fals
     root_resolved = root.resolve()
     findings: list[str] = []
     visited: set[tuple[int, int, bool]] = set()
-    for base_name, inside_skills in (("harness/skills", True), ("skills", True), ("addons", False)):
+    roots = [("harness/skills", True), ("skills", True), ("addons", False)]
+    for vbase in ("vendor", "harness/vendor"):
+        vd = root / vbase
+        if vd.is_dir():
+            for child in sorted(vd.iterdir()):
+                if (child / "skills").is_dir():
+                    roots.append((f"{vbase}/{child.name}/skills", True))
+    for base_name, inside_skills in roots:
         top = root / base_name
-        if not top.is_dir() or top.is_symlink():
+        if not top.exists() and not top.is_symlink():
             continue
-        stack: list[tuple[Path, bool]] = [(top, inside_skills)]
+        if top.is_symlink():
+            findings.append(f"skill-guard: {base_name}: symlinked skill root refused")
+            continue
+        if not top.is_dir():
+            continue
+        stack: list[tuple[Path, bool, int]] = [(top, inside_skills, 0)]
         while stack:
-            cur, in_sk = stack.pop()
+            cur, in_sk, depth = stack.pop()
             try:
                 cur_res = cur.resolve()
                 if not cur_res.is_relative_to(root_resolved):
+                    findings.append(f"skill-guard: {cur}: escaped root refused")
                     continue
                 st = os.stat(cur)
-            except OSError:
+            except OSError as exc:
+                findings.append(f"skill-guard: {cur}: unreadable dir: {exc}")
                 continue
             key = (st.st_dev, st.st_ino, in_sk)
             if st.st_ino and key in visited:
@@ -381,13 +395,19 @@ def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = Fals
             visited.add(key)
             try:
                 entries = sorted(cur.iterdir())
-            except OSError:
+            except OSError as exc:
+                findings.append(f"skill-guard: {cur}: cannot list dir: {exc}")
                 continue
             for entry in entries:
+                is_addon_top = base_name == "addons" and depth == 1
                 if entry.is_dir():
-                    stack.append((entry, in_sk or entry.name == "skills"))
-                elif in_sk and entry.name == "SKILL.md" and not entry.is_symlink() and entry.is_file():
+                    next_in = in_sk or (base_name == "addons" and depth == 1 and entry.name == "skills")
+                    stack.append((entry, next_in, depth + 1))
+                elif (in_sk or is_addon_top) and entry.name == "SKILL.md":
                     rel = entry.relative_to(root).as_posix() if entry.is_relative_to(root) else str(entry)
+                    if entry.is_symlink():
+                        findings.append(f"skill-guard: {rel}: symlinked SKILL.md refused")
+                        continue
                     try:
                         txt = entry.read_text(encoding="utf-8", errors="strict")
                     except (OSError, UnicodeDecodeError) as exc:

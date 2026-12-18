@@ -2200,7 +2200,6 @@ class DefaultBranchResolution6216Test(unittest.TestCase):
             self.assertNotIn("origin/main", message)
 
 
-
 UV_LIST_PAYLOAD = json.dumps([
     {"key": "cpython-3.14.7-linux-x86_64-gnu", "version": "3.14.7", "implementation": "cpython", "variant": "default"},
     {"key": "cpython-3.14.7+freethreaded-linux-x86_64-gnu", "version": "3.14.7", "implementation": "cpython", "variant": "freethreaded"},
@@ -2687,8 +2686,6 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         self.assertIn("path not found: /no/such", completed.stderr)
         self.assertIn("ChaosEngine bootstrap failed with exit", completed.stderr)
         self.assertNotEqual("ChaosEngine bootstrap failed with exit 1", completed.stderr.strip().splitlines()[-1])
-
-
 
 
 class DanglingCeUvToolShimsTest(unittest.TestCase):

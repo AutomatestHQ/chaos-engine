@@ -98,6 +98,8 @@ def _patch_acct(fn):
     return mock.patch.object(MODULE, "load_dependency_controller", side_effect=fn)
 
 
+def _lc(): return MODULE.load_dependency_controller
+def _lic(): return MODULE.load_installed_controller
 def _st_c(p): return MODULE.status(p)["commit"]
 
 
@@ -154,7 +156,7 @@ class AccountDependencyController:
 
 
 def legacy_dependency_controller_fixture():
-    load_controller = MODULE.load_dependency_controller
+    load_controller = _lc()
 
     def load_without_generation_capabilities(installed_root: Path):
         return LegacyDependencyController(load_controller(installed_root))
@@ -331,7 +333,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
 
     def test_account_update_rollback_does_not_require_a_generation_pointer(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -360,7 +362,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
                 after.append(updated)
                 path.write_text(updated, encoding="utf-8")
             self.assertNotEqual(before, "".join(after))
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -380,7 +382,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
 
     def test_account_rollback_restores_exact_host_receipt_without_cross_journal(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -407,7 +409,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
     def test_account_upgrade_failure_restores_core_after_account_journal_recovery(self):
         with _TD() as temporary:
             project = _consumer(temporary)
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def account_controller(installed_root):
                 return AccountDependencyController(load_controller(installed_root))
@@ -443,7 +445,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
 
     def test_repeated_account_upgrades_finalize_each_rollback_journal(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def account_controller(installed_root):
                 return AccountDependencyController(load_controller(installed_root))
@@ -470,7 +472,7 @@ class ChaosEngineInstallerTest(unittest.TestCase):
     def test_account_upgrade_crash_recovers_durable_pre_mutation_journal(self):
         """A process death after account mutation must restart from exact base data."""
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -541,7 +543,7 @@ module.install_with_dependencies(project, source, "2" * 40)
 
     def test_account_journal_recovers_format_only_prior_host_receipt(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -596,7 +598,7 @@ module.install_with_dependencies(project, source, "2" * 40)
 
     def test_status_and_doctor_report_recovery_for_interrupted_account_journal(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -714,7 +716,7 @@ module.install_with_dependencies(project, source, "2" * 40)
 
     def test_three_generation_failure_retry_restores_exact_generation_two_bytes(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -787,7 +789,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_validate_prior_host_receipt_requires_canonical_bytes(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -838,7 +840,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             configuration.write_bytes(b"wing: preserve\nrooms:\n  - name: general\n    description: preserve\n")
             sentinel.write_bytes(b"preserve\n")
             calls = []
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -891,7 +893,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_account_rollback_refuses_changed_candidate_mempalace_state(self):
         with _TmpConsumer() as project:
             calls = []
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -923,7 +925,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_mempalace_fail_closed_evidence_uses_safe_relative_paths(self):
         with _TmpConsumer() as project:
             calls = []
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -963,7 +965,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_account_rollback_restores_legacy_marker_without_candidate_sqlite(self):
         with _TmpConsumer() as project:
             calls = []
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -995,7 +997,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_account_rollback_rejects_extra_candidate_state_after_legacy_marker(self):
         with _TmpConsumer() as project:
             calls = []
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -1026,7 +1028,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_account_rollback_without_saved_raw_receipt_fails_without_a_journal(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -1063,7 +1065,7 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_account_rollback_without_saved_raw_dependency_receipt_fails_without_journal(self):
         with _TmpConsumer() as project:
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             load_account_controller = _acct(load_controller)
 
@@ -1440,7 +1442,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             controller.retrieval_runtime_healthy = mock.Mock(return_value=True)
             controller.retrieval_runtime_status = mock.Mock(return_value={"status": "healthy"})
             controller.mcp_runtime_status = mock.Mock(return_value={"status": "healthy"})
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
 
             def load_for_doctor(root, name):
                 if name == "hosts":
@@ -1501,7 +1503,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             project = Path(temporary).resolve() / "consumer"
             project.mkdir()
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             controllers = []
 
             def load_with_initializer(installed_root, name):
@@ -1524,7 +1526,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TmpConsumer() as project:
             _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             with mock.patch.object(controller, "retrieval_configs_healthy", return_value=False), mock.patch.object(
                 MODULE,
                 "load_installed_controller",
@@ -1539,7 +1541,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TmpConsumer() as project:
             _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "recovery-required", "reason": "memory check reported invalid store", "code": "memory-check-invalid-store", }), mock.patch.object(
                 MODULE,
                 "load_installed_controller",
@@ -1557,7 +1559,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TmpConsumer() as project:
             _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             legacy_reason = "installed Memory runtime rejects known legacy v5 storage"
             with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "compatible-legacy", "compatibility": "legacy-v5-read-only", "reason": legacy_reason, }), mock.patch.object(
                 MODULE,
@@ -1574,7 +1576,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TmpConsumer() as project:
             _iwd_noop(project)
             controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
                 controller,
                 "mcp_runtime_status",
@@ -1592,7 +1594,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             account_python = root / "account/bin/python3"
             account_python.parent.mkdir(parents=True)
             account_python.write_text("fixture", encoding="utf-8")
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -1611,7 +1613,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}) as retrieval_probe, mock.patch.object(
                 hosts,
                 "mcp_runtime_status",
@@ -1634,7 +1636,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TmpConsumer() as project:
             _iwd_noop(project)
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
                 MODULE, "resolve_managed_python", return_value=None
             ), mock.patch.object(MODULE, "heal_managed_python", return_value=None), mock.patch.object(
@@ -1688,7 +1690,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             account_python.write_text("fixture", encoding="utf-8")
             generation = root / "generation"
             (generation / "uv-tools/mempalace/bin").mkdir(parents=True)
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -1707,7 +1709,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
                 hosts,
                 "mcp_runtime_status",
@@ -1744,7 +1746,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             account_python = Path(temporary) / "account/bin/python3"
             account_python.parent.mkdir(parents=True)
             account_python.write_text("fixture", encoding="utf-8")
-            load_controller = MODULE.load_dependency_controller
+            load_controller = _lc()
 
             def load_account_controller(installed_root):
                 controller = AccountDependencyController(load_controller(installed_root))
@@ -1763,7 +1765,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
 
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
                 hosts,
                 "mcp_runtime_status",
@@ -1789,7 +1791,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             healed.parent.mkdir(parents=True)
             healed.write_text("fixture", encoding="utf-8")
             hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             resolve_calls = {"n": 0}
 
             def resolve_side_effect(*_args, **_kwargs):
@@ -1821,7 +1823,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         with _TD() as temporary:
             project = Path(temporary).resolve() / "consumer"
             project.mkdir()
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             controllers = []
 
             def load_with_initializer(installed_root, name):
@@ -2326,7 +2328,7 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return {"commands": {}}
 
             controller = SimpleNamespace(load_specification=lambda _path: specification, install_account_dependencies=install_account_dependencies)
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
             fail_once = True
 
             def load_with_post_setup_failure(installed_root, name):
@@ -2408,7 +2410,7 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_initializer_failure_removes_only_runtime_created_by_install(self):
         dependency_module = _load_dep()
         with _TmpConsumer() as project:
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
 
             def provision(runtime, specification):
                 return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
@@ -2432,7 +2434,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             specification = dependency_module.load_specification(manifest_path(SOURCE, "dependencies.json"))
             dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
             before = tree_digest(runtime)
-            original_load = MODULE.load_installed_controller
+            original_load = _lic()
 
             def load_with_failure(installed_root, name):
                 controller = original_load(installed_root, name)

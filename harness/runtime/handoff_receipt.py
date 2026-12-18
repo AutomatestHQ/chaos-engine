@@ -22,10 +22,11 @@ import session_token_usage  # noqa: E402
 SCHEMA_VERSION = honesty.SCHEMA_VERSION
 NewerReceiptError = honesty.NewerReceiptError
 
+_INVISIBLE_RE = re.compile(r"[\ufeff\u200b\u200c\u200d\u2060\u00ad\u200e\u200f]+")
 _PLACEHOLDER_RE = re.compile(
-    r"^[\ufeff\u200b\(\[\"'<]*(?:tbd|pending|not verified|unverified|should work|should pass|"
+    r"^(?:[\(\[\"'<`*{_]\s*)*(?:tbd|pending|not verified|unverified|should work|should pass|"
     r"looks right|looks correct|seems to work|to be verified|will verify|n/a)"
-    r"(?:$|[\s,;:!?\"\'\)\]>]|\.{2,}|[.)](?:\s|$))",
+    r"(?:$|[\s,;:!?\"\'\)\]>}`*]|(?:_|\.{2,}|\u2026)(?:$|[\s,;:!?\)\]>}\"'`*])|[.\u2026]+(?:\s|$|[\)\]>}\"'`*]))",
     re.I,
 )
 
@@ -57,7 +58,7 @@ def normalize_and_validate_evidence(text: str, *, max_chars: int = 400) -> str:
         raise ValueError("evidence must be a string")
     if type(max_chars) is not int or max_chars < 0:
         raise ValueError("max_chars must be a non-negative int")
-    full_norm = " ".join(text.split())
+    full_norm = " ".join(_INVISIBLE_RE.sub("", text).split())
     norm = full_norm[:max_chars].strip()
     if not norm:
         raise ValueError("placeholder evidence: empty")
@@ -83,10 +84,12 @@ def verify_delivery(
     """Verify delivery_id/event_ids receipt ack, failing closed with uncertain_delivery."""
     if not isinstance(receipt, dict):
         return {"ok": False, "uncertain_delivery": True, "reason": "missing_receipt"}
-    if receipt.get("uncertainDelivery") is True:
+    if receipt.get("uncertainDelivery", False) is not False:
         return {"ok": False, "uncertain_delivery": True, "reason": "marked_uncertain"}
     if expected_delivery_id is None and seen_event_ids is None:
         return {"ok": False, "uncertain_delivery": True, "reason": "no_expectations"}
+    if expected_delivery_id is None and seen_event_ids == []:
+        return {"ok": False, "uncertain_delivery": True, "reason": "empty_expectations"}
     if expected_delivery_id is not None:
         try:
             exp = _validate_delivery_id(expected_delivery_id)
