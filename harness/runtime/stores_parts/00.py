@@ -1805,21 +1805,23 @@ def store_max_wall_seconds() -> float | None:
     return _parse_wall_budget_env("CHAOS_ENGINE_STORE_MAX_WALL_SECONDS", float(DEFAULT_STORE_MAX_WALL_SECONDS))
 
 
+from contextvars import ContextVar
+
+_ACTIVE_WALL_CAP: ContextVar[tuple[float | None, bool] | None] = ContextVar("_ACTIVE_WALL_CAP", default=None)
+
+
 def _run(
     runner: Runner,
     command: list[str],
     cwd: Path,
     *,
     progress_paths: list[Path] | tuple[Path, ...] | None = None,
-    max_wall_clock_seconds: float | None = None,
-    extend_wall_on_progress: bool = True,
 ) -> None:
     if runner is subprocess.run:
-        effective_max_wall = (
-            store_max_wall_seconds()
-            if max_wall_clock_seconds is None
-            else max_wall_clock_seconds
-        )
+        active = _ACTIVE_WALL_CAP.get()
+        effective_max_wall = store_max_wall_seconds() if active is None else active[0]
+        extend_wall = True if active is None else active[1]
+        effective_wall = store_wall_seconds() if active is None else (active[0] if active[0] is not None else store_wall_seconds())
         completed = run_until_stalled(
             command,
             cwd=cwd,
@@ -1827,9 +1829,9 @@ def _run(
             text=True,
             check=False,
             stdin=subprocess.DEVNULL,
-            wall_clock_seconds=store_wall_seconds(),
+            wall_clock_seconds=effective_wall,
             max_wall_clock_seconds=effective_max_wall,
-            extend_wall_on_progress=extend_wall_on_progress,
+            extend_wall_on_progress=extend_wall,
             progress_paths=progress_paths,
         )
         if completed.returncode != 0:

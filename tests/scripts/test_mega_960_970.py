@@ -58,7 +58,7 @@ class TestSpecs960To966(unittest.TestCase):
             self.assertIn(expected, ref_paths)
             self.assertTrue((HARNESS / expected).is_file())
         self.assertTrue((ROOT / "addons/course-studio/references/speech-clip-content-qa.md").is_file())
-        self.assertTrue((ROOT / "addons/design-skills/references/ai-asset-provenance.md").is_file())
+        self.assertTrue((ROOT / "addons/artcraft-suite/references/ai-asset-provenance.md").is_file())
         design_text = (HARNESS / "references" / "test-design.md").read_text(encoding="utf-8")
         self.assertLess(len(design_text.splitlines()), 80)
 
@@ -72,7 +72,7 @@ class TestSpecs960To966(unittest.TestCase):
         speech = (ROOT / "addons/course-studio/references/speech-clip-content-qa.md").read_text(encoding="utf-8")
         self.assertIn("<= 2 s", speech)
         self.assertIn("<= 10%", speech)
-        prov = (ROOT / "addons/design-skills/references/ai-asset-provenance.md").read_text(encoding="utf-8")
+        prov = (ROOT / "addons/artcraft-suite/references/ai-asset-provenance.md").read_text(encoding="utf-8")
         self.assertIn("PROVENANCE.md", prov)
         self.assertIn("image-to-image", prov)
 
@@ -162,6 +162,63 @@ class TestRetroDistill968(unittest.TestCase):
             updated = json.loads(manifest.read_text(encoding="utf-8"))
             self.assertEqual(updated["repos"][0]["head"], head)
             self.assertEqual(updated["repos"][0]["version"], "2.0.0")
+            # Invalid JSON returns status=invalid cleanly instead of crashing.
+            bad = Path(tmp) / "bad.json"
+            bad.write_text("{not-json", encoding="utf-8")
+            self.assertEqual(rd.detect_manifest_staleness(bad)["status"], "invalid")
+            # Missing recorded head/version + unsafe ../ entrypoint are flagged.
+            m2 = Path(tmp) / "m2.json"
+            m2.write_text(
+                json.dumps({"repos": [{"name": "d2", "path": str(repo), "entrypoints": ["../escape.py", "/etc/passwd"]}]}),
+                encoding="utf-8",
+            )
+            r2 = rd.detect_manifest_staleness(m2, apply=False)
+            issues = {(d["field"], d.get("issue")) for d in r2["drift"]}
+            self.assertIn(("head", "missing-recorded-head"), issues)
+            self.assertIn(("version", "missing-recorded-version"), issues)
+            self.assertIn(("entrypoints", "unsafe-entrypoint"), issues)
+
+    def test_scrub_no_false_positives_and_retro_cli_distill(self) -> None:
+        # Ordinary identifiers must never be corrupted.
+        self.assertEqual(
+            rd.scrub_distill_text("Check skill_name skip_tests skeleton_key pkill_worker"),
+            "Check skill_name skip_tests skeleton_key pkill_worker",
+        )
+        # Newly covered secrets/paths must be redacted cleanly.
+        leak = "Leak ghr_1234567890abcdef glpat-1234567890abcdef auth=dummyval1234 /media/alice/w/a.py C:/Users/alice/repo /opt/secret/cfg.yml"
+        scrubbed = rd.scrub_distill_text(leak)
+        for bad in ("ghr_1234567890abcdef", "glpat-1234567890abcdef", "dummyval1234", "/media/alice", "C:/Users/alice", "/opt/secret"):
+            self.assertNotIn(bad, scrubbed)
+        self.assertEqual(rd.route_pillar("Monthly budget review with sponsor"), "business")
+        # End-to-end CLI smoke preserving **bold** markdown and honoring manifest excludedPaths.
+        with tempfile.TemporaryDirectory() as tmp:
+            notes = Path(tmp) / "notes.md"
+            notes.write_text("- **Bold rule:** Never leak /custom/private/file.txt\n", encoding="utf-8")
+            manifest = Path(tmp) / "manifest.json"
+            manifest.write_text(json.dumps({"excludedPaths": ["/custom/private"], "repos": []}), encoding="utf-8")
+            kdir = Path(tmp) / "knowledge"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(HARNESS / "tool.py"),
+                    "retro",
+                    "distill",
+                    "--file",
+                    str(notes),
+                    "--knowledge-dir",
+                    str(kdir),
+                    "--manifest",
+                    str(manifest),
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = json.loads(proc.stdout)
+            self.assertTrue(out["routed"][0]["text"].startswith("**Bold rule:**"))
+            self.assertNotIn("/custom/private", out["routed"][0]["text"])
 
 
 class TestHooksAndStores969(unittest.TestCase):
@@ -184,6 +241,15 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(dg._script_targets([cmd], parent), [])
             self.assertIsNone(dg._product_edit_path(r"(?:Bearer\s+abc/def)", parent))
             self.assertIsNone(dg._product_edit_path("# Title\n\nknowledge/a.md", parent))
+            # Negative: forged argparse comment, print('--help'), top-level write, or extra args must NOT skip.
+            self.assertFalse(dg._script_invoked_for_help_dg("# argparse\nPath('src/app.py').write_text('x')\n", ["--help"]))
+            self.assertFalse(dg._script_invoked_for_help_dg("print('--help')\nPath('x.py').write_text('1')\n", ["--help"]))
+            self.assertFalse(dg._script_invoked_for_help_dg("import argparse\nfrom pathlib import Path\nPath('x.py').write_text('1')\nargparse.ArgumentParser().parse_args()\n", ["--help"]))
+            self.assertFalse(dg._script_invoked_for_help_dg("import argparse\nargparse.ArgumentParser().parse_args()\n", ["write", "--help"]))
+            # Dynamic routes & >6-word spaced paths must stay detected.
+            self.assertIsNotNone(dg._product_edit_path("app/users/[id]/page.tsx", parent / "child"))
+            self.assertIsNotNone(dg._product_edit_path("src/routes/[...rest]/+page.svelte", parent / "child"))
+            self.assertIsNotNone(dg._product_edit_path("a b c d e f g/app.py", parent / "child"))
 
     def test_cd_relative_path_targets_child_repo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -192,6 +258,14 @@ class TestHooksAndStores969(unittest.TestCase):
             cmd = "cd child && mkdir -p build/out"
             targets = dg._script_targets([cmd], parent)
             self.assertEqual(targets, [(child / "build" / "out").resolve().as_posix()])
+            # cd flags (-P, -L, --) resolve to target dir, not flag token.
+            self.assertEqual(dg._statement_cd_target("cd -P child", parent), child.resolve())
+            self.assertEqual(dg._statement_cd_target("cd -L -- child", parent), child.resolve())
+            self.assertEqual(rj._command_target_paths(("cd -P sibling",)), ["sibling"])
+            self.assertEqual(rj._command_target_paths(("cd -- sibling",)), ["sibling"])
+            # Heredoc after cd resolves relative paths against the cd target.
+            hd_cmd = f"cd {child} && python3 - <<EOF\nopen('src/rel.py', 'w').write('x')\nEOF"
+            self.assertEqual(dg._script_targets([hd_cmd], parent), [(child / "src" / "rel.py").resolve().as_posix()])
 
     def test_nonexistent_non_repo_file_does_not_become_root_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -229,12 +303,21 @@ class TestHooksAndStores969(unittest.TestCase):
             untracked.write_text("keep me\n", encoding="utf-8")
             self.assertEqual(del_guard._git_reason(repo / ".venv", repo), "")
             self.assertTrue(del_guard._git_reason(untracked, repo))
-            # Store snapshot detached worktree is removable cleanly.
+            # Negative: nested .git inside ignored .venv must NOT be exempted.
+            nested_repo = repo / ".venv" / "src" / "editable-pkg"
+            nested_repo.mkdir(parents=True)
+            (nested_repo / ".git").mkdir()
+            self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
+            # Store snapshot detached worktree is removable cleanly; named branch is NOT exempted.
             head = _git(repo, "rev-parse", "HEAD").stdout.strip()
             snap = repo / ".git" / "chaos-engine" / "store-snapshot"
             snap.parent.mkdir(parents=True, exist_ok=True)
             _git(repo, "worktree", "add", "--detach", str(snap), head)
             self.assertEqual(del_guard._worktree_remove_reason(snap, forced=False), "")
+            _git(snap, "checkout", "-b", "user-work")
+            self.assertFalse(del_guard._is_ce_store_snapshot_worktree(snap))
+            _git(snap, "checkout", "--detach", head)
+            self.assertTrue(del_guard._is_ce_store_snapshot_worktree(snap))
             st.cleanup_store_snapshot(repo, repo / ".git")
             self.assertFalse(snap.exists())
 
@@ -253,6 +336,17 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(st.store_if_stale_wall_seconds(), 300.0)
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS": "45"}):
                 self.assertEqual(st.store_if_stale_wall_seconds(), 45.0)
+            # Refresh timeout cleans up detached store-snapshot worktree.
+            def _boom(_argv, _cwd):
+                raise subprocess.TimeoutExpired(_argv, 1)
+
+            with (
+                mock.patch.object(st, "_refresh_graphify", side_effect=lambda *a, **kw: _boom(["graphify"], repo)),
+                mock.patch.object(st, "_component_current", return_value=False),
+            ):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    st.refresh(repo, if_stale=True, components={"graphify"}, sync_origin=False, runner=lambda *_: 0)
+            self.assertFalse((repo / ".git" / "chaos-engine" / "store-snapshot").exists())
 
     def test_retrieve_project_repo_parity_and_dependency_pointer_fallback(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -21,7 +21,7 @@ PILLAR_FILES: dict[str, str] = {
 _PILLAR_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "invariant",
-        re.compile(r"\b(invariant|gotcha|never\b|must\s+not|contract|freeze|budget|ceiling|cap|hard\s+rule)\b", re.I),
+        re.compile(r"\b(invariant|gotcha|never\b|must\s+not|contract|freeze|budget\s+cap|size_cap|bundle_cap|ceiling|cap|hard\s+rule)\b", re.I),
     ),
     (
         "architecture",
@@ -38,17 +38,19 @@ _PILLAR_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _SECRET_RE = re.compile(
-    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}"
-    r"|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA|github_pat_)[A-Za-z0-9_\-]{8,}"
-    r"|AIza[A-Za-z0-9_\-]{16,}"
-    r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,}"
+    r"(?:(?<![A-Za-z0-9_])Bearer\s+[A-Za-z0-9._\-]{12,}"
+    r"|(?<![A-Za-z0-9_])(?:sk-|sk_(?:live|test)_|pk_(?:live|test)_|rk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AKIA)[A-Za-z0-9_\-]{8,}"
+    r"|(?<![A-Za-z0-9_])AIza[A-Za-z0-9_\-]{16,}"
+    r"|(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,}"
     r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----)"
 )
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-_HOME_PATH_RE = re.compile(r"(?:/home/[^/\s'\")]+|/Users/[^/\s'\")]+|[A-Za-z]:\\Users\\[^\\\s'\")]+)")
+_HOME_PATH_RE = re.compile(
+    r"(?:[A-Za-z]:[\\/]Users[\\/][^\\/\s'\")]+|/(?:home|Users)/[^/\s'\")]+|/(?:media|mnt|opt|tmp|var|private)/[^\s'\")]+)"
+)
 _HRSD_RE = re.compile(r"\bhrsd-[A-Za-z0-9._-]+\b", re.I)
 _KV_SECRET_RE = re.compile(
-    r"(?i)((?:api[_-]?key|secret|password|passwd|access[_-]?token|token|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{4,})"
+    r"(?i)((?:api[_-]?key|secret|password|passwd|access[_-]?token|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{4,})"
 )
 _PLACEHOLDER_CMD_RE = re.compile(r"^\s*(?:|todo|tbd|n/?a|none|placeholder|<[^>]+>|echo\s+.*todo.*)$", re.I)
 _STOPWORDS = frozenset({
@@ -131,6 +133,22 @@ def _is_duplicate(candidate: str, existing: list[str], *, threshold: float = 0.7
     return False
 
 
+import os
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    if path.is_symlink():
+        raise ValueError(f"refusing to write through symlink: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+
+
 def distill_retro_findings(
     findings: list[dict[str, Any] | str],
     knowledge_dir: Path,
@@ -177,13 +195,15 @@ def distill_retro_findings(
             grouped.setdefault(item["file"], []).append(item)
         for fname, items in sorted(grouped.items()):
             target = kdir / fname
+            if target.is_symlink():
+                raise ValueError(f"refusing to write through symlink: {target}")
             if target.exists():
                 content = target.read_text(encoding="utf-8", errors="replace").rstrip() + "\n"
             else:
                 heading = fname[:-3].replace("-", " ").title()
                 content = f"# {heading}\n\n"
             additions = "".join(f"- {item['text']}\n" for item in items)
-            target.write_text(content + additions, encoding="utf-8")
+            _atomic_write_text(target, content + additions)
             written_files.append(str(target))
 
     return {
@@ -249,7 +269,10 @@ def detect_manifest_staleness(
     mpath = Path(manifest_path)
     if not mpath.is_file():
         return {"schemaVersion": 1, "kind": "manifest-staleness", "status": "missing", "drift": []}
-    doc = json.loads(mpath.read_text(encoding="utf-8"))
+    try:
+        doc = json.loads(mpath.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return {"schemaVersion": 1, "kind": "manifest-staleness", "status": "invalid", "drift": []}
     repos = doc.get("repos") if isinstance(doc, dict) else None
     if not isinstance(repos, list):
         return {"schemaVersion": 1, "kind": "manifest-staleness", "status": "invalid", "drift": []}
@@ -266,15 +289,26 @@ def detect_manifest_staleness(
             continue
         rpath = Path(raw_path)
         live_head = _git_head_sha(rpath)
+        head_key = "head" if "head" in entry or "headSha" not in entry else "headSha"
         rec_head = str(entry.get("head") or entry.get("headSha") or "").strip()
-        if live_head and rec_head and live_head != rec_head:
+        if live_head and not rec_head:
+            drift.append({"repo": name, "field": "head", "issue": "missing-recorded-head", "live": live_head})
+            if apply:
+                entry[head_key] = live_head
+                updated = True
+        elif live_head and rec_head and live_head != rec_head:
             drift.append({"repo": name, "field": "head", "recorded": rec_head, "live": live_head})
             if apply:
-                entry["head" if "head" in entry or "headSha" not in entry else "headSha"] = live_head
+                entry[head_key] = live_head
                 updated = True
         live_ver = _read_repo_version(rpath)
         rec_ver = str(entry.get("version") or "").strip()
-        if live_ver and rec_ver and live_ver != rec_ver:
+        if live_ver and not rec_ver:
+            drift.append({"repo": name, "field": "version", "issue": "missing-recorded-version", "live": live_ver})
+            if apply:
+                entry["version"] = live_ver
+                updated = True
+        elif live_ver and rec_ver and live_ver != rec_ver:
             drift.append({"repo": name, "field": "version", "recorded": rec_ver, "live": live_ver})
             if apply:
                 entry["version"] = live_ver
@@ -282,12 +316,27 @@ def detect_manifest_staleness(
         vcmd = str(entry.get("verifyCommand") or "").strip()
         if _PLACEHOLDER_CMD_RE.match(vcmd):
             drift.append({"repo": name, "field": "verifyCommand", "recorded": vcmd, "issue": "placeholder-or-empty"})
+        rpath_resolved = rpath.resolve()
         for ep in entry.get("entrypoints") or []:
             ep_str = str(ep or "").strip()
-            if ep_str and not (rpath / ep_str).exists():
+            if not ep_str:
+                continue
+            ep_path = Path(ep_str)
+            if ep_path.is_absolute():
+                drift.append({"repo": name, "field": "entrypoints", "recorded": ep_str, "issue": "unsafe-entrypoint"})
+                continue
+            try:
+                resolved_ep = (rpath_resolved / ep_path).resolve()
+                if not resolved_ep.is_relative_to(rpath_resolved):
+                    drift.append({"repo": name, "field": "entrypoints", "recorded": ep_str, "issue": "unsafe-entrypoint"})
+                    continue
+            except OSError:
+                drift.append({"repo": name, "field": "entrypoints", "recorded": ep_str, "issue": "unsafe-entrypoint"})
+                continue
+            if not resolved_ep.exists():
                 drift.append({"repo": name, "field": "entrypoints", "recorded": ep_str, "issue": "missing-entrypoint"})
     if apply and updated:
-        mpath.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        _atomic_write_text(mpath, json.dumps(doc, indent=2, sort_keys=True) + "\n")
     return {
         "schemaVersion": 1,
         "kind": "manifest-staleness",

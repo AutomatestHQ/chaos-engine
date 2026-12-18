@@ -1,6 +1,6 @@
 # AI-Generated Asset Provenance Workflow
 
-Operational workflow pairing with [`c2pa_provenance.py`](../scripts/c2pa_provenance.py) whenever AI-generated images, voices, portraits, or video clips enter a commercial deliverable (course, product, landing page, ad, or public launch). Surfaces quoted governing terms and contradictions so `<owner>` can decide — does not provide legal advice.
+Operational workflow pairing with [`c2pa_provenance.py`](../../design-skills/scripts/c2pa_provenance.py) whenever AI-generated images, voices, portraits, or video clips enter a commercial deliverable (course, product, landing page, ad, or public launch). Surfaces quoted governing terms and contradictions so `<owner>` can decide — does not provide legal advice.
 
 ## Workflow
 

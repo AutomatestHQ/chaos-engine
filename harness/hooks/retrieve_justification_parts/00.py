@@ -353,11 +353,26 @@ def _command_target_paths(commands: tuple[str, ...]) -> list[str]:
         idx = 0
         while idx < len(tokens):
             tok = tokens[idx]
-            if tok in {"-C", "--project", "--repo", "cd", "chdir", "pushd"} and idx + 1 < len(tokens):
+            if tok in {"-C", "--project", "--repo"} and idx + 1 < len(tokens):
                 next_tok = tokens[idx + 1]
                 if next_tok not in {"--", "-", "~"} and not next_tok.startswith("$"):
                     found.append(next_tok)
                 idx += 2
+                continue
+            if tok in {"cd", "chdir", "pushd"}:
+                j = idx + 1
+                while j < len(tokens) and tokens[j] in {"-P", "-L", "-e", "-@", "--"}:
+                    flag = tokens[j]
+                    j += 1
+                    if flag == "--":
+                        break
+                if j < len(tokens):
+                    next_tok = tokens[j]
+                    if next_tok not in {"-", "~"} and not next_tok.startswith("$"):
+                        found.append(next_tok)
+                    idx = j + 1
+                else:
+                    idx += 1
                 continue
             if tok.startswith(("--project=", "--repo=")):
                 found.append(tok.split("=", 1)[1])
@@ -1032,9 +1047,7 @@ def session_retrieve_gap(project: Path, session_id: str) -> str | None:
             if not repo_path.is_dir():
                 continue
             try:
-                _up_rj = _load_user_paths_rj() if "_load_user_paths_rj" in globals() else None
-                if _up_rj is None:
-                    from runtime import user_paths as _up_rj  # type: ignore[no-redef]
+                from runtime import user_paths as _up_rj
                 if _up_rj.is_user_payload_root(repo_path):
                     continue
             except Exception:

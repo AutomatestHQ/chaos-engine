@@ -1664,6 +1664,9 @@ def _is_harness_script(resolved_script: Path) -> bool:
     return False
 
 
+_CD_VALUE_FLAGS_DG = frozenset({"-P", "-L", "-e", "-@"})
+
+
 def _statement_cd_target(statement: str, cwd: Path) -> Path | None:
     try:
         words = shlex.split(statement)
@@ -1672,11 +1675,22 @@ def _statement_cd_target(statement: str, cwd: Path) -> Path | None:
     if not words or words[0] not in {"cd", "chdir", "pushd"}:
         return None
     args = words[1:]
-    if args and args[0] == "--":
-        args = args[1:]
-    if not args or args[0] in {"-", "~"} or args[0].startswith("$"):
+    idx = 0
+    while idx < len(args):
+        tok = args[idx]
+        if tok == "--":
+            idx += 1
+            break
+        if tok in _CD_VALUE_FLAGS_DG:
+            idx += 1
+            continue
+        break
+    if idx >= len(args):
         return None
-    target = Path(args[0]).expanduser()
+    raw = args[idx]
+    if not raw or raw in {"-", "~"} or raw.startswith("$"):
+        return None
+    target = Path(raw).expanduser()
     if not target.is_absolute():
         target = Path(cwd) / target
     return _resolve_existing_ancestor(target)
@@ -1695,16 +1709,58 @@ def _iter_statements_with_cwd_dg(command: str, cwd: Path) -> list[tuple[str, Pat
 
 
 _READONLY_SCRIPT_FLAGS_DG = frozenset({"-h", "--help", "-V", "--version"})
-_HELP_HANDLER_RE_DG = re.compile(r"\b(?:argparse|ArgumentParser|OptionParser|click|typer)\b|['\"](?:--help|-h|--version|-V)['\"]")
+_HELP_MODULES_DG = frozenset({"argparse", "optparse", "click", "typer"})
+
+
+def _has_real_help_cli_ast(tree) -> bool:
+    import ast
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".", 1)[0] in _HELP_MODULES_DG:
+                    return True
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".", 1)[0] in _HELP_MODULES_DG:
+                return True
+    return False
+
+
+def _top_level_has_mutation(tree, pa) -> bool:
+    import ast
+
+    def _stmts_mutate(stmts: list) -> bool:
+        for stmt in stmts:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            if isinstance(stmt, ast.If):
+                if _stmts_mutate(stmt.body) or _stmts_mutate(stmt.orelse):
+                    return True
+                continue
+            try:
+                src = ast.unparse(stmt)
+            except Exception:
+                return True
+            if pa.python_source_mutates_files(src):
+                return True
+        return False
+
+    return _stmts_mutate(tree.body)
 
 
 def _script_invoked_for_help_dg(script_text: str, trailing_args: list[str]) -> bool:
-    for arg in trailing_args:
-        if arg == "--":
-            return False
-        if arg in _READONLY_SCRIPT_FLAGS_DG:
-            return _HELP_HANDLER_RE_DG.search(script_text) is not None
-    return False
+    """True only for standalone ``-h/--help/-V/--version`` on an AST-verified CLI with no top-level writes."""
+    import ast
+
+    if len(trailing_args) != 1 or trailing_args[0] not in _READONLY_SCRIPT_FLAGS_DG:
+        return False
+    try:
+        tree = ast.parse(script_text)
+    except SyntaxError:
+        return False
+    if not _has_real_help_cli_ast(tree):
+        return False
+    return not _top_level_has_mutation(tree, _prompt_ast())
 
 
 def _python_sources_for_statement(statement: str, cwd: Path) -> list[str]:
@@ -1810,7 +1866,7 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
     return sources
 
 
-_NON_PATH_CHARS_DG = frozenset("\n\r\t|{}*?[]<>\"'")
+_NON_PATH_CHARS_DG = frozenset("\n\r\t|*?\0")
 
 
 def _product_edit_path(raw: str, cwd: Path) -> str | None:
@@ -1821,7 +1877,7 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
         return None
     if any(ch in _NON_PATH_CHARS_DG for ch in text) or "(?:" in text or "^(" in text or "\\n" in text:
         return None
-    if " " in text and len(text.split()) > 6:
+    if " " in text and len(text.split()) > 6 and not re.search(r"\.[A-Za-z0-9]{1,10}$", text):
         return None
     path = Path(text)
     if not path.is_absolute():
@@ -2883,8 +2939,8 @@ def _script_targets(blobs: list[str], cwd: Path) -> list[str]:
                     if path not in targets:
                         targets.append(path)
         if "<<" in blob and ("\n" in blob or "\r" in blob):
-            for source in _python_heredoc_sources(blob):
-                for path in _script_product_paths(source, cwd):
+            for source, eff_cwd in _python_heredoc_sources(blob, cwd):
+                for path in _script_product_paths(source, eff_cwd):
                     if path not in targets:
                         targets.append(path)
         for path in _shell_product_paths(blob, cwd):
@@ -2893,20 +2949,30 @@ def _script_targets(blobs: list[str], cwd: Path) -> list[str]:
     return targets
 
 
-def _python_heredoc_sources(command: str) -> list[str]:
-    sources: list[str] = []
+def _python_heredoc_sources(command: str, cwd: Path | None = None) -> list[tuple[str, Path]]:
+    sources: list[tuple[str, Path]] = []
     if "<<" not in command or ("\n" not in command and "\r" not in command):
         return sources
+    eff_cwd = Path(cwd) if cwd is not None else Path.cwd()
     lines = command.splitlines()
     li = 0
     while li < len(lines):
         opener = lines[li]
         match = _unquoted_heredoc_match_dg(opener)
         if match is None:
+            for stmt in _split_shell_statements_dg(opener):
+                nxt = _statement_cd_target(stmt, eff_cwd)
+                if nxt is not None:
+                    eff_cwd = nxt
             li += 1
             continue
         delim = match.group("delim")
         before_op, _, after_op = opener.partition(match.group(0))
+        opener_cwd = eff_cwd
+        for stmt in _split_shell_statements_dg(before_op):
+            nxt = _statement_cd_target(stmt, opener_cwd)
+            if nxt is not None:
+                opener_cwd = nxt
         li += 1
         body_lines: list[str] = []
         while li < len(lines):
@@ -2919,7 +2985,8 @@ def _python_heredoc_sources(command: str) -> list[str]:
         if any(_PY_BIN.fullmatch(Path(tok).name) is not None for tok in head_toks):
             body_text = "\n".join(body_lines).strip()
             if body_text:
-                sources.append(body_text[:_SCRIPT_READ_MAX])
+                sources.append((body_text[:_SCRIPT_READ_MAX], opener_cwd))
+        eff_cwd = opener_cwd
     return sources
 
 

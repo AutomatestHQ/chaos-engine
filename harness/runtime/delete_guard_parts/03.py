@@ -1044,6 +1044,8 @@ def _worktree_locked(path: Path) -> bool:
 def _is_ce_store_snapshot_worktree(wt_path: Path) -> bool:
     """True when *wt_path* is ChaosEngine's own detached ``<git-common-dir>/chaos-engine/store-snapshot``."""
     try:
+        if wt_path.is_symlink():
+            return False
         resolved = wt_path.resolve()
         if resolved.name != "store-snapshot" or resolved.parent.name != "chaos-engine":
             return False
@@ -1051,7 +1053,10 @@ def _is_ce_store_snapshot_worktree(wt_path: Path) -> bool:
         if proc.returncode != 0 or not proc.stdout.strip():
             return False
         expected = (Path(proc.stdout.strip()).resolve() / "chaos-engine" / "store-snapshot").resolve()
-        return resolved == expected and _is_linked_worktree(wt_path)
+        if resolved != expected or not _is_linked_worktree(wt_path):
+            return False
+        # Must be detached HEAD (not a user branch checked out inside store-snapshot).
+        return _git(wt_path, "symbolic-ref", "--quiet", "HEAD").returncode != 0
     except OSError:
         return False
 
@@ -1067,6 +1072,10 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
     if _worktree_locked(wt_path):
         return f"refused `git worktree remove`: `{wt_path}` is locked (another session)"
     if _is_ce_store_snapshot_worktree(wt_path):
+        if forced:
+            snap_status = _git(wt_path, "status", "--porcelain", "--untracked-files=all")
+            if snap_status.returncode == 0 and snap_status.stdout.strip():
+                return f"refused `git worktree remove --force`: `{wt_path}` has local changes"
         return ""
     status = _git(wt_path, "status", "--porcelain", "--ignored", "--untracked-files=all")
     if status.returncode != 0:

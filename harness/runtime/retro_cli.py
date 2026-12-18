@@ -185,26 +185,43 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "distill":
+        import re as _re
+
         distill = _sibling("retro_distill.py")
         scrub_mod = _sibling("client_name_scrub.py")
         findings_raw: list[str] = []
         if args.file:
             try:
                 findings_raw = [
-                    ln.lstrip("-* ").strip()
+                    _re.sub(r"^\s*(?:[-*]\s+|\d+\.\s+)", "", ln).strip()
                     for ln in Path(args.file).read_text(encoding="utf-8").splitlines()
                     if ln.strip() and not ln.lstrip().startswith("#")
                 ]
             except OSError as exc:
                 print(str(exc), file=sys.stderr)
                 return 2
+        excluded_paths: list[str] = []
+        if args.manifest:
+            try:
+                manifest_doc = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+                if isinstance(manifest_doc, dict):
+                    for ex in manifest_doc.get("excludedPaths") or []:
+                        if isinstance(ex, str) and ex.strip():
+                            excluded_paths.append(os.path.expandvars(ex.strip()))
+            except (OSError, json.JSONDecodeError, UnicodeError):
+                pass
         denylist = scrub_mod.load_denylist(project)
-        res = distill.distill_retro_findings(
-            findings_raw,
-            Path(args.knowledge_dir),
-            denylist=denylist,
-            stage_only=not args.apply,
-        )
+        try:
+            res = distill.distill_retro_findings(
+                findings_raw,
+                Path(args.knowledge_dir),
+                excluded_paths=excluded_paths,
+                denylist=denylist,
+                stage_only=not args.apply,
+            )
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
         if args.manifest:
             res["manifest"] = distill.detect_manifest_staleness(
                 Path(args.manifest),

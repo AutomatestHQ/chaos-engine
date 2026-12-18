@@ -607,7 +607,8 @@ def maybe_spawn_worktree_graph_delta(cwd: Path, changed_paths: list[str]) -> str
     kept = [path for path in changed_paths if path and not str(path).startswith("harness/")][:25]
     if not kept:
         return "skipped"
-    state = cwd / ".chaos-engine-state"
+    state = _stores_state_dir(cwd)
+    state.mkdir(parents=True, exist_ok=True)
     stamp = state / "graph-delta.stamp"
     try:
         if stamp.is_file() and (time.time() - stamp.stat().st_mtime) < 15:
@@ -769,7 +770,13 @@ def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
             _git(cwd, "worktree", "remove", "--force", str(snapshot))
             removed = True
         except RuntimeError:
-            if snapshot.exists() and not snapshot.is_symlink():
+            if snapshot.is_symlink():
+                try:
+                    snapshot.unlink(missing_ok=True)
+                    removed = True
+                except OSError:
+                    pass
+            elif snapshot.exists():
                 shutil.rmtree(snapshot, ignore_errors=True)
                 removed = True
     try:
@@ -1292,23 +1299,7 @@ def refresh(
             primary = resolve_primary_root(cwd)
             snapshot = ensure_store_snapshot(cwd, common, revision)
             wall_cap = store_if_stale_wall_seconds() if if_stale else None
-            def _bounded_invoke(argv: list[str], run_cwd: Path):
-                completed = run_until_stalled(
-                    argv,
-                    cwd=run_cwd,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    stdin=subprocess.DEVNULL,
-                    wall_clock_seconds=wall_cap,
-                    max_wall_clock_seconds=wall_cap,
-                    extend_wall_on_progress=False,
-                )
-                if completed.returncode != 0:
-                    detail = (completed.stderr or completed.stdout or "command failed").strip()
-                    raise RuntimeError(detail or "command failed")
-                return completed.returncode
-            active_invoke = _bounded_invoke if (if_stale and invoke is subprocess.run and wall_cap is not None) else invoke
+            wall_tok = _ACTIVE_WALL_CAP.set((wall_cap, False) if (if_stale and wall_cap is not None) else None)
             try:
                 if "graphify" in selected and not _component_current(cwd, "graphify"):
                     scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
@@ -1318,7 +1309,7 @@ def refresh(
                             snapshot=snapshot,
                             scratch=scratch,
                             revision=revision,
-                            invoke=active_invoke,
+                            invoke=invoke,
                         )
                     finally:
                         shutil.rmtree(scratch, ignore_errors=True)
@@ -1328,7 +1319,7 @@ def refresh(
                         snapshot=snapshot,
                         primary=primary,
                         revision=revision,
-                        invoke=active_invoke,
+                        invoke=invoke,
                     )
                 if "memory" in selected and (not _component_current(cwd, "memory") or explicit_components):
                     _refresh_memory(
@@ -1336,12 +1327,14 @@ def refresh(
                         primary=primary,
                         common=common,
                         revision=revision,
-                        invoke=active_invoke,
+                        invoke=invoke,
                         explicit=explicit_components,
                     )
-            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            except (subprocess.TimeoutExpired, KeyboardInterrupt, SystemExit):
                 cleanup_store_snapshot(cwd, common)
                 raise
+            finally:
+                _ACTIVE_WALL_CAP.reset(wall_tok)
     except RefreshBusy:
         if not if_stale:
             raise

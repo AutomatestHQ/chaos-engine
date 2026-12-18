@@ -454,7 +454,11 @@ def main(argv: list[str] | None = None) -> int:
             print(str(error), file=sys.stderr)
             return 2
     elif args.project is not None and Path(args.project).expanduser().exists():
-        target_proj = _resolve_repo_root(args.project)
+        try:
+            target_proj = _resolve_repo_root(args.project)
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 2
     if args.scope == "overlay":
         import runtime.explore as explore_mod
 

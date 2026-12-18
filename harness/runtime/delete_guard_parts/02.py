@@ -1446,17 +1446,35 @@ _RECREATABLE_IGNORED_NAMES = frozenset({
 })
 
 
+def _contains_nested_git(path: Path) -> bool:
+    if path.is_symlink():
+        return True
+    if not path.is_dir():
+        return False
+    for _root, dirs, files in os.walk(path, followlinks=False):
+        if ".git" in dirs or ".git" in files:
+            return True
+        for name in dirs:
+            if (Path(_root) / name).is_symlink():
+                return True
+    return False
+
+
 def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[str]) -> bool:
-    """True when every status line under *path* is gitignored (``!!``) and inside a known venv/cache dir."""
+    """True when every status line under *path* is gitignored (``!!``), inside a known cache root, and has no nested ``.git``."""
     if not dirty_lines or not all(line.startswith("!! ") for line in dirty_lines):
+        return False
+    if path.is_symlink():
         return False
     try:
         rel = path.resolve().relative_to(top.resolve())
     except (OSError, ValueError):
         return False
-    if not rel.parts:
+    if not rel.parts or rel.parts[-1] not in _RECREATABLE_IGNORED_NAMES and rel.parts[0] not in _RECREATABLE_IGNORED_NAMES:
         return False
-    return any(part in _RECREATABLE_IGNORED_NAMES for part in rel.parts)
+    if _contains_nested_git(path):
+        return False
+    return True
 
 
 def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:

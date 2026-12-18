@@ -30,7 +30,7 @@ Canonical index of every executable script in `addons/design-skills/scripts/` so
 - `brief_contract.py` — Validate structured creative brief contracts before production begins.
 - `design_round.py` — Manage iterative design review rounds and screenshot capture sets.
 - `blind_ab_pair.py` — Generate randomized blind A/B pairs for impartial visual/audio preference checks.
-- `c2pa_provenance.py` — Attach and verify C2PA content provenance metadata on generated media assets (workflow & `PROVENANCE.md` template: [`ai-asset-provenance.md`](ai-asset-provenance.md)).
+- `c2pa_provenance.py` — Attach and verify C2PA content provenance metadata on generated media assets (workflow & `PROVENANCE.md` template: [`ai-asset-provenance.md`](../../artcraft-suite/references/ai-asset-provenance.md)).
 - `deck_audit.py` — Audit presentation slide decks (`.pptx`/source) for spacing, contrast, and typography parity.
 - `glyph_coverage.py` — Check font files for required Latin/Arabic/UI glyph coverage before rendering.
 - `title_scope_gate.py` — Verify title-card scope, word count, and visual hierarchy budgets.
