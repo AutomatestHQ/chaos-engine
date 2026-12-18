@@ -1074,7 +1074,9 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
     if _is_ce_store_snapshot_worktree(wt_path):
         if forced:
             snap_status = _git(wt_path, "status", "--porcelain", "--untracked-files=all")
-            if snap_status.returncode == 0 and snap_status.stdout.strip():
+            if snap_status.returncode != 0:
+                return f"refused `git worktree remove --force`: git status failed for `{wt_path}`"
+            if snap_status.stdout.strip():
                 return f"refused `git worktree remove --force`: `{wt_path}` has local changes"
         return ""
     status = _git(wt_path, "status", "--porcelain", "--ignored", "--untracked-files=all")

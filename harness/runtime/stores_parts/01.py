@@ -1297,10 +1297,13 @@ def refresh(
             if current() and not (explicit_components and "memory" in selected):
                 return 0
             primary = resolve_primary_root(cwd)
-            snapshot = ensure_store_snapshot(cwd, common, revision)
             wall_cap = store_if_stale_wall_seconds() if if_stale else None
-            wall_tok = _ACTIVE_WALL_CAP.set((wall_cap, False) if (if_stale and wall_cap is not None) else None)
+            deadline = (time.monotonic() + wall_cap) if (if_stale and wall_cap is not None) else None
+            wall_tok = _ACTIVE_WALL_CAP.set(
+                (wall_cap, wall_cap is None, deadline) if if_stale else None
+            )
             try:
+                snapshot = ensure_store_snapshot(cwd, common, revision)
                 if "graphify" in selected and not _component_current(cwd, "graphify"):
                     scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
                     try:

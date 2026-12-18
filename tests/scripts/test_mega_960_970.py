@@ -177,6 +177,15 @@ class TestRetroDistill968(unittest.TestCase):
             self.assertIn(("head", "missing-recorded-head"), issues)
             self.assertIn(("version", "missing-recorded-version"), issues)
             self.assertIn(("entrypoints", "unsafe-entrypoint"), issues)
+            # Empty path & string entrypoints must NOT audit cwd or iterate characters.
+            m3 = Path(tmp) / "m3.json"
+            m3.write_text(json.dumps({"repos": [{"name": "empty-path", "path": "", "entrypoints": "abc"}]}), encoding="utf-8")
+            r3 = rd.detect_manifest_staleness(m3, apply=False)
+            self.assertIn(("path", "missing-repo-root"), {(d["field"], d.get("issue")) for d in r3["drift"]})
+            m4 = Path(tmp) / "m4.json"
+            m4.write_text(json.dumps({"repos": [{"name": "bad-eps", "path": str(repo), "entrypoints": "abc"}]}), encoding="utf-8")
+            r4 = rd.detect_manifest_staleness(m4, apply=False)
+            self.assertIn(("entrypoints", "invalid-entrypoints"), {(d["field"], d.get("issue")) for d in r4["drift"]})
 
     def test_scrub_no_false_positives_and_retro_cli_distill(self) -> None:
         # Ordinary identifiers must never be corrupted.
@@ -184,12 +193,43 @@ class TestRetroDistill968(unittest.TestCase):
             rd.scrub_distill_text("Check skill_name skip_tests skeleton_key pkill_worker"),
             "Check skill_name skip_tests skeleton_key pkill_worker",
         )
-        # Newly covered secrets/paths must be redacted cleanly.
-        leak = "Leak ghr_1234567890abcdef glpat-1234567890abcdef auth=dummyval1234 /media/alice/w/a.py C:/Users/alice/repo /opt/secret/cfg.yml"
+        # Newly covered secrets/paths (incl. quoted multi-word secrets, Basic auth, URL userinfo) must be redacted cleanly.
+        leak = (
+            'Leak ghr_1234567890abcdef glpat-1234567890abcdef auth=dummyval1234 '
+            'secret="my super secret phrase" Authorization: Basic dXNlcjpwYXNzMTIz '
+            'https://admin:s3cr3tp4ss@internal.local/api '
+            '/media/alice/w/a.py C:/Users/alice/repo /opt/secret/cfg.yml'
+        )
         scrubbed = rd.scrub_distill_text(leak)
-        for bad in ("ghr_1234567890abcdef", "glpat-1234567890abcdef", "dummyval1234", "/media/alice", "C:/Users/alice", "/opt/secret"):
+        for bad in (
+            "ghr_1234567890abcdef",
+            "glpat-1234567890abcdef",
+            "dummyval1234",
+            "my super secret phrase",
+            "dXNlcjpwYXNzMTIz",
+            "s3cr3tp4ss",
+            "/media/alice",
+            "C:/Users/alice",
+            "/opt/secret",
+        ):
             self.assertNotIn(bad, scrubbed)
         self.assertEqual(rd.route_pillar("Monthly budget review with sponsor"), "business")
+        self.assertEqual(rd.route_pillar("Monthly pricing cap for customer SLA"), "business")
+        # Symlink target & symlink parent refused atomically.
+        with tempfile.TemporaryDirectory() as tmp:
+            victim = Path(tmp) / "victim.txt"
+            victim.write_text("SAFE", encoding="utf-8")
+            link = Path(tmp) / "out.md"
+            link.symlink_to(victim)
+            with self.assertRaises(ValueError):
+                rd._atomic_write_text(link, "OVERWRITTEN")
+            self.assertEqual(victim.read_text(encoding="utf-8"), "SAFE")
+            sym_dir = Path(tmp) / "symdir"
+            target_dir = Path(tmp) / "realdir"
+            target_dir.mkdir()
+            sym_dir.symlink_to(target_dir)
+            with self.assertRaises(ValueError):
+                rd._atomic_write_text(sym_dir / "note.md", "X")
         # End-to-end CLI smoke preserving **bold** markdown and honoring manifest excludedPaths.
         with tempfile.TemporaryDirectory() as tmp:
             notes = Path(tmp) / "notes.md"
@@ -219,6 +259,53 @@ class TestRetroDistill968(unittest.TestCase):
             out = json.loads(proc.stdout)
             self.assertTrue(out["routed"][0]["text"].startswith("**Bold rule:**"))
             self.assertNotIn("/custom/private", out["routed"][0]["text"])
+            # Corrupt --manifest with --apply must fail closed (exit 2) without writing unscrubbed files.
+            bad_m = Path(tmp) / "bad_manifest.json"
+            bad_m.write_text("{corrupt", encoding="utf-8")
+            kdir2 = Path(tmp) / "knowledge2"
+            fail_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(HARNESS / "tool.py"),
+                    "retro",
+                    "distill",
+                    "--file",
+                    str(notes),
+                    "--knowledge-dir",
+                    str(kdir2),
+                    "--manifest",
+                    str(bad_m),
+                    "--apply",
+                    "--json",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(fail_proc.returncode, 2)
+            self.assertFalse(kdir2.exists())
+            # Symlink --manifest with --apply must fail closed (exit 2).
+            sym_m = Path(tmp) / "sym_manifest.json"
+            sym_m.symlink_to(manifest)
+            sym_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(HARNESS / "tool.py"),
+                    "retro",
+                    "distill",
+                    "--file",
+                    str(notes),
+                    "--knowledge-dir",
+                    str(kdir2),
+                    "--manifest",
+                    str(sym_m),
+                    "--apply",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(sym_proc.returncode, 2)
 
 
 class TestHooksAndStores969(unittest.TestCase):
@@ -241,15 +328,29 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertEqual(dg._script_targets([cmd], parent), [])
             self.assertIsNone(dg._product_edit_path(r"(?:Bearer\s+abc/def)", parent))
             self.assertIsNone(dg._product_edit_path("# Title\n\nknowledge/a.md", parent))
-            # Negative: forged argparse comment, print('--help'), top-level write, or extra args must NOT skip.
-            self.assertFalse(dg._script_invoked_for_help_dg("# argparse\nPath('src/app.py').write_text('x')\n", ["--help"]))
-            self.assertFalse(dg._script_invoked_for_help_dg("print('--help')\nPath('x.py').write_text('1')\n", ["--help"]))
-            self.assertFalse(dg._script_invoked_for_help_dg("import argparse\nfrom pathlib import Path\nPath('x.py').write_text('1')\nargparse.ArgumentParser().parse_args()\n", ["--help"]))
+            # Negative: forged argparse comment, print('--help'), top-level write, extra args,
+            # AND all 7 R2 AST bypass shapes must NOT skip.
+            bypass_cases = (
+                "# argparse\nPath('src/app.py').write_text('x')\n",
+                "print('--help')\nPath('x.py').write_text('1')\n",
+                "import argparse\nfrom pathlib import Path\nPath('x.py').write_text('1')\nargparse.ArgumentParser().parse_args()\n",
+                "import argparse\ndef w(): open('src/pwn.py','w').write('x')\nw()\nargparse.ArgumentParser().parse_args()\n",
+                "import argparse\nclass X: open('src/pwn.py','w').write('x')\nargparse.ArgumentParser().parse_args()\n",
+                "import argparse\ndef f(x=open('src/pwn.py','w').write('x')): pass\nargparse.ArgumentParser().parse_args()\n",
+                "import argparse\n@open('src/pwn.py','w').write\ndef f(): pass\nargparse.ArgumentParser().parse_args()\n",
+                "import argparse\nfn = open\nfn('src/pwn.py','w').write('x')\nargparse.ArgumentParser().parse_args()\n",
+                "import argparse, subprocess\nsubprocess.run(['touch','src/pwn.py'])\nargparse.ArgumentParser().parse_args()\n",
+                "import argparse\ndef go(): open('src/pwn.py','w').write('x')\nif __name__=='__main__': go(); argparse.ArgumentParser().parse_args()\n",
+            )
+            for snippet in bypass_cases:
+                self.assertFalse(dg._script_invoked_for_help_dg(snippet, ["--help"]), f"bypassed: {snippet!r}")
             self.assertFalse(dg._script_invoked_for_help_dg("import argparse\nargparse.ArgumentParser().parse_args()\n", ["write", "--help"]))
-            # Dynamic routes & >6-word spaced paths must stay detected.
+            # Dynamic routes, Windows backslash paths with \n prefix, extensionless & >6-word spaced paths stay detected.
             self.assertIsNotNone(dg._product_edit_path("app/users/[id]/page.tsx", parent / "child"))
             self.assertIsNotNone(dg._product_edit_path("src/routes/[...rest]/+page.svelte", parent / "child"))
             self.assertIsNotNone(dg._product_edit_path("a b c d e f g/app.py", parent / "child"))
+            self.assertIsNotNone(dg._product_edit_path(r"src\notes.md", parent / "child"))
+            self.assertIsNotNone(dg._product_edit_path("docs/my very long draft release notes file", parent / "child"))
 
     def test_cd_relative_path_targets_child_repo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -258,11 +359,19 @@ class TestHooksAndStores969(unittest.TestCase):
             cmd = "cd child && mkdir -p build/out"
             targets = dg._script_targets([cmd], parent)
             self.assertEqual(targets, [(child / "build" / "out").resolve().as_posix()])
-            # cd flags (-P, -L, --) resolve to target dir, not flag token.
+            # cd flags (-P, -L, -Pe, --) resolve to target dir, not flag token.
             self.assertEqual(dg._statement_cd_target("cd -P child", parent), child.resolve())
+            self.assertEqual(dg._statement_cd_target("cd -Pe child", parent), child.resolve())
             self.assertEqual(dg._statement_cd_target("cd -L -- child", parent), child.resolve())
             self.assertEqual(rj._command_target_paths(("cd -P sibling",)), ["sibling"])
+            self.assertEqual(rj._command_target_paths(("cd -Pe sibling",)), ["sibling"])
             self.assertEqual(rj._command_target_paths(("cd -- sibling",)), ["sibling"])
+            # Non-head `cd` inside commit messages must NOT be treated as a target path.
+            self.assertEqual(rj._command_target_paths(('git commit -m "fix cd src/app.py"',)), [])
+            # Subshell cd wrapper stays scoped to the subshell.
+            sub_targets = dg._script_targets(["(cd child && mkdir -p a/b) && mkdir -p c/d"], parent)
+            self.assertIn((child / "a" / "b").resolve().as_posix(), sub_targets)
+            self.assertIn((parent / "c" / "d").resolve().as_posix(), sub_targets)
             # Heredoc after cd resolves relative paths against the cd target.
             hd_cmd = f"cd {child} && python3 - <<EOF\nopen('src/rel.py', 'w').write('x')\nEOF"
             self.assertEqual(dg._script_targets([hd_cmd], parent), [(child / "src" / "rel.py").resolve().as_posix()])
@@ -303,17 +412,38 @@ class TestHooksAndStores969(unittest.TestCase):
             untracked.write_text("keep me\n", encoding="utf-8")
             self.assertEqual(del_guard._git_reason(repo / ".venv", repo), "")
             self.assertTrue(del_guard._git_reason(untracked, repo))
+            # Negative: force-tracked clean file inside ignored .venv must NOT be exempted.
+            keep_tracked = repo / ".venv" / "KEEP_TRACKED.txt"
+            keep_tracked.write_text("tracked\n", encoding="utf-8")
+            _git(repo, "add", "-f", ".venv/KEEP_TRACKED.txt")
+            _git(repo, "commit", "-m", "track inside venv")
+            self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
+            _git(repo, "rm", "--cached", ".venv/KEEP_TRACKED.txt")
+            _git(repo, "commit", "-m", "untrack inside venv")
+            keep_tracked.unlink()
+            # Negative: symlink inside ignored .venv must NOT be exempted.
+            sym_in_venv = repo / ".venv" / "dangling"
+            sym_in_venv.symlink_to(repo / "missing-target")
+            self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
+            sym_in_venv.unlink()
             # Negative: nested .git inside ignored .venv must NOT be exempted.
             nested_repo = repo / ".venv" / "src" / "editable-pkg"
             nested_repo.mkdir(parents=True)
             (nested_repo / ".git").mkdir()
             self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
-            # Store snapshot detached worktree is removable cleanly; named branch is NOT exempted.
+            # Store snapshot detached worktree is removable cleanly; named branch is NOT exempted; rc!=0 fails closed.
             head = _git(repo, "rev-parse", "HEAD").stdout.strip()
             snap = repo / ".git" / "chaos-engine" / "store-snapshot"
             snap.parent.mkdir(parents=True, exist_ok=True)
             _git(repo, "worktree", "add", "--detach", str(snap), head)
             self.assertEqual(del_guard._worktree_remove_reason(snap, forced=False), "")
+            real_git = del_guard._git
+            with mock.patch.object(
+                del_guard,
+                "_git",
+                side_effect=lambda cwd, *a: subprocess.CompletedProcess(a, 128, "", "fatal") if a and a[0] == "status" else real_git(cwd, *a),
+            ):
+                self.assertTrue(del_guard._worktree_remove_reason(snap, forced=True))
             _git(snap, "checkout", "-b", "user-work")
             self.assertFalse(del_guard._is_ce_store_snapshot_worktree(snap))
             _git(snap, "checkout", "--detach", head)

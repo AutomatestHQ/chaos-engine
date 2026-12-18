@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import secrets
 import subprocess  # nosec B404 - fixed read-only git rev-parse argv, no shell.
 from pathlib import Path
 from typing import Any
@@ -21,7 +23,7 @@ PILLAR_FILES: dict[str, str] = {
 _PILLAR_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "invariant",
-        re.compile(r"\b(invariant|gotcha|never\b|must\s+not|contract|freeze|budget\s+cap|size_cap|bundle_cap|ceiling|cap|hard\s+rule)\b", re.I),
+        re.compile(r"\b(invariant|gotcha|never\b|must\s+not|contract|freeze|budget\s+cap|size_cap|bundle_cap|ceiling|hard\s+rule)\b", re.I),
     ),
     (
         "architecture",
@@ -38,19 +40,20 @@ _PILLAR_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _SECRET_RE = re.compile(
-    r"(?:(?<![A-Za-z0-9_])Bearer\s+[A-Za-z0-9._\-]{12,}"
+    r"(?:(?<![A-Za-z0-9_])(?:Bearer|Basic)\s+[A-Za-z0-9._\-+/=]{6,}"
     r"|(?<![A-Za-z0-9_])(?:sk-|sk_(?:live|test)_|pk_(?:live|test)_|rk_(?:live|test)_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AKIA)[A-Za-z0-9_\-]{8,}"
     r"|(?<![A-Za-z0-9_])AIza[A-Za-z0-9_\-]{16,}"
     r"|(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,}"
     r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----)"
 )
+_URL_USERINFO_RE = re.compile(r"(://)[^/\s:@]+:[^/\s@]+@")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _HOME_PATH_RE = re.compile(
     r"(?:[A-Za-z]:[\\/]Users[\\/][^\\/\s'\")]+|/(?:home|Users)/[^/\s'\")]+|/(?:media|mnt|opt|tmp|var|private)/[^\s'\")]+)"
 )
 _HRSD_RE = re.compile(r"\bhrsd-[A-Za-z0-9._-]+\b", re.I)
 _KV_SECRET_RE = re.compile(
-    r"(?i)((?:api[_-]?key|secret|password|passwd|access[_-]?token|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{4,})"
+    r"(?i)((?:api[_-]?key|secret|password|passwd|access[_-]?token|token|authorization|auth|credential)\s*[:=]\s*)(\"[^\"]+\"|'[^']+'|[^'\"\s,;]{4,})"
 )
 _PLACEHOLDER_CMD_RE = re.compile(r"^\s*(?:|todo|tbd|n/?a|none|placeholder|<[^>]+>|echo\s+.*todo.*)$", re.I)
 _STOPWORDS = frozenset({
@@ -83,6 +86,7 @@ def scrub_distill_text(text: str, *, excluded_paths: list[str] | tuple[str, ...]
     if not cleaned:
         return ""
     cleaned = _SECRET_RE.sub("[REDACTED]", cleaned)
+    cleaned = _URL_USERINFO_RE.sub(r"\1[REDACTED]@", cleaned)
     cleaned = _KV_SECRET_RE.sub(r"\1[REDACTED]", cleaned)
     for raw_ex in excluded_paths:
         ex = str(raw_ex or "").strip()
@@ -133,19 +137,26 @@ def _is_duplicate(candidate: str, existing: list[str], *, threshold: float = 0.7
     return False
 
 
-import os
-
-
 def _atomic_write_text(path: Path, text: str) -> None:
     if path.is_symlink():
         raise ValueError(f"refusing to write through symlink: {path}")
+    if path.parent.is_symlink():
+        raise ValueError(f"refusing to write inside symlinked directory: {path.parent}")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     try:
-        tmp.write_text(text, encoding="utf-8")
+        fd = os.open(tmp, flags, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        except Exception:
+            if tmp.exists() or tmp.is_symlink():
+                tmp.unlink(missing_ok=True)
+            raise
         os.replace(tmp, path)
     finally:
-        if tmp.exists():
+        if tmp.exists() or tmp.is_symlink():
             tmp.unlink(missing_ok=True)
 
 
@@ -283,7 +294,9 @@ def detect_manifest_staleness(
         if not isinstance(entry, dict):
             continue
         name = str(entry.get("name") or "").strip()
-        raw_path = roots.get(name) or (Path(entry["path"]) if isinstance(entry.get("path"), str) else None)
+        raw_path_field = entry.get("path")
+        raw_path_str = raw_path_field.strip() if isinstance(raw_path_field, str) else ""
+        raw_path = roots.get(name) or (Path(raw_path_str) if raw_path_str else None)
         if raw_path is None or not Path(raw_path).is_dir():
             drift.append({"repo": name, "field": "path", "issue": "missing-repo-root"})
             continue
@@ -317,7 +330,11 @@ def detect_manifest_staleness(
         if _PLACEHOLDER_CMD_RE.match(vcmd):
             drift.append({"repo": name, "field": "verifyCommand", "recorded": vcmd, "issue": "placeholder-or-empty"})
         rpath_resolved = rpath.resolve()
-        for ep in entry.get("entrypoints") or []:
+        raw_eps = entry.get("entrypoints")
+        if raw_eps is not None and not isinstance(raw_eps, list):
+            drift.append({"repo": name, "field": "entrypoints", "issue": "invalid-entrypoints"})
+            raw_eps = []
+        for ep in raw_eps or []:
             ep_str = str(ep or "").strip()
             if not ep_str:
                 continue

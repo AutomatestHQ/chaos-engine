@@ -202,14 +202,21 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         excluded_paths: list[str] = []
         if args.manifest:
+            mpath = Path(args.manifest)
+            if mpath.is_symlink() or not mpath.is_file():
+                print(f"invalid or missing manifest: {mpath}", file=sys.stderr)
+                return 2
             try:
-                manifest_doc = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
-                if isinstance(manifest_doc, dict):
-                    for ex in manifest_doc.get("excludedPaths") or []:
-                        if isinstance(ex, str) and ex.strip():
-                            excluded_paths.append(os.path.expandvars(ex.strip()))
-            except (OSError, json.JSONDecodeError, UnicodeError):
-                pass
+                manifest_doc = json.loads(mpath.read_text(encoding="utf-8"))
+                if not isinstance(manifest_doc, dict):
+                    print(f"invalid manifest (expected JSON object): {mpath}", file=sys.stderr)
+                    return 2
+                for ex in manifest_doc.get("excludedPaths") or []:
+                    if isinstance(ex, str) and ex.strip():
+                        excluded_paths.append(os.path.expandvars(ex.strip()))
+            except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+                print(f"manifest read/parse error: {exc}", file=sys.stderr)
+                return 2
         denylist = scrub_mod.load_denylist(project)
         try:
             res = distill.distill_retro_findings(
@@ -223,10 +230,17 @@ def main(argv: list[str] | None = None) -> int:
             print(str(exc), file=sys.stderr)
             return 2
         if args.manifest:
-            res["manifest"] = distill.detect_manifest_staleness(
-                Path(args.manifest),
-                apply=bool(args.apply),
-            )
+            try:
+                res["manifest"] = distill.detect_manifest_staleness(
+                    Path(args.manifest),
+                    apply=bool(args.apply),
+                )
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            if args.apply and res["manifest"].get("status") in {"missing", "invalid"}:
+                print(f"manifest check failed: {res['manifest'].get('status')}", file=sys.stderr)
+                return 2
         _emit(res, as_json=args.json, render_state="distilled")
         return 0
 

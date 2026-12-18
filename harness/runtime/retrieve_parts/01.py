@@ -196,7 +196,15 @@ def retrieve(
     if len(cleaned) > QUERY_MAX:
         raise ValueError(f"query exceeds {QUERY_MAX} characters")
     target_arg = repo if repo is not None else project
-    root = _resolve_repo_root(target_arg) if (repo is not None or (project is not None and Path(project).expanduser().exists())) else project_root(project)
+    if repo is not None:
+        root = _resolve_repo_root(target_arg)
+    elif project is not None:
+        try:
+            root = _resolve_repo_root(project) if Path(project).expanduser().exists() else project_root(project)
+        except ValueError:
+            root = project_root(project)
+    else:
+        root = project_root(None)
     if store is None and mode != "impact":
         receipt = _retrieve_routed(
             cleaned,

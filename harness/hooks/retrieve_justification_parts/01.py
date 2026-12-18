@@ -674,7 +674,12 @@ def _with_repo_flag(reason: str, project: Path, workspace_root: Path | None) -> 
         if _up_rj.is_user_payload_root(resolved_project):
             return reason
     except Exception:
-        if resolved_project.parent.name == "payload" and (resolved_project / "tool.py").is_file():
+        if (
+            resolved_project.name not in {".chaos-engine", "harness"}
+            and resolved_project.parent.name == "payload"
+            and (resolved_project / "tool.py").is_file()
+            and (resolved_project / "install.py").is_file()
+        ):
             return reason
     return re.sub(
         r"(retrieve\s+--store\s+graphify)",

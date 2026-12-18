@@ -1457,11 +1457,14 @@ def _contains_nested_git(path: Path) -> bool:
         for name in dirs:
             if (Path(_root) / name).is_symlink():
                 return True
+        for name in files:
+            if (Path(_root) / name).is_symlink():
+                return True
     return False
 
 
 def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[str]) -> bool:
-    """True when every status line under *path* is gitignored (``!!``), inside a known cache root, and has no nested ``.git``."""
+    """True when every status line under *path* is gitignored (``!!``), has no tracked files, inside a cache root, with no nested ``.git``."""
     if not dirty_lines or not all(line.startswith("!! ") for line in dirty_lines):
         return False
     if path.is_symlink():
@@ -1470,7 +1473,11 @@ def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[st
         rel = path.resolve().relative_to(top.resolve())
     except (OSError, ValueError):
         return False
-    if not rel.parts or rel.parts[-1] not in _RECREATABLE_IGNORED_NAMES and rel.parts[0] not in _RECREATABLE_IGNORED_NAMES:
+    if not rel.parts or (rel.parts[-1] not in _RECREATABLE_IGNORED_NAMES and rel.parts[0] not in _RECREATABLE_IGNORED_NAMES):
+        return False
+    # Fail closed if any clean git-tracked file sits inside the ignored cache dir.
+    tracked = _git(top, "ls-files", "--", str(path))
+    if tracked.returncode != 0 or tracked.stdout.strip():
         return False
     if _contains_nested_git(path):
         return False

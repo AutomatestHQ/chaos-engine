@@ -1664,12 +1664,17 @@ def _is_harness_script(resolved_script: Path) -> bool:
     return False
 
 
-_CD_VALUE_FLAGS_DG = frozenset({"-P", "-L", "-e", "-@"})
+_CD_FLAG_CHARS_DG = frozenset({"P", "L", "e", "@"})
+
+
+def _is_cd_flag_dg(tok: str) -> bool:
+    return tok.startswith("-") and len(tok) > 1 and tok != "--" and set(tok[1:]) <= _CD_FLAG_CHARS_DG
 
 
 def _statement_cd_target(statement: str, cwd: Path) -> Path | None:
+    stripped = statement.strip().lstrip("(").rstrip(")").strip()
     try:
-        words = shlex.split(statement)
+        words = shlex.split(stripped)
     except ValueError:
         return None
     if not words or words[0] not in {"cd", "chdir", "pushd"}:
@@ -1681,7 +1686,7 @@ def _statement_cd_target(statement: str, cwd: Path) -> Path | None:
         if tok == "--":
             idx += 1
             break
-        if tok in _CD_VALUE_FLAGS_DG:
+        if _is_cd_flag_dg(tok):
             idx += 1
             continue
         break
@@ -1701,8 +1706,21 @@ def _iter_statements_with_cwd_dg(command: str, cwd: Path) -> list[tuple[str, Pat
     out: list[tuple[str, Path]] = []
     cleaned = _strip_quoted_heredocs_dg(command)
     for statement in _split_shell_statements_dg(cleaned):
-        out.append((statement, cur))
-        next_dir = _statement_cd_target(statement, cur)
+        stripped = statement.strip()
+        # Handle simple single-level subshell wrappers like `(cd child && mkdir -p a/b) && mkdir -p c/d`.
+        if stripped.startswith("(") and not stripped.endswith(")"):
+            out.append((stripped.lstrip("(").strip(), cur))
+            nxt = _statement_cd_target(stripped.lstrip("(").strip(), cur)
+            if nxt is not None:
+                cur = nxt
+            continue
+        if stripped.endswith(")") and not stripped.startswith("("):
+            inner = stripped.rstrip(")").strip()
+            out.append((inner, cur))
+            cur = Path(cwd)
+            continue
+        out.append((stripped, cur))
+        next_dir = _statement_cd_target(stripped, cur)
         if next_dir is not None:
             cur = next_dir
     return out
@@ -1710,6 +1728,7 @@ def _iter_statements_with_cwd_dg(command: str, cwd: Path) -> list[tuple[str, Pat
 
 _READONLY_SCRIPT_FLAGS_DG = frozenset({"-h", "--help", "-V", "--version"})
 _HELP_MODULES_DG = frozenset({"argparse", "optparse", "click", "typer"})
+_DANGEROUS_HELP_NAMES_DG = frozenset({"open", "exec", "eval", "__import__", "compile", "system", "popen", "subprocess", "shutil", "os"})
 
 
 def _has_real_help_cli_ast(tree) -> bool:
@@ -1726,15 +1745,130 @@ def _has_real_help_cli_ast(tree) -> bool:
     return False
 
 
+def _expr_is_safe_help_expr(node, pa, local_funcs: set[str]) -> bool:
+    import ast
+
+    if node is None:
+        return True
+    # Reject any expression that mutates files, executes subprocesses, aliases builtins, or calls local helpers.
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Name) and sub.id in _DANGEROUS_HELP_NAMES_DG:
+            return False
+        if isinstance(sub, ast.Call):
+            if isinstance(sub.func, ast.Name) and (
+                sub.func.id in local_funcs or sub.func.id in _DANGEROUS_HELP_NAMES_DG
+            ):
+                return False
+            if isinstance(sub.func, ast.Attribute) and isinstance(sub.func.value, ast.Name) and sub.func.value.id in _DANGEROUS_HELP_NAMES_DG:
+                return False
+            try:
+                if pa.python_source_mutates_files(ast.unparse(sub)):
+                    return False
+            except Exception:
+                return False
+    return True
+
+
+def _is_main_guard_if(stmt) -> bool:
+    import ast
+
+    return (
+        isinstance(stmt, ast.If)
+        and isinstance(stmt.test, ast.Compare)
+        and isinstance(stmt.test.left, ast.Name)
+        and stmt.test.left.id == "__name__"
+        and len(stmt.test.ops) == 1
+        and isinstance(stmt.test.ops[0], ast.Eq)
+        and len(stmt.test.comparators) == 1
+        and isinstance(stmt.test.comparators[0], ast.Constant)
+        and stmt.test.comparators[0].value == "__main__"
+    )
+
+
+def _is_parse_args_stmt(stmt) -> bool:
+    import ast
+
+    for sub in ast.walk(stmt):
+        if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "parse_args":
+            return True
+    return False
+
+
 def _top_level_has_mutation(tree, pa) -> bool:
     import ast
 
-    def _stmts_mutate(stmts: list) -> bool:
+    local_funcs: set[str] = {
+        n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+    def _alias_unsafe(stmt) -> bool:
+        targets = []
+        val = None
+        if isinstance(stmt, ast.Assign):
+            targets, val = stmt.targets, stmt.value
+        elif isinstance(stmt, ast.AnnAssign):
+            targets, val = [stmt.target], stmt.value
+        if val is not None and not _expr_is_safe_help_expr(val, pa, local_funcs):
+            return True
+        if targets and isinstance(val, ast.Name) and val.id in _DANGEROUS_HELP_NAMES_DG:
+            return True
+        return False
+
+    def _def_header_or_class_mutates(stmt) -> bool:
+        for dec in getattr(stmt, "decorator_list", ()):
+            if not _expr_is_safe_help_expr(dec, pa, local_funcs):
+                return True
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for d in list(stmt.args.defaults) + [x for x in stmt.args.kw_defaults if x is not None]:
+                if not _expr_is_safe_help_expr(d, pa, local_funcs):
+                    return True
+            return False
+        if isinstance(stmt, ast.ClassDef):
+            for base in list(stmt.bases) + [kw.value for kw in stmt.keywords]:
+                if not _expr_is_safe_help_expr(base, pa, local_funcs):
+                    return True
+            for member in stmt.body:
+                if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    if _def_header_or_class_mutates(member):
+                        return True
+                elif _stmts_mutate([member], stop_on_parse_args=False):
+                    return True
+            return False
+        return False
+
+    def _stmts_mutate(stmts: list, *, stop_on_parse_args: bool) -> bool:
         for stmt in stmts:
-            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Pass)):
                 continue
+            if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
+                continue
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if _def_header_or_class_mutates(stmt):
+                    return True
+                continue
+            if _is_main_guard_if(stmt):
+                if _stmts_mutate(stmt.body, stop_on_parse_args=True):
+                    return True
+                continue
+            if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                if _alias_unsafe(stmt):
+                    return True
+                if stop_on_parse_args and _is_parse_args_stmt(stmt):
+                    return False
+                continue
+            if stop_on_parse_args and _is_parse_args_stmt(stmt):
+                # Ensure no dangerous/local call executes inside the parse_args expression itself before parse_args.
+                if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
+                    for arg in list(stmt.value.args) + [kw.value for kw in stmt.value.keywords]:
+                        if not _expr_is_safe_help_expr(arg, pa, local_funcs):
+                            return True
+                    return False
             if isinstance(stmt, ast.If):
-                if _stmts_mutate(stmt.body) or _stmts_mutate(stmt.orelse):
+                if not _expr_is_safe_help_expr(stmt.test, pa, local_funcs):
+                    return True
+                if _stmts_mutate(stmt.body, stop_on_parse_args=stop_on_parse_args) or _stmts_mutate(
+                    stmt.orelse, stop_on_parse_args=stop_on_parse_args
+                ):
                     return True
                 continue
             try:
@@ -1743,13 +1877,16 @@ def _top_level_has_mutation(tree, pa) -> bool:
                 return True
             if pa.python_source_mutates_files(src):
                 return True
+            for sub in ast.walk(stmt):
+                if isinstance(sub, ast.Call) and not _expr_is_safe_help_expr(sub, pa, local_funcs):
+                    return True
         return False
 
-    return _stmts_mutate(tree.body)
+    return _stmts_mutate(tree.body, stop_on_parse_args=True)
 
 
 def _script_invoked_for_help_dg(script_text: str, trailing_args: list[str]) -> bool:
-    """True only for standalone ``-h/--help/-V/--version`` on an AST-verified CLI with no top-level writes."""
+    """True only for standalone ``-h/--help/-V/--version`` on an AST-verified CLI with zero pre-parse mutations."""
     import ast
 
     if len(trailing_args) != 1 or trailing_args[0] not in _READONLY_SCRIPT_FLAGS_DG:
@@ -1839,30 +1976,8 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
     sources: list[str] = []
     for statement, eff_cwd in _iter_statements_with_cwd_dg(command, cwd):
         sources.extend(_python_sources_for_statement(statement, eff_cwd))
-    if "<<" in command and ("\n" in command or "\r" in command):
-        lines = command.splitlines()
-        li = 0
-        while li < len(lines):
-            opener = lines[li]
-            match = _unquoted_heredoc_match_dg(opener)
-            if match is None:
-                li += 1
-                continue
-            delim = match.group("delim")
-            before_op, _, after_op = opener.partition(match.group(0))
-            li += 1
-            body_lines: list[str] = []
-            while li < len(lines):
-                body_line = lines[li]
-                li += 1
-                if body_line.strip() == delim:
-                    break
-                body_lines.append(body_line)
-            head_toks = _heredoc_pipeline_tokens_dg(before_op, after_op)
-            if any(_PY_BIN.fullmatch(Path(tok).name) is not None for tok in head_toks):
-                body_text = "\n".join(body_lines).strip()
-                if body_text:
-                    sources.append(body_text[:_SCRIPT_READ_MAX])
+    for body_text, _eff_cwd in _python_heredoc_sources(command, cwd):
+        sources.append(body_text)
     return sources
 
 
@@ -1875,9 +1990,9 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
         return None
     if "/" not in text and "\\" not in text:
         return None
-    if any(ch in _NON_PATH_CHARS_DG for ch in text) or "(?:" in text or "^(" in text or "\\n" in text:
+    if any(ch in _NON_PATH_CHARS_DG for ch in text) or "(?:" in text or "^(" in text:
         return None
-    if " " in text and len(text.split()) > 6 and not re.search(r"\.[A-Za-z0-9]{1,10}$", text):
+    if " " in text and len(text.split()) > 6 and (": " in text or ". " in text):
         return None
     path = Path(text)
     if not path.is_absolute():

@@ -1807,7 +1807,7 @@ def store_max_wall_seconds() -> float | None:
 
 from contextvars import ContextVar
 
-_ACTIVE_WALL_CAP: ContextVar[tuple[float | None, bool] | None] = ContextVar("_ACTIVE_WALL_CAP", default=None)
+_ACTIVE_WALL_CAP: ContextVar[tuple[float | None, bool, float | None] | None] = ContextVar("_ACTIVE_WALL_CAP", default=None)
 
 
 def _run(
@@ -1819,9 +1819,19 @@ def _run(
 ) -> None:
     if runner is subprocess.run:
         active = _ACTIVE_WALL_CAP.get()
-        effective_max_wall = store_max_wall_seconds() if active is None else active[0]
-        extend_wall = True if active is None else active[1]
-        effective_wall = store_wall_seconds() if active is None else (active[0] if active[0] is not None else store_wall_seconds())
+        if active is None:
+            effective_max_wall = store_max_wall_seconds()
+            extend_wall = True
+            effective_wall = store_wall_seconds()
+        else:
+            cap_val, extend_wall, deadline = active
+            if cap_val is None:
+                effective_max_wall = None
+                effective_wall = store_wall_seconds()
+            else:
+                remaining = max(0.01, deadline - time.monotonic()) if deadline is not None else cap_val
+                effective_max_wall = remaining
+                effective_wall = min(store_wall_seconds() or remaining, remaining)
         completed = run_until_stalled(
             command,
             cwd=cwd,

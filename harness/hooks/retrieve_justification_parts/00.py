@@ -341,44 +341,51 @@ def _repo_root_for_target(path: Path) -> Path | None:
     return None
 
 
+def _is_cd_flag_rj(tok: str) -> bool:
+    return tok.startswith("-") and len(tok) > 1 and tok != "--" and set(tok[1:]) <= {"P", "L", "e", "@"}
+
+
 def _command_target_paths(commands: tuple[str, ...]) -> list[str]:
     import shlex
 
     found: list[str] = []
     for cmd in commands:
-        try:
-            tokens = shlex.split(str(cmd or ""), posix=(os.name != "nt"))
-        except ValueError:
-            tokens = str(cmd or "").split()
-        idx = 0
-        while idx < len(tokens):
-            tok = tokens[idx]
-            if tok in {"-C", "--project", "--repo"} and idx + 1 < len(tokens):
-                next_tok = tokens[idx + 1]
-                if next_tok not in {"--", "-", "~"} and not next_tok.startswith("$"):
-                    found.append(next_tok)
-                idx += 2
+        # Split into shell statements so `cd` is only recognized at statement head (never in commit messages).
+        for segment in re.split(r"(?:&&|\|\||[;\n\r])", str(cmd or "")):
+            seg = segment.strip().lstrip("(").rstrip(")").strip()
+            if not seg:
                 continue
-            if tok in {"cd", "chdir", "pushd"}:
-                j = idx + 1
-                while j < len(tokens) and tokens[j] in {"-P", "-L", "-e", "-@", "--"}:
-                    flag = tokens[j]
+            try:
+                tokens = shlex.split(seg, posix=(os.name != "nt"))
+            except ValueError:
+                tokens = seg.split()
+            if tokens and tokens[0] in {"cd", "chdir", "pushd"}:
+                j = 1
+                while j < len(tokens) and _is_cd_flag_rj(tokens[j]):
                     j += 1
-                    if flag == "--":
-                        break
+                if j < len(tokens) and tokens[j] == "--":
+                    j += 1
                 if j < len(tokens):
                     next_tok = tokens[j]
                     if next_tok not in {"-", "~"} and not next_tok.startswith("$"):
                         found.append(next_tok)
-                    idx = j + 1
-                else:
-                    idx += 1
-                continue
-            if tok.startswith(("--project=", "--repo=")):
-                found.append(tok.split("=", 1)[1])
-            elif not tok.startswith("-") and ("/" in tok or "\\" in tok):
-                found.append(tok)
-            idx += 1
+            idx = 0
+            while idx < len(tokens):
+                tok = tokens[idx]
+                if tok in {"-m", "--message"} and idx + 1 < len(tokens):
+                    idx += 2
+                    continue
+                if tok in {"-C", "--project", "--repo"} and idx + 1 < len(tokens):
+                    next_tok = tokens[idx + 1]
+                    if next_tok not in {"--", "-", "~"} and not next_tok.startswith("$"):
+                        found.append(next_tok)
+                    idx += 2
+                    continue
+                if tok.startswith(("--project=", "--repo=")):
+                    found.append(tok.split("=", 1)[1])
+                elif not tok.startswith("-") and ("/" in tok or "\\" in tok):
+                    found.append(tok)
+                idx += 1
     return found
 
 
@@ -1051,7 +1058,13 @@ def session_retrieve_gap(project: Path, session_id: str) -> str | None:
                 if _up_rj.is_user_payload_root(repo_path):
                     continue
             except Exception:
-                if repo_path.parent.name == "payload" and (repo_path / "tool.py").is_file():
+                rp = repo_path.resolve()
+                if (
+                    rp.name not in {".chaos-engine", "harness"}
+                    and rp.parent.name == "payload"
+                    and (rp / "tool.py").is_file()
+                    and (rp / "install.py").is_file()
+                ):
                     continue
             gap = _single_project_retrieve_gap(repo_path, session_id)
             if gap:

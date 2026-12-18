@@ -13,6 +13,7 @@ A delegate removes the worktree, local branch, and other artifacts it created be
 - **Worker reports are assertions, never proof.** Verify every executor claim against live state (live URL, confirmed ID, exact file path, merged commit SHA) before reporting Done; deliver usable results and links directly in the owner's thread (hidden worker output or board updates alone are not delivery).
 - **Distinct delivery states & honest shortfalls.** Report `drafted`, `attempted`, `submitted`, `delivered`, `bounced`, and `verified` separately. Report exact shortfalls instead of padding target counts with non-qualifying items. Never promise an ETA without a running job or named owner behind it — state the dependency (`waiting on <X>`).
 - **Idempotent post-interruption recovery.** After an interrupted helper, timeout, or usage cutoff, inspect live state and confirmations before retrying so external side effects (send, post, submit, delete) are never executed twice. Persist milestones in durable workspace paths and verify uptime/mtimes/binaries after resets.
+- **Hook-setup transparency.** Never silently pass `--no-user-hooks`, disable hooks, or route around hook lockouts without telling the owner first and receiving explicit direction.
 
 The reused orchestration loop is `chaos-engine/skills/local-agency/references/coach-loop.md`. That file coaches a local writer. It does not replace bot-entry or the Orchestrator role.
 
