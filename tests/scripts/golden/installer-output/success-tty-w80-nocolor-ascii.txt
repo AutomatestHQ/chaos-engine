@@ -1,32 +1,32 @@
 [?25l]9;4;1;50[?2026h[K
-[ChaosEngine 1.20261217.3] AutomatestHQ/chaos-engine@main[K
+[ChaosEngine 1.20261218.7] AutomatestHQ/chaos-engine@main[K
 [K
 [J[?2026l]9;4;1;50[?2026h[3F[K
-[ChaosEngine 1.20261217.3] AutomatestHQ/chaos-engine@main[K
+[ChaosEngine 1.20261218.7] AutomatestHQ/chaos-engine@main[K
 [K
   [-] Resolve source   running[K
       +- 0/3 | Elapsed 00:03[K
 [2m  [ ] Download source[0m[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[7F[K
-[ChaosEngine 1.20261217.3] AutomatestHQ/chaos-engine@main[K
+[ChaosEngine 1.20261218.7] AutomatestHQ/chaos-engine@main[K
 [K
   [+] Resolve source   00:02[K
 [2m  [ ] Download source[0m[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[6F[K
-[ChaosEngine 1.20261217.3] AutomatestHQ/chaos-engine@main[K
+[ChaosEngine 1.20261218.7] AutomatestHQ/chaos-engine@main[K
 [K
   [+] Resolve source   00:02[K
   [-] Download source  running[K
       +- 1/3 | Elapsed 00:07[K
 [2m  [ ] Install core[0m[K
 [J[?2026l]9;4;1;50[?2026h[7F[K
-[ChaosEngine 1.20261217.3] AutomatestHQ/chaos-engine@main[K
+[ChaosEngine 1.20261218.7] AutomatestHQ/chaos-engine@main[K
 [K
   [+] Resolve source   00:02[K
   [+] Download source  00:02[K
-[J[?2026l]9;4;0[5F[J[?25h[ChaosEngine 1.20261217.3] AutomatestHQ/chaos-engine@main (0123456789ab)
+[J[?2026l]9;4;0[5F[J[?25h[ChaosEngine 1.20261218.7] AutomatestHQ/chaos-engine@main (0123456789ab)
 
   [+] Resolve source   00:02
   [+] Download source  00:02

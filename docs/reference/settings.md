@@ -1,6 +1,6 @@
 # Settings reference
 
-Generated from the installer catalog and `runtime/env_registry.json`. Version 1.20261217.3.
+Generated from the installer catalog and `runtime/env_registry.json`. Version 1.20261218.7.
 Do not edit this page by hand. Run `python3 scripts/docs/gen_reference.py`.
 
 ## Opt-in and opt-out switches

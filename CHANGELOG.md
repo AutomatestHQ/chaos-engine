@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## 1.20261218.7 - 2026-12-18
+
 - Deliver `#948` (Hook precision, multi-repo subagent ergonomics, and orchestration resilience): ignore quoted heredoc bodies, `python3 -c` non-target string literals, `mkdir` octal mode arguments, and inline `$(cat <<'EOF')` substitution headers in `delegation_gate`, `guard_parts/01.py`, `guard_parts/03.py`, and `architect_intake.py`; inherit parent `paid` delegation and `retrieve` receipts across `:agent:` / `CHAOS_ENGINE_PARENT_SESSION_ID` subagent lineages, skip `-m module` argv and user-layer payload scripts in `_python_sources`, and walk `project_root` past non-existent target files; surface non-intrusive `SessionStart` / `tool.py update-check` payload-freshness notices when `user-receipt.json` lags `origin/main` on `harness/hooks` or `harness/runtime`; expand merged worktree cleanup allowlists (`delete_guard_parts/02.py`, `03.py`) for Remotion/test-generated dirs and tracked `custom.properties` preflight changes; and capture/aggregate subagent `## Enhancements` sections grouped by target repo in `session_scratch.py` and `learning_session.py`.
 
 ## 1.20261217.3 - 2026-12-17
