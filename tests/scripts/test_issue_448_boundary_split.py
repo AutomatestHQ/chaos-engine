@@ -204,11 +204,21 @@ def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
         'echo "$(cat <<\'EOF\'\nharmless\nEOF\ngit push --force origin main)"',
         "echo $(cat <<-'EOF'\nhi\n\tEOF\ngit push --force origin main)",
         "cat <<$'EOF'\nhi\nEOF\ngit push --force origin main",
+        "echo 'foo\\' && git push --force origin main",
+        'echo "foo\\\\" && git push --force origin main',
+        "echo $((1<<EOF))\ngit push --force origin main",
     ):
         assert ob.force_push_block(ROOT, fp) == "force-push-without-approval", fp
+    assert ob.relayed_delete_block(f'echo "$({c}\n{cl}\nEOF\n)" | bash') == "relayed-delete-code"
     for bad2 in (
         f"cat <<$'EOF'\nhi\nEOF\n{cl}",
         f"cat <<EO\\\nF\n$({d}ABC)\nEOF",
+        f"echo $((1<<EOF))\n{cl}",
+        f'echo "$({c}\n{cl}\nEOF\n)" | sh',
+        f"env -S 'bash -s' arg1 <<'EOF'\n{e}",
+        f"flock /tmp/lk sh <<'EOF'\n{e}",
+        f"doas -u root sh <<'EOF'\n{e}",
+        f"sudo --chroot / sh <<'EOF'\n{e}",
         f"stdbuf -o0 bash <<'EOF'\n{e}",
         f"time -o /tmp/t bash <<'EOF'\n{e}",
         f"exec -a name bash <<'EOF'\n{e}",

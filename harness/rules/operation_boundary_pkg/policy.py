@@ -571,6 +571,7 @@ _HEREDOC_SHELL_HEADS = frozenset(
     {
         "sh", "bash", "zsh", "dash", "ksh", "ash", "fish", "eval", "source", ".",
         "pwsh", "powershell", "cmd", "node", "ruby", "perl", "php", "osascript",
+        "lua", "deno", "bun", "tsx", "tclsh", "expect", "julia", "rscript", "make",
         "sh.exe", "bash.exe", "zsh.exe", "dash.exe", "ksh.exe", "ash.exe", "fish.exe",
         "pwsh.exe", "powershell.exe", "cmd.exe", "node.exe", "ruby.exe", "perl.exe", "php.exe",
     }
@@ -583,12 +584,17 @@ _WRAPPER_VAL_FLAGS = {
     "env": frozenset({"-u", "--unset", "-c", "--chdir", "-s", "--split-string", "-a"}),
     "timeout": frozenset({"-k", "--kill-after", "-s", "--signal"}),
     "nice": frozenset({"-n", "--adjustment"}),
-    "sudo": frozenset({"-u", "--user", "-g", "--group", "-c", "-d", "--chdir", "-h", "-p", "-r", "-t", "--role", "--type", "--command-timeout", "--other-user"}),
+    "sudo": frozenset({
+        "-u", "--user", "-g", "--group", "-c", "-d", "--chdir", "-h", "--host",
+        "-p", "--prompt", "-r", "--role", "-t", "--type",
+        "--chroot", "--close-from", "--command-timeout", "--other-user",
+    }),
+    "doas": frozenset({"-u", "-c"}),
     "time": frozenset({"-o", "-f", "--format", "--output"}),
     "exec": frozenset({"-a"}),
     "stdbuf": frozenset({"-o", "-e", "-i", "--output", "--error", "--input"}),
     "ionice": frozenset({"-n", "-p", "-c", "--class", "--classdata", "--pid", "--pgid", "--uid"}),
-    "flock": frozenset({"-w", "--timeout", "--wait", "-e", "--conflict-exit-code"}),
+    "flock": frozenset({"-w", "--timeout", "--wait", "-e", "--conflict-exit-code", "-c", "--command"}),
     "xargs": frozenset({"-i", "-a", "-n", "-p", "-d", "-e", "-l", "-s", "--arg-file", "--delimiter", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}),
 }
 _SCRIPT_EXTS = (
@@ -622,11 +628,31 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
                     idx += 1
                     break
                 if opt.startswith("-"):
+                    if base == "env" and opt in {"-S", "--split-string"} and idx + 1 < len(tokens):
+                        import shlex as _sx
+                        try:
+                            split_toks = _sx.split(tokens[idx + 1], posix=True)
+                        except ValueError:
+                            return "sh"
+                        return _effective_heredoc_head(split_toks + tokens[idx + 2 :], 0)
+                    if base == "env" and opt.startswith("--split-string="):
+                        import shlex as _sx
+                        try:
+                            split_toks = _sx.split(opt.partition("=")[2], posix=True)
+                        except ValueError:
+                            return "sh"
+                        return _effective_heredoc_head(split_toks + tokens[idx + 1 :], 0)
+                    if base == "flock" and opt in {"-c", "--command"} and idx + 1 < len(tokens):
+                        return "sh"
                     idx += 2 if opt.casefold() in val_flags else 1
                     continue
-                if base == "env" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", opt):
+                if base in {"env", "sudo"} and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", opt):
                     idx += 1
                     continue
+                if base == "flock":
+                    # First positional operand on flock is lockfile/fd, not the command.
+                    idx += 1
+                    break
                 if base == "timeout" and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", opt, re.IGNORECASE):
                     idx += 1
                     continue
@@ -716,7 +742,7 @@ def _scan_cs(tx, st):
             i += 1
         elif c == "\\" and i + 1 < n:
             i += 2
-        elif c == "#" and (i == st or tx[i - 1] in " \t\n\r"):
+        elif c == "#" and (i == st or tx[i - 1] in " \t\n\r;&|("):
             while i < n and tx[i] not in "\n\r":
                 i += 1
         elif tx.startswith("<<", i) and not _is_arith_shift(tx, i) and (f := _heredoc_delimiter(tx, i)) is not None:
@@ -747,6 +773,13 @@ def _strip_dq_cmdsub(tx, kw):
         c = tx[i]
         if q != "'" and c == "\\" and i + 1 < n: out.append(tx[i:i + 2]); i += 2; continue
         if q == '"' and tx.startswith("$(", i) and not _outer_sh("".join(out[:dq])) and (e := _scan_cs(tx, i + 2)) is not None:
+            tail = tx[e:]
+            close_q = tail.find('"')
+            after = tail[close_q + 1 :] if close_q >= 0 else ""
+            if any(tok in after for tok in ("|", ">", ";", "&&", "||", "`", "$(")):
+                out.append(c)
+                i += 1
+                continue
             inn = tx[i + 2:e - 1]
             out.append("$(" + "\n".join(strip_non_shell_heredocs(p, keep_unquoted_substitutions=kw) for p in (_raw_command_pieces(inn) or [inn])) + ")")
             i = e; continue

@@ -155,11 +155,7 @@ def _safe_temp_cleanup_ids(
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
             return _all_parts_slash_free(node.left) and _all_parts_slash_free(node.right)
         if isinstance(node, ast.JoinedStr) and node.values:
-            return all(
-                _all_parts_slash_free(part)
-                for part in node.values
-                if isinstance(part, ast.Constant)
-            )
+            return all(_all_parts_slash_free(part) for part in node.values)
         return False
 
     def _is_tmp_arg(node: ast.AST) -> bool:
@@ -183,17 +179,39 @@ def _safe_temp_cleanup_ids(
         )
         return matched and (not require_delete_false or _has_bool_kw(node, "delete", False))
 
-    # Disqualify shadowed/rebound tempfile factories anywhere in the AST.
+    # Disqualify shadowed/rebound tempfile factories anywhere in the AST (including args, imports, attr writes).
     bound_factories = mk_names | ntf_names | tf_mods
+
+    def _drop_factory(fname: str) -> None:
+        mk_names.discard(fname)
+        ntf_names.discard(fname)
+        tf_mods.discard(fname)
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in bound_factories and isinstance(node.ctx, (ast.Store, ast.Del)):
-            mk_names.discard(node.id)
-            ntf_names.discard(node.id)
-            tf_mods.discard(node.id)
+            _drop_factory(node.id)
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in tf_mods and isinstance(node.ctx, (ast.Store, ast.Del)):
+            _drop_factory(node.value.id)
+        elif isinstance(node, ast.arg) and node.arg in bound_factories:
+            _drop_factory(node.arg)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in bound_factories:
-            mk_names.discard(node.name)
-            ntf_names.discard(node.name)
-            tf_mods.discard(node.name)
+            _drop_factory(node.name)
+        elif isinstance(node, ast.ExceptHandler) and node.name in bound_factories:
+            _drop_factory(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name in bound_factories:
+            _drop_factory(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest in bound_factories:
+            _drop_factory(node.rest)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                bound = alias.asname or alias.name.split(".")[0]
+                is_canonical = (
+                    isinstance(node, ast.Import) and alias.name == "tempfile"
+                ) or (
+                    isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "tempfile" and alias.name in {"mkstemp", "NamedTemporaryFile"}
+                )
+                if not is_canonical and bound in bound_factories:
+                    _drop_factory(bound)
 
     def _scan_scope(scope: ast.AST, parent_disqualified: set[str] | None = None) -> set[str]:
         stores: dict[str, int] = {}
@@ -202,7 +220,7 @@ def _safe_temp_cleanup_ids(
         tmp_candidates: set[str] = set()
         ntf_candidates: set[str] = set()
         aliases: list[tuple[str, ast.AST]] = []
-        body = getattr(scope, "body", ())
+        body = (scope.body,) if isinstance(scope, ast.Lambda) else getattr(scope, "body", ())
         if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
             args = scope.args
             disqualified.update(
@@ -228,7 +246,21 @@ def _safe_temp_cleanup_ids(
             if isinstance(node, scope_nodes):
                 if hasattr(node, "name"):
                     disqualified.add(node.name)
-                if not isinstance(node, ast.Lambda):
+                if isinstance(node, ast.Lambda):
+                    child_prop = _scan_scope(node, disqualified)
+                    disqualified.update(child_prop)
+                    propagated.update(child_prop)
+                    stack.extend(node.args.defaults)
+                    stack.extend(d for d in node.args.kw_defaults if d is not None)
+                else:
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        stack.extend(node.decorator_list)
+                        stack.extend(node.args.defaults)
+                        stack.extend(d for d in node.args.kw_defaults if d is not None)
+                    elif isinstance(node, ast.ClassDef):
+                        stack.extend(node.decorator_list)
+                        stack.extend(node.bases)
+                        stack.extend(kw.value for kw in node.keywords)
                     child_prop = _scan_scope(node, disqualified)
                     disqualified.update(child_prop)
                     propagated.update(child_prop)
@@ -239,11 +271,19 @@ def _safe_temp_cleanup_ids(
                 elif isinstance(node.ctx, ast.Del):
                     disqualified.add(node.id)
             elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
-                if isinstance(node.value, ast.Name) and node.attr == "name":
+                if isinstance(node.value, ast.Name) and node.attr in {"name", "__dict__"}:
                     disqualified.add(node.value.id)
+                    propagated.add(node.value.id)
+            elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and node.value.attr == "__dict__" and isinstance(node.value.value, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                disqualified.add(node.value.value.id)
+                propagated.add(node.value.value.id)
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in {"setattr", "delattr"}:
                 if node.args and isinstance(node.args[0], ast.Name):
                     disqualified.add(node.args[0].id)
+                    propagated.add(node.args[0].id)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in {"__setattr__", "__delattr__"} and isinstance(node.func.value, ast.Name):
+                disqualified.add(node.func.value.id)
+                propagated.add(node.func.value.id)
             elif isinstance(node, (ast.Global, ast.Nonlocal)):
                 disqualified.update(node.names)
                 propagated.update(node.names)
@@ -383,22 +423,27 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
             mod = node.module or ""
             for alias in node.names:
                 bound = alias.asname or alias.name
-                if mod == "shutil" and alias.name == "rmtree":
+                if node.level == 0 and mod == "shutil" and alias.name == "rmtree":
                     direct_funcs[bound] = True
-                elif mod == "os" and alias.name in _OS_DELETE_FUNCS:
+                    unlink_funcs.discard(bound)
+                elif node.level == 0 and mod == "os" and alias.name in _OS_DELETE_FUNCS:
                     direct_funcs[bound] = False
                     if alias.name == "unlink":
                         unlink_funcs.add(bound)
-                elif mod == "tempfile" and alias.name == "mkstemp":
+                    else:
+                        unlink_funcs.discard(bound)
+                elif node.level == 0 and mod == "tempfile" and alias.name == "mkstemp":
                     mk_names.add(bound)
-                elif mod == "tempfile" and alias.name == "NamedTemporaryFile":
+                elif node.level == 0 and mod == "tempfile" and alias.name == "NamedTemporaryFile":
                     ntf_names.add(bound)
-                elif mod == "pathlib" and alias.name in _PATH_CTORS:
+                elif node.level == 0 and mod == "pathlib" and alias.name in _PATH_CTORS:
                     path_ctors.add(bound)
                 elif node.level == 0 and mod == "builtins" and alias.name == "getattr":
                     getattr_names.add(bound)
                 elif node.level == 0 and mod == "builtins" and alias.name == "vars":
                     vars_names.add(bound)
+                else:
+                    unlink_funcs.discard(bound)
         elif isinstance(node, ast.Assign):
             if _is_getattr_value(node.value, getattr_names, builtin_mods):
                 for target in node.targets:

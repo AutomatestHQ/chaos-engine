@@ -56,6 +56,9 @@ def test_linux_failures_scales_multiplicatively_with_floor_ms():
     for bad_floor in (float("nan"), float("inf"), float("-inf"), 0.0, -5.0):
         assert h(u, 45.1, bad_floor), bad_floor
     assert h(u, float("nan"), 10.5)
+    assert any("p95" in s for s in f({u: m(1.0, float("nan"))}, 10.5))
+    assert latency.compare_exit({"pre_bash": {"p50": 1.0, "p95": float("nan")}}, "windows", {"windows": {"pre_bash": {"p50": 100.0, "p95": 100.0}}}) == 1
+    assert latency.compare_exit({"pre_bash": {"p50": 1.0, "p95": 10.0}}, "windows", {"windows": {"pre_bash": {"p50": 100.0, "p95": float("inf")}}}) == 1
 
 
 def test_recorded_windows_or_macos_p95_over_20_percent_exits_nonzero():

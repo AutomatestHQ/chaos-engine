@@ -1095,19 +1095,25 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                 self.assertIn("takes explicit paths, not flags", e.getvalue())
                 self.assertEqual("", G.block_reason('PY=python3; "$PY" safe.py', d, d))
                 _w(d / "sysc.py", "import os; os.system('echo hi')\n")
+                _w(d / "imp_sys.py", "from os import system\nsystem('echo hi')\n")
                 for bad in (
                     'PY=python3; "$PY" -c "import os; os.unlink(\'x\')"',
                     'PY=python3; "$PY" del.py',
                     'PY=python3; "$PY" sysc.py',
+                    'PY=python3; "$PY" imp_sys.py',
                     'PY=python3; "$PY" /dev/stdin < del.py',
+                    'PY=python3; PY[0]=r; PY[0]+=m; "$PY" safe.py',
+                    'export PY=python3; bash -c \'A=r; B=m; PY="$A$B"; "$PY" precious.txt\'',
                     'for PY in rm; do "$PY" safe.py; done',
                     'PY=python3; printf -vPY rm; "$PY" safe.py',
                     'PY=python3; source x.sh; "$PY" safe.py',
                     'PY=rm; "$PY" foo',
+                    "gh issue create --title t --body-file - <<'EOF' | sh\nX=echo\nA=r; B=m; X=\"$A$B\"\n\"$X\" precious.txt\nEOF\n",
                 ):
                     self.assertNotEqual("", G.block_reason(bad, d, d), bad)
             self.assertFalse(G._command_has_delete_hint("gh issue create --title t --body-file - <<'EOF'\nrm unlink\nEOF\n"))
             self.assertTrue(G._command_has_delete_hint("gh issue comment 1 --body ok; bash <<'SH'\nX=rm; $X precious.txt\nSH\n"))
+            self.assertTrue(G._command_has_delete_hint("gh issue create --title t --body-file - <<'EOF' | sh\nrm x\nEOF\n"))
             self.assertTrue(G._command_has_delete_hint(f"gh issue create --title t --body-file - <<EOF\n$(rm -rf {d / 'loose'})\nEOF\n"))
         P, E = "import os,shutil,tempfile\nfrom pathlib import Path\n", "\ntry: pass\nexcept Exception: "
         EI = E.replace("\n", "\n ")
@@ -1119,11 +1125,17 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
             "def f(d):\n t=d.with_suffix('.tmp'); t=d" + EI + "t.unlink(missing_ok=True)",
             "def f(d):\n t=d.with_suffix('.tmp')" + EI + "shutil.rmtree(t)",
             "n=tempfile.NamedTemporaryFile(delete=False)\nn.name='precious.txt'" + E + "Path(n.name).unlink(missing_ok=True)",
+            "n=tempfile.NamedTemporaryFile(delete=False)\ndef h(): setattr(n,'name','precious.txt')\nh()" + E + "Path(n.name).unlink(missing_ok=True)",
+            "n=tempfile.NamedTemporaryFile(delete=False)\n(lambda: setattr(n,'name','precious.txt'))()" + E + "Path(n.name).unlink(missing_ok=True)",
             "_,t=tempfile.mkstemp()\ndef h():\n global t\n t='precious.txt'\nh()" + E + "Path(t).unlink(missing_ok=True)",
             "def f():\n _,t=tempfile.mkstemp()\n def h():\n  nonlocal t\n  t='precious.txt'\n h()" + EI + "Path(t).unlink(missing_ok=True)",
             "_,t=tempfile.mkstemp()\nmatch 'x':\n case t: pass" + E + "Path(t).unlink(missing_ok=True)",
             "from tempfile import mkstemp\nmkstemp=lambda:(0,'precious.txt')\n_,t=mkstemp()" + E + "Path(t).unlink(missing_ok=True)",
+            "from tempfile import mkstemp\ndef f(mkstemp):\n _,t=mkstemp()" + EI + "Path(t).unlink(missing_ok=True)",
+            "tempfile.mkstemp=lambda:(0,'precious.txt')\n_,t=tempfile.mkstemp()" + E + "Path(t).unlink(missing_ok=True)",
+            "from os import unlink\nfrom shutil import rmtree as unlink\n_,t=tempfile.mkstemp()" + E + "\n try: unlink(t)\n except OSError: pass",
             "def f(d):\n t=d.with_name('a/b'+'.tmp')" + EI + "t.unlink(missing_ok=True)",
+            "def f(d):\n t=d.with_name(f\"{'a/b'}.tmp\")" + EI + "t.unlink(missing_ok=True)",
         ):
             with self.assertRaises(G.Unsure, msg=bad): G._python_entries(P + bad)
 

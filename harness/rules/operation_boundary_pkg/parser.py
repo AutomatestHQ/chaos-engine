@@ -86,7 +86,7 @@ def _shell_statements(command: str) -> list[str]:
         cursor += 1
         while cursor < len(command):
             buf.append(command[cursor])
-            if command[cursor] == mark and command[cursor - 1] != "\\":
+            if command[cursor] == mark and (mark == "'" or not _escaped(command, cursor)):
                 return cursor + 1
             cursor += 1
         return cursor
@@ -95,7 +95,7 @@ def _shell_statements(command: str) -> list[str]:
         char = command[index]
         if quote:
             buf.append(char)
-            if char == quote and command[index - 1] != "\\":
+            if char == quote and (quote == "'" or not _escaped(command, index)):
                 quote = ""
             index += 1
             continue
@@ -822,7 +822,7 @@ def _comment_is_open(part: str) -> bool:
             index += 1
             continue
         if quote:
-            if char == quote and part[index - 1] != "\\":
+            if char == quote and (quote == "'" or not _escaped(part, index)):
                 quote = ""
             index += 1
             continue
@@ -855,6 +855,12 @@ def _heredoc_delimiter(text: str, index: int) -> tuple[str, int] | None:
     """Return the delimiter and the index after ``<<word`` when one starts here."""
     if not text.startswith("<<", index) or text.startswith("<<<", index):
         return None
+    # Skip arithmetic shift operators inside $((...)) (e.g., echo $((1<<EOF))).
+    prefix = text[:index]
+    if "$(( " in prefix or "$((" in prefix:
+        open_pos = prefix.rfind("$((")
+        if open_pos >= 0 and "))" not in prefix[open_pos + 3 :]:
+            return None
     cursor = index + 2
     if cursor < len(text) and text[cursor] == "-":
         cursor += 1
@@ -957,7 +963,7 @@ def _scan_braces(text: str, open_brace: int) -> int:
     while cursor < len(text):
         char = text[cursor]
         if quote:
-            if char == quote and text[cursor - 1] != "\\":
+            if char == quote and (quote == "'" or not _escaped(text, cursor)):
                 quote = ""
             cursor += 1
             continue
@@ -1129,7 +1135,7 @@ def _raw_command_pieces(command: str) -> list[str]:
             continue
         if quote:
             buf.append(char)
-            if char == quote and text[index - 1] != "\\":
+            if char == quote and (quote == "'" or not _escaped(text, index)):
                 quote = ""
             index += 1
             continue
@@ -1245,7 +1251,9 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
                 body_buf: list[str] = []
                 index = _consume_heredoc(text, index, delim, body_buf, strip_tabs)
                 body_text = "".join(body_buf)
-                if keep_unquoted_substitutions and not quoted_delim and ("$(" in body_text or "`" in body_text):
+                if keep_unquoted_substitutions and not quoted_delim and (
+                    "$(" in body_text or "`" in body_text or re.search(r"\$\\\r?\n\(", body_text)
+                ):
                     out.append(body_text)
                 else:
                     out.append(f"{delim}\n")

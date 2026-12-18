@@ -135,7 +135,7 @@ def _bench_env(project: Path) -> dict[str, str]:
                 pyc_base = shm
         except OSError:
             pass
-    env["PYTHONPYCACHEPREFIX"] = str(pyc_base / f"ce-hook-latency-pyc-{os.getpid()}")
+    env["PYTHONPYCACHEPREFIX"] = tempfile.mkdtemp(dir=str(pyc_base), prefix="ce-hook-latency-pyc-")
     return env
 
 def _once(event: str, payload: str, cwd: Path, env: dict[str, str] | None = None) -> float:
@@ -220,6 +220,14 @@ def floor_ms(samples: int = 5) -> float:
     return statistics.median(probes)
 
 
+def _exceeds_cap(value: object, cap: float) -> bool:
+    try:
+        num = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return True
+    return not math.isfinite(num) or not math.isfinite(cap) or num > cap
+
+
 def linux_failures(
     report: dict[str, dict[str, float]],
     *,
@@ -233,16 +241,16 @@ def linux_failures(
     failures: list[str] = []
     for name, budget in LINUX_BUDGETS.items():
         row = report.get(name)
-        if row is None:
+        if not isinstance(row, dict) or "p50" not in row or "p95" not in row:
             failures.append(f"{name} missing")
             continue
         p50 = float(row["p50"])
         p95 = float(row["p95"])
         p50_cap = budget["p50"] * raw_scale
         p95_cap = budget["p95"] * raw_scale
-        if not math.isfinite(p50) or p50 > p50_cap:
+        if _exceeds_cap(p50, p50_cap):
             failures.append(f"{name} p50 {p50:.1f} > {p50_cap:.1f}")
-        if not math.isfinite(p95) or p95 > p95_cap:
+        if _exceeds_cap(p95, p95_cap):
             failures.append(f"{name} p95 {p95:.1f} > {p95_cap:.1f}")
     return failures
 
@@ -282,8 +290,8 @@ def other_os_failures(report: dict[str, dict[str, float]]) -> list[str]:
         if not isinstance(baseline, dict) or "p95" not in baseline:
             continue
         cap = float(baseline["p95"]) * 1.2
-        if row["p95"] > cap:
-            failures.append(f"{name} p95 {row['p95']:.1f} > {cap:.1f}")
+        if _exceeds_cap(row.get("p95"), cap):
+            failures.append(f"{name} p95 {row.get('p95')!r} > {cap:.1f}")
     return failures
 
 
@@ -311,16 +319,17 @@ def self_check() -> int:
 def main(argv: list[str]) -> int:
     if "--self-check" in argv:
         return self_check()
-    samples = int(os.environ.get("CHAOS_ENGINE_HOOK_LATENCY_N", "30"))
+    samples = max(1, int(os.environ.get("CHAOS_ENGINE_HOOK_LATENCY_N", "30")))
     report = measure(samples)
     interpreter_floor = floor_ms()
+    _rnd = lambda v: round(float(v), 3) if math.isfinite(float(v)) else None
     summary = {
         "os": _os_key(),
         "python": platform.python_version(),
-        "floor_ms": round(interpreter_floor, 3),
+        "floor_ms": _rnd(interpreter_floor),
         "launch": "<wt>/hooks/launch.py",
         "payloads": {
-            name: {key: round(value, 3) for key, value in row.items()} for name, row in report.items()
+            name: {key: _rnd(value) for key, value in row.items()} for name, row in report.items()
         },
     }
     text = json.dumps(summary, indent=2, sort_keys=True)
@@ -356,7 +365,7 @@ def compare_exit(
         baseline = recorded.get(_name)
         if not isinstance(baseline, dict) or "p95" not in baseline:
             continue
-        if float(row["p95"]) > float(baseline["p95"]) * 1.2:
+        if _exceeds_cap(row.get("p95"), float(baseline["p95"]) * 1.2):
             return 1
     return 0
 
@@ -374,11 +383,18 @@ def record_first_baseline(report: dict[str, dict[str, float]], os_key: str | Non
         raw = {}
     if isinstance(raw.get(key), dict):
         return False
-    raw[key] = {
+    entries = {
         name: {"p50": round(float(row["p50"]), 3), "p95": round(float(row["p95"]), 3)}
         for name, row in report.items()
-        if isinstance(row, dict) and "p50" in row and "p95" in row
+        if isinstance(row, dict)
+        and "p50" in row
+        and "p95" in row
+        and math.isfinite(float(row["p50"]))
+        and math.isfinite(float(row["p95"]))
     }
+    if not entries:
+        return False
+    raw[key] = entries
     try:
         BASELINES.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
     except OSError:
