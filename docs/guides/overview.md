@@ -27,6 +27,10 @@ are orchestrator, implementer, reviewer, tester, and mechanical-helper. See
 - **Plan, Do, Check, Act.** After approval, finish the accepted scope as one
   coherent batch. The [delivery cycle](../../harness/references/delivery-cycle.md) allows at
   most three PDCA iterations.
+- **X-turn PDCA loop.** On request, consecutive macro-turns run Plan, Do+Check
+  (single mega PR), Act, and Loop at the merged tip while preserving the
+  single-delivery `PDCA cap = 3`; see
+  [X-turn PDCA loop](../../harness/references/delivery-cycle.md#x-turn-pdca-loop).
 - **Adversarial review.** Adversarial review 1 starts with the push of the
   self-accepted head, beside CI. Do not start both reviewers in one step.
   The author is neither reviewer.

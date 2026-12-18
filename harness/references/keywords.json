@@ -766,6 +766,24 @@
       "opposite": "",
       "example": "ICM this",
       "since": "unknown"
+    },
+    {
+      "id": "x-turn-pdca-loop",
+      "phrases": [
+        "X-turn PDCA loop",
+        "consecutive PDCA turns"
+      ],
+      "kind": "ritual",
+      "scope": "status",
+      "effect": "Runs X consecutive Plan, Do+Check (single mega PR), Act, and Loop turns while preserving inner PDCA cap = 3.",
+      "enforced_by": "prose",
+      "code_refs": [],
+      "prose_refs": [
+        "references/delivery-cycle.md#x-turn-pdca-loop"
+      ],
+      "opposite": "",
+      "example": "run a 5-turn PDCA loop",
+      "since": "1.20261218.7"
     }
   ]
 }

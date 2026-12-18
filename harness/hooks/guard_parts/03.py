@@ -337,8 +337,11 @@ def _delegation_commit_review(
 
 
 def _delegation_rollback_review(event: dict, event_name: str) -> None:
-    """Roll back a committed review round on PostToolUseFailure by tool_call_id (#955)."""
-    if event_name != "PostToolUseFailure":
+    """Roll back a committed review round on PostToolUseFailure or failed PostToolUse (#955, #973)."""
+    if event_name != "PostToolUseFailure" and not (
+        event_name == "PostToolUse"
+        and _tool_result_failed(event_name, event.get("tool_response", event.get("tool_result")))
+    ):
         return
     call_id = _raw_tool_call_id(event)
     if not call_id:
@@ -395,7 +398,15 @@ def _safe_call_token(value: str) -> str:
 
 
 def _raw_tool_call_id(event: dict) -> str:
-    value = event.get("tool_use_id") or event.get("toolUseId") or event.get("tool_call_id") or ""
+    value = (
+        event.get("tool_use_id")
+        or event.get("toolUseId")
+        or event.get("tool_call_id")
+        or event.get("toolCallId")
+        or event.get("call_id")
+        or event.get("callId")
+        or ""
+    )
     if not value and isinstance(event.get("toolCall"), dict):
         value = event["toolCall"].get("id") or ""
     return str(value).strip()

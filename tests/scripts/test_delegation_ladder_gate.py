@@ -1575,3 +1575,166 @@ def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflectio
     assert GATE._review_subjects(repo).get("subj-955") == 0
 
 
+def test_973_observational_matchers_and_failed_post_tool_rollback(tmp_path: Path) -> None:
+    import re
+
+    matchers = json.loads((ROOT / "harness/hooks/matchers.json").read_text(encoding="utf-8"))
+    obs_pattern = "|".join(matchers["observational"])
+    for tool in (
+        "Task",
+        "Agent",
+        "spawn_agent",
+        "spawn_subagent",
+        "collaboration.spawn_agent",
+        "task",
+        "agent",
+        "invoke_subagent",
+    ):
+        assert re.fullmatch(obs_pattern, tool) is not None, tool
+    for excluded in ("WebSearch", "WebFetch", "web__run"):
+        assert re.fullmatch(obs_pattern, excluded) is None, excluded
+        assert re.fullmatch("|".join(matchers["preventive"]), excluded) is None, excluded
+
+    guard_spec = importlib.util.spec_from_file_location("ce_guard_973", ROOT / "harness/hooks/guard.py")
+    assert guard_spec and guard_spec.loader
+    guard_mod = importlib.util.module_from_spec(guard_spec)
+    guard_spec.loader.exec_module(guard_mod)
+
+    repo = tmp_path / "repo-973"
+    (repo / ".git").mkdir(parents=True)
+    rev_in = {
+        "TypeName": "self",
+        "Role": "Adversarial Reviewer",
+        "Prompt": "adversarial review\nreview-subject: subj-973\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
+    }
+
+    def commit(call_key: str, call_id: str) -> None:
+        ev = {
+            "hook_event_name": "PreToolUse",
+            "cwd": str(repo),
+            "tool_name": "invoke_subagent",
+            call_key: call_id,
+            "tool_input": rev_in,
+        }
+        assert guard_mod._delegation_commit_review(ev, "PreToolUse", "invoke_subagent", rev_in, ()) == ""
+
+    # PostToolUseFailure rolls back via toolCallId, call_id, and callId.
+    for call_key, call_id in (
+        ("toolCallId", "tc-973-fail-1"),
+        ("call_id", "tc-973-fail-2"),
+        ("callId", "tc-973-fail-3"),
+    ):
+        commit(call_key, call_id)
+        assert GATE._review_subjects(repo).get("subj-973") == 1
+        ev = {
+            "hook_event_name": "PostToolUseFailure",
+            "cwd": str(repo),
+            "tool_name": "invoke_subagent",
+            call_key: call_id,
+        }
+        guard_mod._delegation_rollback_review(ev, "PostToolUseFailure")
+        guard_mod._delegation_rollback_review(ev, "PostToolUseFailure")
+        assert GATE._review_subjects(repo).get("subj-973") == 0
+
+    # PostToolUse with structured failure rolls back idempotently.
+    for idx, response in enumerate((
+        {"error": 'subagent type "self" not found'},
+        {"is_error": True},
+        {"status": "error"},
+        {"error": {"message": "invalid TypeName"}},
+        {"error": ["invalid TypeName"]},
+    ), start=1):
+        call_id = f"tc-973-postfail-{idx}"
+        commit("toolCallId", call_id)
+        assert GATE._review_subjects(repo).get("subj-973") == 1
+        ev = {
+            "hook_event_name": "PostToolUse",
+            "cwd": str(repo),
+            "tool_name": "invoke_subagent",
+            "toolCallId": call_id,
+            "tool_response": response,
+        }
+        guard_mod._delegation_rollback_review(ev, "PostToolUse")
+        guard_mod._delegation_rollback_review(ev, "PostToolUse")
+        assert GATE._review_subjects(repo).get("subj-973") == 0, response
+
+    # Successful PostToolUse responses (including text mentioning "error") must not roll back.
+    commit("toolCallId", "tc-973-ok")
+    assert GATE._review_subjects(repo).get("subj-973") == 1
+    for response in (
+        {"output": "found 1 error in diff"},
+        {"error": ""},
+        {"error": "   "},
+        {"error": None},
+        {"error": {}},
+        {"error": []},
+        {"is_error": False},
+    ):
+        ev = {
+            "hook_event_name": "PostToolUse",
+            "cwd": str(repo),
+            "tool_name": "invoke_subagent",
+            "toolCallId": "tc-973-ok",
+            "tool_response": response,
+        }
+        guard_mod._delegation_rollback_review(ev, "PostToolUse")
+        assert GATE._review_subjects(repo).get("subj-973") == 1, response
+
+    # Rejected-then-valid sequential spawns: rejected R1 leaves 0, valid R1 & R2 pass, R3 blocks (2/2).
+    seq_repo = tmp_path / "repo-973-seq"
+    (seq_repo / ".git").mkdir(parents=True)
+    bad_rev = {
+        "TypeName": "self",
+        "Role": "Adversarial Reviewer",
+        "Prompt": "adversarial review\nreview-subject: subj-973-seq\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
+    }
+    valid_rev = {
+        "subagent_type": "reviewer",
+        "Role": "Adversarial Reviewer",
+        "Prompt": "adversarial review\nreview-subject: subj-973-seq\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
+    }
+    assert GATE.check_review_chain(bad_rev, seq_repo) is None
+    assert guard_mod._delegation_commit_review(
+        {"hook_event_name": "PreToolUse", "cwd": str(seq_repo), "tool_name": "invoke_subagent", "toolCallId": "seq-rej", "tool_input": bad_rev},
+        "PreToolUse",
+        "invoke_subagent",
+        bad_rev,
+        (),
+    ) == ""
+    guard_mod._delegation_rollback_review(
+        {
+            "hook_event_name": "PostToolUse",
+            "cwd": str(seq_repo),
+            "tool_name": "invoke_subagent",
+            "toolCallId": "seq-rej",
+            "tool_response": {"error": 'subagent type "self" not found'},
+        },
+        "PostToolUse",
+    )
+    assert GATE._review_subjects(seq_repo).get("subj-973-seq") == 0
+
+    assert GATE.check_review_chain(valid_rev, seq_repo) is None
+    assert guard_mod._delegation_commit_review(
+        {"hook_event_name": "PreToolUse", "cwd": str(seq_repo), "tool_name": "invoke_subagent", "toolCallId": "seq-r1", "tool_input": valid_rev},
+        "PreToolUse",
+        "invoke_subagent",
+        valid_rev,
+        (),
+    ) == ""
+    assert GATE._review_subjects(seq_repo).get("subj-973-seq") == 1
+
+    assert GATE.check_review_chain(valid_rev, seq_repo) is None
+    assert guard_mod._delegation_commit_review(
+        {"hook_event_name": "PreToolUse", "cwd": str(seq_repo), "tool_name": "invoke_subagent", "toolCallId": "seq-r2", "tool_input": valid_rev},
+        "PreToolUse",
+        "invoke_subagent",
+        valid_rev,
+        (),
+    ) == ""
+    assert GATE._review_subjects(seq_repo).get("subj-973-seq") == 2
+
+    blocked_r3 = GATE.check_review_chain(valid_rev, seq_repo)
+    assert blocked_r3 is not None and "(2/2)" in blocked_r3
+
+
+

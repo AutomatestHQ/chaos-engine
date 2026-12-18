@@ -1,16 +1,19 @@
 """PreToolUse decision for an unranged Read of a large file.
 
 A dump suffix (.html, .xml, .log, .har) at or above 8192 bytes is denied.
-Any file at or above 262144 bytes is denied. offset, limit, or a host range
-key allows the Read. This does not spill and does not replace a PostToolUse
-body.
+Any file at or above 262144 bytes is denied, except valid binary images
+(.png, .jpg, .jpeg, .webp) verified by magic bytes, which are allowed below
+10485760 bytes (10 MiB). offset, limit, or a host range key allows the Read.
+This does not spill and does not replace a PostToolUse body.
 """
 
 from __future__ import annotations
 
 DUMP_BYTES = 8192
 ANY_BYTES = 262144
+IMAGE_BYTES = 10 * 1024 * 1024
 DUMP_SUFFIXES = frozenset({".html", ".xml", ".log", ".har"})
+IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 READ_NAMES = frozenset({"read", "view", "readfile", "readmanyfiles"})
 PATH_KEYS = ("file_path", "filePath", "path", "target_file")
 RANGE_KEYS = frozenset({
@@ -75,17 +78,26 @@ def _suffix(path: str) -> str:
     return name[dot:].casefold()
 
 
-def _size(path: str) -> int | None:
+def _is_binary_image(path: str, handle=None) -> bool:
+    suffix = _suffix(path)
+    if suffix not in IMAGE_SUFFIXES:
+        return False
     try:
-        handle = open(path, "rb")
+        if handle is not None:
+            handle.seek(0)
+            header = handle.read(12)
+        else:
+            with open(path, "rb") as own:
+                header = own.read(12)
     except OSError:
-        return None
-    try:
-        return handle.seek(0, 2)
-    except OSError:
-        return None
-    finally:
-        handle.close()
+        return False
+    if suffix == ".png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if suffix in (".jpg", ".jpeg"):
+        return header.startswith(b"\xff\xd8\xff")
+    if suffix == ".webp":
+        return len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"
+    return False
 
 
 def deny_reason(tool_name: object, tool_input: object, cwd: str | None = None) -> str | None:
@@ -95,13 +107,27 @@ def deny_reason(tool_name: object, tool_input: object, cwd: str | None = None) -
     path = _file(tool_input, cwd)
     if path is None:
         return None
-    size = _size(path)
-    if size is None:
-        return None
-    dump = _suffix(path) in DUMP_SUFFIXES and size >= DUMP_BYTES
-    if not dump and size < ANY_BYTES:
+    suffix = _suffix(path)
+    try:
+        with open(path, "rb") as handle:
+            try:
+                size = handle.seek(0, 2)
+            except OSError:
+                return None
+            dump = suffix in DUMP_SUFFIXES and size >= DUMP_BYTES
+            if not dump and size < ANY_BYTES:
+                return None
+            is_image = size >= ANY_BYTES and _is_binary_image(path, handle)
+    except OSError:
         return None
     name = path.replace("\\", "/").rsplit("/", 1)[-1] or path
+    if is_image:
+        if size < IMAGE_BYTES:
+            return None
+        return (
+            f"Read denied: {name} is {size} bytes (image cap {IMAGE_BYTES} bytes). "
+            "Resize or compress the image, or inspect it with a script."
+        )
     return (
         f"Read denied: {name} is {size} bytes. "
         "Use a ranged Read, rg or tail, or a script that prints only the answer."

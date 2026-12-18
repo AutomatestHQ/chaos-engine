@@ -205,14 +205,23 @@ def _event_commands(tool_name: str, tool_input: object) -> tuple[str, ...]:
 def _tool_result_failed(event_name: str, result: object) -> bool:
     if event_name == "PostToolUseFailure":
         return True
+    if not isinstance(result, dict):
+        return False
+    err = result.get("error")
+    has_error = (
+        bool(err.strip())
+        if isinstance(err, str)
+        else bool(err)
+        if isinstance(err, (dict, list))
+        else False
+    )
     return bool(
-        isinstance(result, dict)
-        and (
-            result.get("isError") is True
-            or result.get("interrupted") is True
-            or str(result.get("status", "")).casefold() in {"error", "failed", "failure"}
-            or result.get("exit_code", result.get("exitCode", 0)) not in {0, None}
-        )
+        result.get("isError") is True
+        or result.get("is_error") is True
+        or result.get("interrupted") is True
+        or has_error
+        or str(result.get("status", "")).casefold() in {"error", "failed", "failure"}
+        or result.get("exit_code", result.get("exitCode", 0)) not in {0, None}
     )
 
 

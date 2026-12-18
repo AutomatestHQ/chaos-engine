@@ -138,3 +138,51 @@ def test_ab_report_host_is_scrubbed():
     assert "TheMohie" not in text
     assert "mohab@" not in text.casefold()
     assert "<user>@<host>" in text
+
+
+def test_large_read_deny_binary_images(tmp_path: Path):
+    rule = _bridge().load_module("large_read_deny")
+    png_magic = b"\x89PNG\r\n\x1a\n"
+    jpg_magic = b"\xff\xd8\xff"
+    webp_magic = b"RIFF\x00\x00\x00\x00WEBP"
+
+    def write(name: str, head: bytes, size: int) -> Path:
+        path = tmp_path / name
+        path.write_bytes(head + b"\x00" * (size - len(head)))
+        return path
+
+    text_file = write("big.txt", b"a", 262_144)
+    log_file = write("dump.log", b"x", 8_192)
+    valid_png = write("ok.png", png_magic, 300_000)
+    valid_jpg = write("ok.jpg", jpg_magic, 300_000)
+    valid_webp = write("ok.webp", webp_magic, 300_000)
+    spoof_png = write("spoof.png", b"not an image ", 300_000)
+    mismatch_png = write("mismatch.png", jpg_magic, 300_000)
+    huge_png = tmp_path / "huge.png"
+    with huge_png.open("wb") as handle:
+        handle.write(png_magic)
+        handle.seek(rule.IMAGE_BYTES - 1)
+        handle.write(b"\x00")
+
+    text_deny = rule.deny_reason("read", {"file_path": str(text_file)})
+    assert text_deny is not None and "Read denied" in text_deny and "image cap" not in text_deny
+
+    log_deny = rule.deny_reason("read", {"file_path": str(log_file)})
+    assert log_deny is not None and "Read denied" in log_deny and "image cap" not in log_deny
+
+    assert rule.deny_reason("read", {"file_path": str(valid_png)}) is None
+    assert rule.deny_reason("read", {"file_path": str(valid_jpg)}) is None
+    assert rule.deny_reason("read", {"file_path": str(valid_webp)}) is None
+
+    spoof_deny = rule.deny_reason("read", {"file_path": str(spoof_png)})
+    assert spoof_deny is not None and "Read denied" in spoof_deny and "image cap" not in spoof_deny
+
+    mismatch_deny = rule.deny_reason("read", {"file_path": str(mismatch_png)})
+    assert mismatch_deny is not None and "Read denied" in mismatch_deny and "image cap" not in mismatch_deny
+
+    huge_deny = rule.deny_reason("read", {"file_path": str(huge_png)})
+    assert huge_deny is not None and "Read denied" in huge_deny and f"image cap {rule.IMAGE_BYTES} bytes" in huge_deny
+
+    assert rule.deny_reason("read", {"file_path": str(huge_png), "limit": 1}) is None
+    assert rule._is_binary_image(str(valid_png)) is True
+    assert rule._is_binary_image(str(tmp_path / "missing.png")) is False
