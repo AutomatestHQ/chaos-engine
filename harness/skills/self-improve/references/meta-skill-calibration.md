@@ -16,4 +16,5 @@ A self-improving harness must stay **leaner and more accurate** after each cycle
 3. **Prune & consolidate first:** merge duplicate guidance, delete obsolete rules/quarantines, and demote rare workflows from L1 always-loaded into L2 `references/*.md` cards (`<= 4.5 KiB`).
 4. **Calibrate triggers:** ensure skill `description:` frontmatter keeps distinct trigger boundaries (`Use when...` / `Use for...`) with zero synonym collisions across peer skills.
 5. **Prove with an executable check:** add a compact table-driven regression test verifying both the fixed behavior and unchanged existing invariants (never rely on prose-only rules when code can enforce it).
+   - During eval and grading review, verify implicit factual/process claims against real outputs, reject superficial existence-only checks, and inspect paired assertions flagged as `always_pass_both` (non-discriminating) via `evals/error_analysis.py` (`classify_paired_assertions`) without ever coercing unmeasured `null` token usage to `0` or character counts.
 6. **Verify all system budgets:** confirm bundle bytes, skill-listing chars, L1 byte caps, repo hygiene, and all test shards remain green.

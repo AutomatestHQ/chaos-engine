@@ -93,3 +93,64 @@ def pin(name: str, evaluator: str, session: dict[str, Any], fixing_pr: str) -> d
         "fixture": session,
         "fixing_pr": fixing_pr,
     }
+
+
+ASSERTION_CLASSES = (
+    "always_pass_both",
+    "always_fail_both",
+    "treatment_regresses",
+    "discriminating_gain",
+    "high_variance",
+    "insufficient_data",
+)
+
+
+def classify_paired_assertions(
+    treatment_runs: dict[str, list[bool]],
+    baseline_runs: dict[str, list[bool]],
+    *,
+    token_usage: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Classify paired treatment vs baseline assertion pass lists without coercing None usage."""
+    assertions: dict[str, dict[str, Any]] = {}
+    counts: dict[str, int] = {label: 0 for label in ASSERTION_CLASSES}
+    non_discriminating: list[str] = []
+    for name in sorted(set(treatment_runs) | set(baseline_runs)):
+        t_vals = list(treatment_runs.get(name) or ())
+        b_vals = list(baseline_runs.get(name) or ())
+        for side, seq in (("treatment", t_vals), ("baseline", b_vals)):
+            if any(not isinstance(v, bool) for v in seq):
+                raise ValueError(f"{name}: {side} values must be booleans")
+        if not t_vals or not b_vals:
+            label = "insufficient_data"
+            t_rate: float | None = (sum(t_vals) / len(t_vals)) if t_vals else None
+            b_rate: float | None = (sum(b_vals) / len(b_vals)) if b_vals else None
+        else:
+            t_rate = sum(t_vals) / len(t_vals)
+            b_rate = sum(b_vals) / len(b_vals)
+            if t_rate == 1.0 and b_rate == 1.0:
+                label = "always_pass_both"
+            elif t_rate == 0.0 and b_rate == 0.0:
+                label = "always_fail_both"
+            elif t_rate == b_rate or (0.0 < t_rate < 1.0 and 0.0 < b_rate < 1.0 and abs(t_rate - b_rate) < 0.5):
+                label = "high_variance"
+            elif t_rate < b_rate:
+                label = "treatment_regresses"
+            else:
+                label = "discriminating_gain"
+        counts[label] += 1
+        if label == "always_pass_both":
+            non_discriminating.append(name)
+        assertions[name] = {
+            "classification": label,
+            "treatment_rate": t_rate,
+            "baseline_rate": b_rate,
+            "treatment_n": len(t_vals),
+            "baseline_n": len(b_vals),
+        }
+    return {
+        "assertions": assertions,
+        "summary": counts,
+        "non_discriminating": non_discriminating,
+        "token_usage": None if token_usage is None else dict(token_usage),
+    }

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {"id": "sec-pos-1", "split": "train", "skill": "security-audit", "should_trigger": true, "query": "audit repository we own with executable security tests and second pass"},
+    {"id": "sec-neg-1", "split": "holdout", "skill": "security-audit", "should_trigger": false, "query": "debug crashing worker isolate root cause and write regression test"},
+    {"id": "cicd-pos-1", "split": "train", "skill": "ci-cd", "should_trigger": true, "query": "speed up CI/CD workflows and PR waits"},
+    {"id": "cicd-neg-1", "split": "holdout", "skill": "ci-cd", "should_trigger": false, "query": "production readiness SLOs safe rollouts and observability"},
+    {"id": "wi-pos-1", "split": "train", "skill": "work-item", "should_trigger": true, "query": "manage GitHub work items intake across GitLab ADO Jira"},
+    {"id": "wi-neg-1", "split": "holdout", "skill": "work-item", "should_trigger": false, "query": "multi-deliverable kanban board WIP 1 writer DoD"},
+    {"id": "test-pos-1", "split": "train", "skill": "test-engineering", "should_trigger": true, "query": "route unit API web mobile E2E DB NFR ISO 29119 tests"},
+    {"id": "test-neg-1", "split": "holdout", "skill": "test-engineering", "should_trigger": false, "query": "web grid mobile API host setup doctor first"},
+    {"id": "brain-pos-1", "split": "train", "skill": "brain-retrieval", "should_trigger": true, "query": "trace callers impact and prior ChaosBrain decisions"},
+    {"id": "brain-neg-1", "split": "holdout", "skill": "brain-retrieval", "should_trigger": false, "query": "refresh project KB onboarding maps DSL via tool.py explore"},
+    {"id": "docs-pos-1", "split": "train", "skill": "docs-hygiene", "should_trigger": true, "query": "source-of-truth docs status tables and formula checks"},
+    {"id": "docs-neg-1", "split": "holdout", "skill": "docs-hygiene", "should_trigger": false, "query": "pre-done reconciliation check rules evidence and tables"},
+    {"id": "arch-pos-1", "split": "train", "skill": "architect", "should_trigger": true, "query": "design judgement requirements ADRs contracts wave plans"},
+    {"id": "arch-neg-1", "split": "holdout", "skill": "architect", "should_trigger": false, "query": "turn ambiguous asks into decision-ready specs and slices"},
+    {"id": "local-pos-1", "split": "holdout", "skill": "local-agency", "should_trigger": true, "query": "orchestrated OpenCode free local writer delegation"},
+    {"id": "local-neg-1", "split": "train", "skill": "local-agency", "should_trigger": false, "query": "select and probe local inference runtimes"},
+    {"id": "tok-pos-1", "split": "holdout", "skill": "token-and-context-efficiency", "should_trigger": true, "query": "optimize token spend prompt cache and routing"},
+    {"id": "tok-neg-1", "split": "train", "skill": "token-and-context-efficiency", "should_trigger": false, "query": "call MCP servers via tool.py mcp opt-in leases"},
+    {"id": "git-pos-1", "split": "holdout", "skill": "git-cleanup", "should_trigger": true, "query": "clean dirty worktrees or stray branches ask first"},
+    {"id": "git-neg-1", "split": "train", "skill": "git-cleanup", "should_trigger": false, "query": "language-agnostic code craft clarity invariants APIs"},
+    {"id": "data-pos-1", "split": "holdout", "skill": "data-and-ai-systems", "should_trigger": true, "query": "data pipelines contracts and production AI LLM systems"},
+    {"id": "data-neg-1", "split": "train", "skill": "data-and-ai-systems", "should_trigger": false, "query": "design audit scheduled routines via 5-part spec"},
+    {"id": "self-pos-1", "split": "holdout", "skill": "self-improve", "should_trigger": true, "query": "post-delivery learning session for harness retro tips"},
+    {"id": "self-neg-1", "split": "train", "skill": "self-improve", "should_trigger": false, "query": "scan and map ideas from external repos or agent harnesses"},
+    {"id": "own-pos-1", "split": "holdout", "skill": "owner-consult", "should_trigger": true, "query": "read-only product decision before cutting scope"},
+    {"id": "own-neg-1", "split": "train", "skill": "owner-consult", "should_trigger": false, "query": "plan build or review technical talks and training decks"},
+    {"id": "grok-pos-1", "split": "holdout", "skill": "grok-host-hardening", "should_trigger": true, "query": "configure audit .grok TOML policy hooks and MCP trust"},
+    {"id": "grok-neg-1", "split": "train", "skill": "grok-host-hardening", "should_trigger": false, "query": "audit repository we own executable security tests second pass"}
+  ]
+}

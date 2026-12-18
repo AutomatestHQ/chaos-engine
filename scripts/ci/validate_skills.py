@@ -254,8 +254,19 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
                 findings.append(f"agentskills: {rel}: invalid slug name {name!r}")
         if not isinstance(desc, str) or not desc.strip():
             findings.append(f"agentskills: {rel}: missing frontmatter 'description'")
-        elif len(desc) > 1024:
-            findings.append(f"agentskills: {rel}: description exceeds 1024 chars ({len(desc)})")
+        else:
+            if len(desc) > 1024:
+                findings.append(f"agentskills: {rel}: description exceeds 1024 chars ({len(desc)})")
+            if "<" in desc or ">" in desc:
+                findings.append(f"agentskills: {rel}: description contains XML angle bracket '<' or '>'")
+        if "allowed-tools" in fm:
+            findings.append(f"agentskills: {rel}: forbidden frontmatter 'allowed-tools' (closed #25)")
+        if "compatibility" in fm and fm.get("compatibility") is not None:
+            compat = fm.get("compatibility")
+            if not isinstance(compat, str):
+                findings.append(f"agentskills: {rel}: compatibility must be a string")
+            elif len(compat) > 500:
+                findings.append(f"agentskills: {rel}: compatibility exceeds 500 chars ({len(compat)})")
         body_lines = len(body.splitlines())
         if body_lines >= 500:
             findings.append(f"agentskills: {rel}: body has {body_lines} lines (must be < 500)")

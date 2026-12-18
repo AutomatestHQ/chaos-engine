@@ -75,7 +75,10 @@ def _split_frontmatter(text: str) -> tuple[str, str]:
 _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _NAME_MAX = 64
 _DESCRIPTION_MAX = 1024
+_COMPAT_MAX = 500
 _FOLDED = {">", ">-", "|", "|-"}
+_NON_STR_SCALAR_RE = re.compile(r"^(?:true|false|yes|no|on|off|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?|0[xXoObB][\da-fA-F_]+)$", re.I)
+_NULL_SCALAR_RE = re.compile(r"^(?:null|~)$", re.I)
 
 
 def _frontmatter_scalars(block: str) -> tuple[str, str]:
@@ -98,6 +101,50 @@ def _frontmatter_scalars(block: str) -> tuple[str, str]:
             else:
                 parts = [rest.strip("'\"")]
     return name, " ".join(part for part in parts if part).strip()
+
+
+def _frontmatter_compatibility_error(block: str) -> str | None:
+    """Validate optional frontmatter `compatibility` (str, <= 500 chars) and detect `allowed-tools`."""
+    lines = block.splitlines()
+    for idx, line in enumerate(lines):
+        if line.startswith((" ", "\t")):
+            continue
+        if line.startswith("allowed-tools:"):
+            return "forbidden frontmatter 'allowed-tools' (closed #25)"
+        if not line.startswith("compatibility:"):
+            continue
+        rest = line.split(":", 1)[1].strip()
+        if rest in _FOLDED:
+            parts: list[str] = []
+            for cont in lines[idx + 1 :]:
+                if cont.startswith((" ", "\t")):
+                    parts.append(cont.strip())
+                elif not cont.strip():
+                    parts.append("")
+                else:
+                    break
+            val = " ".join(p for p in parts if p).strip()
+            return f"compatibility length {len(val)} exceeds {_COMPAT_MAX}" if len(val) > _COMPAT_MAX else None
+        if not rest:
+            # Indented child block => YAML sequence/mapping (non-string), else null/empty.
+            for cont in lines[idx + 1 :]:
+                if not cont.strip():
+                    continue
+                if cont.startswith((" ", "\t")):
+                    return "compatibility must be a string"
+                break
+            return None
+        quoted = len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in ("'", '"')
+        if quoted:
+            val = rest[1:-1]
+            return f"compatibility length {len(val)} exceeds {_COMPAT_MAX}" if len(val) > _COMPAT_MAX else None
+        if _NULL_SCALAR_RE.fullmatch(rest):
+            return None
+        if rest[0] in ("[", "{") or _NON_STR_SCALAR_RE.fullmatch(rest):
+            return "compatibility must be a string"
+        if len(rest) > _COMPAT_MAX:
+            return f"compatibility length {len(rest)} exceeds {_COMPAT_MAX}"
+    return None
 
 
 def skill_markdown_paths(root: Path | None = None) -> list[Path]:
@@ -131,6 +178,11 @@ def frontmatter_errors(path: Path) -> list[str]:
         errors.append(f"{path}: name {name!r} must be 1-{_NAME_MAX} lowercase letters, digits, or single hyphens")
     if not 1 <= len(description) <= _DESCRIPTION_MAX:
         errors.append(f"{path}: description length {len(description)} is outside 1-{_DESCRIPTION_MAX}")
+    if "<" in description or ">" in description:
+        errors.append(f"{path}: description contains XML angle bracket '<' or '>'")
+    compat_err = _frontmatter_compatibility_error(block)
+    if compat_err:
+        errors.append(f"{path}: {compat_err}")
     return errors
 
 

@@ -452,3 +452,99 @@ def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pyte
     )
     assert (home / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").is_file()
     assert (data / "user-install-manifest.json").is_file()
+
+
+def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path) -> None:
+    from scripts.ci import validate_skills
+    from runtime import skill_compress_audit
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("ce_error_analysis", REPO / "evals" / "error_analysis.py")
+    assert spec and spec.loader
+    ea = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ea)
+
+    assert validate_skills.check_agentskills_frontmatter_and_body(REPO) == []
+    assert skill_compress_audit.lint_skill_frontmatter(REPO) == []
+
+    def _mk(slug: str, extra: str, desc: str = "Clean description.") -> Path:
+        sd = tmp_path / slug
+        sd.mkdir(exist_ok=True)
+        sm = sd / "SKILL.md"
+        sm.write_text(f"---\nname: {slug}\ndescription: {desc}\n{extra}---\n# Body\n", encoding="utf-8")
+        return sm
+
+    # Reject <, >, allowed-tools, non-string compatibility, >500-char compatibility; accept valid <=500 & quoted "true".
+    bad_lt = _mk("bad-lt", "", "Under <5 GB VRAM")
+    bad_gt = _mk("bad-gt", "", "Over >5 GB VRAM")
+    bad_at = _mk("bad-at", "allowed-tools: Bash\n")
+    bad_c_int = _mk("bad-c-int", "compatibility: 123\n")
+    bad_c_bool = _mk("bad-c-bool", "compatibility: true\n")
+    bad_c_list = _mk("bad-c-list", "compatibility:\n  - linux\n")
+    bad_c_len = _mk("bad-c-len", f"compatibility: {'x' * 501}\n")
+    good_c = _mk("good-c", f"compatibility: {'x' * 500}\n")
+    good_q = _mk("good-q", 'compatibility: "true"\n')
+
+    for p, needle in (
+        (bad_lt, "angle bracket"),
+        (bad_gt, "angle bracket"),
+        (bad_at, "allowed-tools"),
+        (bad_c_int, "must be a string"),
+        (bad_c_bool, "must be a string"),
+        (bad_c_list, "must be a string"),
+        (bad_c_len, "500"),
+    ):
+        errs = skill_compress_audit.frontmatter_errors(p)
+        assert any(needle in e for e in errs), f"{p}: {errs}"
+    assert skill_compress_audit.frontmatter_errors(good_c) == []
+    assert skill_compress_audit.frontmatter_errors(good_q) == []
+
+    # Core + addon validator path checks <, >, allowed-tools, and compatibility types/length.
+    fake = tmp_path / "repo"
+    for base, slug, extra, desc in (
+        ("skills", "a-lt", "", "bad < tag"),
+        ("skills", "a-gt", "", "bad > tag"),
+        ("skills", "a-at", "allowed-tools: [Bash]\n", "ok"),
+        ("addons", "a-cl", f"compatibility: {'y' * 501}\n", "ok"),
+        ("addons", "a-ci", "compatibility: 42\n", "ok"),
+        ("skills", "a-ok", "compatibility: Requires git\n", "ok"),
+    ):
+        sd = fake / base / slug
+        sd.mkdir(parents=True)
+        (sd / "SKILL.md").write_text(f"---\nname: {slug}\ndescription: {desc}\n{extra}---\n# Ok\n", encoding="utf-8")
+    v_errs = validate_skills.check_agentskills_frontmatter_and_body(fake)
+    joined = "\n".join(v_errs)
+    assert "a-lt" in joined and "a-gt" in joined and "a-at" in joined and "a-cl" in joined and "a-ci" in joined
+    assert "a-ok" not in joined
+
+    # Table-driven paired assertion diagnostics + null token usage honesty.
+    res = ea.classify_paired_assertions(
+        {
+            "a_both_pass": [True, True],
+            "b_both_fail": [False, False],
+            "c_regress": [False, True],
+            "d_gain": [True, True],
+            "e_var": [True, False],
+            "f_empty": [],
+        },
+        {
+            "a_both_pass": [True, True],
+            "b_both_fail": [False, False],
+            "c_regress": [True, True],
+            "d_gain": [False, False],
+            "e_var": [False, True],
+            "f_empty": [True],
+        },
+        token_usage={"prompt_tokens": None, "output_tokens": None},
+    )
+    assert {k: v["classification"] for k, v in res["assertions"].items()} == {
+        "a_both_pass": "always_pass_both",
+        "b_both_fail": "always_fail_both",
+        "c_regress": "treatment_regresses",
+        "d_gain": "discriminating_gain",
+        "e_var": "high_variance",
+        "f_empty": "insufficient_data",
+    }
+    assert res["non_discriminating"] == ["a_both_pass"]
+    assert res["token_usage"] == {"prompt_tokens": None, "output_tokens": None}
+
