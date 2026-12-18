@@ -280,3 +280,14 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
             ):
                 resolved = self.gate.target_project_root(ws, {"file_path": str(other_file)}, ())
                 self.assertEqual(other_repo.resolve(), resolved)
+
+    def test_with_repo_flag_handles_windows_backslash_paths(self) -> None:
+        win_proj = Path(r"C:\Users\runner\repo")
+        ws = Path(r"C:\Users\runner\other")
+        out = self.gate._with_repo_flag(
+            "run retrieve --store graphify --question q before editing",
+            win_proj,
+            ws,
+        )
+        self.assertIn("--repo", out)
+        self.assertIn("runner", out)

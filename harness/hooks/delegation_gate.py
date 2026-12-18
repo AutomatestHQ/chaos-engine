@@ -1475,7 +1475,12 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
     return None
 
 
-def _ast_const_path(node, env: dict[str, str]) -> str | None:
+def _ast_const_path(
+    node,
+    env: dict[str, str],
+    mod_aliases: dict[str, str] | None = None,
+    path_names: frozenset[str] = frozenset({"Path", "PosixPath", "WindowsPath", "PurePath"}),
+) -> str | None:
     import ast
 
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -1483,23 +1488,43 @@ def _ast_const_path(node, env: dict[str, str]) -> str | None:
     if isinstance(node, ast.Name):
         return env.get(node.id)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-        left = _ast_const_path(node.left, env)
-        right = _ast_const_path(node.right, env)
+        left = _ast_const_path(node.left, env, mod_aliases, path_names)
+        right = _ast_const_path(node.right, env, mod_aliases, path_names)
         if left and right:
             return f"{left.rstrip('/')}/{right.lstrip('/')}"
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in {"Path", "PosixPath", "WindowsPath", "PurePath"}
-        and not node.keywords
-    ):
-        parts: list[str] = []
-        for arg in node.args:
-            part = _ast_const_path(arg, env)
-            if not part:
-                return None
-            parts.append(part)
-        return "/".join(p.rstrip("/") if i < len(parts) - 1 else p for i, p in enumerate(parts)) if parts else None
+    if isinstance(node, ast.Call) and not node.keywords:
+        func = node.func
+        is_path_ctor = (isinstance(func, ast.Name) and func.id in path_names) or (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and (mod_aliases or {}).get(func.value.id, func.value.id) == "pathlib"
+            and func.attr in {"Path", "PosixPath", "WindowsPath", "PurePath"}
+        )
+        is_os_path_join = (
+            isinstance(func, ast.Attribute)
+            and func.attr == "join"
+            and isinstance(func.value, ast.Attribute)
+            and func.value.attr == "path"
+            and isinstance(func.value.value, ast.Name)
+            and (mod_aliases or {}).get(func.value.value.id, func.value.value.id) == "os"
+        )
+        if is_path_ctor or is_os_path_join:
+            parts: list[str] = []
+            for arg in node.args:
+                part = _ast_const_path(arg, env, mod_aliases, path_names)
+                if not part:
+                    return None
+                parts.append(part)
+            return "/".join(p.rstrip("/") if i < len(parts) - 1 else p for i, p in enumerate(parts)) if parts else None
+    return None
+
+
+def _kw_call_arg(node, name: str, pos: int):
+    for kw in node.keywords:
+        if kw.arg == name:
+            return kw.value
+    if len(node.args) > pos:
+        return node.args[pos]
     return None
 
 
@@ -1511,15 +1536,38 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
     except (SyntaxError, ValueError, TypeError):
         return None
     pa = _prompt_ast()
+    mod_aliases: dict[str, str] = {}
+    from_aliases: dict[str, tuple[str, str]] = {}
+    path_names_set = {"Path", "PosixPath", "WindowsPath", "PurePath"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                mod_aliases[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            mod = str(node.module or "")
+            for alias in node.names:
+                local = alias.asname or alias.name
+                from_aliases[local] = (mod, alias.name)
+                if mod == "pathlib" and alias.name in path_names_set:
+                    path_names_set.add(local)
+    path_names = frozenset(path_names_set)
     env: dict[str, str] = {}
+    ambiguous_vars: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            val = _ast_const_path(node.value, env)
-            if val:
-                env[node.targets[0].id] = val
+            target_id = node.targets[0].id
+            if target_id in ambiguous_vars:
+                continue
+            val = _ast_const_path(node.value, env, mod_aliases, path_names)
+            if val and target_id not in env:
+                env[target_id] = val
+            else:
+                ambiguous_vars.add(target_id)
+                env.pop(target_id, None)
     raw_paths: list[str] = []
-    _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs"}
+    _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs", "rmtree"}
     _TWO_ARG_BOTH = {"rename", "renames", "replace", "link", "symlink", "move", "move_into", "copy", "copy2", "copyfile", "copytree", "copy_into"}
+    _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to"}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -1527,45 +1575,70 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
         if isinstance(func, ast.Name):
             if func.id in {"exec", "eval", "compile", "__import__"}:
                 return None
-            if func.id == "open" and not pa.is_readonly_open_call(node) and node.args:
-                val = _ast_const_path(node.args[0], env)
-                if val:
+            if func.id == "open":
+                if not pa.is_readonly_open_call(node):
+                    arg0 = _kw_call_arg(node, "file", 0)
+                    val = _ast_const_path(arg0, env, mod_aliases, path_names) if arg0 is not None else None
+                    if not val:
+                        return None
                     raw_paths.append(val)
+            elif func.id in from_aliases:
+                mod, orig = from_aliases[func.id]
+                if mod in {"os", "shutil"}:
+                    if orig == "open" or orig in _OS_ONE_ARG:
+                        arg0 = _kw_call_arg(node, "path", 0)
+                        val = _ast_const_path(arg0, env, mod_aliases, path_names) if arg0 is not None else None
+                        if not val:
+                            return None
+                        raw_paths.append(val)
+                    elif orig in _TWO_ARG_BOTH:
+                        src_arg = _kw_call_arg(node, "src", 0)
+                        dst_arg = _kw_call_arg(node, "dst", 1)
+                        src = _ast_const_path(src_arg, env, mod_aliases, path_names) if src_arg is not None else None
+                        dst = _ast_const_path(dst_arg, env, mod_aliases, path_names) if dst_arg is not None else None
+                        if not src or not dst:
+                            return None
+                        raw_paths.extend((src, dst))
+                    elif orig in pa._OS_SHUTIL_MUTATE or orig in pa._SCRIPT_MUTATE_METHODS:
+                        return None
         elif isinstance(func, ast.Attribute):
             attr = func.attr
-            if attr in {"write_text", "write_bytes", "writelines", "unlink", "rmdir", "rmtree", "mkdir", "makedirs", "touch", "truncate", "ftruncate"}:
-                val = _ast_const_path(func.value, env)
-                if val:
+            mod_name = mod_aliases.get(func.value.id, func.value.id) if isinstance(func.value, ast.Name) else ""
+            if mod_name in {"os", "shutil"}:
+                if attr == "open" or attr in _OS_ONE_ARG:
+                    arg0 = _kw_call_arg(node, "path", 0)
+                    val = _ast_const_path(arg0, env, mod_aliases, path_names) if arg0 is not None else None
+                    if not val:
+                        return None
                     raw_paths.append(val)
-            elif attr in {"rename", "replace", "symlink_to", "hardlink_to"}:
-                val = _ast_const_path(func.value, env)
-                if val:
-                    raw_paths.append(val)
-                if node.args:
-                    dst = _ast_const_path(node.args[0], env)
-                    if dst:
-                        raw_paths.append(dst)
-            elif attr == "open":
-                if isinstance(func.value, ast.Name) and func.value.id == "os":
-                    if node.args:
-                        val = _ast_const_path(node.args[0], env)
-                        if val:
-                            raw_paths.append(val)
-                elif not pa.is_readonly_open_call(node):
-                    val = _ast_const_path(func.value, env)
-                    if val:
-                        raw_paths.append(val)
-            elif isinstance(func.value, ast.Name) and func.value.id in {"os", "shutil"}:
-                if attr in _OS_ONE_ARG or attr == "rmtree":
-                    if node.args:
-                        val = _ast_const_path(node.args[0], env)
-                        if val:
-                            raw_paths.append(val)
                 elif attr in _TWO_ARG_BOTH:
-                    for arg in node.args[:2]:
-                        val = _ast_const_path(arg, env)
-                        if val:
-                            raw_paths.append(val)
+                    src_arg = _kw_call_arg(node, "src", 0)
+                    dst_arg = _kw_call_arg(node, "dst", 1)
+                    src = _ast_const_path(src_arg, env, mod_aliases, path_names) if src_arg is not None else None
+                    dst = _ast_const_path(dst_arg, env, mod_aliases, path_names) if dst_arg is not None else None
+                    if not src or not dst:
+                        return None
+                    raw_paths.extend((src, dst))
+                elif attr in pa._OS_SHUTIL_MUTATE or attr in pa._SCRIPT_MUTATE_METHODS:
+                    return None
+            elif attr == "open":
+                if not pa.is_readonly_open_call(node):
+                    val = _ast_const_path(func.value, env, mod_aliases, path_names)
+                    if not val:
+                        return None
+                    raw_paths.append(val)
+            elif attr in _PATH_TWO_ARG:
+                val = _ast_const_path(func.value, env, mod_aliases, path_names)
+                dst_arg = _kw_call_arg(node, "target", 0)
+                dst = _ast_const_path(dst_arg, env, mod_aliases, path_names) if dst_arg is not None else None
+                if not val or not dst:
+                    return None
+                raw_paths.extend((val, dst))
+            elif attr in pa._SCRIPT_MUTATE_METHODS:
+                val = _ast_const_path(func.value, env, mod_aliases, path_names)
+                if not val:
+                    return None
+                raw_paths.append(val)
     return raw_paths
 
 

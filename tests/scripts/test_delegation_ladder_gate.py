@@ -1289,3 +1289,22 @@ def test_orchestrate_only_allows_repo_script_reading_repo_and_writing_tmp(tmp_pa
     )
     denied = GATE.writer_block("run_terminal_command", {}, (f"python3 {writer_script}",), repo, now=1_000.0)
     assert denied is not None and "src/app.py" in denied
+
+
+def test_script_product_paths_catches_os_shutil_aliases_kwargs_and_unresolved_fallbacks() -> None:
+    cases = [
+        "import os\nos.unlink('harness/hooks/guard.py')\n",
+        "import os\nos.rename('/tmp/a', 'harness/hooks/guard.py')\n",
+        "import os\nos.replace('/tmp/a', 'harness/hooks/guard.py')\n",
+        "import os\nos.mkdir('harness/hooks/newdir')\n",
+        "import shutil\nshutil.rmtree('harness/hooks/olddir')\n",
+        "import pathlib\npathlib.Path('harness/hooks/guard.py').write_text('z')\n",
+        "import os\nopen(os.path.join('harness', 'hooks', 'guard.py'), 'w').write('z')\n",
+        "open(file='harness/hooks/guard.py', mode='w').write('z')\n",
+        "open(f\"{'harness'}/hooks/guard.py\", 'w').write('z')\n",
+        "import os as o\no.unlink('harness/hooks/guard.py')\n",
+        "import os\nos.system('echo x > harness/hooks/guard.py')\n",
+    ]
+    for src in cases:
+        hits = GATE._script_product_paths(src, ROOT)
+        assert hits, f"missed mutating script: {src!r}"

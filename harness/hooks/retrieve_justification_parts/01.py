@@ -603,9 +603,10 @@ def _with_repo_flag(reason: str, project: Path, workspace_root: Path | None) -> 
             return reason
     except OSError:
         return reason
+    resolved_project = Path(project).resolve()
     return re.sub(
         r"(retrieve\s+--store\s+graphify)",
-        rf"\1 --repo {Path(project).resolve()}",
+        lambda match: f"{match.group(1)} --repo {resolved_project}",
         reason,
         count=1,
     )
