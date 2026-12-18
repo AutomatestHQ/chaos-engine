@@ -119,6 +119,16 @@ class SkillOsPortabilityTests(unittest.TestCase):
         live_hits = mod.check_skill_file_budget(ROOT)
         self.assertEqual([], live_hits)
         self.assertLessEqual(mod.MAX_PORTABLE_SKILL_FILES, 90)
+        design_pkg = ROOT / "addons" / "design-skills"
+        non_script = [
+            f
+            for f in design_pkg.rglob("*")
+            if f.is_file()
+            and not f.is_symlink()
+            and not f.relative_to(design_pkg).as_posix().startswith("scripts/")
+            and f.relative_to(design_pkg).as_posix() not in mod._BUDGET_EXCLUDE_NAMES
+        ]
+        self.assertLessEqual(len(non_script), 85, f"design-skills non-script files={len(non_script)}")
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             over = root / "addons" / "too-many"
@@ -128,6 +138,29 @@ class SkillOsPortabilityTests(unittest.TestCase):
                 (over / "refs" / f"f{idx}.md").write_text("ok\n", encoding="utf-8")
             hits = mod.check_skill_file_budget(root)
             self.assertEqual(["OS-SKILL-FILE-BUDGET"], [h["code"] for h in hits])
+
+    def test_945_and_946_portable_skill_contracts(self) -> None:
+        mobile = (ROOT / "harness" / "skills" / "test-engineering" / "references" / "mobile-testing.md").read_text(encoding="utf-8")
+        bg_ctl = (ROOT / "harness" / "skills" / "test-engineering" / "references" / "android-background-control.md").read_text(encoding="utf-8")
+        self.assertIn("Route 0", mobile)
+        self.assertIn("android-background-control.md", mobile)
+        for needle in ("CHAOS_IDLE_BG_TIMEOUT_S=90", "stop_bg_on_complete", "max_nodes", "DONE_task-"):
+            self.assertIn(needle, bg_ctl)
+        for forbidden in ("@gmail.com", "/home/mohab", "/media/mohab"):
+            self.assertNotIn(forbidden, bg_ctl)
+        work_ref = (ROOT / "harness" / "skills" / "work-item" / "references" / "backlog-grooming-and-direct-filing.md").read_text(encoding="utf-8")
+        self.assertIn("HTTPSConnection", work_ref)
+        self.assertIn("allow_squash_merge", work_ref)
+        cache_ref = (ROOT / "harness" / "skills" / "token-and-context-efficiency" / "references" / "cache-and-compaction.md").read_text(encoding="utf-8")
+        self.assertIn("CONVERSATION_STATUS_BLOCKED", cache_ref)
+        self.assertIn("128x192", cache_ref)
+        sec_ref = (ROOT / "harness" / "skills" / "security-audit" / "references" / "review-auth-and-agents.md").read_text(encoding="utf-8")
+        self.assertIn("x-goog-user-project", sec_ref)
+        self.assertIn("/api/llm-proxy", sec_ref)
+        web_pat = (ROOT / "addons" / "design-skills" / "references" / "web-craft" / "web-patterns.md").read_text(encoding="utf-8")
+        self.assertIn("CLS = 0.000", web_pat)
+        gha_ref = (ROOT / "harness" / "skills" / "ci-cd" / "references" / "github-actions-workflows.md").read_text(encoding="utf-8")
+        self.assertIn("a11y-nightly.yml", gha_ref)
 
 
 if __name__ == "__main__":

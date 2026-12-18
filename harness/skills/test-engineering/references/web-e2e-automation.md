@@ -16,5 +16,6 @@ Load exactly one L2 reference per turn. Keep other references unloaded.
 ## Deferred
 
 Visual viewport x theme matrix, geometry checks, and red-then-green UI proof stay in [ui-delivery.md](../../../references/ui-delivery.md). Do not copy that contract here.
+Portal zero-CLS dual-theme SVGs, 4-workflow `vars.*` parity, and container Playwright escapes: [playwright.md](playwright.md#portal--container-e2e-parity-946).
 
 A project with an installed automation pack uses that pack's router. Do not embed pack product tokens in this skill.

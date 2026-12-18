@@ -76,7 +76,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | argparse | stdlib | 1,2,3,4,5,13,14,15,18,20,22,23,30,31,32,35,36,38,41,42,43,44,45,51,54,60,61,62,67,83,84,93,97,104,119,122,126,132,136,138,140,141,144,148,155,156,159,160,163,164,165,168,170,171,174,178,186,189,196,199,200,202,204,207,208,213,216,217,219,223,239,240,242,248,252,254,259,260,261,267,270,273,275,276,277,278,279,280,281,282,283,290,305,309,310,311,312,313,314,315,316,317,318,319,321,322,324,325,326,328,329,330,331,332,335,336,337,338,339,345,346,352 | required | all | python | runtime | fails closed |
 | array | stdlib | 20 | required | all | python | runtime | fails closed |
-| ast | stdlib | 65,72,83,111,146,171,287,311,321 | required | all | python | runtime | fails closed |
+| ast | stdlib | 65,67,72,83,111,146,171,287,311,321 | required | all | python | runtime | fails closed |
 | atexit | stdlib | 80,242,345,346,352,359 | required | all | python | runtime | fails closed |
 | base64 | stdlib | 73,168,180,192,196,269,299,300,319,345,346,352 | required | all | python | runtime | fails closed |
 | binascii | stdlib | 269 | required | all | python | runtime | fails closed |

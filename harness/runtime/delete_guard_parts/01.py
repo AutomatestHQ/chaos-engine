@@ -1328,6 +1328,66 @@ def _read_shell_word(
     return "".join(out), index, quoted, "".join(mask)
 
 
+def _scan_bash_cond(text: str, pos: int, cmd_subs: list[str] | None = None) -> int:
+    """Scan bash ``[[ ... ]]`` conditional expression, recording nested command substitutions."""
+    n = len(text)
+    index = pos + 2
+    paren_depth = 0
+    while index < n:
+        ch = text[index]
+        if ch == "\\":
+            index += 2 if index + 1 < n else 1
+            continue
+        if ch == "'":
+            _, index = _scan_single_quote(text, index)
+            continue
+        if ch == '"':
+            _, index = _scan_double_quote(text, index, cmd_subs)
+            continue
+        if ch == "`":
+            inner, index = _scan_backtick(text, index, in_dquote=False)
+            if cmd_subs is not None:
+                cmd_subs.append(inner)
+            continue
+        if ch == "$" and index + 1 < n:
+            nxt = text[index + 1]
+            if nxt == "'":
+                _, index = _scan_ansi_c_quote(text, index)
+                continue
+            if nxt == '"':
+                _, index = _scan_double_quote(text, index + 1, cmd_subs)
+                continue
+            if nxt == "(":
+                end = _scan_balanced_paren(text, index + 1)
+                if _is_arithmetic_expansion(text, index, end):
+                    _note_arith_cmd_subs(text, index, end, cmd_subs)
+                elif cmd_subs is not None:
+                    cmd_subs.append(text[index + 2 : end - 1])
+                index = end
+                continue
+            if nxt == "{":
+                index = _scan_balanced_brace(text, index, cmd_subs)
+                continue
+        if ch == "(":
+            paren_depth += 1
+            index += 1
+            continue
+        if ch == ")":
+            if paren_depth > 0:
+                paren_depth -= 1
+            index += 1
+            continue
+        if (
+            paren_depth == 0
+            and text.startswith("]]", index)
+            and text[index - 1] in " \t\r\n()"
+            and (index + 2 == n or text[index + 2] in " \t\r\n;&|)")
+        ):
+            return index + 2
+        index += 1
+    raise ValueError("No closing ]]")
+
+
 def _read_heredoc_delimiter(text: str, pos: int) -> tuple[str, bool, int]:
     """Read a heredoc delimiter word; returns (delimiter, quoted, next_pos)."""
     n = len(text)

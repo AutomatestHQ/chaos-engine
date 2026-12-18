@@ -257,6 +257,12 @@ def project_root(start: Path | None = None) -> Path:
         except OSError:
             continue
     if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
+        for candidate in (here, *here.parents):
+            try:
+                if (candidate / ".git").exists():
+                    return candidate
+            except OSError:
+                continue
         env_project = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
         if env_project:
             try:
@@ -265,12 +271,6 @@ def project_root(start: Path | None = None) -> Path:
                     return cand
             except OSError:
                 pass
-        for candidate in (here, *here.parents):
-            try:
-                if (candidate / ".git").exists():
-                    return candidate
-            except OSError:
-                continue
     return here
 
 

@@ -68,13 +68,13 @@ platform's own render, not the local one.
 - Dark-slide photos: cut-out or gradient melt, never a light rectangle.
 - Screenshots carry a version or date caption.
 - Palette from the logo, Font pairing, proof mocks, icons, images, humour
-  and pptx import traps: [deck assets and import](../slides/deck-assets-and-import.md).
+  and pptx import traps: [deck assets and import](../slides/deck-qa-and-import.md#s02-deck-assets-and-import).
 
 Multi-chapter system and review order: [deck system](../slides/deck-system.md).
 Arabic or bilingual PPTX (native RTL, no bidi controls): [S03](../slides/slides-bidi-and-pptxgenjs.md#s03-pptx-native-rtl).
 Generated decks (pptxgenjs, template slots, notes): [S04](../slides/slides-bidi-and-pptxgenjs.md#s04-pptxgenjs-gotchas-and-notes).
-Measurable acceptance, pixel-only bugs, padding chains: [S05](../slides/deck-qc-measurable.md).
-Re-upload risks and two-agent review rounds: [S06](../slides/deck-roundtrip-review.md).
+Measurable acceptance, pixel-only bugs, padding chains: [S05](../slides/deck-qa-and-import.md#s05-deck-qc-measurable).
+Re-upload risks and two-agent review rounds: [S06](../slides/deck-qa-and-import.md#s06-deck-round-trip-and-review).
 
 ## Source safety
 

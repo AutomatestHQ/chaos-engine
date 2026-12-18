@@ -1422,12 +1422,19 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
                 script = Path(cwd) / script
             try:
                 resolved_script = script.resolve()
-                root = project_root(cwd).resolve()
-                rel_parts = resolved_script.relative_to(root).parts
-                if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                skip = False
+                for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
+                    try:
+                        rel_parts = resolved_script.relative_to(root_cand).parts
+                        if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                            skip = True
+                            break
+                    except ValueError:
+                        continue
+                if skip:
                     index += 1
                     continue
-            except (OSError, ValueError):
+            except OSError:
                 pass
             try:
                 sources.append(script.read_text(encoding="utf-8")[:_SCRIPT_READ_MAX])
@@ -1451,12 +1458,13 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
         root = project_root(cwd).resolve()
     except OSError:
         return None
-    try:
-        rel = resolved.relative_to(root)
-        if rel.parts and rel.parts[0] in {".chaos-engine", ".chaos-engine-state"}:
-            return None
-    except ValueError:
-        pass
+    for root_cand in (root, project_root(resolved).resolve()):
+        try:
+            rel = resolved.relative_to(root_cand)
+            if rel.parts and rel.parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                return None
+        except ValueError:
+            pass
     if resolved == root or root in resolved.parents:
         return resolved.as_posix()
     for cand in (resolved, *resolved.parents):
@@ -1467,12 +1475,283 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
     return None
 
 
+def _ast_const_path(
+    node,
+    env: dict[str, str],
+    mod_aliases: dict[str, str] | None = None,
+    from_aliases: dict[str, tuple[str, str]] | None = None,
+    path_names: frozenset[str] = frozenset({"Path", "PosixPath", "WindowsPath", "PurePath"}),
+) -> str | None:
+    import ast
+
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name):
+        return env.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left = _ast_const_path(node.left, env, mod_aliases, from_aliases, path_names)
+        right = _ast_const_path(node.right, env, mod_aliases, from_aliases, path_names)
+        if left and right:
+            return f"{left.rstrip('/')}/{right.lstrip('/')}"
+    if isinstance(node, ast.Call) and not node.keywords:
+        func = node.func
+        is_path_ctor = (isinstance(func, ast.Name) and func.id in path_names) or (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and (mod_aliases or {}).get(func.value.id, func.value.id) == "pathlib"
+            and func.attr in {"Path", "PosixPath", "WindowsPath", "PurePath"}
+        )
+        is_os_path_join = (
+            (
+                isinstance(func, ast.Attribute)
+                and func.attr == "join"
+                and (
+                    (
+                        isinstance(func.value, ast.Attribute)
+                        and func.value.attr == "path"
+                        and isinstance(func.value.value, ast.Name)
+                        and (mod_aliases or {}).get(func.value.value.id, func.value.value.id) == "os"
+                    )
+                    or (
+                        isinstance(func.value, ast.Name)
+                        and (mod_aliases or {}).get(func.value.id, func.value.id) in {"os.path", "posixpath", "ntpath"}
+                    )
+                )
+            )
+            or (
+                isinstance(func, ast.Name)
+                and (from_aliases or {}).get(func.id) in {("os.path", "join"), ("posixpath", "join"), ("ntpath", "join")}
+            )
+        )
+        if is_path_ctor or is_os_path_join:
+            parts: list[str] = []
+            for arg in node.args:
+                part = _ast_const_path(arg, env, mod_aliases, from_aliases, path_names)
+                if not part:
+                    return None
+                parts.append(part)
+            return "/".join(p.rstrip("/") if i < len(parts) - 1 else p for i, p in enumerate(parts)) if parts else None
+    return None
+
+
+def _kw_call_arg(node, name: str, pos: int):
+    for kw in node.keywords:
+        if kw.arg == name:
+            return kw.value
+    if len(node.args) > pos:
+        return node.args[pos]
+    return None
+
+
+def _ast_mutating_paths(source: str) -> list[str] | None:
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, TypeError):
+        return None
+    pa = _prompt_ast()
+    mod_aliases: dict[str, str] = {}
+    from_aliases: dict[str, tuple[str, str]] = {}
+    path_names_set = {"Path", "PosixPath", "WindowsPath", "PurePath"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                mod_aliases[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            mod = str(node.module or "")
+            for alias in node.names:
+                local = alias.asname or alias.name
+                from_aliases[local] = (mod, alias.name)
+                if mod == "pathlib" and alias.name in path_names_set:
+                    path_names_set.add(local)
+    path_names = frozenset(path_names_set)
+    env: dict[str, list[str]] = {}
+    ambiguous_vars: set[str] = set()
+
+    def _invalidate(target_node) -> None:
+        if target_node is None:
+            return
+        for sub in ast.walk(target_node):
+            if isinstance(sub, ast.Name):
+                ambiguous_vars.add(sub.id)
+                env.pop(sub.id, None)
+
+    def _add_const(target_id: str, val: str | None) -> None:
+        if not val or target_id in ambiguous_vars:
+            ambiguous_vars.add(target_id)
+            env.pop(target_id, None)
+            return
+        vals = env.setdefault(target_id, [])
+        if val not in vals:
+            vals.append(val)
+
+    # Walk in source order so top-level `p = '/tmp/'; p += '../...'` evaluates against current constant(s),
+    # while function args, loops, unpacking, and any dynamic RHS invalidate `p` (fail-closed to _QUOTED_PATH).
+    def _scan_stmt(stmt) -> None:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args_obj = stmt.args
+            for arg_node in (
+                *getattr(args_obj, "posonlyargs", ()),
+                *args_obj.args,
+                *args_obj.kwonlyargs,
+                *(a for a in (args_obj.vararg, args_obj.kwarg) if a is not None),
+            ):
+                ambiguous_vars.add(arg_node.arg)
+                env.pop(arg_node.arg, None)
+            for child in stmt.body:
+                _scan_stmt(child)
+            return
+        if isinstance(stmt, ast.Assign):
+            if len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
+                for target in stmt.targets:
+                    _invalidate(target)
+                return
+            target_id = stmt.targets[0].id
+            first_env = {k: v[-1] for k, v in env.items() if v}
+            _add_const(target_id, _ast_const_path(stmt.value, first_env, mod_aliases, from_aliases, path_names))
+            return
+        if isinstance(stmt, ast.AugAssign):
+            if isinstance(stmt.target, ast.Name) and isinstance(stmt.op, ast.Add):
+                target_id = stmt.target.id
+                first_env = {k: v[-1] for k, v in env.items() if v}
+                rhs = _ast_const_path(stmt.value, first_env, mod_aliases, from_aliases, path_names)
+                if rhs and target_id not in ambiguous_vars and target_id in env:
+                    base = env[target_id][-1]
+                    _add_const(target_id, base + rhs)
+                    return
+            _invalidate(stmt.target)
+            return
+        if isinstance(stmt, ast.AnnAssign):
+            if isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                first_env = {k: v[-1] for k, v in env.items() if v}
+                _add_const(stmt.target.id, _ast_const_path(stmt.value, first_env, mod_aliases, from_aliases, path_names))
+                return
+            _invalidate(stmt.target)
+            return
+        if isinstance(stmt, ast.Delete):
+            for target in stmt.targets:
+                _invalidate(target)
+            return
+        if isinstance(stmt, (ast.For, ast.AsyncFor)):
+            _invalidate(stmt.target)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                _invalidate(item.optional_vars)
+        elif isinstance(stmt, ast.ExceptHandler) and stmt.name:
+            ambiguous_vars.add(stmt.name)
+            env.pop(stmt.name, None)
+        for child in ast.iter_child_nodes(stmt):
+            if isinstance(child, (ast.Lambda, ast.comprehension)):
+                if isinstance(child, ast.Lambda):
+                    args_obj = child.args
+                    for arg_node in (
+                        *getattr(args_obj, "posonlyargs", ()),
+                        *args_obj.args,
+                        *args_obj.kwonlyargs,
+                        *(a for a in (args_obj.vararg, args_obj.kwarg) if a is not None),
+                    ):
+                        ambiguous_vars.add(arg_node.arg)
+                        env.pop(arg_node.arg, None)
+                else:
+                    _invalidate(child.target)
+            elif isinstance(child, ast.NamedExpr):
+                _invalidate(child.target)
+            else:
+                _scan_stmt(child)
+
+    _scan_stmt(tree)
+    single_env = {k: v[0] for k, v in env.items() if len(v) == 1}
+    multi_env = {k: v for k, v in env.items() if len(v) > 1}
+    raw_paths: list[str] = []
+
+    def _resolve_all(arg_node) -> list[str] | None:
+        if arg_node is None:
+            return None
+        if isinstance(arg_node, ast.Name) and arg_node.id in multi_env:
+            return list(multi_env[arg_node.id])
+        if (
+            isinstance(arg_node, ast.Call)
+            and isinstance(arg_node.func, ast.Name)
+            and arg_node.func.id in path_names
+            and not arg_node.keywords
+            and len(arg_node.args) == 1
+            and isinstance(arg_node.args[0], ast.Name)
+            and arg_node.args[0].id in multi_env
+        ):
+            return list(multi_env[arg_node.args[0].id])
+        val = _ast_const_path(arg_node, single_env, mod_aliases, from_aliases, path_names)
+        return [val] if val else None
+
+    def _record_target(arg_node) -> bool:
+        vals = _resolve_all(arg_node)
+        if not vals:
+            return False
+        raw_paths.extend(vals)
+        return True
+
+    _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs", "rmtree"}
+    _TWO_ARG_BOTH = {"rename", "renames", "replace", "link", "symlink", "move", "move_into", "copy", "copy2", "copyfile", "copytree", "copy_into"}
+    _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to"}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name):
+            if func.id in {"exec", "eval", "compile", "__import__"}:
+                return None
+            if func.id == "open":
+                if not pa.is_readonly_open_call(node) and not _record_target(_kw_call_arg(node, "file", 0)):
+                    return None
+            elif func.id in from_aliases:
+                mod, orig = from_aliases[func.id]
+                if mod in {"os", "shutil"}:
+                    if orig == "open" or orig in _OS_ONE_ARG:
+                        if not _record_target(_kw_call_arg(node, "path", 0)):
+                            return None
+                    elif orig in _TWO_ARG_BOTH:
+                        if not (
+                            _record_target(_kw_call_arg(node, "src", 0))
+                            and _record_target(_kw_call_arg(node, "dst", 1))
+                        ):
+                            return None
+                    elif orig in pa._OS_SHUTIL_MUTATE or orig in pa._SCRIPT_MUTATE_METHODS:
+                        return None
+        elif isinstance(func, ast.Attribute):
+            attr = func.attr
+            mod_name = mod_aliases.get(func.value.id, func.value.id) if isinstance(func.value, ast.Name) else ""
+            if mod_name in {"os", "shutil"}:
+                if attr == "open" or attr in _OS_ONE_ARG:
+                    if not _record_target(_kw_call_arg(node, "path", 0)):
+                        return None
+                elif attr in _TWO_ARG_BOTH:
+                    if not (
+                        _record_target(_kw_call_arg(node, "src", 0))
+                        and _record_target(_kw_call_arg(node, "dst", 1))
+                    ):
+                        return None
+                elif attr in pa._OS_SHUTIL_MUTATE or attr in pa._SCRIPT_MUTATE_METHODS:
+                    return None
+            elif attr == "open":
+                if not pa.is_readonly_open_call(node) and not _record_target(func.value):
+                    return None
+            elif attr in _PATH_TWO_ARG:
+                if not (_record_target(func.value) and _record_target(_kw_call_arg(node, "target", 0))):
+                    return None
+            elif attr in pa._SCRIPT_MUTATE_METHODS:
+                if not _record_target(func.value):
+                    return None
+    return raw_paths
+
+
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
     if not _prompt_ast().python_source_mutates_files(source):
         return []
+    ast_paths = _ast_mutating_paths(source)
+    candidates = ast_paths if ast_paths is not None else [m.group("path") for m in _QUOTED_PATH.finditer(source)]
     found: list[str] = []
-    for match in _QUOTED_PATH.finditer(source):
-        named = _product_edit_path(match.group("path"), cwd)
+    for raw in candidates:
+        named = _product_edit_path(raw, cwd)
         if named and named not in found:
             found.append(named)
     return found

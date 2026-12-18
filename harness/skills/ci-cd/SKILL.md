@@ -6,7 +6,7 @@ license: MIT
 
 # CI/CD tiers and PR merge time
 
-Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](references/github-actions-workflows.md); [Triage](references/pr-ci-triage.md); [Quotas](references/ci-triage-and-runner-quotas.md); [Deps](references/release-and-dependency-hygiene.md); [Flags](references/feature-flags-and-migrations.md); [Local hub](references/local-ci-scheduler-hub.md).
+Fix loop, then slowest leg. [Playbook](references/ci-cd-playbook.md); [GHA](references/github-actions-workflows.md); [Triage & #946 live pre-flight](references/pr-ci-triage.md); [Quotas](references/ci-triage-and-runner-quotas.md); [Deps](references/release-and-dependency-hygiene.md); [Flags](references/feature-flags-and-migrations.md); [Local hub](references/local-ci-scheduler-hub.md).
 
 ## Decide
 

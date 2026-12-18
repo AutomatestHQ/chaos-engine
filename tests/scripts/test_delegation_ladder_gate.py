@@ -1257,3 +1257,65 @@ def test_script_product_paths_uses_ast_not_regex_on_comments() -> None:
     mutating = "from pathlib import Path\nPath('harness/hooks/guard.py').write_text('x')\n"
     hits = GATE._script_product_paths(mutating, ROOT)
     assert any(item.endswith("harness/hooks/guard.py") for item in hits), hits
+
+
+def test_orchestrate_only_allows_repo_script_reading_repo_and_writing_tmp(tmp_path: Path) -> None:
+    parent = tmp_path / "workspace"
+    repo = parent / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    (repo / "src").mkdir()
+    (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+    ce_tool = repo / ".chaos-engine" / "tool.py"
+    ce_tool.write_text("from pathlib import Path\nPath('src/app.py').write_text('y')\n", encoding="utf-8")
+    reader_script = repo / "scripts" / "inspect.py"
+    reader_script.parent.mkdir(parents=True)
+    reader_script.write_text(
+        "from pathlib import Path\n"
+        "data = open('src/app.py', 'r', encoding='utf-8').read()\n"
+        "Path('/tmp/out-report.json').write_text(data, encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    GATE.set_execution_mode(repo, "orchestrate-only")
+    assert GATE.writer_block("run_terminal_command", {}, (f"python3 {reader_script}",), repo, now=1_000.0) is None
+    assert GATE.writer_block("run_terminal_command", {}, (f"python3 {ce_tool}",), parent, now=1_000.0) is None
+
+    writer_script = repo / "scripts" / "mutate.py"
+    writer_script.write_text(
+        "from pathlib import Path\n"
+        "p = 'src/app.py'\n"
+        "Path(p).write_text('z', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    denied = GATE.writer_block("run_terminal_command", {}, (f"python3 {writer_script}",), repo, now=1_000.0)
+    assert denied is not None and "src/app.py" in denied
+
+
+def test_script_product_paths_catches_os_shutil_aliases_kwargs_and_unresolved_fallbacks() -> None:
+    cases = [
+        "import os\nos.unlink('harness/hooks/guard.py')\n",
+        "import os\nos.rename('/tmp/a', 'harness/hooks/guard.py')\n",
+        "import os\nos.replace('/tmp/a', 'harness/hooks/guard.py')\n",
+        "import os\nos.mkdir('harness/hooks/newdir')\n",
+        "import shutil\nshutil.rmtree('harness/hooks/olddir')\n",
+        "import pathlib\npathlib.Path('harness/hooks/guard.py').write_text('z')\n",
+        "import os\nopen(os.path.join('harness', 'hooks', 'guard.py'), 'w').write('z')\n",
+        "open(file='harness/hooks/guard.py', mode='w').write('z')\n",
+        "open(f\"{'harness'}/hooks/guard.py\", 'w').write('z')\n",
+        "import os as o\no.unlink('harness/hooks/guard.py')\n",
+        "import os as o\no.remove('harness/hooks/guard.py')\n",
+        "import shutil as s\ns.move('/tmp/a', 'harness/hooks/guard.py')\n",
+        "from os import unlink\nunlink('harness/hooks/guard.py')\n",
+        "from shutil import rmtree\nrmtree('harness/hooks/olddir')\n",
+        "from os.path import join\nopen(join('harness', 'hooks', 'guard.py'), 'w').write('z')\n",
+        "import os.path as op\nopen(op.join('harness', 'hooks', 'guard.py'), 'w').write('z')\n",
+        "from pathlib import Path\np = 'harness/'\np += 'hooks/guard.py'\nPath(p).write_text('x')\n",
+        f"from pathlib import Path\np = '/tmp/'\np += '../../{ROOT.as_posix().lstrip('/')}/harness/hooks/guard.py'\nPath(p).write_text('x')\n",
+        "from pathlib import Path\np = '/tmp/a'\np: str = 'harness/hooks/guard.py'\nPath(p).write_text('x')\n",
+        "from pathlib import Path\np = '/tmp/a'\np, _ = 'harness/hooks/guard.py', 1\nPath(p).write_text('x')\n",
+        "from pathlib import Path\np = '/tmp/a'\ndef f(p):\n    Path(p).write_text('x')\nf('harness/hooks/guard.py')\n",
+        "import os\nos.system('echo x > harness/hooks/guard.py')\n",
+    ]
+    for src in cases:
+        hits = GATE._script_product_paths(src, ROOT)
+        assert hits, f"missed mutating script: {src!r}"

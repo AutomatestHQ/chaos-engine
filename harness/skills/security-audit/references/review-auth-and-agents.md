@@ -8,6 +8,8 @@ Cite web auth findings with OWASP ASVS 5.0.0 (`v5.0.0-V<ch>.<sec>`) and CWE ids 
 - **Reset & account recovery (`v5.0.0-V6.4`, CWE-640):** Verify recovery tokens use CSPRNG entropy, short TTL, single-use invalidation on redeem, per-account rate limits, no user-enumeration oracle, and revoke existing sessions after credential reset.
 - **Session & token lifecycle (`v5.0.0-V7.2`, `v5.0.0-V7.4`, `v5.0.0-V9.1`, `v5.0.0-V9.2`):** Confirm logout and password/role changes revoke server-side sessions or refresh tokens; check JWTs reject `alg=none`, pin expected algorithms, and validate `iss`, `aud`, and `exp`.
 - **OAuth & SSO (`v5.0.0-V10.2`, `v5.0.0-V10.3`, `v5.0.0-V10.5`):** Enforce `state` + PKCE, exact-match `redirect_uri` (no wildcard or prefix match), `iss`/`aud` verification, and verified-email checks before auto-linking an external identity to a local account.
+- **Volatile Heap BYOK & Visitor Quota Attribution (`v5.0.0-V7.2`, CWE-922):** Store user-supplied BYOK API keys strictly in volatile JS heap state (`useState`, purging legacy `localStorage`/`sessionStorage` keys on mount). Lazy-load browser-direct Google OAuth (GIS) on interaction (`0 B` initial bundle), hold short-lived OAuth tokens only in `sessionStorage` (never forwarded to proxy endpoints), and pass the visitor's GCP quota project via `x-goog-user-project` (or allowlisted `peruserquota`) so calls never bill the OAuth app owner's project.
+- **Stateless Edge `/api/llm-proxy` (`v5.0.0-V8.2`, CWE-209):** Enforce `ALLOWED_PROD_ORIGINS`, per-IP rate limits, server-locked system-prompt RAG context (`HTTP 400` on client prompt/endpoint override attempts), `Cache-Control: no-store`, and `[REDACTED]` token scrubbing on upstream errors.
 
 ## 2. AI Agent, Tool & MCP Boundaries
 

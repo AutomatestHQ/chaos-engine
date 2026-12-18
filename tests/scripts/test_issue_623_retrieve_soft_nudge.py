@@ -231,3 +231,63 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
                 session_id="s790-piped-grep",
             )
             self.assertIsNone(allowed_pipe)
+
+    def test_cross_root_impact_receipt_and_user_layer_git_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            ws = base / "workspace"
+            ws.mkdir()
+            (ws / ".chaos-engine-state").mkdir()
+            episodes = base / "ai" / "episodes"
+            (episodes / ".chaos-engine-state").mkdir(parents=True)
+            ep_file = episodes / "ep1" / "meta.json"
+            ep_file.parent.mkdir(parents=True)
+            ep_file.write_text("{}\n", encoding="utf-8")
+
+            # Workspace receipt covers non-repo artifact dir (.chaos-engine-state only, no .git/.chaos-engine).
+            self.gate.record_store_outcome(ws, "graphify", "used", "q", "meta.json", "hits", session_id="s-xroot")
+            cleared = self.gate.impact_edit_block_reason(
+                project=episodes,
+                event_name="PreToolUse",
+                tool_name="Edit",
+                session_id="s-xroot",
+                tool_input={"file_path": str(ep_file)},
+                workspace_root=ws,
+            )
+            self.assertIsNone(cleared)
+
+            # Separate git repo still requires its own receipt and includes --repo <target> in the hint.
+            other_repo = base / "other-repo"
+            (other_repo / ".git").mkdir(parents=True)
+            other_file = other_repo / "app.py"
+            other_file.write_text("x = 1\n", encoding="utf-8")
+            blocked = self.gate.impact_edit_block_reason(
+                project=other_repo,
+                event_name="PreToolUse",
+                tool_name="Edit",
+                session_id="s-xroot",
+                tool_input={"file_path": str(other_file)},
+                workspace_root=ws,
+            )
+            self.assertIsNotNone(blocked)
+            self.assertIn(f"--repo {other_repo.resolve()}", blocked or "")
+
+            # User-layer CHAOS_ENGINE_PROJECT_DIR must not override explicit git repo root resolution.
+            with unittest.mock.patch.dict(
+                os.environ,
+                {"CHAOS_ENGINE_HOOK_LAYER": "user", "CHAOS_ENGINE_PROJECT_DIR": str(ws)},
+                clear=False,
+            ):
+                resolved = self.gate.target_project_root(ws, {"file_path": str(other_file)}, ())
+                self.assertEqual(other_repo.resolve(), resolved)
+
+    def test_with_repo_flag_handles_windows_backslash_paths(self) -> None:
+        win_proj = Path(r"C:\Users\runner\repo")
+        ws = Path(r"C:\Users\runner\other")
+        out = self.gate._with_repo_flag(
+            "run retrieve --store graphify --question q before editing",
+            win_proj,
+            ws,
+        )
+        self.assertIn("--repo", out)
+        self.assertIn("runner", out)

@@ -228,6 +228,16 @@ def python_source_mutates_files(source: str) -> bool:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, TypeError):
         return bool(_FALLBACK_MUTATE_RE.search(source))
+    mod_aliases: dict[str, str] = {}
+    from_aliases: dict[str, tuple[str, str]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                mod_aliases[alias.asname or alias.name] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            mod = str(node.module or "")
+            for alias in node.names:
+                from_aliases[alias.asname or alias.name] = (mod, alias.name)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -237,15 +247,20 @@ def python_source_mutates_files(source: str) -> bool:
                 return True
             if func.id == "open" and not is_readonly_open_call(node):
                 return True
+            if func.id in from_aliases:
+                mod, orig = from_aliases[func.id]
+                if mod in {"os", "shutil"} and (orig in _OS_SHUTIL_MUTATE or orig in _SCRIPT_MUTATE_METHODS):
+                    return True
         elif isinstance(func, ast.Attribute):
             attr = func.attr
             if attr in _SCRIPT_MUTATE_METHODS:
                 return True
+            mod_name = mod_aliases.get(func.value.id, func.value.id) if isinstance(func.value, ast.Name) else ""
             if attr == "open":
-                if isinstance(func.value, ast.Name) and func.value.id == "os":
+                if mod_name == "os":
                     return True
                 if not is_readonly_open_call(node):
                     return True
-            if attr in _OS_SHUTIL_MUTATE and isinstance(func.value, ast.Name) and func.value.id in {"os", "shutil"}:
+            if attr in _OS_SHUTIL_MUTATE and mod_name in {"os", "shutil"}:
                 return True
     return False
