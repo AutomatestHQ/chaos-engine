@@ -225,10 +225,55 @@ def _delegation_block(
     if hasattr(module, "begin_diff"):
         with contextlib.suppress(Exception):
             module.begin_diff(cwd, tool_name, tool_input, commands)
+    parent_sid = str(
+        event.get("parent_session_id")
+        or event.get("parentSessionId")
+        or event.get("parent_conversation_id")
+        or event.get("parentConversationId")
+        or ""
+    ).strip()
     try:
-        return module.writer_block(tool_name, tool_input, commands, cwd, commit_review=False, is_subagent=bool(event.get("agent_id") or event.get("agentId")), session_id=_scope_session(event), call_id=_tool_call_id(event)) or ""
+        return (
+            module.writer_block(
+                tool_name,
+                tool_input,
+                commands,
+                cwd,
+                commit_review=False,
+                is_subagent=bool(event.get("agent_id") or event.get("agentId")),
+                session_id=_scope_session(event),
+                call_id=_tool_call_id(event),
+                parent_session_id=parent_sid,
+            )
+            or ""
+        )
     except TypeError:
-        return module.writer_block(tool_name, tool_input, commands, cwd, commit_review=False, is_subagent=bool(event.get("agent_id") or event.get("agentId"))) or ""
+        try:
+            return (
+                module.writer_block(
+                    tool_name,
+                    tool_input,
+                    commands,
+                    cwd,
+                    commit_review=False,
+                    is_subagent=bool(event.get("agent_id") or event.get("agentId")),
+                    session_id=_scope_session(event),
+                    call_id=_tool_call_id(event),
+                )
+                or ""
+            )
+        except TypeError:
+            return (
+                module.writer_block(
+                    tool_name,
+                    tool_input,
+                    commands,
+                    cwd,
+                    commit_review=False,
+                    is_subagent=bool(event.get("agent_id") or event.get("agentId")),
+                )
+                or ""
+            )
 
 
 def _delegation_commit_review(
@@ -1291,13 +1336,26 @@ def _record_identity_health(host: str, event_name: str, tier: str, policy: str, 
 
 def _scope_session(event: dict) -> str:
     root_session_id = str(event.get("session_id") or event.get("sessionId") or "")
+    if not root_session_id:
+        root_session_id = str(event.get("conversation_id") or event.get("conversationId") or "")
     agent = (
         event.get("agent_id")
         or event.get("agentId")
         or event.get("subagent_id")
         or event.get("subagentId")
     )
-    return reflection.scope_session_id(root_session_id, agent)
+    scoped = reflection.scope_session_id(root_session_id, agent)
+    if scoped and ":agent:" not in scoped:
+        parent_id = str(
+            event.get("parent_session_id")
+            or event.get("parentSessionId")
+            or event.get("parent_conversation_id")
+            or event.get("parentConversationId")
+            or ""
+        ).strip()
+        if parent_id and parent_id != scoped:
+            return reflection.scope_session_id(parent_id, scoped)
+    return scoped
 
 
 def _kernel_block(

@@ -248,6 +248,10 @@ def project_root(start: Path | None = None) -> Path:
         here = (start or Path.cwd()).resolve()
     except OSError:
         return Path(start or ".")
+    while not here.exists() and here != here.parent:
+        here = here.parent
+    if here.is_file():
+        here = here.parent
     for candidate in (here, *here.parents):
         try:
             if (candidate / ".chaos-engine" / "install.py").is_file() or (
@@ -765,13 +769,32 @@ def _live_sessions(payload: dict, now: float | None = None) -> dict:
     return kept
 
 
+def _parent_session_id(session_id: str | None) -> str:
+    raw = str(session_id or "").strip()
+    if ":agent:" in raw:
+        parent = raw.split(":agent:", 1)[0].strip()
+        if parent and parent != raw:
+            return parent
+    env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
+    if env_parent and env_parent != raw:
+        return env_parent
+    return ""
+
+
 def _resolve_session_row(project: Path, session_id: str | None) -> dict | None:
-    """Exact session row, or the newest live row when the host sent no session id."""
+    """Exact session row, parent `:agent:` row, or newest live row when blank."""
     sessions = _live_sessions(_load_payload(project))
     blank = session_id is None or not str(session_id).strip()
     if not blank:
         row = sessions.get(_session_key(session_id))
-        return row if isinstance(row, dict) else None
+        if isinstance(row, dict):
+            return row
+        parent_sid = _parent_session_id(session_id)
+        if parent_sid:
+            parent_row = sessions.get(_session_key(parent_sid))
+            if isinstance(parent_row, dict):
+                return parent_row
+        return None
     now = time.time()
     best: dict | None = None
     best_updated = -1.0

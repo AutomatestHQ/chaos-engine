@@ -1344,3 +1344,69 @@ def test_948_mkdir_octal_mode_and_python_c_string_literals_under_orchestrate_onl
     denied_bare = GATE.writer_block("run_terminal_command", {}, ("mkdir 0700",), repo, now=1_000.0)
     assert denied_bare is not None and "0700" in denied_bare
 
+
+def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 1. project_root walks up past non-existent target files.
+    existing_dir = tmp_path / "artifacts"
+    existing_dir.mkdir()
+    missing_file = existing_dir / "nested" / "issue-948-spec.md"
+    assert GATE.project_root(missing_file) == existing_dir.resolve()
+    assert not (missing_file / ".chaos-engine-state").exists()
+
+    # 2. _python_sources ignores `-m module` positional argv and user payload tool.py,
+    #    while still checking chained python commands.
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    (repo / "src").mkdir()
+    writer_py = repo / "src" / "helper.py"
+    writer_py.write_text("from pathlib import Path\nPath('src/out.py').write_text('x')\n", encoding="utf-8")
+    user_dir = tmp_path / "user-data"
+    payload_tool = user_dir / "payload" / "abc123" / "tool.py"
+    payload_tool.parent.mkdir(parents=True)
+    payload_tool.write_text("from pathlib import Path\nPath('src/out.py').write_text('x')\n", encoding="utf-8")
+    monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(user_dir))
+
+    assert GATE._python_sources(f"python3 -m pytest {writer_py}", repo) == []
+    assert GATE._python_sources(f"python3 {payload_tool} reflection receipt", repo) == []
+    chained = GATE._python_sources(f"python3 -m pytest tests/x.py && python3 {writer_py}", repo)
+    assert len(chained) == 1 and "src/out.py" in chained[0]
+
+    # 3. Subagent (:agent: lineage) inherits parent paid receipt for direct edits & shell scripts.
+    brief = repo / ".chaos-engine-state" / "brief.md"
+    brief.parent.mkdir(parents=True, exist_ok=True)
+    brief.write_text(f"{BRIEF}\n# Subagent Task\n", encoding="utf-8")
+    GATE.set_execution_mode(repo, "orchestrate-only")
+    assert GATE.main([
+        "record", "--rung", "paid", "--effort", "low", "--free", "unreachable-declined",
+        "--why", "delegated subagent", "--brief", str(brief), "--session-id", "sess-parent", "--root", str(repo),
+    ]) == 0
+
+    child_sid = "sess-parent:agent:deadbeef0123"
+    # Main orchestrator is still blocked from direct script writes in orchestrate-only.
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, session_id="sess-parent"
+    ) is not None
+    # Unrelated root session cannot inherit sess-parent's paid receipt.
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, session_id="sess-unrelated"
+    ) is not None
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id="sess-unrelated"
+    ) is not None
+    # Child of unpaid parent also stays blocked.
+    GATE.set_execution_mode(repo, "orchestrate-only", session_id="sess-unpaid")
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id="sess-unpaid:agent:0001"
+    ) is not None
+    # Delegated subagent passes both direct edit and shell script write.
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id=child_sid
+    ) is None
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id=child_sid
+    ) is None
+
+

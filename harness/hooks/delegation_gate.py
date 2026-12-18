@@ -261,6 +261,8 @@ def project_root(start: Path) -> Path:
     ``.chaos-engine-state/`` > *start* directory.
     """
     current = start.resolve()
+    while not current.exists() and current != current.parent:
+        current = current.parent
     if current.is_file():
         current = current.parent
     for part_name in (".chaos-engine", ".chaos-engine-state"):
@@ -299,6 +301,33 @@ def _env_session_id() -> str:
         if tier in {"T0", "T1"} and sid.strip():
             return sid.strip()
     return ""
+
+
+def _parent_session_id(session_id: str = "", parent_session_id: str = "") -> str:
+    explicit = str(parent_session_id or "").strip()
+    if explicit and explicit != str(session_id or "").strip():
+        return explicit
+    raw = str(session_id or "").strip()
+    if ":agent:" in raw:
+        parent = raw.split(":agent:", 1)[0].strip()
+        if parent and parent != raw:
+            return parent
+    env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
+    if env_parent and env_parent != raw:
+        return env_parent
+    return ""
+
+
+def _has_subagent_lineage(
+    session_id: str = "",
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str = "",
+) -> bool:
+    if is_subagent:
+        return True
+    raw = str(session_id or "").strip()
+    return ":agent:" in raw or bool(_parent_session_id(raw, parent_session_id=parent_session_id))
 
 
 def _safe_session_key(session_id: str | None) -> str:
@@ -360,27 +389,48 @@ def delegate_receipt_path(root: Path, rung: str, session_id: str = "") -> Path:
     return root / RECEIPTS_DIR / f"{safe_rung}.json"
 
 
-def live_receipts(root: Path, now: float | None = None, *, session_id: str = "") -> list[dict]:
+def _scoped_receipts_for(root: Path, session_id: str, now: float | None = None) -> list[dict]:
+    safe_sid = _safe_session_key(session_id)
+    if not safe_sid:
+        return []
+    s_dir = root / RECEIPTS_DIR / safe_sid
+    s_paths = sorted(s_dir.glob("*.json")) if s_dir.is_dir() else []
+    if s_paths:
+        found: list[dict] = []
+        for path in s_paths:
+            item = _read_receipt_file(path, root, now)
+            if item is not None:
+                found.append(item)
+        return found
+    s_primary = _read_receipt_file(receipt_path(root, session_id), root, now)
+    if s_primary is not None:
+        return [s_primary]
+    return []
+
+
+def live_receipts(
+    root: Path,
+    now: float | None = None,
+    *,
+    session_id: str = "",
+    parent_session_id: str = "",
+) -> list[dict]:
     """One live receipt per delegate rung, scoped by *session_id* when present.
 
     Session-scoped files win over legacy root-level receipts. Delegate files
     win over the primary receipt file so an expired delegate file cannot be
-    revived by that shared copy.
+    revived by that shared copy. Scoped subagents inherit their parent
+    session's scoped receipts when they have none of their own.
     """
-    safe_sid = _safe_session_key(session_id)
-    if safe_sid:
-        s_dir = root / RECEIPTS_DIR / safe_sid
-        s_paths = sorted(s_dir.glob("*.json")) if s_dir.is_dir() else []
-        if s_paths:
-            found: list[dict] = []
-            for path in s_paths:
-                item = _read_receipt_file(path, root, now)
-                if item is not None:
-                    found.append(item)
-            return found
-        s_primary = _read_receipt_file(receipt_path(root, session_id), root, now)
-        if s_primary is not None:
-            return [s_primary]
+    if session_id:
+        own = _scoped_receipts_for(root, session_id, now)
+        if own:
+            return own
+    parent_sid = _parent_session_id(session_id, parent_session_id=parent_session_id)
+    if parent_sid:
+        inherited = _scoped_receipts_for(root, parent_sid, now)
+        if inherited:
+            return inherited
     directory = root / RECEIPTS_DIR
     paths = sorted(directory.glob("*.json")) if directory.is_dir() else []
     if not paths:
@@ -1000,13 +1050,16 @@ def _path_in_repo(anchored: Path, session_root: Path) -> bool:
     if anchored == session_root or session_root in anchored.parents:
         return True
     for cand in (anchored, *anchored.parents):
-        if (cand / ".git").exists() or (cand / ".chaos-engine").is_dir():
+        if (cand / ".git").exists():
             return True
-        try:
-            if (cand / "skills" / "chaos-engine" / "SKILL.md").is_file():
+        if not _is_non_project_host_root(cand):
+            if (cand / ".chaos-engine").is_dir():
                 return True
-        except (ValueError, OSError):
-            pass
+            try:
+                if (cand / "skills" / "chaos-engine" / "SKILL.md").is_file():
+                    return True
+            except (ValueError, OSError):
+                pass
     return False
 
 
@@ -1033,16 +1086,21 @@ def _direct_edit_block(
     now: float | None,
     *,
     session_id: str = "",
+    parent_session_id: str = "",
 ) -> str | None:
     """Allow a product edit in single mode or when that file's project root receipt is direct.
 
     In ``orchestrated`` mode, a direct receipt does not authorize an edit in another root.
     A repair receipt with rung=direct and files permits only paths in that list even in single mode.
     """
-    session_receipts = live_receipts(session_root, now, session_id=session_id)
+    session_receipts = live_receipts(
+        session_root, now, session_id=session_id, parent_session_id=parent_session_id
+    )
     targets = _edit_targets(tool_input)
     if not targets:
-        if not session_receipts and execution_mode(session_root, session_id=session_id) == "single":
+        if not session_receipts and execution_mode(
+            session_root, session_id=session_id, parent_session_id=parent_session_id
+        ) == "single":
             return None
         return _edit_denial(session_receipts, None)
     for raw in targets:
@@ -1051,13 +1109,17 @@ def _direct_edit_block(
             continue
         edit_root = project_root(anchored)
         file_receipts = (
-            session_receipts if edit_root == session_root else live_receipts(edit_root, now, session_id=session_id)
+            session_receipts
+            if edit_root == session_root
+            else live_receipts(edit_root, now, session_id=session_id, parent_session_id=parent_session_id)
         )
         if _brief_path(raw, None) or any(
             _brief_path(raw, item) for item in (*file_receipts, *session_receipts)
         ):
             continue
-        if not file_receipts and execution_mode(edit_root, session_id=session_id) == "single":
+        if not file_receipts and execution_mode(
+            edit_root, session_id=session_id, parent_session_id=parent_session_id
+        ) == "single":
             _log_direct(edit_root, [raw], session_id=session_id)
             continue
         denied = _edit_denial(file_receipts, raw)
@@ -1332,11 +1394,16 @@ def _read_mode_file(path: Path) -> str:
     return str(payload.get("mode") or "").strip().casefold()
 
 
-def _raw_session_mode(root: Path, *, session_id: str = "") -> str:
+def _raw_session_mode(root: Path, *, session_id: str = "", parent_session_id: str = "") -> str:
     if session_id:
         scoped = _read_mode_file(session_mode_path(root, session_id))
         if scoped:
             return scoped
+    parent_sid = _parent_session_id(session_id, parent_session_id=parent_session_id)
+    if parent_sid:
+        parent_scoped = _read_mode_file(session_mode_path(root, parent_sid))
+        if parent_scoped:
+            return parent_scoped
     return _read_mode_file(root / SESSION_MODE_NAME)
 
 
@@ -1359,12 +1426,12 @@ def _config_execution_mode(root: Path) -> str:
     return ""
 
 
-def execution_mode(root: Path, *, session_id: str = "") -> str:
+def execution_mode(root: Path, *, session_id: str = "", parent_session_id: str = "") -> str:
     """Return ``single`` (default) or ``orchestrated`` for *root*."""
     env_mode = os.environ.get("CHAOS_ENGINE_EXECUTION_MODE", "").strip().casefold()
     if env_mode in {"single", "orchestrated"}:
         return env_mode
-    session_mode = _raw_session_mode(root, session_id=session_id)
+    session_mode = _raw_session_mode(root, session_id=session_id, parent_session_id=parent_session_id)
     if session_mode in {"orchestrated", "orchestrate-only"}:
         return "orchestrated"
     if session_mode == "single":
@@ -1385,10 +1452,34 @@ def set_execution_mode(root: Path, mode: str, *, session_id: str = "") -> Path:
     return target
 
 
-def _orchestrate_only(root: Path, *, session_id: str = "") -> bool:
-    return _raw_session_mode(root, session_id=session_id) in {"orchestrate-only", "orchestrated"} or (
-        execution_mode(root, session_id=session_id) == "orchestrated"
-    )
+def _orchestrate_only(root: Path, *, session_id: str = "", parent_session_id: str = "") -> bool:
+    return _raw_session_mode(root, session_id=session_id, parent_session_id=parent_session_id) in {
+        "orchestrate-only",
+        "orchestrated",
+    } or execution_mode(root, session_id=session_id, parent_session_id=parent_session_id) == "orchestrated"
+
+
+def _is_harness_script(resolved_script: Path) -> bool:
+    try:
+        harness_root = Path(__file__).resolve().parents[1]
+        rel_self = resolved_script.relative_to(harness_root).parts
+        if rel_self and (
+            rel_self[0] in {"hooks", "runtime"} or rel_self == ("tool.py",)
+        ):
+            return True
+    except (ValueError, OSError):
+        pass
+    up_mod = _user_paths_dg()
+    if up_mod is not None:
+        try:
+            user_data = up_mod.data_dir().resolve()
+            for sub in ("payload", "current"):
+                base = user_data / sub
+                if resolved_script == base or base in resolved_script.parents:
+                    return True
+        except (OSError, RuntimeError, AttributeError):
+            pass
+    return False
 
 
 def _python_sources(command: str, cwd: Path) -> list[str]:
@@ -1403,6 +1494,7 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             index += 1
             continue
         index += 1
+        seen_module = False
         if index < len(words) and words[index] == "-c":
             index += 1
             if index < len(words):
@@ -1415,22 +1507,25 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             if flag in {"-m", "-W", "-X", "-c"} and index < len(words):
                 if flag == "-c":
                     sources.append(words[index])
+                elif flag == "-m":
+                    seen_module = True
                 index += 1
-        if index < len(words) and not words[index].startswith("-"):
+        if not seen_module and index < len(words) and not words[index].startswith("-"):
             script = Path(words[index])
             if not script.is_absolute():
                 script = Path(cwd) / script
             try:
                 resolved_script = script.resolve()
-                skip = False
-                for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
-                    try:
-                        rel_parts = resolved_script.relative_to(root_cand).parts
-                        if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
-                            skip = True
-                            break
-                    except ValueError:
-                        continue
+                skip = _is_harness_script(resolved_script)
+                if not skip:
+                    for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
+                        try:
+                            rel_parts = resolved_script.relative_to(root_cand).parts
+                            if rel_parts and rel_parts[0] in {".chaos-engine", ".chaos-engine-state"}:
+                                skip = True
+                                break
+                        except ValueError:
+                            continue
                 if skip:
                     index += 1
                     continue
@@ -2315,11 +2410,15 @@ def _orchestrate_script_denial(
     cwd: Path,
     *,
     session_id: str = "",
+    is_subagent: bool = False,
+    parent_session_id: str = "",
+    now: float | None = None,
 ) -> str | None:
     """In orchestrate-only, a script or mkdir/printf write into the worktree names that path.
 
     Outside that mode the same write is allowed and logged as rung=direct.
     A write whose path is outside the worktree, including /tmp, is not a product edit.
+    A delegated paid subagent inheriting an active ``rung=paid`` receipt is also allowed.
     """
     if _SHELL_TOOL.search(tool_name or "") is None:
         return None
@@ -2333,9 +2432,13 @@ def _orchestrate_script_denial(
     targets = _script_targets(blobs, cwd)
     if not targets:
         return None
-    if not _orchestrate_only(root, session_id=session_id):
+    if not _orchestrate_only(root, session_id=session_id, parent_session_id=parent_session_id):
         _log_direct(root, targets, session_id=session_id)
         return None
+    if _has_subagent_lineage(session_id, is_subagent=is_subagent, parent_session_id=parent_session_id):
+        receipts = live_receipts(root, now, session_id=session_id, parent_session_id=parent_session_id)
+        if any(item.get("rung") == "paid" and validate(item) is None for item in receipts):
+            return None
     return (
         "delegation ladder: orchestrate-only denies a script write to "
         + ", ".join(targets)
@@ -2949,8 +3052,18 @@ def writer_block(
     is_subagent: bool = False,
     session_id: str = "",
     call_id: str = "",
+    parent_session_id: str = "",
 ) -> str | None:
-    if script_denial := _orchestrate_script_denial(tool_name, tool_input, commands, cwd, session_id=session_id):
+    if script_denial := _orchestrate_script_denial(
+        tool_name,
+        tool_input,
+        commands,
+        cwd,
+        session_id=session_id,
+        is_subagent=is_subagent,
+        parent_session_id=parent_session_id,
+        now=now,
+    ):
         return script_denial
     kind = classify(tool_name, tool_input, commands)
     subagent_spawn = _WRITER_TOOL.search(tool_name or "") is not None or kind == "free-writer"
@@ -2970,11 +3083,13 @@ def writer_block(
         _maybe_open_subagent_step(tool_input, cwd, "review", session_id=session_id, call_id=call_id)
         return None
     root = project_root(cwd)
-    receipts = live_receipts(root, now, session_id=session_id)
+    receipts = live_receipts(root, now, session_id=session_id, parent_session_id=parent_session_id)
     if kind == "direct-edit" and _briefs_only(tool_input, receipts):
         return None
     if kind == "direct-edit":
-        return _direct_edit_block(tool_input, cwd, root, now, session_id=session_id)
+        return _direct_edit_block(
+            tool_input, cwd, root, now, session_id=session_id, parent_session_id=parent_session_id
+        )
     if len(receipts) > 1:
         if denied := _matched_writer_block(kind, tool_input, commands, cwd, receipts):
             return denied

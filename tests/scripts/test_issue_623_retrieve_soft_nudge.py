@@ -291,3 +291,40 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
         )
         self.assertIn("--repo", out)
         self.assertIn("runner", out)
+
+    def test_948_subagent_inherits_parent_retrieve_across_external_deliverables(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            ws = base / "workspace"
+            (ws / ".git").mkdir(parents=True)
+            episodes = base / "ai" / "episodes"
+            (episodes / ".chaos-engine-state").mkdir(parents=True)
+            ep_file = episodes / "ep1" / "new_script.py"
+
+            self.assertEqual(episodes.resolve(), self.gate.project_root(ep_file))
+
+            self.gate.record_store_outcome(ws, "graphify", "used", "q", "ep1", "hits", session_id="s-parent")
+            child_sid = "s-parent:agent:cafe1234"
+
+            self.assertIsNone(
+                self.gate.impact_edit_block_reason(
+                    project=episodes,
+                    event_name="PreToolUse",
+                    tool_name="write_file",
+                    session_id=child_sid,
+                    tool_input={"file_path": str(ep_file)},
+                    workspace_root=ws,
+                )
+            )
+            # Unrelated session stays blocked.
+            self.assertIsNotNone(
+                self.gate.impact_edit_block_reason(
+                    project=episodes,
+                    event_name="PreToolUse",
+                    tool_name="write_file",
+                    session_id="s-stranger",
+                    tool_input={"file_path": str(ep_file)},
+                    workspace_root=ws,
+                )
+            )
+
