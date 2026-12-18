@@ -145,12 +145,13 @@ def _shell_statements(command: str) -> list[str]:
             index += step
             continue
         if command.startswith("<<", index):
+            start = index
             found = _heredoc_delimiter(command, index)
             if found is not None:
                 delim, end = found
                 buf.append(command[index:end])
                 index = end
-                pending.append((delim, command.startswith("<<-", index)))
+                pending.append((delim, command.startswith("<<-", start)))
                 continue
         if char in "\n\r":
             parts.append("".join(buf))
@@ -360,6 +361,7 @@ def _command_words(text: str, heredocs: list[str] | None = None) -> list[str]:
             index += 1
             continue
         if text.startswith("<<", index):
+            hd_start = index
             found = _heredoc_delimiter(text, index)
             if found is not None:
                 delim, end = found
@@ -373,7 +375,7 @@ def _command_words(text: str, heredocs: list[str] | None = None) -> list[str]:
                 if newline < 0:
                     break
                 body: list[str] = []
-                index = _consume_heredoc(text, newline + 1, delim, body, text.startswith("<<-", index))
+                index = _consume_heredoc(text, newline + 1, delim, body, text.startswith("<<-", hd_start))
                 if heredocs is not None:
                     heredocs.append(_strip_heredoc_closer("".join(body), delim))
                 continue
@@ -864,7 +866,20 @@ def _heredoc_delimiter(text: str, index: int) -> tuple[str, int] | None:
     n = len(text)
     while cursor < n and text[cursor] not in " \t\n\r;&|<>()":
         ch = text[cursor]
-        if ch in {"'", '"'}:
+        if ch == "$" and cursor + 1 < n and text[cursor + 1] in {"'", '"'}:
+            q = text[cursor + 1]
+            cursor += 2
+            start = cursor
+            while cursor < n and text[cursor] != q and text[cursor] not in "\n\r":
+                if text[cursor] == "\\" and cursor + 1 < n and text[cursor + 1] in {q, "\\"}:
+                    parts.extend((text[start:cursor], text[cursor + 1]))
+                    cursor += 2
+                    start = cursor
+                    continue
+                cursor += 1
+            parts.append(text[start:cursor])
+            cursor += cursor < n and text[cursor] == q
+        elif ch in {"'", '"'}:
             cursor += 1
             start = cursor
             while cursor < n and text[cursor] != ch and text[cursor] not in "\n\r":
@@ -1167,7 +1182,8 @@ def _command_pieces(command: str) -> list[str]:
 
 
 def _heredoc_delim_quoted(raw_slice: str) -> bool:
-    return any(mark in raw_slice for mark in ("'", '"', "\\"))
+    cleaned = raw_slice.replace("\\\r\n", "").replace("\\\n", "").replace("\\\r", "")
+    return any(mark in cleaned for mark in ("'", '"', "\\"))
 
 
 def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False) -> str:
@@ -1189,7 +1205,7 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
             continue
         if quote:
             out.append(char)
-            if char == quote and text[index - 1] != "\\":
+            if char == quote and (quote == "'" or not _escaped(text, index)):
                 quote = ""
             index += 1
             continue
@@ -1203,7 +1219,7 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
             out.append(char)
             index += 1
             continue
-        if char == "#" and (not out or out[-1] in " \t\n\r"):
+        if char == "#" and (not out or out[-1][-1] in " \t\n\r"):
             end = index
             while end < len(text) and text[end] not in "\n\r":
                 end += 1
@@ -1231,6 +1247,8 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
                 body_text = "".join(body_buf)
                 if keep_unquoted_substitutions and not quoted_delim and ("$(" in body_text or "`" in body_text):
                     out.append(body_text)
+                else:
+                    out.append(f"{delim}\n")
             continue
         out.append(char)
         index += 1

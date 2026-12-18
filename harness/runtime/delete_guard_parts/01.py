@@ -125,73 +125,222 @@ def _module_dict_delete_label(
     return kind
 
 
-def _safe_temp_cleanup_ids(tree, tf, mk, ntf, ct, pm, om, uf):
-    r, EX, I, N, A, C, K = set(), {"FileNotFoundError", "OSError"}, isinstance, ast.Name, ast.Attribute, ast.Call, ast.Constant
-    SC = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
-    def one(n): return I(n, C) and len(n.args) == 1 and not n.keywords
-    def kw(n, k, v): return any(x.arg == k and I(x.value, K) and x.value.value is v for x in n.keywords)
-    def ta(n):
-        if I(n, K) and I(n.value, str): s = n.value; return s.endswith(".tmp") and "/" not in s and "\\" not in s
-        if I(n, ast.BinOp) and I(n.op, ast.Add): return ta(n.right)
-        return I(n, ast.JoinedStr) and bool(n.values) and ta(n.values[-1])
-    def tc(n, ns, a, df=0):
-        f = n.func if I(n, C) else None
-        return f is not None and ((I(f, N) and f.id in ns) or (I(f, A) and I(f.value, N) and f.value.id in tf and f.attr == a)) and (not df or kw(n, "delete", False))
-    def scan(sc):
-        cn, dq, tcs, ncs, ac, bd = {}, set(), set(), set(), [], getattr(sc, "body", ())
-        if I(sc, SC[:2]):
-            a = sc.args; dq.update(x.arg for x in (*a.posonlyargs, *a.args, *a.kwonlyargs, a.vararg, a.kwarg) if x)
-        def nt(nm, v):
-            if tc(v, ntf, "NamedTemporaryFile", 1): ncs.add(nm)
-            elif one(v) and I(v.func, A) and v.func.attr in {"with_suffix", "with_name"} and ta(v.args[0]): tcs.add(nm)
-            else: ac.append((nm, v))
-        st = list(bd)
-        while st:
-            c = st.pop()
-            if I(c, SC):
-                if hasattr(c, "name"): dq.add(c.name)
-                if not I(c, ast.Lambda): scan(c)
+def _safe_temp_cleanup_ids(
+    tree: ast.AST,
+    tf_mods: set[str],
+    mk_names: set[str],
+    ntf_names: set[str],
+    path_ctors: set[str],
+    pathlib_mods: set[str],
+    os_mods: set[str],
+    unlink_funcs: set[str],
+) -> set[int]:
+    """Return AST call ids for provably safe same-scope temp-file cleanup unlinks."""
+    safe_ids: set[int] = set()
+    cleanup_excs = frozenset({"FileNotFoundError", "OSError"})
+    scope_nodes = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+    def _is_one_arg(node: ast.AST) -> bool:
+        return isinstance(node, ast.Call) and len(node.args) == 1 and not node.keywords
+
+    def _has_bool_kw(node: ast.Call, key: str, value: bool) -> bool:
+        return any(
+            kw.arg == key and isinstance(kw.value, ast.Constant) and kw.value.value is value
+            for kw in node.keywords
+        )
+
+    def _all_parts_slash_free(node: ast.AST) -> bool:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return "/" not in node.value and "\\" not in node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return _all_parts_slash_free(node.left) and _all_parts_slash_free(node.right)
+        if isinstance(node, ast.JoinedStr) and node.values:
+            return all(
+                _all_parts_slash_free(part)
+                for part in node.values
+                if isinstance(part, ast.Constant)
+            )
+        return False
+
+    def _is_tmp_arg(node: ast.AST) -> bool:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value.endswith(".tmp") and "/" not in node.value and "\\" not in node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return _all_parts_slash_free(node.left) and _is_tmp_arg(node.right)
+        if isinstance(node, ast.JoinedStr) and node.values:
+            return _all_parts_slash_free(node) and _is_tmp_arg(node.values[-1])
+        return False
+
+    def _is_temp_factory(node: ast.AST, direct_names: set[str], attr: str, require_delete_false: bool = False) -> bool:
+        if not isinstance(node, ast.Call):
+            return False
+        func = node.func
+        matched = (isinstance(func, ast.Name) and func.id in direct_names) or (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id in tf_mods
+            and func.attr == attr
+        )
+        return matched and (not require_delete_false or _has_bool_kw(node, "delete", False))
+
+    # Disqualify shadowed/rebound tempfile factories anywhere in the AST.
+    bound_factories = mk_names | ntf_names | tf_mods
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in bound_factories and isinstance(node.ctx, (ast.Store, ast.Del)):
+            mk_names.discard(node.id)
+            ntf_names.discard(node.id)
+            tf_mods.discard(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in bound_factories:
+            mk_names.discard(node.name)
+            ntf_names.discard(node.name)
+            tf_mods.discard(node.name)
+
+    def _scan_scope(scope: ast.AST, parent_disqualified: set[str] | None = None) -> set[str]:
+        stores: dict[str, int] = {}
+        disqualified: set[str] = set()
+        propagated: set[str] = set()
+        tmp_candidates: set[str] = set()
+        ntf_candidates: set[str] = set()
+        aliases: list[tuple[str, ast.AST]] = []
+        body = getattr(scope, "body", ())
+        if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args = scope.args
+            disqualified.update(
+                arg.arg for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg) if arg
+            )
+
+        def _note_assign(name: str, value: ast.AST) -> None:
+            if _is_temp_factory(value, ntf_names, "NamedTemporaryFile", require_delete_false=True):
+                ntf_candidates.add(name)
+            elif (
+                _is_one_arg(value)
+                and isinstance(value.func, ast.Attribute)
+                and value.func.attr in {"with_suffix", "with_name"}
+                and _is_tmp_arg(value.args[0])
+            ):
+                tmp_candidates.add(name)
+            else:
+                aliases.append((name, value))
+
+        stack = list(body)
+        while stack:
+            node = stack.pop()
+            if isinstance(node, scope_nodes):
+                if hasattr(node, "name"):
+                    disqualified.add(node.name)
+                if not isinstance(node, ast.Lambda):
+                    child_prop = _scan_scope(node, disqualified)
+                    disqualified.update(child_prop)
+                    propagated.update(child_prop)
                 continue
-            if I(c, N):
-                if I(c.ctx, ast.Store): cn[c.id] = cn.get(c.id, 0) + 1
-                elif I(c.ctx, ast.Del): dq.add(c.id)
-            elif I(c, (ast.Global, ast.Nonlocal)): dq.update(c.names)
-            elif I(c, (ast.Import, ast.ImportFrom)): dq.update(x.asname or x.name.split(".")[0] for x in c.names)
-            elif I(c, ast.ExceptHandler) and c.name: dq.add(c.name)
-            elif I(c, ast.Assign) and len(c.targets) == 1:
-                t = c.targets[0]
-                if I(t, (ast.Tuple, ast.List)) and len(t.elts) == 2 and I(t.elts[1], N) and tc(c.value, mk, "mkstemp"): tcs.add(t.elts[1].id)
-                elif I(t, N): nt(t.id, c.value)
-            elif I(c, ast.AnnAssign) and c.value is not None and I(c.target, N): nt(c.target.id, c.value)
-            elif I(c, (ast.With, ast.AsyncWith)):
-                for it in c.items:
-                    if I(it.optional_vars, N) and tc(it.context_expr, ntf, "NamedTemporaryFile", 1): ncs.add(it.optional_vars.id)
-            st.extend(ast.iter_child_nodes(c))
-        ok = lambda n: cn.get(n) == 1 and n not in dq
-        sn, sv = {n for n in ncs if ok(n)}, {n for n in tcs if ok(n)}
-        def it(n):
-            if I(n, N): return n.id in sv
-            if I(n, A) and I(n.value, N): return n.attr == "name" and n.value.id in sn
-            return one(n) and _ast_is_path_ctor(n.func, ct, pm) and it(n.args[0])
-        sv.update(n for n, v in ac if ok(n) and it(v))
-        def w(n, cl, sp):
-            if I(n, SC): return
-            if I(n, ast.Try):
-                ns = sp or any(t is None or (I(t, N) and t.id in EX) or (I(t, ast.Tuple) and any(I(e, N) and e.id in EX for e in t.elts)) for h in n.handlers for t in (h.type,))
-                for b, c2, s2 in ((n.body, cl, ns), (n.orelse, cl, sp), (n.finalbody, 1, sp)):
-                    for s in b: w(s, c2, s2)
-                for h in n.handlers:
-                    if h.type: w(h.type, cl, sp)
-                    for s in h.body: w(s, 1, sp)
+            if isinstance(node, ast.Name):
+                if isinstance(node.ctx, ast.Store):
+                    stores[node.id] = stores.get(node.id, 0) + 1
+                elif isinstance(node.ctx, ast.Del):
+                    disqualified.add(node.id)
+            elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                if isinstance(node.value, ast.Name) and node.attr == "name":
+                    disqualified.add(node.value.id)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in {"setattr", "delattr"}:
+                if node.args and isinstance(node.args[0], ast.Name):
+                    disqualified.add(node.args[0].id)
+            elif isinstance(node, (ast.Global, ast.Nonlocal)):
+                disqualified.update(node.names)
+                propagated.update(node.names)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                disqualified.update(alias.asname or alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ExceptHandler) and node.name:
+                disqualified.add(node.name)
+            elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+                stores[node.name] = stores.get(node.name, 0) + 1
+            elif isinstance(node, ast.MatchMapping) and node.rest:
+                stores[node.rest] = stores.get(node.rest, 0) + 1
+            elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target = node.targets[0]
+                if (
+                    isinstance(target, (ast.Tuple, ast.List))
+                    and len(target.elts) == 2
+                    and isinstance(target.elts[1], ast.Name)
+                    and _is_temp_factory(node.value, mk_names, "mkstemp")
+                ):
+                    tmp_candidates.add(target.elts[1].id)
+                elif isinstance(target, ast.Name):
+                    _note_assign(target.id, node.value)
+            elif isinstance(node, ast.AnnAssign) and node.value is not None and isinstance(node.target, ast.Name):
+                _note_assign(node.target.id, node.value)
+            elif isinstance(node, (ast.With, ast.AsyncWith)):
+                for item in node.items:
+                    if isinstance(item.optional_vars, ast.Name) and _is_temp_factory(
+                        item.context_expr, ntf_names, "NamedTemporaryFile", require_delete_false=True
+                    ):
+                        ntf_candidates.add(item.optional_vars.id)
+            stack.extend(ast.iter_child_nodes(node))
+
+        if parent_disqualified is not None:
+            parent_disqualified.update(propagated)
+
+        def _is_single(name: str) -> bool:
+            return stores.get(name) == 1 and name not in disqualified
+
+        safe_ntf = {name for name in ntf_candidates if _is_single(name)}
+        safe_vars = {name for name in tmp_candidates if _is_single(name)}
+
+        def _is_temp_expr(node: ast.AST) -> bool:
+            if isinstance(node, ast.Name):
+                return node.id in safe_vars
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                return node.attr == "name" and node.value.id in safe_ntf
+            return _is_one_arg(node) and _ast_is_path_ctor(node.func, path_ctors, pathlib_mods) and _is_temp_expr(node.args[0])
+
+        safe_vars.update(name for name, value in aliases if _is_single(name) and _is_temp_expr(value))
+
+        def _walk_cleanup(node: ast.AST, in_cleanup: bool, suppresses_exc: bool) -> None:
+            if isinstance(node, scope_nodes):
                 return
-            if I(n, C) and cl:
-                f = n.func; fa = I(f, A) and f.attr == "unlink"
-                if ((I(f, N) and f.id in uf) or (fa and I(f.value, N) and f.value.id in om)) and sp and (a := _call_path_arg(n)) is not None and it(a): r.add(id(n))
-                elif fa and it(f.value) and (sp or kw(n, "missing_ok", True)): r.add(id(n))
-            for ch in ast.iter_child_nodes(n): w(ch, cl, sp)
-        for s in bd: w(s, 0, 0)
-    scan(tree)
-    return r
+            if isinstance(node, ast.Try):
+                catches = suppresses_exc or any(
+                    handler.type is None
+                    or (isinstance(handler.type, ast.Name) and handler.type.id in cleanup_excs)
+                    or (
+                        isinstance(handler.type, ast.Tuple)
+                        and any(isinstance(elt, ast.Name) and elt.id in cleanup_excs for elt in handler.type.elts)
+                    )
+                    for handler in node.handlers
+                )
+                for block, c_flag, s_flag in (
+                    (node.body, in_cleanup, catches),
+                    (node.orelse, in_cleanup, suppresses_exc),
+                    (node.finalbody, True, suppresses_exc),
+                ):
+                    for stmt in block:
+                        _walk_cleanup(stmt, c_flag, s_flag)
+                for handler in node.handlers:
+                    if handler.type:
+                        _walk_cleanup(handler.type, in_cleanup, suppresses_exc)
+                    for stmt in handler.body:
+                        _walk_cleanup(stmt, True, suppresses_exc)
+                return
+            if isinstance(node, ast.Call) and in_cleanup:
+                func = node.func
+                is_unlink_attr = isinstance(func, ast.Attribute) and func.attr == "unlink"
+                if (
+                    (isinstance(func, ast.Name) and func.id in unlink_funcs)
+                    or (is_unlink_attr and isinstance(func.value, ast.Name) and func.value.id in os_mods)
+                ):
+                    arg = _call_path_arg(node)
+                    if suppresses_exc and arg is not None and _is_temp_expr(arg):
+                        safe_ids.add(id(node))
+                elif is_unlink_attr and _is_temp_expr(func.value) and (suppresses_exc or _has_bool_kw(node, "missing_ok", True)):
+                    safe_ids.add(id(node))
+            for child in ast.iter_child_nodes(node):
+                _walk_cleanup(child, in_cleanup, suppresses_exc)
+
+        for stmt in body:
+            _walk_cleanup(stmt, False, False)
+        return propagated
+
+    _scan_scope(tree)
+    return safe_ids
 
 
 def _python_entries(segment: str) -> list[tuple[str, bool]]:

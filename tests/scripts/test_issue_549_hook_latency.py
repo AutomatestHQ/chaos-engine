@@ -48,10 +48,14 @@ def test_linux_failures_scales_multiplicatively_with_floor_ms():
     assert h(b, 232.8, 10.5)
     assert f({u: m(50.7, 59.0), b: m(129.5, 132.2)}, 13.19) == []
     assert h(b, 232.8, 13.19, 132.2)
-    assert h(u, 72.1, 50.0)
-    assert f({u: m(72.0)}, 50.0) == []
+    assert h(b, latency.OLD_LOADER_BASH_P50_MS, 50.0)
+    assert h(u, 67.6, 50.0)
+    assert f({u: m(67.5)}, 50.0) == []
     assert f({u: m(45.0)}, 8.0) == []
     assert h(u, 45.1, 8.0)
+    for bad_floor in (float("nan"), float("inf"), float("-inf"), 0.0, -5.0):
+        assert h(u, 45.1, bad_floor), bad_floor
+    assert h(u, float("nan"), 10.5)
 
 
 def test_recorded_windows_or_macos_p95_over_20_percent_exits_nonzero():

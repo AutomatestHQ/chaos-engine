@@ -9,6 +9,7 @@ Windows kernel.py median <= 80 ms stays a separate CI step. No Rust dispatcher.
 from __future__ import annotations
 
 import json
+import math
 import os
 import platform
 import statistics
@@ -37,7 +38,7 @@ LINUX_BUDGETS = {
 }
 OLD_LOADER_BASH_P50_MS = 232.8
 LINUX_REF_FLOOR_MS = 10.5
-MAX_FLOOR_SCALE = 1.6
+MAX_FLOOR_SCALE = 1.5
 WARMUPS = 3
 
 
@@ -224,10 +225,10 @@ def linux_failures(
     *,
     floor_ms_val: float | None = None,
 ) -> list[str]:
-    scale = (
+    raw_scale = (
         1.0
         if floor_ms_val is None
-        else max(1.0, min(MAX_FLOOR_SCALE, float(floor_ms_val) / LINUX_REF_FLOOR_MS))
+        else _safe_floor_scale(floor_ms_val)
     )
     failures: list[str] = []
     for name, budget in LINUX_BUDGETS.items():
@@ -235,13 +236,22 @@ def linux_failures(
         if row is None:
             failures.append(f"{name} missing")
             continue
-        p50_cap = budget["p50"] * scale
-        p95_cap = budget["p95"] * scale
-        if row["p50"] > p50_cap:
-            failures.append(f"{name} p50 {row['p50']:.1f} > {p50_cap:.1f}")
-        if row["p95"] > p95_cap:
-            failures.append(f"{name} p95 {row['p95']:.1f} > {p95_cap:.1f}")
+        p50 = float(row["p50"])
+        p95 = float(row["p95"])
+        p50_cap = budget["p50"] * raw_scale
+        p95_cap = budget["p95"] * raw_scale
+        if not math.isfinite(p50) or p50 > p50_cap:
+            failures.append(f"{name} p50 {p50:.1f} > {p50_cap:.1f}")
+        if not math.isfinite(p95) or p95 > p95_cap:
+            failures.append(f"{name} p95 {p95:.1f} > {p95_cap:.1f}")
     return failures
+
+
+def _safe_floor_scale(floor_ms_val: float) -> float:
+    val = float(floor_ms_val)
+    if not math.isfinite(val) or val <= 0.0:
+        return 1.0
+    return max(1.0, min(MAX_FLOOR_SCALE, val / LINUX_REF_FLOOR_MS))
 
 
 def _os_key() -> str:

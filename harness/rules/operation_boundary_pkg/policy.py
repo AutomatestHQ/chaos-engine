@@ -44,6 +44,7 @@ from .parser import (
     _REMOTE_ADD,
     _UNSAFE_ARG,
     _command_basename,
+    _command_words,
     _consume_heredoc,
     _escaped,
     _has_git_push,
@@ -569,18 +570,32 @@ def _strip_non_delete_text_flags(statement: str) -> str:
 _HEREDOC_SHELL_HEADS = frozenset(
     {
         "sh", "bash", "zsh", "dash", "ksh", "ash", "fish", "eval", "source", ".",
-        "pwsh", "powershell", "pwsh.exe", "powershell.exe", "cmd", "cmd.exe",
-        "node", "ruby", "perl", "php", "osascript",
+        "pwsh", "powershell", "cmd", "node", "ruby", "perl", "php", "osascript",
+        "sh.exe", "bash.exe", "zsh.exe", "dash.exe", "ksh.exe", "ash.exe", "fish.exe",
+        "pwsh.exe", "powershell.exe", "cmd.exe", "node.exe", "ruby.exe", "perl.exe", "php.exe",
     }
 )
-_HEREDOC_WRAPPERS = frozenset({"env", "command", "nohup", "nice", "timeout", "sudo", "time", "exec"})
+_HEREDOC_WRAPPERS = frozenset({
+    "env", "command", "builtin", "busybox", "nohup", "nice", "timeout", "sudo",
+    "time", "exec", "setsid", "stdbuf", "ionice", "doas", "flock", "xargs",
+})
 _WRAPPER_VAL_FLAGS = {
     "env": frozenset({"-u", "--unset", "-c", "--chdir", "-s", "--split-string", "-a"}),
     "timeout": frozenset({"-k", "--kill-after", "-s", "--signal"}),
     "nice": frozenset({"-n", "--adjustment"}),
-    "sudo": frozenset({"-u", "--user", "-g", "--group", "-c", "-d", "--chdir", "-h", "-p", "-r", "-t"}),
+    "sudo": frozenset({"-u", "--user", "-g", "--group", "-c", "-d", "--chdir", "-h", "-p", "-r", "-t", "--role", "--type", "--command-timeout", "--other-user"}),
+    "time": frozenset({"-o", "-f", "--format", "--output"}),
+    "exec": frozenset({"-a"}),
+    "stdbuf": frozenset({"-o", "-e", "-i", "--output", "--error", "--input"}),
+    "ionice": frozenset({"-n", "-p", "-c", "--class", "--classdata", "--pid", "--pgid", "--uid"}),
+    "flock": frozenset({"-w", "--timeout", "--wait", "-e", "--conflict-exit-code"}),
+    "xargs": frozenset({"-i", "-a", "-n", "-p", "-d", "-e", "-l", "-s", "--arg-file", "--delimiter", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}),
 }
-_SCRIPT_EXTS = (".sh", ".bash", ".zsh", ".ksh", ".py", ".ps1", ".rb", ".pl", ".js", ".ts", ".mjs", ".cjs")
+_SCRIPT_EXTS = (
+    ".sh", ".bash", ".zsh", ".ksh", ".dash", ".ash", ".fish",
+    ".py", ".pyw", ".ps1", ".bat", ".cmd", ".vbs",
+    ".rb", ".pl", ".php", ".lua", ".js", ".ts", ".mjs", ".cjs",
+)
 
 
 def _strip_opener_token(tok: str) -> str:
@@ -594,7 +609,7 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
         if not tok or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tok):
             idx += 1
             continue
-        base = _command_basename(tok)
+        base = _command_basename(tok).casefold()
         if base in _HEREDOC_WRAPPERS:
             idx += 1
             val_flags = _WRAPPER_VAL_FLAGS.get(base, frozenset())
@@ -603,6 +618,9 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
                 if not opt:
                     idx += 1
                     continue
+                if opt == "--":
+                    idx += 1
+                    break
                 if opt.startswith("-"):
                     idx += 2 if opt.casefold() in val_flags else 1
                     continue
@@ -614,69 +632,112 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
                     continue
                 break
             continue
-        return _command_basename(tok)
+        return base
     return ""
 
 
-def _sh_head(h): return not h or h in _HEREDOC_SHELL_HEADS or h.startswith("python")
+def _sh_head(h: str) -> bool:
+    folded = (h or "").casefold()
+    return not folded or folded in _HEREDOC_SHELL_HEADS or folded.startswith("python")
 
 
 def _sp(ts, ops):
     out, cur = [], []
     for t in ts:
-        if t in ops: cur and out.append(cur); cur = []
-        else: cur.append(t)
+        if t in ops:
+            if cur:
+                out.append(cur)
+                cur = []
+        else:
+            cur.append(t)
     return out + ([cur] if cur else [])
 
 
-def _hparts(cmd, fb=0):
-    return [p for r in _raw_command_pieces(cmd) or ([cmd] if fb else []) for c in (strip_non_shell_heredocs(r),) for p in (_shell_statements(c) or [c])]
+def _hparts(cmd: str) -> list[str]:
+    return [
+        p
+        for r in (_raw_command_pieces(cmd) or [cmd])
+        for c in (strip_non_shell_heredocs(r),)
+        for p in (_shell_statements(c) or [c])
+    ]
 
 
 def _is_shell_heredoc(s):
     op = s.split("\n", 1)[0].split("\r", 1)[0]
     try:
         import shlex
-        lx = shlex.shlex(op, posix=True, punctuation_chars=";&|<>"); lx.whitespace_split = True
+        lx = shlex.shlex(op, posix=True, punctuation_chars=";&|<>")
+        lx.whitespace_split = True
         toks = list(lx)
-    except ValueError: return True
+    except ValueError:
+        return True
     for pp in _sp(toks, {";", "&&", "||", "&"}):
-        if not any(t.startswith("<<") and not t.startswith("<<<") for t in pp): continue
+        if not any(t.startswith("<<") and not t.startswith("<<<") for t in pp):
+            continue
         for st in _sp(pp, {"|", "|&"}):
             h = _effective_heredoc_head(st, 0)
-            if _sh_head(h): return True
+            if _sh_head(h):
+                return True
             for i, t in enumerate(st):
                 p = st[i - 1] if i else ""
-                c = t if p.endswith(">") and not t.startswith(">") else t[3:] if h == "dd" and t.casefold().startswith("of=") else t if h == "tee" and not t.startswith("-") else ""
-                if c and c.casefold().endswith(_SCRIPT_EXTS): return True
+                is_redir = p.endswith(">") or p == ">|" or p.endswith(">|")
+                c = (
+                    t if is_redir and not t.startswith(">")
+                    else t[3:] if h == "dd" and t.casefold().startswith("of=")
+                    else t if h == "tee" and not t.startswith("-")
+                    else ""
+                )
+                if c and c.casefold().endswith(_SCRIPT_EXTS):
+                    return True
     return False
 
 
+def _is_arith_shift(tx: str, pos: int) -> bool:
+    return pos > 0 and (tx[pos - 1].isalnum() or tx[pos - 1] in "_)]")
+
+
 def _scan_cs(tx, st):
-    i, n, d, q, pd = st, len(tx), 1, "", []
+    i, n, d, q, ticks, pd = st, len(tx), 1, "", False, []
     while i < n and d:
         c = tx[i]
-        if q:
-            if c == q and (q == "'" or not _escaped(tx, i)): q = ""
+        if ticks:
+            if c == "`" and not _escaped(tx, i):
+                ticks = False
             i += 1
-        elif c in "'\"": q = c; i += 1
-        elif c == "\\" and i + 1 < n: i += 2
+        elif q:
+            if c == q and (q == "'" or not _escaped(tx, i)):
+                q = ""
+            i += 1
+        elif c == "`":
+            ticks = True
+            i += 1
+        elif c in "'\"":
+            q = c
+            i += 1
+        elif c == "\\" and i + 1 < n:
+            i += 2
         elif c == "#" and (i == st or tx[i - 1] in " \t\n\r"):
-            while i < n and tx[i] not in "\n\r": i += 1
-        elif (f := _heredoc_delimiter(tx, i)) is not None:
-            pd.append((f[0], tx.startswith("<<-", i))); i = f[1]
+            while i < n and tx[i] not in "\n\r":
+                i += 1
+        elif tx.startswith("<<", i) and not _is_arith_shift(tx, i) and (f := _heredoc_delimiter(tx, i)) is not None:
+            pd.append((f[0], tx.startswith("<<-", i)))
+            i = f[1]
         elif pd and c in "\n\r":
             i += 1 + (c == "\r" and i + 1 < n and tx[i + 1] == "\n")
-            while pd: dl, s = pd.pop(0); i = _consume_heredoc(tx, i, dl, [], s)
-        else: d += (c == "(") - (c == ")"); i += 1
+            while pd:
+                dl, s = pd.pop(0)
+                i = _consume_heredoc(tx, i, dl, [], s)
+        else:
+            d += (c == "(") - (c == ")")
+            i += 1
     return i if d == 0 else None
 
 
-def _outer_sh(p):
-    for s in (";", "&&", "||", "|&", "|", "&", "\n", "\r"):
-        if s in p: p = p.rsplit(s, 1)[-1]
-    t = p.split()
-    return not t or _sh_head(_effective_heredoc_head(t, 0))
+def _outer_sh(p: str) -> bool:
+    stmts = _shell_statements(p)
+    last = stmts[-1] if stmts else p
+    words = _command_words(last)
+    return not words or _sh_head(_effective_heredoc_head(words, 0))
 
 
 def _strip_dq_cmdsub(tx, kw):
@@ -718,7 +779,7 @@ def relayed_delete_block(command: str) -> str | None:
     folded = text.casefold()
     if "delete" not in folded and "cleanup" not in folded:
         return None
-    for statement in _hparts(text, 1):
+    for statement in _hparts(text):
         stripped = _strip_unquoted_comment(statement)
         if _DELETE_CHECK_INVOCATION.search(stripped) and not _exemption_is_unsafe(stripped):
             continue

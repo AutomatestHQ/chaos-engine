@@ -427,9 +427,36 @@ def _command_has_delete_hint(command: str) -> bool:
     """True when the full command text builds or names a delete."""
     if not command:
         return True
-    s, g = globals().get("_strip_top_level_gh_heredocs"), globals().get("_is_gh_body_command")
-    texts = [*(lambda a, b: (a, *b))(*s(command))] if (s and g and g(command)) else [command]
-    return any(DELETE_WORD.search(t) or RMTREE.search(t) or PATHLIB_DELETE.search(t) or PY_DELETE_HINT.search(t) or _EVAL_WORD.search(t) or _PS_DELETE_HINT.search(t) for t in texts)
+    strip_gh = globals().get("_strip_top_level_gh_heredocs")
+    is_gh = globals().get("_is_gh_body_command")
+    texts = [command]
+    if strip_gh and is_gh and is_gh(command):
+        # Only strip heredocs when every heredoc-bearing statement in the command is a gh body command.
+        lines = command.replace("\r\n", "\n").split("\n")
+        has_non_gh_heredoc = False
+        try:
+            events = _parse_shell(command)
+        except ValueError:
+            has_non_gh_heredoc = False
+        else:
+            for kind, payload in events:
+                if kind == "cmd" and isinstance(payload, _SimpleCommand) and payload.heredocs:
+                    head_tok, _ = _head(payload.words)
+                    if head_tok != "gh":
+                        has_non_gh_heredoc = True
+                        break
+        if not has_non_gh_heredoc:
+            stripped_cmd, unquoted_subs = strip_gh(command)
+            texts = [stripped_cmd, *unquoted_subs]
+    return any(
+        DELETE_WORD.search(t)
+        or RMTREE.search(t)
+        or PATHLIB_DELETE.search(t)
+        or PY_DELETE_HINT.search(t)
+        or _EVAL_WORD.search(t)
+        or _PS_DELETE_HINT.search(t)
+        for t in texts
+    )
 
 
 def _simple_head_name(head: str) -> str | None:
@@ -547,46 +574,83 @@ def _joined_expansion_is_delete(head: str, command: str) -> bool:
     return bool(_DELETE_STEM.fullmatch(folded) or folded == "remove-item")
 
 
-def _safe_var_py(cmd: str, name: str, words: list[str]) -> bool:
-    if re.search(r"\$\{![^}]+\}", cmd): return False
-    try: ev = _parse_shell(cmd)
-    except ValueError: return False
-    seen = cd = False; sep = ""; calls = []
-    for k, p in ev:
-        if k == "sep": sep = str(p); continue
-        if k != "cmd" or not isinstance(p, _SimpleCommand): continue
-        for w in p.words:
-            m = _ASSIGNMENT_WORD.fullmatch(w)
-            if not m: continue
-            if m.group("append") == "+=": return False
-            if m.group("name") == name:
-                v = m.group("value")
-                if not v or UNSURE.search(v) or any(c.isspace() for c in v) or not _PY_RE.fullmatch(v.replace("\\", "/").rsplit("/", 1)[-1]): return False
+_PY_UNSAFE_CALL_RE = re.compile(
+    r"\bos\.system\b|\bsubprocess\b|\bos\.popen\b|\beval\s*\(|\bexec\s*\(|\b__import__\s*\(|\bimportlib\b|\bcompile\s*\("
+)
+_STDIN_DEVICE_RE = re.compile(r"^/(?:dev/stdin|dev/fd/0|proc/[^/]+/fd/0)$")
+
+
+def _safe_var_py(cmd: str, name: str, words: list[str], cwd: Path | None = None) -> bool:
+    if re.search(r"\$\{![^}]+\}", cmd) or re.search(r"(?:^|[^<])<(?![<&])", cmd):
+        return False
+    try:
+        events = _parse_shell(cmd)
+    except ValueError:
+        return False
+    seen = False
+    saw_cd = False
+    incoming_sep = ""
+    calls: list[list[str]] = []
+    for kind, payload in events:
+        if kind == "sep":
+            incoming_sep = str(payload)
+            continue
+        if kind != "cmd" or not isinstance(payload, _SimpleCommand):
+            continue
+        for word in payload.words:
+            match = _ASSIGNMENT_WORD.fullmatch(word)
+            if not match:
+                continue
+            if match.group("append") == "+=":
+                return False
+            if match.group("name") == name:
+                val = match.group("value")
+                base = val.replace("\\", "/").rsplit("/", 1)[-1]
+                if not val or UNSURE.search(val) or any(ch.isspace() for ch in val) or not _PY_RE.fullmatch(base):
+                    return False
                 seen = True
-        ch, rest = _head(p.words)
-        if ch in {"eval", "declare", "typeset"} or (ch == "printf" and "-v" in rest) or (ch == "read" and name in rest): return False
-        cd = cd or ch in {"cd", "pushd"}
-        if _simple_head_name(ch) == name:
-            if p.heredocs or p.here_strings or sep in {"|", "|&"}: return False
+        head_tok, rest = _head(payload.words)
+        if head_tok in {"eval", "declare", "typeset", "source", ".", "for", "select", "mapfile", "readarray"}:
+            return False
+        if head_tok == "printf" and any(arg == "-v" or arg.startswith("-v") for arg in rest):
+            return False
+        if head_tok == "read" and name in rest:
+            return False
+        saw_cd = saw_cd or head_tok in {"cd", "pushd"}
+        if _simple_head_name(head_tok) == name:
+            if payload.heredocs or payload.here_strings or incoming_sep in {"|", "|&"}:
+                return False
             calls.append(rest)
-        sep = ""
-    if not seen: return False
+        incoming_sep = ""
+    if not seen:
+        return False
     cur = _head(words)[1]
-    if cur not in calls: calls.append(cur)
-    base = _CWD.get() or Path.cwd()
+    if cur not in calls:
+        calls.append(cur)
+    base_dir = cwd or _CWD.get() or Path.cwd()
     for rest in calls:
-        i = next((j for j, a in enumerate(rest) if a not in _PY_FLAGS), len(rest))
-        if i >= len(rest) or rest[i].startswith("-") or UNSURE.search(rest[i]): return False
-        raw = os.path.expanduser(rest[i])
-        if cd and not os.path.isabs(raw): return False
+        idx = next((j for j, arg in enumerate(rest) if arg not in _PY_FLAGS), len(rest))
+        if idx >= len(rest) or rest[idx].startswith("-") or UNSURE.search(rest[idx]):
+            return False
+        raw = os.path.expanduser(rest[idx])
+        if _STDIN_DEVICE_RE.fullmatch(raw) or (saw_cd and not os.path.isabs(raw)):
+            return False
+        target = Path(raw) if os.path.isabs(raw) else base_dir / raw
         try:
-            with os.fdopen(os.open(Path(raw) if os.path.isabs(raw) else base / raw, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)), "rb") as fh:
+            fd = os.open(target, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+            with os.fdopen(fd, "rb") as fh:
                 st = os.fstat(fh.fileno())
-                if not stat.S_ISREG(st.st_mode) or st.st_size > 262144: return False
+                if not stat.S_ISREG(st.st_mode) or st.st_size > 262144:
+                    return False
                 data = fh.read(262145)
             src = data.decode("utf-8") if len(data) <= 262144 else None
-            if src is None or (ast.parse(src) and _python_entries(src)): return False
-        except (OSError, UnicodeDecodeError, SyntaxError, ValueError, Unsure): return False
+            if src is None or _PY_UNSAFE_CALL_RE.search(src):
+                return False
+            ast.parse(src)
+            if _python_entries(src):
+                return False
+        except (OSError, UnicodeDecodeError, SyntaxError, ValueError, Unsure):
+            return False
     return True
 
 

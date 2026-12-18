@@ -200,3 +200,24 @@ def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
     ):
         with pytest.raises(dg.Unsure): dg.command_targets(u, ROOT)
     assert ob.force_push_block(ROOT, f"{c} && git push --force\nprose\nEOF") == "force-push-without-approval"
+    for fp in (
+        'echo "$(cat <<\'EOF\'\nharmless\nEOF\ngit push --force origin main)"',
+        "echo $(cat <<-'EOF'\nhi\n\tEOF\ngit push --force origin main)",
+        "cat <<$'EOF'\nhi\nEOF\ngit push --force origin main",
+    ):
+        assert ob.force_push_block(ROOT, fp) == "force-push-without-approval", fp
+    for bad2 in (
+        f"cat <<$'EOF'\nhi\nEOF\n{cl}",
+        f"cat <<EO\\\nF\n$({d}ABC)\nEOF",
+        f"stdbuf -o0 bash <<'EOF'\n{e}",
+        f"time -o /tmp/t bash <<'EOF'\n{e}",
+        f"exec -a name bash <<'EOF'\n{e}",
+        f"cat <<'EOF' >| /tmp/x.sh\n{e}",
+        f"bash.exe <<'EOF'\n{e}",
+        f"cat <<'EOF' > /tmp/x.php\n{e}",
+        f'sh -c \'true; x="$1"; $x\' _ "$({c}\n{e}\n)"',
+        f'sh -c \'eval "$1"\' _ 2>&1 "$({c}\n{e}\n)"',
+        f'echo "foo\\\\" && {cl}',
+        f"echo 'foo\\' && {cl}",
+    ):
+        assert ob.relayed_delete_block(bad2) == "relayed-delete-code", bad2

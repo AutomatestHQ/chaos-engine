@@ -236,7 +236,6 @@ class DeleteGuardTest(unittest.TestCase):
             G.set_youtube_video_verifier(lambda _vid: False)
             self.assertIn("never-touch", G.never_touch(listed))
             G.set_youtube_video_verifier(lambda _vid: (_ for _ in ()).throw(RuntimeError("net")))
-            G.set_youtube_video_verifier(lambda _vid: False)
             self.assertIn("never-touch", G.never_touch(listed))
             self._write_allow(allow, [f"{escape} {_VID} {self._sha(outside)}"])
             G.set_youtube_video_verifier(lambda _vid: True)
@@ -1091,16 +1090,41 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                     e = io.StringIO()
                     with contextlib.redirect_stderr(e): self.assertEqual(1, G.main(["--command", cmd]))
                     self.assertNotIn("--request-code --command", e.getvalue()); self.assertEqual("--request-code" in e.getvalue(), req)
+                e = io.StringIO()
+                with contextlib.redirect_stderr(e): self.assertEqual(2, G.main(["--request-code", "-f"]))
+                self.assertIn("takes explicit paths, not flags", e.getvalue())
                 self.assertEqual("", G.block_reason('PY=python3; "$PY" safe.py', d, d))
-                for bad in ('PY=python3; "$PY" -c "import os; os.unlink(\'x\')"', 'PY=python3; "$PY" del.py', 'PY=rm; "$PY" foo'):
+                _w(d / "sysc.py", "import os; os.system('echo hi')\n")
+                for bad in (
+                    'PY=python3; "$PY" -c "import os; os.unlink(\'x\')"',
+                    'PY=python3; "$PY" del.py',
+                    'PY=python3; "$PY" sysc.py',
+                    'PY=python3; "$PY" /dev/stdin < del.py',
+                    'for PY in rm; do "$PY" safe.py; done',
+                    'PY=python3; printf -vPY rm; "$PY" safe.py',
+                    'PY=python3; source x.sh; "$PY" safe.py',
+                    'PY=rm; "$PY" foo',
+                ):
                     self.assertNotEqual("", G.block_reason(bad, d, d), bad)
             self.assertFalse(G._command_has_delete_hint("gh issue create --title t --body-file - <<'EOF'\nrm unlink\nEOF\n"))
+            self.assertTrue(G._command_has_delete_hint("gh issue comment 1 --body ok; bash <<'SH'\nX=rm; $X precious.txt\nSH\n"))
             self.assertTrue(G._command_has_delete_hint(f"gh issue create --title t --body-file - <<EOF\n$(rm -rf {d / 'loose'})\nEOF\n"))
         P, E = "import os,shutil,tempfile\nfrom pathlib import Path\n", "\ntry: pass\nexcept Exception: "
         EI = E.replace("\n", "\n ")
         for ok in ("_,t=tempfile.mkstemp()" + E + "Path(t).unlink(missing_ok=True)", "with tempfile.NamedTemporaryFile(delete=False) as n:\n try: pass\n finally: Path(n.name).unlink(missing_ok=True)", "def f(d):\n t=d.with_suffix('.tmp')" + EI + "t.unlink(missing_ok=True)", "_,t=tempfile.mkstemp()" + E + "\n try: os.unlink(t)\n except OSError: pass"):
             self.assertEqual([], G._python_entries(P + ok), ok)
-        for bad in ("def f(d):" + EI + "d.unlink(missing_ok=True)", "def f(d):\n t=d.with_suffix('.tmp'); t.unlink(missing_ok=True)", "def f(d):\n t=d.with_suffix('.tmp'); t=d" + EI + "t.unlink(missing_ok=True)", "def f(d):\n t=d.with_suffix('.tmp')" + EI + "shutil.rmtree(t)"):
+        for bad in (
+            "def f(d):" + EI + "d.unlink(missing_ok=True)",
+            "def f(d):\n t=d.with_suffix('.tmp'); t.unlink(missing_ok=True)",
+            "def f(d):\n t=d.with_suffix('.tmp'); t=d" + EI + "t.unlink(missing_ok=True)",
+            "def f(d):\n t=d.with_suffix('.tmp')" + EI + "shutil.rmtree(t)",
+            "n=tempfile.NamedTemporaryFile(delete=False)\nn.name='precious.txt'" + E + "Path(n.name).unlink(missing_ok=True)",
+            "_,t=tempfile.mkstemp()\ndef h():\n global t\n t='precious.txt'\nh()" + E + "Path(t).unlink(missing_ok=True)",
+            "def f():\n _,t=tempfile.mkstemp()\n def h():\n  nonlocal t\n  t='precious.txt'\n h()" + EI + "Path(t).unlink(missing_ok=True)",
+            "_,t=tempfile.mkstemp()\nmatch 'x':\n case t: pass" + E + "Path(t).unlink(missing_ok=True)",
+            "from tempfile import mkstemp\nmkstemp=lambda:(0,'precious.txt')\n_,t=mkstemp()" + E + "Path(t).unlink(missing_ok=True)",
+            "def f(d):\n t=d.with_name('a/b'+'.tmp')" + EI + "t.unlink(missing_ok=True)",
+        ):
             with self.assertRaises(G.Unsure, msg=bad): G._python_entries(P + bad)
 
 
