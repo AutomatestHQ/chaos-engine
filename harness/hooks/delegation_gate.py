@@ -1479,6 +1479,7 @@ def _ast_const_path(
     node,
     env: dict[str, str],
     mod_aliases: dict[str, str] | None = None,
+    from_aliases: dict[str, tuple[str, str]] | None = None,
     path_names: frozenset[str] = frozenset({"Path", "PosixPath", "WindowsPath", "PurePath"}),
 ) -> str | None:
     import ast
@@ -1488,8 +1489,8 @@ def _ast_const_path(
     if isinstance(node, ast.Name):
         return env.get(node.id)
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-        left = _ast_const_path(node.left, env, mod_aliases, path_names)
-        right = _ast_const_path(node.right, env, mod_aliases, path_names)
+        left = _ast_const_path(node.left, env, mod_aliases, from_aliases, path_names)
+        right = _ast_const_path(node.right, env, mod_aliases, from_aliases, path_names)
         if left and right:
             return f"{left.rstrip('/')}/{right.lstrip('/')}"
     if isinstance(node, ast.Call) and not node.keywords:
@@ -1501,17 +1502,31 @@ def _ast_const_path(
             and func.attr in {"Path", "PosixPath", "WindowsPath", "PurePath"}
         )
         is_os_path_join = (
-            isinstance(func, ast.Attribute)
-            and func.attr == "join"
-            and isinstance(func.value, ast.Attribute)
-            and func.value.attr == "path"
-            and isinstance(func.value.value, ast.Name)
-            and (mod_aliases or {}).get(func.value.value.id, func.value.value.id) == "os"
+            (
+                isinstance(func, ast.Attribute)
+                and func.attr == "join"
+                and (
+                    (
+                        isinstance(func.value, ast.Attribute)
+                        and func.value.attr == "path"
+                        and isinstance(func.value.value, ast.Name)
+                        and (mod_aliases or {}).get(func.value.value.id, func.value.value.id) == "os"
+                    )
+                    or (
+                        isinstance(func.value, ast.Name)
+                        and (mod_aliases or {}).get(func.value.id, func.value.id) in {"os.path", "posixpath", "ntpath"}
+                    )
+                )
+            )
+            or (
+                isinstance(func, ast.Name)
+                and (from_aliases or {}).get(func.id) in {("os.path", "join"), ("posixpath", "join"), ("ntpath", "join")}
+            )
         )
         if is_path_ctor or is_os_path_join:
             parts: list[str] = []
             for arg in node.args:
-                part = _ast_const_path(arg, env, mod_aliases, path_names)
+                part = _ast_const_path(arg, env, mod_aliases, from_aliases, path_names)
                 if not part:
                     return None
                 parts.append(part)
@@ -1551,20 +1566,130 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
                 if mod == "pathlib" and alias.name in path_names_set:
                     path_names_set.add(local)
     path_names = frozenset(path_names_set)
-    env: dict[str, str] = {}
+    env: dict[str, list[str]] = {}
     ambiguous_vars: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            target_id = node.targets[0].id
-            if target_id in ambiguous_vars:
-                continue
-            val = _ast_const_path(node.value, env, mod_aliases, path_names)
-            if val and target_id not in env:
-                env[target_id] = val
+
+    def _invalidate(target_node) -> None:
+        if target_node is None:
+            return
+        for sub in ast.walk(target_node):
+            if isinstance(sub, ast.Name):
+                ambiguous_vars.add(sub.id)
+                env.pop(sub.id, None)
+
+    def _add_const(target_id: str, val: str | None) -> None:
+        if not val or target_id in ambiguous_vars:
+            ambiguous_vars.add(target_id)
+            env.pop(target_id, None)
+            return
+        vals = env.setdefault(target_id, [])
+        if val not in vals:
+            vals.append(val)
+
+    # Walk in source order so top-level `p = '/tmp/'; p += '../...'` evaluates against current constant(s),
+    # while function args, loops, unpacking, and any dynamic RHS invalidate `p` (fail-closed to _QUOTED_PATH).
+    def _scan_stmt(stmt) -> None:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args_obj = stmt.args
+            for arg_node in (
+                *getattr(args_obj, "posonlyargs", ()),
+                *args_obj.args,
+                *args_obj.kwonlyargs,
+                *(a for a in (args_obj.vararg, args_obj.kwarg) if a is not None),
+            ):
+                ambiguous_vars.add(arg_node.arg)
+                env.pop(arg_node.arg, None)
+            for child in stmt.body:
+                _scan_stmt(child)
+            return
+        if isinstance(stmt, ast.Assign):
+            if len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
+                for target in stmt.targets:
+                    _invalidate(target)
+                return
+            target_id = stmt.targets[0].id
+            first_env = {k: v[-1] for k, v in env.items() if v}
+            _add_const(target_id, _ast_const_path(stmt.value, first_env, mod_aliases, from_aliases, path_names))
+            return
+        if isinstance(stmt, ast.AugAssign):
+            if isinstance(stmt.target, ast.Name) and isinstance(stmt.op, ast.Add):
+                target_id = stmt.target.id
+                first_env = {k: v[-1] for k, v in env.items() if v}
+                rhs = _ast_const_path(stmt.value, first_env, mod_aliases, from_aliases, path_names)
+                if rhs and target_id not in ambiguous_vars and target_id in env:
+                    base = env[target_id][-1]
+                    _add_const(target_id, base + rhs)
+                    return
+            _invalidate(stmt.target)
+            return
+        if isinstance(stmt, ast.AnnAssign):
+            if isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                first_env = {k: v[-1] for k, v in env.items() if v}
+                _add_const(stmt.target.id, _ast_const_path(stmt.value, first_env, mod_aliases, from_aliases, path_names))
+                return
+            _invalidate(stmt.target)
+            return
+        if isinstance(stmt, ast.Delete):
+            for target in stmt.targets:
+                _invalidate(target)
+            return
+        if isinstance(stmt, (ast.For, ast.AsyncFor)):
+            _invalidate(stmt.target)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                _invalidate(item.optional_vars)
+        elif isinstance(stmt, ast.ExceptHandler) and stmt.name:
+            ambiguous_vars.add(stmt.name)
+            env.pop(stmt.name, None)
+        for child in ast.iter_child_nodes(stmt):
+            if isinstance(child, (ast.Lambda, ast.comprehension)):
+                if isinstance(child, ast.Lambda):
+                    args_obj = child.args
+                    for arg_node in (
+                        *getattr(args_obj, "posonlyargs", ()),
+                        *args_obj.args,
+                        *args_obj.kwonlyargs,
+                        *(a for a in (args_obj.vararg, args_obj.kwarg) if a is not None),
+                    ):
+                        ambiguous_vars.add(arg_node.arg)
+                        env.pop(arg_node.arg, None)
+                else:
+                    _invalidate(child.target)
+            elif isinstance(child, ast.NamedExpr):
+                _invalidate(child.target)
             else:
-                ambiguous_vars.add(target_id)
-                env.pop(target_id, None)
+                _scan_stmt(child)
+
+    _scan_stmt(tree)
+    single_env = {k: v[0] for k, v in env.items() if len(v) == 1}
+    multi_env = {k: v for k, v in env.items() if len(v) > 1}
     raw_paths: list[str] = []
+
+    def _resolve_all(arg_node) -> list[str] | None:
+        if arg_node is None:
+            return None
+        if isinstance(arg_node, ast.Name) and arg_node.id in multi_env:
+            return list(multi_env[arg_node.id])
+        if (
+            isinstance(arg_node, ast.Call)
+            and isinstance(arg_node.func, ast.Name)
+            and arg_node.func.id in path_names
+            and not arg_node.keywords
+            and len(arg_node.args) == 1
+            and isinstance(arg_node.args[0], ast.Name)
+            and arg_node.args[0].id in multi_env
+        ):
+            return list(multi_env[arg_node.args[0].id])
+        val = _ast_const_path(arg_node, single_env, mod_aliases, from_aliases, path_names)
+        return [val] if val else None
+
+    def _record_target(arg_node) -> bool:
+        vals = _resolve_all(arg_node)
+        if not vals:
+            return False
+        raw_paths.extend(vals)
+        return True
+
     _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs", "rmtree"}
     _TWO_ARG_BOTH = {"rename", "renames", "replace", "link", "symlink", "move", "move_into", "copy", "copy2", "copyfile", "copytree", "copy_into"}
     _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to"}
@@ -1576,29 +1701,20 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
             if func.id in {"exec", "eval", "compile", "__import__"}:
                 return None
             if func.id == "open":
-                if not pa.is_readonly_open_call(node):
-                    arg0 = _kw_call_arg(node, "file", 0)
-                    val = _ast_const_path(arg0, env, mod_aliases, path_names) if arg0 is not None else None
-                    if not val:
-                        return None
-                    raw_paths.append(val)
+                if not pa.is_readonly_open_call(node) and not _record_target(_kw_call_arg(node, "file", 0)):
+                    return None
             elif func.id in from_aliases:
                 mod, orig = from_aliases[func.id]
                 if mod in {"os", "shutil"}:
                     if orig == "open" or orig in _OS_ONE_ARG:
-                        arg0 = _kw_call_arg(node, "path", 0)
-                        val = _ast_const_path(arg0, env, mod_aliases, path_names) if arg0 is not None else None
-                        if not val:
+                        if not _record_target(_kw_call_arg(node, "path", 0)):
                             return None
-                        raw_paths.append(val)
                     elif orig in _TWO_ARG_BOTH:
-                        src_arg = _kw_call_arg(node, "src", 0)
-                        dst_arg = _kw_call_arg(node, "dst", 1)
-                        src = _ast_const_path(src_arg, env, mod_aliases, path_names) if src_arg is not None else None
-                        dst = _ast_const_path(dst_arg, env, mod_aliases, path_names) if dst_arg is not None else None
-                        if not src or not dst:
+                        if not (
+                            _record_target(_kw_call_arg(node, "src", 0))
+                            and _record_target(_kw_call_arg(node, "dst", 1))
+                        ):
                             return None
-                        raw_paths.extend((src, dst))
                     elif orig in pa._OS_SHUTIL_MUTATE or orig in pa._SCRIPT_MUTATE_METHODS:
                         return None
         elif isinstance(func, ast.Attribute):
@@ -1606,39 +1722,25 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
             mod_name = mod_aliases.get(func.value.id, func.value.id) if isinstance(func.value, ast.Name) else ""
             if mod_name in {"os", "shutil"}:
                 if attr == "open" or attr in _OS_ONE_ARG:
-                    arg0 = _kw_call_arg(node, "path", 0)
-                    val = _ast_const_path(arg0, env, mod_aliases, path_names) if arg0 is not None else None
-                    if not val:
+                    if not _record_target(_kw_call_arg(node, "path", 0)):
                         return None
-                    raw_paths.append(val)
                 elif attr in _TWO_ARG_BOTH:
-                    src_arg = _kw_call_arg(node, "src", 0)
-                    dst_arg = _kw_call_arg(node, "dst", 1)
-                    src = _ast_const_path(src_arg, env, mod_aliases, path_names) if src_arg is not None else None
-                    dst = _ast_const_path(dst_arg, env, mod_aliases, path_names) if dst_arg is not None else None
-                    if not src or not dst:
+                    if not (
+                        _record_target(_kw_call_arg(node, "src", 0))
+                        and _record_target(_kw_call_arg(node, "dst", 1))
+                    ):
                         return None
-                    raw_paths.extend((src, dst))
                 elif attr in pa._OS_SHUTIL_MUTATE or attr in pa._SCRIPT_MUTATE_METHODS:
                     return None
             elif attr == "open":
-                if not pa.is_readonly_open_call(node):
-                    val = _ast_const_path(func.value, env, mod_aliases, path_names)
-                    if not val:
-                        return None
-                    raw_paths.append(val)
+                if not pa.is_readonly_open_call(node) and not _record_target(func.value):
+                    return None
             elif attr in _PATH_TWO_ARG:
-                val = _ast_const_path(func.value, env, mod_aliases, path_names)
-                dst_arg = _kw_call_arg(node, "target", 0)
-                dst = _ast_const_path(dst_arg, env, mod_aliases, path_names) if dst_arg is not None else None
-                if not val or not dst:
+                if not (_record_target(func.value) and _record_target(_kw_call_arg(node, "target", 0))):
                     return None
-                raw_paths.extend((val, dst))
             elif attr in pa._SCRIPT_MUTATE_METHODS:
-                val = _ast_const_path(func.value, env, mod_aliases, path_names)
-                if not val:
+                if not _record_target(func.value):
                     return None
-                raw_paths.append(val)
     return raw_paths
 
 

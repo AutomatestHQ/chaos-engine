@@ -1380,7 +1380,7 @@ def _scan_bash_cond(text: str, pos: int, cmd_subs: list[str] | None = None) -> i
         if (
             paren_depth == 0
             and text.startswith("]]", index)
-            and text[index - 1] in " \t\n("
+            and text[index - 1] in " \t\r\n()"
             and (index + 2 == n or text[index + 2] in " \t\r\n;&|)")
         ):
             return index + 2

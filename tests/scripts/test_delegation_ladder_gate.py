@@ -1303,6 +1303,17 @@ def test_script_product_paths_catches_os_shutil_aliases_kwargs_and_unresolved_fa
         "open(file='harness/hooks/guard.py', mode='w').write('z')\n",
         "open(f\"{'harness'}/hooks/guard.py\", 'w').write('z')\n",
         "import os as o\no.unlink('harness/hooks/guard.py')\n",
+        "import os as o\no.remove('harness/hooks/guard.py')\n",
+        "import shutil as s\ns.move('/tmp/a', 'harness/hooks/guard.py')\n",
+        "from os import unlink\nunlink('harness/hooks/guard.py')\n",
+        "from shutil import rmtree\nrmtree('harness/hooks/olddir')\n",
+        "from os.path import join\nopen(join('harness', 'hooks', 'guard.py'), 'w').write('z')\n",
+        "import os.path as op\nopen(op.join('harness', 'hooks', 'guard.py'), 'w').write('z')\n",
+        "from pathlib import Path\np = 'harness/'\np += 'hooks/guard.py'\nPath(p).write_text('x')\n",
+        f"from pathlib import Path\np = '/tmp/'\np += '../../{ROOT.as_posix().lstrip('/')}/harness/hooks/guard.py'\nPath(p).write_text('x')\n",
+        "from pathlib import Path\np = '/tmp/a'\np: str = 'harness/hooks/guard.py'\nPath(p).write_text('x')\n",
+        "from pathlib import Path\np = '/tmp/a'\np, _ = 'harness/hooks/guard.py', 1\nPath(p).write_text('x')\n",
+        "from pathlib import Path\np = '/tmp/a'\ndef f(p):\n    Path(p).write_text('x')\nf('harness/hooks/guard.py')\n",
         "import os\nos.system('echo x > harness/hooks/guard.py')\n",
     ]
     for src in cases:

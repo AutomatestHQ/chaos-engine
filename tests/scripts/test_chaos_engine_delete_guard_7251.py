@@ -1725,6 +1725,10 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                 "precious.txt",
                 GUARD.block_reason('if [[ -f $(rm -f precious.txt) ]]; then echo ok; fi', repo, repo),
             )
+            self.assertNotEqual(
+                "",
+                GUARD.block_reason('if [[ (-f precious.txt)]]; then git branch -D main; fi', repo, repo),
+            )
 
 
 if __name__ == "__main__":
