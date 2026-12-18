@@ -32,6 +32,8 @@ def test_repo_skill_trigger_eval_passes_without_mutating_mirror_state(tmp_path: 
     (mirror / ".chaos-engine-state").mkdir()
     (mirror / "graphify-out").mkdir()
     (mirror / ".chaos-engine-user").mkdir()
+    skills_before = _snap_dir(mirror / "harness" / "skills")
+    manifests_before = _snap_dir(mirror / "harness" / "manifests")
     proc = subprocess.run(
         [sys.executable, str(SCRIPT), "--root", str(mirror), "--json"],
         cwd=tmp_path,
@@ -49,6 +51,8 @@ def test_repo_skill_trigger_eval_passes_without_mutating_mirror_state(tmp_path: 
     assert _snap_dir(mirror / ".chaos-engine-state") == {}
     assert _snap_dir(mirror / "graphify-out") == {}
     assert _snap_dir(mirror / ".chaos-engine-user") == {}
+    assert _snap_dir(mirror / "harness" / "skills") == skills_before
+    assert _snap_dir(mirror / "harness" / "manifests") == manifests_before
 
 
 def test_colliding_fixture_catches_rank2_and_collisions(tmp_path: Path) -> None:
@@ -60,12 +64,20 @@ def test_colliding_fixture_catches_rank2_and_collisions(tmp_path: Path) -> None:
             f"---\nname: {slug}\ndescription: Shared audit review deploy helper for tasks.\n---\n",
             encoding="utf-8",
         )
+    # Symlinked dir escaping skills/ must be ignored during staging and indexing.
+    outside = tmp_path / "outside-evil"
+    outside.mkdir()
+    (outside / "SKILL.md").write_text("---\nname: evil-escape\ndescription: shared audit review deploy helper\n---\n", encoding="utf-8")
+    symlink_note = ""
+    try:
+        (skills / "evil-escape").symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        symlink_note = str(exc)
     corpus = tmp_path / "corpus.json"
     corpus.write_text(
         json.dumps({
             "schemaVersion": 1,
             "cases": [
-                # Targets beta-tool (rank 2 alphabetically) — must still fail negative check under top_k=3.
                 {"id": "c1", "split": "train", "skill": "beta-tool", "should_trigger": False, "query": "shared audit review deploy helper"},
                 {"id": "c2", "split": "holdout", "skill": "gamma-tool", "should_trigger": True, "query": "gamma-tool helper"},
             ],
@@ -79,9 +91,13 @@ def test_colliding_fixture_catches_rank2_and_collisions(tmp_path: Path) -> None:
         text=True,
         check=False,
     )
-    assert proc.returncode == 1
+    assert proc.returncode == 1, symlink_note
     report = json.loads(proc.stdout)
     assert report["ok"] is False
+    assert report["skill_count"] == 3
+    assert report["holdout_score"] == 1.0
+    assert report["per_skill"]["beta-tool"]["fp"] == 1
+    assert any(f["id"] == "c1" and f["ranked"][1] == "beta-tool" for f in report["failures"])
     assert report["collision_count"] >= 4
     assert any("collisions" in r for r in report["reasons"])
     assert any("train_score" in r for r in report["reasons"])

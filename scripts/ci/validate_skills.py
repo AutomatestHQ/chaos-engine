@@ -198,27 +198,20 @@ def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | N
     norm = text.replace("\r\n", "\n").replace("\r", "\n")
     if not norm.startswith("---\n"):
         return None, norm, "missing YAML frontmatter opening '---'"
-    end = norm.find("\n---", 4)
+    end = norm.find("\n---", 3)
     while end >= 0:
         after = end + 4
         if after == len(norm) or norm[after] == "\n":
-            raw_fm = norm[4:end]
+            raw_fm = norm[4 : end + 1] if end >= 4 else ""
             body = norm[after + 1 :] if after < len(norm) else ""
             break
         end = norm.find("\n---", after)
     else:
         return None, norm, "unclosed YAML frontmatter"
-    try:
-        import yaml  # type: ignore[import-untyped]
-    except ImportError:
-        return None, body, "PyYAML is required for strict frontmatter validation"
-    try:
-        parsed = yaml.safe_load(raw_fm)
-    except Exception as exc:  # noqa: BLE001
-        return None, body, f"invalid YAML frontmatter: {exc}"
-    if not isinstance(parsed, dict):
-        return None, body, "YAML frontmatter must be a mapping"
-    return parsed, body, None
+    from runtime.skill_compress_audit import _parse_frontmatter_unique
+
+    parsed, err = _parse_frontmatter_unique(raw_fm)
+    return parsed, body, err
 
 
 def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
@@ -228,8 +221,9 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
     idx_path = hroot / "manifests" / "harness-index.json"
     if not idx_path.is_file():
         idx_path = root / "manifests" / "harness-index.json"
+    has_index = idx_path.is_file()
     indexed_paths: set[str] = set()
-    if idx_path.is_file():
+    if has_index:
         try:
             doc = json.loads(idx_path.read_text(encoding="utf-8"))
             entries = doc.get("entries") if isinstance(doc, dict) else None
@@ -242,10 +236,17 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
 
     skill_files: list[Path] = []
     for base in (hroot / "skills", root / "addons"):
-        if base.is_dir():
-            skill_files.extend(
-                p for p in sorted(base.rglob("SKILL.md")) if not p.is_symlink() and p.is_file()
-            )
+        if base.is_dir() and not base.is_symlink():
+            base_resolved = base.resolve()
+            for p in sorted(base.rglob("SKILL.md")):
+                if p.is_symlink() or p.parent.is_symlink() or not p.is_file():
+                    continue
+                try:
+                    if not p.resolve().is_relative_to(base_resolved):
+                        continue
+                except OSError:
+                    continue
+                skill_files.append(p)
     for skill_md in skill_files:
         rel = skill_md.relative_to(root).as_posix()
         try:
@@ -294,7 +295,7 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
         # Registration check
         if skill_md.is_relative_to(hroot / "skills"):
             h_rel = skill_md.relative_to(hroot).as_posix()
-            if indexed_paths and h_rel not in indexed_paths:
+            if has_index and h_rel not in indexed_paths:
                 findings.append(f"agentskills: {rel}: unregistered in harness-index.json")
         elif skill_md.is_relative_to(root / "addons"):
             a_rel = skill_md.relative_to(root / "addons")

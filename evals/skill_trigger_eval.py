@@ -31,17 +31,32 @@ def _skills_src(root: Path) -> Path:
     raise FileNotFoundError(f"no skills directory under {root}")
 
 
+def _copy_no_symlinks(src: Path, dst: Path) -> None:
+    """Copy directory tree skipping symlinks and cache artifacts."""
+    src_resolved = src.resolve()
+    for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
+        dp = Path(dirpath)
+        dirnames[:] = [d for d in sorted(dirnames) if d != "__pycache__" and not (dp / d).is_symlink()]
+        rel = dp.relative_to(src)
+        out_dir = dst / rel
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for fn in sorted(filenames):
+            if fn.endswith(".pyc"):
+                continue
+            sp = dp / fn
+            if sp.is_symlink() or not sp.is_file():
+                continue
+            if not sp.resolve().is_relative_to(src_resolved):
+                continue
+            shutil.copy2(sp, out_dir / fn)
+
+
 def _stage_temp_project(root: Path, tmp: Path) -> tuple[Path, list[tuple[str, str]]]:
     """Copy non-symlink skills into an isolated temp project so live state is never touched."""
     proj = tmp / "proj"
     src_skills = _skills_src(root)
     dst_skills = proj / ".chaos-engine" / "skills"
-    shutil.copytree(
-        src_skills,
-        dst_skills,
-        symlinks=True,
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-    )
+    _copy_no_symlinks(src_skills, dst_skills)
     idx_src = root / "harness" / "manifests" / "harness-index.json"
     if idx_src.is_file() and not idx_src.is_symlink():
         idx_dst = proj / ".chaos-engine" / "manifests" / "harness-index.json"
@@ -94,22 +109,37 @@ def evaluate(
     max_collisions: int = 3,
     collision_min_skills: int = 3,
 ) -> dict[str, Any]:
-    if not 1 <= top_k <= 10:
-        raise ValueError("top_k must be between 1 and 10")
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 10:
+        raise ValueError("top_k must be an int between 1 and 10")
+    if isinstance(max_collisions, bool) or not isinstance(max_collisions, int) or max_collisions < 0:
+        raise ValueError("max_collisions must be a non-negative int")
+    if isinstance(collision_min_skills, bool) or not isinstance(collision_min_skills, int) or collision_min_skills < 2:
+        raise ValueError("collision_min_skills must be an int >= 2")
     for label, floor in (("min_train", min_train), ("min_holdout", min_holdout)):
-        if not math.isfinite(floor) or not 0.0 <= floor <= 1.0:
+        if isinstance(floor, bool) or not isinstance(floor, (int, float)) or not math.isfinite(floor) or not 0.0 <= floor <= 1.0:
             raise ValueError(f"{label} must be finite in [0.0, 1.0]")
+    if corpus_path.is_symlink():
+        raise ValueError("corpus path must not be a symlink")
     doc = json.loads(corpus_path.read_text(encoding="utf-8"))
-    if not isinstance(doc, dict):
-        raise ValueError("corpus must be a JSON object")
+    if not isinstance(doc, dict) or doc.get("schemaVersion") != 1:
+        raise ValueError("corpus must be a JSON object with schemaVersion == 1")
     cases = doc.get("cases")
     if not isinstance(cases, list) or not cases:
         raise ValueError("corpus must contain a non-empty 'cases' list")
 
     iso_keys = (
         "CHAOS_ENGINE_USER_HOME",
+        "CHAOS_ENGINE_USER_DIR",
+        "CHAOS_ENGINE_STATE_DIR",
         "CHAOS_ENGINE_CONFIG_HOME",
+        "CHAOS_ENGINE_CACHE_DIR",
         "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "HOME",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
         "CHAOS_ENGINE_ADDONS",
         "CHAOS_ENGINE_USER_OVERLAY",
     )
@@ -119,9 +149,13 @@ def evaluate(
             tmp = Path(td)
             proj, meta_pairs = _stage_temp_project(root, tmp)
             staged_slugs = {slug for slug, _ in meta_pairs}
-            os.environ["CHAOS_ENGINE_USER_HOME"] = str(tmp / "empty-home")
-            os.environ["CHAOS_ENGINE_CONFIG_HOME"] = str(tmp / "empty-config")
-            os.environ["XDG_CONFIG_HOME"] = str(tmp / "empty-xdg-config")
+            empty_home = str(tmp / "empty-home")
+            for k in (
+                "CHAOS_ENGINE_USER_HOME", "CHAOS_ENGINE_USER_DIR", "CHAOS_ENGINE_STATE_DIR",
+                "CHAOS_ENGINE_CONFIG_HOME", "CHAOS_ENGINE_CACHE_DIR", "XDG_CONFIG_HOME",
+                "XDG_DATA_HOME", "XDG_STATE_HOME", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+            ):
+                os.environ[k] = empty_home
             os.environ["CHAOS_ENGINE_ADDONS"] = ""
             os.environ.pop("CHAOS_ENGINE_USER_OVERLAY", None)
 
@@ -133,17 +167,24 @@ def evaluate(
             split_ok: dict[str, int] = {"train": 0, "holdout": 0}
             per_skill: dict[str, dict[str, int]] = defaultdict(lambda: {"tp": 0, "fn": 0, "fp": 0, "tn": 0})
             failures: list[dict[str, Any]] = []
+            seen_ids: set[str] = set()
 
             for case in cases:
                 if not isinstance(case, dict):
                     raise ValueError(f"corpus case must be an object: {case!r}")
-                cid = str(case.get("id") or "")
-                split = str(case.get("split") or "")
-                target = str(case.get("skill") or "").strip().casefold()
+                cid = case.get("id")
+                split = case.get("split")
+                raw_target = case.get("skill")
                 should = case.get("should_trigger")
-                query = str(case.get("query") or "").strip()
-                if split not in split_tot or target not in staged_slugs or not isinstance(should, bool) or not query:
+                raw_query = case.get("query")
+                if not all(isinstance(v, str) for v in (cid, split, raw_target, raw_query)):
+                    raise ValueError(f"corpus case fields id/split/skill/query must be strings: {case!r}")
+                cid = cid.strip()
+                target = raw_target.strip().casefold()
+                query = raw_query.strip()
+                if not cid or cid in seen_ids or split not in split_tot or target not in staged_slugs or not isinstance(should, bool) or not query:
                     raise ValueError(f"invalid corpus case: {case!r}")
+                seen_ids.add(cid)
                 res = sbi.query_skills(proj, query, top_k=top_k)
                 ranked = [str(item.get("slug") or "").casefold() for item in (res.get("results") or [])]
                 if should:

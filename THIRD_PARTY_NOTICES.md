@@ -109,7 +109,7 @@ when the add-on is installed).
 Tools the cards call (VHS, Manim, Kokoro, whisper.cpp, DeepFilterNet,
 Real-ESRGAN, VMAF, FFmpeg) are installed by the user and are not bundled.
 
-## External Skill & Harness Pattern Inspirations (Ideas Only, MIT)
+## External Skill & Harness Pattern Inspirations (Ideas Only)
 
 Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upstream code):
 - **gstack** (`scope_freeze`, gate-integrity patterns) — MIT, Copyright (c) Garry Tan (`https://github.com/garrytan/gstack`).

@@ -60,18 +60,18 @@ def discover_skills(root: Path | None = None) -> list[Path]:
     return found
 
 
-def _split_frontmatter(text: str) -> tuple[str, str]:
+def _split_frontmatter(text: str) -> tuple[str | None, str]:
     norm = text.replace("\r\n", "\n").replace("\r", "\n")
     if not norm.startswith("---\n"):
-        return "", norm
-    end = norm.find("\n---", 4)
+        return None, norm
+    end = norm.find("\n---", 3)
     while end >= 0:
         after = end + 4
         if after == len(norm) or norm[after] == "\n":
             body = norm[after + 1 :] if after < len(norm) else ""
-            return norm[4:end], body
+            return (norm[4 : end + 1] if end >= 4 else ""), body
         end = norm.find("\n---", after)
-    return "", norm
+    return None, norm
 
 
 # Agent Skills name/description rules. permissions: is unused ChaosEngine-only
@@ -81,169 +81,37 @@ _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _NAME_MAX = 64
 _DESCRIPTION_MAX = 1024
 _COMPAT_MAX = 500
-_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
-_NON_STR_SCALAR_RE = re.compile(
-    r"^(?:true|false|yes|no|on|off|\.inf|[-+]\.inf|\.nan|!![a-z0-9_:-]+(?:\s+.*)?|"
-    r"\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?)?|"
-    r"[-+]?(?:[\d_]+(?:\.[\d_]*)?|\.\d+)(?:[eE][-+]?\d+)?|0[xXoObB][\da-fA-F_]+)$",
-    re.I,
-)
-_NULL_SCALAR_RE = re.compile(r"^(?:null|~)$", re.I)
-_KEY_LINE_RE = re.compile(r'^((?:"[^"]*"|\'[^\']*\'|[A-Za-z0-9_-]+))\s*:(.*)$')
 
 
-def _strip_inline_comment(value: str) -> str:
-    in_q: str | None = None
-    for i, ch in enumerate(value):
-        if in_q:
-            if ch == in_q and (in_q == "'" or (i == 0 or value[i - 1] != "\\")):
-                in_q = None
-        elif ch in ("'", '"'):
-            in_q = ch
-        elif ch == "#" and (i == 0 or value[i - 1].isspace()):
-            return value[:i].strip()
-    return value.strip()
+def _parse_frontmatter_unique(block: str) -> tuple[dict[str, Any] | None, str | None]:
+    """Parse YAML frontmatter strictly with PyYAML, rejecting duplicate keys."""
+    try:
+        import yaml  # type: ignore[import-untyped]
+    except ImportError:
+        return None, "PyYAML is required for strict frontmatter validation"
 
+    class _UniqueKeyLoader(yaml.SafeLoader):
+        pass
 
-def _unquote_strict(raw: str) -> tuple[bool, str]:
-    """Return (is_valid_single_quoted_token, inner_value)."""
-    if len(raw) >= 2 and raw[0] in ("'", '"'):
-        q = raw[0]
-        i = 1
-        while i < len(raw):
-            ch = raw[i]
-            if q == '"' and ch == "\\" and i + 1 < len(raw):
-                i += 2
-                continue
-            if ch == q:
-                if q == "'" and i + 1 < len(raw) and raw[i + 1] == "'":
-                    i += 2
-                    continue
-                return i == len(raw) - 1, raw[1:i]
-            i += 1
-        return False, raw
-    return False, raw
+    def _construct_mapping(loader: Any, node: Any, deep: bool = False) -> dict[Any, Any]:
+        mapping: dict[Any, Any] = {}
+        for key_node, value_node in node.value:
+            key = loader.construct_object(key_node, deep=deep)
+            if key in mapping:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark, f"duplicate frontmatter key {key!r}", key_node.start_mark
+                )
+            mapping[key] = loader.construct_object(value_node, deep=deep)
+        return mapping
 
-
-def _parse_block_scalar(lines: list[str], start: int, header: str) -> tuple[str, int, bool]:
-    folded = header.startswith(">")
-    parts: list[str] = []
-    tab_indent = False
-    idx = start
-    while idx < len(lines):
-        ln = lines[idx]
-        if not ln.strip():
-            parts.append("")
-            idx += 1
-            continue
-        if ln.startswith("\t"):
-            tab_indent = True
-            parts.append(ln.strip())
-            idx += 1
-            continue
-        if ln.startswith(" "):
-            parts.append(ln.strip())
-            idx += 1
-            continue
-        break
-    while parts and parts[-1] == "":
-        parts.pop()
-    if folded:
-        val = " ".join(p for p in parts if p).strip()
-    else:
-        val = "\n".join(parts)
-    return val, idx, tab_indent
-
-
-def _frontmatter_scalars(block: str) -> tuple[str, str]:
-    """Return (name, description) from a frontmatter block. Supports all YAML block scalar headers."""
-    name = ""
-    desc = ""
-    lines = block.splitlines()
-    idx = 0
-    while idx < len(lines):
-        line = lines[idx]
-        idx += 1
-        if not line or line.startswith((" ", "\t")) or line.lstrip().startswith("#"):
-            continue
-        m = _KEY_LINE_RE.match(line)
-        if not m:
-            continue
-        key = m.group(1).strip("'\"")
-        raw = m.group(2).strip()
-        if key == "name":
-            cleaned = _strip_inline_comment(raw)
-            ok, inner = _unquote_strict(cleaned)
-            name = inner if ok else cleaned
-        elif key == "description":
-            desc = ""
-            header = _strip_inline_comment(raw)
-            if _BLOCK_SCALAR_RE.fullmatch(header):
-                desc, idx, _ = _parse_block_scalar(lines, idx, header)
-            else:
-                cleaned = _strip_inline_comment(raw)
-                ok, inner = _unquote_strict(cleaned)
-                desc = inner if ok else cleaned
-    return name, desc
-
-
-def _frontmatter_meta_errors(block: str) -> list[str]:
-    """Validate optional `compatibility` (str, <= 500 chars), reject `allowed-tools`, and catch YAML traps."""
-    errors: list[str] = []
-    lines = block.splitlines()
-    idx = 0
-    seen_keys: set[str] = set()
-    while idx < len(lines):
-        line = lines[idx]
-        idx += 1
-        if not line or line.startswith((" ", "\t")) or line.lstrip().startswith("#"):
-            continue
-        m = _KEY_LINE_RE.match(line)
-        if not m:
-            continue
-        key = m.group(1).strip("'\"")
-        raw = m.group(2).strip()
-        if key in {"name", "description", "compatibility", "allowed-tools"}:
-            if key in seen_keys:
-                errors.append(f"duplicate frontmatter key {key!r}")
-            seen_keys.add(key)
-        if key == "allowed-tools":
-            errors.append("forbidden frontmatter 'allowed-tools' (closed #25)")
-            continue
-        if key not in {"description", "compatibility"}:
-            continue
-        header = _strip_inline_comment(raw)
-        if _BLOCK_SCALAR_RE.fullmatch(header):
-            val, idx, tab_indent = _parse_block_scalar(lines, idx, header)
-            if tab_indent:
-                errors.append(f"{key} uses invalid tab indentation in block scalar")
-            if key == "compatibility" and len(val) > _COMPAT_MAX:
-                errors.append(f"compatibility length {len(val)} exceeds {_COMPAT_MAX}")
-            continue
-        if key != "compatibility":
-            continue
-        if not header:
-            for cont in lines[idx:]:
-                if not cont.strip():
-                    continue
-                if cont.startswith((" ", "\t")):
-                    errors.append("compatibility must be a string")
-                break
-            continue
-        if header[0] in ("'", '"'):
-            ok, inner = _unquote_strict(header)
-            if not ok:
-                errors.append("compatibility has invalid or multiline quoted string")
-            elif len(inner) > _COMPAT_MAX:
-                errors.append(f"compatibility length {len(inner)} exceeds {_COMPAT_MAX}")
-            continue
-        if _NULL_SCALAR_RE.fullmatch(header):
-            continue
-        if header[0] in ("[", "{") or _NON_STR_SCALAR_RE.fullmatch(header):
-            errors.append("compatibility must be a string")
-        elif len(header) > _COMPAT_MAX:
-            errors.append(f"compatibility length {len(header)} exceeds {_COMPAT_MAX}")
-    return errors
+    _UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping)
+    try:
+        parsed = yaml.load(block, Loader=_UniqueKeyLoader)  # nosec B506 - SafeLoader subclass
+    except Exception as exc:  # noqa: BLE001
+        return None, f"invalid YAML frontmatter: {exc}"
+    if not isinstance(parsed, dict):
+        return None, "YAML frontmatter must be a mapping"
+    return parsed, None
 
 
 def skill_markdown_paths(root: Path | None = None) -> list[Path]:
@@ -253,12 +121,18 @@ def skill_markdown_paths(root: Path | None = None) -> list[Path]:
     seen: set[Path] = set()
     for folder in ("harness/skills", "harness/vendor", "skills", "plugin-adapters", "vendor", "addons"):
         top = base / folder
-        if not top.is_dir():
+        if not top.is_dir() or top.is_symlink():
             continue
+        top_resolved = top.resolve()
         for path in sorted(top.rglob("SKILL.md")):
-            if path.is_symlink() or not path.is_file():
+            if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
                 continue
-            rp = path.resolve()
+            try:
+                rp = path.resolve()
+                if not rp.is_relative_to(top_resolved):
+                    continue
+            except OSError:
+                continue
             if rp not in seen:
                 seen.add(rp)
                 found.append(path)
@@ -267,23 +141,42 @@ def skill_markdown_paths(root: Path | None = None) -> list[Path]:
 
 def frontmatter_errors(path: Path) -> list[str]:
     """Official name, description, and compatibility failures for one SKILL.md. Empty means pass."""
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8", errors="strict")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{path}: unreadable UTF-8 SKILL.md: {exc}"]
     block, _body = _split_frontmatter(text)
-    if not block:
+    if block is None:
         return [f"{path}: missing frontmatter"]
-    name, description = _frontmatter_scalars(block)
+    fm, err = _parse_frontmatter_unique(block)
+    if err is not None or fm is None:
+        return [f"{path}: {err}"]
+    name = fm.get("name")
+    description = fm.get("description")
     directory = path.parent.name
     errors: list[str] = []
-    if name != directory:
-        errors.append(f"{path}: name {name!r} does not match parent directory {directory!r}")
-    if not _NAME_RE.fullmatch(name) or not 1 <= len(name) <= _NAME_MAX:
-        errors.append(f"{path}: name {name!r} must be 1-{_NAME_MAX} lowercase letters, digits, or single hyphens")
-    if not 1 <= len(description) <= _DESCRIPTION_MAX:
-        errors.append(f"{path}: description length {len(description)} is outside 1-{_DESCRIPTION_MAX}")
-    if "<" in description or ">" in description:
-        errors.append(f"{path}: description contains XML angle bracket '<' or '>'")
-    for err in _frontmatter_meta_errors(block):
-        errors.append(f"{path}: {err}")
+    if not isinstance(name, str):
+        errors.append(f"{path}: name must be a string")
+    else:
+        if name != directory:
+            errors.append(f"{path}: name {name!r} does not match parent directory {directory!r}")
+        if not _NAME_RE.fullmatch(name) or not 1 <= len(name) <= _NAME_MAX:
+            errors.append(f"{path}: name {name!r} must be 1-{_NAME_MAX} lowercase letters, digits, or single hyphens")
+    if not isinstance(description, str) or not description.strip():
+        errors.append(f"{path}: description must be a non-empty string")
+    else:
+        if len(description) > _DESCRIPTION_MAX:
+            errors.append(f"{path}: description length {len(description)} is outside 1-{_DESCRIPTION_MAX}")
+        if "<" in description or ">" in description:
+            errors.append(f"{path}: description contains XML angle bracket '<' or '>'")
+    if "allowed-tools" in fm:
+        errors.append(f"{path}: forbidden frontmatter 'allowed-tools' (closed #25)")
+    if "compatibility" in fm and fm.get("compatibility") is not None:
+        compat = fm.get("compatibility")
+        if not isinstance(compat, str):
+            errors.append(f"{path}: compatibility must be a string")
+        elif len(compat) > _COMPAT_MAX:
+            errors.append(f"{path}: compatibility length {len(compat)} exceeds {_COMPAT_MAX}")
     return errors
 
 

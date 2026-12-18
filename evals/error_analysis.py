@@ -106,15 +106,21 @@ ASSERTION_CLASSES = (
 
 
 def _validate_token_usage(token_usage: dict[str, Any] | None) -> dict[str, int | float | None] | None:
+    import math
+
     if token_usage is None:
         return None
     if not isinstance(token_usage, dict):
         raise ValueError("token_usage must be a mapping or None")
     out: dict[str, int | float | None] = {}
     for key, val in token_usage.items():
-        if val is not None and (isinstance(val, bool) or not isinstance(val, (int, float))):
-            raise ValueError(f"token_usage[{key!r}] must be numeric or None")
-        out[str(key)] = val
+        if not isinstance(key, str):
+            raise ValueError(f"token_usage key {key!r} must be a string")
+        if val is not None and (
+            isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0
+        ):
+            raise ValueError(f"token_usage[{key!r}] must be finite non-negative number or None")
+        out[key] = val
     return out
 
 
@@ -129,6 +135,10 @@ def classify_paired_assertions(
     `non_discriminating` tracks `always_pass_both` assertions (matching calibration review guidance);
     `always_fail_both` is tracked separately in `summary`.
     """
+    if not isinstance(treatment_runs, dict) or not isinstance(baseline_runs, dict):
+        raise ValueError("treatment_runs and baseline_runs must be dicts")
+    if any(not isinstance(k, str) for k in (*treatment_runs, *baseline_runs)):
+        raise ValueError("assertion names must be strings")
     validated_usage = _validate_token_usage(token_usage)
     assertions: dict[str, dict[str, Any]] = {}
     counts: dict[str, int] = {label: 0 for label in ASSERTION_CLASSES}
@@ -148,17 +158,20 @@ def classify_paired_assertions(
             t_rate: float | None = (sum(t_vals) / len(t_vals)) if t_vals else None
             b_rate: float | None = (sum(b_vals) / len(b_vals)) if b_vals else None
         else:
-            t_rate = sum(t_vals) / len(t_vals)
-            b_rate = sum(b_vals) / len(b_vals)
-            t_mixed = 0.0 < t_rate < 1.0
-            b_mixed = 0.0 < b_rate < 1.0
-            if t_rate == 1.0 and b_rate == 1.0:
+            n = len(t_vals)
+            t_ok = sum(t_vals)
+            b_ok = sum(b_vals)
+            t_rate = t_ok / n
+            b_rate = b_ok / n
+            t_mixed = 0 < t_ok < n
+            b_mixed = 0 < b_ok < n
+            if t_ok == n and b_ok == n:
                 label = "always_pass_both"
-            elif t_rate == 0.0 and b_rate == 0.0:
+            elif t_ok == 0 and b_ok == 0:
                 label = "always_fail_both"
-            elif t_rate == b_rate or ((t_mixed or b_mixed) and len(t_vals) >= 2 and abs(t_rate - b_rate) < 0.5):
+            elif t_ok == b_ok or ((t_mixed or b_mixed) and n >= 2 and 2 * abs(t_ok - b_ok) < n):
                 label = "high_variance"
-            elif t_rate < b_rate:
+            elif t_ok < b_ok:
                 label = "treatment_regresses"
             else:
                 label = "discriminating_gain"
