@@ -682,6 +682,31 @@ def _note_session_start_update(
     return ""
 
 
+def _note_payload_freshness(
+    hook_event: str = "",
+    project: Path | None = None,
+) -> str:
+    """SessionStart payload-freshness notice when user receipt lags origin/main (#948)."""
+    if hook_event != "SessionStart":
+        return ""
+    if os.environ.get("CHAOS_ENGINE_SKIP_UPDATE_CHECK") == "1":
+        return ""
+    explicit = os.environ.get("CHAOS_ENGINE_CHECK_PAYLOAD_FRESHNESS", "").strip() == "1"
+    if (os.environ.get("PYTEST_CURRENT_TEST") or "unittest" in sys.modules) and not explicit:
+        return ""
+    path = _overlay_module("update_check.py")
+    if not path.is_file():
+        return ""
+    try:
+        module = _ce_load_module("ce_update_check", path)
+        if hasattr(module, "payload_freshness_notice") and hasattr(module, "format_payload_reload_notice"):
+            info = module.payload_freshness_notice(project)
+            return module.format_payload_reload_notice(info)
+    except Exception:
+        return ""
+    return ""
+
+
 def first_prompt_daily_update_line(
     project: Path | None = None,
     *,
@@ -804,6 +829,10 @@ def session_start_context(
         hook_event=effective_event,
         project=project,
     )
+    payload_note = _note_payload_freshness(
+        hook_event=effective_event,
+        project=project,
+    )
     parity_note = ""
     if _user_hook_layer() and effective_event == "SessionStart":
         with contextlib.suppress(Exception):
@@ -867,6 +896,8 @@ def session_start_context(
     parts = [f"ChaosEngine: {activation}"]
     if update_note:
         parts.append(update_note)
+    if payload_note:
+        parts.append(payload_note)
     if parity_note:
         parts.append(parity_note)
     if shaft_note:

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -152,6 +153,68 @@ class UpdateCheckTests(unittest.TestCase):
                 rc2 = update_check_cli(ROOT, Path(td), ["--daily", "--json"], state_root=state, fetcher=lambda: "9.9.9")
             self.assertEqual(0, rc2)
             self.assertIn("skipped", cli_out2.getvalue())
+
+    def test_948_payload_freshness_notice_detects_hook_drift_without_auto_applying(self):
+        from runtime.update_check import format_payload_reload_notice, payload_freshness_notice, update_check_cli
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            origin = base / "origin.git"
+            repo = base / "repo"
+            subprocess.run(["git", "init", "--bare", str(origin)], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(origin), str(repo)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "checkout", "-B", "main"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+            (repo / "harness" / "hooks").mkdir(parents=True)
+            (repo / "harness" / "hooks" / "guard.py").write_text("# v1\n", encoding="utf-8")
+            (repo / "README.md").write_text("v1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "v1"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
+            c1 = subprocess.run(
+                ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+            ).stdout.strip()
+
+            receipt = base / "user-receipt.json"
+            receipt.write_text(json.dumps({"commit": c1, "source": str(repo)}), encoding="utf-8")
+
+            # Same commit -> no notice.
+            self.assertIsNone(payload_freshness_notice(repo, receipt_path=receipt))
+
+            # Doc-only commit ahead of installed receipt -> no hook/runtime drift notice.
+            (repo / "README.md").write_text("v2\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "docs"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "origin", "main"], check=True, capture_output=True)
+            self.assertIsNone(payload_freshness_notice(repo, receipt_path=receipt))
+
+            # Hook/runtime commit ahead of installed receipt -> advisory notice (never auto-applies).
+            (repo / "harness" / "hooks" / "guard.py").write_text("# v2\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "harness/hooks/guard.py"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "hooks v2"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "push", "origin", "main"], check=True, capture_output=True)
+            info = payload_freshness_notice(repo, receipt_path=receipt)
+            self.assertIsNotNone(info)
+            self.assertEqual("payload-behind", info["status"])
+            self.assertEqual(2, info["behind"])
+            msg = format_payload_reload_notice(info)
+            self.assertIn("tool.py upgrade --scope user", msg)
+            self.assertIn("never auto-applies", msg)
+            # Receipt file itself remains untouched.
+            self.assertEqual(c1, json.loads(receipt.read_text(encoding="utf-8"))["commit"])
+
+            env = {
+                **os.environ,
+                "CHAOS_ENGINE_USER_RECEIPT": str(receipt),
+                "CHAOS_ENGINE_RELEASE_VERSION": "0.0.0",
+            }
+            with unittest.mock.patch.dict(os.environ, env, clear=False):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(0, update_check_cli(ROOT, repo, ["--json"], state_root=base / "st", fetcher=lambda: "0.0.0"))
+                parsed = json.loads(out.getvalue())
+                self.assertIn("tool.py upgrade --scope user", parsed.get("payload_notice", ""))
 
     def _version_file(self, text: str) -> Path:
         directory = Path(tempfile.mkdtemp())

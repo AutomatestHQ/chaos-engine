@@ -310,6 +310,161 @@ def _resolve_cli_session_id(installed_root: Path, resolved_state: Path, explicit
     return f"ppid:{os.getppid()}"
 
 
+def format_payload_reload_notice(info: dict[str, object] | None) -> str:
+    """One-line session-start notice when user payload lags origin/main (never auto-applies)."""
+    if not isinstance(info, dict):
+        return ""
+    status = str(info.get("status") or "").strip()
+    installed = str(info.get("installed") or "").strip()[:12]
+    origin = str(info.get("origin") or "").strip()[:12]
+    if not installed or not origin:
+        return ""
+    if status == "payload-diverged":
+        return (
+            f"ChaosEngine payload notice: installed user payload ({installed}) diverged from "
+            f"origin/main ({origin}); run `tool.py upgrade --scope user` and reload session when ready (never auto-applies)."
+        )
+    behind = info.get("behind")
+    if status == "payload-behind" and isinstance(behind, int) and behind > 0:
+        return (
+            f"ChaosEngine payload notice: installed user payload ({installed}) is {behind} commit(s) behind "
+            f"origin/main ({origin}) with hook/runtime changes; run `tool.py upgrade --scope user` and reload session when ready (never auto-applies)."
+        )
+    return ""
+
+
+def _resolve_user_receipt_path(installed_root: Path, explicit: Path | None) -> Path | None:
+    if explicit is not None:
+        return explicit
+    env_receipt = os.environ.get("CHAOS_ENGINE_USER_RECEIPT", "").strip()
+    if env_receipt:
+        return Path(os.path.expandvars(os.path.expanduser(env_receipt)))
+    up = _load_user_paths(installed_root)
+    if up is not None and hasattr(up, "data_dir"):
+        try:
+            return Path(up.data_dir()) / "user-receipt.json"
+        except Exception:
+            pass
+    return None
+
+
+def payload_freshness_notice(
+    project: Path | None = None,
+    *,
+    receipt_path: Path | None = None,
+    source_repo: Path | None = None,
+) -> dict[str, object] | None:
+    """Detect whether installed user-receipt.json lags origin/main on hook/runtime paths (never fetches or applies)."""
+    import subprocess  # nosec B404 - fixed git argv, no shell.
+
+    installed_root = Path(__file__).resolve().parents[1]
+    target_receipt = _resolve_user_receipt_path(installed_root, receipt_path)
+    if target_receipt is None or not target_receipt.is_file():
+        return None
+    try:
+        doc = json.loads(target_receipt.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(doc, dict):
+        return None
+    installed = str(doc.get("commit") or "").strip()
+    if not installed:
+        return None
+    repo_root: Path | None = None
+    for cand in (
+        source_repo,
+        project,
+        Path(str(doc.get("source") or doc.get("repo") or "").strip())
+        if str(doc.get("source") or doc.get("repo") or "").strip()
+        else None,
+    ):
+        if cand is None:
+            continue
+        p = Path(cand)
+        if (p / ".git").exists() and (p / "harness" / "hooks").is_dir():
+            repo_root = p
+            break
+    if repo_root is None or not (repo_root / ".git").exists():
+        return None
+    try:
+        origin_res = subprocess.run(  # nosec B404,B603 - fixed git argv, no shell.
+            ["git", "-C", str(repo_root), "rev-parse", "--verify", "origin/main"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if origin_res.returncode != 0:
+        return None
+    origin = origin_res.stdout.strip()
+    if not origin or origin == installed:
+        return None
+    try:
+        anc_res = subprocess.run(  # nosec B603 - fixed git argv, no shell.
+            ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", installed, origin],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if anc_res.returncode != 0:
+        return {
+            "status": "payload-diverged",
+            "installed": installed,
+            "origin": origin,
+            "behind": None,
+            "changed_paths": True,
+            "repo": str(repo_root),
+        }
+    try:
+        count_res = subprocess.run(  # nosec B603 - fixed git argv, no shell.
+            ["git", "-C", str(repo_root), "rev-list", "--count", f"{installed}..{origin}"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2,
+        )
+        diff_res = subprocess.run(  # nosec B603 - fixed git argv, no shell.
+            [
+                "git",
+                "-C",
+                str(repo_root),
+                "diff",
+                "--quiet",
+                f"{installed}..{origin}",
+                "--",
+                "harness/hooks",
+                "harness/runtime",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if count_res.returncode != 0 or diff_res.returncode not in {0, 1}:
+        return None
+    try:
+        behind = int(count_res.stdout.strip() or "0")
+    except ValueError:
+        return None
+    if behind <= 0 or diff_res.returncode == 0:
+        return None
+    return {
+        "status": "payload-behind",
+        "installed": installed,
+        "origin": origin,
+        "behind": behind,
+        "changed_paths": True,
+        "repo": str(repo_root),
+    }
+
+
 def update_check_cli(
     installed_root: Path,
     project: Path,
@@ -362,10 +517,17 @@ def update_check_cli(
     else:
         status = session_start_update_check(fetcher=fetcher, version_file=version_file)
     offer = format_update_offer(status, _installed_text(version_file))
+    payload_notice = format_payload_reload_notice(payload_freshness_notice(project))
     if json_out:
-        print(json.dumps({"status": status, "offer": offer}, sort_keys=True))
-    elif offer:
-        print(offer)
-    elif status != "skipped":
-        print(f"ChaosEngine: {status}")
+        out_doc: dict[str, object] = {"status": status, "offer": offer}
+        if payload_notice:
+            out_doc["payload_notice"] = payload_notice
+        print(json.dumps(out_doc, sort_keys=True))
+    else:
+        if offer:
+            print(offer)
+        elif status != "skipped":
+            print(f"ChaosEngine: {status}")
+        if payload_notice:
+            print(payload_notice)
     return 0

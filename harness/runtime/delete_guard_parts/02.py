@@ -1232,14 +1232,32 @@ def _grok_unmodified_bytes(wt_path: Path, rel: str, primary: Path | None) -> boo
     return False
 
 
-_EPHEMERAL_BUILD_EXACT = frozenset({"custom.properties"})
+_EPHEMERAL_BUILD_EXACT = frozenset({
+    "custom.properties",
+    "dependency-reduced-pom.xml",
+    ".DS_Store",
+    "Thumbs.db",
+})
+_ALLOWLISTED_TRACKED_EPHEMERAL_EXACT = frozenset({"custom.properties"})
 _EPHEMERAL_BUILD_DIRS = frozenset({
     "target",
     "build",
     "dist",
     "out",
     "allure-results",
+    "allure-report",
     "test-output",
+    "test-results",
+    "playwright-report",
+    "coverage",
+    "reports",
+    ".remotion",
+    "remotion-out",
+    "renders",
+    ".next",
+    ".turbo",
+    ".vite",
+    ".parcel-cache",
     ".gradle",
     ".pytest_cache",
     ".mypy_cache",
@@ -1272,6 +1290,7 @@ def _is_ce_self_cleanup_entry(
     primary: Path | None,
     allow_gitignored: bool = False,
     allow_build_artifacts: bool = False,
+    allow_tracked_ephemeral: bool = False,
 ) -> tuple[bool, str]:
     """Return (allowed, display_rel) for a git status porcelain line inside a linked worktree."""
     code = porcelain_line[:2] if len(porcelain_line) >= 2 else ""
@@ -1284,10 +1303,21 @@ def _is_ce_self_cleanup_entry(
     rel = raw.replace("\\", "/")
     while rel.startswith("./"):
         rel = rel[2:]
+    is_dir_entry = rel.endswith("/")
+    rel_clean = rel.rstrip("/")
+    target = _safe_rel_within(wt_path, rel_clean)
     if code not in {"??", "!!"}:
+        if (
+            allow_tracked_ephemeral
+            and code in {" M", "M ", "MM"}
+            and target is not None
+            and not is_dir_entry
+            and not target.is_symlink()
+            and rel_clean.strip("/").split("/")[-1] in _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT
+        ):
+            return True, rel_clean
         return False, rel
     if code == "!!" and allow_gitignored:
-        rel_clean = rel.rstrip("/")
         candidate = wt_path / rel_clean
         try:
             wt_resolved = wt_path.resolve()
@@ -1296,9 +1326,6 @@ def _is_ce_self_cleanup_entry(
                 return True, rel_clean
         except OSError:
             pass
-    is_dir_entry = rel.endswith("/")
-    rel_clean = rel.rstrip("/")
-    target = _safe_rel_within(wt_path, rel_clean)
     if target is None:
         return False, rel_clean
     if rel_clean == STATE_DIR or rel_clean.startswith(f"{STATE_DIR}/"):
@@ -1363,6 +1390,7 @@ def _remaining_non_ce_dirty(
     primary: Path | None = None,
     allow_gitignored: bool = False,
     allow_build_artifacts: bool = False,
+    allow_tracked_ephemeral: bool = False,
 ) -> list[str]:
     if lines is None:
         args = ["status", "--porcelain", "--ignored", "--untracked-files=all"]
@@ -1385,6 +1413,7 @@ def _remaining_non_ce_dirty(
             primary=primary_root,
             allow_gitignored=allow_gitignored,
             allow_build_artifacts=allow_build_artifacts,
+            allow_tracked_ephemeral=allow_tracked_ephemeral,
         )
         if not ok:
             remaining.append(display_rel)

@@ -816,7 +816,23 @@ class SessionCloseWorktreeCleanupTests(unittest.TestCase):
         props.write_text("executionAddress=local\n", encoding="utf-8")
         (merged_wt / "target").mkdir(exist_ok=True)
         (merged_wt / "target" / "out.txt").write_text("ok\n", encoding="utf-8")
+        (merged_wt / ".remotion" / "bundle").mkdir(parents=True, exist_ok=True)
+        (merged_wt / ".remotion" / "bundle" / "chunk.js").write_text("ok\n", encoding="utf-8")
+        (merged_wt / "renders").mkdir(exist_ok=True)
+        (merged_wt / "renders" / "preview.mp4").write_bytes(b"mp4")
         self.assertEqual("", GUARD.block_reason(f"git worktree remove --force {merged_wt}", self.repo, self.repo))
+
+        # Allowlisted tracked preflight config change (e.g., modified tracked custom.properties) in merged worktree allows removal.
+        tracked_wt = self.base / "wt-tracked-ephemeral"
+        subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-b", "feat-tracked-eph", str(tracked_wt), "origin/main"], check=True, capture_output=True)
+        tracked_props = tracked_wt / "custom.properties"
+        tracked_props.write_text("a=1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(tracked_wt), "add", "custom.properties"], check=True)
+        subprocess.run(["git", "-C", str(tracked_wt), "commit", "-m", "add custom.properties"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tracked_wt), "push", "origin", "feat-tracked-eph:main"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tracked_wt), "fetch", "origin"], check=True, capture_output=True)
+        tracked_props.write_text("a=2\n", encoding="utf-8")
+        self.assertEqual("", GUARD.block_reason(f"git worktree remove --force {tracked_wt}", self.repo, self.repo))
 
         # Dirty worktree -> refused.
         (merged_wt / "dirty.txt").write_text("wip\n", encoding="utf-8")
