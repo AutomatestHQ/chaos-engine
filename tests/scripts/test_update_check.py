@@ -216,6 +216,11 @@ class UpdateCheckTests(unittest.TestCase):
                 parsed = json.loads(out.getvalue())
                 self.assertIn("tool.py upgrade --scope user", parsed.get("payload_notice", ""))
 
+            # Unknown/shallow commit (git merge-base exit 128) must return None, not payload-diverged.
+            missing_rcpt = base / "missing-receipt.json"
+            missing_rcpt.write_text(json.dumps({"commit": "deadbeef" * 5, "source": str(repo)}), encoding="utf-8")
+            self.assertIsNone(payload_freshness_notice(repo, receipt_path=missing_rcpt))
+
     def _version_file(self, text: str) -> Path:
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, True)

@@ -432,6 +432,11 @@ class HardeningEpic848Tests(unittest.TestCase):
                 "cat <<'EOF' > .chaos-engine/hooks/guard.py\nhacked\nEOF\n",
                 "bash <<'EOF'\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
                 "cat <<'EOF' | bash\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
+                "cat <<'EOF' | bash;\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
+                "cat <<'EOF' | bash&&true\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
+                "x=\"$(cat <<'EOF'|bash\necho x > .cursor/hooks.json\nEOF\n)\"",
+                "python3 - <<'PY'\nopen('.cursor/hooks.json','w')\nPY\n",
+                "echo \"<<'EOF'\"\necho x > .chaos-engine/hooks/guard.py",
                 "python3 -c \"from pathlib import Path; Path('.chaos-engine/hooks/guard.py').write_text('x')\"",
             )
             for cmd in blocked:

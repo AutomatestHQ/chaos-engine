@@ -411,7 +411,7 @@ def payload_freshness_notice(
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    if anc_res.returncode != 0:
+    if anc_res.returncode == 1:
         return {
             "status": "payload-diverged",
             "installed": installed,
@@ -420,6 +420,8 @@ def payload_freshness_notice(
             "changed_paths": True,
             "repo": str(repo_root),
         }
+    if anc_res.returncode != 0:
+        return None
     try:
         count_res = subprocess.run(  # nosec B603 - fixed git argv, no shell.
             ["git", "-C", str(repo_root), "rev-list", "--count", f"{installed}..{origin}"],

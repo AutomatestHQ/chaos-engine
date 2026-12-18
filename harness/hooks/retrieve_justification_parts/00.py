@@ -769,27 +769,44 @@ def _live_sessions(payload: dict, now: float | None = None) -> dict:
     return kept
 
 
-def _parent_session_id(session_id: str | None) -> str:
+def _parent_session_id(
+    session_id: str | None,
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
+) -> str:
+    explicit = str(parent_session_id or "").strip()
     raw = str(session_id or "").strip()
+    if explicit and explicit != raw:
+        return explicit
     if ":agent:" in raw:
         parent = raw.split(":agent:", 1)[0].strip()
         if parent and parent != raw:
             return parent
-    env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
-    if env_parent and env_parent != raw:
-        return env_parent
+    if is_subagent:
+        env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
+        if env_parent and env_parent != raw:
+            return env_parent
     return ""
 
 
-def _resolve_session_row(project: Path, session_id: str | None) -> dict | None:
-    """Exact session row, parent `:agent:` row, or newest live row when blank."""
+def _resolve_session_row(
+    project: Path,
+    session_id: str | None,
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
+) -> dict | None:
+    """Exact session row, parent subagent lineage row, or newest live row when blank."""
     sessions = _live_sessions(_load_payload(project))
     blank = session_id is None or not str(session_id).strip()
     if not blank:
         row = sessions.get(_session_key(session_id))
         if isinstance(row, dict):
             return row
-        parent_sid = _parent_session_id(session_id)
+        parent_sid = _parent_session_id(
+            session_id, is_subagent=is_subagent, parent_session_id=parent_session_id
+        )
         if parent_sid:
             parent_row = sessions.get(_session_key(parent_sid))
             if isinstance(parent_row, dict):

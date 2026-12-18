@@ -1409,4 +1409,50 @@ def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(
         "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id=child_sid
     ) is None
 
+    # R1 regressions:
+    # (a) Quoted "<<'EOF'" must not strip subsequent statements; python - <<'PY' writes are caught.
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ('echo "<<\'EOF\'"\nmkdir -p src/hacked',), repo, session_id="sess-parent"
+    ) is not None
+    assert GATE.writer_block(
+        "run_terminal_command", {}, ("python3 - <<'PY'\nopen('src/hack.py','w')\nPY\n",), repo, session_id="sess-parent"
+    ) is not None
+    # (b) UTF-8 multi-byte chars in print() & f-string {expr} must not hide src/ target writes.
+    assert GATE.writer_block(
+        "run_terminal_command",
+        {},
+        ("python3 -c \"print('é'*20); f = (lambda: 'src/app.py')(); open(f, 'w')\"",),
+        repo,
+        session_id="sess-parent",
+    ) is not None
+    assert GATE.writer_block(
+        "run_terminal_command",
+        {},
+        ("python3 -c \"print(f'ok {(lambda: open(\\\"src/f.py\\\",\\\"w\\\"))()}')\"",),
+        repo,
+        session_id="sess-parent",
+    ) is not None
+    # (c) -m <mod> ignores trailing -c flags inside module args.
+    assert GATE._python_sources("python3 -m pytest -c \"open('src/x.py','w')\"", repo) == []
+    # (d) Bare CHAOS_ENGINE_PARENT_SESSION_ID does not leak to non-subagent root sessions.
+    monkeypatch.setenv("CHAOS_ENGINE_PARENT_SESSION_ID", "sess-parent")
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=False, session_id="sess-plain-root"
+    ) is not None
+    assert GATE.writer_block(
+        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id="sess-child-env"
+    ) is None
+    # (e) Expired session-scoped receipt must NOT revive from parent or legacy root receipt.
+    GATE.receipt_path(repo).write_text(
+        GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    expired_dir = repo / GATE.RECEIPTS_DIR / "sess-expired"
+    expired_dir.mkdir(parents=True, exist_ok=True)
+    expired_payload = json.loads(GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8"))
+    expired_payload["recorded_at"] = 1.0
+    (expired_dir / "paid.json").write_text(json.dumps(expired_payload), encoding="utf-8")
+    assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired:agent:deadbeef") == [] or (
+        GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired") == []
+    )
+
 

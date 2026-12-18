@@ -1214,33 +1214,20 @@ def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
     while index < len(lines):
         line = lines[index]
         out.append(line)
-        match = _DESTRUCTIVE_HEREDOC_OP.search(line)
+        match = _unquoted_heredoc_match(line, _DESTRUCTIVE_HEREDOC_OP)
         if match is None or not match.group("quote"):
             index += 1
             continue
-        padded = _pad_unquoted_shell_ops(line)
-        before = padded.split("<<", 1)[0]
-        head_toks = tokens(before)
-        if not head_toks and "$(" in before:
-            head_toks = tokens(before.rsplit("$(", 1)[-1])
+        lang, pipe_langs, redirect_targets = _heredoc_opener_targets(line)
         keep_body = True
-        if head_toks:
-            head, _ = command_head(head_toks)
-            lang = head.removesuffix(".exe").casefold()
-            if lang and lang not in _ANTI_BYPASS_CODE_LANGS and not re.fullmatch(r"python3(?:\.\d+)?", lang):
-                keep_body = False
-                full_toks = tokens(padded) or padded.split()
-                for idx, tok in enumerate(full_toks):
-                    if tok in {"|", "|&"} and idx + 1 < len(full_toks):
-                        phead, _ = command_head(full_toks[idx + 1 :])
-                        plang = phead.removesuffix(".exe").casefold()
-                        if not plang or plang in _ANTI_BYPASS_CODE_LANGS or re.fullmatch(r"python3(?:\.\d+)?", plang):
-                            keep_body = True
-                            break
-                    cand = tok.rsplit(">", 1)[-1] if ">" in tok else tok
-                    if cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS):
-                        keep_body = True
-                        break
+        if lang and lang not in _ANTI_BYPASS_CODE_LANGS and not re.fullmatch(r"python3(?:\.\d+)?", lang):
+            keep_body = (
+                any(
+                    (not plang) or plang in _ANTI_BYPASS_CODE_LANGS or re.fullmatch(r"python3(?:\.\d+)?", plang)
+                    for plang in pipe_langs
+                )
+                or any(cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS) for cand in redirect_targets)
+            )
         delim = match.group("delim")
         index += 1
         while index < len(lines):
@@ -1334,6 +1321,16 @@ def _record_identity_health(host: str, event_name: str, tier: str, policy: str, 
     return False
 
 
+def _event_parent_session_id(event: dict) -> str:
+    return str(
+        event.get("parent_session_id")
+        or event.get("parentSessionId")
+        or event.get("parent_conversation_id")
+        or event.get("parentConversationId")
+        or ""
+    ).strip()
+
+
 def _scope_session(event: dict) -> str:
     root_session_id = str(event.get("session_id") or event.get("sessionId") or "")
     if not root_session_id:
@@ -1346,13 +1343,7 @@ def _scope_session(event: dict) -> str:
     )
     scoped = reflection.scope_session_id(root_session_id, agent)
     if scoped and ":agent:" not in scoped:
-        parent_id = str(
-            event.get("parent_session_id")
-            or event.get("parentSessionId")
-            or event.get("parent_conversation_id")
-            or event.get("parentConversationId")
-            or ""
-        ).strip()
+        parent_id = _event_parent_session_id(event)
         if parent_id and parent_id != scoped:
             return reflection.scope_session_id(parent_id, scoped)
     return scoped
@@ -1413,12 +1404,29 @@ def _kernel_block(
             "session_id": session_id,
             "tool_input": tool_input if isinstance(tool_input, dict) else {},
         }
+        event_parent_sid = _event_parent_session_id(event)
+        event_is_sub = bool(
+            event.get("agent_id")
+            or event.get("agentId")
+            or event.get("subagent_id")
+            or event.get("subagentId")
+            or event_parent_sid
+            or ":agent:" in str(session_id or "")
+        )
         try:
             impact_reason = justification.impact_edit_block_reason(
-                **impact_kwargs, workspace_root=ws_proj
+                **impact_kwargs,
+                workspace_root=ws_proj,
+                parent_session_id=event_parent_sid,
+                is_subagent=event_is_sub,
             )
         except TypeError:
-            impact_reason = justification.impact_edit_block_reason(**impact_kwargs)
+            try:
+                impact_reason = justification.impact_edit_block_reason(
+                    **impact_kwargs, workspace_root=ws_proj
+                )
+            except TypeError:
+                impact_reason = justification.impact_edit_block_reason(**impact_kwargs)
         if impact_reason:
             return _deny(event, event_name, tool_name, impact_reason), normalized
     research_reason = _research_before_mutation_reason(

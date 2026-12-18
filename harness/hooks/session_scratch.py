@@ -810,8 +810,9 @@ def retrospective(project: Path, session_id: str, elapsed: float | None, *, run=
 
 
 PDCA_VERDICTS = frozenset({"approved", "changes_requested", "fixed", "pass", "passed", "fail", "failed", "blocked"})
-_ENHANCEMENTS_HDR = _LazyPattern(r"^\s*#{2,6}\s+enhancements?\b.*$", re.IGNORECASE)
-_ANY_HEADING = _LazyPattern(r"^\s*#{1,6}\s+\S")
+_ENHANCEMENTS_HDR = _LazyPattern(r"^\s*(?P<hashes>#{2,6})\s+enhancements?\b.*$", re.IGNORECASE)
+_ANY_HEADING = _LazyPattern(r"^\s*(?P<hashes>#{1,6})\s+\S")
+_FENCE_LINE = _LazyPattern(r"^\s*(?:```|~~~)")
 _LIST_ITEM_PREFIX = _LazyPattern(r"^\s*(?:[-*+]|\d+[.)])\s+")
 
 
@@ -819,13 +820,26 @@ def extract_enhancements_from_text(text: str) -> list[str]:
     """Extract cleaned items from a ``## Enhancements`` markdown section in subagent output."""
     lines = str(text or "").splitlines()
     in_section = False
+    section_level = 2
+    in_fence = False
     found: list[str] = []
     for raw in lines:
-        if _ENHANCEMENTS_HDR.match(raw):
-            in_section = True
+        if _FENCE_LINE.match(raw):
+            in_fence = not in_fence
             continue
-        if in_section and _ANY_HEADING.match(raw):
-            break
+        if in_fence:
+            continue
+        hdr = _ENHANCEMENTS_HDR.match(raw)
+        if hdr:
+            in_section = True
+            section_level = len(hdr.group("hashes"))
+            continue
+        if in_section:
+            other = _ANY_HEADING.match(raw)
+            if other:
+                if len(other.group("hashes")) <= section_level:
+                    break
+                continue
         if not in_section:
             continue
         stripped = raw.strip()
@@ -890,9 +904,9 @@ def record_pdca_round(
             if extracted:
                 raw_items.extend(extracted)
             else:
-                raw_items.append(text_item)
+                raw_items.append(_LIST_ITEM_PREFIX.sub("", text_item).strip())
     for item in raw_items:
-        cleaned = str(item or "").strip()
+        cleaned = scrub(item)
         if cleaned and cleaned not in clean_enhancements:
             clean_enhancements.append(cleaned)
     repo_clean = str(target_repo or "").strip()

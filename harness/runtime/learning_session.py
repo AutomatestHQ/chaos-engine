@@ -739,6 +739,7 @@ def aggregate_subagent_enhancements(session_id: str, project: Path | None = None
     items: list[dict[str, str]] = []
     seen_texts: set[str] = set()
     rounds = mod.read_pdca_rounds(proj, sid) if hasattr(mod, "read_pdca_rounds") else []
+    scrub_fn = getattr(mod, "scrub", None)
     for item in rounds:
         if not isinstance(item, dict):
             continue
@@ -754,6 +755,8 @@ def aggregate_subagent_enhancements(session_id: str, project: Path | None = None
                 bucket.append(cleaned)
                 items.append({"repo": repo, "agent": agent, "roundId": round_id, "text": cleaned})
             seen_texts.add(cleaned)
+            if callable(scrub_fn):
+                seen_texts.add(str(scrub_fn(cleaned)))
     notes = mod.load_notes(proj, sid) if hasattr(mod, "load_notes") else []
     for note in notes:
         if not isinstance(note, dict):
@@ -763,13 +766,15 @@ def aggregate_subagent_enhancements(session_id: str, project: Path | None = None
         if kind not in {"enhancement", "prevention"} or agent in {"", "root", "unknown"}:
             continue
         cleaned = str(note.get("text") or "").strip()
-        if not cleaned or cleaned in seen_texts:
+        norm_note = str(scrub_fn(cleaned)) if callable(scrub_fn) else cleaned
+        if not cleaned or cleaned in seen_texts or norm_note in seen_texts:
             continue
         bucket = by_repo.setdefault("unscoped", [])
         if cleaned not in bucket:
             bucket.append(cleaned)
             items.append({"repo": "unscoped", "agent": agent, "roundId": "", "text": cleaned})
         seen_texts.add(cleaned)
+        seen_texts.add(norm_note)
     return {"count": len(items), "byRepo": by_repo, "items": items}
 
 
@@ -1029,9 +1034,11 @@ def main(argv: list[str] | None = None) -> int:
             extracted = (
                 scratch.extract_enhancements_from_text(enh_text)
                 if hasattr(scratch, "extract_enhancements_from_text")
-                else [ln.strip() for ln in enh_text.splitlines() if ln.strip()]
+                else []
             )
-            combined_enhancements.extend(extracted)
+            if not extracted:
+                extracted = [ln.strip().lstrip("-*+ ").strip() for ln in enh_text.splitlines() if ln.strip()]
+            combined_enhancements.extend(item for item in extracted if item)
         try:
             out_path = scratch.record_pdca_round(
                 Path(args.project) if args.project else Path.cwd(),

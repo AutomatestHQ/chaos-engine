@@ -316,15 +316,29 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
                     workspace_root=ws,
                 )
             )
-            # Unrelated session stays blocked.
-            self.assertIsNotNone(
-                self.gate.impact_edit_block_reason(
-                    project=episodes,
-                    event_name="PreToolUse",
-                    tool_name="write_file",
-                    session_id="s-stranger",
-                    tool_input={"file_path": str(ep_file)},
-                    workspace_root=ws,
+            # Unrelated session stays blocked (even if CHAOS_ENGINE_PARENT_SESSION_ID leaks on non-subagent root).
+            with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_PARENT_SESSION_ID": "s-parent"}, clear=False):
+                self.assertIsNotNone(
+                    self.gate.impact_edit_block_reason(
+                        project=episodes,
+                        event_name="PreToolUse",
+                        tool_name="write_file",
+                        session_id="s-stranger",
+                        tool_input={"file_path": str(ep_file)},
+                        workspace_root=ws,
+                    )
                 )
-            )
+                # Explicit parent_session_id / subagent flag inherits parent even with agent-scoped child_id.
+                self.assertIsNone(
+                    self.gate.impact_edit_block_reason(
+                        project=episodes,
+                        event_name="PreToolUse",
+                        tool_name="write_file",
+                        session_id="child-conv:agent:ag1",
+                        tool_input={"file_path": str(ep_file)},
+                        workspace_root=ws,
+                        is_subagent=True,
+                        parent_session_id="s-parent",
+                    )
+                )
 

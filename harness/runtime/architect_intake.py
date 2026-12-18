@@ -543,8 +543,8 @@ def escalation_state(project: Path, session_id: str) -> dict | None:
 
 
 def _single_quoted_stripped(text: str) -> str:
-    # Single quotes suppress expansion. Double quotes still run $(...) and backticks.
-    return re.sub(r"'(?:\\'|[^'])*'", " ", text)
+    # Single quotes suppress all escaping and expansion in POSIX sh (backslash is literal).
+    return re.sub(r"'[^']*'", " ", text)
 
 
 def _has_unescaped_dquote_expansion(body: str) -> bool:
@@ -571,9 +571,6 @@ def _strip_safe_double_quotes(text: str) -> str:
         if ch == "'":
             end = idx + 1
             while end < n:
-                if text[end] == "\\" and end + 1 < n:
-                    end += 2
-                    continue
                 if text[end] == "'":
                     end += 1
                     break

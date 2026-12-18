@@ -303,18 +303,24 @@ def _env_session_id() -> str:
     return ""
 
 
-def _parent_session_id(session_id: str = "", parent_session_id: str = "") -> str:
+def _parent_session_id(
+    session_id: str = "",
+    parent_session_id: str = "",
+    *,
+    is_subagent: bool = False,
+) -> str:
     explicit = str(parent_session_id or "").strip()
-    if explicit and explicit != str(session_id or "").strip():
-        return explicit
     raw = str(session_id or "").strip()
+    if explicit and explicit != raw:
+        return explicit
     if ":agent:" in raw:
         parent = raw.split(":agent:", 1)[0].strip()
         if parent and parent != raw:
             return parent
-    env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
-    if env_parent and env_parent != raw:
-        return env_parent
+    if is_subagent:
+        env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
+        if env_parent and env_parent != raw:
+            return env_parent
     return ""
 
 
@@ -327,7 +333,9 @@ def _has_subagent_lineage(
     if is_subagent:
         return True
     raw = str(session_id or "").strip()
-    return ":agent:" in raw or bool(_parent_session_id(raw, parent_session_id=parent_session_id))
+    return ":agent:" in raw or bool(
+        _parent_session_id(raw, parent_session_id=parent_session_id, is_subagent=False)
+    )
 
 
 def _safe_session_key(session_id: str | None) -> str:
@@ -389,10 +397,12 @@ def delegate_receipt_path(root: Path, rung: str, session_id: str = "") -> Path:
     return root / RECEIPTS_DIR / f"{safe_rung}.json"
 
 
-def _scoped_receipts_for(root: Path, session_id: str, now: float | None = None) -> list[dict]:
+def _scoped_receipts_for(
+    root: Path, session_id: str, now: float | None = None
+) -> tuple[bool, list[dict]]:
     safe_sid = _safe_session_key(session_id)
     if not safe_sid:
-        return []
+        return False, []
     s_dir = root / RECEIPTS_DIR / safe_sid
     s_paths = sorted(s_dir.glob("*.json")) if s_dir.is_dir() else []
     if s_paths:
@@ -401,11 +411,12 @@ def _scoped_receipts_for(root: Path, session_id: str, now: float | None = None) 
             item = _read_receipt_file(path, root, now)
             if item is not None:
                 found.append(item)
-        return found
-    s_primary = _read_receipt_file(receipt_path(root, session_id), root, now)
-    if s_primary is not None:
-        return [s_primary]
-    return []
+        return True, found
+    s_primary_path = receipt_path(root, session_id)
+    if s_primary_path.is_file():
+        s_primary = _read_receipt_file(s_primary_path, root, now)
+        return True, ([s_primary] if s_primary is not None else [])
+    return False, []
 
 
 def live_receipts(
@@ -414,6 +425,7 @@ def live_receipts(
     *,
     session_id: str = "",
     parent_session_id: str = "",
+    is_subagent: bool = False,
 ) -> list[dict]:
     """One live receipt per delegate rung, scoped by *session_id* when present.
 
@@ -423,13 +435,15 @@ def live_receipts(
     session's scoped receipts when they have none of their own.
     """
     if session_id:
-        own = _scoped_receipts_for(root, session_id, now)
-        if own:
+        own_present, own = _scoped_receipts_for(root, session_id, now)
+        if own_present:
             return own
-    parent_sid = _parent_session_id(session_id, parent_session_id=parent_session_id)
+    parent_sid = _parent_session_id(
+        session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    )
     if parent_sid:
-        inherited = _scoped_receipts_for(root, parent_sid, now)
-        if inherited:
+        parent_present, inherited = _scoped_receipts_for(root, parent_sid, now)
+        if parent_present:
             return inherited
     directory = root / RECEIPTS_DIR
     paths = sorted(directory.glob("*.json")) if directory.is_dir() else []
@@ -1087,6 +1101,7 @@ def _direct_edit_block(
     *,
     session_id: str = "",
     parent_session_id: str = "",
+    is_subagent: bool = False,
 ) -> str | None:
     """Allow a product edit in single mode or when that file's project root receipt is direct.
 
@@ -1094,12 +1109,19 @@ def _direct_edit_block(
     A repair receipt with rung=direct and files permits only paths in that list even in single mode.
     """
     session_receipts = live_receipts(
-        session_root, now, session_id=session_id, parent_session_id=parent_session_id
+        session_root,
+        now,
+        session_id=session_id,
+        parent_session_id=parent_session_id,
+        is_subagent=is_subagent,
     )
     targets = _edit_targets(tool_input)
     if not targets:
         if not session_receipts and execution_mode(
-            session_root, session_id=session_id, parent_session_id=parent_session_id
+            session_root,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
         ) == "single":
             return None
         return _edit_denial(session_receipts, None)
@@ -1111,14 +1133,23 @@ def _direct_edit_block(
         file_receipts = (
             session_receipts
             if edit_root == session_root
-            else live_receipts(edit_root, now, session_id=session_id, parent_session_id=parent_session_id)
+            else live_receipts(
+                edit_root,
+                now,
+                session_id=session_id,
+                parent_session_id=parent_session_id,
+                is_subagent=is_subagent,
+            )
         )
         if _brief_path(raw, None) or any(
             _brief_path(raw, item) for item in (*file_receipts, *session_receipts)
         ):
             continue
         if not file_receipts and execution_mode(
-            edit_root, session_id=session_id, parent_session_id=parent_session_id
+            edit_root,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
         ) == "single":
             _log_direct(edit_root, [raw], session_id=session_id)
             continue
@@ -1394,12 +1425,16 @@ def _read_mode_file(path: Path) -> str:
     return str(payload.get("mode") or "").strip().casefold()
 
 
-def _raw_session_mode(root: Path, *, session_id: str = "", parent_session_id: str = "") -> str:
+def _raw_session_mode(
+    root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
+) -> str:
     if session_id:
         scoped = _read_mode_file(session_mode_path(root, session_id))
         if scoped:
             return scoped
-    parent_sid = _parent_session_id(session_id, parent_session_id=parent_session_id)
+    parent_sid = _parent_session_id(
+        session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    )
     if parent_sid:
         parent_scoped = _read_mode_file(session_mode_path(root, parent_sid))
         if parent_scoped:
@@ -1426,12 +1461,16 @@ def _config_execution_mode(root: Path) -> str:
     return ""
 
 
-def execution_mode(root: Path, *, session_id: str = "", parent_session_id: str = "") -> str:
+def execution_mode(
+    root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
+) -> str:
     """Return ``single`` (default) or ``orchestrated`` for *root*."""
     env_mode = os.environ.get("CHAOS_ENGINE_EXECUTION_MODE", "").strip().casefold()
     if env_mode in {"single", "orchestrated"}:
         return env_mode
-    session_mode = _raw_session_mode(root, session_id=session_id, parent_session_id=parent_session_id)
+    session_mode = _raw_session_mode(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    )
     if session_mode in {"orchestrated", "orchestrate-only"}:
         return "orchestrated"
     if session_mode == "single":
@@ -1452,11 +1491,14 @@ def set_execution_mode(root: Path, mode: str, *, session_id: str = "") -> Path:
     return target
 
 
-def _orchestrate_only(root: Path, *, session_id: str = "", parent_session_id: str = "") -> bool:
-    return _raw_session_mode(root, session_id=session_id, parent_session_id=parent_session_id) in {
-        "orchestrate-only",
-        "orchestrated",
-    } or execution_mode(root, session_id=session_id, parent_session_id=parent_session_id) == "orchestrated"
+def _orchestrate_only(
+    root: Path, *, session_id: str = "", parent_session_id: str = "", is_subagent: bool = False
+) -> bool:
+    return _raw_session_mode(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ) in {"orchestrate-only", "orchestrated"} or execution_mode(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ) == "orchestrated"
 
 
 def _is_harness_script(resolved_script: Path) -> bool:
@@ -1504,11 +1546,13 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
         while index < len(words) and words[index].startswith("-") and words[index] != "-":
             flag = words[index]
             index += 1
-            if flag in {"-m", "-W", "-X", "-c"} and index < len(words):
+            if flag == "-m" and index < len(words):
+                seen_module = True
+                index += 1
+                break
+            if flag in {"-W", "-X", "-c"} and index < len(words):
                 if flag == "-c":
                     sources.append(words[index])
-                elif flag == "-m":
-                    seen_module = True
                 index += 1
         if not seen_module and index < len(words) and not words[index].startswith("-"):
             script = Path(words[index])
@@ -1536,6 +1580,33 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             except (OSError, UnicodeError):
                 pass
             index += 1
+    if "<<" in command and ("\n" in command or "\r" in command):
+        lines = command.splitlines()
+        li = 0
+        while li < len(lines):
+            opener = lines[li]
+            match = _unquoted_heredoc_match_dg(opener)
+            if match is None:
+                li += 1
+                continue
+            delim = match.group("delim")
+            before_op = opener[: match.start()]
+            li += 1
+            body_lines: list[str] = []
+            while li < len(lines):
+                body_line = lines[li]
+                li += 1
+                if body_line.strip() == delim:
+                    break
+                body_lines.append(body_line)
+            try:
+                head_words = shlex.split(before_op)
+            except ValueError:
+                head_words = before_op.split()
+            if any(_PY_BIN.fullmatch(Path(tok).name) is not None for tok in head_words):
+                body_text = "\n".join(body_lines).strip()
+                if body_text:
+                    sources.append(body_text[:_SCRIPT_READ_MAX])
     return sources
 
 
@@ -1845,7 +1916,7 @@ _CONTENT_WRITE_METHODS = frozenset({"write", "write_text", "write_bytes", "write
 
 
 def _mask_non_target_py_literals(source: str) -> str:
-    """Blank string literals passed purely as print() or .write*() content before regex fallback."""
+    """Blank literal strings passed purely as print() or .write*() content before regex fallback."""
     import ast
 
     try:
@@ -1855,9 +1926,18 @@ def _mask_non_target_py_literals(source: str) -> str:
     lines = source.splitlines(keepends=True)
     if not lines:
         return source
+    line_bytes = [ln.encode("utf-8") for ln in lines]
     offsets = [0]
     for ln in lines:
         offsets.append(offsets[-1] + len(ln))
+
+    def _byte_col_to_char(row: int, col: int) -> int:
+        raw_bytes = line_bytes[row]
+        if col <= 0:
+            return 0
+        if col >= len(raw_bytes):
+            return len(lines[row])
+        return len(raw_bytes[:col].decode("utf-8", errors="ignore"))
 
     def _span(node) -> tuple[int, int] | None:
         lineno = getattr(node, "lineno", None)
@@ -1868,9 +1948,19 @@ def _mask_non_target_py_literals(source: str) -> str:
             return None
         if lineno < 1 or end_lineno > len(lines):
             return None
-        start = offsets[lineno - 1] + col
-        end = offsets[end_lineno - 1] + end_col
+        start = offsets[lineno - 1] + _byte_col_to_char(lineno - 1, col)
+        end = offsets[end_lineno - 1] + _byte_col_to_char(end_lineno - 1, end_col)
         return (start, end) if 0 <= start < end <= len(source) else None
+
+    def _collect_literal_arg(node, out_spans: list[tuple[int, int]]) -> None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if sp := _span(node):
+                out_spans.append(sp)
+        elif isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    if sp := _span(part):
+                        out_spans.append(sp)
 
     spans: list[tuple[int, int]] = []
     for node in ast.walk(tree):
@@ -1878,18 +1968,14 @@ def _mask_non_target_py_literals(source: str) -> str:
             continue
         if isinstance(node.func, ast.Name) and node.func.id == "print":
             for arg in node.args:
-                if isinstance(arg, (ast.Constant, ast.JoinedStr)):
-                    if sp := _span(arg):
-                        spans.append(sp)
+                _collect_literal_arg(arg, spans)
             continue
         if isinstance(node.func, ast.Attribute) and node.func.attr in _CONTENT_WRITE_METHODS:
             content_nodes = list(node.args[:1]) + [
                 kw.value for kw in node.keywords if kw.arg in {"data", "text", "lines"}
             ]
             for arg in content_nodes:
-                if isinstance(arg, (ast.Constant, ast.JoinedStr)):
-                    if sp := _span(arg):
-                        spans.append(sp)
+                _collect_literal_arg(arg, spans)
     if not spans:
         return source
     buf = list(source)
@@ -1962,6 +2048,69 @@ _HEREDOC_OP_DG = re.compile(
 )
 
 
+def _unquoted_heredoc_match_dg(line: str):
+    """Match <<DELIM or <<'DELIM' only when `<<` begins outside plain single/double quotes."""
+    if "<<" not in line:
+        return None
+    n = len(line)
+    flags = [False] * n
+    stack: list[str] = []
+    i = 0
+    while i < n:
+        ch = line[i]
+        top = stack[-1] if stack else ""
+        if top == "sq":
+            if ch == "'":
+                stack.pop()
+            i += 1
+            continue
+        if top == "dq":
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == "$" and i + 1 < n and line[i + 1] == "(":
+                flags[i] = True
+                flags[i + 1] = True
+                stack.append("subst")
+                i += 2
+                continue
+            if ch == '"':
+                stack.pop()
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            flags[i] = True
+            flags[i + 1] = True
+            i += 2
+            continue
+        if ch == "'":
+            stack.append("sq")
+            i += 1
+            continue
+        if ch == '"':
+            stack.append("dq")
+            i += 1
+            continue
+        if ch == "$" and i + 1 < n and line[i + 1] == "(":
+            flags[i] = True
+            flags[i + 1] = True
+            stack.append("subst")
+            i += 2
+            continue
+        if top == "subst" and ch == ")":
+            flags[i] = True
+            stack.pop()
+            i += 1
+            continue
+        flags[i] = True
+        i += 1
+    for match in _HEREDOC_OP_DG.finditer(line):
+        pos = match.start()
+        if 0 <= pos < n and flags[pos]:
+            return match
+    return None
+
+
 def _strip_quoted_heredocs_dg(command: str) -> str:
     """Drop quoted heredoc bodies so markdown/data heredocs do not look like mkdir/printf."""
     if "<<" not in command or ("\n" not in command and "\r" not in command):
@@ -1972,7 +2121,7 @@ def _strip_quoted_heredocs_dg(command: str) -> str:
     while index < len(lines):
         line = lines[index]
         out.append(line)
-        match = _HEREDOC_OP_DG.search(line)
+        match = _unquoted_heredoc_match_dg(line)
         if match is None or not match.group("quote"):
             index += 1
             continue
@@ -2432,11 +2581,19 @@ def _orchestrate_script_denial(
     targets = _script_targets(blobs, cwd)
     if not targets:
         return None
-    if not _orchestrate_only(root, session_id=session_id, parent_session_id=parent_session_id):
+    if not _orchestrate_only(
+        root, session_id=session_id, parent_session_id=parent_session_id, is_subagent=is_subagent
+    ):
         _log_direct(root, targets, session_id=session_id)
         return None
     if _has_subagent_lineage(session_id, is_subagent=is_subagent, parent_session_id=parent_session_id):
-        receipts = live_receipts(root, now, session_id=session_id, parent_session_id=parent_session_id)
+        receipts = live_receipts(
+            root,
+            now,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
+        )
         if any(item.get("rung") == "paid" and validate(item) is None for item in receipts):
             return None
     return (
@@ -3083,12 +3240,24 @@ def writer_block(
         _maybe_open_subagent_step(tool_input, cwd, "review", session_id=session_id, call_id=call_id)
         return None
     root = project_root(cwd)
-    receipts = live_receipts(root, now, session_id=session_id, parent_session_id=parent_session_id)
+    receipts = live_receipts(
+        root,
+        now,
+        session_id=session_id,
+        parent_session_id=parent_session_id,
+        is_subagent=is_subagent,
+    )
     if kind == "direct-edit" and _briefs_only(tool_input, receipts):
         return None
     if kind == "direct-edit":
         return _direct_edit_block(
-            tool_input, cwd, root, now, session_id=session_id, parent_session_id=parent_session_id
+            tool_input,
+            cwd,
+            root,
+            now,
+            session_id=session_id,
+            parent_session_id=parent_session_id,
+            is_subagent=is_subagent,
         )
     if len(receipts) > 1:
         if denied := _matched_writer_block(kind, tool_input, commands, cwd, receipts):

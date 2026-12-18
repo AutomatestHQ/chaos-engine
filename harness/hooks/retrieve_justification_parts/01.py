@@ -583,7 +583,14 @@ def _is_standalone_nonrepo_dir(project: Path) -> bool:
     return project_index_state(resolved) != "ok"
 
 
-def _session_has_impact_receipt(project: Path, session_id: str | None, tool_input: dict | None) -> bool:
+def _session_has_impact_receipt(
+    project: Path,
+    session_id: str | None,
+    tool_input: dict | None,
+    *,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
+) -> bool:
     sink = _workspace_state_rj(project) / "research-receipt.md"
     try:
         text = sink.read_text(encoding="utf-8")
@@ -591,7 +598,12 @@ def _session_has_impact_receipt(project: Path, session_id: str | None, tool_inpu
         text = ""
     if _receipt_covers(text, tool_input):
         return True
-    row = _resolve_session_row(project, session_id)
+    row = _resolve_session_row(
+        project,
+        session_id,
+        is_subagent=is_subagent,
+        parent_session_id=parent_session_id,
+    )
     return isinstance(row, dict) and bool(row.get("retrieved")) and not _explicit_stale(text)
 
 
@@ -620,6 +632,8 @@ def impact_edit_block_reason(
     session_id: str | None = None,
     tool_input: dict | None = None,
     workspace_root: Path | None = None,
+    is_subagent: bool = False,
+    parent_session_id: str | None = None,
 ) -> str | None:
     """Deny the first edit until this session has an impact receipt.
 
@@ -640,11 +654,22 @@ def impact_edit_block_reason(
         text = ""
     if _receipt_covers(text, tool_input):
         return None
-    row = _resolve_session_row(project, session_id)
+    row = _resolve_session_row(
+        project,
+        session_id,
+        is_subagent=is_subagent,
+        parent_session_id=parent_session_id,
+    )
     if isinstance(row, dict) and row.get("retrieved") and not _explicit_stale(text):
         return None
     if workspace_root is not None and _is_standalone_nonrepo_dir(project):
-        if _session_has_impact_receipt(workspace_root, session_id, tool_input):
+        if _session_has_impact_receipt(
+            workspace_root,
+            session_id,
+            tool_input,
+            is_subagent=is_subagent,
+            parent_session_id=parent_session_id,
+        ):
             return None
     edited = [
         _norm(_project_relative(project, item))
