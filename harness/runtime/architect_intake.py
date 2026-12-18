@@ -232,6 +232,11 @@ _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
     re.IGNORECASE,
 )
+_ARCHITECT_REPLAN_CMD = _LazyPattern(
+    r"^(?:\S*python(?:3(?:\.\d+)?)?\s+)?"
+    r"\S*(?:tool\.py|architect_escalation\.py)\s+architect\s+replan\b",
+    re.IGNORECASE,
+)
 _SHELL_COMPOSITION = _LazyPattern(
     r"&&|\|\||[;&|]|\r|\n|\$\(|`|<\(|>\(",
     re.IGNORECASE,
@@ -542,11 +547,77 @@ def _single_quoted_stripped(text: str) -> str:
     return re.sub(r"'(?:\\'|[^'])*'", " ", text)
 
 
+def _has_unescaped_dquote_expansion(body: str) -> bool:
+    idx = 0
+    n = len(body)
+    while idx < n:
+        ch = body[idx]
+        if ch == "\\" and idx + 1 < n:
+            idx += 2
+            continue
+        if ch == "`" or (ch == "$" and idx + 1 < n and body[idx + 1] == "("):
+            return True
+        idx += 1
+    return False
+
+
+def _strip_safe_double_quotes(text: str) -> str:
+    """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
+    out: list[str] = []
+    idx = 0
+    n = len(text)
+    while idx < n:
+        ch = text[idx]
+        if ch == "'":
+            end = idx + 1
+            while end < n:
+                if text[end] == "\\" and end + 1 < n:
+                    end += 2
+                    continue
+                if text[end] == "'":
+                    end += 1
+                    break
+                end += 1
+            out.append(" ")
+            idx = end
+            continue
+        if ch == '"':
+            end = idx + 1
+            closed = False
+            while end < n:
+                if text[end] == "\\" and end + 1 < n:
+                    end += 2
+                    continue
+                if text[end] == '"':
+                    closed = True
+                    end += 1
+                    break
+                end += 1
+            if closed:
+                body = text[idx + 1 : end - 1]
+                if not _has_unescaped_dquote_expansion(body):
+                    out.append(" ")
+                    idx = end
+                    continue
+            out.append(text[idx:end])
+            idx = end
+            continue
+        if ch == "\\" and idx + 1 < n:
+            out.append(text[idx : idx + 2])
+            idx += 2
+            continue
+        out.append(ch)
+        idx += 1
+    return "".join(out)
+
+
 def _architect_diagnostic_command(command: str) -> bool:
     text = str(command or "").strip()
     if not text:
         return True
     visible = _single_quoted_stripped(text)
+    if _ARCHITECT_REPLAN_CMD.match(visible):
+        visible = _strip_safe_double_quotes(text)
     if _SHELL_MUTATION_MARKER.search(visible):
         return False
     if _REFLECTION_RECEIPT.match(visible):

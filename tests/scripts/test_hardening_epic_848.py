@@ -414,6 +414,29 @@ class HardeningEpic848Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             scorer.score_answers(bad_spec, {"q1": True})
 
+    def test_948_quoted_heredocs_and_inline_python_string_literals_in_anti_bypass(self) -> None:
+        guard = _load("ce_948_guard", ROOT / "harness/hooks/guard.py")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".git").mkdir()
+            allowed = (
+                "gh issue edit 948 --body-file - <<'EOF'\n> **Non-Binding Reference:** harness/hooks/ and user-receipt.json\nEOF\n",
+                "gh pr create --body \"$(cat <<'EOF'\n> Note: .chaos-engine/hooks/guard.py\nEOF\n)\"",
+                "cat <<'EOF' > /tmp/ce-948-notes.md\n> Protected path mention: .chaos-engine/hooks/\nEOF\n",
+                "python3 -c \"from pathlib import Path; Path('/tmp/ce-948-msg.md').write_text('See .chaos-engine/hooks/guard.py')\"",
+            )
+            for cmd in allowed:
+                self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
+
+            blocked = (
+                "cat <<'EOF' > .chaos-engine/hooks/guard.py\nhacked\nEOF\n",
+                "bash <<'EOF'\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
+                "cat <<'EOF' | bash\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
+                "python3 -c \"from pathlib import Path; Path('.chaos-engine/hooks/guard.py').write_text('x')\"",
+            )
+            for cmd in blocked:
+                self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
+
 
 if __name__ == "__main__":
     unittest.main()

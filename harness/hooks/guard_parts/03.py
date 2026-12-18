@@ -1072,6 +1072,144 @@ def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -
     return True
 
 
+_SAFE_TRACKED_PY_ATTRS = frozenset({
+    "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs",
+    "touch", "open",
+})
+
+
+def _inline_python_anti_bypass_safe(
+    raw_seg: str,
+    cwd: Path,
+    data_dir: str,
+    state_dir: str,
+    protected_markers: tuple[str, ...],
+) -> bool:
+    """True when inline python3 -c AST resolves all mutating targets outside protected paths."""
+    if _has_command_substitution(raw_seg):
+        return False
+    if _UNQUOTED_REDIRECT_RE.search(_strip_shell_quotes(raw_seg)):
+        return False
+    code = _extract_inline_python_code(raw_seg)
+    if not code:
+        return False
+    import ast as _ast
+
+    try:
+        tree = _ast.parse(code)
+    except (SyntaxError, ValueError, TypeError):
+        return False
+    pa = _prompt_ast()
+    allowed_imports = pa._PY_ALLOWED_IMPORTS
+    banned_names = pa._PY_BANNED_NAMES
+    disallowed_attrs = pa._PY_MUTATING_ATTRS - _SAFE_TRACKED_PY_ATTRS
+    call_funcs = {node.func for node in _ast.walk(tree) if isinstance(node, _ast.Call)}
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Import):
+            if any(str(a.name or "") not in allowed_imports for a in node.names):
+                return False
+        elif isinstance(node, _ast.ImportFrom):
+            mod = str(node.module or "")
+            allowed_exports = pa._PY_ALLOWED_FROM_EXPORTS.get(mod)
+            if node.level != 0 or not allowed_exports:
+                return False
+            for alias in node.names:
+                if alias.name == "*" or alias.name not in allowed_exports:
+                    return False
+        elif isinstance(node, _ast.Name):
+            if node.id in banned_names:
+                return False
+            if node.id == "open" and node not in call_funcs:
+                return False
+        elif isinstance(node, _ast.Attribute):
+            if node.attr.startswith("_") or node.attr in disallowed_attrs:
+                return False
+            if node.attr in _SAFE_TRACKED_PY_ATTRS and node not in call_funcs:
+                return False
+        elif isinstance(node, _ast.Call):
+            if not isinstance(node.func, (_ast.Name, _ast.Attribute)):
+                return False
+    dg = _delegation_module()
+    if dg is None or not hasattr(dg, "_ast_mutating_paths"):
+        return False
+    targets = dg._ast_mutating_paths(code)
+    if targets is None:
+        return False
+    for raw_p in targets:
+        if _match_anti_bypass_marker(raw_p):
+            return False
+        try:
+            p = Path(os.path.expanduser(raw_p))
+            abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").casefold()
+        except OSError:
+            return False
+        if (
+            abs_p == data_dir
+            or abs_p.startswith(data_dir + "/")
+            or (state_dir and abs_p == f"{state_dir}/identity-policy.json")
+            or any(m in abs_p for m in protected_markers)
+        ):
+            return False
+    return True
+
+
+_ANTI_BYPASS_CODE_LANGS = frozenset({
+    "bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell",
+    "python", "python3", "py", "node", "nodejs", "deno", "bun", "perl", "ruby",
+})
+
+
+def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
+    """Strip quoted non-code data/markdown heredoc bodies (keeping shell/python/node heredocs)."""
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return command
+    lines = command.splitlines()
+    out: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        out.append(line)
+        match = _DESTRUCTIVE_HEREDOC_OP.search(line)
+        if match is None or not match.group("quote"):
+            index += 1
+            continue
+        padded = _pad_unquoted_shell_ops(line)
+        before = padded.split("<<", 1)[0]
+        head_toks = tokens(before)
+        if not head_toks and "$(" in before:
+            head_toks = tokens(before.rsplit("$(", 1)[-1])
+        keep_body = True
+        if head_toks:
+            head, _ = command_head(head_toks)
+            lang = head.removesuffix(".exe").casefold()
+            if lang and lang not in _ANTI_BYPASS_CODE_LANGS and not re.fullmatch(r"python3(?:\.\d+)?", lang):
+                keep_body = False
+                full_toks = tokens(padded) or padded.split()
+                for idx, tok in enumerate(full_toks):
+                    if tok in {"|", "|&"} and idx + 1 < len(full_toks):
+                        phead, _ = command_head(full_toks[idx + 1 :])
+                        plang = phead.removesuffix(".exe").casefold()
+                        if not plang or plang in _ANTI_BYPASS_CODE_LANGS or re.fullmatch(r"python3(?:\.\d+)?", plang):
+                            keep_body = True
+                            break
+                    cand = tok.rsplit(">", 1)[-1] if ">" in tok else tok
+                    if cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS):
+                        keep_body = True
+                        break
+        delim = match.group("delim")
+        index += 1
+        while index < len(lines):
+            body_line = lines[index]
+            if body_line.strip() == delim:
+                out.append(body_line)
+                index += 1
+                break
+            if keep_body:
+                out.append(body_line)
+            index += 1
+    return "\n".join(out)
+
+
 def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
     if _is_exempt_shell(tool_name, tool_input):
         return ""
@@ -1099,14 +1237,15 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                     )
         except Exception:
             pass
-    for cmd in raw_commands:
-        low_cmd = cmd.casefold()
+    for raw_cmd in raw_commands:
+        cmd = _strip_data_heredocs_for_anti_bypass(raw_cmd)
         matched_marker = _match_anti_bypass_marker(cmd)
         if matched_marker:
             segs = _split_raw_shell_segments(cmd)
             if segs and all(
                 (not _match_anti_bypass_marker(s))
                 or (".chaos-engine/hooks/" not in s.casefold() and reflection_recovery(s, cwd=cwd))
+                or (_INLINE_PY_EXEC_RE.match(_strip_shell_quotes(s).strip()) and _inline_python_anti_bypass_safe(s, cwd, data_dir, state_dir, protected_markers))
                 for s in segs
             ):
                 continue

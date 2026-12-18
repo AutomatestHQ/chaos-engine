@@ -1319,3 +1319,28 @@ def test_script_product_paths_catches_os_shutil_aliases_kwargs_and_unresolved_fa
     for src in cases:
         hits = GATE._script_product_paths(src, ROOT)
         assert hits, f"missed mutating script: {src!r}"
+
+
+def test_948_mkdir_octal_mode_and_python_c_string_literals_under_orchestrate_only(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    (repo / "src").mkdir()
+    GATE.set_execution_mode(repo, "orchestrate-only")
+
+    for ok_cmd in (
+        "mkdir -m 0700 /tmp/ce-948-a",
+        "mkdir -pm 0700 /tmp/ce-948-b",
+        "mkdir --mode 0755 /tmp/ce-948-c",
+        "mkdir --mode=0700 /tmp/ce-948-d",
+        "cat <<'EOF' > /tmp/ce-948-doc.md\nmkdir -p src/should-not-trigger\nEOF\n",
+        "python3 -c \"from pathlib import Path; Path('/tmp/ce-948.txt').write_text('src/app.py')\"",
+        "python3 -c \"from pathlib import Path; p = Path('/tmp/' + 'ce948'); p.write_text('src/app.py'); print('src/other.py')\"",
+    ):
+        assert GATE.writer_block("run_terminal_command", {}, (ok_cmd,), repo, now=1_000.0) is None, ok_cmd
+
+    denied_mkdir = GATE.writer_block("run_terminal_command", {}, ("mkdir -m 0700 src/newdir",), repo, now=1_000.0)
+    assert denied_mkdir is not None and "src/newdir" in denied_mkdir and "0700" not in denied_mkdir
+    denied_bare = GATE.writer_block("run_terminal_command", {}, ("mkdir 0700",), repo, now=1_000.0)
+    assert denied_bare is not None and "0700" in denied_bare
+

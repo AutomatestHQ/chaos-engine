@@ -1692,7 +1692,7 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
 
     _OS_ONE_ARG = {"remove", "removedirs", "rmdir", "unlink", "chmod", "chown", "mkdir", "makedirs", "rmtree"}
     _TWO_ARG_BOTH = {"rename", "renames", "replace", "link", "symlink", "move", "move_into", "copy", "copy2", "copyfile", "copytree", "copy_into"}
-    _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to"}
+    _PATH_TWO_ARG = {"rename", "replace", "symlink_to", "hardlink_to", "copy", "copy_into", "move", "move_into"}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -1741,14 +1741,79 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
             elif attr in pa._SCRIPT_MUTATE_METHODS:
                 if not _record_target(func.value):
                     return None
+            elif attr in pa._OS_SHUTIL_MUTATE:
+                return None
     return raw_paths
+
+
+_CONTENT_WRITE_METHODS = frozenset({"write", "write_text", "write_bytes", "writelines"})
+
+
+def _mask_non_target_py_literals(source: str) -> str:
+    """Blank string literals passed purely as print() or .write*() content before regex fallback."""
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, TypeError):
+        return source
+    lines = source.splitlines(keepends=True)
+    if not lines:
+        return source
+    offsets = [0]
+    for ln in lines:
+        offsets.append(offsets[-1] + len(ln))
+
+    def _span(node) -> tuple[int, int] | None:
+        lineno = getattr(node, "lineno", None)
+        col = getattr(node, "col_offset", None)
+        end_lineno = getattr(node, "end_lineno", None)
+        end_col = getattr(node, "end_col_offset", None)
+        if None in (lineno, col, end_lineno, end_col):
+            return None
+        if lineno < 1 or end_lineno > len(lines):
+            return None
+        start = offsets[lineno - 1] + col
+        end = offsets[end_lineno - 1] + end_col
+        return (start, end) if 0 <= start < end <= len(source) else None
+
+    spans: list[tuple[int, int]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if isinstance(node.func, ast.Name) and node.func.id == "print":
+            for arg in node.args:
+                if isinstance(arg, (ast.Constant, ast.JoinedStr)):
+                    if sp := _span(arg):
+                        spans.append(sp)
+            continue
+        if isinstance(node.func, ast.Attribute) and node.func.attr in _CONTENT_WRITE_METHODS:
+            content_nodes = list(node.args[:1]) + [
+                kw.value for kw in node.keywords if kw.arg in {"data", "text", "lines"}
+            ]
+            for arg in content_nodes:
+                if isinstance(arg, (ast.Constant, ast.JoinedStr)):
+                    if sp := _span(arg):
+                        spans.append(sp)
+    if not spans:
+        return source
+    buf = list(source)
+    for start, end in spans:
+        for i in range(start, end):
+            if buf[i] != "\n":
+                buf[i] = " "
+    return "".join(buf)
 
 
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
     if not _prompt_ast().python_source_mutates_files(source):
         return []
     ast_paths = _ast_mutating_paths(source)
-    candidates = ast_paths if ast_paths is not None else [m.group("path") for m in _QUOTED_PATH.finditer(source)]
+    if ast_paths is not None:
+        candidates = ast_paths
+    else:
+        masked = _mask_non_target_py_literals(source)
+        candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
     found: list[str] = []
     for raw in candidates:
         named = _product_edit_path(raw, cwd)
@@ -1797,9 +1862,91 @@ def _shell_path(raw: str, cwd: Path) -> str | None:
     return _product_edit_path(probe, cwd)
 
 
+_HEREDOC_OP_DG = re.compile(
+    r"<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
+)
+
+
+def _strip_quoted_heredocs_dg(command: str) -> str:
+    """Drop quoted heredoc bodies so markdown/data heredocs do not look like mkdir/printf."""
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return command
+    lines = command.splitlines()
+    out: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        out.append(line)
+        match = _HEREDOC_OP_DG.search(line)
+        if match is None or not match.group("quote"):
+            index += 1
+            continue
+        delim = match.group("delim")
+        index += 1
+        while index < len(lines):
+            body_line = lines[index]
+            index += 1
+            if body_line.strip() == delim:
+                out.append(body_line)
+                break
+    return "\n".join(out)
+
+
+def _split_shell_statements_dg(command: str) -> list[str]:
+    """Split shell statements on unquoted &&, ||, ;, or newlines."""
+    statements: list[str] = []
+    buf: list[str] = []
+    quote = ""
+    i = 0
+    n = len(command)
+    while i < n:
+        ch = command[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                buf.append(command[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = ""
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(command[i + 1])
+            i += 2
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if command.startswith("&&", i) or command.startswith("||", i):
+            seg = "".join(buf).strip()
+            if seg:
+                statements.append(seg)
+            buf = []
+            i += 2
+            continue
+        if ch in {";", "\n", "\r"}:
+            seg = "".join(buf).strip()
+            if seg:
+                statements.append(seg)
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
 def _shell_product_paths(command: str, cwd: Path) -> list[str]:
     found: list[str] = []
-    for statement in re.split(r"&&|\|\||;", command):
+    cleaned = _strip_quoted_heredocs_dg(command)
+    for statement in _split_shell_statements_dg(cleaned):
         try:
             words = shlex.split(statement)
         except ValueError:
@@ -1808,9 +1955,23 @@ def _shell_product_paths(command: str, cwd: Path) -> list[str]:
             continue
         head = Path(words[0]).name
         if head == "mkdir":
+            skip_next = False
+            after_dash = False
             for word in words[1:]:
-                if word.startswith("-"):
+                if skip_next:
+                    skip_next = False
                     continue
+                if not after_dash:
+                    if word == "--":
+                        after_dash = True
+                        continue
+                    if word in {"-m", "--mode", "--context"}:
+                        skip_next = True
+                        continue
+                    if word.startswith("-"):
+                        if not word.startswith("--") and word.endswith("m"):
+                            skip_next = True
+                        continue
                 named = _shell_path(word, cwd)
                 if named and named not in found:
                     found.append(named)

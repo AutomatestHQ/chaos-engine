@@ -2492,6 +2492,8 @@ def _heredoc_opener_needs_body(opener_line: str) -> bool:
     padded = _pad_unquoted_shell_ops(opener_line)
     before = padded.split("<<", 1)[0]
     head_toks = tokens(before)
+    if not head_toks and "$(" in before:
+        head_toks = tokens(before.rsplit("$(", 1)[-1])
     if not head_toks:
         return True
     head, _ = command_head(head_toks)
