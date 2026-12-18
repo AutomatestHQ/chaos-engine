@@ -1535,6 +1535,12 @@ def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflectio
         assert GATE.writer_block("Bash", {"command": ok_cmd}, (ok_cmd,), repo, session_id=sid) is None, ok_cmd
     mut_cmd = 'python3 -c "from pathlib import Path; Path(\'src/app.py\').write_text(\'mutated\')"'
     assert GATE.writer_block("Bash", {"command": mut_cmd}, (mut_cmd,), repo, session_id=sid) is not None
+    # R1 regressions (#953): Path-returning methods like .resolve() must not mask .write_text(); fake basename reflection.py must not bypass.
+    resolve_mut_cmd = 'python3 -c "from pathlib import Path; p = Path(\'src/app.py\').resolve(); p.write_text(\'mutated\')"'
+    assert GATE.writer_block("Bash", {"command": resolve_mut_cmd}, (resolve_mut_cmd,), repo, session_id=sid) is not None
+    fake_refl = repo / "src" / "reflection.py"
+    fake_refl.write_text("from pathlib import Path\nPath('src/app.py').write_text('mutated')\n", encoding="utf-8")
+    assert GATE.writer_block("Bash", {"command": "python3 src/reflection.py"}, ("python3 src/reflection.py",), repo, session_id=sid) is not None
 
     # #955: PostToolUseFailure rolls back review-rounds idempotently by tool_call_id; explicit research is not review.
     rev_in = {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: subj-955\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
@@ -1542,6 +1548,16 @@ def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflectio
     assert GATE._review_subjects(repo).get("subj-955") == 1
     guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1"}, "PostToolUseFailure")
     guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1"}, "PostToolUseFailure")
+    assert GATE._review_subjects(repo).get("subj-955") == 0
+    # R1 regressions (#955): long/punctuated call IDs match across commit & rollback, and reused call_ids after rollback still record.
+    long_id = "functions.invoke_subagent:" + ("x" * 90)
+    assert guard_mod._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id, "tool_input": rev_in}, "PreToolUse", "Agent", rev_in, ()) == ""
+    assert GATE._review_subjects(repo).get("subj-955") == 1
+    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id}, "PostToolUseFailure")
+    assert GATE._review_subjects(repo).get("subj-955") == 0
+    assert guard_mod._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id, "tool_input": rev_in}, "PreToolUse", "Agent", rev_in, ()) == ""
+    assert GATE._review_subjects(repo).get("subj-955") == 1
+    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id}, "PostToolUseFailure")
     assert GATE._review_subjects(repo).get("subj-955") == 0
 
     research_payload = {"TypeName": "research", "Role": "Codebase Researcher", "Prompt": "Investigate adversarial review round exhaustion\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}

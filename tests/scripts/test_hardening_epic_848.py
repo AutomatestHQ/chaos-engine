@@ -486,6 +486,9 @@ class HardeningEpic848Tests(unittest.TestCase):
             blocked = (
                 "cat <<'EOF' > /tmp/note.md\nok\nEOF\necho x > .claude/settings.json",
                 "python3 -c \"from pathlib import Path; Path('.claude/settings.json').write_text('x')\" 2>/dev/null",
+                "cat <<'EOF' \\\n  | bash\necho x > .claude/settings.json\nEOF\n",
+                "cat <<'EOF' \\\n  > .claude/settings.json\nhacked\nEOF\n",
+                'ls .claude/settings.json >"/dev/null" && echo x > .claude/settings.json',
             )
             for cmd in blocked:
                 self.assertIn("Refusing shell modification", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)

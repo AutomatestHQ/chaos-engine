@@ -805,13 +805,13 @@ _PULL_REQUEST_URL = _LazyPattern(r"/pull/(\d+)\b")
 def _workspace_state_g02(cwd: Path) -> Path:
     import sys
 
-    base = Path(cwd)
+    base = cwd if isinstance(cwd, Path) else Path(cwd)
     if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file():
         return base / ".chaos-engine-state"
     for mod_name in ("_ce_user_paths_g02", "_ce_user_paths_g03", "_ce_user_paths_g01", "_ce_user_paths_g00", "harness.runtime.user_paths", "runtime.user_paths"):
         mod = sys.modules.get(mod_name)
         if mod is not None and hasattr(mod, "workspace_state_dir"):
-            return mod.workspace_state_dir(Path(cwd))
+            return mod.workspace_state_dir(base)
     parents = Path(__file__).resolve().parents
     for cand in (
         parents[1] / "runtime" / "user_paths.py" if len(parents) > 1 else None,

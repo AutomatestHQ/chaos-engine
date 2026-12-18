@@ -58,7 +58,7 @@ def _user_paths_g01():
 
 
 def _workspace_state_g01(cwd: Path) -> Path:
-    base = Path(cwd)
+    base = cwd if isinstance(cwd, Path) else Path(cwd)
     if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file():
         return base / ".chaos-engine-state"
     mod = _user_paths_g01()

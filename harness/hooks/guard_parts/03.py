@@ -329,9 +329,7 @@ def _delegation_commit_review(
     if module.classify(tool_name, tool_input, commands) != "review":
         return ""
     cwd = Path(str(event.get("cwd") or Path.cwd()))
-    call_id = str(event.get("tool_use_id") or event.get("toolUseId") or event.get("tool_call_id") or "").strip()
-    if not call_id and isinstance(event.get("toolCall"), dict):
-        call_id = str(event["toolCall"].get("id") or "").strip()
+    call_id = _raw_tool_call_id(event)
     try:
         return module.record_review_round(tool_input, cwd, tool_call_id=call_id) or ""
     except TypeError:
@@ -342,7 +340,7 @@ def _delegation_rollback_review(event: dict, event_name: str) -> None:
     """Roll back a committed review round on PostToolUseFailure by tool_call_id (#955)."""
     if event_name != "PostToolUseFailure":
         return
-    call_id = _tool_call_id(event)
+    call_id = _raw_tool_call_id(event)
     if not call_id:
         return
     module = _delegation_module()
@@ -394,11 +392,15 @@ def _safe_call_token(value: str) -> str:
     return _RE_SAFE_SID.sub("", value)[:80]
 
 
-def _tool_call_id(event: dict) -> str:
+def _raw_tool_call_id(event: dict) -> str:
     value = event.get("tool_use_id") or event.get("toolUseId") or event.get("tool_call_id") or ""
     if not value and isinstance(event.get("toolCall"), dict):
         value = event["toolCall"].get("id") or ""
-    return _safe_call_token(str(value).strip())
+    return str(value).strip()
+
+
+def _tool_call_id(event: dict) -> str:
+    return _safe_call_token(_raw_tool_call_id(event))
 
 
 def _user_paths_g03():
@@ -415,7 +417,7 @@ def _user_paths_g03():
 
 
 def _workspace_state_g03(root: Path) -> Path:
-    base = Path(root)
+    base = root if isinstance(root, Path) else Path(root)
     if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file():
         return base / ".chaos-engine-state"
     up = _user_paths_g03()
@@ -1281,8 +1283,14 @@ def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
         start_idx = index
         while start_idx > 0 and _has_line_continuation(lines[start_idx - 1]):
             start_idx -= 1
-        if start_idx < index:
-            logical_opener = " ".join(ln.rstrip()[:-1] for ln in lines[start_idx:index]) + " " + line
+        end_idx = index
+        while _has_line_continuation(lines[end_idx]) and end_idx + 1 < len(lines):
+            end_idx += 1
+            out.append(lines[end_idx])
+        if start_idx < end_idx:
+            logical_opener = " ".join(
+                [ln.rstrip()[:-1] for ln in lines[start_idx:end_idx]] + [lines[end_idx]]
+            )
         else:
             logical_opener = line
         lang, pipe_langs, redirect_targets = _heredoc_opener_targets(logical_opener)
@@ -1296,7 +1304,7 @@ def _strip_data_heredocs_for_anti_bypass(command: str) -> str:
                 or any(cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS) for cand in redirect_targets)
             )
         delim = match.group("delim")
-        index += 1
+        index = end_idx + 1
         while index < len(lines):
             body_line = lines[index]
             if body_line.strip() == delim:
@@ -1350,7 +1358,7 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
                 continue
             if _is_safe_inspection_or_gh_command(cmd):
                 continue
-            stripped = _strip_safe_null_redirections(_strip_shell_quotes(cmd))
+            stripped = _strip_shell_quotes(_strip_safe_null_redirections(cmd))
             matched_op_m = _SHELL_MUTATOR_RE.search(stripped)
             if matched_op_m is None and _has_command_substitution(cmd):
                 matched_op_m = _SHELL_MUTATOR_RE.search(_strip_safe_null_redirections(cmd))
@@ -1893,7 +1901,7 @@ def _has_candidate_plan(cwd_path: Path) -> bool:
             dirs.append(Path(base) / "chaos-engine" / "tasks")
         elif os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip():
             dirs.append(Path(os.environ["CHAOS_ENGINE_STATE_DIR"].strip()) / "tasks")
-        dirs.append(root / ".chaos-engine-state" / "tasks")
+        dirs.append(_workspace_state_g03(root) / "tasks")
     for directory in dirs:
         try:
             if directory.is_dir() and any(entry.name.endswith(".plan.json") for entry in os.scandir(directory)):

@@ -1248,8 +1248,7 @@ def _review_log_counts(path: Path) -> dict[str, int] | str:
     except (OSError, UnicodeError):
         return _review_rounds_denial(f"cannot read {REVIEW_ROUNDS_LOG}")
     counts: dict[str, int] = {}
-    committed_calls: dict[str, str] = {}
-    rolled_back: set[str] = set()
+    active_calls: dict[str, list[str]] = {}
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -1263,16 +1262,19 @@ def _review_log_counts(path: Path) -> dict[str, int] | str:
         action = row.get("action")
         call_id = str(row.get("tool_call_id") or "").strip()
         if action == "rollback":
-            if not call_id or committed_calls.get(call_id) != subject or call_id in rolled_back:
+            active = active_calls.get(call_id)
+            if not call_id or not active or subject not in active:
                 return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
-            rolled_back.add(call_id)
+            # Pop the latest matching active commit so reused call_ids stay balanced.
+            idx = len(active) - 1 - active[::-1].index(subject)
+            active.pop(idx)
             counts[subject] = max(0, counts.get(subject, 0) - 1)
             continue
         if action is not None:
             return _review_rounds_denial(f"{REVIEW_ROUNDS_LOG} has a foreign line")
         counts[subject] = counts.get(subject, 0) + 1
-        if call_id and call_id not in committed_calls:
-            committed_calls[call_id] = subject
+        if call_id:
+            active_calls.setdefault(call_id, []).append(subject)
     return counts
 
 
@@ -1353,6 +1355,7 @@ def record_review_round(tool_input: object, cwd: Path, *, tool_call_id: str = ""
     call_id = str(tool_call_id or "").strip()
     log_path = state / "review-rounds.jsonl"
     if call_id and log_path.is_file():
+        active_for_call = 0
         for _line in log_path.read_text(encoding="utf-8").splitlines():
             _line = _line.strip()
             if not _line:
@@ -1362,11 +1365,15 @@ def record_review_round(tool_input: object, cwd: Path, *, tool_call_id: str = ""
             except (json.JSONDecodeError, ValueError):
                 continue
             if (
-                row.get("action") != "rollback"
-                and str(row.get("subject") or "") == subject
-                and str(row.get("tool_call_id") or "") == call_id
+                str(row.get("subject") or "") == subject
+                and str(row.get("tool_call_id") or "").strip() == call_id
             ):
-                return None
+                if row.get("action") == "rollback":
+                    active_for_call = max(0, active_for_call - 1)
+                elif row.get("action") is None:
+                    active_for_call += 1
+        if active_for_call > 0:
+            return None
     subjects = _review_subjects(root)
     if isinstance(subjects, str):
         return subjects
@@ -1396,7 +1403,7 @@ def rollback_review_round(cwd: Path, *, tool_call_id: str) -> bool:
     log_path = state / "review-rounds.jsonl"
     if not log_path.is_file():
         return False
-    matched_subject = ""
+    active_subjects: list[str] = []
     try:
         lines = log_path.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -1411,12 +1418,19 @@ def rollback_review_round(cwd: Path, *, tool_call_id: str) -> bool:
             continue
         if not isinstance(row, dict) or str(row.get("tool_call_id") or "").strip() != call_id:
             continue
+        row_subject = row.get("subject")
+        if not isinstance(row_subject, str) or not row_subject:
+            continue
         if row.get("action") == "rollback":
-            return False
-        if not matched_subject and isinstance(row.get("subject"), str) and row.get("subject"):
-            matched_subject = row["subject"]
-    if not matched_subject:
+            if row_subject in active_subjects:
+                idx = len(active_subjects) - 1 - active_subjects[::-1].index(row_subject)
+                active_subjects.pop(idx)
+            continue
+        if row.get("action") is None:
+            active_subjects.append(row_subject)
+    if not active_subjects:
         return False
+    matched_subject = active_subjects[-1]
     subjects = _review_subjects(root)
     if isinstance(subjects, str):
         return False
@@ -1618,7 +1632,14 @@ def _is_harness_script(resolved_script: Path) -> bool:
         pass
     if resolved_script.name == "tool.py" and (resolved_script.parent / "harness" / "tool.py").is_file():
         return True
-    if resolved_script.name == "reflection.py" and resolved_script.parent.name in {"hooks", "agents"}:
+    if (
+        resolved_script.name == "reflection.py"
+        and resolved_script.parent.name in {"hooks", "agents"}
+        and (
+            resolved_script.parent.parent.name in {".chaos-engine", "harness", "scripts"}
+            or (resolved_script.parent.parent / "hooks").is_dir()
+        )
+    ):
         return True
     up_mod = _user_paths_dg()
     if up_mod is not None:
@@ -1630,35 +1651,6 @@ def _is_harness_script(resolved_script: Path) -> bool:
                     return True
         except (OSError, RuntimeError, AttributeError):
             pass
-    return False
-
-
-_TOOL_PY_EXEMPT_SUBCMDS = frozenset({
-    "reflection",
-    "retrieve",
-    "brain",
-    "memory",
-    "catalog",
-    "state-path",
-    "status",
-    "retro",
-    "graphify",
-    "mempalace",
-})
-
-
-def _is_exempt_tool_invocation(words: list[str], script_index: int) -> bool:
-    script_name = Path(words[script_index]).name.casefold()
-    if script_name == "reflection.py":
-        return True
-    if script_name == "tool.py":
-        sub = ""
-        for tok in words[script_index + 1 :]:
-            if tok.startswith("-"):
-                continue
-            sub = tok.casefold()
-            break
-        return (not sub) or (sub in _TOOL_PY_EXEMPT_SUBCMDS)
     return False
 
 
@@ -1703,9 +1695,6 @@ def _python_sources(command: str, cwd: Path) -> list[str]:
             if flag in {"-W", "-X"} and index < len(words):
                 index += 1
         if not seen_module and not seen_code and index < len(words) and not words[index].startswith("-"):
-            if _is_exempt_tool_invocation(words, index):
-                index += 1
-                continue
             script = Path(words[index])
             if not script.is_absolute():
                 script = Path(cwd) / script
@@ -2065,7 +2054,7 @@ def _ast_mutating_paths(source: str) -> list[str] | None:
 _CONTENT_WRITE_METHODS = frozenset({"write", "write_text", "write_bytes", "writelines"})
 _READONLY_PATH_METHODS = frozenset({
     "read_text", "read_bytes", "exists", "is_file", "is_dir", "is_symlink",
-    "stat", "lstat", "glob", "rglob", "iterdir", "readlink", "resolve", "samefile",
+    "stat", "lstat", "samefile",
 })
 
 
