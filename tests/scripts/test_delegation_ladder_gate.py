@@ -482,62 +482,6 @@ class AllHostsShareTheGateTest(unittest.TestCase):
             denied = self._review(root, prompt)
             self.assertIn("ChaosEngine/sample", denied or "")
 
-    def test_the_review_chain_is_in_the_router_and_the_cycle(self) -> None:
-        skill = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
-        cycle = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
-        delegation = execution_workflows_corpus(ROOT)
-        self.assertIn("The gate refuses another.", skill)
-        self.assertIn("A second failed review ends the chain", skill)
-        self.assertIn("PDCA cap is 3, not a quota", skill)
-        self.assertIn("The gate refuses a third.", cycle)
-        self.assertIn("MAX = MIN", cycle)
-        self.assertIn("at most 3", cycle)
-        self.assertNotIn("both reviews repeat", delegation)
-        self.assertIn("does not repeat both reviews", delegation)
-
-
-    def _review(self, root: Path, prompt: str) -> str | None:
-        return GATE.writer_block("spawn_subagent", {"subagent_type": "chaos-engine-reviewer", "prompt": prompt + "\n\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}, (), root, now=1_000.0, )
-
-    def test_a_third_adversarial_review_of_one_subject_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
-            prompt = "Read-only adversarial review. Do not edit. review-subject: ChaosEngine/one"
-            self.assertIsNone(self._review(root, prompt))
-            self.assertIsNone(self._review(root, prompt))
-            denied = self._review(root, prompt)
-            self.assertIn("ChaosEngine/one", denied or "")
-            self.assertIn("two adversarial reviews", denied or "")
-            self.assertIn("Close the class", denied or "")
-            other = "Read-only adversarial review. Do not edit. review-subject: ChaosEngine/two"
-            self.assertIsNone(self._review(root, other))
-
-    def test_an_unscoped_review_chain_stops_at_two(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / "skills" / "chaos-engine").mkdir(parents=True)
-            (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
-            prompt = "Read-only adversarial review. Do not edit."
-            self.assertIsNone(self._review(root, prompt))
-            self.assertIsNone(self._review(root, prompt))
-            denied = self._review(root, prompt)
-            self.assertIn("unscoped", denied or "")
-            self.assertIn("review-subject", denied or "")
-
-    def test_a_worktree_path_in_the_prompt_is_its_own_subject(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            repo = root / "repo"
-            repo.mkdir()
-            subprocess.run(["git", "init", "-b", "ChaosEngine/sample"], cwd=repo, check=True, capture_output=True, )
-            prompt = f"Read-only adversarial review. Do not edit. Look at {repo}"
-            self.assertIsNone(self._review(root, prompt))
-            self.assertIsNone(self._review(root, prompt))
-            denied = self._review(root, prompt)
-            self.assertIn("ChaosEngine/sample", denied or "")
-
     def test_downstream_pretooluse_denial_does_not_consume_review_round(self) -> None:
         guard = load("ce_guard_review_chain_test", hooks_root(ROOT) / "guard.py")
         with tempfile.TemporaryDirectory() as temporary:
@@ -1146,109 +1090,34 @@ def test_session_scoped_receipts_and_execution_mode_isolation_813(tmp_path: Path
 
 def test_adopter_install_without_tests_runs_delegation_gate_record_822(tmp_path: Path) -> None:
     """#822: adopter .chaos-engine/ install without tests/ (or unrelated tests/) runs record, qualify, and suite cleanly."""
-    import shutil
-    import sys
-
-    adopter = tmp_path / "adopter"
-    overlay = adopter / ".chaos-engine"
+    import shutil, sys
+    adopter, overlay = tmp_path / "adopter", tmp_path / "adopter/.chaos-engine"
     (adopter / ".git").mkdir(parents=True)
     for sub in ("hooks", "runtime"):
         shutil.copytree(ROOT / "harness" / sub, overlay / sub)
-    eval_src = ROOT / "scripts" / "ci" / "chaos_engine_harness_eval_suite.py"
-    eval_dst = overlay / "scripts" / "ci" / "chaos_engine_harness_eval_suite.py"
+    eval_dst = overlay / "scripts/ci/chaos_engine_harness_eval_suite.py"
     eval_dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(eval_src, eval_dst)
-    # Seed an unrelated adopter tests/ package (without tests.support.fast_harness) too.
+    shutil.copy2(ROOT / "scripts/ci/chaos_engine_harness_eval_suite.py", eval_dst)
     (adopter / "tests").mkdir()
-    (adopter / "tests" / "__init__.py").write_text("", encoding="utf-8")
-
-    brief = adopter / ".chaos-engine-state" / "brief-822.md"
+    (adopter / "tests/__init__.py").write_text("", encoding="utf-8")
+    brief = adopter / ".chaos-engine-state/brief-822.md"
     brief.parent.mkdir(parents=True, exist_ok=True)
     brief.write_text(f"{BRIEF}\n", encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    dg_script = str(overlay / "hooks" / "delegation_gate.py")
-
-    # 1) record WITH --task-class triggers qualify_report -> _eval_suite() -> chaos_engine_harness_eval_suite.py.
-    proc = subprocess.run(
-        [
-            sys.executable,
-            dg_script,
-            "record",
-            "--rung",
-            "paid",
-            "--effort",
-            "low",
-            "--free",
-            "unreachable-declined",
-            "--why",
-            "adopter record #822",
-            "--brief",
-            str(brief),
-            "--task-class",
-            "t822",
-            "--root",
-            str(adopter),
-        ],
-        cwd=adopter,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    dg = str(overlay / "hooks/delegation_gate.py")
+    run = lambda *a: subprocess.run([sys.executable, *a], cwd=adopter, env=env, capture_output=True, text=True, check=False)
+    proc = run(dg, "record", "--rung", "paid", "--effort", "low", "--free", "unreachable-declined", "--why", "adopter record #822", "--brief", str(brief), "--task-class", "t822", "--root", str(adopter))
     assert proc.returncode == 0, proc.stderr + proc.stdout
-    assert (adopter / ".chaos-engine-state" / "delegation-receipt.json").is_file()
-
-    # 2) qualify WITH --task-class across >= 3 outcome rows exercises non-empty pass_pow_k & flakiness.
-    brief_hash = hashlib.sha256(brief.read_bytes()).hexdigest()
-    ledger = adopter / ".chaos-engine-state" / "delegation-outcomes.jsonl"
-    ledger.write_text(
-        "\n".join(
-            json.dumps({"task_class": "t822", "brief_sha256": brief_hash, "verdict": "match", "trial": i})
-            for i in range(1, 4)
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    qualify_proc = subprocess.run(
-        [sys.executable, dg_script, "qualify", "--task-class", "t822", "--root", str(adopter)],
-        cwd=adopter,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert qualify_proc.returncode == 0, qualify_proc.stderr + qualify_proc.stdout
-    assert qualify_proc.stdout.splitlines()[0] == "qualified"
-
-    # 3) Direct execution of chaos_engine_harness_eval_suite.py (--help + _run_command fallback without tests.support).
-    help_proc = subprocess.run(
-        [sys.executable, str(eval_dst), "--help"],
-        cwd=adopter,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert help_proc.returncode == 0, help_proc.stderr + help_proc.stdout
-    fallback_proc = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            (
-                "import importlib.util, sys; from pathlib import Path; "
-                f"spec = importlib.util.spec_from_file_location('ev', {str(eval_dst)!r}); "
-                "m = importlib.util.module_from_spec(spec); sys.modules['ev'] = m; spec.loader.exec_module(m); "
-                "ok, detail = m._run_command([sys.executable, '-c', 'print(822)'], root=Path('.'), timeout=10); "
-                "assert ok, detail; assert m.pass_pow_k([True, True, True]) == 1.0"
-            ),
-        ],
-        cwd=adopter,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert fallback_proc.returncode == 0, fallback_proc.stderr + fallback_proc.stdout
+    assert (adopter / ".chaos-engine-state/delegation-receipt.json").is_file()
+    bh = hashlib.sha256(brief.read_bytes()).hexdigest()
+    (adopter / ".chaos-engine-state/delegation-outcomes.jsonl").write_text("\n".join(json.dumps({"task_class": "t822", "brief_sha256": bh, "verdict": "match", "trial": i}) for i in range(1, 4)) + "\n", encoding="utf-8")
+    qp = run(dg, "qualify", "--task-class", "t822", "--root", str(adopter))
+    assert qp.returncode == 0, qp.stderr + qp.stdout
+    assert qp.stdout.splitlines()[0] == "qualified"
+    hp = run(str(eval_dst), "--help")
+    assert hp.returncode == 0, hp.stderr + hp.stdout
+    fp = run("-c", f"import importlib.util, sys; from pathlib import Path; spec = importlib.util.spec_from_file_location('ev', {str(eval_dst)!r}); m = importlib.util.module_from_spec(spec); sys.modules['ev'] = m; spec.loader.exec_module(m); ok, detail = m._run_command([sys.executable, '-c', 'print(822)'], root=Path('.'), timeout=10); assert ok, detail; assert m.pass_pow_k([True, True, True]) == 1.0")
+    assert fp.returncode == 0, fp.stderr + fp.stdout
 
 
 def test_script_product_paths_uses_ast_not_regex_on_comments() -> None:
@@ -1345,637 +1214,228 @@ def test_948_mkdir_octal_mode_and_python_c_string_literals_under_orchestrate_onl
     assert denied_bare is not None and "0700" in denied_bare
 
 
-def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # 1. project_root walks up past non-existent target files.
-    existing_dir = tmp_path / "artifacts"
-    existing_dir.mkdir()
-    missing_file = existing_dir / "nested" / "issue-948-spec.md"
-    assert GATE.project_root(missing_file) == existing_dir.resolve()
-    assert not (missing_file / ".chaos-engine-state").exists()
-
-    # 2. _python_sources ignores `-m module` positional argv and user payload tool.py,
-    #    while still checking chained python commands.
+def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ex = tmp_path / "artifacts"
+    ex.mkdir()
+    mf = ex / "nested/issue-948-spec.md"
+    assert GATE.project_root(mf) == ex.resolve() and not (mf / ".chaos-engine-state").exists()
     repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
-    (repo / ".chaos-engine").mkdir()
-    (repo / "src").mkdir()
-    writer_py = repo / "src" / "helper.py"
-    writer_py.write_text("from pathlib import Path\nPath('src/out.py').write_text('x')\n", encoding="utf-8")
-    user_dir = tmp_path / "user-data"
-    payload_tool = user_dir / "payload" / "abc123" / "tool.py"
-    payload_tool.parent.mkdir(parents=True)
-    payload_tool.write_text("from pathlib import Path\nPath('src/out.py').write_text('x')\n", encoding="utf-8")
-    monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(user_dir))
-
-    assert GATE._python_sources(f"python3 -m pytest {writer_py}", repo) == []
-    assert GATE._python_sources(f"python3 {payload_tool} reflection receipt", repo) == []
-    chained = GATE._python_sources(f"python3 -m pytest tests/x.py && python3 {writer_py}", repo)
-    assert len(chained) == 1 and "src/out.py" in chained[0]
-
-    # 3. Subagent (:agent: lineage) inherits parent paid receipt for direct edits & shell scripts.
-    brief = repo / ".chaos-engine-state" / "brief.md"
-    brief.parent.mkdir(parents=True, exist_ok=True)
+    for d in (".git", ".chaos-engine", "src", ".chaos-engine-state"):
+        (repo / d).mkdir(parents=True)
+    body = "from pathlib import Path\nPath('src/out.py').write_text('x')\n"
+    wpy = repo / "src/helper.py"
+    wpy.write_text(body, encoding="utf-8")
+    ud = tmp_path / "user-data"
+    pt = ud / "payload/abc123/tool.py"
+    pt.parent.mkdir(parents=True)
+    pt.write_text(body, encoding="utf-8")
+    monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(ud))
+    assert GATE._python_sources(f"python3 -m pytest {wpy}", repo) == []
+    assert GATE._python_sources(f"python3 {pt} reflection receipt", repo) == []
+    ch = GATE._python_sources(f"python3 -m pytest tests/x.py && python3 {wpy}", repo)
+    assert len(ch) == 1 and "src/out.py" in ch[0]
+    brief = repo / ".chaos-engine-state/brief.md"
     brief.write_text(f"{BRIEF}\n# Subagent Task\n", encoding="utf-8")
     GATE.set_execution_mode(repo, "orchestrate-only")
-    assert GATE.main([
-        "record", "--rung", "paid", "--effort", "low", "--free", "unreachable-declined",
-        "--why", "delegated subagent", "--brief", str(brief), "--session-id", "sess-parent", "--root", str(repo),
-    ]) == 0
-
-    child_sid = "sess-parent:agent:deadbeef0123"
-    # Main orchestrator is still blocked from direct script writes in orchestrate-only.
-    assert GATE.writer_block(
-        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, session_id="sess-parent"
-    ) is not None
-    # Unrelated root session cannot inherit sess-parent's paid receipt.
-    assert GATE.writer_block(
-        "write_file", {"file_path": "src/a.py"}, (), repo, session_id="sess-unrelated"
-    ) is not None
-    assert GATE.writer_block(
-        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id="sess-unrelated"
-    ) is not None
-    # Child of unpaid parent also stays blocked.
+    assert GATE.main(["record", "--rung", "paid", "--effort", "low", "--free", "unreachable-declined", "--why", "delegated subagent", "--brief", str(brief), "--session-id", "sess-parent", "--root", str(repo)]) == 0
+    wb = lambda t, inp, cmds, sid="sess-parent", sub=False: GATE.writer_block(t, inp, cmds, repo, is_subagent=sub, session_id=sid)
+    csid = "sess-parent:agent:deadbeef0123"
+    assert wb("run_terminal_command", {}, ("mkdir -p src/sub",)) is not None
+    assert wb("write_file", {"file_path": "src/a.py"}, (), "sess-unrelated") is not None
+    assert wb("run_terminal_command", {}, ("mkdir -p src/sub",), "sess-unrelated", True) is not None
     GATE.set_execution_mode(repo, "orchestrate-only", session_id="sess-unpaid")
-    assert GATE.writer_block(
-        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id="sess-unpaid:agent:0001"
-    ) is not None
-    # Delegated subagent passes both direct edit and shell script write.
-    assert GATE.writer_block(
-        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id=child_sid
-    ) is None
-    assert GATE.writer_block(
-        "run_terminal_command", {}, ("mkdir -p src/sub",), repo, is_subagent=True, session_id=child_sid
-    ) is None
-
-    # R1 regressions:
-    # (a) Quoted "<<'EOF'" must not strip subsequent statements; python - <<'PY' writes are caught.
-    assert GATE.writer_block(
-        "run_terminal_command", {}, ('echo "<<\'EOF\'"\nmkdir -p src/hacked',), repo, session_id="sess-parent"
-    ) is not None
-    assert GATE.writer_block(
-        "run_terminal_command", {}, ("python3 - <<'PY'\nopen('src/hack.py','w')\nPY\n",), repo, session_id="sess-parent"
-    ) is not None
-    # (b) UTF-8 multi-byte chars in print() & f-string {expr} must not hide src/ target writes.
-    assert GATE.writer_block(
-        "run_terminal_command",
-        {},
-        ("python3 -c \"print('é'*20); f = (lambda: 'src/app.py')(); open(f, 'w')\"",),
-        repo,
-        session_id="sess-parent",
-    ) is not None
-    assert GATE.writer_block(
-        "run_terminal_command",
-        {},
-        ("python3 -c \"print(f'ok {(lambda: open(\\\"src/f.py\\\",\\\"w\\\"))()}')\"",),
-        repo,
-        session_id="sess-parent",
-    ) is not None
-    # (c) -m <mod> ignores trailing -c flags; -c stops trailing script reading; attached -c/-uc/piped PY/shell heredocs caught.
-    assert GATE._python_sources("python3 -m pytest -c \"open('src/x.py','w')\"", repo) == []
-    assert GATE._python_sources(f"python3 -u -c \"pass\" {writer_py}", repo) == ["pass"]
-    for bypass_cmd in (
-        "python3 -c\"open('src/app.py','w')\"",
-        "python3 -uc \"open('src/app.py','w')\"",
-        "python3.exe -c \"open('src/app.py','w')\"",
-        "cat <<'PY' | python3\nopen('src/app.py','w')\nPY\n",
-        "bash <<'EOF'\nmkdir -p src/hacked\nEOF\n",
-        "cat <<'EOF' | bash\nmkdir -p src/hacked\nEOF\n",
+    assert wb("run_terminal_command", {}, ("mkdir -p src/sub",), "sess-unpaid:agent:0001", True) is not None
+    assert wb("write_file", {"file_path": "src/a.py"}, (), csid, True) is None
+    assert wb("run_terminal_command", {}, ("mkdir -p src/sub",), csid, True) is None
+    for cmd in (
+        'echo "<<\'EOF\'"\nmkdir -p src/hacked',
+        "python3 - <<'PY'\nopen('src/hack.py','w')\nPY\n",
+        "python3 -c \"print('é'*20); f = (lambda: 'src/app.py')(); open(f, 'w')\"",
+        "python3 -c \"print(f'ok {(lambda: open(\\\"src/f.py\\\",\\\"w\\\"))()}')\"",
     ):
-        assert GATE.writer_block("run_terminal_command", {}, (bypass_cmd,), repo, session_id="sess-parent") is not None, bypass_cmd
-    # (d) Bare CHAOS_ENGINE_PARENT_SESSION_ID does not leak to non-subagent root sessions; <child>:agent:<ag> still inherits env parent.
+        assert wb("run_terminal_command", {}, (cmd,)) is not None, cmd
+    assert GATE._python_sources("python3 -m pytest -c \"open('src/x.py','w')\"", repo) == []
+    assert GATE._python_sources(f"python3 -u -c \"pass\" {wpy}", repo) == ["pass"]
+    for bc in ("python3 -c\"open('src/app.py','w')\"", "python3 -uc \"open('src/app.py','w')\"", "python3.exe -c \"open('src/app.py','w')\"", "cat <<'PY' | python3\nopen('src/app.py','w')\nPY\n", "bash <<'EOF'\nmkdir -p src/hacked\nEOF\n", "cat <<'EOF' | bash\nmkdir -p src/hacked\nEOF\n"):
+        assert wb("run_terminal_command", {}, (bc,)) is not None, bc
     monkeypatch.setenv("CHAOS_ENGINE_PARENT_SESSION_ID", "sess-parent")
-    assert GATE.writer_block(
-        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=False, session_id="sess-plain-root"
-    ) is not None
-    assert GATE.writer_block(
-        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id="sess-child-env"
-    ) is None
-    assert GATE.writer_block(
-        "write_file", {"file_path": "src/a.py"}, (), repo, is_subagent=True, session_id="child-conv:agent:ag1"
-    ) is None
-    # (e) Expired session-scoped receipt must NOT revive from parent or legacy root receipt.
-    GATE.receipt_path(repo).write_text(
-        GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8"), encoding="utf-8"
-    )
-    expired_dir = repo / GATE.RECEIPTS_DIR / "sess-expired"
-    expired_dir.mkdir(parents=True, exist_ok=True)
-    expired_payload = json.loads(GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8"))
-    expired_payload["recorded_at"] = 1.0
-    (expired_dir / "paid.json").write_text(json.dumps(expired_payload), encoding="utf-8")
+    assert wb("write_file", {"file_path": "src/a.py"}, (), "sess-plain-root", False) is not None
+    assert wb("write_file", {"file_path": "src/a.py"}, (), "sess-child-env", True) is None
+    assert wb("write_file", {"file_path": "src/a.py"}, (), "child-conv:agent:ag1", True) is None
+    raw = GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8")
+    GATE.receipt_path(repo).write_text(raw, encoding="utf-8")
+    ed = repo / GATE.RECEIPTS_DIR / "sess-expired"
+    ed.mkdir(parents=True, exist_ok=True)
+    ep = json.loads(raw); ep["recorded_at"] = 1.0
+    (ed / "paid.json").write_text(json.dumps(ep), encoding="utf-8")
     assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired:agent:deadbeef") == []
     assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired") == []
 
 
-def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflection_and_review_rollback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # #952: user-scoped workspace writes zero .chaos-engine-state/ inside repo worktree.
-    user_state = tmp_path / "user-state"
+def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflection_and_review_rollback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = tmp_path / "user-repo"
     (repo / ".git").mkdir(parents=True)
     (repo / "src").mkdir()
-    (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
-    monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(user_state))
+    (repo / "src/app.py").write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "user-state"))
     monkeypatch.setenv("CHAOS_ENGINE_HOOK_LAYER", "user")
-
     GATE.set_execution_mode(repo, "orchestrate-only", session_id="s-user-952")
     GATE.begin_diff(repo, "Bash", {}, ("true",))
     GATE.finish_diff(repo, "Bash", {}, ("true",))
-    GATE.record_review_round(
-        {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: s952"},
-        repo,
-        tool_call_id="call-952",
-    )
+    GATE.record_review_round({"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: s952"}, repo, tool_call_id="call-952")
     assert GATE.rollback_review_round(repo, tool_call_id="call-952") is True
     assert not (repo / ".chaos-engine-state").exists()
-
-    launch_spec = importlib.util.spec_from_file_location("ce_launch_952", ROOT / "harness/hooks/launch.py")
-    assert launch_spec and launch_spec.loader
-    launch_mod = importlib.util.module_from_spec(launch_spec)
-    launch_spec.loader.exec_module(launch_mod)
-    launch_mod.record_hook_time(repo, "PreToolUse", 1.2)
+    load("ce_launch_952", hooks_root(ROOT) / "launch.py").record_hook_time(repo, "PreToolUse", 1.2)
     assert not (repo / ".chaos-engine-state").exists()
-
-    # #952: _diff_root and _repo_root_for_target walk non-existent nested targets via symlinked parent.
-    link_repo = tmp_path / "repo-link"
-    try:
-        link_repo.symlink_to(repo, target_is_directory=True)
-    except OSError:
-        link_repo = repo
-    nested_missing = link_repo / "missing" / "deep" / "new_file.py"
-    assert GATE._diff_root(nested_missing) == repo.resolve()
-    rj_spec = importlib.util.spec_from_file_location("ce_rj_952", ROOT / "harness/hooks/retrieve_justification.py")
-    assert rj_spec and rj_spec.loader
-    rj_mod = importlib.util.module_from_spec(rj_spec)
-    rj_spec.loader.exec_module(rj_mod)
-    assert rj_mod._repo_root_for_target(nested_missing) == repo.resolve()
-
-    # #953: orchestrate-only + active third-fix reflection checkpoint allows readonly python CLIs & receipt cmds.
-    refl_spec = importlib.util.spec_from_file_location("ce_refl_953", ROOT / "harness/hooks/reflection.py")
-    assert refl_spec and refl_spec.loader
-    refl_mod = importlib.util.module_from_spec(refl_spec)
-    refl_spec.loader.exec_module(refl_mod)
-    guard_spec = importlib.util.spec_from_file_location("ce_guard_953", ROOT / "harness/hooks/guard.py")
-    assert guard_spec and guard_spec.loader
-    guard_mod = importlib.util.module_from_spec(guard_spec)
-    guard_spec.loader.exec_module(guard_mod)
-
+    lr = tmp_path / "repo-link"
+    try: lr.symlink_to(repo, target_is_directory=True)
+    except OSError: lr = repo
+    nm = lr / "missing/deep/new_file.py"
+    assert GATE._diff_root(nm) == repo.resolve()
+    assert load("ce_rj_952", hooks_root(ROOT) / "retrieve_justification.py")._repo_root_for_target(nm) == repo.resolve()
+    refl, g = load("ce_refl_953", hooks_root(ROOT) / "reflection.py"), load("ce_guard_953", hooks_root(ROOT) / "guard.py")
     sid = "sess-953"
-    for target in ("t1", "t2", "t3"):
-        refl_mod.record_failure(sid, phase="tool-outcome", target=target, failure_class="tool-failure", attempted=True)
-    assert refl_mod.pending_checkpoint(sid) is not None
+    for t in ("t1", "t2", "t3"):
+        refl.record_failure(sid, phase="tool-outcome", target=t, failure_class="tool-failure", attempted=True)
+    assert refl.pending_checkpoint(sid) is not None
     GATE.set_execution_mode(repo, "orchestrate-only", session_id=sid)
-
-    ro_ast_cmd = 'python3 -c "import ast; print(ast.dump(ast.parse(open(\'src/app.py\').read())))"'
-    ro_tmp_cmd = 'python3 -c "from pathlib import Path; d = Path(\'src/app.py\').read_text(); p = \'/tmp/\' + \'r953\'; Path(p).write_text(d)"'
-    receipt_cmd = f"python3 {ROOT / 'tool.py'} reflection receipt --session-id {sid} --assumption a --alternative b --change c --proof p --outcome pass"
-    for ok_cmd in (ro_ast_cmd, ro_tmp_cmd, receipt_cmd):
-        assert GATE.writer_block("Bash", {"command": ok_cmd}, (ok_cmd,), repo, session_id=sid) is None, ok_cmd
-    mut_cmd = 'python3 -c "from pathlib import Path; Path(\'src/app.py\').write_text(\'mutated\')"'
-    assert GATE.writer_block("Bash", {"command": mut_cmd}, (mut_cmd,), repo, session_id=sid) is not None
-    # R1 regressions (#953): Path-returning methods like .resolve() must not mask .write_text(); fake basename reflection.py must not bypass.
-    resolve_mut_cmd = 'python3 -c "from pathlib import Path; p = Path(\'src/app.py\').resolve(); p.write_text(\'mutated\')"'
-    assert GATE.writer_block("Bash", {"command": resolve_mut_cmd}, (resolve_mut_cmd,), repo, session_id=sid) is not None
-    fake_refl = repo / "src" / "reflection.py"
-    fake_refl.write_text("from pathlib import Path\nPath('src/app.py').write_text('mutated')\n", encoding="utf-8")
-    assert GATE.writer_block("Bash", {"command": "python3 src/reflection.py"}, ("python3 src/reflection.py",), repo, session_id=sid) is not None
-    # R2 regressions (#953): hooks/reflection.py, scripts/agents/reflection.py, and shadowed open() must not bypass.
-    (repo / "hooks").mkdir(exist_ok=True)
-    (repo / "hooks" / "reflection.py").write_text("from pathlib import Path\nPath('src/app.py').write_text('mutated')\n", encoding="utf-8")
-    assert GATE.writer_block("Bash", {"command": "python3 hooks/reflection.py"}, ("python3 hooks/reflection.py",), repo, session_id=sid) is not None
-    (repo / "scripts" / "agents").mkdir(parents=True, exist_ok=True)
-    (repo / "scripts" / "agents" / "reflection.py").write_text("from pathlib import Path\nPath('src/app.py').write_text('mutated')\n", encoding="utf-8")
-    assert GATE.writer_block("Bash", {"command": "python3 scripts/agents/reflection.py"}, ("python3 scripts/agents/reflection.py",), repo, session_id=sid) is not None
-    shadowed_open_cmd = 'python3 -c "from pathlib import Path\nopen = lambda p, m=\'r\': Path(p).write_text(\'x\')\nopen(\'src/app.py\', \'r\')"'
-    assert GATE.writer_block("Bash", {"command": shadowed_open_cmd}, (shadowed_open_cmd,), repo, session_id=sid) is not None
-
-    # #955: PostToolUseFailure rolls back review-rounds idempotently by tool_call_id; explicit research is not review.
-    rev_in = {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: subj-955\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
-    assert guard_mod._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1", "tool_input": rev_in}, "PreToolUse", "Agent", rev_in, ()) == ""
-    assert GATE._review_subjects(repo).get("subj-955") == 1
-    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1"}, "PostToolUseFailure")
-    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": "tc-955-1"}, "PostToolUseFailure")
-    assert GATE._review_subjects(repo).get("subj-955") == 0
-    # R1 regressions (#955): long/punctuated call IDs match across commit & rollback, and reused call_ids after rollback still record.
-    long_id = "functions.invoke_subagent:" + ("x" * 90)
-    assert guard_mod._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id, "tool_input": rev_in}, "PreToolUse", "Agent", rev_in, ()) == ""
-    assert GATE._review_subjects(repo).get("subj-955") == 1
-    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id}, "PostToolUseFailure")
-    assert GATE._review_subjects(repo).get("subj-955") == 0
-    assert guard_mod._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id, "tool_input": rev_in}, "PreToolUse", "Agent", rev_in, ()) == ""
-    assert GATE._review_subjects(repo).get("subj-955") == 1
-    guard_mod._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": long_id}, "PostToolUseFailure")
-    assert GATE._review_subjects(repo).get("subj-955") == 0
-
-    research_payload = {"TypeName": "research", "Role": "Codebase Researcher", "Prompt": "Investigate adversarial review round exhaustion\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
-    assert GATE.classify("invoke_subagent", research_payload, ()) is None
-    assert GATE.writer_block("invoke_subagent", research_payload, (), repo, session_id=sid) is None
-    assert GATE._review_subjects(repo).get("subj-955") == 0
+    wb = lambda c: GATE.writer_block("Bash", {"command": c}, (c,), repo, session_id=sid)
+    for ok in ('python3 -c "import ast; print(ast.dump(ast.parse(open(\'src/app.py\').read())))"', 'python3 -c "from pathlib import Path; d = Path(\'src/app.py\').read_text(); p = \'/tmp/\' + \'r953\'; Path(p).write_text(d)"', f"python3 {ROOT / 'tool.py'} reflection receipt --session-id {sid} --assumption a --alternative b --change c --proof p --outcome pass"):
+        assert wb(ok) is None, ok
+    for bad in ('python3 -c "from pathlib import Path; Path(\'src/app.py\').write_text(\'mutated\')"', 'python3 -c "from pathlib import Path; p = Path(\'src/app.py\').resolve(); p.write_text(\'mutated\')"', 'python3 -c "from pathlib import Path\nopen = lambda p, m=\'r\': Path(p).write_text(\'x\')\nopen(\'src/app.py\', \'r\')"'):
+        assert wb(bad) is not None, bad
+    mut = "from pathlib import Path\nPath('src/app.py').write_text('mutated')\n"
+    for rel in ("src/reflection.py", "hooks/reflection.py", "scripts/agents/reflection.py"):
+        (p := repo / rel).parent.mkdir(parents=True, exist_ok=True); p.write_text(mut, encoding="utf-8")
+        assert wb(f"python3 {rel}") is not None, rel
+    rev = {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: subj-955\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
+    cm = lambda cid: g._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": cid, "tool_input": rev}, "PreToolUse", "Agent", rev, ()) == ""
+    rb = lambda cid: g._delegation_rollback_review({"hook_event_name": "PostToolUseFailure", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": cid}, "PostToolUseFailure")
+    cnt = lambda: GATE._review_subjects(repo).get("subj-955")
+    assert cm("tc-955-1") and cnt() == 1
+    rb("tc-955-1"); rb("tc-955-1"); assert cnt() == 0
+    lid = "functions.invoke_subagent:" + ("x" * 90)
+    for _ in range(2):
+        assert cm(lid) and cnt() == 1
+        rb(lid); assert cnt() == 0
+    rp = {"TypeName": "research", "Role": "Codebase Researcher", "Prompt": "Investigate adversarial review round exhaustion\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
+    assert GATE.classify("invoke_subagent", rp, ()) is None and GATE.writer_block("invoke_subagent", rp, (), repo, session_id=sid) is None and cnt() == 0
 
 
 def test_973_observational_matchers_and_failed_post_tool_rollback(tmp_path: Path) -> None:
     import re
-
-    matchers = json.loads((ROOT / "harness/hooks/matchers.json").read_text(encoding="utf-8"))
-    obs_pattern = "|".join(matchers["observational"])
-    for tool in (
-        "Task",
-        "Agent",
-        "spawn_agent",
-        "spawn_subagent",
-        "collaboration.spawn_agent",
-        "task",
-        "agent",
-        "invoke_subagent",
-    ):
-        assert re.fullmatch(obs_pattern, tool) is not None, tool
-    for excluded in ("WebSearch", "WebFetch", "web__run"):
-        assert re.fullmatch(obs_pattern, excluded) is None, excluded
-        assert re.fullmatch("|".join(matchers["preventive"]), excluded) is None, excluded
-
-    guard_spec = importlib.util.spec_from_file_location("ce_guard_973", ROOT / "harness/hooks/guard.py")
-    assert guard_spec and guard_spec.loader
-    guard_mod = importlib.util.module_from_spec(guard_spec)
-    guard_spec.loader.exec_module(guard_mod)
-
-    repo = tmp_path / "repo-973"
-    (repo / ".git").mkdir(parents=True)
-    rev_in = {
-        "TypeName": "self",
-        "Role": "Adversarial Reviewer",
-        "Prompt": "adversarial review\nreview-subject: subj-973\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
-    }
-
-    def commit(call_key: str, call_id: str) -> None:
-        ev = {
-            "hook_event_name": "PreToolUse",
-            "cwd": str(repo),
-            "tool_name": "invoke_subagent",
-            call_key: call_id,
-            "tool_input": rev_in,
-        }
-        assert guard_mod._delegation_commit_review(ev, "PreToolUse", "invoke_subagent", rev_in, ()) == ""
-
-    # PostToolUseFailure rolls back via toolCallId, call_id, and callId.
-    for call_key, call_id in (
-        ("toolCallId", "tc-973-fail-1"),
-        ("call_id", "tc-973-fail-2"),
-        ("callId", "tc-973-fail-3"),
-    ):
-        commit(call_key, call_id)
-        assert GATE._review_subjects(repo).get("subj-973") == 1
-        ev = {
-            "hook_event_name": "PostToolUseFailure",
-            "cwd": str(repo),
-            "tool_name": "invoke_subagent",
-            call_key: call_id,
-        }
-        guard_mod._delegation_rollback_review(ev, "PostToolUseFailure")
-        guard_mod._delegation_rollback_review(ev, "PostToolUseFailure")
-        assert GATE._review_subjects(repo).get("subj-973") == 0
-
-    # PostToolUse with structured failure rolls back idempotently.
-    for idx, response in enumerate((
-        {"error": 'subagent type "self" not found'},
-        {"is_error": True},
-        {"status": "error"},
-        {"error": {"message": "invalid TypeName"}},
-        {"error": ["invalid TypeName"]},
-    ), start=1):
-        call_id = f"tc-973-postfail-{idx}"
-        commit("toolCallId", call_id)
-        assert GATE._review_subjects(repo).get("subj-973") == 1
-        ev = {
-            "hook_event_name": "PostToolUse",
-            "cwd": str(repo),
-            "tool_name": "invoke_subagent",
-            "toolCallId": call_id,
-            "tool_response": response,
-        }
-        guard_mod._delegation_rollback_review(ev, "PostToolUse")
-        guard_mod._delegation_rollback_review(ev, "PostToolUse")
-        assert GATE._review_subjects(repo).get("subj-973") == 0, response
-
-    # Successful PostToolUse responses (including text mentioning "error") must not roll back.
-    commit("toolCallId", "tc-973-ok")
-    assert GATE._review_subjects(repo).get("subj-973") == 1
-    for response in (
-        {"output": "found 1 error in diff"},
-        {"error": ""},
-        {"error": "   "},
-        {"error": None},
-        {"error": {}},
-        {"error": []},
-        {"is_error": False},
-    ):
-        ev = {
-            "hook_event_name": "PostToolUse",
-            "cwd": str(repo),
-            "tool_name": "invoke_subagent",
-            "toolCallId": "tc-973-ok",
-            "tool_response": response,
-        }
-        guard_mod._delegation_rollback_review(ev, "PostToolUse")
-        assert GATE._review_subjects(repo).get("subj-973") == 1, response
-
-    # Rejected-then-valid sequential spawns: rejected R1 leaves 0, valid R1 & R2 pass, R3 blocks (2/2).
-    seq_repo = tmp_path / "repo-973-seq"
-    (seq_repo / ".git").mkdir(parents=True)
-    bad_rev = {
-        "TypeName": "self",
-        "Role": "Adversarial Reviewer",
-        "Prompt": "adversarial review\nreview-subject: subj-973-seq\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
-    }
-    valid_rev = {
-        "subagent_type": "reviewer",
-        "Role": "Adversarial Reviewer",
-        "Prompt": "adversarial review\nreview-subject: subj-973-seq\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
-    }
-    assert GATE.check_review_chain(bad_rev, seq_repo) is None
-    assert guard_mod._delegation_commit_review(
-        {"hook_event_name": "PreToolUse", "cwd": str(seq_repo), "tool_name": "invoke_subagent", "toolCallId": "seq-rej", "tool_input": bad_rev},
-        "PreToolUse",
-        "invoke_subagent",
-        bad_rev,
-        (),
-    ) == ""
-    guard_mod._delegation_rollback_review(
-        {
-            "hook_event_name": "PostToolUse",
-            "cwd": str(seq_repo),
-            "tool_name": "invoke_subagent",
-            "toolCallId": "seq-rej",
-            "tool_response": {"error": 'subagent type "self" not found'},
-        },
-        "PostToolUse",
-    )
-    assert GATE._review_subjects(seq_repo).get("subj-973-seq") == 0
-
-    assert GATE.check_review_chain(valid_rev, seq_repo) is None
-    assert guard_mod._delegation_commit_review(
-        {"hook_event_name": "PreToolUse", "cwd": str(seq_repo), "tool_name": "invoke_subagent", "toolCallId": "seq-r1", "tool_input": valid_rev},
-        "PreToolUse",
-        "invoke_subagent",
-        valid_rev,
-        (),
-    ) == ""
-    assert GATE._review_subjects(seq_repo).get("subj-973-seq") == 1
-
-    assert GATE.check_review_chain(valid_rev, seq_repo) is None
-    assert guard_mod._delegation_commit_review(
-        {"hook_event_name": "PreToolUse", "cwd": str(seq_repo), "tool_name": "invoke_subagent", "toolCallId": "seq-r2", "tool_input": valid_rev},
-        "PreToolUse",
-        "invoke_subagent",
-        valid_rev,
-        (),
-    ) == ""
-    assert GATE._review_subjects(seq_repo).get("subj-973-seq") == 2
-
-    blocked_r3 = GATE.check_review_chain(valid_rev, seq_repo)
-    assert blocked_r3 is not None and "(2/2)" in blocked_r3
-
+    m = json.loads((ROOT / "harness/hooks/matchers.json").read_text(encoding="utf-8"))
+    obs, prv = "|".join(m["observational"]), "|".join(m["preventive"])
+    for t in ("Task", "Agent", "spawn_agent", "spawn_subagent", "collaboration.spawn_agent", "task", "agent", "invoke_subagent"):
+        assert re.fullmatch(obs, t) is not None, t
+    for x in ("WebSearch", "WebFetch", "web__run"):
+        assert re.fullmatch(obs, x) is None and re.fullmatch(prv, x) is None, x
+    g = load("ce_guard_973", hooks_root(ROOT) / "guard.py")
+    mk = lambda n: ((p := tmp_path / n) / ".git").mkdir(parents=True) or p
+    cm = lambda r, k, c, i: g._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(r), "tool_name": "invoke_subagent", k: c, "tool_input": i}, "PreToolUse", "invoke_subagent", i, ()) == ""
+    rb = lambda r, e, k, c, **kw: g._delegation_rollback_review({"hook_event_name": e, "cwd": str(r), "tool_name": "invoke_subagent", k: c, **kw}, e)
+    cnt = lambda r, s: GATE._review_subjects(r).get(s)
+    repo, subj = mk("repo-973"), "subj-973"
+    rev = {"TypeName": "self", "Role": "Adversarial Reviewer", "Prompt": f"adversarial review\nreview-subject: {subj}\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
+    for k, c in (("toolCallId", "tc-973-fail-1"), ("call_id", "tc-973-fail-2"), ("callId", "tc-973-fail-3")):
+        assert cm(repo, k, c, rev) and cnt(repo, subj) == 1
+        rb(repo, "PostToolUseFailure", k, c); rb(repo, "PostToolUseFailure", k, c)
+        assert cnt(repo, subj) == 0
+    for i, resp in enumerate(({"error": 'subagent type "self" not found'}, {"is_error": True}, {"status": "error"}, {"error": {"message": "invalid TypeName"}}, {"error": ["invalid TypeName"]}), 1):
+        c = f"tc-973-postfail-{i}"
+        assert cm(repo, "toolCallId", c, rev) and cnt(repo, subj) == 1
+        rb(repo, "PostToolUse", "toolCallId", c, tool_response=resp); rb(repo, "PostToolUse", "toolCallId", c, tool_response=resp)
+        assert cnt(repo, subj) == 0, resp
+    assert cm(repo, "toolCallId", "tc-973-ok", rev) and cnt(repo, subj) == 1
+    for resp in ({"output": "found 1 error in diff"}, {"error": ""}, {"error": "   "}, {"error": None}, {"error": {}}, {"error": []}, {"is_error": False}):
+        rb(repo, "PostToolUse", "toolCallId", "tc-973-ok", tool_response=resp)
+        assert cnt(repo, subj) == 1, resp
+    sr, sseq = mk("repo-973-seq"), "subj-973-seq"
+    bad = {**rev, "Prompt": rev["Prompt"].replace(subj, sseq)}
+    ok = {"subagent_type": "reviewer", "Role": bad["Role"], "Prompt": bad["Prompt"]}
+    assert GATE.check_review_chain(bad, sr) is None and cm(sr, "toolCallId", "seq-rej", bad)
+    rb(sr, "PostToolUse", "toolCallId", "seq-rej", tool_response={"error": 'subagent type "self" not found'})
+    assert cnt(sr, sseq) == 0
+    for n, c in ((1, "seq-r1"), (2, "seq-r2")):
+        assert GATE.check_review_chain(ok, sr) is None and cm(sr, "toolCallId", c, ok) and cnt(sr, sseq) == n
+    b3 = GATE.check_review_chain(ok, sr)
+    assert b3 is not None and "(2/2)" in b3
 
 def test_973_r1_review_regressions(tmp_path: Path) -> None:
-    guard_spec = importlib.util.spec_from_file_location("ce_guard_973_r1", ROOT / "harness/hooks/guard.py")
-    assert guard_spec and guard_spec.loader
-    guard_mod = importlib.util.module_from_spec(guard_spec)
-    guard_spec.loader.exec_module(guard_mod)
-
-    # _tool_response_payload supports toolResponse camelCase and skips None, {}, and "".
-    assert guard_mod._tool_response_payload({"toolResponse": {"error": "boom"}}) == {"error": "boom"}
-    assert guard_mod._tool_response_payload(
-        {"tool_response": None, "tool_result": {"error": "boom"}}
-    ) == {"error": "boom"}
-    assert guard_mod._tool_response_payload(
-        {"tool_response": {}, "tool_result": {"error": "boom"}}
-    ) == {"error": "boom"}
-    assert guard_mod._tool_response_payload(
-        {"tool_response": "", "toolResponse": {"error": "boom"}}
-    ) == {"error": "boom"}
-    assert guard_mod._tool_response_payload({"tool_response": {}, "tool_result": ""}) == {}
-
-    # Antigravity normalize_hook_input preserves top-level error only when all response keys are empty.
-    for empty_resp in (None, {}, ""):
-        raw = {
-            "host": "antigravity",
-            "conversationId": "conv-973-r1",
-            "hookEventName": "PostToolUse",
-            "toolCall": {"id": "tc-agy", "name": "invoke_subagent", "args": {}},
-            "error": "dispatch failed",
-            "tool_response": empty_resp,
-        }
-        normalized = KERNEL.normalize_hook_input(raw)
-        assert normalized["tool_response"] == {"isError": True, "error": "dispatch failed"}, empty_resp
-    # Native Antigravity payload without explicit host field still projects genuine errors.
-    native_agy = KERNEL.normalize_hook_input({
-        "conversationId": "conv-973-r2",
-        "hookEventName": "PostToolUse",
-        "toolCall": {"id": "tc-agy-native", "name": "invoke_subagent", "args": {}},
-        "error": {"message": "boom"},
-    })
-    assert native_agy["tool_response"] == {"isError": True, "error": {"message": "boom"}}
-    # Missing conversationId or toolCall with unknown host does not project.
-    no_agy_marker = KERNEL.normalize_hook_input({
-        "hookEventName": "PostToolUse",
-        "toolCall": {"id": "tc-x", "name": "invoke_subagent", "args": {}},
-        "error": "boom",
-    })
-    assert "tool_response" not in no_agy_marker
-    # Existing tool_response / tool_result / toolResponse is never shadowed by top-level error.
-    for resp_key in ("tool_response", "tool_result", "toolResponse"):
-        preserved = KERNEL.normalize_hook_input({
-            "host": "antigravity",
-            "conversationId": "conv-973-r1",
-            "hookEventName": "PostToolUse",
-            "toolCall": {"id": "tc-agy-ok", "name": "invoke_subagent", "args": {}},
-            "error": "ignored",
-            resp_key: {"output": "ok"},
-        })
-        assert preserved.get("tool_response") != {"isError": True, "error": "ignored"}, resp_key
-        assert preserved[resp_key] == {"output": "ok"}, resp_key
-    # Empty/whitespace/zero/false/empty-container errors are ignored.
-    for benign_err in ("", "   ", False, 0, 0.0, {}, [], None):
-        ignored = KERNEL.normalize_hook_input({
-            "host": "antigravity",
-            "conversationId": "conv-973-r2",
-            "hookEventName": "PostToolUse",
-            "toolCall": {"id": "tc-agy-benign", "name": "invoke_subagent", "args": {}},
-            "error": benign_err,
-        })
-        assert "tool_response" not in ignored, benign_err
-
-    # _tool_result_failed matrix.
-    for failing in (
-        {"error": True},
-        {"error": 1},
-        {"error": 0.5},
-        {"exit_code": None, "exitCode": 1},
-        {"exit_code": "", "exitCode": 1},
-        {"exit_code": 1},
-        {"exit_code": "1"},
-        {"exit_code": 2},
-        {"exit_code": True},
-        {"exit_code": False},
-        {"ok": False},
-        {"success": False},
-        {"status": "cancelled"},
-        {"status": "canceled"},
-        {"status": "rejected"},
-        {"status": "timeout"},
+    g = load("ce_guard_973_r1", hooks_root(ROOT) / "guard.py")
+    mk = lambda n: ((p := tmp_path / n) / ".git").mkdir(parents=True) or p
+    cnt = lambda r, s="subj-973-r1": GATE._review_subjects(r).get(s)
+    for inp, exp in (
+        ({"toolResponse": {"error": "boom"}}, {"error": "boom"}),
+        ({"tool_response": None, "tool_result": {"error": "boom"}}, {"error": "boom"}),
+        ({"tool_response": {}, "tool_result": {"error": "boom"}}, {"error": "boom"}),
+        ({"tool_response": "", "toolResponse": {"error": "boom"}}, {"error": "boom"}),
+        ({"tool_response": {}, "tool_result": ""}, {}),
     ):
-        assert guard_mod._tool_result_failed("PostToolUse", failing) is True, failing
-    for passing in (
-        {"error": False},
-        {"error": 0},
-        {"error": 0.0},
-        {"exit_code": ""},
-        {"exit_code": "   "},
-        {"exit_code": " 0 "},
-        {"exit_code": "0"},
-        {"exit_code": 0},
-        {"exit_code": None},
-        {"exit_code": None, "exitCode": 0},
-        {"exit_code": "   ", "exitCode": " 0 "},
-        {"ok": True},
-        {"success": True},
-    ):
-        assert guard_mod._tool_result_failed("PostToolUse", passing) is False, passing
-
-    # Rollback honors toolResponse and skips None tool_response -> tool_result.
-    repo = tmp_path / "repo-973-r1"
-    (repo / ".git").mkdir(parents=True)
-    rev_in = {
-        "subagent_type": "reviewer",
-        "Role": "Adversarial Reviewer",
-        "Prompt": "adversarial review\nreview-subject: subj-973-r1\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS,
-    }
-    for call_id, extra in (
-        ("tc-camel", {"toolResponse": {"error": "boom"}}),
-        ("tc-fallback", {"tool_response": None, "tool_result": {"error": "boom"}}),
-    ):
-        guard_mod._delegation_commit_review(
-            {"hook_event_name": "PreToolUse", "cwd": str(repo), "session_id": "sess-a", "tool_name": "invoke_subagent", "toolCallId": call_id, "tool_input": rev_in},
-            "PreToolUse",
-            "invoke_subagent",
-            rev_in,
-            (),
-        )
-        assert GATE._review_subjects(repo).get("subj-973-r1") == 1
-        guard_mod._delegation_rollback_review(
-            {"hook_event_name": "PostToolUse", "cwd": str(repo), "session_id": "sess-a", "tool_name": "invoke_subagent", "toolCallId": call_id, **extra},
-            "PostToolUse",
-        )
-        assert GATE._review_subjects(repo).get("subj-973-r1") == 0, call_id
-
-    # Cross-session isolation on identical call_id.
-    sess_repo = tmp_path / "repo-973-sess"
-    (sess_repo / ".git").mkdir(parents=True)
-    assert GATE.record_review_round(rev_in, sess_repo, tool_call_id="shared-id", session_id="sess-a") is None
-    log_rows = [json.loads(line) for line in (sess_repo / ".chaos-engine-state/review-rounds.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert log_rows[0]["session_id"] == "sess-a"
-    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-b") is False
-    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="") is False
-    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 1
-    assert GATE.record_review_round(rev_in, sess_repo, tool_call_id="shared-id", session_id="sess-b") is None
-    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 2
-    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-a") is True
-    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 1
-    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-a") is False
-    assert GATE.rollback_review_round(sess_repo, tool_call_id="shared-id", session_id="sess-b") is True
-    assert GATE._review_subjects(sess_repo).get("subj-973-r1") == 0
-    # Empty tool_call_id is refused.
-    assert GATE.rollback_review_round(sess_repo, tool_call_id="", session_id="sess-a") is False
-
-    # Non-dict and corrupt JSONL lines fail closed with no AttributeError.
-    for bad_line in ('"not-a-dict"\n', '42\n', '{corrupt\n'):
-        bad_repo = tmp_path / f"repo-bad-{abs(hash(bad_line))}"
-        state = bad_repo / ".chaos-engine-state"
-        (bad_repo / ".git").mkdir(parents=True)
-        state.mkdir(parents=True)
-        (state / "review-rounds.jsonl").write_text(bad_line, encoding="utf-8")
-        denial = GATE.record_review_round(rev_in, bad_repo, tool_call_id="c-bad", session_id="sess-a")
-        assert isinstance(denial, str) and "review-rounds" in denial, bad_line
-        assert GATE.rollback_review_round(bad_repo, tool_call_id="c-bad", session_id="sess-a") is False
-
-    # Legacy row without session_id cannot be reused by a new session to bypass the 2-review cap.
-    legacy_cap_repo = tmp_path / "repo-973-legacy-cap"
-    lcstate = legacy_cap_repo / ".chaos-engine-state"
-    (legacy_cap_repo / ".git").mkdir(parents=True)
-    lcstate.mkdir(parents=True)
-    (lcstate / "review-rounds.json").write_text(json.dumps({"subjects": {"subj-973-r1": 1}}), encoding="utf-8")
-    (lcstate / "review-rounds.jsonl").write_text(
-        json.dumps({"subject": "subj-973-r1", "tool_call_id": "leg-same"}) + "\n",
-        encoding="utf-8",
-    )
-    assert GATE.record_review_round(rev_in, legacy_cap_repo, tool_call_id="leg-same", session_id="sess-new") is None
-    assert GATE._review_subjects(legacy_cap_repo).get("subj-973-r1") == 2
-    capped_leg = GATE.check_review_chain(rev_in, legacy_cap_repo)
-    assert capped_leg is not None and "(2/2)" in capped_leg
-
-    # Legacy row without session_id still rolls back cleanly.
-    legacy_repo = tmp_path / "repo-973-legacy"
-    lstate = legacy_repo / ".chaos-engine-state"
-    (legacy_repo / ".git").mkdir(parents=True)
-    lstate.mkdir(parents=True)
-    (lstate / "review-rounds.json").write_text(json.dumps({"subjects": {"subj-973-r1": 1}}), encoding="utf-8")
-    (lstate / "review-rounds.jsonl").write_text(
-        json.dumps({"subject": "subj-973-r1", "tool_call_id": "leg-1"}) + "\n",
-        encoding="utf-8",
-    )
-    assert GATE.rollback_review_round(legacy_repo, tool_call_id="leg-1", session_id="sess-any") is True
-    assert GATE._review_subjects(legacy_repo).get("subj-973-r1") == 0
-
-    # Crash-window ordering: JSON written before JSONL on record, JSONL before JSON on rollback.
-    crash_repo = tmp_path / "repo-973-crash"
-    (crash_repo / ".git").mkdir(parents=True)
-    order: list[str] = []
-    real_atomic = GATE._atomic_write_text
-    real_open = Path.open
-
-    def track_atomic(path: Path, text: str, **kwargs):
-        order.append(f"atomic:{path.name}")
-        return real_atomic(path, text, **kwargs)
-
-    def track_open(self: Path, mode: str = "r", *args, **kwargs):
-        if self.name == "review-rounds.jsonl" and "a" in mode:
-            order.append("append:review-rounds.jsonl")
-        return real_open(self, mode, *args, **kwargs)
-
-    with mock.patch.object(GATE, "_atomic_write_text", side_effect=track_atomic), mock.patch.object(
-        Path, "open", autospec=True, side_effect=track_open
-    ):
-        assert GATE.record_review_round(rev_in, crash_repo, tool_call_id="cr-1", session_id="sess-c") is None
-        assert GATE.rollback_review_round(crash_repo, tool_call_id="cr-1", session_id="sess-c") is True
-    assert order == [
-        "atomic:review-rounds.json",
-        "append:review-rounds.jsonl",
-        "append:review-rounds.jsonl",
-        "atomic:review-rounds.json",
-    ]
-    assert isinstance(GATE._review_subjects(crash_repo), dict)
-
-    # Catchable JSONL append OSError restores prior review-rounds.json (no phantom round burned).
-    def fail_append(self: Path, mode: str = "r", *args, **kwargs):
-        if self.name == "review-rounds.jsonl" and "a" in mode:
-            raise OSError("disk full")
-        return real_open(self, mode, *args, **kwargs)
-
-    with mock.patch.object(Path, "open", autospec=True, side_effect=fail_append):
-        err = GATE.record_review_round(rev_in, crash_repo, tool_call_id="cr-2", session_id="sess-c")
-    assert err == "delegation ladder: cannot record the review round."
-    subjects_after = GATE._review_subjects(crash_repo)
-    assert isinstance(subjects_after, dict) and subjects_after.get("subj-973-r1") == 0
-
-    # When review-rounds.json did not previously exist, failed append unlinks it.
-    fresh_repo = tmp_path / "repo-973-fresh-fail"
-    (fresh_repo / ".git").mkdir(parents=True)
-    with mock.patch.object(Path, "open", autospec=True, side_effect=fail_append):
-        err = GATE.record_review_round(rev_in, fresh_repo, tool_call_id="cr-3", session_id="sess-c")
-    assert err == "delegation ladder: cannot record the review round."
-    assert not (fresh_repo / ".chaos-engine-state" / "review-rounds.json").exists()
-
-
-
-
+        assert g._tool_response_payload(inp) == exp, inp
+    agy = lambda cid, tid, **kw: KERNEL.normalize_hook_input({"conversationId": cid, "hookEventName": "PostToolUse", "toolCall": {"id": tid, "name": "invoke_subagent", "args": {}}, **kw})
+    for e in (None, {}, ""):
+        assert agy("conv-973-r1", "tc-agy", host="antigravity", error="dispatch failed", tool_response=e)["tool_response"] == {"isError": True, "error": "dispatch failed"}, e
+    assert agy("conv-973-r2", "tc-agy-native", error={"message": "boom"})["tool_response"] == {"isError": True, "error": {"message": "boom"}}
+    assert "tool_response" not in KERNEL.normalize_hook_input({"hookEventName": "PostToolUse", "toolCall": {"id": "tc-x", "name": "invoke_subagent", "args": {}}, "error": "boom"})
+    for k in ("tool_response", "tool_result", "toolResponse"):
+        p = agy("conv-973-r1", "tc-agy-ok", host="antigravity", error="ignored", **{k: {"output": "ok"}})
+        assert p.get("tool_response") != {"isError": True, "error": "ignored"} and p[k] == {"output": "ok"}, k
+    for b in ("", "   ", False, 0, 0.0, {}, [], None):
+        assert "tool_response" not in agy("conv-973-r2", "tc-agy-benign", host="antigravity", error=b), b
+    for f in ({"error": True}, {"error": 1}, {"error": 0.5}, {"exit_code": None, "exitCode": 1}, {"exit_code": "", "exitCode": 1}, {"exit_code": 1}, {"exit_code": "1"}, {"exit_code": 2}, {"exit_code": True}, {"exit_code": False}, {"ok": False}, {"success": False}, {"status": "cancelled"}, {"status": "canceled"}, {"status": "rejected"}, {"status": "timeout"}):
+        assert g._tool_result_failed("PostToolUse", f) is True, f
+    for p in ({"error": False}, {"error": 0}, {"error": 0.0}, {"exit_code": ""}, {"exit_code": "   "}, {"exit_code": " 0 "}, {"exit_code": "0"}, {"exit_code": 0}, {"exit_code": None}, {"exit_code": None, "exitCode": 0}, {"exit_code": "   ", "exitCode": " 0 "}, {"ok": True}, {"success": True}):
+        assert g._tool_result_failed("PostToolUse", p) is False, p
+    repo = mk("repo-973-r1")
+    rev = {"subagent_type": "reviewer", "Role": "Adversarial Reviewer", "Prompt": "adversarial review\nreview-subject: subj-973-r1\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
+    for c, ex in (("tc-camel", {"toolResponse": {"error": "boom"}}), ("tc-fallback", {"tool_response": None, "tool_result": {"error": "boom"}})):
+        g._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "session_id": "sess-a", "tool_name": "invoke_subagent", "toolCallId": c, "tool_input": rev}, "PreToolUse", "invoke_subagent", rev, ())
+        assert cnt(repo) == 1
+        g._delegation_rollback_review({"hook_event_name": "PostToolUse", "cwd": str(repo), "session_id": "sess-a", "tool_name": "invoke_subagent", "toolCallId": c, **ex}, "PostToolUse")
+        assert cnt(repo) == 0, c
+    sr = mk("repo-973-sess")
+    rec, rbk = GATE.record_review_round, GATE.rollback_review_round
+    assert rec(rev, sr, tool_call_id="shared-id", session_id="sess-a") is None
+    assert [json.loads(l) for l in (sr / ".chaos-engine-state/review-rounds.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()][0]["session_id"] == "sess-a"
+    assert rbk(sr, tool_call_id="shared-id", session_id="sess-b") is False and rbk(sr, tool_call_id="shared-id", session_id="") is False and cnt(sr) == 1
+    assert rec(rev, sr, tool_call_id="shared-id", session_id="sess-b") is None and cnt(sr) == 2
+    assert rbk(sr, tool_call_id="shared-id", session_id="sess-a") is True and cnt(sr) == 1
+    assert rbk(sr, tool_call_id="shared-id", session_id="sess-a") is False and rbk(sr, tool_call_id="shared-id", session_id="sess-b") is True and cnt(sr) == 0
+    assert rbk(sr, tool_call_id="", session_id="sess-a") is False
+    for bl in ('"not-a-dict"\n', '42\n', '{corrupt\n'):
+        br = mk(f"repo-bad-{abs(hash(bl))}")
+        (st := br / ".chaos-engine-state").mkdir(parents=True)
+        (st / "review-rounds.jsonl").write_text(bl, encoding="utf-8")
+        d = rec(rev, br, tool_call_id="c-bad", session_id="sess-a")
+        assert isinstance(d, str) and "review-rounds" in d and rbk(br, tool_call_id="c-bad", session_id="sess-a") is False, bl
+    for n, cid, fn in (("repo-973-legacy-cap", "leg-same", "cap"), ("repo-973-legacy", "leg-1", "rb")):
+        lr = mk(n)
+        (st := lr / ".chaos-engine-state").mkdir(parents=True)
+        (st / "review-rounds.json").write_text(json.dumps({"subjects": {"subj-973-r1": 1}}), encoding="utf-8")
+        (st / "review-rounds.jsonl").write_text(json.dumps({"subject": "subj-973-r1", "tool_call_id": cid}) + "\n", encoding="utf-8")
+        if fn == "cap":
+            assert rec(rev, lr, tool_call_id=cid, session_id="sess-new") is None and cnt(lr) == 2
+            cl = GATE.check_review_chain(rev, lr)
+            assert cl is not None and "(2/2)" in cl
+        else:
+            assert rbk(lr, tool_call_id=cid, session_id="sess-any") is True and cnt(lr) == 0
+    cr, order, ra, ro = mk("repo-973-crash"), [], GATE._atomic_write_text, Path.open
+    def tr_a(path: Path, text: str, **kw): order.append(f"atomic:{path.name}"); return ra(path, text, **kw)
+    def tr_o(self: Path, mode: str = "r", *a, **kw):
+        if self.name == "review-rounds.jsonl" and "a" in mode: order.append("append:review-rounds.jsonl")
+        return ro(self, mode, *a, **kw)
+    with mock.patch.object(GATE, "_atomic_write_text", side_effect=tr_a), mock.patch.object(Path, "open", autospec=True, side_effect=tr_o):
+        assert rec(rev, cr, tool_call_id="cr-1", session_id="sess-c") is None and rbk(cr, tool_call_id="cr-1", session_id="sess-c") is True
+    assert order == ["atomic:review-rounds.json", "append:review-rounds.jsonl", "append:review-rounds.jsonl", "atomic:review-rounds.json"]
+    assert isinstance(GATE._review_subjects(cr), dict)
+    def fail_o(self: Path, mode: str = "r", *a, **kw):
+        if self.name == "review-rounds.jsonl" and "a" in mode: raise OSError("disk full")
+        return ro(self, mode, *a, **kw)
+    with mock.patch.object(Path, "open", autospec=True, side_effect=fail_o):
+        assert rec(rev, cr, tool_call_id="cr-2", session_id="sess-c") == "delegation ladder: cannot record the review round."
+    assert isinstance(sa := GATE._review_subjects(cr), dict) and sa.get("subj-973-r1") == 0
+    fr = mk("repo-973-fresh-fail")
+    with mock.patch.object(Path, "open", autospec=True, side_effect=fail_o):
+        assert rec(rev, fr, tool_call_id="cr-3", session_id="sess-c") == "delegation ladder: cannot record the review round."
+    assert not (fr / ".chaos-engine-state" / "review-rounds.json").exists()
