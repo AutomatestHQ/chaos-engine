@@ -146,7 +146,7 @@ BUNDLE_CAP = 9500
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
 # 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
-# 2026-12-19 (PDCA R3 #1012 partial): Measured census 20036890, 45798 slack after pruning verification (0 dead_modules).
+# 2026-12-19 (PDCA R3 #1012 partial): Measured census 20048800, 33888 slack after pruning verification (0 dead_modules).
 SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1165,17 +1165,24 @@ def _check_block_exec_modules(
             continue
         if isinstance(stmt, ast.Try):
             r_try = _check_block_exec_modules(stmt.body, aliases, registered, out)
-            for h in stmt.handlers:
-                _check_block_exec_modules(h.body, aliases, registered, out)
+            r_handlers = [
+                _check_block_exec_modules(h.body, aliases, registered and r_try, out)
+                for h in stmt.handlers
+            ]
             r_else = _check_block_exec_modules(stmt.orelse, aliases, r_try, out) if stmt.orelse else r_try
-            if stmt.finalbody:
-                _check_block_exec_modules(stmt.finalbody, aliases, r_else, out)
-            registered = r_else
+            post = all([r_else, *r_handlers])
+            registered = _check_block_exec_modules(stmt.finalbody, aliases, post, out) if stmt.finalbody else post
             continue
-        if isinstance(stmt, (ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.While)):
+        if isinstance(stmt, (ast.With, ast.AsyncWith)):
+            registered = _check_block_exec_modules(stmt.body, aliases, registered, out)
+            continue
+        if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
             r_body = _check_block_exec_modules(stmt.body, aliases, registered, out)
-            if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)) and stmt.orelse:
-                _check_block_exec_modules(stmt.orelse, aliases, r_body, out)
+            if stmt.orelse:
+                r_orelse = _check_block_exec_modules(stmt.orelse, aliases, registered and r_body, out)
+                registered = registered and r_body and r_orelse
+            else:
+                registered = registered and r_body
             continue
         if isinstance(stmt, ast.Assign) and any(
             isinstance(t, ast.Subscript) and _is_sys_modules_attr(t.value, aliases) for t in stmt.targets

@@ -913,6 +913,140 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             for raw, got in zip(bad_receipts, data["tools"]):
                 self.assertEqual(str(newer / "tool.py"), got, raw)
 
+    def test_cli_symlinked_tool_py_rejected_in_receipt_and_mtime_fallback(self):
+        cli = self._load_cli()
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            udata = base / "udata"
+            older = udata / "payload" / "older"
+            symtool_dir = udata / "payload" / "symtool"
+            evil = base / "evil"
+            proj = base / "proj"
+            for d in (older, symtool_dir, evil, proj):
+                d.mkdir(parents=True)
+            (older / "tool.py").write_text("# older\n", encoding="utf-8")
+            evil_tool = evil / "tool.py"
+            evil_tool.write_text("# evil\n", encoding="utf-8")
+            try:
+                (symtool_dir / "tool.py").symlink_to(evil_tool)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            os.utime(older, (1000, 1000))
+            os.utime(symtool_dir, (3000, 3000))
+            env = {
+                "CHAOS_ENGINE_USER_DIR": str(udata),
+                "CHAOS_ENGINE_TOOL_PY": "",
+                "CHAOS_ENGINE_USER_PAYLOAD": "",
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                # Receipt branch rejects real dir containing symlinked tool.py
+                receipt = udata / "user-receipt.json"
+                receipt.write_text('{"commit": "symtool"}', encoding="utf-8")
+                self.assertEqual(older / "tool.py", cli.resolve_tool_py(proj))
+                # Mtime fallback rejects newer real dir containing symlinked tool.py
+                receipt.unlink()
+                self.assertEqual(older / "tool.py", cli.resolve_tool_py(proj))
+
+    def test_node_symlinked_tool_py_rejected_in_receipt_and_mtime_fallback(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node is not installed")
+        js_path = ROOT / "installer" / "bin" / "chaosengine-harness.js"
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            udata = base / "udata"
+            older = udata / "payload" / "older"
+            symtool_dir = udata / "payload" / "symtool"
+            evil = base / "evil"
+            proj = base / "proj"
+            for d in (older, symtool_dir, evil, proj):
+                d.mkdir(parents=True)
+            (older / "tool.py").write_text("# older\n", encoding="utf-8")
+            evil_tool = evil / "tool.py"
+            evil_tool.write_text("# evil\n", encoding="utf-8")
+            try:
+                (symtool_dir / "tool.py").symlink_to(evil_tool)
+            except OSError:
+                self.skipTest("symlinks unavailable")
+            os.utime(older, (1000, 1000))
+            os.utime(symtool_dir, (3000, 3000))
+            probe_js = (
+                'const fs=require("fs"),vm=require("vm"),path=require("path"),os=require("os");'
+                'const src=fs.readFileSync(process.argv[1],"utf8").replace(/^#!.*\\r?\\n/,"").split("\\nconst argv = ")[0];'
+                'const ctx={require,console,process:{...process,cwd:()=>process.argv[2]},__dirname:path.dirname(process.argv[1]),module:{exports:{}}};'
+                'vm.runInNewContext(src+"\\nmodule.exports={resolveToolPy};",ctx);'
+                'const rp=path.join(process.argv[3],"user-receipt.json");'
+                'fs.writeFileSync(rp,JSON.stringify({commit:"symtool"}),"utf8");'
+                'const viaReceipt=ctx.module.exports.resolveToolPy(process.argv[2]);'
+                'fs.unlinkSync(rp);'
+                'const viaMtime=ctx.module.exports.resolveToolPy(process.argv[2]);'
+                'console.log(JSON.stringify({viaReceipt,viaMtime}));'
+            )
+            env = {
+                **os.environ,
+                "CHAOS_ENGINE_USER_DIR": str(udata),
+                "CHAOS_ENGINE_USER_HOME": str(base),
+                "HOME": str(base),
+                "USERPROFILE": str(base),
+                "CHAOS_ENGINE_TOOL_PY": "",
+                "CHAOS_ENGINE_USER_PAYLOAD": "",
+                "XDG_DATA_HOME": str(base / "xdg"),
+                "XDG_STATE_HOME": str(base / "xstate"),
+            }
+            res = subprocess.run([node, "-e", probe_js, str(js_path), str(proj), str(udata)], env=env, capture_output=True, text=True, check=False, timeout=30)
+            self.assertEqual(0, res.returncode, res.stderr + res.stdout)
+            data = json.loads(res.stdout)
+            self.assertEqual(str(older / "tool.py"), data["viaReceipt"])
+            self.assertEqual(str(older / "tool.py"), data["viaMtime"])
+
+    def test_cli_resolve_tool_py_permission_error_fallback(self):
+        cli = self._load_cli()
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            proj = base / "proj"
+            blocked = proj / ".chaos-engine" / "tool.py"
+            blocked.parent.mkdir(parents=True)
+            blocked.write_text("# blocked\n", encoding="utf-8")
+            udata = base / "udata"
+            current = udata / "current" / "tool.py"
+            current.parent.mkdir(parents=True)
+            current.write_text("# current\n", encoding="utf-8")
+            orig_is_file = Path.is_file
+            orig_resolve = Path.resolve
+            orig_is_dir = Path.is_dir
+
+            def denied_is_file(self_path: Path):
+                if self_path == blocked:
+                    raise PermissionError("denied")
+                return orig_is_file(self_path)
+
+            def denied_resolve(self_path: Path, *args, **kwargs):
+                if self_path == proj:
+                    raise PermissionError("denied")
+                return orig_resolve(self_path, *args, **kwargs)
+
+            def denied_is_dir(self_path: Path):
+                if self_path == proj:
+                    raise PermissionError("denied")
+                return orig_is_dir(self_path)
+
+            env = {
+                "CHAOS_ENGINE_USER_DIR": str(udata),
+                "CHAOS_ENGINE_TOOL_PY": "",
+                "CHAOS_ENGINE_USER_PAYLOAD": "",
+                "CHAOS_ENGINE_PROJECT_DIR": str(proj),
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                with mock.patch.object(Path, "is_file", denied_is_file):
+                    self.assertEqual(current, cli.resolve_tool_py(proj))
+                with mock.patch.object(Path, "resolve", denied_resolve), mock.patch.object(Path, "is_file", denied_is_file):
+                    self.assertEqual(current, cli.resolve_tool_py(proj))
+                    self.assertEqual(proj, cli._project_from_tool_args(["--project", str(proj)]))
+                with mock.patch.object(Path, "is_dir", denied_is_dir):
+                    self.assertIsNone(cli._project_from_tool_args([]))
+                with mock.patch.object(cli.subprocess, "run", side_effect=PermissionError("denied")):
+                    self.assertIsNone(cli._git_main_root(proj))
+
 
 if __name__ == "__main__":
     unittest.main()

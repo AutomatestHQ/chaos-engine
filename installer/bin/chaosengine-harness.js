@@ -63,9 +63,22 @@ function walkPythonExe(rootDir, exeNames, add, maxDepth = 8) {
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const ent of entries) {
       const full = path.join(dir, ent.name);
-      if (ent.isDirectory() && !ent.isSymbolicLink()) {
+      let isDir = ent.isDirectory();
+      let isFile = ent.isFile();
+      let isSym = ent.isSymbolicLink();
+      if (!isDir && !isFile && !isSym) {
+        try {
+          const lst = fs.lstatSync(full);
+          isDir = lst.isDirectory();
+          isFile = lst.isFile();
+          isSym = lst.isSymbolicLink();
+        } catch (_) {
+          continue;
+        }
+      }
+      if (isDir && !isSym) {
         walk(full, depth + 1);
-      } else if ((ent.isFile() || ent.isSymbolicLink()) && matches.has(ent.name)) {
+      } else if ((isFile || isSym) && matches.has(ent.name)) {
         matches.get(ent.name).push(full);
       }
     }
@@ -104,6 +117,20 @@ function isDirSafe(p) {
 
 function isValidCommitName(commit) {
   return /^[A-Za-z0-9._-]+$/.test(commit) && commit !== "." && commit !== ".." && !commit.endsWith(".");
+}
+
+function isContainedRegularFile(cand, realBase) {
+  try {
+    const lst = fs.lstatSync(cand);
+    if (lst.isSymbolicLink() || !lst.isFile()) return false;
+    const prefix = realBase.endsWith(path.sep) ? realBase : realBase + path.sep;
+    const realCand = fs.realpathSync(cand);
+    const normCand = process.platform === "win32" ? realCand.toLowerCase() : realCand;
+    const normPref = process.platform === "win32" ? prefix.toLowerCase() : prefix;
+    return normCand.startsWith(normPref) && fs.statSync(cand).isFile();
+  } catch (_) {
+    return false;
+  }
 }
 
 function managedPythons() {
@@ -241,14 +268,12 @@ function resolveToolPy(startDir) {
       if (typeof rawCommit === "string") {
         const commit = rawCommit.trim();
         if (isValidCommitName(commit)) {
+          const realBase = fs.realpathSync(payloadDir);
           const commitDir = path.join(payloadDir, commit);
           const lst = fs.lstatSync(commitDir);
           if (!lst.isSymbolicLink() && lst.isDirectory()) {
             const p = path.join(commitDir, "tool.py");
-            const realBase = fs.realpathSync(payloadDir);
-            const prefix = realBase.endsWith(path.sep) ? realBase : realBase + path.sep;
-            const realCand = fs.realpathSync(p);
-            if (realCand.startsWith(prefix) && fs.statSync(p).isFile()) return p;
+            if (isContainedRegularFile(p, realBase)) return p;
           }
         }
       }
@@ -257,14 +282,15 @@ function resolveToolPy(startDir) {
   if (isDirSafe(payloadDir)) {
     const ranked = [];
     try {
+      const realBase = fs.realpathSync(payloadDir);
       for (const ent of fs.readdirSync(payloadDir, { withFileTypes: true })) {
-        if (ent.isSymbolicLink() || !ent.isDirectory()) continue;
+        if (ent.isSymbolicLink()) continue;
         const dir = path.join(payloadDir, ent.name);
         const toolPath = path.join(dir, "tool.py");
         try {
           const lst = fs.lstatSync(dir);
           if (lst.isSymbolicLink() || !lst.isDirectory()) continue;
-          if (fs.statSync(toolPath).isFile()) {
+          if (isContainedRegularFile(toolPath, realBase)) {
             ranked.push([lst.mtimeMs, toolPath]);
           }
         } catch (_) {}

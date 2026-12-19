@@ -56,6 +56,22 @@ def _is_dir_safe(path: Path) -> bool:
         return False
 
 
+def _is_link_or_junction(path: Path) -> bool:
+    try:
+        return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+    except OSError:
+        return True
+
+
+def _is_contained_file(path: Path, base_real: Path) -> bool:
+    try:
+        if _is_link_or_junction(path) or not _is_file_safe(path):
+            return False
+        return path.resolve().is_relative_to(base_real)
+    except OSError:
+        return False
+
+
 def _managed_python_candidates() -> list[list[str]]:
     found, seen = [], set()
     add = lambda c: (seen.add(str(c)), found.append([str(c)])) if str(c) not in seen and _is_file_safe(c) else None
@@ -134,15 +150,24 @@ def _user_data_dir() -> Path:
 
 def _project_from_tool_args(argv: list[str]) -> Path | None:
     for idx, arg in enumerate(argv):
-        if arg == "--project" and idx + 1 < len(argv) and argv[idx + 1].strip():
-            return Path(argv[idx + 1]).expanduser().resolve()
-        if arg.startswith("--project=") and arg.split("=", 1)[1].strip():
-            return Path(arg.split("=", 1)[1]).expanduser().resolve()
+        raw = ""
+        if arg == "--project" and idx + 1 < len(argv):
+            raw = argv[idx + 1]
+        elif arg.startswith("--project="):
+            raw = arg.split("=", 1)[1]
+        if raw.strip():
+            try:
+                return Path(raw).expanduser().resolve()
+            except OSError:
+                return Path(raw).expanduser()
     env_proj = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
     if env_proj:
-        cand = Path(env_proj).expanduser().resolve()
-        if cand.is_dir():
-            return cand
+        try:
+            cand = Path(env_proj).expanduser().resolve()
+            if cand.is_dir():
+                return cand
+        except OSError:
+            return None
     return None
 
 
@@ -150,41 +175,51 @@ def _git_main_root(start: Path) -> Path | None:
     git_exe = shutil.which("git")
     if not git_exe:
         return None
-    res = subprocess.run([git_exe, "-C", str(start), "rev-parse", "--git-common-dir"], capture_output=True, text=True, check=False)
-    if res.returncode != 0 or not res.stdout.strip():
+    try:
+        res = subprocess.run([git_exe, "-C", str(start), "rev-parse", "--git-common-dir"], capture_output=True, text=True, check=False)
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        common = Path(res.stdout.strip())
+        if not common.is_absolute():
+            common = (start / common).resolve()
+        return common.parent.resolve()
+    except OSError:
         return None
-    common = Path(res.stdout.strip())
-    if not common.is_absolute():
-        common = (start / common).resolve()
-    return common.parent.resolve()
 
 
 def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) -> Path | None:
     """Resolve `tool.py` along project `.chaos-engine/tool.py` -> git_main_root -> active_user_payload."""
-    start = (project or Path.cwd()).resolve()
-    for cand in (start, *start.parents):
-        overlay_tool = cand / ".chaos-engine" / "tool.py"
-        if overlay_tool.is_file():
-            return overlay_tool
-    for cand in (start, *start.parents):
-        src_tool = cand / "harness" / "tool.py"
-        if src_tool.is_file():
-            return src_tool
-    main_root = _git_main_root(start)
-    if main_root is not None:
-        for rel in ((".chaos-engine", "tool.py"), ("harness", "tool.py")):
-            cand = main_root.joinpath(*rel)
-            if cand.is_file():
-                return cand
+    start: Path | None = project
+    try:
+        if start is None:
+            start = Path.cwd()
+        start = start.resolve()
+    except OSError:
+        pass
+    if start is not None:
+        for cand in (start, *start.parents):
+            overlay_tool = cand / ".chaos-engine" / "tool.py"
+            if _is_file_safe(overlay_tool):
+                return overlay_tool
+        for cand in (start, *start.parents):
+            src_tool = cand / "harness" / "tool.py"
+            if _is_file_safe(src_tool):
+                return src_tool
+        main_root = _git_main_root(start)
+        if main_root is not None:
+            for rel in ((".chaos-engine", "tool.py"), ("harness", "tool.py")):
+                cand = main_root.joinpath(*rel)
+                if _is_file_safe(cand):
+                    return cand
     env_tool = os.environ.get("CHAOS_ENGINE_TOOL_PY", "").strip()
     if env_tool:
         p = Path(env_tool).expanduser()
-        if p.is_file():
+        if _is_file_safe(p):
             return p
     env_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
     if env_payload:
         p = Path(env_payload).expanduser() / "tool.py"
-        if p.is_file():
+        if _is_file_safe(p):
             return p
     udata = _user_data_dir()
     current = udata / "current" / "tool.py"
@@ -203,26 +238,24 @@ def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) ->
                     and commit not in {".", ".."}
                     and not commit.endswith(".")
                 ):
+                    base_real = payload_dir.resolve()
                     commit_dir = payload_dir / commit
-                    if (
-                        not commit_dir.is_symlink()
-                        and not getattr(commit_dir, "is_junction", lambda: False)()
-                        and commit_dir.is_dir()
-                    ):
+                    if not _is_link_or_junction(commit_dir) and _is_dir_safe(commit_dir):
                         cand = commit_dir / "tool.py"
-                        if cand.resolve().is_relative_to(payload_dir.resolve()) and cand.is_file():
+                        if _is_contained_file(cand, base_real):
                             return cand
         except (OSError, json.JSONDecodeError, ValueError):
             pass
     if _is_dir_safe(payload_dir):
         items: list[tuple[float, Path]] = []
         try:
+            base_real = payload_dir.resolve()
             for p in payload_dir.iterdir():
                 try:
-                    if p.is_symlink() or getattr(p, "is_junction", lambda: False)() or not p.is_dir():
+                    if _is_link_or_junction(p) or not _is_dir_safe(p):
                         continue
                     tp = p / "tool.py"
-                    if tp.is_file():
+                    if _is_contained_file(tp, base_real):
                         items.append((p.stat().st_mtime, tp))
                 except OSError:
                     continue
@@ -233,7 +266,7 @@ def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) ->
             return items[0][1]
     if here is not None:
         repo_tool = here.parent / "harness" / "tool.py"
-        if repo_tool.is_file():
+        if _is_file_safe(repo_tool):
             return repo_tool
     return None
 
