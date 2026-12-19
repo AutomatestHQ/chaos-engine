@@ -132,6 +132,46 @@ class S2SelfImproveTests(unittest.TestCase):
             stub = self.compress.propose_diff_stub(audited)
             self.assertIn("PROPOSE ONLY", stub)
             self.assertEqual(snap, target.read_bytes())
+            # --skill scopes frontmatter linting; body >= 500 triggers overBudget even when total matches.
+            bad = project / "skills" / "other-bad"
+            bad.mkdir(parents=True)
+            (bad / "SKILL.md").write_text("---\nname: wrong\n---\nbody\n", encoding="utf-8")
+            (project / "chaos-engine" / "skills" / "demo" / "SKILL.md").write_text(
+                "---\nname: demo\ndescription: ok\n---\n" + ("x\n" * 500), encoding="utf-8"
+            )
+            scoped = self.compress.audit_tree(project, skill="demo")
+            self.assertEqual([], scoped["frontmatterErrors"])
+            self.assertTrue(scoped["skills"][0]["score"]["overBudget"])
+            self.assertTrue(self.compress.audit_tree(project)["frontmatterErrors"])
+
+    def test_validate_skills_structural_addon_and_portable_router_982(self):
+        import importlib.util, json as _json, os
+        spec = importlib.util.spec_from_file_location("vs_982", ROOT / "scripts/ci/validate_skills.py")
+        vs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(vs)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ad = root / "addons" / "demo"
+            sub = ad / "skills" / "test"
+            sub.mkdir(parents=True)
+            (ad / "scripts").mkdir()
+            (ad / "addon.json").write_text(_json.dumps({"kind": "not-addon", "name": "demo", "router": "SKILL.md", "description": "mentions test"}), encoding="utf-8")
+            (ad / "scripts" / "demo_ctl.py").write_text("attest = True\n", encoding="utf-8")
+            (ad / "SKILL.md").write_text("---\nname: demo\ndescription: ok\n---\n# router\n", encoding="utf-8")
+            (sub / "SKILL.md").write_text("---\nname: test\ndescription: ok\n---\n# sub\n", encoding="utf-8")
+            pr = root / "skills" / "chaos-engine"
+            pr.mkdir(parents=True)
+            (pr / "SKILL.md").write_text("---\nname: chaos-engine\ndescription: ok\n---\n" + ("word " * 500), encoding="utf-8")
+            findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
+            self.assertIn("valid addon.json", findings)
+            self.assertIn("addons/demo/skills/test/SKILL.md: unregistered", findings)
+            self.assertIn("startup router has 500 words", findings)
+            (root / "scripts" / "ci").mkdir(parents=True)
+            if hasattr(os, "symlink") and os.name == "posix":
+                tgt = root / "real.json"
+                tgt.write_text("{}", encoding="utf-8")
+                (root / "scripts" / "ci" / "agent_guidance_budget.json").symlink_to(tgt)
+                self.assertIn("symlinked skill listing budget", "\n".join(vs.check_listing_budget(root)))
 
     def test_skill_compress_cli_and_docs(self):
         self.assertTrue(SIG_DOC.is_file())

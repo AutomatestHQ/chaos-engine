@@ -58,9 +58,16 @@ def check_listing_budget(root: Path = ROOT) -> list[str]:
     over ``host_skill_metadata_globs``. Vendor trees stay out of those globs.
     """
     budget_path = root / "scripts/ci/agent_guidance_budget.json"
+    if budget_path.is_symlink():
+        return ["refusing symlinked skill listing budget: scripts/ci/agent_guidance_budget.json"]
     if not budget_path.is_file():
         return ["missing skill listing budget: scripts/ci/agent_guidance_budget.json"]
-    budget = json.loads(budget_path.read_text(encoding="utf-8"))
+    try:
+        budget = json.loads(budget_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"unreadable skill listing budget: {exc}"]
+    if not isinstance(budget, dict):
+        return ["skill listing budget must be a JSON object"]
     ceiling = budget.get("max_skill_listing_chars")
     hosts = budget.get("host_skill_metadata_globs")
     if not isinstance(ceiling, int) or not isinstance(hosts, dict) or not hosts:
@@ -107,10 +114,20 @@ def check_l2_index_and_links(root: Path = ROOT) -> list[str]:
                 if rel not in indexed_refs:
                     findings.append(f"unindexed L2 skill reference: {rel}")
     sroot = skills_root(root)
-    if sroot.is_dir():
+    if sroot.is_dir() and not sroot.is_symlink():
+        sroot_res = sroot.resolve()
         for md in sorted(sroot.rglob("*.md")):
-            rel = md.relative_to(root).as_posix()
-            for lineno, line in enumerate(md.read_text(encoding="utf-8").splitlines(), 1):
+            if md.is_symlink() or not md.is_file():
+                continue
+            try:
+                if not md.resolve().is_relative_to(sroot_res):
+                    continue
+                rel = md.relative_to(root).as_posix()
+                lines = md.read_text(encoding="utf-8").splitlines()
+            except (OSError, ValueError) as exc:
+                findings.append(f"unreadable skill markdown: {md}: {exc}")
+                continue
+            for lineno, line in enumerate(lines, 1):
                 for target in _MD_LINK.findall(line):
                     if "://" in target or target.startswith("mailto:") or "{" in target or "}" in target:
                         continue
@@ -287,7 +304,7 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
         body_lines = len(body.splitlines())
         if body_lines >= 500:
             findings.append(f"agentskills: {rel}: body has {body_lines} lines (must be < 500)")
-        if rel == "harness/skills/chaos-engine/SKILL.md":
+        if rel in {"harness/skills/chaos-engine/SKILL.md", "skills/chaos-engine/SKILL.md"}:
             words = len(body.split())
             if words >= 500:
                 findings.append(f"agentskills: {rel}: startup router has {words} words (must be < 500)")
@@ -300,25 +317,53 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
         elif skill_md.is_relative_to(root / "addons"):
             a_rel = skill_md.relative_to(root / "addons")
             addon_dir = root / "addons" / a_rel.parts[0]
+            addon_json = addon_dir / "addon.json"
+            aj_doc: dict | None = None
+            if addon_json.is_file() and not addon_json.is_symlink():
+                try:
+                    loaded = json.loads(addon_json.read_text(encoding="utf-8"))
+                    aj_doc = loaded if isinstance(loaded, dict) else None
+                except (OSError, ValueError):
+                    aj_doc = None
             if len(a_rel.parts) == 2:
-                addon_json = addon_dir / "addon.json"
-                registered = (f"addons/{a_rel.as_posix()}" in indexed_paths) or addon_json.is_file()
+                aj_valid = (
+                    aj_doc is not None
+                    and aj_doc.get("kind") == "addon"
+                    and aj_doc.get("name") == addon_dir.name
+                    and str(aj_doc.get("router") or "") == a_rel.parts[1]
+                )
+                registered = (f"addons/{a_rel.as_posix()}" in indexed_paths) or aj_valid
                 if not registered:
-                    findings.append(f"agentskills: {rel}: unregistered in harness-index.json or addon.json")
+                    findings.append(f"agentskills: {rel}: unregistered in harness-index.json or valid addon.json")
             else:
                 parent_skill = addon_dir / "SKILL.md"
-                addon_json = addon_dir / "addon.json"
                 ctl_blobs = "\n".join(
                     p.read_text(encoding="utf-8", errors="replace")
                     for p in sorted((addon_dir / "scripts").glob("*_ctl.py"))
-                    if p.is_file()
+                    if p.is_file() and not p.is_symlink()
                 ) if (addon_dir / "scripts").is_dir() else ""
                 sub_rel = a_rel.relative_to(a_rel.parts[0]).as_posix()
+                slug = a_rel.parts[-2]
+                aj_entries: set[str] = set()
+                if aj_doc is not None:
+                    for field in ("skills", "subskills"):
+                        val = aj_doc.get(field)
+                        if isinstance(val, list):
+                            for x in val:
+                                if isinstance(x, str):
+                                    aj_entries.add(x)
+                                elif isinstance(x, dict):
+                                    for k in ("path", "name"):
+                                        if isinstance(x.get(k), str):
+                                            aj_entries.add(x[k])
+                        elif isinstance(val, dict):
+                            aj_entries.update(str(k) for k in val.keys())
+                slug_re = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(slug)}(?![A-Za-z0-9_-])")
                 registered = (
                     (f"addons/{a_rel.as_posix()}" in indexed_paths)
-                    or (parent_skill.is_file() and sub_rel in parent_skill.read_text(encoding="utf-8", errors="replace"))
-                    or (addon_json.is_file() and (a_rel.parts[-2] in addon_json.read_text(encoding="utf-8", errors="replace") or sub_rel in addon_json.read_text(encoding="utf-8", errors="replace")))
-                    or (a_rel.parts[-2] in ctl_blobs)
+                    or (parent_skill.is_file() and not parent_skill.is_symlink() and sub_rel in parent_skill.read_text(encoding="utf-8", errors="replace"))
+                    or (slug in aj_entries or sub_rel in aj_entries)
+                    or bool(slug_re.search(ctl_blobs))
                 )
                 if not registered:
                     findings.append(f"agentskills: {rel}: unregistered in parent SKILL.md, addon.json, or *_ctl.py")
