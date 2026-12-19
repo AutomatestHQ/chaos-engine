@@ -1,6 +1,6 @@
 ---
 name: secure-by-design
-description: Use when designing zero-trust mTLS/OIDC pairing, sealed CI/CD releases, ANR-proof mobile clients, agentic CLI turn detectors, mobile terminal UX, apk-delivery, Python MCP/tool-server hardening, or final-stage passive E2E security posture gates.
+description: Use when designing mTLS/OIDC pairing, sealed CI/CD, ANR-proof mobile clients, agentic CLI turn detectors, terminal UX, apk-delivery, MCP tool-server guards, or passive E2E security gates.
 license: MIT
 ---
 

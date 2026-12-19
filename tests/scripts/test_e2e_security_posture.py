@@ -320,6 +320,9 @@ class TestE2ESecurityPosture(unittest.TestCase):
                 MOD.analyze_posture(har_doc=bad, repo_owned=True)
         with self.assertRaises(ValueError):
             MOD.analyze_posture(oracle_matrix={"rules": 123}, repo_owned=True)
+        for bad_status in (1e309, 200.9, True, "abc"):
+            with self.assertRaises(ValueError):
+                MOD.analyze_posture(har_doc={"log": {"entries": [{"request": {"method": "GET", "url": "/"}, "response": {"status": bad_status}}]}}, repo_owned=True)
         # Console text None does not crash
         rep_none = MOD.analyze_posture(browser_bundle={"console": [{"text": None}]}, repo_owned=True)
         self.assertEqual(rep_none["verdict"], "PASS")

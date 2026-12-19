@@ -85,11 +85,11 @@ def _as_list(value: Any, label: str) -> list[Any]:
 def _as_int(value: Any, label: str, default: int = 0) -> int:
     if value is None:
         return default
-    if isinstance(value, bool):
+    if isinstance(value, (bool, float)):
         raise ValueError(f"{label} must be an integer")
     try:
         return int(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"{label} must be an integer") from exc
 
 
@@ -852,7 +852,7 @@ def main(argv: list[str] | None = None) -> int:
             verifier_is_writer=args.verifier_is_writer,
             second_pass_verified=args.second_pass_verified,
         )
-    except (OSError, ValueError, RecursionError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, OverflowError, RecursionError, json.JSONDecodeError) as exc:
         print(f"{TOOL_NAME}: {exc}", file=sys.stderr)
         return 2
 

@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import argparse
 import ast
+import errno
 import json
 import math
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -154,8 +156,8 @@ def _collect_import_aliases(tree: ast.AST) -> tuple[dict[str, str], dict[str, tu
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                local = alias.asname or alias.name.split(".", 1)[0]
-                mod_aliases[local] = alias.name
+                if alias.asname is not None or "." not in alias.name:
+                    mod_aliases[alias.asname or alias.name] = alias.name
         elif isinstance(node, ast.ImportFrom) and node.module:
             for alias in node.names:
                 local = alias.asname or alias.name
@@ -197,18 +199,19 @@ def _collect_tainted_vars(
 def _vars_validated_by(
     func_node: ast.FunctionDef | ast.AsyncFunctionDef, validators: frozenset[str]
 ) -> set[str]:
-    """Return variable names actually passed to or assigned from a validator/confinement call."""
+    """Return variable names validated by a guard call or returned from a sanitizer."""
     validated: set[str] = set()
+    assigned_calls: set[int] = set()
     for sub in ast.walk(func_node):
         if isinstance(sub, ast.Assign) and isinstance(sub.value, ast.Call):
             _, fname = _call_name(sub.value)
             if fname in validators:
+                assigned_calls.add(id(sub.value))
                 for tgt in sub.targets:
                     if isinstance(tgt, ast.Name):
                         validated.add(tgt.id)
-                for arg in sub.value.args:
-                    validated |= _collect_names(arg)
-        if isinstance(sub, ast.Call):
+    for sub in ast.walk(func_node):
+        if isinstance(sub, ast.Call) and id(sub) not in assigned_calls:
             _, fname = _call_name(sub)
             if fname in validators:
                 if isinstance(sub.func, ast.Attribute):
@@ -282,6 +285,9 @@ def _func_param_names(func_node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[
     return params
 
 
+_MAX_SOURCE_BYTES = 16 * 1024 * 1024
+
+
 def scan_python_tool_server(
     path_or_source: str | Path,
     *,
@@ -296,15 +302,31 @@ def scan_python_tool_server(
             path = Path(path_or_source)
         path_str = str(path).replace("\\", "/")
         nofollow = getattr(os, "O_NOFOLLOW", 0)
+        before: os.stat_result | None = None
+        if nofollow == 0:
+            before = os.lstat(path)
+            is_junction = getattr(path, "is_junction", None)
+            if stat.S_ISLNK(before.st_mode) or (callable(is_junction) and is_junction()):
+                raise OSError(errno.ELOOP, "refusing symlink or junction", path_str)
         flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
         fd = os.open(str(path), flags)
         try:
+            opened = os.fstat(fd)
+            if before is not None and not os.path.samestat(before, opened):
+                raise OSError(errno.ELOOP, "path changed during open (TOCTOU)", path_str)
+            if not stat.S_ISREG(opened.st_mode):
+                raise ValueError(f"target is not a regular file: {path_str}")
             chunks: list[bytes] = []
-            while True:
-                buf = os.read(fd, 65536)
+            total = 0
+            limit = _MAX_SOURCE_BYTES + 1
+            while total < limit:
+                buf = os.read(fd, min(65536, limit - total))
                 if not buf:
                     break
                 chunks.append(buf)
+                total += len(buf)
+            if total > _MAX_SOURCE_BYTES:
+                raise ValueError(f"source file exceeds {_MAX_SOURCE_BYTES} bytes: {path_str}")
             text = b"".join(chunks).decode("utf-8")
         finally:
             os.close(fd)
@@ -381,20 +403,26 @@ def scan_python_tool_server(
                 add("CE-MCP-EXEC-001", node, f"Avoid dynamic compile(..., mode={mode_val!r}).")
 
         # CE-MCP-ARG-001
-        if owner == "subprocess" and name in _SUBPROCESS_FUNCS and node.args:
-            cmd_names = _collect_names(node.args[0])
-            if func_ctx is not None:
-                tainted_args = _collect_tainted_vars(func_ctx, _RAW_ARG_NAMES)
-                validated_args = _vars_validated_by(func_ctx, _ARG_VALIDATION_FUNCS)
-                raw_hits = sorted((cmd_names & tainted_args) - validated_args)
-            else:
-                raw_hits = sorted(cmd_names & _RAW_ARG_NAMES)
-            if raw_hits:
-                add(
-                    "CE-MCP-ARG-001",
-                    node,
-                    f"Unvalidated argument pass-through ({', '.join(raw_hits)}) to subprocess.{name}().",
-                )
+        if owner == "subprocess" and name in _SUBPROCESS_FUNCS:
+            cmd_nodes = ([node.args[0]] if node.args else []) + [
+                kw.value for kw in node.keywords if kw.arg == "args"
+            ]
+            if cmd_nodes:
+                cmd_names: set[str] = set()
+                for cn in cmd_nodes:
+                    cmd_names |= _collect_names(cn)
+                if func_ctx is not None:
+                    tainted_args = _collect_tainted_vars(func_ctx, _RAW_ARG_NAMES)
+                    validated_args = _vars_validated_by(func_ctx, _ARG_VALIDATION_FUNCS)
+                    raw_hits = sorted((cmd_names & tainted_args) - validated_args)
+                else:
+                    raw_hits = sorted(cmd_names & _RAW_ARG_NAMES)
+                if raw_hits:
+                    add(
+                        "CE-MCP-ARG-001",
+                        node,
+                        f"Unvalidated argument pass-through ({', '.join(raw_hits)}) to subprocess.{name}().",
+                    )
 
         # CE-MCP-AUTH-001: wildcard host binding
         if name in {"run", "HTTPServer", "ThreadingHTTPServer", "bind"}:
@@ -659,6 +687,7 @@ class BoundedSubprocessRunner:
                 try:
                     cp = subprocess.run(  # nosec B603 - fixed System32 argv, no shell
                         [str(taskkill_exe), "/T", "/F", "/PID", str(proc.pid)],
+                        shell=False,
                         stdin=subprocess.DEVNULL,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
@@ -686,8 +715,13 @@ class ContextTTLCache:
         default_ttl_seconds: float = 300.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        if max_entries <= 0 or max_bytes <= 0 or default_ttl_seconds <= 0:
-            raise ValueError("max_entries, max_bytes, and default_ttl_seconds must be positive")
+        if (
+            max_entries <= 0
+            or max_bytes <= 0
+            or not math.isfinite(default_ttl_seconds)
+            or default_ttl_seconds <= 0
+        ):
+            raise ValueError("max_entries, max_bytes, and finite default_ttl_seconds must be positive")
         self._max_entries = int(max_entries)
         self._max_bytes = int(max_bytes)
         self._default_ttl = float(default_ttl_seconds)

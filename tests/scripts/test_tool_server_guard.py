@@ -224,11 +224,23 @@ class TestRuntimePrimitives(unittest.TestCase):
             ("CE-MCP-EXEC-001", "import builtins\nbuiltins.eval('1')\n"),
             ("CE-MCP-ARG-001", "import subprocess\ndef f(extra_args):\n    validate_args([])\n    cmd = ['tool'] + extra_args\n    subprocess.run(cmd, shell=False)\n"),
             ("CE-MCP-PATH-001", "from pathlib import Path\ndef f(rel_path):\n    p = Path(rel_path)\n    return p.read_text()\n"),
+            ("CE-MCP-PATH-001", "def f(root, p):\n    safe = resolve_confined_path(root, p)\n    return open(p).read()\n"),
+            ("CE-MCP-SHELL-001", "import os\nimport os.path\ndef f():\n    os.system('id')\n"),
+            ("CE-MCP-PATH-001", "import os\nimport os.path\ndef f(user_path):\n    os.remove(user_path)\n"),
+            ("CE-MCP-ARG-001", "import subprocess\ndef f(extra_args):\n    subprocess.run(args=['tool'] + extra_args, shell=False)\n"),
             ("CE-MCP-AUTH-001", "from http.server import HTTPServer\nHTTPServer(('', 8000), object)\n"),
         )
         for expected_rule, code in samples:
             rules = {f.rule_id for f in guard.scan_python_tool_server("s.py", source=code)}
             self.assertIn(expected_rule, rules, code)
+        with self.assertRaises(ValueError):
+            guard.ContextTTLCache(default_ttl_seconds=float("nan"))
+        if hasattr(os, "mkfifo"):
+            with tempfile.TemporaryDirectory() as tmp:
+                fifo = Path(tmp) / "pipe.py"
+                os.mkfifo(fifo)
+                with self.assertRaises(ValueError):
+                    guard.scan_python_tool_server(fifo)
 
     def test_resolve_confined_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

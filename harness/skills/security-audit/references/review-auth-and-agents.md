@@ -1,30 +1,30 @@
 # Security Review: Web Auth & AI Agents
 
-Cite web auth findings with OWASP ASVS 5.0.0 (`v5.0.0-V<ch>.<sec>`) and CWE ids per [security-pyramid.md](security-pyramid.md). For AI system design baselines, pair with [ai-llm-agent-architecture.md](../../data-and-ai-systems/references/ai-llm-agent-architecture.md) and [mcp-hooks-and-trust.md](../../grok-host-hardening/references/mcp-hooks-and-trust.md).
+Cite OWASP ASVS 5.0.0 (`v5.0.0-V<ch>.<sec>`) and CWE ids per [security-pyramid.md](security-pyramid.md). Pair with [ai-llm-agent-architecture.md](../../data-and-ai-systems/references/ai-llm-agent-architecture.md) and [mcp-hooks-and-trust.md](../../grok-host-hardening/references/mcp-hooks-and-trust.md).
 
 ## 1. Web Auth & Parsing Boundaries (ASVS 5.0.0)
 
-- **Router vs authorizer parsing (`v5.0.0-V8.2`, `v5.0.0-V8.3`):** Compare how middleware/proxies and route handlers normalize paths, trailing slashes, `%2f` encoding, case sensitivity, and HTTP method overrides (`X-HTTP-Method-Override`). A mismatch lets an unguarded path reach a protected handler.
-- **Reset & account recovery (`v5.0.0-V6.4`, CWE-640):** Verify recovery tokens use CSPRNG entropy, short TTL, single-use invalidation on redeem, per-account rate limits, no user-enumeration oracle, and revoke existing sessions after credential reset.
-- **Session & token lifecycle (`v5.0.0-V7.2`, `v5.0.0-V7.4`, `v5.0.0-V9.1`, `v5.0.0-V9.2`):** Confirm logout and password/role changes revoke server-side sessions or refresh tokens; check JWTs reject `alg=none`, pin expected algorithms, and validate `iss`, `aud`, and `exp`.
-- **OAuth & SSO (`v5.0.0-V10.2`, `v5.0.0-V10.3`, `v5.0.0-V10.5`):** Enforce `state` + PKCE, exact-match `redirect_uri` (no wildcard or prefix match), `iss`/`aud` verification, and verified-email checks before auto-linking an external identity to a local account.
-- **Volatile Heap BYOK & Visitor Quota Attribution (`v5.0.0-V7.2`, CWE-922):** Store user-supplied BYOK API keys strictly in volatile JS heap state (`useState`, purging legacy `localStorage`/`sessionStorage` keys on mount). Lazy-load browser-direct Google OAuth (GIS) on interaction (`0 B` initial bundle), hold short-lived OAuth tokens only in `sessionStorage` (never forwarded to proxy endpoints), and pass the visitor's GCP quota project via `x-goog-user-project` (or allowlisted `peruserquota`) so calls never bill the OAuth app owner's project.
-- **Stateless Edge `/api/llm-proxy` (`v5.0.0-V8.2`, CWE-209):** Enforce `ALLOWED_PROD_ORIGINS`, per-IP rate limits, server-locked system-prompt RAG context (`HTTP 400` on client prompt/endpoint override attempts), `Cache-Control: no-store`, and `[REDACTED]` token scrubbing on upstream errors.
+- **Router vs authorizer parsing (`v5.0.0-V8.2`, `V8.3`):** Compare path normalization, trailing slashes, `%2f`, case sensitivity, and `X-HTTP-Method-Override` between middleware and handlers.
+- **Reset & recovery (`v5.0.0-V6.4`, CWE-640):** Require CSPRNG entropy, short TTL, single-use redeem, rate limits, no user-enumeration oracle, and session revocation on reset.
+- **Session & tokens (`v5.0.0-V7.2`, `V7.4`, `V9.1`, `V9.2`):** Revoke server sessions on logout/password/role changes; reject JWT `alg=none`, pin algorithms, validate `iss`, `aud`, and `exp`.
+- **OAuth & SSO (`v5.0.0-V10.2`, `V10.3`, `V10.5`):** Enforce `state` + PKCE, exact `redirect_uri`, `iss`/`aud` checks, and verified email before account auto-linking.
+- **Volatile BYOK & quota (`v5.0.0-V7.2`, CWE-922):** Keep BYOK keys only in heap state (`useState`, purge legacy storage). Lazy-load GIS OAuth, hold short-lived tokens in `sessionStorage` only (never proxied), and pass `x-goog-user-project` so callers bill their own quota.
+- **Edge `/api/llm-proxy` (`v5.0.0-V8.2`, CWE-209):** Enforce `ALLOWED_PROD_ORIGINS`, per-IP rate limits, server-locked RAG system prompt (`HTTP 400` on override), `Cache-Control: no-store`, and `[REDACTED]` error scrubbing.
 
 ## 2. AI Agent, Tool & MCP Boundaries
 
-- **Per-user tool permissions:** Confirm every tool invoked by an agent executes with the **end user's** scoped credentials or explicit capability token, never an ambient high-privilege service account that bypasses user ACLs.
-- **Action-bound human approval:** High-impact approvals must bind the **exact tool, target, and arguments** shown to the human (preventing argument substitution or blanket approvals that cover unintended writes).
-- **Untrusted content triggering tools:** Treat retrieved documents, emails, web pages, issue bodies, and PR comments as untrusted data. Flag any path where model output derived from untrusted text directly invokes state-changing, outbound, or shell tools without schema validation and policy gates.
-- **Retrieval ACL filtering:** Verify vector, full-text, and graph queries filter by caller tenant/ACL *before* chunks enter the model prompt.
-- **MCP & plugin trust:** Check that MCP servers/plugins are pinned, declare explicit read/write scopes, and cannot shadow built-in tools or read unlisted secrets.
-- **Privileged repository files:** Flag agent write paths that can modify CI workflows (`.github/workflows/*`), git hooks, or agent instruction files (`AGENTS.md`, `SKILL.md`, `.grok/`) without owner approval, and treat instruction-like text arriving from a reviewed repo as untrusted input.
+- **Per-user tool permissions:** Execute tools with the **end user's** scoped credentials, never an ambient high-privilege service account.
+- **Action-bound approval:** Bind human approval to the **exact tool, target, and arguments** shown (no substitution or blanket writes).
+- **Untrusted content:** Treat retrieved docs, emails, web pages, issues, and PR comments as untrusted data; gate model-derived state-changing, outbound, or shell calls behind schema validation and policy.
+- **Retrieval ACLs:** Filter vector, full-text, and graph queries by caller tenant/ACL *before* prompt injection.
+- **MCP & plugin trust:** Pin servers/plugins, declare read/write scopes, prevent tool shadowing or unlisted secret reads.
+- **Privileged repo files:** Require owner approval before modifying `.github/workflows/*`, git hooks, `AGENTS.md`, `SKILL.md`, or `.grok/`; treat reviewed repo text as untrusted.
 
 ### 2.1 Tool-Server AST Invariants (`tool_server_guard.py`)
 
-When auditing Python MCP or companion daemon tool servers, run `addons/secure-by-design/scripts/tool_server_guard.py` (see opt-in `addons/secure-by-design/skills/mcp-tool-server-hardening/SKILL.md`) and verify:
+Run `addons/secure-by-design/scripts/tool_server_guard.py` (opt-in `addons/secure-by-design/skills/mcp-tool-server-hardening/SKILL.md`) on Python MCP/daemon servers:
 
-1. **No shell execution (`CE-MCP-SHELL-001/002`, CWE-78, `v5.0.0-V5.3.8`):** Reject `os.system`/`os.popen`/`commands.get*`, `subprocess.*(..., shell=True)`, and `create_subprocess_shell`; require `shell=False` with allowlisted executables and `--` operand separator (`BoundedSubprocessRunner`).
-2. **No raw argument pass-through (`CE-MCP-ARG-001`, CWE-88, `v5.0.0-V5.3.8`):** Reject unvalidated `additional_args`/`extra_args`/`raw_args`/`cli_args` forwarded into `subprocess.*` or command lists without flag allowlist validation.
-3. **Authenticated routes & non-wildcard binds (`CE-MCP-AUTH-001`, CWE-287, `v5.0.0-V8.2`):** Require explicit auth guards/dependencies on every route handler and reject wildcard `0.0.0.0`/`::` daemon binds without an enforced upstream auth boundary.
-4. **Confined file paths & no dynamic exec (`CE-MCP-PATH-001`, CWE-22, `v5.0.0-V5.3.2`; `CE-MCP-EXEC-001`, CWE-94, `v5.0.0-V5.3.8`):** Require `resolve_confined_path(root, candidate)` before file-manager operations and forbid `eval`/`exec`/`compile` on tool inputs.
+1. **No shell (`CE-MCP-SHELL-001/002`, CWE-78, `V5.3.8`):** Reject `os.system`/`popen`/`startfile`, `subprocess.*(..., shell=True)`, `create_subprocess_shell`; require `shell=False`, allowlists, and `--` (`BoundedSubprocessRunner`).
+2. **No raw args (`CE-MCP-ARG-001`, CWE-88, `V5.3.8`):** Block unvalidated `additional_args`/`extra_args`/`raw_args`/`cli_args` forwarded to `subprocess.*` or command lists.
+3. **Auth & binds (`CE-MCP-AUTH-001`, CWE-287, `V8.2`):** Require auth guards on route handlers and reject wildcard `0.0.0.0`/`::`/`""` binds without upstream auth.
+4. **Paths & exec (`CE-MCP-PATH-001`, CWE-22, `V5.3.2`; `CE-MCP-EXEC-001`, CWE-94, `V5.3.8`):** Require `resolve_confined_path(root, candidate)` before file ops; forbid `eval`/`exec`/`compile`.

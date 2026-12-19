@@ -94,7 +94,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | datetime | stdlib | 4,45,75,87,91,103,133,145,152,156,157,158,159,163,170,176,184,199,200,204,205,231,237,257,267,270,274,286,310,332,341,351,352,358 | required | all | python | runtime | fails closed |
 | difflib | stdlib | 17,20,33,44,115,316 | required | all | python | runtime | fails closed |
 | email | stdlib | 351,352 | required | all | python | runtime | fails closed |
-| errno | stdlib | 47,69,74,76,77,83,84,87,96,125,152,184,254,362 | required | all | python | runtime | fails closed |
+| errno | stdlib | 46,47,69,74,76,77,83,84,87,96,125,152,184,254,362 | required | all | python | runtime | fails closed |
 | fcntl | stdlib | 70,82,96,125,152,154,170,206,249,250,291,359 | required | all | python | runtime | fails closed |
 | fnmatch | stdlib | 20,150,275,304,351,352 | required | all | python | runtime | fails closed |
 | functools | stdlib | 222,242 | required | all | python | runtime | fails closed |
@@ -131,7 +131,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | socket | stdlib | 1,78,131,203,293,320,325,326,351,352 | required | all | python | runtime | fails closed |
 | sqlite3 | stdlib | 128,133,143,152,156,157,184,219,220,239,263,264,270,284,291,293,299,300 | required | all | python | runtime | fails closed |
 | ssl | stdlib | 152,351,352 | required | all | python | runtime | fails closed |
-| stat | stdlib | 47,95,96,99,106,125,150,152,169,176,184,191,211,271,292,306,312,341,360 | required | all | python | runtime | fails closed |
+| stat | stdlib | 46,47,95,96,99,106,125,150,152,169,176,184,191,211,271,292,306,312,341,360 | required | all | python | runtime | fails closed |
 | statistics | stdlib | 17,22,44,53,62,148 | required | all | python | runtime | fails closed |
 | struct | stdlib | 3,17,30,33,35,172,250 | required | all | python | runtime | fails closed |
 | subprocess | stdlib | 1,5,17,20,27,28,32,46,53,55,62,69,70,74,87,90,91,94,95,96,98,99,100,111,116,126,129,131,133,134,135,136,139,143,144,150,152,155,157,160,165,168,169,170,172,176,184,191,199,200,203,206,208,209,211,214,215,216,219,222,230,233,239,248,249,251,252,253,254,255,263,266,270,271,275,280,283,288,289,291,296,303,304,306,310,312,313,316,321,323,326,327,332,334,335,341,345,351,352,356,358,362,363 | required | all | python | runtime | fails closed |
