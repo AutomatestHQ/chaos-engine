@@ -775,7 +775,7 @@
       ],
       "kind": "ritual",
       "scope": "status",
-      "effect": "Runs X consecutive Plan, Do+Check (single mega PR), Act, and Loop turns while preserving inner PDCA cap = 3.",
+      "effect": "Runs X consecutive Plan, Do+Check (one consolidated mega PR where applicable), Act, and Loop turns while preserving inner PDCA cap = 3.",
       "enforced_by": "prose",
       "code_refs": [],
       "prose_refs": [

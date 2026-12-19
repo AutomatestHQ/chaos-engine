@@ -1,6 +1,6 @@
 ---
 name: chaos-engine
-description: "Use at task start: ChaosEngine router for main threads & delegates."
+description: "Use at task start: ChaosEngine router (main & delegates)."
 license: MIT
 ---
 
@@ -14,8 +14,8 @@ Hosts: 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host tar
 
 ## Triage
 
-Trivial: 1-line; No plan document. Scoped: 2 options. Big/Vague: Architect Rephrase→Respec→Replan→Confirm (`ce-plan/v1`).
-Issue: `gh issue view <N>`. 1x: `chaos-engine tool self-heal`, `chaos-engine tool update-check --once`. Sticky task tracker is enabled by default (`plan.pane_mode`, `active-checklist.md` under `chaos-engine tool state-path`).
+Trivial: 1-line; No plan document. Scoped: 2 options. Big/Vague: Architect Rephrase->Respec->Replan->Confirm (`ce-plan/v1`).
+Issue: `gh issue view <N>`. 1x: `chaos-engine tool self-heal`, `chaos-engine tool update-check --once`. Sticky task tracker is enabled by default (`plan.pane_mode`, `active-checklist.md` in `chaos-engine tool state-path`).
 Run `tool.py retrieve --store mempalace`, `tool.py brain explain`; record `retrieve: used|skipped(<reason>)` ([brain](../brain-retrieval/SKILL.md), [retrieve-first](../../references/retrieve-first.md)).
 
 ## Implement
@@ -25,12 +25,12 @@ Architect sets design boundary; Ponytail minimizes inside it; Caveman fragments 
 
 ### Delegation ladder
 
-`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid, lowest viable tier; receipt rules in cycle.
+`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid, lowest viable tier; receipts in cycle.
 
 ## Check and deliver
 
-Branch/worktree -> PR -> review -> Ready (`chaos-engine tool pre-done`). PDCA cap is 3, not a quota. Do review 1 with the self-accept push: one fresh-context adversarial review; hard-to-reverse: 2 sequential. A second failed review ends the chain. The gate refuses another. Review with no product-file change is not a stall while delegate-log progress counts. A pending check is not success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Two-Strike -> `chaos-engine tool architect replan`. `X`-turn PDCA: [cycle](../../references/delivery-cycle.md#x-turn-pdca-loop).
+Branch/worktree -> one consolidated mega PR per cycle where applicable -> review -> Ready (`chaos-engine tool pre-done`). PDCA cap is 3, not a quota. Do review 1 with the self-accept push: one fresh-context adversarial review; hard-to-reverse: 2 sequential. A second failed review ends the chain. The gate refuses another. Review: no product-file change != stall; delegate-log progress. A pending check is not success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Two-Strike -> `chaos-engine tool architect replan`. `X`-turn PDCA: [cycle](../../references/delivery-cycle.md#x-turn-pdca-loop).
 
 ## Route
 
-Route via `agentskills.io` frontmatter, `chaos-engine tool brain skill "<intent>"`, or zero-LLM `chaos-engine tool brain catalog` (`tool.py catalog`).
+Via `agentskills.io` frontmatter, `chaos-engine tool brain skill "<intent>"`, or zero-LLM `chaos-engine tool brain catalog` (`tool.py catalog`).

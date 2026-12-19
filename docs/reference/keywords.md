@@ -81,7 +81,7 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 | `PDCA cap`, `self-accept push` | At most three Plan-Do-Check-Act iterations. Review 1 starts with the self-accept push. | prose | PDCA cap | [owner](../../harness/references/delivery-cycle.md#L1) |
 | `person-only attestation` | The agent will not sit an exam or feed live answers. | prose | person-only attestation | [owner](../../harness/companions/ethics-card.md#L1) |
 | `step back`, `push back` | After two failed attempts, re-plan. Push back on a risky pick. | prose | step back | [owner](../../harness/identity.md#principles) |
-| `X-turn PDCA loop`, `consecutive PDCA turns` | Runs X consecutive Plan, Do+Check (single mega PR), Act, and Loop turns while preserving inner PDCA cap = 3. | prose | run a 5-turn PDCA loop | [owner](../../harness/references/delivery-cycle.md#x-turn-pdca-loop) |
+| `X-turn PDCA loop`, `consecutive PDCA turns` | Runs X consecutive Plan, Do+Check (one consolidated mega PR where applicable), Act, and Loop turns while preserving inner PDCA cap = 3. | prose | run a 5-turn PDCA loop | [owner](../../harness/references/delivery-cycle.md#x-turn-pdca-loop) |
 
 ## Routes
 
