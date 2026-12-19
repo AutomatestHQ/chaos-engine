@@ -340,10 +340,19 @@ class ContinuationEngine495Test(unittest.TestCase):
             )
             with self.assertRaises(subprocess.TimeoutExpired):
                 lr._run_with_heartbeat([sys.executable, "-c", child_code], cwd=str(root), env=os.environ.copy(), prompt="", timeout=1.0, heartbeat=None)
-            if os.name == "posix" and pid_file.is_file():
-                # assert-justified: polling ProcessLookupError or zombie Z avoids unreaped-grandchild CI race
-                gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            if os.name == "posix":
+                # assert-justified: polling pid_file + ProcessLookupError/zombie Z avoids unreaped-grandchild CI race
                 import time as _t
+                pid_deadline = _t.monotonic() + 2.0
+                pid_text = ""
+                while _t.monotonic() < pid_deadline:
+                    if pid_file.is_file():
+                        pid_text = pid_file.read_text(encoding="utf-8").strip()
+                        if pid_text.isdigit():
+                            break
+                    _t.sleep(0.05)  # allow-sleep: wait briefly for grandchild PID file write before reap check
+                self.assertTrue(pid_text.isdigit(), f"child script never wrote numeric grandchild PID file: {pid_text!r}")
+                gc_pid = int(pid_text)
                 dead = False
                 deadline = _t.monotonic() + 3.0
                 while _t.monotonic() < deadline:

@@ -206,7 +206,6 @@ def test_user_payload_ships_runtime_ci_scripts_and_runs_qualify_and_ce_version(t
 
 
 def test_missing_eval_suite_gives_actionable_error(tmp_path: Path) -> None:
-    # assert-justified: load() already enforces spec and loader are non-null
     import shutil
 
     hooks_dir = tmp_path / "overlay" / "hooks"

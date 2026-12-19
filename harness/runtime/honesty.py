@@ -193,7 +193,10 @@ def save(path: Path, payload: dict) -> None:
 
 def load(path: Path) -> dict:
     """Read a receipt. Older schemas migrate in memory and are not rewritten."""
-    raw = json.loads(atomic_io.read_regular_file(Path(path), limit=4 * 1024 * 1024).decode("utf-8"))
+    target = Path(path)
+    if target.is_symlink():
+        raise OSError(f"refusing symlink receipt target: {target}")
+    raw = json.loads(atomic_io.read_regular_file(target, limit=4 * 1024 * 1024).decode("utf-8"))
     if not isinstance(raw, dict):
         raise HonestyError("receipt must be an object")
     version = raw.get("schemaVersion") or 0

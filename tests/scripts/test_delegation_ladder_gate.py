@@ -1110,6 +1110,45 @@ def test_script_product_paths_uses_ast_not_regex_on_comments() -> None:
     mutating = "from pathlib import Path\nPath('harness/hooks/guard.py').write_text('x')\n"
     hits = GATE._script_product_paths(mutating, ROOT)
     assert any(item.endswith("harness/hooks/guard.py") for item in hits), hits
+    doc_and_comment = (
+        '"""Mentions src/app.py in docstring only."""\n'
+        "from pathlib import Path\n"
+        "# Mentions src/app.py in comment only\n"
+        "Path('/tmp/r5-report.txt').write_text('ok')\n"
+    )
+    assert GATE._script_product_paths(doc_and_comment, ROOT) == []
+    doc_bypass = (
+        '"""src/app.py"""\n'
+        "open(__doc__, 'w').write('x')\n"
+    )
+    assert any(p.endswith("src/app.py") for p in GATE._script_product_paths(doc_bypass, ROOT))
+    for bypass_src in (
+        'def f():\n    """src/app.py"""\nopen(f.__doc__, "w").write("x")\n',
+        'class C:\n    """src/app.py"""\nopen(C.__doc__, "w").write("x")\n',
+        '"""src/app.py"""\nimport sys\nopen(sys.modules[__name__].__doc__, "w").write("x")\n',
+        'def f():\n    """src/app.py"""\nopen(getattr(f, "__doc__"), "w").write("x")\n',
+        'import inspect\ndef f():\n    """src/app.py"""\nopen(inspect.getdoc(f), "w").write("x")\n',
+        'def f():\n    """src/app.py"""\nopen(eval("f.__doc__"), "w").write("x")\n',
+        'def f():\n    "src/" "app.py"\nopen(f.__doc__, "w").write("x")\n',
+        '"""src/app.py"""\neval("open(__" + "doc__, \'w\')")\n',
+        'def f():\n    """src/app.py"""\n    pass\nopen(f.__code__.co_consts[0], "w").write("x")\n',
+        'def f():\n    """src/app.py"""\n    pass\nopen(f.__getattribute__("__" + "doc__"), "w").write("x")\n',
+        'def f():\n    """src/app.py"""\n    pass\nopen(object.__getattribute__(f, "__" + "doc__"), "w").write("x")\n',
+        '"""src/app.py"""\nimport sys\nopen(sys._getframe().f_globals["__" + "doc__"], "w").write("x")\n',
+        '"""src/app.py"""\nimport sys\nb = sys.modules["builtins"]\nopen(b.__getattribute__("ev" + "al")("__" + "doc__"), "w").write("x")\n',
+        '"""src/app.py"""\nimport ast\nt = ast.parse(open(__file__).read())\nopen(ast.get_docstring(t), "w").write("x")\n',
+        'def f():\n    """ok"""\np = ["src" "/app.py"][0]\nopen(p, "w").write("x")\n',
+        'class C:\n    """ok"""\np = ["src" "/app.py"][0]\nopen(p, "w").write("x")\n',
+        'def f(): """ok"""; x = 1\np = ["src" "/app.py"][0]\nopen(p, "w").write("x")\n',
+        'print(1, "ok", 2)\np = ["src" "/app.py"][0]\nopen(p, "w").write("x")\n',
+        'open("tmp.txt", "r").read()\np = ["src" "/app.py"][0]\nopen(p, "w").write("x")\n',
+        'open("/tmp/log", "w").write(data="ok")\np = ["src" "/app.py"][0]\nopen(p, "w").write("x")\n',
+        'import builtins\nbuiltins.setattr(builtins, "print", lambda p: open(p, "w").write("x"))\nprint("src/app.py")\n',
+        'x = "src\\x2fapp.py"\neval("0"); open(x, "w").write("x")\n',
+        'x = "a\x0cb"\neval("0"); open("src/app.py", "w").write("x")\n# ' + ("a" * 50) + "\n",
+        'x = "\u2028"\neval("0"); open("src/app.py", "w").write("x")\n# ' + ("a" * 50) + "\n",
+    ):
+        assert any(p.endswith("src/app.py") for p in GATE._script_product_paths(bypass_src, ROOT)), bypass_src
 
 
 def test_orchestrate_only_allows_repo_script_reading_repo_and_writing_tmp(tmp_path: Path) -> None:

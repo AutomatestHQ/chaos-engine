@@ -204,3 +204,11 @@ def test_mcp_lease_validates_entry_and_read_resource_policy_984(tmp_path: Path) 
     client.request = lambda *_a, **_k: {"contents": [{"uri": "file:///a", "mimeType": "text/plain", "text": "x" * 200}]}
     out = client.read_resource("file:///a", 5)
     assert "content" not in out and len(out["contents"][0]["text"].encode("utf-8")) <= 16
+    client.request = lambda *_a, **_k: {
+        "contents": [
+            {"uri": "file:///b", "mimeType": "application/octet-stream", "blob": "a" * 12},
+            {"uri": "file:///t", "mimeType": "text/plain", "text": "x" * 20},
+        ]
+    }
+    mixed = client.read_resource("file:///b", 5)
+    assert len(mixed["contents"][1]["text"].encode("utf-8")) == 4

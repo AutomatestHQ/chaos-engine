@@ -2376,16 +2376,24 @@ _READONLY_PATH_METHODS = frozenset({
 
 
 def _mask_non_target_py_literals(source: str) -> str:
-    """Blank literal strings passed purely as print(), .write*() content, or readonly path probes."""
+    """Blank `#` comments and literal strings passed purely as print(), .write*() content, or readonly path probes."""
+    masked, _tree, _masked_ids = _mask_non_target_py_literals_info(source)
+    return masked
+
+
+def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, set[int]]:
+    """Return (masked_source, ast_tree, masked_constant_node_ids); docstrings stay unmasked for fail-closed fallback."""
     import ast
 
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, TypeError):
-        return source
+        return source, None, set()
+    if any(ch in source for ch in "\f\v\x1c\x1d\x1e\x85\u2028\u2029"):
+        return source, tree, set()
     lines = source.splitlines(keepends=True)
     if not lines:
-        return source
+        return source, tree, set()
     line_bytes = [ln.encode("utf-8") for ln in lines]
     offsets = [0]
     for ln in lines:
@@ -2412,10 +2420,13 @@ def _mask_non_target_py_literals(source: str) -> str:
         end = offsets[end_lineno - 1] + _byte_col_to_char(end_lineno - 1, end_col)
         return (start, end) if 0 <= start < end <= len(source) else None
 
+    masked_ids: set[int] = set()
+
     def _collect_literal_arg(node, out_spans: list[tuple[int, int]]) -> None:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if sp := _span(node):
                 out_spans.append(sp)
+                masked_ids.add(id(node))
         elif isinstance(node, ast.JoinedStr):
             parent_span = _span(node)
             has_fv = any(isinstance(part, ast.FormattedValue) for part in node.values)
@@ -2426,6 +2437,7 @@ def _mask_non_target_py_literals(source: str) -> str:
                         if has_fv and parent_span is not None and sp == parent_span:
                             continue
                         out_spans.append(sp)
+                        masked_ids.add(id(part))
 
     def _collect_path_ctor_literals(node, out_spans: list[tuple[int, int]]) -> None:
         if isinstance(node, (ast.Constant, ast.JoinedStr)):
@@ -2473,13 +2485,29 @@ def _mask_non_target_py_literals(source: str) -> str:
                 rebound.add(bound)
         elif (
             isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id in {"setattr", "globals", "locals", "vars"}
+            and (
+                (isinstance(node.func, ast.Name) and node.func.id in {"setattr", "globals", "locals", "vars"})
+                or (isinstance(node.func, ast.Attribute) and node.func.attr in {"setattr", "globals", "locals", "vars"})
+            )
         ):
-            return source
+            return source, tree, set()
 
     pa = _prompt_ast()
     spans: list[tuple[int, int]] = []
+    import io as _io
+    import tokenize as _tokenize
+
+    try:
+        for tok in _tokenize.generate_tokens(_io.StringIO(source, newline="").readline):
+            if tok.type == _tokenize.COMMENT:
+                r1, c1 = tok.start
+                r2, c2 = tok.end
+                if 1 <= r1 <= len(lines) and 1 <= r2 <= len(lines):
+                    s_off, e_off = offsets[r1 - 1] + c1, offsets[r2 - 1] + c2
+                    if 0 <= s_off < e_off <= len(source) and source[s_off:e_off].startswith("#"):
+                        spans.append((s_off, e_off))
+    except (_tokenize.TokenError, IndentationError):
+        pass
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -2514,13 +2542,30 @@ def _mask_non_target_py_literals(source: str) -> str:
                 for arg in node.args:
                     _collect_literal_arg(arg, spans)
     if not spans:
-        return source
+        return source, tree, masked_ids
     buf = list(source)
     for start, end in spans:
         for i in range(start, end):
             if buf[i] != "\n":
                 buf[i] = " "
-    return "".join(buf)
+    return "".join(buf), tree, masked_ids
+
+
+def _ast_constant_paths(tree: object | None, masked_ids: set[int]) -> list[str]:
+    """Extract unmasked AST string constants (implicit concat and escape-decoded paths)."""
+    import ast
+
+    if tree is None:
+        return []
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in masked_ids:
+            val = node.value
+            if ("/" in val or "\\" in val) and len(val) <= 512:
+                cand = val.strip()
+                if cand and "\n" not in cand and "\r" not in cand and cand not in found:
+                    found.append(cand)
+    return found
 
 
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
@@ -2533,8 +2578,11 @@ def _script_product_paths(source: str, cwd: Path) -> list[str]:
     if ast_paths is not None:
         candidates = ast_paths
     else:
-        masked = _mask_non_target_py_literals(source)
+        masked, tree, masked_ids = _mask_non_target_py_literals_info(source)
         candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
+        for extra in _ast_constant_paths(tree, masked_ids):
+            if extra not in candidates:
+                candidates.append(extra)
     found: list[str] = []
     for raw in candidates:
         named = _product_edit_path(raw, cwd)
