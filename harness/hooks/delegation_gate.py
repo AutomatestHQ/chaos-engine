@@ -2383,6 +2383,8 @@ def _mask_non_target_py_literals(source: str) -> str:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, TypeError):
         return source
+    if any(ch in source for ch in "\f\v\x1c\x1d\x1e\x85\u2028\u2029"):
+        return source
     lines = source.splitlines(keepends=True)
     if not lines:
         return source
@@ -2479,23 +2481,41 @@ def _mask_non_target_py_literals(source: str) -> str:
             return source
 
     pa = _prompt_ast()
-    uses_doc = any(isinstance(n, ast.Name) and n.id == "__doc__" for n in ast.walk(tree))
+    _doc_risk_names = frozenset({
+        "__doc__", "__dict__", "getattr", "attrgetter", "getdoc", "cleandoc",
+        "inspect", "eval", "exec", "compile", "__import__",
+    })
+    allow_doc_mask = not any(
+        (isinstance(n, ast.Name) and n.id in _doc_risk_names)
+        or (isinstance(n, ast.Attribute) and n.attr in _doc_risk_names)
+        or (isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in {"__doc__", "__dict__"})
+        or (
+            isinstance(n, (ast.Import, ast.ImportFrom))
+            and (
+                (getattr(n, "module", None) or "").split(".", 1)[0] == "inspect"
+                or any(a.name.split(".", 1)[0] in _doc_risk_names for a in n.names)
+            )
+        )
+        for n in ast.walk(tree)
+    )
     spans: list[tuple[int, int]] = []
     import io as _io
     import tokenize as _tokenize
 
     try:
-        for tok in _tokenize.generate_tokens(_io.StringIO(source).readline):
+        for tok in _tokenize.generate_tokens(_io.StringIO(source, newline="").readline):
             if tok.type == _tokenize.COMMENT:
                 r1, c1 = tok.start
                 r2, c2 = tok.end
                 if 1 <= r1 <= len(lines) and 1 <= r2 <= len(lines):
-                    spans.append((offsets[r1 - 1] + c1, offsets[r2 - 1] + c2))
+                    s_off, e_off = offsets[r1 - 1] + c1, offsets[r2 - 1] + c2
+                    if 0 <= s_off < e_off <= len(source) and source[s_off:e_off].startswith("#"):
+                        spans.append((s_off, e_off))
     except (_tokenize.TokenError, IndentationError):
         pass
     for node in ast.walk(tree):
         if (
-            not uses_doc
+            allow_doc_mask
             and isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
             and node.body
             and isinstance(node.body[0], ast.Expr)
@@ -2547,6 +2567,25 @@ def _mask_non_target_py_literals(source: str) -> str:
     return "".join(buf)
 
 
+def _ast_constant_paths(source: str) -> list[str]:
+    """Extract string constants (catching implicit concat like ``"src/" "app.py"``)."""
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, TypeError):
+        return []
+    found: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            val = node.value
+            if ("/" in val or "\\" in val) and len(val) <= 512:
+                cand = val.strip()
+                if cand and "\n" not in cand and "\r" not in cand and cand not in found:
+                    found.append(cand)
+    return found
+
+
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
     pa = _prompt_ast()
     if pa.inline_python_is_readonly(source):
@@ -2559,6 +2598,9 @@ def _script_product_paths(source: str, cwd: Path) -> list[str]:
     else:
         masked = _mask_non_target_py_literals(source)
         candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
+        for extra in _ast_constant_paths(masked):
+            if extra not in candidates:
+                candidates.append(extra)
     found: list[str] = []
     for raw in candidates:
         named = _product_edit_path(raw, cwd)

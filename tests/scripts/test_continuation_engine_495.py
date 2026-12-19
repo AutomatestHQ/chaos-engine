@@ -344,10 +344,15 @@ class ContinuationEngine495Test(unittest.TestCase):
                 # assert-justified: polling pid_file + ProcessLookupError/zombie Z avoids unreaped-grandchild CI race
                 import time as _t
                 pid_deadline = _t.monotonic() + 2.0
-                while not pid_file.is_file() and _t.monotonic() < pid_deadline:
+                pid_text = ""
+                while _t.monotonic() < pid_deadline:
+                    if pid_file.is_file():
+                        pid_text = pid_file.read_text(encoding="utf-8").strip()
+                        if pid_text.isdigit():
+                            break
                     _t.sleep(0.05)  # allow-sleep: wait briefly for grandchild PID file write before reap check
-                self.assertTrue(pid_file.is_file(), "child script never wrote grandchild PID file")
-                gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
+                self.assertTrue(pid_text.isdigit(), f"child script never wrote numeric grandchild PID file: {pid_text!r}")
+                gc_pid = int(pid_text)
                 dead = False
                 deadline = _t.monotonic() + 3.0
                 while _t.monotonic() < deadline:

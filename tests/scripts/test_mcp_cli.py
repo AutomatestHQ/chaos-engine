@@ -211,4 +211,4 @@ def test_mcp_lease_validates_entry_and_read_resource_policy_984(tmp_path: Path) 
         ]
     }
     mixed = client.read_resource("file:///b", 5)
-    assert len(mixed["contents"][1]["text"].encode("utf-8")) <= 4
+    assert len(mixed["contents"][1]["text"].encode("utf-8")) == 4

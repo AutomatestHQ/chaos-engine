@@ -1122,6 +1122,19 @@ def test_script_product_paths_uses_ast_not_regex_on_comments() -> None:
         "open(__doc__, 'w').write('x')\n"
     )
     assert any(p.endswith("src/app.py") for p in GATE._script_product_paths(doc_bypass, ROOT))
+    for bypass_src in (
+        'def f():\n    """src/app.py"""\nopen(f.__doc__, "w").write("x")\n',
+        'class C:\n    """src/app.py"""\nopen(C.__doc__, "w").write("x")\n',
+        '"""src/app.py"""\nimport sys\nopen(sys.modules[__name__].__doc__, "w").write("x")\n',
+        'def f():\n    """src/app.py"""\nopen(getattr(f, "__doc__"), "w").write("x")\n',
+        'import inspect\ndef f():\n    """src/app.py"""\nopen(inspect.getdoc(f), "w").write("x")\n',
+        'def f():\n    """src/app.py"""\nopen(eval("f.__doc__"), "w").write("x")\n',
+        'def f():\n    "src/" "app.py"\nopen(f.__doc__, "w").write("x")\n',
+        '"""src/app.py"""\neval("open(__" + "doc__, \'w\')")\n',
+        'x = "a\x0cb"\neval("0"); open("src/app.py", "w").write("x")\n# ' + ("a" * 50) + "\n",
+        'x = "\u2028"\neval("0"); open("src/app.py", "w").write("x")\n# ' + ("a" * 50) + "\n",
+    ):
+        assert any(p.endswith("src/app.py") for p in GATE._script_product_paths(bypass_src, ROOT)), bypass_src
 
 
 def test_orchestrate_only_allows_repo_script_reading_repo_and_writing_tmp(tmp_path: Path) -> None:

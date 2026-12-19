@@ -159,6 +159,7 @@ def test_handoff_delivery_and_placeholder_evidence_976():
         assert handoff_receipt.is_placeholder_evidence(good) is False, good
     assert handoff_receipt.is_placeholder_evidence("pending   details clipped", max_chars=7) is True
     assert handoff_receipt.is_placeholder_evidence("to be verified later", max_chars=8) is True
+    assert handoff_receipt.is_placeholder_evidence(123) is True
     assert handoff_receipt.verify_delivery({"eventIds": [True]}, seen_event_ids=[1])["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({})["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({"deliveryId": did.upper()}, expected_delivery_id=did)["ok"] is True
@@ -184,10 +185,10 @@ def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monk
         link.symlink_to(real)
         with pytest.raises(OSError):
             honesty.load(link)
-        monkeypatch.setattr(atomic_io.os, "O_NOFOLLOW", 0, raising=False)
-        with pytest.raises(OSError, match="symlink"):
-            honesty.load(link)
-        assert handoff_receipt.is_placeholder_evidence(123) is True
+        with monkeypatch.context() as mp:
+            mp.setattr(atomic_io.os, "O_NOFOLLOW", 0, raising=False)
+            with pytest.raises(OSError, match="symlink"):
+                honesty.load(link)
         with pytest.raises(OSError):
             honesty.save(link, {"schemaVersion": 1, "coverage": "complete", "checks": []})
         assert link.is_symlink()

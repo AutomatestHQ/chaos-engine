@@ -52,7 +52,7 @@ def _validate_event_ids(event_ids: list[int] | None) -> list[int] | None:
     return sorted(cleaned)
 
 
-def normalize_and_validate_evidence(text: str, *, max_chars: int = 400) -> str:
+def normalize_and_validate_evidence(text: object, *, max_chars: int = 400) -> str:
     """Normalize/truncate evidence and reject empty or leading placeholders pre- and post-truncation."""
     if not isinstance(text, str):
         raise ValueError("evidence must be a string")
