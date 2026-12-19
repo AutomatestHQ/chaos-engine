@@ -17,7 +17,7 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from runtime import atomic_io, proc_utils
-from runtime.mcp_cli_config import load_merged_servers, validate_server_entry
+from runtime.mcp_cli_config import load_merged_servers, server_entry_scope, validate_server_entry
 from runtime.mcp_cli_transport import open_client
 
 
@@ -53,15 +53,7 @@ def serve_lease(project: Path, name: str) -> int:
     if entry.get("mode") != "stateful":
         print(f"{name} is not stateful", file=sys.stderr)
         return 1
-    scope = "user"
-    proj_file = Path(project) / ".chaos-engine" / "mcp-cli.json"
-    if proj_file.is_file():
-        try:
-            if name in (json.loads(proj_file.read_text(encoding="utf-8")).get("mcpServers") or {}):
-                scope = "project"
-        except (OSError, ValueError):
-            pass
-    errors = validate_server_entry(name, entry, scope=scope)
+    errors = validate_server_entry(name, entry, scope=server_entry_scope(project, name))
     if errors:
         print("; ".join(errors), file=sys.stderr)
         return 1

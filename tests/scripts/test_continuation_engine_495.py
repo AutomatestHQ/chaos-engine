@@ -304,6 +304,7 @@ class ContinuationEngine495Test(unittest.TestCase):
         self.assertIn("--replay-user-messages", lr.build_claude_echo_args(["claude", "-p", "hi"]))
         self.assertIn("--replay-user-messages", lr.build_claude_echo_args([r"C:\bin\claude.cmd", "-p", "hi"]))
         self.assertIn("--replay-user-messages", lr.build_claude_echo_args([r"C:\bin\CLAUDE.BAT", "--print=x"]))
+        self.assertIn("--replay-user-messages", lr.build_claude_echo_args(["C:claude.cmd", "-p", "hi"]))
         self.assertNotIn("--replay-user-messages", lr.build_claude_echo_args(["claude", "--", "-p"]))
         self.assertNotIn("--replay-user-messages", lr.build_claude_echo_args(["codex", "-p", "hi"]))
         self.assertTrue(lr.is_echoed_user_prompt('{"type":"user","message":{"content":"go"}}', "go"))
@@ -331,11 +332,18 @@ class ContinuationEngine495Test(unittest.TestCase):
                 cwd=str(root), env=os.environ.copy(), prompt="go", timeout=10, heartbeat=None, echoed_out=echoed,
             )
             self.assertEqual((0, 1, "ok\n"), (rc_e, len(echoed), out_e))
+            pid_file = root / "gc.pid"
+            child_code = (
+                "import subprocess, sys, threading; from pathlib import Path; "
+                "p = subprocess.Popen([sys.executable, '-c', 'import threading; threading.Event().wait(30)']); "
+                f"Path({str(pid_file)!r}).write_text(str(p.pid)); threading.Event().wait(30)"
+            )
             with self.assertRaises(subprocess.TimeoutExpired):
-                lr._run_with_heartbeat(
-                    [sys.executable, "-c", "import threading; threading.Event().wait(30)"],
-                    cwd=str(root), env=os.environ.copy(), prompt="", timeout=0.2, heartbeat=None,
-                )
+                lr._run_with_heartbeat([sys.executable, "-c", child_code], cwd=str(root), env=os.environ.copy(), prompt="", timeout=1.0, heartbeat=None)
+            if os.name == "posix" and pid_file.is_file():
+                gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(gc_pid, 0)
 
             # skill_guard: plain, quoted, block scalar |, inline allowed, addons/docs ignored, symlink cycle terminates safely.
             for slug, val in (("plain-f", "fork"), ("q-f", '"fork"'), ("blk-f", "|\n  fork\n"), ("inline-ok", "inline")):

@@ -106,7 +106,7 @@ def build_claude_echo_args(argv: list[str]) -> list[str]:
     """Add `--replay-user-messages` for headless Claude CLI before prompt substitution."""
     if not argv:
         return []
-    head = (PureWindowsPath(argv[0]) if "\\" in argv[0] else Path(argv[0])).name.casefold()
+    head = (PureWindowsPath(argv[0]) if ("\\" in argv[0] or ":" in argv[0]) else Path(argv[0])).name.casefold()
     if head in {"claude", "claude.exe", "claude-code", "claude.cmd", "claude.bat"}:
         flags: list[str] = []
         for tok in argv[1:]:
@@ -243,7 +243,7 @@ def _run_with_heartbeat(
         rc = proc.wait(timeout=timeout)
     except BaseException:
         try:
-            if proc.poll() is None:
+            if proc.returncode is None:
                 if os.name == "posix" and hasattr(os, "killpg"):
                     try:
                         os.killpg(proc.pid, signal.SIGKILL)
@@ -345,6 +345,7 @@ def run_loop(
                 child_env["CHAOS_ENGINE_SESSION_ID"] = session_id
             child_env["PATH"] = f"{bin_dir}{os.pathsep}{child_env.get('PATH', '')}"
 
+            # Drain echoed queued-prompt lines out of stdout so they cannot trip heartbeat or sentinel checks.
             echoed_lines: list[str] = []
             try:
                 rc, stdout_txt, stderr_txt = _run_with_heartbeat(

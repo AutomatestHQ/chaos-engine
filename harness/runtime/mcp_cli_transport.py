@@ -277,6 +277,21 @@ def apply_tool_output_policy(
                     remaining = max(0, remaining - len(blk["data"].encode("utf-8")))
                 capped.append(blk)
         content = capped
+        raw_contents = out.get("contents")
+        if isinstance(raw_contents, list):
+            capped_res: list[Any] = []
+            for item in raw_contents:
+                if isinstance(item, dict) and isinstance(item.get("text"), str):
+                    ni = dict(item)
+                    rtext = truncate_tool_output_utf8(item["text"], remaining)
+                    remaining = max(0, remaining - len(rtext.encode("utf-8")))
+                    ni["text"] = rtext
+                    capped_res.append(ni)
+                else:
+                    if isinstance(item, dict) and isinstance(item.get("blob"), str):
+                        remaining = max(0, remaining - len(item["blob"].encode("utf-8")))
+                    capped_res.append(item)
+            out["contents"] = capped_res
     if content or isinstance(raw_content, list):
         out["content"] = content
     return out

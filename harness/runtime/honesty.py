@@ -178,10 +178,12 @@ def save(path: Path, payload: dict) -> None:
     writer = _schema_of(cleaned)
     cleaned["schemaVersion"] = writer
     target = Path(path)
+    if target.is_symlink():
+        raise OSError(f"refusing symlink receipt target: {target}")
     if target.is_file():
         try:
             existing = json.loads(atomic_io.read_regular_file(target, limit=4 * 1024 * 1024).decode("utf-8"))
-        except (OSError, UnicodeError, ValueError):
+        except (FileNotFoundError, UnicodeError, json.JSONDecodeError):
             existing = {}
         current = existing.get("schemaVersion") if isinstance(existing, dict) else None
         if isinstance(current, int) and not isinstance(current, bool) and current > writer:

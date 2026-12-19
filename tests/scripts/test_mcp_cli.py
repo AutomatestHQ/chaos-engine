@@ -180,20 +180,27 @@ def test_mcp_output_policy_flatten_and_override_fallback_976() -> None:
     assert any("maxToolOutputBytes" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "maxToolOutputBytes": True}, scope="project"))
     assert any("flattenStructuredContent" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "flattenStructuredContent": "yes"}, scope="project"))
     assert mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "maxToolOutputBytes": 2048, "flattenStructuredContent": True}, scope="project") == []
-    assert any("descriptionOverrides" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "descriptionOverrides": {"a": {"paths": [""]}}}, scope="user"))
+    for bad_ov in ({"a": {"paths": [""]}}, {"a": {"paths": []}}, {"": {"paths": ["meta.d"]}}, {"a": {"paths": ["meta.d"], "extra": 1}}, {"a": {"paths": ["meta..d"]}}):
+        assert any("descriptionOverrides" in e for e in mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "descriptionOverrides": bad_ov}, scope="user")), bad_ov
     assert mcp_cli_config.validate_server_entry("demo", {"transport": "stdio", "command": "echo", "descriptionOverrides": {"a": {"paths": ["meta.d"]}}}, scope="user") == []
     assert mcp_cli_transport._apply_list_tools_policy({"descriptionOverrides": {"a": {"paths": ["meta.d"]}}}, {"tools": [{"name": "a", "description": "old", "meta": {"d": "new"}}]})["tools"][0]["description"] == "new"
 
 
 def test_mcp_lease_validates_entry_and_read_resource_policy_984(tmp_path: Path) -> None:
-    from runtime import mcp_cli_lease, mcp_cli_transport
+    from runtime import mcp_cli_config, mcp_cli_lease, mcp_cli_transport
 
     cfg = tmp_path / ".chaos-engine" / "mcp-cli.json"
     cfg.parent.mkdir(parents=True)
-    cfg.write_text(json.dumps({"mcpServers": {"bad": {"transport": "stdio", "command": "mcp-proxy", "mode": "stateful"}}}), encoding="utf-8")
+    cfg.write_text(json.dumps({"mcpServers": {"bad": {"transport": "stdio", "command": "mcp-proxy", "mode": "stateful"}, "ov": {"transport": "stdio", "command": "/opt/a.jar", "mode": "stateful"}}}), encoding="utf-8")
+    ucfg = tmp_path / ".chaos-engine-user" / "mcp-cli.json"
+    ucfg.parent.mkdir(parents=True)
+    ucfg.write_text(json.dumps({"mcpServers": {"ov": {"transport": "stdio", "command": "/opt/u.jar", "mode": "stateful"}}}), encoding="utf-8")
     assert mcp_cli_lease.serve_lease(tmp_path, "bad") == 1
+    assert mcp_cli_config.server_entry_scope(tmp_path, "ov") == "user"
+    assert mcp_cli_config.server_entry_scope(tmp_path, "bad") == "project"
+    assert mcp_cli_config.server_entry_scope(tmp_path, "pack-only") == "project"
     client = object.__new__(mcp_cli_transport.StdioMcpClient)
-    client.entry = {"maxToolOutputBytes": 16, "flattenStructuredContent": True}
-    client.request = lambda *_a, **_k: {"structuredContent": {"x": "y" * 40}, "content": []}
+    client.entry = {"maxToolOutputBytes": 16}
+    client.request = lambda *_a, **_k: {"contents": [{"uri": "file:///a", "mimeType": "text/plain", "text": "x" * 200}]}
     out = client.read_resource("file:///a", 5)
-    assert "structuredContent" not in out and len(out["content"][0]["text"].encode("utf-8")) <= 16
+    assert "content" not in out and len(out["contents"][0]["text"].encode("utf-8")) <= 16
