@@ -11,6 +11,11 @@ import json
 import re
 from pathlib import Path
 
+try:
+    from runtime import atomic_io
+except ImportError:
+    import atomic_io  # type: ignore[no-redef]
+
 SCHEMA_VERSION = 1
 PASS_STATUS = frozenset({"passed", "pass", "green"})
 MEASURED = frozenset({"measured", "computed"})
@@ -175,21 +180,18 @@ def save(path: Path, payload: dict) -> None:
     target = Path(path)
     if target.is_file():
         try:
-            existing = json.loads(target.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError):
+            existing = json.loads(atomic_io.read_regular_file(target, limit=4 * 1024 * 1024).decode("utf-8"))
+        except (OSError, UnicodeError, ValueError):
             existing = {}
         current = existing.get("schemaVersion") if isinstance(existing, dict) else None
         if isinstance(current, int) and not isinstance(current, bool) and current > writer:
             raise NewerReceiptError(f"newer receipt schema {current} left untouched")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_suffix(target.suffix + ".tmp")
-    temporary.write_text(json.dumps(cleaned, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    temporary.replace(target)
+    atomic_io.atomic_write_json(target, cleaned)
 
 
 def load(path: Path) -> dict:
     """Read a receipt. Older schemas migrate in memory and are not rewritten."""
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    raw = json.loads(atomic_io.read_regular_file(Path(path), limit=4 * 1024 * 1024).decode("utf-8"))
     if not isinstance(raw, dict):
         raise HonestyError("receipt must be an object")
     version = raw.get("schemaVersion") or 0

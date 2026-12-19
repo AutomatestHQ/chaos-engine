@@ -12,13 +12,12 @@ if str(_HARNESS) not in sys.path:
 import json
 import os
 import secrets
-import sys
 import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from runtime import proc_utils
-from runtime.mcp_cli_config import load_merged_servers
+from runtime import atomic_io, proc_utils
+from runtime.mcp_cli_config import load_merged_servers, validate_server_entry
 from runtime.mcp_cli_transport import open_client
 
 
@@ -32,13 +31,7 @@ def lease_path(project: Path, name: str) -> Path:
 
 
 def _write_lease(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = json.dumps(payload).encode("utf-8")
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        os.write(fd, data)
-    finally:
-        os.close(fd)
+    atomic_io.atomic_write_json(path, payload, indent=None)
 
 
 def _read_lease(path: Path) -> dict | None:
@@ -59,6 +52,18 @@ def serve_lease(project: Path, name: str) -> int:
         return 1
     if entry.get("mode") != "stateful":
         print(f"{name} is not stateful", file=sys.stderr)
+        return 1
+    scope = "user"
+    proj_file = Path(project) / ".chaos-engine" / "mcp-cli.json"
+    if proj_file.is_file():
+        try:
+            if name in (json.loads(proj_file.read_text(encoding="utf-8")).get("mcpServers") or {}):
+                scope = "project"
+        except (OSError, ValueError):
+            pass
+    errors = validate_server_entry(name, entry, scope=scope)
+    if errors:
+        print("; ".join(errors), file=sys.stderr)
         return 1
     client = open_client(entry)
     token = secrets.token_hex(32)

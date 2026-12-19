@@ -302,6 +302,8 @@ class ContinuationEngine495Test(unittest.TestCase):
         rs = _load("ce_test_rs", ROOT / "scripts" / "ci" / "render_snapshot.py")
 
         self.assertIn("--replay-user-messages", lr.build_claude_echo_args(["claude", "-p", "hi"]))
+        self.assertIn("--replay-user-messages", lr.build_claude_echo_args([r"C:\bin\claude.cmd", "-p", "hi"]))
+        self.assertIn("--replay-user-messages", lr.build_claude_echo_args([r"C:\bin\CLAUDE.BAT", "--print=x"]))
         self.assertNotIn("--replay-user-messages", lr.build_claude_echo_args(["claude", "--", "-p"]))
         self.assertNotIn("--replay-user-messages", lr.build_claude_echo_args(["codex", "-p", "hi"]))
         self.assertTrue(lr.is_echoed_user_prompt('{"type":"user","message":{"content":"go"}}', "go"))
@@ -323,6 +325,17 @@ class ContinuationEngine495Test(unittest.TestCase):
             )
             self.assertEqual(0, rc_hb)
             self.assertIn("مرحبا", out_hb)
+            echoed: list[str] = []
+            rc_e, out_e, _ = lr._run_with_heartbeat(
+                [sys.executable, "-c", "import json; print(json.dumps({'type':'user','message':{'content':'go'}})); print('ok')"],
+                cwd=str(root), env=os.environ.copy(), prompt="go", timeout=10, heartbeat=None, echoed_out=echoed,
+            )
+            self.assertEqual((0, 1, "ok\n"), (rc_e, len(echoed), out_e))
+            with self.assertRaises(subprocess.TimeoutExpired):
+                lr._run_with_heartbeat(
+                    [sys.executable, "-c", "import threading; threading.Event().wait(30)"],
+                    cwd=str(root), env=os.environ.copy(), prompt="", timeout=0.2, heartbeat=None,
+                )
 
             # skill_guard: plain, quoted, block scalar |, inline allowed, addons/docs ignored, symlink cycle terminates safely.
             for slug, val in (("plain-f", "fork"), ("q-f", '"fork"'), ("blk-f", "|\n  fork\n"), ("inline-ok", "inline")):
@@ -333,11 +346,15 @@ class ContinuationEngine495Test(unittest.TestCase):
             (root / "addons" / "ad1" / "docs" / "SKILL.md").write_text("---\nname: doc\ndescription: ok\ncontext: fork\n---\n", encoding="utf-8")
             if hasattr(os, "symlink") and os.name == "posix":
                 (root / "skills" / "loop-link").symlink_to(root / "skills", target_is_directory=True)
+                (root / "vendor" / "v1").mkdir(parents=True)
+                (root / "vendor" / "v1" / "skills").symlink_to(root / "skills", target_is_directory=True)
             errs = "\n".join(vs.check_no_fork_context_skills(root, single_agent=True))
             for bad in ("plain-f", "q-f", "blk-f"):
                 self.assertIn(bad, errs)
             self.assertNotIn("inline-ok", errs)
             self.assertNotIn("addons/ad1/docs", errs)
+            if hasattr(os, "symlink") and os.name == "posix":
+                self.assertIn("symlinked skill root refused", errs)
 
             # render_snapshot: 0 identical, 3 diff + warning summary, 1 bad/flag ref.
             repo = self._init_repo(root)
@@ -352,6 +369,17 @@ class ContinuationEngine495Test(unittest.TestCase):
             self.assertEqual(3, rc_diff)
             self.assertIn('-      "description": "v1"', diff_txt)
             self.assertIn('+      "description": "v2"', diff_txt)
+            summary = root / "summary.md"
+            prev_sum = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
+            try:
+                self.assertEqual(3, rs.main(["--root", str(repo), "--base", "HEAD"]))
+            finally:
+                if prev_sum is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = prev_sum
+            self.assertIn("render_snapshot drift warning", summary.read_text(encoding="utf-8"))
             self.assertEqual(1, rs.compare_with_base(repo, "no-such-ref-xyz")[0])
             self.assertEqual(1, rs.compare_with_base(repo, "-f")[0])
 

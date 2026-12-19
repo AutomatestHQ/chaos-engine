@@ -168,6 +168,16 @@ def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
             errors.append("maxToolOutputBytes must be a positive integer")
     if "flattenStructuredContent" in entry and not isinstance(entry["flattenStructuredContent"], bool):
         errors.append("flattenStructuredContent must be a boolean")
+    if "descriptionOverrides" in entry:
+        ov = entry["descriptionOverrides"]
+        if not isinstance(ov, dict) or any(
+            not isinstance(k, str)
+            or not isinstance(v, dict)
+            or not isinstance(v.get("paths"), list)
+            or not all(isinstance(p, str) and p.strip() for p in v["paths"])
+            for k, v in ov.items()
+        ):
+            errors.append("descriptionOverrides must map tool names to {paths: [non-empty strings]}")
     return errors
 
 

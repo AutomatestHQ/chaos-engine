@@ -162,3 +162,36 @@ def test_handoff_delivery_and_placeholder_evidence_976():
     assert handoff_receipt.verify_delivery({"eventIds": [True]}, seen_event_ids=[1])["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({})["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({"deliveryId": did.upper()}, expected_delivery_id=did)["ok"] is True
+    # verification_status rejects placeholder evidence when supplied.
+    assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "TBD"}]}) == "unknown"
+    assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "pytest 9 passed"}]}) == "passed"
+
+
+def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monkeypatch):
+    import errno, os, pytest, atomic_io, honesty
+
+    if os.name == "posix":
+        monkeypatch.setattr(atomic_io, "_fsync_dir", lambda _d: (_ for _ in ()).throw(OSError(errno.EINVAL, "unsupported")))
+        atomic_io._seal_dirs(tmp_path, seal_ancestors=True)
+        monkeypatch.setattr(atomic_io, "_fsync_dir", lambda _d: (_ for _ in ()).throw(OSError(errno.EIO, "io")))
+        with pytest.raises(OSError) as exc:
+            atomic_io._seal_dirs(tmp_path, seal_ancestors=False)
+        assert exc.value.errno == errno.EIO
+        real = tmp_path / "r.json"
+        real.write_text('{"schemaVersion":1}\n', encoding="utf-8")
+        link = tmp_path / "l.json"
+        link.symlink_to(real)
+        with pytest.raises(OSError):
+            honesty.load(link)
+    victim = tmp_path / "victim.tmp"
+    victim.write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(atomic_io, "_NONCE", iter([0]))
+    real_open = os.open
+    def _boom(p, f, *a):
+        if str(p).endswith(".tmp"):
+            raise FileExistsError(errno.EEXIST, "exists", p)
+        return real_open(p, f, *a)
+    monkeypatch.setattr(os, "open", _boom)
+    with pytest.raises(FileExistsError):
+        atomic_io.atomic_write_text(tmp_path / "out.txt", "x")
+    assert victim.read_text(encoding="utf-8") == "keep"

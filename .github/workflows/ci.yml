@@ -29,20 +29,24 @@ jobs:
           python-version: "3.14"
 
       - name: Ceiling ratchet
-        run: python3 scripts/ci/ceiling_raise.py --base "origin/${{ github.event.pull_request.base.ref || 'main' }}"
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+        run: python3 scripts/ci/ceiling_raise.py --base "origin/$BASE_REF"
 
       - name: Repo hygiene
         id: hygiene
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
           python3 scripts/ci/check_repo_hygiene.py || hygiene_rc=$?
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
+          if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "core=true" >> "$GITHUB_OUTPUT"
             exit "${hygiene_rc:-0}"
           fi
-          base="${{ github.event.pull_request.base.sha }}"
-          if ! files="$(git diff --name-only "$base" HEAD)"; then
+          if ! files="$(git diff --name-only "$BASE_SHA" HEAD)"; then
             echo "core=true" >> "$GITHUB_OUTPUT"
             exit "${hygiene_rc:-0}"
           fi

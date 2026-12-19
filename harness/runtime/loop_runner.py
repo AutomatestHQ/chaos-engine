@@ -13,13 +13,14 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import stat
 import subprocess  # nosec B404 - executes explicit owner-configured worker command
 import sys
 import tempfile
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -105,7 +106,7 @@ def build_claude_echo_args(argv: list[str]) -> list[str]:
     """Add `--replay-user-messages` for headless Claude CLI before prompt substitution."""
     if not argv:
         return []
-    head = Path(argv[0]).name.casefold()
+    head = (PureWindowsPath(argv[0]) if "\\" in argv[0] else Path(argv[0])).name.casefold()
     if head in {"claude", "claude.exe", "claude-code", "claude.cmd", "claude.bat"}:
         flags: list[str] = []
         for tok in argv[1:]:
@@ -181,7 +182,11 @@ def _run_with_heartbeat(
     prompt: str,
     timeout: float | None,
     heartbeat: ActivityHeartbeat | None,
+    echoed_out: list[str] | None = None,
 ) -> tuple[int, str, str]:
+    kwargs: dict[str, Any] = {}
+    if os.name == "posix":
+        kwargs["start_new_session"] = True
     proc = subprocess.Popen(  # nosec B603 - explicit owner-configured worker command
         argv,
         cwd=cwd,
@@ -192,15 +197,19 @@ def _run_with_heartbeat(
         text=True,
         encoding="utf-8",
         errors="replace",
+        **kwargs,
     )
     out_chunks: list[str] = []
     err_chunks: list[str] = []
 
-    def _drain(stream: Any, buf: list[str]) -> None:
+    def _drain(stream: Any, buf: list[str], *, check_echo: bool = False) -> None:
         if stream is None:
             return
         try:
             for chunk in iter(stream.readline, ""):
+                if check_echo and echoed_out is not None and is_echoed_user_prompt(chunk, prompt):
+                    echoed_out.append(chunk)
+                    continue
                 buf.append(chunk)
                 if heartbeat is not None and proc.poll() is None:
                     try:
@@ -225,7 +234,7 @@ def _run_with_heartbeat(
                 pass
 
     t_in = threading.Thread(target=_feed_stdin, daemon=True)
-    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), daemon=True)
+    t_out = threading.Thread(target=_drain, args=(proc.stdout, out_chunks), kwargs={"check_echo": True}, daemon=True)
     t_err = threading.Thread(target=_drain, args=(proc.stderr, err_chunks), daemon=True)
     t_in.start()
     t_out.start()
@@ -235,7 +244,13 @@ def _run_with_heartbeat(
     except BaseException:
         try:
             if proc.poll() is None:
-                proc.kill()
+                if os.name == "posix" and hasattr(os, "killpg"):
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError, OSError):
+                        proc.kill()
+                else:
+                    proc.kill()
         except (ProcessLookupError, PermissionError, OSError):
             pass
         try:
@@ -330,6 +345,7 @@ def run_loop(
                 child_env["CHAOS_ENGINE_SESSION_ID"] = session_id
             child_env["PATH"] = f"{bin_dir}{os.pathsep}{child_env.get('PATH', '')}"
 
+            echoed_lines: list[str] = []
             try:
                 rc, stdout_txt, stderr_txt = _run_with_heartbeat(
                     argv,
@@ -338,6 +354,7 @@ def run_loop(
                     prompt=prompt,
                     timeout=idle_timeout if idle_timeout > 0 else None,
                     heartbeat=hb,
+                    echoed_out=echoed_lines,
                 )
             except subprocess.TimeoutExpired:
                 print("blocked: idle_timeout", file=sys.stderr)

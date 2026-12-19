@@ -126,7 +126,7 @@ Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upst
 
 ## Microsoft Agensh v1.5 (ideas only, MIT)
 
-- **microsoft/Agensh** (clean-room stdlib helper primitives inspired by POSIX dir-fsync/`O_NOFOLLOW` regular-file IO, delivery-id/uncertain-delivery receipt & post-truncation placeholder-evidence helpers, MCP UTF-8 byte cap / `structuredContent` flatten / description fallback helpers, headless Claude `--replay-user-messages` arg helper, `context: fork` validator with cycle-safe walk, throttled `activity` heartbeat, and render-snapshot PR diff CI; ideas only, zero code/prompts copied; pinned commit `b1b4a11e67d5dae759240b56c2babbbbf1344f73`, studied 2026-12-18) — MIT, Copyright Microsoft Corporation (`https://github.com/microsoft/Agensh`).
+- **microsoft/Agensh** (clean-room helper primitives — stdlib except PyYAML-backed `validate_skills.py` — inspired by POSIX dir-fsync/`O_NOFOLLOW` regular-file IO, delivery-id/uncertain-delivery receipt & post-truncation placeholder-evidence helpers, MCP UTF-8 byte cap / `structuredContent` flatten / description fallback helpers, headless Claude `--replay-user-messages` arg helper, `context: fork` validator with cycle-safe walk, throttled `activity` heartbeat, and render-snapshot PR diff CI; ideas only, zero code/prompts copied; pinned commit `b1b4a11e67d5dae759240b56c2babbbbf1344f73`, studied 2026-12-18) — MIT, Copyright Microsoft Corporation (`https://github.com/microsoft/Agensh`).
 
 ## ArtCraft suite add-on (optional)
 

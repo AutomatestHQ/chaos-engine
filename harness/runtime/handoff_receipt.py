@@ -277,6 +277,8 @@ def verification_status(receipt: dict) -> str:
             return "unknown"
         if item.get("howObtained") not in {"measured", "computed"}:
             return "unknown"
+        if "evidence" in item and is_placeholder_evidence(str(item.get("evidence") or "")):
+            return "unknown"
         if item.get("exit") not in (0, "0"):
             return "failed"
     return "passed"

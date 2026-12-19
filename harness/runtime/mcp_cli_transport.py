@@ -15,7 +15,26 @@ from runtime.mcp_cli_config import expand_env_vars, resolve_command
 PROTOCOL = "2024-11-05"
 
 
-class StdioMcpClient:
+class _McpClientBase:
+    entry: dict
+
+    def request(self, method: str, params: dict | None, timeout: float) -> Any:
+        raise NotImplementedError
+
+    def list_tools(self) -> Any:
+        return _apply_list_tools_policy(self.entry, self.request("tools/list", {}, self.entry.get("callTimeoutSec") or 30))
+
+    def list_resources(self) -> Any:
+        return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
+
+    def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
+        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
+
+    def read_resource(self, uri: str, timeout_sec: float) -> Any:
+        return _apply_entry_policy(self.entry, self.request("resources/read", {"uri": uri}, timeout_sec))
+
+
+class StdioMcpClient(_McpClientBase):
     def __init__(self, entry: dict):
         self.entry = entry
         self.proc = subprocess.Popen(  # nosec B603 - declared server command
@@ -93,18 +112,6 @@ class StdioMcpClient:
             return message.get("result")
         raise TimeoutError(method)
 
-    def list_tools(self) -> Any:
-        return self.request("tools/list", {}, self.entry.get("callTimeoutSec") or 30)
-
-    def list_resources(self) -> Any:
-        return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
-
-    def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
-        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
-
-    def read_resource(self, uri: str, timeout_sec: float) -> Any:
-        return self.request("resources/read", {"uri": uri}, timeout_sec)
-
     def close(self) -> None:
         if self.proc.poll() is None:
             self.proc.terminate()
@@ -115,7 +122,7 @@ class StdioMcpClient:
                 self.proc.wait(timeout=2)
 
 
-class HttpMcpClient:
+class HttpMcpClient(_McpClientBase):
     def __init__(self, entry: dict):
         self.entry = expand_env_vars(entry)
         self.url = str(self.entry["url"])
@@ -188,18 +195,6 @@ class HttpMcpClient:
             if "result" in message:
                 return message["result"]
         raise RuntimeError(f"empty MCP response for {method}")
-
-    def list_tools(self) -> Any:
-        return self.request("tools/list", {}, self.entry.get("callTimeoutSec") or 30)
-
-    def list_resources(self) -> Any:
-        return self.request("resources/list", {}, self.entry.get("callTimeoutSec") or 30)
-
-    def call_tool(self, name: str, arguments: dict, timeout_sec: float) -> Any:
-        return _apply_entry_policy(self.entry, self.request("tools/call", {"name": name, "arguments": arguments}, timeout_sec))
-
-    def read_resource(self, uri: str, timeout_sec: float) -> Any:
-        return self.request("resources/read", {"uri": uri}, timeout_sec)
 
     def close(self) -> None:
         return None
@@ -285,6 +280,19 @@ def apply_tool_output_policy(
     if content or isinstance(raw_content, list):
         out["content"] = content
     return out
+
+
+def _apply_list_tools_policy(entry: dict, raw: Any) -> Any:
+    overrides = entry.get("descriptionOverrides")
+    if not isinstance(overrides, dict) or not overrides:
+        return raw
+    import sys
+    warn = lambda msg: print(msg, file=sys.stderr)
+    if isinstance(raw, list):
+        return apply_description_overrides(raw, overrides, warn=warn)
+    if isinstance(raw, dict) and isinstance(raw.get("tools"), list):
+        return {**raw, "tools": apply_description_overrides(raw["tools"], overrides, warn=warn)}
+    return raw
 
 
 def _apply_entry_policy(entry: dict, raw: Any) -> Any:
