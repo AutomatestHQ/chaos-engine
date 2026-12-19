@@ -121,7 +121,7 @@ SKILLS = (
      "Use when editing or generating photos, RAW, video, motion, 2D animation, slide decks, vectors, layouts, UI, PDFs, docs, sheets, CAD, 3D, or audio with ArtCraft.",
      "on-demand"),
     ("secure-by-design", "portable", "addons/secure-by-design/SKILL.md",
-     "Use when designing zero-trust mTLS/OIDC pairing, sealed CI/CD releases, ANR-proof mobile clients, agentic CLI turn detectors, mobile terminal UX, or apk-delivery.",
+     "Use when designing mTLS/OIDC pairing, sealed CI/CD, ANR-proof mobile clients, agentic CLI turn detectors, terminal UX, apk-delivery, MCP tool-server guards, or passive E2E security gates.",
      "on-demand"),
     # On demand: source-of-truth docs, status vocabulary, journey maps (#7726).
     ("docs-hygiene", "portable", "skills/docs-hygiene/SKILL.md", "Source-of-truth docs, status tables, and formula checks.",

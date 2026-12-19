@@ -37,4 +37,4 @@ Classifier: `classify(repo_owned, verifier_is_writer, second_pass_verified)` in 
 | Payment/workflow logic & tenant/data delta | [review-logic-and-data.md](references/review-logic-and-data.md) |
 | Web auth/ASVS & AI agent/MCP permissions | [review-auth-and-agents.md](references/review-auth-and-agents.md) |
 
-Also: [security pyramid](references/security-pyramid.md); [dast-and-fuzzing](references/dast-and-fuzzing.md); [zero-trust-tunnels-and-hardware-locks](references/zero-trust-tunnels-and-hardware-locks.md); [ci-cd/release-and-dependency-hygiene.md](../ci-cd/references/release-and-dependency-hygiene.md).
+Also: [security pyramid](references/security-pyramid.md); [dast-and-fuzzing](references/dast-and-fuzzing.md); [zero-trust-tunnels-and-hardware-locks](references/zero-trust-tunnels-and-hardware-locks.md); opt-in `addons/secure-by-design/skills/e2e-security-gate/SKILL.md`; [ci-cd/release-and-dependency-hygiene.md](../ci-cd/references/release-and-dependency-hygiene.md).

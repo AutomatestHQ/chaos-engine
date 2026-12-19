@@ -1,6 +1,6 @@
 ---
 name: secure-by-design
-description: Use when designing zero-trust mTLS/OIDC pairing, sealed CI/CD releases, ANR-proof mobile clients, agentic CLI turn detectors, mobile terminal UX, or apk-delivery.
+description: Use when designing mTLS/OIDC pairing, sealed CI/CD, ANR-proof mobile clients, agentic CLI turn detectors, terminal UX, apk-delivery, MCP tool-server guards, or passive E2E security gates.
 license: MIT
 ---
 
@@ -16,3 +16,5 @@ Opt-in pack (`+0 B` always-loaded L1 growth). Load **one** skill below per task.
 | Agentic CLI PTY/tmux turn-end vs sub-command exit & prompt detection state machines | [agentic-cli-turn-detection](skills/agentic-cli-turn-detection/SKILL.md) |
 | Soft-wrap unbroken copy, persistent session naming, resize-free HUDs, one-line setup prompts | [mobile-terminal-ux-patterns](skills/mobile-terminal-ux-patterns/SKILL.md) |
 | Sealed Android APK + companion daemon manifest, RSA-4096 cert check, archive & paired handoff | [apk-delivery](skills/apk-delivery/SKILL.md) |
+| Python MCP/tool-server AST guard, bounded subprocess, TTL cache & path confinement | [mcp-tool-server-hardening](skills/mcp-tool-server-hardening/SKILL.md) |
+| Final-stage passive E2E security posture (headers, cookies, CORS, browser exposure, authz matrix) | [e2e-security-gate](skills/e2e-security-gate/SKILL.md) |

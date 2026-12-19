@@ -3,8 +3,8 @@
   "kind": "addon",
   "name": "secure-by-design",
   "title": "Secure-by-design engineering & resilience",
-  "description": "Opt-in skills for zero-trust mTLS/OIDC pairing, sealed release CI/CD, mobile ANR/crash resilience, agentic CLI turn detection, mobile terminal UX, and apk-delivery.",
-  "useWhen": "designing zero-trust mTLS/OIDC pairing, sealed CI/CD releases, ANR-proof mobile clients, agentic CLI turn detectors, mobile terminal UX, or apk-delivery",
+  "description": "Opt-in skills for zero-trust mTLS/OIDC pairing, sealed release CI/CD, mobile ANR/crash resilience, agentic CLI turn detection, mobile terminal UX, apk-delivery, mcp-tool-server-hardening, and e2e-security-gate.",
+  "useWhen": "designing zero-trust mTLS/OIDC pairing, sealed CI/CD releases, ANR-proof mobile clients, agentic CLI turn detectors, mobile terminal UX, apk-delivery, Python MCP/tool-server hardening, or final-stage passive E2E security posture gates",
   "requires": [],
   "router": "SKILL.md"
 }

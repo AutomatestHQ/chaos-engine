@@ -27,6 +27,17 @@ Separate every input by who controls it before deciding whether a check applies:
 - Expected secure status vs observed behavior, plus standard id from [security-pyramid.md](security-pyramid.md).
 - After confirmation, run [variant-search.md](../../incident-rca/references/variant-search.md) across the repo.
 
+Structured 2-pass finding record (all fields required before handoff):
+
+| Field | Contract |
+| --- | --- |
+| `file:line` | Exact repository-relative path and 1-based line number of the violated invariant. |
+| `rule_id` | Stable scanner or review rule id (e.g., `CE-MCP-SHELL-002`). |
+| `cwe` | Exact CWE identifier (e.g., `CWE-78`). |
+| `asvs` | Exact OWASP ASVS 5.0.0 section id (e.g., `v5.0.0-V5.3.8`). |
+| `oracle` | Deterministic non-exploit check (unit test, AST assertion, or expected HTTP/exit status). |
+| `status` | Output of `classify(repo_owned, verifier_is_writer, second_pass_verified)` in [verify.py](../verify.py) (`stop`, `unconfirmed`, or `confirmed`). |
+
 ## 4. Do-Not-Report & False-Positive Rules
 
 Do **not** report as vulnerabilities:
