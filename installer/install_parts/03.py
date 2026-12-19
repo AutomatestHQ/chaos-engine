@@ -1417,7 +1417,11 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
         try:
             boot_kmw = _load_stores_module().get("ensure_kmw_bootstrap")
             if callable(boot_kmw):
-                boot_kmw(project)
+                boot_kmw(
+                    project,
+                    init_kg=bool(bundle.get("mempalace", True)),
+                    init_memory=bool(bundle.get("memory", True)),
+                )
         except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
             pass
         return target

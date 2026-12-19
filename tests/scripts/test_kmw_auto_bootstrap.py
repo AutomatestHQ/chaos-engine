@@ -14,31 +14,22 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "harness"))
-from runtime.repo_layout import ensure_import_path, runtime_root, tool_entry  # noqa: E402
+from runtime.repo_layout import ensure_import_path, manifest_path, references_root, tool_entry  # noqa: E402
 
 ensure_import_path(ROOT)
 import runtime.hosts as hosts  # noqa: E402
 import runtime.stores as stores  # noqa: E402
 
-REQUIRED_EXCLUDES = (
-    ".chaos-engine-user/",
-    ".chaos-engine-state/",
-    ".memory/",
-    ".mempalace/",
-    "graphify-out/",
-    ".agents/",
+REQUIRED_EXCLUDES = ("/.chaos-engine-user/", "/.chaos-engine-state/", "/.memory/", "/.mempalace/", "/graphify-out/", "/.agents/")
+_CLEAR = (
+    "CHAOS_ENGINE_MEMPALACE", "SHAFT_MEMPALACE", "CHAOS_ENGINE_GRAPHIFY_OUT", "CHAOS_ENGINE_USER_OVERLAY",
+    "CHAOS_ENGINE_SCOPE", "CHAOS_ENGINE_HOOK_LAYER", "CHAOS_ENGINE_USER_PAYLOAD",
+    "CHAOS_ENGINE_PROTECTED_CHECKOUTS", "GIT_DIR", "GIT_WORK_TREE",
 )
 
 
 def _git(cwd: Path, *args: str) -> str:
-    proc = subprocess.run(  # nosec B603 B607 - fixed git argv on temp fixture.
-        ["git", *args],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return proc.stdout
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout  # nosec B603 B607
 
 
 def _init_repo(path: Path) -> Path:
@@ -56,52 +47,33 @@ def _init_repo(path: Path) -> Path:
     return path
 
 
+def _clear_env(monkeypatch) -> None:
+    for k in _CLEAR:
+        monkeypatch.delenv(k, raising=False)
+
+
 def _clean_env(home: Path) -> dict[str, str]:
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in {
-            "CHAOS_ENGINE_MEMPALACE",
-            "SHAFT_MEMPALACE",
-            "CHAOS_ENGINE_GRAPHIFY_OUT",
-            "CHAOS_ENGINE_USER_OVERLAY",
-            "CHAOS_ENGINE_SCOPE",
-            "CHAOS_ENGINE_HOOK_LAYER",
-            "CHAOS_ENGINE_USER_PAYLOAD",
-            "CHAOS_ENGINE_PROTECTED_CHECKOUTS",
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-        }
-    }
-    env["HOME"] = str(home)
-    env["USERPROFILE"] = str(home)
-    env["CHAOS_ENGINE_STORE_REFRESH"] = "0"
+    env = {k: v for k, v in os.environ.items() if k not in _CLEAR}
+    env.update({"HOME": str(home), "USERPROFILE": str(home), "CHAOS_ENGINE_STORE_REFRESH": "0"})
     return env
 
 
 def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, monkeypatch) -> None:
     repo = _init_repo(tmp_path / "repo")
-    monkeypatch.delenv("CHAOS_ENGINE_MEMPALACE", raising=False)
-    monkeypatch.delenv("SHAFT_MEMPALACE", raising=False)
-    monkeypatch.delenv("CHAOS_ENGINE_USER_OVERLAY", raising=False)
-    monkeypatch.delenv("CHAOS_ENGINE_SCOPE", raising=False)
-    monkeypatch.delenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", raising=False)
+    _clear_env(monkeypatch)
+    nested = repo / "sub" / ".memory"
+    nested.mkdir(parents=True)
+    (nested / "keep.txt").write_text("x\n", encoding="utf-8")
     gi_before = (repo / ".gitignore").read_bytes()
-
     t0 = time.monotonic()
     res = stores.ensure_kmw_bootstrap(repo)
-    elapsed = time.monotonic() - t0
-
-    assert res["status"] == "ok"
-    assert elapsed < 1.0
+    assert res["status"] == "ok" and (time.monotonic() - t0) < 1.0
     assert (repo / ".gitignore").read_bytes() == gi_before
-    assert _git(repo, "status", "--porcelain", "--untracked-files=all") == ""
-
+    assert "sub/.memory/keep.txt" in _git(repo, "status", "--porcelain", "--untracked-files=all")
     excl_text = (repo / ".git" / "info" / "exclude").read_text(encoding="utf-8")
     assert excl_text.startswith("# user rule\n*.local\n")
     for pat in REQUIRED_EXCLUDES:
         assert pat in excl_text.splitlines()
-
     kg = repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3"
     assert kg.is_file()
     conn = sqlite3.connect(kg)
@@ -110,23 +82,14 @@ def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, mon
     finally:
         conn.close()
     assert {"triples", "tunnels", "nodes"}.issubset(tables)
-
-    mem_cfg = repo / ".memory" / "config.json"
-    assert mem_cfg.is_file()
-    hosts.validate_memory_config(mem_cfg.read_bytes())
-
-    wiki_idx = repo / ".chaos-engine-user" / "wiki" / "index.md"
-    assert wiki_idx.is_file()
-
-    # Heavy G and P stores are intentionally skipped on first run.
+    hosts.validate_memory_config((repo / ".memory" / "config.json").read_bytes())
+    hosts.validate_memory_storage(repo)
+    assert (repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
     assert not (repo / "graphify-out" / "graph.json").exists()
-    assert not (repo / ".git" / "chaos-engine" / "mempalace" / "sqlite_exact.sqlite3").exists()
+    assert not (kg.parent / "sqlite_exact.sqlite3").exists()
     assert hosts.mempalace_directory_status(kg.parent)["status"] == "initialization-required"
-
-    # Subsequent MemPalace runtime init must succeed cleanly alongside knowledge_graph.sqlite3.
     hosts.initialize_mempalace_runtime(repo)
-    assert hosts.mempalace_runtime_status(repo)["status"] == "healthy"
-    assert kg.is_file()
+    assert hosts.mempalace_runtime_status(repo)["status"] == "healthy" and kg.is_file()
     with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(kg.parent)}):
         hosts.initialize_mempalace_runtime(repo)
         assert hosts.mempalace_directory_status(kg.parent)["status"] == "healthy"
@@ -135,9 +98,7 @@ def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, mon
 
 def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, monkeypatch) -> None:
     repo = _init_repo(tmp_path / "repo")
-    for key in ("CHAOS_ENGINE_MEMPALACE", "SHAFT_MEMPALACE", "CHAOS_ENGINE_USER_OVERLAY", "CHAOS_ENGINE_SCOPE", "CHAOS_ENGINE_PROTECTED_CHECKOUTS"):
-        monkeypatch.delenv(key, raising=False)
-
+    _clear_env(monkeypatch)
     stores.ensure_kmw_bootstrap(repo)
     kg = repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3"
     conn = sqlite3.connect(kg)
@@ -147,72 +108,92 @@ def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, 
     finally:
         conn.close()
     mem_cfg = repo / ".memory" / "config.json"
-    custom_mem = json.dumps({"version": 5, "project": {"id": "project.custom", "name": "Custom"}, "memory": {"autoIndex": False, "defaultTokenBudget": 4096}}, indent=2) + "\n"
+    custom_mem = json.dumps({"version": 5, "project": {"id": "project.custom", "name": "Custom"}, "memory": {"autoIndex": False, "defaultTokenBudget": 4096}}) + "\n"
     mem_cfg.write_text(custom_mem, encoding="utf-8")
     wiki_idx = repo / ".chaos-engine-user" / "wiki" / "index.md"
     wiki_idx.write_text("# Custom Wiki\n", encoding="utf-8")
-
     excl = repo / ".git" / "info" / "exclude"
     first_excl = excl.read_text(encoding="utf-8")
-
     second = stores.ensure_kmw_bootstrap(repo)
-    assert second["exclude"]["wrote"] is False
-    assert second["knowledgeGraph"]["wrote"] is False
-    assert second["memory"]["wrote"] is False
-    assert second["wiki"]["wrote"] is False
+    assert all(second[k]["wrote"] is False for k in ("exclude", "knowledgeGraph", "memory", "wiki"))
     assert excl.read_text(encoding="utf-8") == first_excl
     for pat in REQUIRED_EXCLUDES:
         assert excl.read_text(encoding="utf-8").splitlines().count(pat) == 1
-    assert mem_cfg.read_text(encoding="utf-8") == custom_mem
-    assert wiki_idx.read_text(encoding="utf-8") == "# Custom Wiki\n"
+    assert mem_cfg.read_text(encoding="utf-8") == custom_mem and wiki_idx.read_text(encoding="utf-8") == "# Custom Wiki\n"
     conn = sqlite3.connect(kg)
     try:
-        rows = conn.execute("SELECT subject, predicate, object FROM triples").fetchall()
+        assert conn.execute("SELECT subject, predicate, object FROM triples").fetchall() == [("a", "uses", "b")]
     finally:
         conn.close()
-    assert rows == [("a", "uses", "b")]
-
     assert stores.remove_kmw_exclude(repo) is True
     assert excl.read_text(encoding="utf-8") == "# user rule\n*.local\n"
     assert stores.remove_kmw_exclude(repo) is False
+    # Orphan START, prefix collision, CRLF, negation, non-UTF-8.
+    excl.write_text("# CHAOSENGINE-KMW:START\n.memory/\n# keep\n*.secret\n", encoding="utf-8")
+    assert stores.ensure_kmw_exclude(repo)["reason"] == "malformed-block" and stores.remove_kmw_exclude(repo) is False
+    assert "*.secret" in excl.read_text(encoding="utf-8")
+    excl.write_bytes(b"# note: # CHAOSENGINE-KMW:START\r\n!.memory/\r\n# CHAOSENGINE-KMW:END_OLD\r\n")
+    res = stores.ensure_kmw_exclude(repo)
+    out = excl.read_bytes().decode("utf-8")
+    assert res["wrote"] is True and "\r\n" in out and "\n" not in out.replace("\r\n", "") and "/.memory/" not in out.splitlines()
+    assert stores.remove_kmw_exclude(repo) is True
+    assert excl.read_bytes() == b"# note: # CHAOSENGINE-KMW:START\r\n!.memory/\r\n# CHAOSENGINE-KMW:END_OLD\r\n"
+    excl.write_bytes(b"\xff\xfe")
+    assert stores.ensure_kmw_exclude(repo)["reason"] == "encoding" and stores.remove_kmw_exclude(repo) is False
 
 
 def test_linked_worktree_uses_git_common_dir(tmp_path: Path, monkeypatch) -> None:
+    _clear_env(monkeypatch)
     primary = _init_repo(tmp_path / "primary")
     linked = tmp_path / "linked"
     _git(primary, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
     assert (linked / ".git").is_file()
-    for key in ("CHAOS_ENGINE_MEMPALACE", "SHAFT_MEMPALACE", "CHAOS_ENGINE_USER_OVERLAY", "CHAOS_ENGINE_SCOPE", "CHAOS_ENGINE_PROTECTED_CHECKOUTS"):
-        monkeypatch.delenv(key, raising=False)
-
-    res = stores.ensure_kmw_bootstrap(linked)
-    assert res["status"] == "ok"
+    monkeypatch.setenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", str(primary))
+    assert stores.ensure_kmw_bootstrap(linked)["reason"] == "protected" and not (primary / ".git" / "chaos-engine").exists()
+    monkeypatch.delenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", raising=False)
+    sub = linked / "src"
+    sub.mkdir()
+    assert stores.ensure_kmw_bootstrap(sub)["status"] == "ok"
+    assert (linked / ".memory" / "config.json").is_file() and not (sub / ".memory").exists()
     assert (primary / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").is_file()
-    excl = (primary / ".git" / "info" / "exclude").read_text(encoding="utf-8")
     for pat in REQUIRED_EXCLUDES:
-        assert pat in excl.splitlines()
+        assert pat in (primary / ".git" / "info" / "exclude").read_text(encoding="utf-8").splitlines()
     assert _git(primary, "status", "--porcelain", "--untracked-files=all") == ""
     assert _git(linked, "status", "--porcelain", "--untracked-files=all") == ""
+    assert stores.ensure_kmw_bootstrap(linked / "nope")["reason"] == "missing"
+    bare = tmp_path / "bare.git"
+    _git(tmp_path, "init", "--bare", "-q", str(bare))
+    assert stores.ensure_kmw_bootstrap(bare)["reason"] == "bare"
+    spoof = _init_repo(tmp_path / "spoof")
+    fake_kg = spoof / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3"
+    fake_kg.mkdir(parents=True)
+    assert hosts._status_palace(spoof) == fake_kg.parent
 
 
 def test_fail_open_nongit_protected_and_readonly(tmp_path: Path, monkeypatch) -> None:
+    _clear_env(monkeypatch)
     non_git = tmp_path / "plain"
     non_git.mkdir()
-    assert stores.ensure_kmw_bootstrap(non_git)["reason"] == "not-git"
-    assert list(non_git.iterdir()) == []
-
+    assert stores.ensure_kmw_bootstrap(non_git)["reason"] == "not-git" and list(non_git.iterdir()) == []
     prot = _init_repo(tmp_path / "prot")
     monkeypatch.setenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", str(prot))
-    assert stores.ensure_kmw_bootstrap(prot)["reason"] == "protected"
-    assert not (prot / ".memory").exists()
+    assert stores.ensure_kmw_bootstrap(prot)["reason"] == "protected" and not (prot / ".memory").exists()
     monkeypatch.delenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", raising=False)
-
+    with mock.patch.dict(os.environ, {"GIT_DIR": str(prot / ".git")}):
+        assert stores.ensure_kmw_bootstrap(non_git)["reason"] == "git-env" and list(non_git.iterdir()) == []
     ro = _init_repo(tmp_path / "ro")
-    with mock.patch.object(Path, "write_text", side_effect=PermissionError("ro")):
+    with mock.patch.object(os, "open", side_effect=PermissionError("ro")):
         res = stores.ensure_kmw_bootstrap(ro)
-    assert res["status"] == "ok"
-    assert res["exclude"]["reason"] == "readonly"
-    assert res["memory"]["reason"] == "readonly"
+    assert res["status"] == "ok" and res["exclude"]["reason"] == "readonly" and res["memory"]["reason"] == "readonly" and res["knowledgeGraph"]["reason"] == "error"
+    ext_p, ext_o = tmp_path / "ext-p", tmp_path / "ext-o"
+    ext_p.mkdir()
+    ext_o.mkdir()
+    monkeypatch.setenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", os.pathsep.join([str(ext_p), str(ext_o)]))
+    monkeypatch.setenv("CHAOS_ENGINE_MEMPALACE", str(ext_p))
+    monkeypatch.setenv("CHAOS_ENGINE_USER_OVERLAY", str(ext_o))
+    r2 = stores.ensure_kmw_bootstrap(ro)
+    assert r2["knowledgeGraph"]["reason"] == "protected" and r2["wiki"]["reason"] == "protected"
+    assert list(ext_p.iterdir()) == [] and list(ext_o.iterdir()) == []
 
 
 def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
@@ -222,13 +203,12 @@ def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
     p1 = subprocess.run([sys.executable, tool, "entry", "--project", str(repo), "--worker"], cwd=repo, env=env, capture_output=True, check=False)  # nosec B603
     p2 = subprocess.run([sys.executable, tool, "entry", "--project", str(repo), "--worker"], cwd=repo, env=env, capture_output=True, check=False)  # nosec B603
     pd = subprocess.run([sys.executable, tool, "entry", "--project", str(repo), "--role", "delegate"], cwd=repo, env=env, capture_output=True, check=False)  # nosec B603
-    assert p1.returncode == 0 and p2.returncode == 0 and pd.returncode == 0
-    assert p1.stdout == p2.stdout
-    assert len(p1.stdout) <= 900
-    assert len(pd.stdout) <= 2048
     pd2 = subprocess.run([sys.executable, tool, "entry", "--project", str(repo), "--role", "delegate"], cwd=repo, env=env, capture_output=True, check=False)  # nosec B603
-    assert pd2.stdout == pd.stdout
+    pf = subprocess.run([sys.executable, tool, "entry", "--project", str(repo), "--full"], cwd=repo, env=env, capture_output=True, check=False)  # nosec B603
+    assert all(p.returncode == 0 for p in (p1, p2, pd, pd2, pf))
+    assert p1.stdout == p2.stdout and pd.stdout == pd2.stdout and len(p1.stdout) <= 900 and len(pd.stdout) <= 2048
+    budget = json.loads(manifest_path(ROOT, "always-loaded-budget.json").read_text(encoding="utf-8"))["bytes"]
+    assert len(pf.stdout) + len((references_root(ROOT) / "bot-entry.md").read_bytes()) + len((ROOT / "AGENTS.md").read_bytes()) == budget
     assert (repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").is_file()
-    assert (repo / ".memory" / "config.json").is_file()
-    assert (repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
+    assert (repo / ".memory" / "config.json").is_file() and (repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
     assert _git(repo, "status", "--porcelain", "--untracked-files=all") == ""

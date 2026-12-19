@@ -1238,10 +1238,13 @@ def _status_palace(project: Path) -> Path:
                 "knowledge_graph.sqlite3-wal",
                 "knowledge_graph.sqlite3-shm",
             }
-            if _palace_env_set():
+            if _palace_env_set() or is_link_or_reparse(resolved) or not resolved.is_dir():
                 return resolved
-            items = [child.name for child in resolved.iterdir()]
-            if not (items and all(name in kg_only for name in items)):
+            try:
+                children = list(resolved.iterdir())
+            except OSError:
+                return resolved
+            if not (children and all(c.is_file() and not is_link_or_reparse(c) and c.name in kg_only for c in children)):
                 return resolved
     except OSError:
         return local

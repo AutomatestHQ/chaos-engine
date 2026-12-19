@@ -922,6 +922,10 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             consumer = _consumer_mode_module()
         except (ImportError, OSError):
             consumer = None
+        try:
+            remove_kmw = _load_stores_module().get("remove_kmw_exclude")
+        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
+            remove_kmw = None
         runtime = project / ".chaos-engine-runtime"
         removing = project / ".chaos-engine-runtime.removing"
         backup = project / ".chaos-engine-runtime.backup"
@@ -966,6 +970,11 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
                 _so.heal_orphaned_project_hooks(project)
             except Exception:
                 pass
+            if callable(remove_kmw):
+                try:
+                    remove_kmw(project)
+                except (OSError, RuntimeError, ValueError, TypeError):
+                    pass
             uninstall(project, _locked=True)
             return
         preserve_owned_edits(project)
@@ -1062,6 +1071,11 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
         if consumer is not None:
             # #6237: remove only our marked info/exclude block.
             consumer.remove_exclude(project)
+        if callable(remove_kmw):
+            try:
+                remove_kmw(project)
+            except (OSError, RuntimeError, ValueError, TypeError):
+                pass
         try:
             remove_kmw = _load_stores_module().get("remove_kmw_exclude")
             if callable(remove_kmw):

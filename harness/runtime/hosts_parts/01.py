@@ -156,7 +156,7 @@ def initialize_mempalace_runtime(project: Path) -> None:
             "knowledge_graph.sqlite3-wal",
             "knowledge_graph.sqlite3-shm",
         }
-        if any(child.name not in kg_companions or is_link_or_reparse(child) for child in palace.iterdir()):
+        if any(child.name not in kg_companions or is_link_or_reparse(child) or not child.is_file() for child in palace.iterdir()):
             raise ValueError("ChaosEngine will not initialize over existing MemPalace state")
         validate_path(project, palace)
         named_palace = os.stat(palace, follow_symlinks=False)

@@ -263,9 +263,11 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
     except (OSError, RuntimeError, ValueError, TypeError):
         stores = {}
     boot_kmw = stores.get("ensure_kmw_bootstrap") if isinstance(stores, dict) else None
+    user_state = stores.get("user_scoped_project_state") if isinstance(stores, dict) else None
     if callable(boot_kmw):
         try:
-            boot_kmw(overlay_project)
+            if not (callable(user_state) and user_state(overlay_project) is not None):
+                boot_kmw(overlay_project)
         except (OSError, RuntimeError, ValueError, TypeError):
             pass
     spawn = stores.get("maybe_spawn_refresh") if isinstance(stores, dict) else None

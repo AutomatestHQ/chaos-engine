@@ -113,7 +113,12 @@ BUNDLE_CAP = 9500
 # flag-branch pruning in delete_guard_parts/02.py and AutoFA clean-room slices 1-4 (causal
 # signatures, _causal_integrity.py, memory-edge fault graph, stdlib yield_stats.py, exposure gate,
 # evals, references, THIRD_PARTY_NOTICES.md, and tests).
-SIZE_CAP = 15 * 1024 * 1024 + 4108 * 1024
+# 2026-12-19 (PR #1009 gpkmw-bootstrap): Measured census 19943564 after pruning verification
+# (0 dead_modules, 0 consolidated_reintroduced; always-loaded-budget.json 7086 B +0 B,
+# tool.py +0 lines); +16 KiB covers idempotent [KMW] + anchored info/exclude auto-bootstrap,
+# full v5 .memory schema init, symlink/reparse/worktree/bare/git-env/CRLF/orphan-block guards,
+# preloaded uninstall cleanup, hosts KG-companion allowlist, and regression tests.
+SIZE_CAP = 15 * 1024 * 1024 + 4124 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
