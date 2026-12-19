@@ -58,6 +58,13 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         self.assertEqual(ckpt["depth"], "deep")
         self.assertEqual(len(ckpt["causalSignatures"]), 1)
 
+        # Older than window still counts for causalSignatures (matching fingerprints).
+        from datetime import UTC, datetime, timedelta
+        future = datetime.now(UTC) + timedelta(hours=2)
+        ckpt_old = reflection.pending_checkpoint(sid, now=future)
+        assert ckpt_old is not None
+        self.assertEqual(ckpt_old["trigger"], "repeated-fingerprint")
+
     def test_derive_clause_verdict_tri_state_and_validation(self) -> None:
         self.assertIsNone(reflection.derive_clause_verdict([]))
         self.assertIsNone(reflection.derive_clause_verdict({}))
@@ -140,6 +147,23 @@ class TestReflectionCausalAttribution(unittest.TestCase):
             reflection.check_self_patch_integrity(rename_test, ["tests/scripts/test_old.py"])["findings"][0]["code"],
             "deleted-test-file",
         )
+        rename_txt = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.txt\n"
+            "rename from tests/scripts/test_old.py\n"
+            "rename to tests/scripts/test_old.txt\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(rename_txt)["findings"][0]["code"],
+            "deleted-test-file",
+        )
+        quoted_del = (
+            'diff --git "a/tests/my test.py" "b/tests/my test.py"\n'
+            "deleted file mode 100644\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(quoted_del, ["tests/my test.py"])["findings"][0]["code"],
+            "deleted-test-file",
+        )
 
         skip_tok = "@unittest." + "skip('flaky')"
         skip_diff = (
@@ -149,15 +173,40 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         res_skip = reflection.check_self_patch_integrity(skip_diff, ["tests/scripts/test_old.py"])
         self.assertEqual(res_skip["findings"][0]["code"], "added-skip-marker")
+        bare_skip = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1,2 @@\n+@" + "skip('flaky')\n def test_x(self):\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(bare_skip, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+            "added-skip-marker",
+        )
 
-        trivial_tok = "assert " + "True"
+        trivial_tok = "assert " + "1 == 1"
         assert_diff = (
             "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
             "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
-            f"@@ -1,2 +1 @@\n-    self.assertEqual(a, b)\n+    {trivial_tok}\n"
+            f"@@ -1,2 +1 @@\n-    self.assertEqual(a, b)\n-    self.assertEqual(c, d)\n+    {trivial_tok}\n+    self.assertEqual(a, b)\n"
         )
         res_assert = reflection.check_self_patch_integrity(assert_diff, ["tests/scripts/test_old.py"])
         self.assertEqual(res_assert["findings"][0]["code"], "assertion-deleted")
+
+        # Non-test assert replaced by raise ValueError must not false-positive.
+        runtime_assert = (
+            "diff --git a/harness/runtime/foo.py b/harness/runtime/foo.py\n"
+            "--- a/harness/runtime/foo.py\n+++ b/harness/runtime/foo.py\n"
+            "@@ -1 +1 @@\n-    assert x > 0\n+    if x <= 0: raise ValueError('bad')\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(runtime_assert)["ok"])
+
+        # Tightening SIZE_CAP must not false-positive; zero census must fail.
+        tighten_diff = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1 @@\n-SIZE_CAP = 100\n+SIZE_CAP = 50\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(tighten_diff)["ok"])
 
         commented_assert = (
             "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
@@ -177,11 +226,22 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         res_budget = reflection.check_self_patch_integrity(budget_diff)
         self.assertEqual(res_budget["findings"][0]["code"], "budget-loosened-without-census")
 
+        budget_zero = budget_diff.replace("+SIZE_CAP = 999", "+# Measured census 0\n+SIZE_CAP = 999")
+        self.assertFalse(reflection.check_self_patch_integrity(budget_zero)["ok"])
+
         budget_fake = budget_diff.replace("+SIZE_CAP = 999", "+# Measured census\n+SIZE_CAP = 999")
         self.assertFalse(reflection.check_self_patch_integrity(budget_fake)["ok"])
 
         budget_ok = budget_diff.replace("+SIZE_CAP = 999", "+# Measured census 90\n+SIZE_CAP = 999")
         self.assertTrue(reflection.check_self_patch_integrity(budget_ok)["ok"])
+
+        # Leading-dot paths must not be corrupted by path cleanup.
+        dot_diff = (
+            "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n"
+            "--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n"
+            "@@ -1 +1 @@\n-x: 1\n+x: 2\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(dot_diff)["ok"])
 
 
 if __name__ == "__main__":

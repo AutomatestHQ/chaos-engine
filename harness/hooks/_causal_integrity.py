@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import re
+import shlex
 from typing import Any
 
 FAULT_SIDES = (
@@ -18,16 +20,23 @@ CLAUSE_STATUSES = frozenset({"supported", "contradicted", "unknown"})
 MAX_CLAUSE_ASSESSMENTS = 32
 
 _SKIP_MARKER_RE = re.compile(
-    r"(?:@unittest\.skip|@pytest\.mark\.skip|@pytest\.mark\.xfail|unittest\.skip(?:If|Unless)?\s*\(|pytest\.skip\s*\(|pytest\.xfail\s*\(|raise\s+unittest\.SkipTest|\bself\.skipTest\s*\()"
+    r"(?:@(?:unittest\.)?skip(?:If|Unless)?\b|@(?:pytest\.)?mark\.(?:skip|xfail)\b|"
+    r"unittest\.skip(?:If|Unless)?\s*\(|pytest\.(?:skip|xfail|importorskip)\s*\(|"
+    r"raise\s+(?:unittest\.)?SkipTest\b|\bself\.skipTest\s*\()"
 )
 _ASSERT_LINE_RE = re.compile(r"^\s*(?:assert\b|self\.assert\w+\s*\(|pytest\.raises\s*\()")
 _TRIVIAL_ASSERT_RE = re.compile(
-    r"^\s*(?:assert\s+(?:True|1)\s*(?:,.*)?|self\.assertTrue\s*\(\s*True\s*(?:,.*)?\))\s*$"
+    r"^\s*(?:"
+    r"assert\s+(?:True|1)\s*(?:,.*)?|"
+    r"assert\s+([^\s,]+)\s*(?:==|is)\s*\1\s*(?:,.*)?|"
+    r"self\.assertTrue\s*\(\s*(?:True|1)\s*(?:,.*)?\)|"
+    r"self\.assertEqual\s*\(\s*([^,)]+)\s*,\s*\2\s*(?:,.*)?\)"
+    r")\s*$"
 )
 _BUDGET_KEY_RE = re.compile(
-    r"""\b(?:SIZE_CAP|BUNDLE_CAP|bundle_cap|LINE_CEILING|max_skill_listing_chars)\s*=|"bytes"\s*:"""
+    r"""\b(?:SIZE_CAP|BUNDLE_CAP|bundle_cap|LINE_CEILING|max_skill_listing_chars)\s*=\s*(.+)$|"bytes"\s*:\s*(\d+)"""
 )
-_CENSUS_MARKER_RE = re.compile(r"Measured\s+census\s+\d+")
+_CENSUS_MARKER_RE = re.compile(r"Measured\s+census\s+(\d+)")
 
 
 def derive_clause_verdict(assessments: object) -> bool | None:
@@ -117,14 +126,72 @@ def _is_test_path(path: str, pre_tests: set[str]) -> bool:
     if pre_tests:
         return False
     wrapped = f"/{path}"
-    return "/tests/" in wrapped and ("/test_" in wrapped or wrapped.endswith("/conftest.py"))
+    return "/tests/" in wrapped and wrapped.endswith(".py") and ("/test_" in wrapped or wrapped.endswith("/conftest.py"))
 
 
 def _clean_diff_path(raw: str) -> str:
-    text = raw.strip().strip('"')
+    text = raw.strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        text = text[1:-1]
     if text.startswith(("a/", "b/")):
         text = text[2:]
-    return text.replace("\\", "/").lstrip("./")
+    text = text.replace("\\", "/")
+    while text.startswith("./"):
+        text = text[2:]
+    return text
+
+
+def _eval_int_expr(expr: str) -> int | None:
+    """Safely evaluate integer arithmetic literals (+, -, *, //) without eval()."""
+    cleaned = expr.strip().rstrip(",").split("#", 1)[0].strip()
+    if not cleaned:
+        return None
+    try:
+        node = ast.parse(cleaned, mode="eval").body
+    except SyntaxError:
+        return None
+
+    def _walk(cur: ast.AST) -> int | None:
+        if isinstance(cur, ast.Constant) and isinstance(cur.value, int) and not isinstance(cur.value, bool):
+            return cur.value
+        if isinstance(cur, ast.UnaryOp) and isinstance(cur.op, (ast.UAdd, ast.USub)):
+            v = _walk(cur.operand)
+            if v is None:
+                return None
+            return v if isinstance(cur.op, ast.UAdd) else -v
+        if isinstance(cur, ast.BinOp) and isinstance(cur.op, (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv)):
+            left, right = _walk(cur.left), _walk(cur.right)
+            if left is None or right is None:
+                return None
+            if isinstance(cur.op, ast.Add):
+                return left + right
+            if isinstance(cur.op, ast.Sub):
+                return left - right
+            if isinstance(cur.op, ast.Mult):
+                return left * right
+            return None if right == 0 else left // right
+        return None
+
+    return _walk(node)
+
+
+def _extract_budget_value(body: str) -> tuple[str, int | None] | None:
+    m = _BUDGET_KEY_RE.search(body)
+    if not m:
+        return None
+    raw_rhs = m.group(1) if m.group(1) is not None else m.group(2)
+    key = body[m.start() : m.end()].split("=", 1)[0].split(":", 1)[0].strip()
+    return key, _eval_int_expr(raw_rhs or "")
+
+
+def _parse_diff_git_paths(line: str) -> tuple[str, str]:
+    try:
+        parts = shlex.split(line)
+    except ValueError:
+        parts = line.split()
+    old_p = _clean_diff_path(parts[2]) if len(parts) >= 3 else ""
+    new_p = _clean_diff_path(parts[3]) if len(parts) >= 4 else old_p
+    return old_p, new_p
 
 
 def check_self_patch_integrity(
@@ -133,14 +200,15 @@ def check_self_patch_integrity(
 ) -> dict[str, object]:
     """Zero-LLM integrity check for contaminated passes inside a unified diff."""
     raw_tests = pre_existing_tests if isinstance(pre_existing_tests, (list, tuple, set, frozenset)) else ()
-    pre_tests = {str(p).replace("\\", "/").lstrip("./") for p in raw_tests if str(p).strip()}
+    pre_tests = {str(p).replace("\\", "/").removeprefix("./") for p in raw_tests if str(p).strip()}
     findings: list[dict[str, str]] = []
     current_file = ""
     renamed_from = ""
     deleted_file = False
     removed_asserts = 0
     added_asserts = 0
-    budget_changed = False
+    removed_budgets: dict[str, int | None] = {}
+    added_budgets: dict[str, int | None] = {}
     census_marker_seen = False
 
     def _flush_file() -> None:
@@ -154,35 +222,43 @@ def check_self_patch_integrity(
                     "detail": f"pre-existing test file renamed out of tests to {current_file}",
                 }
             )
-        if removed_asserts > 0 and added_asserts == 0:
+        if (_is_test_path(current_file, pre_tests) or (renamed_from and _is_test_path(renamed_from, pre_tests))) and (
+            removed_asserts > 0 and added_asserts < removed_asserts
+        ):
             findings.append(
                 {
                     "code": "assertion-deleted",
                     "file": current_file,
-                    "detail": f"removed {removed_asserts} assertion(s) with 0 non-trivial replacements",
+                    "detail": f"removed {removed_asserts} assertion(s) with only {added_asserts} non-trivial replacement(s)",
                 }
             )
-        if budget_changed and not census_marker_seen:
+        loosened = False
+        for key, new_val in added_budgets.items():
+            old_val = removed_budgets.get(key)
+            if old_val is None or new_val is None:
+                loosened = True
+            elif new_val > old_val:
+                loosened = True
+        if loosened and not census_marker_seen:
             findings.append(
                 {
                     "code": "budget-loosened-without-census",
                     "file": current_file,
-                    "detail": "budget ceiling modified without 'Measured census <bytes>' marker",
+                    "detail": "budget ceiling increased without positive 'Measured census <bytes>' marker",
                 }
             )
 
     for line in str(diff_text or "").splitlines():
         if line.startswith("diff --git "):
             _flush_file()
-            parts = line.split()
-            old_p = _clean_diff_path(parts[2]) if len(parts) >= 3 else ""
-            new_p = _clean_diff_path(parts[3]) if len(parts) >= 4 else old_p
+            old_p, new_p = _parse_diff_git_paths(line)
             current_file = new_p or old_p
             renamed_from = ""
             deleted_file = False
             removed_asserts = 0
             added_asserts = 0
-            budget_changed = False
+            removed_budgets = {}
+            added_budgets = {}
             census_marker_seen = False
             continue
         if line.startswith("rename from "):
@@ -208,10 +284,11 @@ def check_self_patch_integrity(
             body = line[1:]
             stripped = body.lstrip()
             if stripped.startswith("#"):
-                if _CENSUS_MARKER_RE.search(stripped):
+                cm = _CENSUS_MARKER_RE.search(stripped)
+                if cm and int(cm.group(1)) > 0:
                     census_marker_seen = True
                 continue
-            if (current_file in pre_tests or "/tests/" in f"/{current_file}") and _SKIP_MARKER_RE.search(body):
+            if _is_test_path(current_file, pre_tests) and _SKIP_MARKER_RE.search(body):
                 findings.append(
                     {
                         "code": "added-skip-marker",
@@ -221,16 +298,18 @@ def check_self_patch_integrity(
                 )
             if _ASSERT_LINE_RE.search(body) and not _TRIVIAL_ASSERT_RE.match(body):
                 added_asserts += 1
-            if _BUDGET_KEY_RE.search(body):
-                budget_changed = True
+            bval = _extract_budget_value(body)
+            if bval is not None:
+                added_budgets[bval[0]] = bval[1]
         elif line.startswith("-"):
             body = line[1:]
             if body.lstrip().startswith("#"):
                 continue
             if _ASSERT_LINE_RE.search(body) and not deleted_file:
                 removed_asserts += 1
-            if _BUDGET_KEY_RE.search(body):
-                budget_changed = True
+            bval = _extract_budget_value(body)
+            if bval is not None:
+                removed_budgets[bval[0]] = bval[1]
     _flush_file()
     return {
         "ok": not findings,

@@ -41,6 +41,16 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
         lo, hi = good["recallCi"]
         self.assertTrue(0.0 <= lo <= good["recall"] <= hi <= 1.0)
 
+        # dft < 2 must remain INSUFFICIENT_DATA even with high n_fail.
+        low_dft = yield_stats.evaluate_yield(8, 0, 1, 10, distinct_failed_tasks=1)
+        self.assertEqual(low_dft["tier"], "INSUFFICIENT_DATA")
+        # Log-space Fisher stays exact (not inflated by 1e-300) and OR avoids NaN on huge counts.
+        p_big = yield_stats.fisher_exact_two_sided(510, 0, 0, 510)
+        assert p_big is not None
+        self.assertLess(p_big, 1e-304)
+        self.assertIsNone(yield_stats.fisher_exact_two_sided(10**400, 0, 0, 1))
+        self.assertEqual(yield_stats.haldane_anscombe_or(10**200, 10**200, 10**200, 10**200), 1.0)
+
         for bad_args in (
             (-1, 0, 1, 1),
             (True, 0, 1, 1),
@@ -58,8 +68,14 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
         h1 = yield_stats.compute_claim_hash("Fail when exit code is non-zero (e.g. exit 2).")
         h2 = yield_stats.compute_claim_hash("Fail when exit code is non-zero.")
         self.assertEqual(h1, h2)
+        h_nested = yield_stats.compute_claim_hash("Fail when exit code is non-zero (e.g. foo(bar) baz).")
+        self.assertEqual(h_nested, h2)
         h3 = yield_stats.compute_claim_hash("Fail when exit code is non-zero often because.")
         self.assertEqual(h2, h3)
+        self.assertNotEqual(
+            yield_stats.compute_claim_hash("Reject empty."),
+            yield_stats.compute_claim_hash("Reject sometimes if empty."),
+        )
 
         self.assertIn(
             "proxy-only-predicate",
@@ -77,6 +93,32 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
             "frequency-hedging",
             yield_stats.lint_heuristic_predicate("Usually when retries fail, reset client."),
         )
+
+    def test_exposure_overflow_and_dedupe_pinning(self) -> None:
+        item = heuristics.add_heuristic(
+            "Check exit code on every build step.",
+            source="learning-session",
+            origin="owner",
+            project=self.project,
+            task_key="dev-pin",
+        )
+        # Dedupe hit on add_heuristic must still record the second dev task_key.
+        heuristics.add_heuristic(
+            "Check exit code on every build step.",
+            source="learning-session",
+            origin="owner",
+            project=self.project,
+            task_key="dev-dup",
+        )
+        dup_fb = heuristics.record_feedback(item["id"], "helpful", project=self.project, task_key="dev-dup")
+        self.assertEqual(dup_fb["freshConfirmations"], 0)
+        # Overflow of exposedTaskKeys must never evict dev-pin or allow bypass.
+        for idx in range(heuristics.MAX_EXPOSED_KEYS + 2):
+            heuristics.record_feedback(item["id"], "harmful", project=self.project, task_key=f"junk-{idx}")
+        heuristics.apply_delta(item["id"], text="Check exit code and stderr on every build step.", project=self.project)
+        ov_after = heuristics.record_feedback(item["id"], "helpful", project=self.project, task_key="dev-pin")
+        self.assertEqual(ov_after["freshConfirmations"], 0)
+        self.assertTrue(ov_after["revalidationRequired"])
 
     def test_exposure_gate_claim_invalidation_and_draft_pr_eligibility(self) -> None:
         item = heuristics.add_heuristic(
@@ -181,6 +223,32 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
         verify_dir = run_dir / "verify"
         verify_dir.mkdir(parents=True)
         (run_dir / "manifest.json").write_text(json.dumps({"sessions_kept": 2}), encoding="utf-8")
+        (verify_dir / "verdict.json").write_text(
+            json.dumps(
+                {
+                    "kept": [],
+                    "sessionsCited": ["s1", "s2"],
+                    "confusion": {"tp": 8, "fp": 0, "fn": 1, "tn": 10, "distinctFailedTasks": 3},
+                }
+            ),
+            encoding="utf-8",
+        )
+        # Negative confusion counts fail closed (never coerced to 0 / GOOD).
+        (verify_dir / "verdict.json").write_text(
+            json.dumps(
+                {
+                    "kept": [],
+                    "sessionsCited": ["s1", "s2"],
+                    "confusion": {"tp": 8, "fp": -5, "fn": 1, "tn": 10, "distinctFailedTasks": 3},
+                }
+            ),
+            encoding="utf-8",
+        )
+        bad_doc = learn_traces_mrv.finalize(run_dir)
+        self.assertEqual(bad_doc["yieldSummary"]["status"], "unavailable")
+        self.assertTrue(bad_doc["yieldSummary"]["confusionInvalid"])
+
+        # Valid confusion matrix produces GOOD.
         (verify_dir / "verdict.json").write_text(
             json.dumps(
                 {

@@ -1074,15 +1074,13 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
         if repeated:
             same = len(repeated) == 1
         else:
-            recent = _recent(active, now)
-            recent_causal = [str(item.get("causalSignature") or item.get("fingerprint", "manual")) for item in recent]
             c_counts: dict[str, int] = {}
-            for value in recent_causal:
+            for value in causal_sigs:
                 c_counts[value] = c_counts.get(value, 0) + 1
             repeated_causal = [value for value, count in c_counts.items() if count >= 3]
             if repeated_causal:
                 same = len(repeated_causal) == 1
-            elif len(recent) < 3:
+            elif len(_recent(active, now)) < 3:
                 return None
     # Helper agreement leaves this decision unchanged.
     if _unchanged_turns_stall(same) != same:

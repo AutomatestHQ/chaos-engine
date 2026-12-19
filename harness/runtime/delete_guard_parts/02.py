@@ -421,12 +421,12 @@ _PWD_CMD_RE = re.compile(r"^(?:\$\(|`)(?:pwd(?:\s+-[PL])?|git\s+rev-parse\s+--sh
 
 _FLAG_LITERAL_RE = re.compile(r"^(?:--[A-Za-z0-9][A-Za-z0-9-]*|-[A-Za-z0-9])$")
 _UNSAFE_FLAG_PRUNE_RE = re.compile(
-    r"(?:\beval\b|\bnameref\b|\bsource\b|\bprintf\s+-v|\b(?:declare|typeset|local)\s+-[A-Za-z]*n\b"
-    r"|\$\{!|\bset\s+--\b|\bshopt\s+-s\s+(?:nocasematch|expand_aliases)\b|\balias\b|^\s*\.\s+)",
+    r"(?:\bnameref\b|\$\{!|\bshopt\s+-s\s+(?:nocasematch|expand_aliases)\b|\balias\b)",
     re.MULTILINE,
 )
 _FALSE_FLAG_INIT_RE = re.compile(r"""^([A-Z_][A-Z0-9_]*)=(0|""|''|false|no)$""")
-_ANY_VAR_ASSIGN_RE = re.compile(r"""^(?:(?:export|local|readonly|declare|typeset)\s+)?([A-Z_][A-Z0-9_]*)[+\-*/%&|^]?=""")
+_ANY_VAR_ASSIGN_RE = re.compile(r"""^([A-Z_][A-Z0-9_]*)(?:\[[^\]]*\])?[+\-*/%&|^]?=""")
+_PARAM_ASSIGN_RE = re.compile(r"""\$\{([A-Z_][A-Z0-9_]*)(?:\[[^\]]*\])?:?=""")
 _CASE_POS1_RE = re.compile(r"""^(?:"\$1"|\$1|"\$\{1\}"|\$\{1\})$""")
 _FALSY_ATOM_TRUTHY_RE = re.compile(
     r"""^\s*(?:(?:\[\[\s*|\[\s*|test\s+))?(?:"?\$(?:\{([A-Z_][A-Z0-9_]*)\}|([A-Z_][A-Z0-9_]*))"?)\s*(?:==|=|-eq)\s*(?:"?(?:1|true|yes|on)"?)\s*(?:\]\]|\])?\s*$""",
@@ -436,12 +436,44 @@ _FALSY_ATOM_NONEMPTY_RE = re.compile(
     r"""^\s*(?:(?:\[\[\s*|\[\s*|test\s+))?(?:-n\s+)?(?:"?\$(?:\{([A-Z_][A-Z0-9_]*)\}|([A-Z_][A-Z0-9_]*))"?)\s*(?:\]\]|\])?\s*$"""
 )
 _ARITH_MUTATE_RE = re.compile(r"""\b([A-Z_][A-Z0-9_]*)\s*(?:[+\-*/%&|^]?=|\+\+|--)|(?:\+\+|--)\s*([A-Z_][A-Z0-9_]*)\b""")
+_ARITH_SUB_RE = re.compile(r"""\$\(\((.*?)\)\)""", re.DOTALL)
 
 
 def _strip_outer_quotes(token: str) -> str:
     if len(token) >= 2 and token[0] == token[-1] and token[0] in {"'", '"'}:
         return token[1:-1]
     return token
+
+
+def _unquote_shell_word(token: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(token)
+    while i < n:
+        ch = token[i]
+        if ch == "\\" and i + 1 < n:
+            out.append(token[i + 1])
+            i += 2
+        elif ch == "'":
+            eq = token.find("'", i + 1)
+            if eq == -1:
+                return token
+            out.append(token[i + 1 : eq])
+            i = eq + 1
+        elif ch == '"':
+            i += 1
+            while i < n and token[i] != '"':
+                if token[i] == "\\" and i + 1 < n:
+                    out.append(token[i + 1])
+                    i += 2
+                else:
+                    out.append(token[i])
+                    i += 1
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
 
 
 def _flag_matches_cli_args(flag: str, cli_args: list[str]) -> bool:
@@ -540,10 +572,6 @@ def _lex_flag_tokens(text: str) -> list[tuple[str, str, int, int]] | None:
             pending_hd.append(("".join(buf), strip_tabs, quoted))
             tokens.append(("op", "heredoc", d_start, pos))
             continue
-        if ch in ";&|()":
-            tokens.append(("sep", ch, pos, pos + 1))
-            pos += 1
-            continue
         start = pos
         if text.startswith("((", pos):
             depth = 2
@@ -557,6 +585,10 @@ def _lex_flag_tokens(text: str) -> list[tuple[str, str, int, int]] | None:
             if depth != 0:
                 return None
             tokens.append(("arith", text[start:pos], start, pos))
+            continue
+        if ch in ";&|()":
+            tokens.append(("sep", ch, pos, pos + 1))
+            pos += 1
             continue
         while pos < n and text[pos] not in " \t\r\n;&|()":
             c = text[pos]
@@ -760,7 +792,7 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
                 control_depth += 1
             elif val == ")":
                 control_depth = max(0, control_depth - 1)
-            if val in {"\n", ";", "&&", "||", "|", "|&", ";;", ";&", ";;&"}:
+            if val in {"\n", ";", "&&", "||", "|", "|&", ";;", ";&", ";;&", ")"}:
                 at_start = True
             i += 1
             continue
@@ -770,45 +802,108 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
             at_start = False
             i += 1
             continue
+        if kind == "word":
+            for pm in _PARAM_ASSIGN_RE.finditer(val):
+                if not _in_unmatched_arm(s):
+                    disqualified.add(pm.group(1))
+            if "$((" in val:
+                for sub_m in _ARITH_SUB_RE.finditer(val):
+                    for am in _ARITH_MUTATE_RE.finditer(sub_m.group(1)):
+                        if not _in_unmatched_arm(s):
+                            disqualified.add(am.group(1) or am.group(2))
+                if not _ARITH_SUB_RE.search(val):
+                    return text
         if at_start and kind == "word":
-            if val in {"if", "while", "until", "for", "select", "case"}:
-                control_depth += 1
-                if val in {"for", "select"} and i + 1 < m and tokens[i + 1][0] == "word":
-                    disqualified.add(tokens[i + 1][1])
+            cmd_word = _unquote_shell_word(val)
+            if cmd_word in {"eval", "source", ".", "let", "getopts", "coproc", "builtin", "exec", "alias"}:
+                return text
+            if cmd_word == "command":
+                j = i + 1
+                if j < m and tokens[j][0] == "word" and _unquote_shell_word(tokens[j][1]) in {"-v", "-V"}:
+                    i += 1
+                    at_start = False
+                    continue
+                return text
+            if cmd_word == "printf":
+                j = i + 1
+                while j < m and tokens[j][0] == "word":
+                    arg_u = _unquote_shell_word(tokens[j][1])
+                    if arg_u == "-v" or arg_u.startswith("-v"):
+                        return text
+                    if arg_u == "--":
+                        break
+                    j += 1
                 at_start = False
                 i += 1
                 continue
-            if val in {"fi", "done", "esac"}:
+            if cmd_word == "set":
+                j = i + 1
+                while j < m and tokens[j][0] == "word":
+                    arg_u = _unquote_shell_word(tokens[j][1])
+                    if arg_u == "--" or not arg_u.startswith(("-", "+")):
+                        return text
+                    if arg_u.endswith("o"):
+                        if j + 1 >= m or tokens[j + 1][0] != "word" or not _unquote_shell_word(tokens[j + 1][1]).isalpha():
+                            return text
+                        j += 2
+                        continue
+                    j += 1
+                at_start = False
+                i += 1
+                continue
+            if cmd_word in {"if", "while", "until", "for", "select", "case"}:
+                control_depth += 1
+                if cmd_word in {"for", "select"} and i + 1 < m and tokens[i + 1][0] == "word":
+                    disqualified.add(_unquote_shell_word(tokens[i + 1][1]))
+                at_start = False
+                i += 1
+                continue
+            if cmd_word in {"fi", "done", "esac"}:
                 control_depth = max(0, control_depth - 1)
                 at_start = False
                 i += 1
                 continue
-            if val == "{":
+            if cmd_word == "{":
                 brace_depth += 1
                 i += 1
                 continue
-            if val == "}":
+            if cmd_word == "}":
                 brace_depth = max(0, brace_depth - 1)
                 i += 1
                 continue
-            if val in {"then", "else", "elif", "do"}:
+            if cmd_word in {"then", "else", "elif", "do"}:
                 i += 1
                 continue
-            if val in {"unset", "read", "mapfile", "readarray"}:
+            if cmd_word in {"unset", "read", "mapfile", "readarray"}:
                 j = i + 1
                 while j < m and tokens[j][0] == "word":
-                    if not tokens[j][1].startswith("-"):
-                        disqualified.add(tokens[j][1])
+                    arg_u = _unquote_shell_word(tokens[j][1])
+                    if not arg_u.startswith("-"):
+                        disqualified.add(arg_u.split("[", 1)[0])
                     j += 1
                 i = j
                 at_start = False
                 continue
-            if val in {"export", "local", "readonly", "declare", "typeset"}:
+            if cmd_word in {"export", "local", "readonly", "declare", "typeset"}:
                 j = i + 1
+                opts_done = False
                 while j < m and tokens[j][0] == "word":
-                    m_asg = _ANY_VAR_ASSIGN_RE.match(tokens[j][1])
+                    arg_u = _unquote_shell_word(tokens[j][1])
+                    if not opts_done and arg_u == "--":
+                        opts_done = True
+                        j += 1
+                        continue
+                    if not opts_done and arg_u.startswith(("-", "+")) and len(arg_u) > 1:
+                        if cmd_word in {"declare", "typeset", "local"} and "n" in arg_u[1:]:
+                            return text
+                        j += 1
+                        continue
+                    opts_done = True
+                    m_asg = _ANY_VAR_ASSIGN_RE.match(arg_u)
                     if m_asg and not _in_unmatched_arm(tokens[j][2]):
                         disqualified.add(m_asg.group(1))
+                    elif not _in_unmatched_arm(tokens[j][2]) and cmd_word in {"declare", "typeset", "local"}:
+                        disqualified.add(arg_u.split("[", 1)[0])
                     j += 1
                 i = j
                 at_start = False
@@ -818,6 +913,13 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
                 var = m_false.group(1)
                 init_counts[var] = init_counts.get(var, 0) + 1
                 init_info[var] = (m_false.group(2), s)
+                i += 1
+                continue
+            m_env = _ANY_VAR_ASSIGN_RE.match(val)
+            if m_env:
+                if not _in_unmatched_arm(s):
+                    disqualified.add(m_env.group(1))
+                # Keep at_start=True so `IFS=: read ...` still inspects `read`.
                 i += 1
                 continue
         if kind == "word" and not val.startswith(("'", '"')):

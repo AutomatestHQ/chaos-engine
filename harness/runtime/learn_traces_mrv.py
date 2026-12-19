@@ -663,13 +663,34 @@ def finalize(run_dir: Path) -> dict[str, object]:
         if _h not in _sys.path:
             _sys.path.insert(0, _h)
         from runtime import yield_stats
-    raw_cm = verdict.get("confusion") if isinstance(verdict.get("confusion"), dict) else {}
-    tp = int(raw_cm["tp"]) if isinstance(raw_cm.get("tp"), int) and not isinstance(raw_cm.get("tp"), bool) and raw_cm["tp"] >= 0 else 0
-    fp = int(raw_cm["fp"]) if isinstance(raw_cm.get("fp"), int) and not isinstance(raw_cm.get("fp"), bool) and raw_cm["fp"] >= 0 else 0
-    fn = int(raw_cm["fn"]) if isinstance(raw_cm.get("fn"), int) and not isinstance(raw_cm.get("fn"), bool) and raw_cm["fn"] >= 0 else 0
-    tn = int(raw_cm["tn"]) if isinstance(raw_cm.get("tn"), int) and not isinstance(raw_cm.get("tn"), bool) and raw_cm["tn"] >= 0 else 0
-    dft = int(raw_cm["distinctFailedTasks"]) if isinstance(raw_cm.get("distinctFailedTasks"), int) and not isinstance(raw_cm.get("distinctFailedTasks"), bool) and raw_cm["distinctFailedTasks"] >= 0 else 0
-    yield_summary = yield_stats.evaluate_yield(tp, fp, fn, tn, distinct_failed_tasks=dft)
+    raw_cm_obj = verdict.get("confusion")
+    confusion_invalid = False
+    if raw_cm_obj is None:
+        yield_summary = yield_stats.evaluate_yield(0, 0, 0, 0)
+    elif not isinstance(raw_cm_obj, dict):
+        confusion_invalid = True
+        yield_summary = yield_stats.evaluate_yield(0, 0, 0, 0)
+    else:
+        def _strict_nn_int(key: str, *, required: bool) -> int | None:
+            if key not in raw_cm_obj:
+                return None if required else 0
+            val = raw_cm_obj[key]
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                return None
+            return val
+
+        tp = _strict_nn_int("tp", required=True)
+        fp = _strict_nn_int("fp", required=True)
+        fn = _strict_nn_int("fn", required=True)
+        tn = _strict_nn_int("tn", required=True)
+        dft = _strict_nn_int("distinctFailedTasks", required=False)
+        if None in (tp, fp, fn, tn, dft):
+            confusion_invalid = True
+            yield_summary = yield_stats.evaluate_yield(0, 0, 0, 0)
+        else:
+            yield_summary = yield_stats.evaluate_yield(tp, fp, fn, tn, distinct_failed_tasks=dft)  # type: ignore[arg-type]
+    if confusion_invalid:
+        yield_summary["confusionInvalid"] = True
     actions = sorted(
         actions,
         key=lambda a: (

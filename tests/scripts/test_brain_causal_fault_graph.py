@@ -43,6 +43,26 @@ class TestBrainCausalFaultGraph(unittest.TestCase):
             self.assertFalse(blocked["ok"])
             self.assertEqual(blocked["reason"], "untrusted-origin")
 
+        bad_target = brain_bridge.record_causal_root_cause(
+            self.project,
+            anchor="harness/hooks/reflection.py::record_failure",
+            root_cause="quarantined wing test",
+            wing="quarantined",
+        )
+        self.assertFalse(bad_target["ok"])
+        self.assertEqual(bad_target["reason"], "quarantined-target")
+
+        # 105 quarantined rows must not starve trusted rows before LIMIT 100.
+        for i in range(105):
+            brain_bridge.kg_record(
+                self.project,
+                subject="harness/hooks/reflection.py::record_failure",
+                predicate="caused_by",
+                obj=f"spam-{i}",
+                wing="quarantined",
+                room="rca",
+            )
+
         res = brain_bridge.record_causal_root_cause(
             self.project,
             anchor="harness/hooks/reflection.py::record_failure",
@@ -137,11 +157,29 @@ class TestBrainCausalFaultGraph(unittest.TestCase):
         wild = brain_bridge.query_causal_blast_radius(db_path, graph_path, "100%_foo", max_hops=2)
         self.assertEqual(wild["triples"], [])
 
-        # explain_with_context attaches causal_blast_radius cleanly.
+        # explain_with_context attaches causal_blast_radius and filters decisions too.
         explained = brain_bridge.explain_with_context(
             self.project, "harness/hooks/reflection.py::record_failure"
         )
         self.assertIn("causal_blast_radius", explained)
+        dec_objects = {t["object"] for t in explained["decisions"]["triples"]}
+        self.assertNotIn("poisoned web payload", dec_objects)
+        self.assertNotIn("poisoned marked payload", dec_objects)
+
+        # Corrupt graph.json links must not crash; from/to edges still resolve.
+        bad_g = self.project / "bad_graph.json"
+        bad_g.write_text(json.dumps({"links": 123}), encoding="utf-8")
+        self.assertEqual(
+            brain_bridge.query_causal_blast_radius(db_path, bad_g, "harness/hooks/reflection.py::record_failure")["neighbors"],
+            [],
+        )
+        ft_g = self.project / "ft_graph.json"
+        ft_g.write_text(
+            json.dumps({"edges": [{"from": "a::Fn", "to": "b::Fn", "confidence": "EXTRACTED"}]}),
+            encoding="utf-8",
+        )
+        ft_res = brain_bridge.query_causal_blast_radius(db_path, ft_g, "a::Fn")
+        self.assertEqual(ft_res["neighbors"][0]["node"], "b::Fn")
 
     def test_retro_distill_preserves_validated_fault_tags_and_drops_quarantined(self) -> None:
         kdir = self.project / "knowledge"
@@ -156,6 +194,10 @@ class TestBrainCausalFaultGraph(unittest.TestCase):
                 {
                     "text": "Untrusted web finding must be skipped.",
                     "origin": "web",
+                },
+                {
+                    "text": "Nested provenance quarantined finding must be skipped.",
+                    "provenance": {"origin": "web", "trust": "quarantined"},
                 },
                 "Legacy plain string finding remains compatible.",
             ],

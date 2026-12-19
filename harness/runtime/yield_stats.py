@@ -22,6 +22,15 @@ _FREQ_HEDGE_RE = re.compile(
     r"\b(?:often\s+because|usually\s+when|sometimes\s+if|mostly\s+when|typically\s+because)\b",
     re.IGNORECASE,
 )
+_CLAIM_STRIP_HEDGE_RE = re.compile(
+    r"\b(?:often\s+because|usually\s+when|mostly\s+when|typically\s+because)\b",
+    re.IGNORECASE,
+)
+_EG_START_RE = re.compile(
+    r"\(\s*(?:e\.g\.|for\s+example|such\s+as)(?=\s|,|$)",
+    re.IGNORECASE,
+)
+_MAX_FISHER_SPAN = 50_000
 _PROXY_ONLY_RE = re.compile(
     r"\b(?:char(?:acter)?\s*length|line\s*count|step\s*count|token\s*count|byte\s*length|word\s*count)\b",
     re.IGNORECASE,
@@ -119,14 +128,13 @@ def _log_comb(n: int, k: int) -> float:
     return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
 
 
-def _hypergeom_pmf(k: int, n_fail: int, n_pass: int, col_pos: int) -> float:
+def _log_hypergeom_pmf(k: int, n_fail: int, n_pass: int, col_pos: int) -> float:
     total = n_fail + n_pass
-    log_p = _log_comb(n_fail, k) + _log_comb(n_pass, col_pos - k) - _log_comb(total, col_pos)
-    return math.exp(log_p)
+    return _log_comb(n_fail, k) + _log_comb(n_pass, col_pos - k) - _log_comb(total, col_pos)
 
 
 def fisher_exact_two_sided(tp: int, fp: int, fn: int, tn: int) -> float | None:
-    """Exact two-sided Fisher test p-value via log-gamma hypergeometric PMF."""
+    """Exact two-sided Fisher test p-value via log-space hypergeometric PMF."""
     tp_i = _check_non_negative_int("tp", tp)
     fp_i = _check_non_negative_int("fp", fp)
     fn_i = _check_non_negative_int("fn", fn)
@@ -138,23 +146,39 @@ def fisher_exact_two_sided(tp: int, fp: int, fn: int, tn: int) -> float | None:
         return None
     lo = max(0, col_pos - n_pass)
     hi = min(n_fail, col_pos)
-    p_obs = _hypergeom_pmf(tp_i, n_fail, n_pass, col_pos)
-    tol = p_obs * (1.0 + 1e-12) + 1e-300
-    total_p = sum(
-        p for k in range(lo, hi + 1) if (p := _hypergeom_pmf(k, n_fail, n_pass, col_pos)) <= tol
-    )
+    if (hi - lo) > _MAX_FISHER_SPAN:
+        return None
+    try:
+        log_p_obs = _log_hypergeom_pmf(tp_i, n_fail, n_pass, col_pos)
+        log_tol = log_p_obs + 1e-12
+        total_p = sum(
+            math.exp(lp)
+            for k in range(lo, hi + 1)
+            if (lp := _log_hypergeom_pmf(k, n_fail, n_pass, col_pos)) <= log_tol
+        )
+    except (OverflowError, ValueError):
+        return None
     return min(1.0, total_p)
 
 
 def haldane_anscombe_or(tp: int, fp: int, fn: int, tn: int) -> float | None:
-    """Odds ratio with Haldane-Anscombe +0.5 correction."""
+    """Odds ratio with Haldane-Anscombe +0.5 correction computed in log space."""
     tp_i = _check_non_negative_int("tp", tp)
     fp_i = _check_non_negative_int("fp", fp)
     fn_i = _check_non_negative_int("fn", fn)
     tn_i = _check_non_negative_int("tn", tn)
     if (tp_i + fn_i) == 0 or (fp_i + tn_i) == 0:
         return None
-    return ((tp_i + 0.5) * (tn_i + 0.5)) / ((fp_i + 0.5) * (fn_i + 0.5))
+    try:
+        log_or = (
+            math.log(tp_i + 0.5)
+            + math.log(tn_i + 0.5)
+            - math.log(fp_i + 0.5)
+            - math.log(fn_i + 0.5)
+        )
+        return math.exp(log_or)
+    except (OverflowError, ValueError):
+        return None
 
 
 def ppv_at_pi0(tp: int, fp: int, fn: int, tn: int, pi0: float = DEFAULT_PI0) -> float | None:
@@ -221,7 +245,7 @@ def evaluate_yield(
     or_val = haldane_anscombe_or(tp_i, fp_i, fn_i, tn_i)
     ppv = ppv_at_pi0(tp_i, fp_i, fn_i, tn_i, pi0=pi0_f)
 
-    if dft < 2 and n_fail < 2:
+    if dft < 2 or n_fail < 2:
         tier = "INSUFFICIENT_DATA"
     elif ppv is not None and ppv >= 0.70 and fisher_p is not None and fisher_p < 0.05 and fpr <= 0.15:
         tier = "GOOD"
@@ -250,10 +274,36 @@ def evaluate_yield(
     ).to_dict()
 
 
+def _strip_eg_parens(text: str) -> str:
+    """Remove balanced ``(e.g. ...)`` / ``(for example ...)`` / ``(such as ...)`` spans."""
+    raw = str(text or "")
+    out: list[str] = []
+    pos = 0
+    while pos < len(raw):
+        m = _EG_START_RE.search(raw, pos)
+        if not m:
+            out.append(raw[pos:])
+            break
+        out.append(raw[pos : m.start()])
+        depth = 1
+        idx = m.end()
+        while idx < len(raw) and depth > 0:
+            if raw[idx] == "(":
+                depth += 1
+            elif raw[idx] == ")":
+                depth -= 1
+            idx += 1
+        if depth != 0:
+            out.append(raw[m.start() :])
+            break
+        pos = idx
+    return "".join(out)
+
+
 def strip_non_universal_clauses(text: str) -> str:
-    """Strip parenthetical examples and frequency hedging before hashing a claim."""
-    cleaned = _EG_PAREN_RE.sub("", str(text or ""))
-    cleaned = _FREQ_HEDGE_RE.sub("", cleaned)
+    """Strip balanced parenthetical examples and non-conditional hedging before hashing a claim."""
+    cleaned = _strip_eg_parens(text)
+    cleaned = _CLAIM_STRIP_HEDGE_RE.sub("", cleaned)
     cleaned = _WS_RE.sub(" ", cleaned).strip()
     return re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
 

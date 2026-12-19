@@ -353,8 +353,15 @@ def apply_operator(
         from runtime import yield_stats
 
         cleaned_edit = _sanitize_text(text)
+        old_hash = str(item.get("claimHash") or yield_stats.compute_claim_hash(str(item.get("text") or "")))
+        new_hash = yield_stats.compute_claim_hash(cleaned_edit)
+        if old_hash != new_hash:
+            history = list(item.get("epochHistory") or [])
+            history.append({"claimHash": old_hash, "importance": _importance(item)})
+            item["epochHistory"] = history[-8:]
+            item["revalidationRequired"] = True
         item["text"] = cleaned_edit
-        item["claimHash"] = yield_stats.compute_claim_hash(cleaned_edit)
+        item["claimHash"] = new_hash
         item["importance"] = _importance(item) + 1
         item["at"] = int(time.time())
         save_index(document, project)

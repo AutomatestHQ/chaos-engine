@@ -1185,6 +1185,19 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                 ("func_case.sh", 'FRESH=0\nf() { case "$1" in --fresh) FRESH=1;; esac; }\nf --fresh\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
                 ("fallthrough.sh", 'FRESH=0\ncase "$1" in --other) echo 1;;& --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
                 ("cond_sub.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$(rm -rf precious.txt)" = 1 ] && [ "$FRESH" = 1 ]; then echo ok; fi\n', "--mp3"),
+                ("arith_assign.sh", 'FRESH=0\n(( FRESH = 1 ))\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("set_pos.sh", 'FRESH=0\nset -- --fresh\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("dot_source.sh", 'FRESH=0\ntrue; . ./evil.sh\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("declare_gn.sh", 'FRESH=0\ndeclare -g -n r=FRESH; r=1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("quoted_eval.sh", 'FRESH=0\ne"v"al "FRESH=1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("cmd_printf_v.sh", 'FRESH=0\ncommand pr""intf -v FRESH 1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("param_assign.sh", 'FRESH=""\n: "${FRESH:=1}"\nif [ -n "$FRESH" ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("arith_sub.sh", 'FRESH=0\nX="$((FRESH=1))"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("let_mut.sh", 'FRESH=0\nlet "FRESH=1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("getopts_mut.sh", 'FRESH=""\ngetopts "m" FRESH\nif [ -n "$FRESH" ]; then rm -rf precious.txt; fi\n', "-m"),
+                ("coproc_mut.sh", 'FRESH=""\ncoproc FRESH { echo 1; }\nif [ -n "$FRESH" ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("array_mut.sh", 'FRESH=0\nFRESH[0]=1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("env_read.sh", 'FRESH=0\nIFS=: read -r a b FRESH <<< "1:2:1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
             ]
             for fname, body, args in adv_cases:
                 p = repo / fname

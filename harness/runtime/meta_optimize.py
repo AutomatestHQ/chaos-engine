@@ -219,6 +219,7 @@ def review(project: Path | None = None) -> dict[str, Any]:
         ))
     )
     yield_summary = yield_mod.evaluate_yield(0, 0, 0, 0)
+    yield_summary["confusionSource"] = "unavailable"
     yield_summary["claimStamped"] = claim_stamped
     yield_summary["freshConfirmed"] = fresh_confirmed
     yield_summary["awaitingRevalidation"] = awaiting_reval

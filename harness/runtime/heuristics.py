@@ -165,6 +165,27 @@ def _hash_task_key(task_key: str) -> str:
     return hashlib.sha256(str(task_key or "").strip().encode("utf-8")).hexdigest()[:24]
 
 
+def _exposed_list(item: dict[str, Any]) -> list[str]:
+    raw = item.get("exposedTaskKeys")
+    if not isinstance(raw, list):
+        return []
+    return [x for x in raw if isinstance(x, str)]
+
+
+def _record_exposed_key(item: dict[str, Any], tk_hash: str) -> bool:
+    """Pin exposed task keys without FIFO-evicting author/dev keys; overflow fails closed."""
+    exposed = _exposed_list(item)
+    if tk_hash in exposed:
+        return False
+    if len(exposed) >= MAX_EXPOSED_KEYS:
+        item["exposedTaskKeys"] = exposed[:MAX_EXPOSED_KEYS]
+        item["exposedOverflow"] = True
+        return False
+    exposed.append(tk_hash)
+    item["exposedTaskKeys"] = exposed
+    return True
+
+
 def add_heuristic(
     text: str,
     *,
@@ -185,6 +206,9 @@ def add_heuristic(
         document["items"] = items
     for existing in items:
         if isinstance(existing, dict) and existing.get("id") == item_id:
+            if task_key and str(task_key).strip():
+                _record_exposed_key(existing, _hash_task_key(task_key))
+                save_index(document, project)
             return existing
     exposed: list[str] = []
     if task_key and str(task_key).strip():
@@ -194,6 +218,7 @@ def add_heuristic(
         "text": cleaned,
         "claimHash": _yield_stats().compute_claim_hash(cleaned),
         "exposedTaskKeys": exposed,
+        "exposedOverflow": False,
         "freshConfirmations": 0,
         "revalidationRequired": False,
         "epochHistory": [],
@@ -253,14 +278,11 @@ def record_feedback(
     item["harmful"] = _counter(item, "harmful")
     if task_key and str(task_key).strip():
         tk_hash = _hash_task_key(task_key)
-        exposed = list(item.get("exposedTaskKeys") or [])
-        if tk_hash not in exposed:
-            exposed.append(tk_hash)
-            item["exposedTaskKeys"] = exposed[-MAX_EXPOSED_KEYS:]
-            if name == "helpful":
-                item["freshConfirmations"] = _counter(item, "freshConfirmations") + 1
-                if item.get("revalidationRequired"):
-                    item["revalidationRequired"] = False
+        is_new_key = _record_exposed_key(item, tk_hash)
+        if is_new_key and not item.get("exposedOverflow") and name == "helpful":
+            item["freshConfirmations"] = _counter(item, "freshConfirmations") + 1
+            if item.get("revalidationRequired"):
+                item["revalidationRequired"] = False
     save_index(document, project)
     return item
 

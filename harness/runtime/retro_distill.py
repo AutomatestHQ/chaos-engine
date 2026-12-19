@@ -182,8 +182,20 @@ def distill_retro_findings(
         raw_fault_side = ""
         raw_memory_mode = ""
         if isinstance(raw, dict):
-            if raw.get("origin") is not None or raw.get("trust") is not None:
-                from runtime import memory_provenance
+            has_prov = (
+                raw.get("origin") is not None
+                or raw.get("trust") is not None
+                or isinstance(raw.get("provenance"), dict)
+            )
+            if has_prov:
+                try:
+                    from runtime import memory_provenance
+                except ImportError:
+                    import sys as _sys
+                    _h = str(Path(__file__).resolve().parents[1])
+                    if _h not in _sys.path:
+                        _sys.path.insert(0, _h)
+                    from runtime import memory_provenance
 
                 if not memory_provenance.is_retrievable(raw):
                     continue
@@ -192,7 +204,14 @@ def distill_retro_findings(
             fs_in = str(raw.get("fault_side") or raw.get("faultSide") or "").strip().casefold()
             mm_in = str(raw.get("memory_mode") or raw.get("memoryMode") or "").strip().casefold()
             if fs_in or mm_in:
-                from runtime import brain_bridge
+                try:
+                    from runtime import brain_bridge
+                except ImportError:
+                    import sys as _sys
+                    _h = str(Path(__file__).resolve().parents[1])
+                    if _h not in _sys.path:
+                        _sys.path.insert(0, _h)
+                    from runtime import brain_bridge
 
                 if fs_in:
                     raw_fault_side = brain_bridge.validate_fault_side(fs_in)
