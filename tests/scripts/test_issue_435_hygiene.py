@@ -738,8 +738,24 @@ def test_bare_exec_module_scans_addons_and_installer_skips_bootstrap(tmp_path: P
         dest = tmp_path / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(bare_src, encoding="utf-8")
+    two_calls = (
+        "import importlib.util, sys\n"
+        "def load_two(p1, p2):\n"
+        "    s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+        "    m1 = importlib.util.module_from_spec(s1)\n"
+        "    sys.modules[s1.name] = m1\n"
+        "    s1.loader.exec_module(m1)\n"
+        "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+        "    m2 = importlib.util.module_from_spec(s2)\n"
+        "    s2.loader.exec_module(m2)\n"
+        "    return m1, m2\n"
+    )
+    two_path = tmp_path / "addons" / "sample" / "two.py"
+    two_path.write_text(two_calls, encoding="utf-8")
     hits = hygiene.bare_exec_module(tmp_path)
     assert "addons/sample/mod.py:5:exec_module" in hits
+    assert "addons/sample/two.py:9:exec_module" in hits
+    assert "addons/sample/two.py:6:exec_module" not in hits
     assert "installer/install_parts/09.py:5:exec_module" in hits
     assert not any(h.startswith("installer/bootstrap.py:") for h in hits)
     assert not any(h.startswith("installer/bootstrap_parts/") for h in hits)

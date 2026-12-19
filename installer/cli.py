@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -41,9 +42,23 @@ def bootstrap_args(argv: list[str], project: str) -> list[str]:
     return args
 
 
+def _is_file_safe(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def _is_dir_safe(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def _managed_python_candidates() -> list[list[str]]:
     found, seen = [], set()
-    add = lambda c: (seen.add(str(c)), found.append([str(c)])) if str(c) not in seen and c.is_file() else None
+    add = lambda c: (seen.add(str(c)), found.append([str(c)])) if str(c) not in seen and _is_file_safe(c) else None
     home_raw = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
     home = Path(os.path.expandvars(os.path.expanduser(home_raw))) if home_raw else Path.home()
     xs, xd, la = (os.environ.get(k, "").strip() for k in ("XDG_STATE_HOME", "XDG_DATA_HOME", "LOCALAPPDATA"))
@@ -72,9 +87,13 @@ def _managed_python_candidates() -> list[list[str]]:
         for exe in ("python3", "python", "python.exe"):
             add(bd / exe)
     for rt in roots:
-        if rt.is_dir():
+        if _is_dir_safe(rt):
             for exe in ("python.exe", "python3", "python"):
-                for m in sorted(rt.rglob(exe)):
+                try:
+                    matches = sorted(rt.rglob(exe))
+                except OSError:
+                    continue
+                for m in matches:
                     add(m)
     return found
 
@@ -88,8 +107,11 @@ def discover_python() -> list[str] | None:
         cmds.append([py, "-3"])
     probe = "import sys; raise SystemExit(0 if sys.version_info >= (3, 14) else 1)"
     for c in cmds:
-        if subprocess.run([*c, "-c", probe], check=False, capture_output=True).returncode == 0:
-            return c
+        try:
+            if subprocess.run([*c, "-c", probe], check=False, capture_output=True).returncode == 0:
+                return c
+        except OSError:
+            continue
     return None
 
 
@@ -166,34 +188,38 @@ def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) ->
             return p
     udata = _user_data_dir()
     current = udata / "current" / "tool.py"
-    if current.is_file():
+    if _is_file_safe(current):
         return current
+    payload_dir = udata / "payload"
     receipt = udata / "user-receipt.json"
-    if receipt.is_file():
+    if _is_file_safe(receipt):
         try:
             doc = json.loads(receipt.read_text(encoding="utf-8"))
             commit = doc.get("commit") if isinstance(doc, dict) else None
-            if (
-                isinstance(commit, str)
-                and (commit := commit.strip())
-                and commit != "."
-                and "/" not in commit
-                and "\\" not in commit
-                and ".." not in commit
-                and "\x00" not in commit
-            ):
-                cand = udata / "payload" / commit / "tool.py"
-                if cand.is_file():
-                    return cand
+            if isinstance(commit, str):
+                commit = commit.strip()
+                if (
+                    re.fullmatch(r"[A-Za-z0-9._-]+", commit)
+                    and commit not in {".", ".."}
+                    and not commit.endswith(".")
+                ):
+                    commit_dir = payload_dir / commit
+                    if (
+                        not commit_dir.is_symlink()
+                        and not getattr(commit_dir, "is_junction", lambda: False)()
+                        and commit_dir.is_dir()
+                    ):
+                        cand = commit_dir / "tool.py"
+                        if cand.resolve().is_relative_to(payload_dir.resolve()) and cand.is_file():
+                            return cand
         except (OSError, json.JSONDecodeError, ValueError):
             pass
-    payload_dir = udata / "payload"
-    if payload_dir.is_dir():
+    if _is_dir_safe(payload_dir):
         items: list[tuple[float, Path]] = []
         try:
             for p in payload_dir.iterdir():
                 try:
-                    if p.is_symlink() or not p.is_dir():
+                    if p.is_symlink() or getattr(p, "is_junction", lambda: False)() or not p.is_dir():
                         continue
                     tp = p / "tool.py"
                     if tp.is_file():

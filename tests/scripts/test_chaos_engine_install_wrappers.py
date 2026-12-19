@@ -722,8 +722,16 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
         if spec is None or spec.loader is None:
             raise RuntimeError("installer/cli.py could not be loaded")
         mod = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
         sys.modules[spec.name] = mod
-        spec.loader.exec_module(mod)
+        try:
+            spec.loader.exec_module(mod)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         return mod
 
     def test_install_commands_match_js_and_include_heal(self):
@@ -768,10 +776,32 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 )
                 self.assertEqual(udata / "payload" / "abc123" / "tool.py", cli.resolve_tool_py(proj))
 
-                # Malformed JSON, non-string commit, and path traversal fall back to newest payload dir
-                for bad in ('{bad json', '{"commit": 123}', '{"commit": "../../evil"}', '{"commit": "a/b"}', '{"commit": "a\\\\b"}'):
+                # Malformed JSON, non-dict, non-string/empty/invalid commit, and path traversal fall back to newest payload dir
+                bad_receipts = [
+                    "{bad json",
+                    "[]",
+                    '{"commit": 123}',
+                    '{"commit": ""}',
+                    '{"commit": "."}',
+                    '{"commit": ".."}',
+                    '{"commit": "bad."}',
+                    '{"commit": "D:evil"}',
+                    json.dumps({"commit": "bad\x00id"}),
+                    '{"commit": "../../evil"}',
+                    '{"commit": "a/b"}',
+                    '{"commit": "a\\\\b"}',
+                ]
+                for bad in bad_receipts:
                     (udata / "user-receipt.json").write_text(bad, encoding="utf-8")
                     self.assertEqual(newer / "tool.py", cli.resolve_tool_py(proj), bad)
+                sym_commit = udata / "payload" / "symcommit"
+                try:
+                    sym_commit.symlink_to(base / "evil", target_is_directory=True)
+                except OSError:
+                    sym_commit = None
+                if sym_commit is not None:
+                    (udata / "user-receipt.json").write_text('{"commit": "symcommit"}', encoding="utf-8")
+                    self.assertEqual(newer / "tool.py", cli.resolve_tool_py(proj))
 
             # CHAOS_ENGINE_USER_HOME isolates _managed_python_candidates()
             fake_home = base / "fake_home"
@@ -792,8 +822,19 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             base = Path(td)
             uv_dir = base / "uv" / "py314" / "bin"
             uv_dir.mkdir(parents=True)
+            uv_py_real = uv_dir / "python3.14"
+            uv_py_real.write_text("", encoding="utf-8")
             uv_py = uv_dir / "python3"
-            uv_py.write_text("", encoding="utf-8")
+            try:
+                uv_py.symlink_to(uv_py_real)
+            except OSError:
+                uv_py = uv_py_real
+                uv_py.rename(uv_dir / "python3")
+                uv_py = uv_dir / "python3"
+            try:
+                (base / "uv" / "loop").symlink_to(base / "uv", target_is_directory=True)
+            except OSError:
+                pass
             local_dir = base / "local"
             ce_bin = local_dir / "ce" / "bin"
             ce_bin.mkdir(parents=True)
@@ -814,16 +855,38 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
             os.utime(newer, (2000, 2000))
             (base / "evil").mkdir()
             (base / "evil" / "tool.py").write_text("# evil\n", encoding="utf-8")
-            (udata / "user-receipt.json").write_text('{"commit": "../../evil"}', encoding="utf-8")
+            sym_commit = udata / "payload" / "symcommit"
+            has_sym_commit = False
+            try:
+                sym_commit.symlink_to(base / "evil", target_is_directory=True)
+                has_sym_commit = True
+            except OSError:
+                pass
             proj = base / "proj"
             proj.mkdir()
+
+            bad_receipts = [
+                "[]",
+                '{"commit": ""}',
+                '{"commit": "."}',
+                '{"commit": ".."}',
+                '{"commit": "bad."}',
+                '{"commit": "D:evil"}',
+                json.dumps({"commit": "bad\x00id"}),
+                '{"commit": "../../evil"}',
+            ]
+            if has_sym_commit:
+                bad_receipts.append('{"commit": "symcommit"}')
 
             probe_js = (
                 'const fs=require("fs"),vm=require("vm"),path=require("path"),os=require("os");'
                 'const src=fs.readFileSync(process.argv[1],"utf8").replace(/^#!.*\\r?\\n/,"").split("\\nconst argv = ")[0];'
                 'const ctx={require,console,process:{...process,cwd:()=>process.argv[2]},__dirname:path.dirname(process.argv[1]),module:{exports:{}}};'
                 'vm.runInNewContext(src+"\\nmodule.exports={managedPythons,resolveToolPy,commands};",ctx);'
-                'const out={cmds:[...ctx.module.exports.commands],pys:ctx.module.exports.managedPythons().map(x=>x[0]),tool:ctx.module.exports.resolveToolPy(process.argv[2])};'
+                'const receiptPath=path.join(process.argv[3],"user-receipt.json");'
+                'const bads=JSON.parse(process.argv[4]);'
+                'const tools=bads.map(b=>{fs.writeFileSync(receiptPath,b,"utf8");return ctx.module.exports.resolveToolPy(process.argv[2]);});'
+                'const out={cmds:[...ctx.module.exports.commands],pys:ctx.module.exports.managedPythons().map(x=>x[0]),tools};'
                 'console.log(JSON.stringify(out));'
             )
             env = {
@@ -831,20 +894,24 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
                 "UV_PYTHON_INSTALL_DIR": str(base / "uv"),
                 "LOCALAPPDATA": str(local_dir),
                 "CHAOS_ENGINE_USER_DIR": str(udata),
+                "CHAOS_ENGINE_USER_HOME": str(base),
+                "HOME": str(base),
+                "USERPROFILE": str(base),
                 "CHAOS_ENGINE_TOOL_PY": "",
                 "CHAOS_ENGINE_USER_PAYLOAD": "",
                 "CHAOS_ENGINE_STATE_DIR": "",
                 "XDG_DATA_HOME": str(base / "xdg"),
                 "XDG_STATE_HOME": str(base / "xstate"),
             }
-            res = subprocess.run([node, "-e", probe_js, str(js_path), str(proj)], env=env, capture_output=True, text=True, check=False, timeout=30)
+            res = subprocess.run([node, "-e", probe_js, str(js_path), str(proj), str(udata), json.dumps(bad_receipts)], env=env, capture_output=True, text=True, check=False, timeout=30)
             self.assertEqual(0, res.returncode, res.stderr + res.stdout)
             data = json.loads(res.stdout)
             self.assertIn("heal", data["cmds"])
             self.assertIn(str(uv_py), data["pys"])
             self.assertIn(str(ce_bin_py), data["pys"])
             self.assertIn(str(ce_py_exe), data["pys"])
-            self.assertEqual(str(newer / "tool.py"), data["tool"])
+            for raw, got in zip(bad_receipts, data["tools"]):
+                self.assertEqual(str(newer / "tool.py"), got, raw)
 
 
 if __name__ == "__main__":

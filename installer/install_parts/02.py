@@ -156,8 +156,16 @@ def _stop_hook_daemon(
             spec = importlib.util.spec_from_file_location("_ce_install_proc_utils", proc_mod)
             if spec and spec.loader:
                 mod = importlib.util.module_from_spec(spec)
+                _prev = sys.modules.get(spec.name)
                 sys.modules[spec.name] = mod
-                spec.loader.exec_module(mod)
+                try:
+                    spec.loader.exec_module(mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(spec.name, None)
+                    else:
+                        sys.modules[spec.name] = _prev
+                    raise
                 loaded_proc = mod
     handled_pids: set[int] = set()
     for pid, start_token, pid_file in records:

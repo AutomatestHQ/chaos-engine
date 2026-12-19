@@ -504,9 +504,9 @@ def remote_credential_status(project: Path | None, root: Path | None = None) -> 
         return ("fail", "(project missing)")
     try:
         spec = importlib.util.spec_from_file_location("ce_remote_credential_doctor", path)
-        module = importlib.util.module_from_spec(spec)
         if spec is None or spec.loader is None:
             return ("fail", "(remote_credential_guard.py missing-loader)")
+        module = importlib.util.module_from_spec(spec)
         _prev = sys.modules.get(spec.name)
         sys.modules[spec.name] = module
         try:

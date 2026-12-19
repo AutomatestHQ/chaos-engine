@@ -146,7 +146,7 @@ BUNDLE_CAP = 9500
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
 # 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
-# 2026-12-19 (PDCA R3 #1012 partial): Measured census 20029798, 52890 slack after pruning verification (0 dead_modules).
+# 2026-12-19 (PDCA R3 #1012 partial): Measured census 20036890, 45798 slack after pruning verification (0 dead_modules).
 SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1157,6 +1157,8 @@ def _check_block_exec_modules(
             if _is_const_false(stmt.test):
                 registered = _check_block_exec_modules(stmt.orelse, aliases, registered, out)
                 continue
+            if _calls_spec_from_file_location(stmt.test):
+                registered = False
             r_then = _check_block_exec_modules(stmt.body, aliases, registered, out)
             r_else = _check_block_exec_modules(stmt.orelse, aliases, registered, out) if stmt.orelse else registered
             registered = r_then and r_else
@@ -1181,13 +1183,28 @@ def _check_block_exec_modules(
             registered = True
             continue
         for node in ast.walk(stmt):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr == "setdefault" and _is_sys_modules_attr(node.func.value, aliases):
-                    registered = True
-                elif node.func.attr == "exec_module":
-                    if not registered:
-                        out.append(node.lineno)
+            if isinstance(node, ast.Call):
+                if _is_spec_from_file_call(node):
+                    registered = False
+                elif isinstance(node.func, ast.Attribute):
+                    if node.func.attr == "setdefault" and _is_sys_modules_attr(node.func.value, aliases):
+                        registered = True
+                    elif node.func.attr == "exec_module":
+                        if not registered:
+                            out.append(node.lineno)
+                        registered = False
     return registered
+
+
+def _is_spec_from_file_call(node: ast.Call) -> bool:
+    func = node.func
+    return (isinstance(func, ast.Attribute) and func.attr == "spec_from_file_location") or (
+        isinstance(func, ast.Name) and func.id == "spec_from_file_location"
+    )
+
+
+def _calls_spec_from_file_location(expr: ast.AST) -> bool:
+    return any(isinstance(n, ast.Call) and _is_spec_from_file_call(n) for n in ast.walk(expr))
 
 
 def bare_exec_module(root: Path) -> list[str]:
@@ -1213,7 +1230,7 @@ def bare_exec_module(root: Path) -> list[str]:
             bad_lines: list[int] = []
             _check_block_exec_modules(tree.body, aliases, False, bad_lines, is_root=True)
             for node in ast.walk(tree):
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     _check_block_exec_modules(node.body, aliases, False, bad_lines)
             for lineno in sorted(set(bad_lines)):
                 flagged.append(f"{rel}:{lineno}:exec_module")

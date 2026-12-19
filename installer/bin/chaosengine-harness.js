@@ -62,11 +62,10 @@ function walkPythonExe(rootDir, exeNames, add, maxDepth = 8) {
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const ent of entries) {
-      if (ent.isSymbolicLink()) continue;
       const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) {
+      if (ent.isDirectory() && !ent.isSymbolicLink()) {
         walk(full, depth + 1);
-      } else if (ent.isFile() && matches.has(ent.name)) {
+      } else if ((ent.isFile() || ent.isSymbolicLink()) && matches.has(ent.name)) {
         matches.get(ent.name).push(full);
       }
     }
@@ -77,20 +76,48 @@ function walkPythonExe(rootDir, exeNames, add, maxDepth = 8) {
   }
 }
 
+function expandHome(raw) {
+  const val = (raw || "").trim();
+  if (!val) return "";
+  if (val === "~") return os.homedir();
+  if (val.startsWith("~/") || (process.platform === "win32" && val.startsWith("~\\"))) {
+    return path.join(os.homedir(), val.slice(2));
+  }
+  return val;
+}
+
+function isFileSafe(p) {
+  try {
+    return fs.statSync(p).isFile();
+  } catch (_) {
+    return false;
+  }
+}
+
+function isDirSafe(p) {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch (_) {
+    return false;
+  }
+}
+
+function isValidCommitName(commit) {
+  return /^[A-Za-z0-9._-]+$/.test(commit) && commit !== "." && commit !== ".." && !commit.endsWith(".");
+}
+
 function managedPythons() {
   const found = [];
   const seen = new Set();
   const add = (cand) => {
     if (!cand || seen.has(cand)) return;
-    try {
-      if (fs.statSync(cand).isFile()) {
-        seen.add(cand);
-        found.push([cand]);
-      }
-    } catch (_) {}
+    if (isFileSafe(cand)) {
+      seen.add(cand);
+      found.push([cand]);
+    }
   };
   const env = process.env;
-  const home = (env.CHAOS_ENGINE_USER_HOME || "").trim() || os.homedir();
+  const home = expandHome(env.CHAOS_ENGINE_USER_HOME) || os.homedir();
   const xdgS = (env.XDG_STATE_HOME || "").trim(), xdgD = (env.XDG_DATA_HOME || "").trim(), local = (env.LOCALAPPDATA || "").trim();
   const ptrs = [
     path.join(process.cwd(), ".chaos-engine-state", "hook-python"),
@@ -141,7 +168,7 @@ function userDataDir() {
   if ((env.CHAOS_ENGINE_USER_DIR || "").trim()) {
     return env.CHAOS_ENGINE_USER_DIR.trim();
   }
-  const home = (env.CHAOS_ENGINE_USER_HOME || "").trim() || os.homedir();
+  const home = expandHome(env.CHAOS_ENGINE_USER_HOME) || os.homedir();
   if (process.platform === "win32") {
     const base = (env.LOCALAPPDATA || "").trim() || path.join(home, "AppData", "Local");
     return path.join(base, "chaos-engine");
@@ -164,7 +191,7 @@ function projectFromToolArgs(toolArgs) {
     }
   }
   const envProj = (process.env.CHAOS_ENGINE_PROJECT_DIR || "").trim();
-  if (envProj && fs.existsSync(envProj)) return path.resolve(envProj);
+  if (envProj && isDirSafe(envProj)) return path.resolve(envProj);
   return process.cwd();
 }
 
@@ -172,7 +199,7 @@ function resolveToolPy(startDir) {
   let cur = path.resolve(startDir);
   while (true) {
     const overlayTool = path.join(cur, ".chaos-engine", "tool.py");
-    if (fs.existsSync(overlayTool)) return overlayTool;
+    if (isFileSafe(overlayTool)) return overlayTool;
     const parent = path.dirname(cur);
     if (parent === cur) break;
     cur = parent;
@@ -180,7 +207,7 @@ function resolveToolPy(startDir) {
   cur = path.resolve(startDir);
   while (true) {
     const srcTool = path.join(cur, "harness", "tool.py");
-    if (fs.existsSync(srcTool)) return srcTool;
+    if (isFileSafe(srcTool)) return srcTool;
     const parent = path.dirname(cur);
     if (parent === cur) break;
     cur = parent;
@@ -192,35 +219,42 @@ function resolveToolPy(startDir) {
     const mainRoot = path.dirname(commonDir);
     for (const rel of [[".chaos-engine", "tool.py"], ["harness", "tool.py"]]) {
       const cand = path.join(mainRoot, ...rel);
-      if (fs.existsSync(cand)) return cand;
+      if (isFileSafe(cand)) return cand;
     }
   }
   const envTool = (process.env.CHAOS_ENGINE_TOOL_PY || "").trim();
-  if (envTool && fs.existsSync(envTool)) return envTool;
+  if (envTool && isFileSafe(envTool)) return envTool;
   const envPayload = (process.env.CHAOS_ENGINE_USER_PAYLOAD || "").trim();
   if (envPayload) {
     const p = path.join(envPayload, "tool.py");
-    if (fs.existsSync(p)) return p;
+    if (isFileSafe(p)) return p;
   }
   const udata = userDataDir();
   const currentTool = path.join(udata, "current", "tool.py");
-  if (fs.existsSync(currentTool)) return currentTool;
+  if (isFileSafe(currentTool)) return currentTool;
+  const payloadDir = path.join(udata, "payload");
   const receiptPath = path.join(udata, "user-receipt.json");
-  if (fs.existsSync(receiptPath)) {
+  if (isFileSafe(receiptPath)) {
     try {
       const receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
       const rawCommit = receipt && typeof receipt === "object" && !Array.isArray(receipt) ? receipt.commit : null;
       if (typeof rawCommit === "string") {
         const commit = rawCommit.trim();
-        if (commit && commit !== "." && !commit.includes("/") && !commit.includes("\\") && !commit.includes("..") && !commit.includes("\0")) {
-          const p = path.join(udata, "payload", commit, "tool.py");
-          if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+        if (isValidCommitName(commit)) {
+          const commitDir = path.join(payloadDir, commit);
+          const lst = fs.lstatSync(commitDir);
+          if (!lst.isSymbolicLink() && lst.isDirectory()) {
+            const p = path.join(commitDir, "tool.py");
+            const realBase = fs.realpathSync(payloadDir);
+            const prefix = realBase.endsWith(path.sep) ? realBase : realBase + path.sep;
+            const realCand = fs.realpathSync(p);
+            if (realCand.startsWith(prefix) && fs.statSync(p).isFile()) return p;
+          }
         }
       }
     } catch (_) {}
   }
-  const payloadDir = path.join(udata, "payload");
-  if (fs.existsSync(payloadDir)) {
+  if (isDirSafe(payloadDir)) {
     const ranked = [];
     try {
       for (const ent of fs.readdirSync(payloadDir, { withFileTypes: true })) {
@@ -242,7 +276,7 @@ function resolveToolPy(startDir) {
     }
   }
   const repoTool = path.join(root, "..", "harness", "tool.py");
-  if (fs.existsSync(repoTool)) return repoTool;
+  if (isFileSafe(repoTool)) return repoTool;
   return null;
 }
 

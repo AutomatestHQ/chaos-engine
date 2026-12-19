@@ -3241,8 +3241,9 @@ def cmd_karaokehumanfrag(qc, args) -> int:
             import importlib.util as _ilu
             _hp = Path(__file__).resolve().parent / "human_cue.py"
             _sp = _ilu.spec_from_file_location("ce_human_cue_k", _hp)
+            if _sp is None or _sp.loader is None:
+                raise RuntimeError(f"human_cue.py loader missing: {_hp}")
             _hm = _ilu.module_from_spec(_sp)
-            assert _sp.loader is not None
             _prev = sys.modules.get(_sp.name)
             sys.modules[_sp.name] = _hm
             try:

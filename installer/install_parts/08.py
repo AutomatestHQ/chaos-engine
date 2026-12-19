@@ -152,8 +152,16 @@ def _load_engine_pack_module(source: Path | None, project: Path | None, filename
                     bspec = importlib.util.spec_from_file_location("bootstrap", bcand)
                     if bspec is not None and bspec.loader is not None:
                         bmod = importlib.util.module_from_spec(bspec)
+                        _bprev = sys.modules.get("bootstrap")
                         sys.modules["bootstrap"] = bmod
-                        bspec.loader.exec_module(bmod)
+                        try:
+                            bspec.loader.exec_module(bmod)
+                        except BaseException:
+                            if _bprev is None:
+                                sys.modules.pop("bootstrap", None)
+                            else:
+                                sys.modules["bootstrap"] = _bprev
+                            raise
                         break
             if "bootstrap" in sys.modules:
                 break
@@ -161,8 +169,16 @@ def _load_engine_pack_module(source: Path | None, project: Path | None, filename
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
+    _prev = sys.modules.get(mod_name)
     sys.modules[mod_name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(mod_name, None)
+        else:
+            sys.modules[mod_name] = _prev
+        raise
     return module
 
 

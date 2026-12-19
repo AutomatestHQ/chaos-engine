@@ -674,11 +674,15 @@ def _hook_surfaces():
         if spec is None or spec.loader is None:
             raise RuntimeError("hook_surfaces.py is required")
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
         sys.modules[spec.name] = module
         try:
             spec.loader.exec_module(module)
-        except Exception:
-            sys.modules.pop(spec.name, None)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
             raise
         _HOOK_SURFACES = module
     return _HOOK_SURFACES
@@ -693,11 +697,15 @@ def _kernel_capabilities():
         if spec is None or spec.loader is None:
             raise RuntimeError("hooks/kernel.py is required")
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
         sys.modules[spec.name] = module
         try:
             spec.loader.exec_module(module)
-        except Exception:
-            sys.modules.pop(spec.name, None)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
             raise
         _KERNEL_CAPS = module.HOST_CAPABILITIES
     return _KERNEL_CAPS
