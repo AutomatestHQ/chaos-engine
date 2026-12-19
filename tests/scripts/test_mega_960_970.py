@@ -505,6 +505,125 @@ class TestHooksAndStores969(unittest.TestCase):
                 )
             self.assertEqual(routed["status"], "used")
 
+    def test_999_and_992_hardening_regressions(self) -> None:
+        import errno
+        import importlib.util
+        import io
+        from runtime import atomic_io, user_layer, user_paths
+
+        with _TD() as tmp:
+            base = Path(tmp)
+            # 1. Multi-repo workspace parent is skipped by stores.refresh without hashing siblings.
+            ws = base / "workspace"
+            for name in ("repo-a", "repo-b"):
+                (ws / name / ".git").mkdir(parents=True)
+            stderr_buf = io.StringIO()
+            with (
+                mock.patch.object(st, "project_content_revision") as rev_mock,
+                mock.patch("sys.stderr", stderr_buf),
+            ):
+                self.assertEqual(st.refresh(ws, if_stale=True, sync_origin=False), 0)
+            rev_mock.assert_not_called()
+            self.assertIn("multi-repo parent", stderr_buf.getvalue())
+            # 2. Non-git single dir applies and resets _ACTIVE_WALL_CAP under if_stale=True.
+            ng = base / "solo-nongit"
+            ng.mkdir()
+            (ng / "a.py").write_text("x = 1\n", encoding="utf-8")
+            seen_caps: list[object] = []
+            with (
+                mock.patch.object(st, "_component_current", return_value=False),
+                mock.patch.object(st, "_refresh_graphify", side_effect=lambda *a, **kw: seen_caps.append(st._ACTIVE_WALL_CAP.get())),
+                mock.patch.object(st, "_refresh_mempalace"),
+                mock.patch.object(st, "_refresh_memory"),
+                mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS": "45"}),
+            ):
+                st.refresh(ng, if_stale=True, sync_origin=False, runner=lambda *_: 0)
+            self.assertEqual(len(seen_caps), 1)
+            self.assertIsNotNone(seen_caps[0])
+            self.assertEqual(seen_caps[0][0], 45.0)
+            self.assertIsNone(st._ACTIVE_WALL_CAP.get())
+            # 3. Chained `gh pr merge ... && git worktree remove <clean-unlocked-wt>` vs strict denials.
+            repo = _init_repo(base / "merge-repo")
+            remote = base / "merge-remote.git"
+            _git(base, "init", "--bare", str(remote))
+            _git(repo, "remote", "add", "origin", str(remote))
+            _git(repo, "push", "-u", "origin", "HEAD:main")
+            _git(repo, "fetch", "origin")
+            wt = base / "merge-wt"
+            _git(repo, "worktree", "add", "-b", "ChaosEngine/unmerged-demo", str(wt))
+            (wt / "new.txt").write_text("commit\n", encoding="utf-8")
+            _git(wt, "add", "new.txt")
+            _git(wt, "commit", "-m", "feat: demo")
+            self.assertIn("not merged", del_guard._git_session_cleanup_reason(f"git worktree remove {wt}", repo))
+            self.assertEqual("", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt}", repo))
+            for denied in (
+                f"gh pr merge 12 --merge; git worktree remove {wt}",
+                f"gh pr merge 12 --merge || git worktree remove {wt}",
+                f"gh pr merge 12 --auto --merge && git worktree remove {wt}",
+                f"gh pr merge 12 --merge && git worktree remove --force {wt}",
+                f"gh -R other/repo pr merge 12 --merge && git worktree remove {wt}",
+            ):
+                self.assertTrue(del_guard._git_session_cleanup_reason(denied, repo), denied)
+            (wt / "dirty.tmp").write_text("dirty\n", encoding="utf-8")
+            self.assertIn("dirty/untracked", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt}", repo))
+            (wt / "dirty.tmp").unlink()
+            self.assertEqual("", del_guard.check('bash scripts/mvn_retry.sh "$log_file"')[0])
+            self.assertIn("Delete guard", del_guard.check('rm -f "$log_file"')[0])
+            # 4. rewrite_cli_paths rewrites env_doctor.py; _copy_payload & doctor reject symlinks; atomic_io O_NOFOLLOW==0.
+            u_data = base / "u-data"
+            payload = u_data / "payload" / "abc"
+            (payload / "scripts" / "ci").mkdir(parents=True)
+            for rel in ("tool.py", "install.py", "scripts/ci/env_doctor.py", "hooks/guard.py", "scripts/ci/chaos_engine_harness_eval_suite.py", "scripts/ci/ce_version.py"):
+                p = payload / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("# stub\n", encoding="utf-8")
+            (u_data / "current").mkdir(parents=True)
+            (u_data / "current" / "launch.py").write_text("# launch\n", encoding="utf-8")
+            (u_data / "bin").mkdir(parents=True)
+            shim_name = "chaosengine-harness.cmd" if os.name == "nt" else "chaosengine-harness"
+            (u_data / "bin" / shim_name).write_text("# shim\n", encoding="utf-8")
+            (u_data / "user-receipt.json").write_text(json.dumps({"payload": str(payload)}), encoding="utf-8")
+            adopter = base / "adopter"
+            adopter.mkdir()
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(u_data), "CHAOS_ENGINE_SCOPE": "user", "CHAOS_ENGINE_USER_PAYLOAD": str(payload)}):
+                rewritten = user_paths.rewrite_cli_paths("python3 .chaos-engine/scripts/ci/env_doctor.py", project=adopter)
+                self.assertEqual(rewritten, f"python3 {(payload / 'scripts/ci/env_doctor.py').as_posix()}")
+            src_sym = base / "sym-src"
+            (src_sym / "harness").mkdir(parents=True)
+            real_f = base / "real.py"
+            real_f.write_text("x = 1\n", encoding="utf-8")
+            (src_sym / "harness" / "tool.py").symlink_to(real_f)
+            with self.assertRaisesRegex(ValueError, "refusing symlink"):
+                user_layer._copy_payload(src_sym, base / "dst-payload")
+            req_env_doc = payload / "scripts" / "ci" / "env_doctor.py"
+            req_env_doc.unlink()
+            req_env_doc.symlink_to(real_f)
+            with mock.patch.object(user_layer, "data_dir", return_value=u_data), mock.patch.object(user_layer, "active_user_payload", return_value=payload):
+                doc = user_layer.doctor_user_scope(adopter, probe_hooks=False)
+            self.assertEqual(doc["components"]["core"]["status"], "recovery-required")
+            sym_target = base / "sym-read.txt"
+            sym_target.symlink_to(real_f)
+            with mock.patch.object(os, "O_NOFOLLOW", 0, create=True):
+                with self.assertRaises(OSError) as ctx:
+                    atomic_io.read_regular_file(sym_target)
+                self.assertEqual(ctx.exception.errno, errno.ELOOP)
+            # 5. tool.py entry --contract and pre-pr --help + installer_contract_cell MAVEN_OPTS cache.
+            tool_py = ROOT / "harness" / "tool.py"
+            ec = subprocess.run([sys.executable, str(tool_py), "entry", "--contract"], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(ec.returncode, 0, ec.stderr)
+            self.assertIn("branch=ChaosEngine/<slug>", ec.stdout)
+            self.assertIn("--mode impact", ec.stdout)
+            pp = subprocess.run([sys.executable, str(tool_py), "pre-pr", "--help"], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertEqual(pp.returncode, 0, pp.stderr)
+            cell_spec = importlib.util.spec_from_file_location("ce_icc_999", ROOT / "scripts" / "ci" / "installer_contract_cell.py")
+            cell_mod = importlib.util.module_from_spec(cell_spec)
+            cell_spec.loader.exec_module(cell_mod)
+            m2 = base / "shared-m2"
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MAVEN_REPO_LOCAL": str(m2), "MAVEN_OPTS": "-Xmx512m"}):
+                cell_mod._isolate(base / "iso")
+            self.assertIn("-Xmx512m", cell_mod._FACTOR_ENV["MAVEN_OPTS"])
+            self.assertIn(f"-Dmaven.repo.local={m2}", cell_mod._FACTOR_ENV["MAVEN_OPTS"])
+
 
 if __name__ == "__main__":
     unittest.main()

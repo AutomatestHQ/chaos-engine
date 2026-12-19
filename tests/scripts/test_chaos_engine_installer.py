@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import evals_experiments_root, install_doc, installer_entry, manifest_path, runtime_root  # noqa: E402
-from tests.support.test_io import _TD, _TDP  # noqa: E402
+from tests.support.io_helpers import _TD, _TDP  # noqa: E402
 INSTALLER = installer_entry(ROOT, "install.py")
 SOURCE = ROOT
 TEST_COMMIT = "1" * 40

@@ -164,6 +164,27 @@ class CeVersionReadTest(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("1.20261202.7", buffer.getvalue().strip())
 
+    def test_future_version_error_utc_midnight_boundaries_and_offline_explicitness(self):
+        import datetime as dt
+
+        ce_version = _load("ce_version_992", ROOT / "scripts" / "ci" / "ce_version.py")
+        day = dt.date(2026, 12, 31)
+        self.assertIsNone(ce_version.future_version_error("1.20261231.0", today=day))
+        self.assertIsNone(ce_version.future_version_error("1.20261230.9", today=day))
+        err = ce_version.future_version_error("1.20270101.0", today=day)
+        self.assertIsNotNone(err)
+        self.assertIn("20270101", err)
+        self.assertIn("20261231", err)
+        with mock.patch("runtime.version_resolver.resolve_version") as rv:
+            rv.return_value = mock.Mock(version="1.20261231.0")
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_OFFLINE": "1"}):
+                self.assertEqual("1.20261231.0", ce_version.resolve_effective_version(ROOT))
+            self.assertFalse(rv.call_args.kwargs["allow_remote"])
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("CHAOS_ENGINE_OFFLINE", None)
+                ce_version.resolve_effective_version(ROOT)
+            self.assertTrue(rv.call_args.kwargs["allow_remote"])
+
 
 if __name__ == "__main__":
     unittest.main()

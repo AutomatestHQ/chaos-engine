@@ -147,6 +147,14 @@ class PrBodyPreflightTest(unittest.TestCase):
             self.assertTrue(harness_mindset.branch_prefix_errors("random/x", agentic=True, project=proj))
             self.assertTrue(harness_mindset.is_promotion_branch("staging", project=proj))
 
+    def test_pr_body_guard_reports_all_missing_fields_at_once(self) -> None:
+        reason = self.guard._pr_body_block(("gh pr create --head fix/bad --body '<!-- chaos-engine:agentic -->\nplain'",))
+        self.assertIn("Riskiest assumption", reason)
+        self.assertIn("`## Plan`", reason)
+        self.assertIn("`## Scope`", reason)
+        self.assertIn("receipt line", reason)
+        self.assertIn("ChaosEngine/<short-slug>", reason)
+
 
 if __name__ == "__main__":
     unittest.main()

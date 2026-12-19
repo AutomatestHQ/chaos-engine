@@ -2222,6 +2222,32 @@
         "runtime/chaosbrain_heal.py"
       ],
       "since": "1.20261218"
+    },
+    {
+      "name": "CHAOS_ENGINE_ALLOW_LEGACY_RECEIPT",
+      "class": "maint",
+      "type": "str",
+      "default": "unset",
+      "values": "1",
+      "optin": "opt-in",
+      "effect": "Allow session-scoped delegation_gate.live_receipts() callers to fall back to legacy shared root-level receipts when no scoped receipt exists (#992).",
+      "read_at": [
+        "harness/hooks/delegation_gate.py:505"
+      ],
+      "since": "1.20261219"
+    },
+    {
+      "name": "CHAOS_ENGINE_MAVEN_REPO_LOCAL",
+      "class": "maint",
+      "type": "str",
+      "default": "unset",
+      "values": "directory path",
+      "optin": "value",
+      "effect": "Shared Maven local repository path injected via MAVEN_OPTS=-Dmaven.repo.local=... inside isolated installer-contract cells (#999).",
+      "read_at": [
+        "scripts/ci/installer_contract_cell.py:407"
+      ],
+      "since": "1.20261219"
     }
   ]
 }

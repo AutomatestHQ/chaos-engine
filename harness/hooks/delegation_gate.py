@@ -502,6 +502,8 @@ def live_receipts(
         parent_present, inherited = _scoped_receipts_for(root, parent_sid, now)
         if parent_present:
             return inherited
+    if session_id and os.environ.get("CHAOS_ENGINE_ALLOW_LEGACY_RECEIPT") != "1":
+        return []
     directory = _state_dir_dg(root) / "delegation-receipts"
     paths = sorted(directory.glob("*.json")) if directory.is_dir() else []
     if not paths:

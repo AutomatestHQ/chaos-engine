@@ -175,7 +175,13 @@ def read_regular_file(path: Path | str, limit: int = 65536) -> bytes:
     """Read a regular file without following symlinks or blocking on FIFOs (POSIX O_NOFOLLOW|O_NONBLOCK)."""
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
         raise ValueError("limit must be a non-negative int")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if nofollow == 0:
+        target = Path(path)
+        is_junction = getattr(target, "is_junction", None)
+        if target.is_symlink() or (callable(is_junction) and is_junction()):
+            raise OSError(errno.ELOOP, "refusing symlink or junction", str(path))
+    flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(str(path), flags)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):

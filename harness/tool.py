@@ -1578,7 +1578,7 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
         return maintain(installed_root)
     if tool == "upgrade":
         return upgrade(installed_root, arguments)
-    if tool in {"pre-push", "operation-boundary"}:
+    if tool in {"pre-push", "pre-pr", "operation-boundary"}:
         from runtime.brain_cli import pre_push_command
         return pre_push_command(installed_root, tool, arguments, _resolve_invocation_project, shared_project_root, overlay_file, _ce_load_module)
     if tool in {"self-heal", "update-check", "siblings"}:

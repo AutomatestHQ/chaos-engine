@@ -1064,7 +1064,44 @@ def _is_ce_store_snapshot_worktree(wt_path: Path) -> bool:
         return False
 
 
-def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
+def _git_common_dir(path: Path) -> Path | None:
+    proc = _git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+    try:
+        return Path(proc.stdout.strip()).resolve()
+    except OSError:
+        return None
+
+
+def _is_gh_pr_merge_no_auto(words: list[str]) -> tuple[bool, bool]:
+    """Return ``(is_merge_without_auto, has_repo_flag)`` for a direct ``gh ... pr merge``."""
+    head, rest = _head(words)
+    if head != "gh":
+        return False, False
+    has_repo = False
+    value_flags = frozenset({"-R", "--repo", "-h", "-H", "--hostname"})
+    idx = 0
+    while idx < len(rest):
+        tok = rest[idx]
+        if tok in {"-R", "--repo"} or tok.startswith("--repo=") or (tok.startswith("-R") and len(tok) > 2):
+            has_repo = True
+        if "=" not in tok and tok in value_flags:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        if tok != "pr" or idx + 1 >= len(rest) or rest[idx + 1] != "merge":
+            return False, has_repo
+        tail = rest[idx + 2 :]
+        if any(t in {"--auto", "--help", "-h"} for t in tail):
+            return False, has_repo
+        return True, has_repo
+    return False, has_repo
+
+
+def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool = False) -> str:
     hit = never_touch(wt_path)
     if hit:
         return hit
@@ -1099,14 +1136,15 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool) -> str:
     )
     if remaining:
         return f"refused `git worktree remove`: `{wt_path}` has {len(remaining)} dirty/untracked file(s), e.g. {remaining[0]}"
-    remote_ref = _remote_default_branch_ref(wt_path)
-    if remote_ref is None:
-        return f"refused `git worktree remove`: cannot verify `{wt_path}` is merged (no origin default branch)"
-    if _git(wt_path, "merge-base", "--is-ancestor", "HEAD", remote_ref).returncode != 0:
-        head_branch = _git(wt_path, "symbolic-ref", "--short", "--quiet", "HEAD")
-        branch_name = head_branch.stdout.strip() if head_branch.returncode == 0 else ""
-        if not (branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref)):
-            return f"refused `git worktree remove`: `{wt_path}` HEAD is not merged into `{remote_ref}`"
+    if not allow_unmerged:
+        remote_ref = _remote_default_branch_ref(wt_path)
+        if remote_ref is None:
+            return f"refused `git worktree remove`: cannot verify `{wt_path}` is merged (no origin default branch)"
+        if _git(wt_path, "merge-base", "--is-ancestor", "HEAD", remote_ref).returncode != 0:
+            head_branch = _git(wt_path, "symbolic-ref", "--short", "--quiet", "HEAD")
+            branch_name = head_branch.stdout.strip() if head_branch.returncode == 0 else ""
+            if not (branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref)):
+                return f"refused `git worktree remove`: `{wt_path}` HEAD is not merged into `{remote_ref}`"
     if forced and not dirty:
         return f"refused `git worktree remove --force` on `{wt_path}`; omit `--force` after verifying clean and merged"
     return ""
@@ -1189,16 +1227,24 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
     cur_cwd = base_cwd
     cwd_computed = False
     pending_cd = None
+    merge_ctx: tuple[Path, bool] | None = None
     for kind, payload in events:
         if kind == "sep":
             if pending_cd is not None:
                 cur_cwd, cwd_computed = _commit_cd(pending_cd, str(payload), cur_cwd, cwd_computed)
                 pending_cd = None
+            if str(payload) != "&&":
+                merge_ctx = None
             continue
         if not isinstance(payload, _SimpleCommand):
+            merge_ctx = None
             continue
         if payload.words and payload.words[0] == "cd" and len(payload.words) >= 2:
             pending_cd = (payload.words[1], cur_cwd, cwd_computed)
+            continue
+        is_merge, has_repo = _is_gh_pr_merge_no_auto(payload.words)
+        if is_merge:
+            merge_ctx = (cur_cwd, has_repo)
             continue
         head, rest = _head(payload.words)
         if head != "git":
@@ -1211,7 +1257,14 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
             if seg_computed and _needs_computed_cwd([raw_wt]):
                 return "cannot verify computed git worktree path"
             for expanded in _expand(raw_wt, seg_cwd, mask):
-                reason = _worktree_remove_reason(expanded, forced=forced)
+                allow_chained = False
+                if merge_ctx is not None and not forced:
+                    merge_cwd, merge_has_repo = merge_ctx
+                    if not merge_has_repo:
+                        m_common = _git_common_dir(merge_cwd)
+                        w_common = _git_common_dir(expanded)
+                        allow_chained = m_common is not None and m_common == w_common
+                reason = _worktree_remove_reason(expanded, forced=forced, allow_unmerged=allow_chained)
                 if reason:
                     return reason
         for branch in _git_branch_force_delete_targets(clean_args):

@@ -608,12 +608,24 @@ def _checkout_path(source: Path, relative: str) -> Path:
     return source / relative
 
 
+def _refuse_symlinks(path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError(f"refusing symlink in payload source: {path}")
+    if path.is_dir():
+        for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
+            for name in (*dirnames, *filenames):
+                entry = Path(dirpath) / name
+                if entry.is_symlink():
+                    raise ValueError(f"refusing symlink in payload source: {entry}")
+
+
 def _copy_payload(source: Path, payload: Path) -> None:
     payload.mkdir(parents=True, exist_ok=True)
     for relative in _PAYLOAD_PATHS:
         origin = _checkout_path(source, relative)
-        if not origin.exists():
+        if not origin.exists() and not origin.is_symlink():
             continue
+        _refuse_symlinks(origin)
         target = payload / relative
         if origin.is_dir():
             shutil.copytree(origin, target, dirs_exist_ok=True)
@@ -1561,7 +1573,7 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     skills = list_user_skills(project, data=data)
     components: dict[str, dict[str, object]] = {}
 
-    missing = [str(p) for p in (receipt_path, launch, shim) if not p.is_file()]
+    missing = [str(p) for p in (receipt_path, launch, shim) if not p.is_file() or p.is_symlink()]
     required_payload_files = (
         "hooks/guard.py",
         "tool.py",
@@ -1573,8 +1585,9 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
         missing.append(str(data / "payload"))
     else:
         for rel_req in required_payload_files:
-            if not (payload / rel_req).is_file():
-                missing.append(str(payload / rel_req))
+            req_path = payload / rel_req
+            if not req_path.is_file() or req_path.is_symlink():
+                missing.append(str(req_path))
     if missing:
         components["core"] = {
             "status": "recovery-required",

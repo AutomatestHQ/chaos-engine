@@ -16,10 +16,13 @@ from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+HARNESS = ROOT / "harness"
+if HARNESS.is_dir() and str(HARNESS) not in sys.path:
+    sys.path.insert(0, str(HARNESS))
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import execution_workflows_corpus, hooks_root, references_root, skills_root  # noqa: E402
-from tests.support.test_io import _TD, _mk, _rt, _wt  # noqa: E402
+from tests.support.io_helpers import _TD, _mk, _rt, _wt  # noqa: E402
 
 
 def _layout_file(relative: str) -> Path:
@@ -1475,6 +1478,9 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     _wt(GATE.receipt_path(repo), json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": 1_000.0}))
     assert GATE.load_receipt(repo, now=1_001.0) is not None
     assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-isolated-980") is None
+    assert GATE.live_receipts(repo, now=1_001.0, session_id="sess-isolated-980") == []
+    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_ALLOW_LEGACY_RECEIPT": "1"}):
+        assert len(GATE.live_receipts(repo, now=1_001.0, session_id="sess-isolated-980")) == 1
     assert GATE.load_receipt(repo, now=1_001.0, session_id="   ") is None
     assert GATE.live_receipts(repo, now=1_001.0, session_id="   ") == []
     assert GATE._receipt_for_outcome(repo, session_id="   ") == (None, "no receipt")
@@ -1502,6 +1508,10 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     assert GATE._norm_root_key("C:\\Users\\Demo\\Repo") == "c:/Users/Demo/Repo"
     assert GATE._norm_root_key("c:/Users/Demo/Repo") == "c:/Users/Demo/Repo"
     assert GATE._norm_root_key("\\\\?\\C:\\Users\\Demo\\Repo") == "//?/c:/Users/Demo/Repo"
+    assert GATE._norm_root_key("//?/c:/Users/Demo/Repo") == "//?/c:/Users/Demo/Repo"
+    assert GATE._norm_root_key("//?/C:") == "//?/c:"
+    assert GATE._norm_root_key("//?/C:posixrel") == "//?/C:posixrel"
+    assert GATE._norm_root_key("Ä:/Users/Demo") == "Ä:/Users/Demo"
     assert GATE._norm_root_key("A:posixrel") == "A:posixrel"
     assert GATE._norm_root_key("/tmp/CaseA") != GATE._norm_root_key("/tmp/casea")
     fake_win = mock.MagicMock()
