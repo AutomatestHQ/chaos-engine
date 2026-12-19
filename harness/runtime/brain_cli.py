@@ -241,6 +241,34 @@ def _is_installed_overlay_dir(path: Path) -> bool:
     )
 
 
+def _read_kmw_prefs(project: Path) -> tuple[bool, bool]:
+    """Read install-time ``[KMW]`` opt-outs from ``.chaos-engine-state/kmw-prefs.json``."""
+    import json
+
+    state_dir = project / ".chaos-engine-state"
+    prefs_path = state_dir / "kmw-prefs.json"
+    for cand in (state_dir, prefs_path):
+        try:
+            if cand.is_symlink() or (getattr(os.lstat(cand), "st_file_attributes", 0) & 0x400):
+                sys.stderr.write(f"warning: kmw prefs ignored (link or reparse point): {cand}\n")
+                return True, True
+        except FileNotFoundError:
+            return True, True
+        except OSError as exc:
+            sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
+            return True, True
+    if not prefs_path.is_file():
+        return True, True
+    try:
+        data = json.loads(prefs_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
+        return True, True
+    if not isinstance(data, dict):
+        return True, True
+    return bool(data.get("mempalace", True)), bool(data.get("memory", True))
+
+
 def entry_command(installed_root, arguments, runpy, runtime_module, load_stores, entry_cli, entry_output) -> int:
     # shortcut: harness/tool.py line ceiling is 1700, move this branch back when the file has room
     if arguments[:1] == ["--bot-paste"]:
@@ -267,9 +295,10 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
     if callable(boot_kmw):
         try:
             if not (callable(user_state) and user_state(overlay_project) is not None):
-                boot_kmw(overlay_project)
-        except (OSError, RuntimeError, ValueError, TypeError):
-            pass
+                init_kg, init_memory = _read_kmw_prefs(overlay_project)
+                boot_kmw(overlay_project, init_kg=init_kg, init_memory=init_memory)
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            sys.stderr.write(f"warning: kmw bootstrap skipped: {exc}\n")
     spawn = stores.get("maybe_spawn_refresh") if isinstance(stores, dict) else None
     if callable(spawn):
         try:
@@ -547,7 +576,11 @@ def search_local_tools(
     import json
     import re
 
-    project = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    if root is not None:
+        project = Path(root)
+    else:
+        here = Path(__file__).resolve()
+        project = here.parents[2 if here.parents[1].name == "harness" else 1]
     tokens = [token for token in re.findall(r"[a-z0-9]+", query.casefold()) if len(token) > 1]
     _layout = _layout_fns(runpy_fn)
     _hroot = _layout["harness_root"](project)

@@ -61,6 +61,7 @@ import runtime.ce_ui as ce_ui
 from runtime.repo_layout import manifest_path, packs_root  # noqa: E402
 from runtime.common import (  # noqa: E402
     file_sha256,
+    is_kg_only_palace,
     is_link_or_reparse,
     python_floor_message,
     runtime_module,

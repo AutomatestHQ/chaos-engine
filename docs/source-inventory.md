@@ -132,7 +132,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | socket | stdlib | 1,79,132,203,293,321,326,327,352,353 | required | all | python | runtime | fails closed |
 | sqlite3 | stdlib | 129,134,144,153,157,158,184,219,220,239,263,264,270,284,291,293,299,300 | required | all | python | runtime | fails closed |
 | ssl | stdlib | 153,352,353 | required | all | python | runtime | fails closed |
-| stat | stdlib | 46,47,96,97,100,107,126,151,153,170,177,184,191,211,271,292,306,312,342,361 | required | all | python | runtime | fails closed |
+| stat | stdlib | 46,47,96,97,100,107,126,151,153,170,177,184,191,211,271,292,293,306,312,342,361 | required | all | python | runtime | fails closed |
 | statistics | stdlib | 17,22,44,53,62,149 | required | all | python | runtime | fails closed |
 | struct | stdlib | 3,17,30,33,35,173,250 | required | all | python | runtime | fails closed |
 | subprocess | stdlib | 1,5,17,20,27,28,32,46,53,55,62,70,71,75,88,91,92,95,96,97,99,100,101,112,117,127,130,132,134,135,136,137,140,144,145,151,153,156,158,161,166,169,170,171,173,177,184,191,199,200,203,206,208,209,211,214,215,216,219,222,230,233,239,248,249,251,252,253,254,255,263,266,270,271,275,280,283,288,289,291,296,303,304,306,310,312,313,316,322,324,327,328,333,335,336,342,346,352,353,357,359,363,364 | required | all | python | runtime | fails closed |

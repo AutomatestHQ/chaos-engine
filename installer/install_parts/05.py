@@ -924,7 +924,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             consumer = None
         try:
             remove_kmw = _load_stores_module().get("remove_kmw_exclude")
-        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
+        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError) as exc:
+            sys.stderr.write(f"warning: kmw cleanup skipped: {exc}\n")
             remove_kmw = None
         runtime = project / ".chaos-engine-runtime"
         removing = project / ".chaos-engine-runtime.removing"
@@ -973,8 +974,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             if callable(remove_kmw):
                 try:
                     remove_kmw(project)
-                except (OSError, RuntimeError, ValueError, TypeError):
-                    pass
+                except (OSError, RuntimeError, ValueError, TypeError) as exc:
+                    sys.stderr.write(f"warning: kmw cleanup skipped: {exc}\n")
             uninstall(project, _locked=True)
             return
         preserve_owned_edits(project)
@@ -1074,8 +1075,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
         if callable(remove_kmw):
             try:
                 remove_kmw(project)
-            except (OSError, RuntimeError, ValueError, TypeError):
-                pass
+            except (OSError, RuntimeError, ValueError, TypeError) as exc:
+                sys.stderr.write(f"warning: kmw cleanup skipped: {exc}\n")
         if user_overlay is not None:
             user_overlay.remove_pointer(project)
         _uninstall_store_schedule(project)

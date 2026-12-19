@@ -36,7 +36,7 @@ _LEGACY_LINE_CEILINGS = {
     "harness/runtime/delete_guard_parts/02.py": 2938,
     "harness/runtime/delete_guard_parts/03.py": 1706,
     "harness/runtime/dependencies_parts/00.py": 1801,
-    "harness/runtime/dependencies_parts/01.py": 2060,
+    "harness/runtime/dependencies_parts/01.py": 2058,
     "harness/runtime/dependencies_parts/02.py": 2073,
     "harness/runtime/plan_pane.py": 1749,
     "harness/runtime/retrieve_parts/00.py": 1801,
@@ -145,6 +145,7 @@ BUNDLE_CAP = 9500
 # (removed dead harness/runtime/hook_timing.py, stale .secret-guard-allow:5 runtime/handoff_receipt.py,
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
+# 2026-12-19 (PDCA R2 #1011/#1013): Measured census 19982038, 100650 slack after pruning verification (0 dead_modules).
 SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1308,8 +1309,6 @@ _SESSION_ENV_EXEMPT_PATHS = frozenset({
     "runtime/user_paths.py",
     "harness/runtime/session_identity.py",
     "runtime/session_identity.py",
-    "harness/runtime/plan_pane.py",
-    "runtime/plan_pane.py",
 })
 
 

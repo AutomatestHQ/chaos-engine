@@ -14,10 +14,6 @@ from typing import Any
 DEFAULT_Z = 1.959963984540054
 DEFAULT_PI0 = 0.30
 
-_EG_PAREN_RE = re.compile(
-    r"\(\s*(?:e\.g\.|for\s+example|such\s+as)(?=\s|,|$)[^)]*\)",
-    re.IGNORECASE,
-)
 _FREQ_HEDGE_RE = re.compile(
     r"\b(?:often\s+because|usually\s+when|sometimes\s+if|mostly\s+when|typically\s+because)\b",
     re.IGNORECASE,
@@ -274,17 +270,15 @@ def evaluate_yield(
     ).to_dict()
 
 
-def _strip_eg_parens(text: str) -> str:
-    """Remove balanced ``(e.g. ...)`` / ``(for example ...)`` / ``(such as ...)`` spans."""
+def _eg_paren_spans(text: str) -> list[tuple[int, int, bool]]:
+    """Return ``(start, end, balanced)`` spans for ``(e.g. ...)`` / ``(for example ...)`` / ``(such as ...)``."""
     raw = str(text or "")
-    out: list[str] = []
+    spans: list[tuple[int, int, bool]] = []
     pos = 0
     while pos < len(raw):
         m = _EG_START_RE.search(raw, pos)
         if not m:
-            out.append(raw[pos:])
             break
-        out.append(raw[pos : m.start()])
         depth = 1
         idx = m.end()
         while idx < len(raw) and depth > 0:
@@ -293,10 +287,28 @@ def _strip_eg_parens(text: str) -> str:
             elif raw[idx] == ")":
                 depth -= 1
             idx += 1
-        if depth != 0:
-            out.append(raw[m.start() :])
+        balanced = depth == 0
+        spans.append((m.start(), idx if balanced else len(raw), balanced))
+        if not balanced:
             break
         pos = idx
+    return spans
+
+
+def _strip_eg_parens(text: str) -> str:
+    """Remove balanced ``(e.g. ...)`` / ``(for example ...)`` / ``(such as ...)`` spans."""
+    raw = str(text or "")
+    spans = _eg_paren_spans(raw)
+    if not spans:
+        return raw
+    out: list[str] = []
+    pos = 0
+    for start, end, balanced in spans:
+        if not balanced:
+            break
+        out.append(raw[pos:start])
+        pos = end
+    out.append(raw[pos:])
     return "".join(out)
 
 
@@ -320,7 +332,7 @@ def lint_heuristic_predicate(text: str) -> list[str]:
     warnings: list[str] = []
     if _PROXY_ONLY_RE.search(raw) and not _BEHAVIORAL_ANCHOR_RE.search(raw):
         warnings.append("proxy-only-predicate")
-    if _EG_PAREN_RE.search(raw):
+    if any(balanced for _, _, balanced in _eg_paren_spans(raw)):
         warnings.append("parenthetical-example")
     if _FREQ_HEDGE_RE.search(raw):
         warnings.append("frequency-hedging")

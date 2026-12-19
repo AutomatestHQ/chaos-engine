@@ -827,11 +827,10 @@ def chaosbrain_writeback(
     wiki_dir = _resolve_wiki_dir(root)
     palace_dir = _resolve_palace_dir(root)
     graph_dir = _resolve_graph_dir(root)
+    _common = _sibling_module("common")
     snap = _snapshot_files([
         root / ".memory" / "events.jsonl",
-        palace_dir / "knowledge_graph.sqlite3",
-        palace_dir / "knowledge_graph.sqlite3-wal",
-        palace_dir / "knowledge_graph.sqlite3-shm",
+        *(palace_dir / name for name in sorted(_common.KG_COMPANION_FILES)),
         graph_dir / "graph.json",
         root / ".chaos-engine-state" / "graph-delta.json",
         root / ".chaos-engine-state" / "graph-staleness.json",

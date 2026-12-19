@@ -93,6 +93,22 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
             "frequency-hedging",
             yield_stats.lint_heuristic_predicate("Usually when retries fail, reset client."),
         )
+        nested = "Reject bad input (e.g. foo(bar))."
+        self.assertNotEqual(
+            yield_stats.compute_claim_hash(nested),
+            yield_stats.compute_claim_hash("Reject bad input (e.g. foo(bar)). EXTRA"),
+        )
+        self.assertEqual(
+            yield_stats.compute_claim_hash(nested),
+            yield_stats.compute_claim_hash("Reject bad input."),
+        )
+        self.assertIn("parenthetical-example", yield_stats.lint_heuristic_predicate(nested))
+        unbalanced = "Reject bad input (e.g. foo(bar)."
+        self.assertNotEqual(
+            yield_stats.compute_claim_hash(unbalanced),
+            yield_stats.compute_claim_hash("Reject bad input."),
+        )
+        self.assertNotIn("parenthetical-example", yield_stats.lint_heuristic_predicate(unbalanced))
 
     def test_exposure_overflow_and_dedupe_pinning(self) -> None:
         item = heuristics.add_heuristic(

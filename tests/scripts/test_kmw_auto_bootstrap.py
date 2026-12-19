@@ -237,3 +237,68 @@ def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
     assert (repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").is_file()
     assert (repo / ".memory" / "config.json").is_file() and (repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
     assert _git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) -> None:
+    import runtime.brain_cli as brain_cli
+    import runtime.common as common
+
+    _clear_env(monkeypatch)
+    # Canonical KG companion check ignores empty, missing, symlink, and mixed dirs.
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    assert common.is_kg_only_palace(empty_dir) is False
+    assert common.is_kg_only_palace(tmp_path / "missing") is False
+    kg_dir = tmp_path / "kg-only"
+    kg_dir.mkdir()
+    (kg_dir / "knowledge_graph.sqlite3").write_bytes(b"db")
+    assert common.is_kg_only_palace(kg_dir) is True
+    (kg_dir / "extra.txt").write_text("x", encoding="utf-8")
+    assert common.is_kg_only_palace(kg_dir) is False
+    sym_dir = tmp_path / "sym-kg"
+    sym_dir.symlink_to(kg_dir)
+    assert common.is_kg_only_palace(sym_dir) is False
+
+    # ensure_kmw_exclude / remove_kmw_exclude reject bare repos and symlinked .git / ancestors.
+    bare = tmp_path / "bare2.git"
+    _git(tmp_path, "init", "--bare", "-q", str(bare))
+    assert stores.ensure_kmw_exclude(bare)["reason"] == "bare"
+    assert stores.remove_kmw_exclude(bare) is False
+    real_repo = _init_repo(tmp_path / "real-repo")
+    sym_repo = tmp_path / "sym-repo"
+    sym_repo.symlink_to(real_repo)
+    assert stores.ensure_kmw_exclude(sym_repo)["reason"] == "symlink"
+    assert stores.remove_kmw_exclude(sym_repo) is False
+    git_target = tmp_path / "git-target"
+    git_target.mkdir()
+    sym_git_repo = tmp_path / "sym-git-repo"
+    sym_git_repo.mkdir()
+    (sym_git_repo / ".git").symlink_to(git_target)
+    assert stores.ensure_kmw_exclude(sym_git_repo)["reason"] == "symlink"
+    assert stores.remove_kmw_exclude(sym_git_repo) is False
+
+    # Existing POSIX mode (0o600) is preserved across atomic info/exclude rewrite.
+    if os.name == "posix":
+        excl = real_repo / ".git" / "info" / "exclude"
+        excl.chmod(0o600)
+        res = stores.ensure_kmw_exclude(real_repo)
+        assert res["wrote"] is True
+        assert (excl.stat().st_mode & 0o777) == 0o600
+        assert stores.remove_kmw_exclude(real_repo) is True
+        assert (excl.stat().st_mode & 0o777) == 0o600
+
+    # entry_command honors persisted kmw-prefs.json opt-outs and warns on stderr on failure.
+    opt_repo = _init_repo(tmp_path / "opt-out-repo")
+    prefs = opt_repo / ".chaos-engine-state" / "kmw-prefs.json"
+    prefs.parent.mkdir(parents=True)
+    prefs.write_text(json.dumps({"mempalace": False, "memory": False}), encoding="utf-8")
+    env = _clean_env(tmp_path / "opt-home")
+    tool = str(tool_entry(ROOT))
+    p = subprocess.run([sys.executable, tool, "entry", "--project", str(opt_repo), "--worker"], cwd=opt_repo, env=env, capture_output=True, text=True, check=False)  # nosec B603
+    assert p.returncode == 0
+    assert not (opt_repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").exists()
+    assert not (opt_repo / ".memory" / "config.json").exists()
+    assert (opt_repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
+    # search_local_tools default root=None resolves repo root cleanly (not harness/).
+    assert isinstance(brain_cli.search_local_tools("brain", limit=2), list)
+    assert brain_cli.search_local_tools("brain", limit=2)
