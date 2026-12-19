@@ -306,7 +306,7 @@ def _read_kmw_prefs(project: Path, *, resolve_git_roots=None) -> tuple[bool, boo
         except OSError as exc:
             sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
             return True, True
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(prefs_path, flags)
     except FileNotFoundError:

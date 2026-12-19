@@ -350,6 +350,23 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
     with redirect_stderr(err):
         assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
     assert "warning: kmw prefs" in err.getvalue()
+    # Oversized (> 4096 bytes) prefs file warns and defaults to (True, True).
+    bad_prefs.unlink()
+    bad_prefs.write_text(json.dumps({"mempalace": False, "memory": False, "pad": "x" * 4100}), encoding="utf-8")
+    err = io.StringIO()
+    with redirect_stderr(err):
+        assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
+    assert "warning: kmw prefs" in err.getvalue()
+    # FIFO at kmw-prefs.json is rejected non-blockingly without hanging.
+    if hasattr(os, "mkfifo"):
+        bad_prefs.unlink()
+        os.mkfifo(bad_prefs)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
+        assert "warning: kmw prefs" in err.getvalue()
+        pf_fifo = subprocess.run([sys.executable, tool, "entry", "--project", str(bad_repo), "--worker"], cwd=bad_repo, env=env, capture_output=True, text=True, timeout=5, check=False)  # nosec B603
+        assert pf_fifo.returncode == 0 and "warning: kmw prefs" in pf_fifo.stderr
     # entry_command warns on stderr when load_stores fails.
     err = io.StringIO()
     with redirect_stderr(err):
@@ -364,19 +381,20 @@ def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) 
         )
     assert rc == 0 and "warning: stores load skipped: boom-stores" in err.getvalue()
 
-    # _write_kmw_prefs preserves 0o600 and uninstall_with_dependencies removes kmw-prefs.json.
+    # _write_kmw_prefs preserves 0o600 (POSIX) and uninstall_with_dependencies removes kmw-prefs.json.
     import installer.install as inst
+    pref_repo = _init_repo(tmp_path / "pref-mode-repo")
+    pref_file = pref_repo / ".chaos-engine-state" / "kmw-prefs.json"
+    pref_file.parent.mkdir(parents=True)
+    pref_file.write_text(json.dumps({"mempalace": True, "memory": True}), encoding="utf-8")
     if os.name == "posix":
-        pref_repo = _init_repo(tmp_path / "pref-mode-repo")
-        pref_file = pref_repo / ".chaos-engine-state" / "kmw-prefs.json"
-        pref_file.parent.mkdir(parents=True)
-        pref_file.write_text(json.dumps({"mempalace": True, "memory": True}), encoding="utf-8")
         pref_file.chmod(0o600)
-        inst._write_kmw_prefs(pref_repo, init_kg=False, init_memory=True)
+    inst._write_kmw_prefs(pref_repo, init_kg=False, init_memory=True)
+    if os.name == "posix":
         assert (pref_file.stat().st_mode & 0o777) == 0o600
-        assert json.loads(pref_file.read_text(encoding="utf-8")) == {"mempalace": False, "memory": True}
-        inst.uninstall_with_dependencies(pref_repo)
-        assert not pref_file.exists()
+    assert json.loads(pref_file.read_text(encoding="utf-8")) == {"mempalace": False, "memory": True}
+    inst.uninstall_with_dependencies(pref_repo)
+    assert not pref_file.exists()
 
     # search_local_tools default root=None resolves repo root cleanly (not harness/).
     assert isinstance(brain_cli.search_local_tools("brain", limit=2), list)

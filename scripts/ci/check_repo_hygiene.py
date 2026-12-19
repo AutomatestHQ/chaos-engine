@@ -145,7 +145,7 @@ BUNDLE_CAP = 9500
 # (removed dead harness/runtime/hook_timing.py, stale .secret-guard-allow:5 runtime/handoff_receipt.py,
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
-# 2026-12-19 (PDCA R2 #1011/#1013): Measured census 19997783, 84905 slack after pruning verification (0 dead_modules).
+# 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
 SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

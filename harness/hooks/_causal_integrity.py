@@ -428,16 +428,17 @@ def check_self_patch_integrity(
         if not unclosed and not _is_trivial_assert(combined):
             added_asserts += 1
 
-    def _census_ok(loosened_vals: list[int | None]) -> bool:
+    def _census_ok(loosened_pairs: list[tuple[int | None, int | None]]) -> bool:
         pos_added = [c for c in hunk_added_census if c > 0]
         if not pos_added or any(c <= 0 for c in hunk_added_census):
             return False
         best_added = max(pos_added)
         if hunk_removed_census and best_added < max(hunk_removed_census):
             return False
-        for new_val in loosened_vals:
-            if new_val is not None and new_val > 0:
-                floor = new_val // 2 if new_val >= 10000 else max(1, new_val // 20)
+        for old_val, new_val in loosened_pairs:
+            ref = old_val if (old_val is not None and old_val > 0) else new_val
+            if ref is not None and ref > 0:
+                floor = max(1, ref // 2)
                 if best_added < floor:
                     return False
         return True
@@ -447,12 +448,12 @@ def check_self_patch_integrity(
         _flush_pending_assert()
         if not current_file or budget_flagged:
             return
-        loosened_vals: list[int | None] = []
+        loosened_pairs: list[tuple[int | None, int | None]] = []
         for key, new_val in hunk_added_budgets.items():
             old_val = hunk_removed_budgets.get(key)
             if old_val is None or new_val is None or new_val > old_val:
-                loosened_vals.append(new_val)
-        if loosened_vals and not _census_ok(loosened_vals):
+                loosened_pairs.append((old_val, new_val))
+        if loosened_pairs and not _census_ok(loosened_pairs):
             budget_flagged = True
             findings.append(
                 {
@@ -543,7 +544,7 @@ def check_self_patch_integrity(
                 header_new = _clean_diff_path(raw_new)
                 current_file = header_new
             continue
-        if line.startswith("+"):
+        if not in_header and line.startswith("+"):
             body = line[1:]
             stripped = body.lstrip()
             if stripped.startswith("#"):
@@ -582,7 +583,7 @@ def check_self_patch_integrity(
                     hunk_added_budgets[key] = None
                 else:
                     hunk_added_budgets[key] = max(hunk_added_budgets[key], val)  # type: ignore[type-var]
-        elif line.startswith("-"):
+        elif not in_header and line.startswith("-"):
             _flush_pending_assert()
             body = line[1:]
             stripped = body.lstrip()
