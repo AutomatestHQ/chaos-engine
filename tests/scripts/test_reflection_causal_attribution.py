@@ -118,6 +118,7 @@ class TestReflectionCausalAttribution(unittest.TestCase):
             dict(base_receipt, clauseAssessments={"c1": "supported", "c2": "bogus"}),
             dict(base_receipt, clauseAssessments=[{"clause": "c1", "status": "supported", "extra": "x"}]),
             dict(base_receipt, clauseAssessments={"secret": "supported", "api_key=abc123": "supported"}),
+            dict(base_receipt, clauseAssessments={" c1 ": "contradicted", "c1": "supported"}),
         ):
             with self.assertRaises(ValueError):
                 reflection.record_receipt(sid, bad, token)
@@ -234,6 +235,39 @@ class TestReflectionCausalAttribution(unittest.TestCase):
 
         budget_ok = budget_diff.replace("+SIZE_CAP = 999", "+# Measured census 90\n+SIZE_CAP = 999")
         self.assertTrue(reflection.check_self_patch_integrity(budget_ok)["ok"])
+
+        # R2: trivial compound/commented asserts, == false positive, multi-add overwrite, cross-hunk census, deep expr.
+        taut_diff = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1,2 +1,2 @@\n-    self.assertEqual(a, b)\n+    assert " + "1 == 1  # ok\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(taut_diff, ["tests/scripts/test_old.py"])["ok"])
+        eq_diff = (
+            "diff --git a/harness/foo.py b/harness/foo.py\n"
+            "--- a/harness/foo.py\n+++ b/harness/foo.py\n"
+            "@@ -1 +1 @@\n-if SIZE_CAP == 10:\n+if SIZE_CAP == 100:\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(eq_diff)["ok"])
+        overwrite_diff = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n-SIZE_CAP = 100\n+SIZE_CAP = 99999\n+SIZE_CAP = 50\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(overwrite_diff)["ok"])
+        cross_hunk = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n+# Measured census 10\n x = 1\n"
+            "@@ -50 +51 @@\n-SIZE_CAP = 100\n+SIZE_CAP = 99999\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(cross_hunk)["ok"])
+        deep_diff = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1 @@\n-SIZE_CAP = 100\n+SIZE_CAP = " + " + ".join(["1"] * 2000) + "\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(deep_diff)["ok"])
 
         # Leading-dot paths must not be corrupted by path cleanup.
         dot_diff = (

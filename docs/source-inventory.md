@@ -82,6 +82,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | binascii | stdlib | 276 | required | all | python | runtime | fails closed |
 | bisect | stdlib | 350 | required | all | python | runtime | fails closed |
 | calendar | stdlib | 248 | required | all | python | runtime | fails closed |
+| codecs | stdlib | 67 | required | all | python | runtime | fails closed |
 | collections | stdlib | 44,46,66,75,79,80,85,86,92,98,99,100,125,126,129,142,153,163,164,189,206,217,249,250,253,254,255,273,276,278,284,304,307,312,353,354 | required | all | python | runtime | fails closed |
 | concurrent | stdlib | 27,353,354 | required | all | python | runtime | fails closed |
 | configparser | stdlib | 32 | required | all | python | runtime | fails closed |

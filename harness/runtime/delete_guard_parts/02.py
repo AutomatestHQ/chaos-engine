@@ -711,6 +711,21 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
             brace_depth = max(0, brace_depth - 1)
             i += 1
             continue
+        if at_start and brace_depth == 0 and kind == "word":
+            if val == "function" and i + 1 < m and tokens[i + 1][0] == "word":
+                j = i + 2
+                if j + 1 < m and tokens[j][0] == "sep" and tokens[j][1] == "(" and tokens[j + 1][0] == "sep" and tokens[j + 1][1] == ")":
+                    j += 2
+                while j < m and tokens[j][0] == "sep" and tokens[j][1] == "\n":
+                    j += 1
+                if j >= m or not (tokens[j][0] == "word" and tokens[j][1] == "{"):
+                    return text
+            elif i + 2 < m and tokens[i + 1][0] == "sep" and tokens[i + 1][1] == "(" and tokens[i + 2][0] == "sep" and tokens[i + 2][1] == ")":
+                j = i + 3
+                while j < m and tokens[j][0] == "sep" and tokens[j][1] == "\n":
+                    j += 1
+                if j >= m or not (tokens[j][0] == "word" and tokens[j][1] == "{"):
+                    return text
         if at_start and brace_depth == 0 and kind == "word" and val == "case":
             if i + 2 < m and tokens[i + 1][0] == "word" and _CASE_POS1_RE.fullmatch(tokens[i + 1][1]) and tokens[i + 2][0] == "word" and tokens[i + 2][1] == "in":
                 case_arms: list[tuple[int, int]] = []
@@ -851,7 +866,26 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
                 at_start = False
                 i += 1
                 continue
-            if cmd_word in {"if", "while", "until", "for", "select", "case"}:
+            if cmd_word in {"!", "time", "nohup", "nice"}:
+                j = i + 1
+                while j < m and tokens[j][0] == "word":
+                    opt = _unquote_shell_word(tokens[j][1])
+                    if cmd_word == "time" and opt == "-p":
+                        j += 1
+                        continue
+                    if cmd_word == "nice" and opt == "-n":
+                        j += 2
+                        continue
+                    break
+                i = j
+                at_start = True
+                continue
+            if cmd_word in {"if", "while", "until"}:
+                control_depth += 1
+                at_start = True
+                i += 1
+                continue
+            if cmd_word in {"for", "select", "case"}:
                 control_depth += 1
                 if cmd_word in {"for", "select"} and i + 1 < m and tokens[i + 1][0] == "word":
                     disqualified.add(_unquote_shell_word(tokens[i + 1][1]))

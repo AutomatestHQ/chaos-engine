@@ -156,6 +156,23 @@ class TestBrainCausalFaultGraph(unittest.TestCase):
         # LIKE wildcards must not over-match unrelated anchors.
         wild = brain_bridge.query_causal_blast_radius(db_path, graph_path, "100%_foo", max_hops=2)
         self.assertEqual(wild["triples"], [])
+        self.assertEqual(brain_bridge.kg_query(self.project, "%", filter_quarantined=True)["triples"], [])
+
+        # Case/whitespace quarantine markers and quarantined objects must never leak.
+        brain_bridge.kg_record(self.project, subject="src/q.py::fn", predicate="caused_by", obj="sneaky", wing="chaosbrain", room="rca")
+        with brain_bridge._connect(self.project) as conn:
+            conn.execute(
+                "INSERT INTO triples (subject, predicate, object, wing, room, valid_to) VALUES (?, ?, ?, ?, ?, NULL)",
+                ("src/q.py::fn", "TRUST:QUARANTINED ", "", "chaosbrain", "rca"),
+            )
+            conn.execute(
+                "INSERT INTO triples (subject, predicate, object, wing, room, valid_to) VALUES (?, ?, ?, ?, ?, NULL)",
+                ("src/q.py::fn", " origin:web", "u_bad", "chaosbrain", "rca"),
+            )
+            conn.commit()
+        brain_bridge.kg_record(self.project, subject="other_subj", predicate="links", obj="src/q.py::fn", wing="chaosbrain", room="rca")
+        self.assertEqual(brain_bridge.kg_query(self.project, "src/q.py::fn", filter_quarantined=True)["triples"], [])
+        self.assertEqual(brain_bridge.query_causal_blast_radius(db_path, graph_path, "src/q.py::fn")["triples"], [])
 
         # explain_with_context attaches causal_blast_radius and filters decisions too.
         explained = brain_bridge.explain_with_context(

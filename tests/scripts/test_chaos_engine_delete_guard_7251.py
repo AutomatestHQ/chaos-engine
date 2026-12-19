@@ -1198,6 +1198,17 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                 ("coproc_mut.sh", 'FRESH=""\ncoproc FRESH { echo 1; }\nif [ -n "$FRESH" ]; then rm -rf precious.txt; fi\n', "--mp3"),
                 ("array_mut.sh", 'FRESH=0\nFRESH[0]=1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
                 ("env_read.sh", 'FRESH=0\nIFS=: read -r a b FRESH <<< "1:2:1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_eval.sh", 'FRESH=0\nif eval "FRESH=1"; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_printf_v.sh", 'FRESH=0\nif printf -v FRESH 1; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("while_read.sh", 'FRESH=0\necho 1 | while read -r FRESH; do if [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi; done\n', "--mp3"),
+                ("if_set_pos.sh", 'FRESH=0\nif set -- --fresh; then case "$1" in --fresh) FRESH=1;; esac; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_declare_n.sh", 'FRESH=0\nif declare -n r=FRESH; then r=1; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_source.sh", 'FRESH=0\nif source /tmp/evil.sh; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_for.sh", 'FRESH=0\nif for FRESH in 1; do :; done; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("bang_eval.sh", 'FRESH=0\n! eval "FRESH=1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("time_printf.sh", 'FRESH=0\ntime printf -v FRESH 1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("subshell_func.sh", 'FRESH=0\nf() ( case "$1" in --fresh) FRESH=1;; esac; if [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi )\nf --fresh\n', "--mp3"),
+                ("compound_func.sh", 'FRESH=0\nf() case "$1" in --fresh) FRESH=1;; esac\nf --fresh\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
             ]
             for fname, body, args in adv_cases:
                 p = repo / fname

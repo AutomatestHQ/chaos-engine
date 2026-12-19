@@ -300,7 +300,8 @@ def apply_delta(
     old_hash = str(item.get("claimHash") or _yield_stats().compute_claim_hash(str(item.get("text") or "")))
     new_hash = _yield_stats().compute_claim_hash(cleaned)
     if old_hash != new_hash:
-        history = list(item.get("epochHistory") or [])
+        raw_hist = item.get("epochHistory")
+        history = [h for h in raw_hist if isinstance(h, dict)] if isinstance(raw_hist, list) else []
         history.append(
             {
                 "claimHash": old_hash,

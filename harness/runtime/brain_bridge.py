@@ -63,17 +63,21 @@ def _connect_ro(database: Path) -> sqlite3.Connection:
 
 def _quarantine_sql_clause() -> str:
     """SQL predicate filtering quarantined/untrusted rows before LIMIT."""
+    trusted_origins = "('owner', 'learning-session', 'verifier', 'doctor', 'ci', 'legacy')"
+    pred_norm = "LOWER(TRIM(COALESCE(predicate, '')))"
+    q_pred_norm = "LOWER(TRIM(COALESCE(q.predicate, '')))"
     return (
         " AND LOWER(TRIM(COALESCE(wing, ''))) != 'quarantined'"
         " AND LOWER(TRIM(COALESCE(room, ''))) NOT IN ('web', 'tool-output', 'other-agent', 'unknown', 'org-hub')"
-        " AND predicate != 'trust:quarantined'"
-        " AND NOT (predicate LIKE 'origin:%' AND LOWER(TRIM(SUBSTR(predicate, 8))) NOT IN ('owner', 'learning-session', 'verifier', 'doctor', 'ci', 'legacy'))"
+        f" AND {pred_norm} != 'trust:quarantined'"
+        f" AND NOT ({pred_norm} LIKE 'origin:%' AND LOWER(TRIM(SUBSTR(TRIM(COALESCE(predicate, '')), 8))) NOT IN {trusted_origins})"
         " AND NOT EXISTS ("
-        "SELECT 1 FROM triples q WHERE (q.valid_to IS NULL OR q.valid_to = '') AND q.subject = triples.subject AND ("
-        "(q.predicate = 'trust:quarantined' AND (q.object = '' OR q.object = triples.object)) "
-        "OR (q.predicate LIKE 'origin:%' AND LOWER(TRIM(SUBSTR(q.predicate, 8))) NOT IN ('owner', 'learning-session', 'verifier', 'doctor', 'ci', 'legacy') "
-        "AND (q.object = '' OR q.object = triples.object))"
-        "))"
+        "SELECT 1 FROM triples q WHERE (q.valid_to IS NULL OR q.valid_to = '')"
+        " AND ((q.subject = triples.subject AND (TRIM(COALESCE(q.object, '')) = '' OR q.object = triples.object))"
+        " OR (TRIM(COALESCE(q.object, '')) = '' AND q.subject = triples.object))"
+        f" AND ({q_pred_norm} = 'trust:quarantined'"
+        f" OR ({q_pred_norm} LIKE 'origin:%' AND LOWER(TRIM(SUBSTR(TRIM(COALESCE(q.predicate, '')), 8))) NOT IN {trusted_origins}))"
+        ")"
     )
 
 
@@ -101,13 +105,14 @@ def kg_query(project: Path, entity: str, *, include_expired: bool = False, limit
     except sqlite3.Error as error:
         return {"triples": [], "degraded": True, "reason": str(error)}
     with contextlib.closing(connection):
-        sql = "SELECT subject, predicate, object, wing, room, valid_to FROM triples WHERE (subject = ? OR object = ? OR subject LIKE ? OR object LIKE ?)"
+        like_pat = f"%{_escape_like(wanted)}%"
+        sql = "SELECT subject, predicate, object, wing, room, valid_to FROM triples WHERE (subject = ? OR object = ? OR subject LIKE ? ESCAPE '\\' OR object LIKE ? ESCAPE '\\')"
         if not include_expired:
             sql += " AND (valid_to IS NULL OR valid_to = '')"
         if filter_quarantined:
             sql += _quarantine_sql_clause()
         try:
-            rows = connection.execute(sql + " LIMIT ?", (wanted, wanted, f"%{wanted}%", f"%{wanted}%", capped)).fetchall()
+            rows = connection.execute(sql + " LIMIT ?", (wanted, wanted, like_pat, like_pat, capped)).fetchall()
         except sqlite3.Error as error:
             return {"triples": [], "degraded": True, "reason": str(error)}
     triples = [{"subject": s, "predicate": p, "object": o, "wing": w, "room": r, "valid_to": v} for s, p, o, w, r, v in rows]
