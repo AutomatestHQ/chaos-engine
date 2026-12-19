@@ -80,8 +80,16 @@ def _bind_java_pack() -> dict[str, object]:
     binding = importlib.util.module_from_spec(spec)
     previous = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = binding
     try:
         spec.loader.exec_module(binding)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     finally:
         sys.dont_write_bytecode = previous
     return binding.bind_pack(globals(), packs_root(root) / "java" / "installer.py")
@@ -635,7 +643,16 @@ def addon_catalog():
     if spec is None or spec.loader is None:
         raise ValueError("ChaosEngine add-on catalog is missing")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     globals()["_ADDON_CATALOG"] = module
     return module
 
@@ -1012,7 +1029,16 @@ def _load_engine_detect(source: Path):
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return module
 
 
@@ -1223,7 +1249,16 @@ def require_disjoint_trees(source: Path, project: Path) -> None:
     if spec is None or spec.loader is None:
         raise ValueError("ChaosEngine source and project trees must be disjoint")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     module.require_disjoint_trees(source, project)
 
 

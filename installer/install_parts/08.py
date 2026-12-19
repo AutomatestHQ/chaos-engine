@@ -627,7 +627,16 @@ def _command_result(args, extra) -> object:
         )
         if followup_spec is not None and followup_spec.loader is not None:
             followup_module = importlib.util.module_from_spec(followup_spec)
-            followup_spec.loader.exec_module(followup_module)
+            _prev = sys.modules.get(followup_spec.name)
+            sys.modules[followup_spec.name] = followup_module
+            try:
+                followup_spec.loader.exec_module(followup_module)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(followup_spec.name, None)
+                else:
+                    sys.modules[followup_spec.name] = _prev
+                raise
             result.update(followup_module.doctor_followups(args.project))
         legacy_packs = legacy_profile_layout(args.project / INSTALL_DIRECTORY)
         if legacy_packs:
@@ -871,7 +880,16 @@ def _bootstrap_http():
     if spec is None or spec.loader is None:
         raise ImportError(f"unable to load ChaosEngine bootstrap: {path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     _BOOTSTRAP_HTTP = module
     return module
 

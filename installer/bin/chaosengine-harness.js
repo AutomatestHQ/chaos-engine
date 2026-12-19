@@ -13,6 +13,7 @@ const commands = new Set([
   "install",
   "status",
   "doctor",
+  "heal",
   "rollback",
   "uninstall",
   "repair",
@@ -37,24 +38,91 @@ function pythonOk(command, prefix) {
   return probe.status === 0;
 }
 
+function walkPythonExe(rootDir, exeNames, add, maxDepth = 8) {
+  const visited = new Set();
+  const matches = new Map(exeNames.map((name) => [name, []]));
+  function walk(dir, depth) {
+    if (depth > maxDepth) return;
+    let real;
+    try {
+      const lst = fs.lstatSync(dir);
+      if (depth > 0 && lst.isSymbolicLink()) return;
+      if (depth === 0 ? !fs.statSync(dir).isDirectory() : !lst.isDirectory()) return;
+      real = fs.realpathSync(dir);
+    } catch (_) {
+      return;
+    }
+    if (visited.has(real)) return;
+    visited.add(real);
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (_) {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const ent of entries) {
+      if (ent.isSymbolicLink()) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(full, depth + 1);
+      } else if (ent.isFile() && matches.has(ent.name)) {
+        matches.get(ent.name).push(full);
+      }
+    }
+  }
+  walk(rootDir, 0);
+  for (const exe of exeNames) {
+    for (const hit of matches.get(exe).sort()) add(hit);
+  }
+}
+
 function managedPythons() {
   const found = [];
-  const home = os.homedir(), env = process.env;
+  const seen = new Set();
+  const add = (cand) => {
+    if (!cand || seen.has(cand)) return;
+    try {
+      if (fs.statSync(cand).isFile()) {
+        seen.add(cand);
+        found.push([cand]);
+      }
+    } catch (_) {}
+  };
+  const env = process.env;
+  const home = (env.CHAOS_ENGINE_USER_HOME || "").trim() || os.homedir();
   const xdgS = (env.XDG_STATE_HOME || "").trim(), xdgD = (env.XDG_DATA_HOME || "").trim(), local = (env.LOCALAPPDATA || "").trim();
   const ptrs = [
-    env.CHAOS_ENGINE_STATE_DIR ? path.join(env.CHAOS_ENGINE_STATE_DIR, "hook-python") : "",
     path.join(process.cwd(), ".chaos-engine-state", "hook-python"),
     path.join(xdgS || path.join(home, ".local", "state"), "chaos-engine", "hook-python"),
     path.join(home, ".local", "state", "chaos-engine", "hook-python"),
+    env.CHAOS_ENGINE_STATE_DIR ? path.join(env.CHAOS_ENGINE_STATE_DIR, "hook-python") : "",
     local ? path.join(local, "chaos-engine", "state", "hook-python") : "",
     process.platform === "darwin" ? path.join(home, "Library", "Application Support", "chaos-engine", "state", "hook-python") : "",
   ].filter(Boolean);
   for (const p of ptrs) {
-    try { const r = fs.readFileSync(p, "utf8").trim(); if (r && fs.existsSync(r)) found.push([r]); } catch (_) {}
+    try {
+      const lst = fs.lstatSync(p);
+      if (!lst.isSymbolicLink() && lst.isFile()) {
+        add(fs.readFileSync(p, "utf8").trim());
+      }
+    } catch (_) {}
   }
-  const dirs = [path.join(xdgD || path.join(home, ".local", "share"), "chaos-engine", "bin"), ...(local ? [path.join(local, "chaos-engine", "bin")] : [])];
-  for (const d of dirs) for (const exe of ["python3", "python", "python.exe"]) { const c = path.join(d, exe); if (fs.existsSync(c)) found.push([c]); }
-  if (local) { const s = path.join(local, "chaos-engine", "python", "signed-3.14", "tools", "python.exe"); if (fs.existsSync(s)) found.push([s]); }
+  const sh = xdgD || path.join(home, ".local", "share");
+  const bdirs = [path.join(sh, "chaos-engine", "bin")];
+  const roots = [path.join(sh, "chaos-engine", "python")];
+  const uvPy = (env.UV_PYTHON_INSTALL_DIR || "").trim();
+  if (uvPy) roots.unshift(uvPy);
+  if (local) {
+    bdirs.push(path.join(local, "chaos-engine", "bin"), path.join(local, "ce", "bin"));
+    roots.push(path.join(local, "chaos-engine", "python"), path.join(local, "ce", "py"));
+  }
+  for (const d of bdirs) {
+    for (const exe of ["python3", "python", "python.exe"]) add(path.join(d, exe));
+  }
+  for (const rt of roots) {
+    walkPythonExe(rt, ["python.exe", "python3", "python"], add);
+  }
   return found;
 }
 
@@ -141,12 +209,37 @@ function resolveToolPy(startDir) {
   if (fs.existsSync(receiptPath)) {
     try {
       const receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
-      const commit = String((receipt && receipt.commit) || "").trim();
-      if (commit) {
-        const p = path.join(udata, "payload", commit, "tool.py");
-        if (fs.existsSync(p)) return p;
+      const rawCommit = receipt && typeof receipt === "object" && !Array.isArray(receipt) ? receipt.commit : null;
+      if (typeof rawCommit === "string") {
+        const commit = rawCommit.trim();
+        if (commit && commit !== "." && !commit.includes("/") && !commit.includes("\\") && !commit.includes("..") && !commit.includes("\0")) {
+          const p = path.join(udata, "payload", commit, "tool.py");
+          if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+        }
       }
     } catch (_) {}
+  }
+  const payloadDir = path.join(udata, "payload");
+  if (fs.existsSync(payloadDir)) {
+    const ranked = [];
+    try {
+      for (const ent of fs.readdirSync(payloadDir, { withFileTypes: true })) {
+        if (ent.isSymbolicLink() || !ent.isDirectory()) continue;
+        const dir = path.join(payloadDir, ent.name);
+        const toolPath = path.join(dir, "tool.py");
+        try {
+          const lst = fs.lstatSync(dir);
+          if (lst.isSymbolicLink() || !lst.isDirectory()) continue;
+          if (fs.statSync(toolPath).isFile()) {
+            ranked.push([lst.mtimeMs, toolPath]);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    if (ranked.length > 0) {
+      ranked.sort((a, b) => b[0] - a[0]);
+      return ranked[0][1];
+    }
   }
   const repoTool = path.join(root, "..", "harness", "tool.py");
   if (fs.existsSync(repoTool)) return repoTool;

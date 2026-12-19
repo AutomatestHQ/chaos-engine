@@ -176,8 +176,16 @@ def apply_grok_lean_doctor(result: dict, project: Path) -> None:
     mod = _ilu.module_from_spec(spec)
     previous = _sys.dont_write_bytecode
     _sys.dont_write_bytecode = True
+    _prev = _sys.modules.get(spec.name)
+    _sys.modules[spec.name] = mod
     try:
         spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            _sys.modules.pop(spec.name, None)
+        else:
+            _sys.modules[spec.name] = _prev
+        raise
     finally:
         _sys.dont_write_bytecode = previous
     hosts = result.get("hosts")
@@ -237,8 +245,16 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
 
                     previous = _sys.dont_write_bytecode
                     _sys.dont_write_bytecode = True
+                    _prev = _sys.modules.get(spec.name)
+                    _sys.modules[spec.name] = hosts_mod
                     try:
                         spec.loader.exec_module(hosts_mod)
+                    except BaseException:
+                        if _prev is None:
+                            _sys.modules.pop(spec.name, None)
+                        else:
+                            _sys.modules[spec.name] = _prev
+                        raise
                     finally:
                         _sys.dont_write_bytecode = previous
                     healed = hosts_mod.rematerialize_companions(
@@ -329,8 +345,16 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
             mod = _ilu.module_from_spec(spec)
             previous = _sys.dont_write_bytecode
             _sys.dont_write_bytecode = True
+            _prev = _sys.modules.get(spec.name)
+            _sys.modules[spec.name] = mod
             try:
                 spec.loader.exec_module(mod)
+            except BaseException:
+                if _prev is None:
+                    _sys.modules.pop(spec.name, None)
+                else:
+                    _sys.modules[spec.name] = _prev
+                raise
             finally:
                 _sys.dont_write_bytecode = previous
             identity = mod.ensure_identity_file(project, heal=True)
@@ -528,7 +552,16 @@ def doctor_with_dependencies(
             _spec = _ilu.spec_from_file_location("ce_mcp_policy_doctor", policy_path)
             if _spec is not None and _spec.loader is not None:
                 _mod = _ilu.module_from_spec(_spec)
-                _spec.loader.exec_module(_mod)
+                _prev = sys.modules.get(_spec.name)
+                sys.modules[_spec.name] = _mod
+                try:
+                    _spec.loader.exec_module(_mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(_spec.name, None)
+                    else:
+                        sys.modules[_spec.name] = _prev
+                    raise
                 apply_mcp_policy_doctor(result, components, project.resolve(), _mod)
                 apply_companion_and_identity_doctor(result, project.resolve())
                 apply_ce_plugin_pin_doctor(result, components, project.resolve(), _mod)
@@ -555,7 +588,16 @@ def doctor_with_dependencies(
             _spec = _ilu.spec_from_file_location("ce_overlay_match_doctor", match_path)
             if _spec is not None and _spec.loader is not None:
                 _mod = _ilu.module_from_spec(_spec)
-                _spec.loader.exec_module(_mod)
+                _prev = sys.modules.get(_spec.name)
+                sys.modules[_spec.name] = _mod
+                try:
+                    _spec.loader.exec_module(_mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(_spec.name, None)
+                    else:
+                        sys.modules[_spec.name] = _prev
+                    raise
                 _mod.apply_doctor_overlay_match(result, project.resolve())
                 if hasattr(_mod, "apply_policy_hash_doctor"):
                     _mod.apply_policy_hash_doctor(
@@ -568,7 +610,16 @@ def doctor_with_dependencies(
             _spec = _ilu.spec_from_file_location("ce_official_self_heal_doctor", heal_path)
             if _spec is not None and _spec.loader is not None:
                 _mod = _ilu.module_from_spec(_spec)
-                _spec.loader.exec_module(_mod)
+                _prev = sys.modules.get(_spec.name)
+                sys.modules[_spec.name] = _mod
+                try:
+                    _spec.loader.exec_module(_mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(_spec.name, None)
+                    else:
+                        sys.modules[_spec.name] = _prev
+                    raise
                 _mod.apply_doctor_official_self_heal(
                     result,
                     project.resolve(),
@@ -589,7 +640,16 @@ def doctor_with_dependencies(
             _pspec = _ilu.spec_from_file_location("ce_prerequisites_doctor", prereq_path)
             if _pspec is not None and _pspec.loader is not None:
                 _pmod = _ilu.module_from_spec(_pspec)
-                _pspec.loader.exec_module(_pmod)
+                _prev = sys.modules.get(_pspec.name)
+                sys.modules[_pspec.name] = _pmod
+                try:
+                    _pspec.loader.exec_module(_pmod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(_pspec.name, None)
+                    else:
+                        sys.modules[_pspec.name] = _prev
+                    raise
                 if hasattr(_pmod, "stale_fuse_path_entries"):
                     stale_entries = list(_pmod.stale_fuse_path_entries())
                 if stale_entries and hasattr(_pmod, "stale_fuse_path_fix_next"):
@@ -664,7 +724,16 @@ def doctor_with_dependencies(
             _spec = _ilu.spec_from_file_location("chaos_engine_phase_ledger_doctor", ledger_path)
             if _spec is not None and _spec.loader is not None:
                 _mod = _ilu.module_from_spec(_spec)
-                _spec.loader.exec_module(_mod)
+                _prev = sys.modules.get(_spec.name)
+                sys.modules[_spec.name] = _mod
+                try:
+                    _spec.loader.exec_module(_mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(_spec.name, None)
+                    else:
+                        sys.modules[_spec.name] = _prev
+                    raise
                 result["phaseLedger"] = _mod.doctor_phase_ledger_summary(project)
     except (OSError, RuntimeError, ValueError, AttributeError):
         result["phaseLedger"] = {"schemaVersion": 1, "sessions": 0, "status": "absent"}
@@ -678,7 +747,16 @@ def doctor_with_dependencies(
             )
             if _spec is not None and _spec.loader is not None:
                 _mod = _ilu.module_from_spec(_spec)
-                _spec.loader.exec_module(_mod)
+                _prev = sys.modules.get(_spec.name)
+                sys.modules[_spec.name] = _mod
+                try:
+                    _spec.loader.exec_module(_mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(_spec.name, None)
+                    else:
+                        sys.modules[_spec.name] = _prev
+                    raise
                 result["learningMetrics"] = _mod.doctor_learning_metrics(project)
     except (OSError, RuntimeError, ValueError, AttributeError):
         result["learningMetrics"] = {"schemaVersion": 1, "status": "absent"}
@@ -692,7 +770,16 @@ def doctor_with_dependencies(
             )
             if _spec is not None and _spec.loader is not None:
                 _mod = _ilu.module_from_spec(_spec)
-                _spec.loader.exec_module(_mod)
+                _prev = sys.modules.get(_spec.name)
+                sys.modules[_spec.name] = _mod
+                try:
+                    _spec.loader.exec_module(_mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(_spec.name, None)
+                    else:
+                        sys.modules[_spec.name] = _prev
+                    raise
                 result["ceBrief"] = _mod.doctor_ce_brief(project)
     except (OSError, RuntimeError, ValueError, AttributeError):
         result["ceBrief"] = {"schemaVersion": 1, "status": "absent"}
@@ -792,7 +879,16 @@ def apply_static_overlay_doctor(state: dict[str, object], project: Path) -> None
     if spec is None or spec.loader is None:
         return
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     if hasattr(module, "apply_policy_hash_doctor"):
         module.apply_policy_hash_doctor(state, project, probe_retrieve=False)
 
@@ -1201,7 +1297,16 @@ def _overlay_match_module():
     if spec is None or spec.loader is None:
         raise ValueError("overlay_match.py is missing next to install.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return module
 
 
@@ -1557,7 +1662,16 @@ def _ethics_text_pins() -> dict[str, str]:
     if spec is None or spec.loader is None:
         raise ValueError("ethics text hash mismatch: token_economy.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     pins = getattr(module, "ETHICS_TEXT_SHA256", None)
     if not isinstance(pins, dict) or not pins:
         raise ValueError("ethics text hash mismatch: token_economy.py")

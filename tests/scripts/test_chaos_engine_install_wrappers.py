@@ -714,5 +714,138 @@ class IexBomTest(unittest.TestCase):
         self.assertIn("Unexpected attribute", stderr)
 
 
+class CliAndNodeParity1012Tests(unittest.TestCase):
+    """#1012 partial: Python CLI and Node shim parity, JSON receipt parsing, and traversal guards."""
+
+    def _load_cli(self):
+        spec = importlib.util.spec_from_file_location("ce_cli_1012", ROOT / "installer" / "cli.py")
+        if spec is None or spec.loader is None:
+            raise RuntimeError("installer/cli.py could not be loaded")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_install_commands_match_js_and_include_heal(self):
+        cli = self._load_cli()
+        js_text = (ROOT / "installer" / "bin" / "chaosengine-harness.js").read_text(encoding="utf-8")
+        match = re.search(r"const\s+commands\s*=\s*new\s+Set\(\[(.*?)\]\);", js_text, re.S)
+        self.assertIsNotNone(match)
+        js_cmds = frozenset(re.findall(r'"([^"]+)"', match.group(1)))
+        self.assertIn("heal", cli.INSTALL_COMMANDS)
+        self.assertEqual(cli.INSTALL_COMMANDS, js_cmds)
+
+    def test_cli_json_receipt_traversal_guard_and_user_home_isolation(self):
+        cli = self._load_cli()
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            udata = base / "udata"
+            proj = base / "proj"
+            proj.mkdir()
+            (udata / "payload" / "abc123").mkdir(parents=True)
+            older = udata / "payload" / "older"
+            older.mkdir(parents=True)
+            newer = udata / "payload" / "newer"
+            newer.mkdir(parents=True)
+            for d in (udata / "payload" / "abc123", older, newer):
+                (d / "tool.py").write_text("# tool\n", encoding="utf-8")
+            (base / "evil").mkdir()
+            (base / "evil" / "tool.py").write_text("# evil\n", encoding="utf-8")
+            os.utime(older, (1000, 1000))
+            os.utime(udata / "payload" / "abc123", (1500, 1500))
+            os.utime(newer, (2000, 2000))
+
+            env = {
+                "CHAOS_ENGINE_USER_DIR": str(udata),
+                "CHAOS_ENGINE_TOOL_PY": "",
+                "CHAOS_ENGINE_USER_PAYLOAD": "",
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                # Nested / escaped valid JSON receipt selects abc123
+                (udata / "user-receipt.json").write_text(
+                    json.dumps({"nested": {"commit": "wrong"}, "commit": "abc123", "note": "a\"b"}),
+                    encoding="utf-8",
+                )
+                self.assertEqual(udata / "payload" / "abc123" / "tool.py", cli.resolve_tool_py(proj))
+
+                # Malformed JSON, non-string commit, and path traversal fall back to newest payload dir
+                for bad in ('{bad json', '{"commit": 123}', '{"commit": "../../evil"}', '{"commit": "a/b"}', '{"commit": "a\\\\b"}'):
+                    (udata / "user-receipt.json").write_text(bad, encoding="utf-8")
+                    self.assertEqual(newer / "tool.py", cli.resolve_tool_py(proj), bad)
+
+            # CHAOS_ENGINE_USER_HOME isolates _managed_python_candidates()
+            fake_home = base / "fake_home"
+            fake_bin = fake_home / ".local" / "share" / "chaos-engine" / "bin"
+            fake_bin.mkdir(parents=True)
+            fake_py = fake_bin / "python3"
+            fake_py.write_text("", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_HOME": str(fake_home), "XDG_DATA_HOME": "", "XDG_STATE_HOME": "", "LOCALAPPDATA": "", "UV_PYTHON_INSTALL_DIR": "", "CHAOS_ENGINE_STATE_DIR": ""}, clear=False):
+                cands = cli._managed_python_candidates()
+                self.assertIn([str(fake_py)], cands)
+
+    def test_node_shim_uv_ce_bin_traversal_and_payload_mtime_fallback(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node is not installed")
+        js_path = ROOT / "installer" / "bin" / "chaosengine-harness.js"
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            uv_dir = base / "uv" / "py314" / "bin"
+            uv_dir.mkdir(parents=True)
+            uv_py = uv_dir / "python3"
+            uv_py.write_text("", encoding="utf-8")
+            local_dir = base / "local"
+            ce_bin = local_dir / "ce" / "bin"
+            ce_bin.mkdir(parents=True)
+            ce_bin_py = ce_bin / "python.exe"
+            ce_bin_py.write_text("", encoding="utf-8")
+            ce_py = local_dir / "ce" / "py" / "sub"
+            ce_py.mkdir(parents=True)
+            ce_py_exe = ce_py / "python.exe"
+            ce_py_exe.write_text("", encoding="utf-8")
+            udata = base / "udata"
+            older = udata / "payload" / "older"
+            newer = udata / "payload" / "newer"
+            older.mkdir(parents=True)
+            newer.mkdir(parents=True)
+            (older / "tool.py").write_text("# old\n", encoding="utf-8")
+            (newer / "tool.py").write_text("# new\n", encoding="utf-8")
+            os.utime(older, (1000, 1000))
+            os.utime(newer, (2000, 2000))
+            (base / "evil").mkdir()
+            (base / "evil" / "tool.py").write_text("# evil\n", encoding="utf-8")
+            (udata / "user-receipt.json").write_text('{"commit": "../../evil"}', encoding="utf-8")
+            proj = base / "proj"
+            proj.mkdir()
+
+            probe_js = (
+                'const fs=require("fs"),vm=require("vm"),path=require("path"),os=require("os");'
+                'const src=fs.readFileSync(process.argv[1],"utf8").replace(/^#!.*\\r?\\n/,"").split("\\nconst argv = ")[0];'
+                'const ctx={require,console,process:{...process,cwd:()=>process.argv[2]},__dirname:path.dirname(process.argv[1]),module:{exports:{}}};'
+                'vm.runInNewContext(src+"\\nmodule.exports={managedPythons,resolveToolPy,commands};",ctx);'
+                'const out={cmds:[...ctx.module.exports.commands],pys:ctx.module.exports.managedPythons().map(x=>x[0]),tool:ctx.module.exports.resolveToolPy(process.argv[2])};'
+                'console.log(JSON.stringify(out));'
+            )
+            env = {
+                **os.environ,
+                "UV_PYTHON_INSTALL_DIR": str(base / "uv"),
+                "LOCALAPPDATA": str(local_dir),
+                "CHAOS_ENGINE_USER_DIR": str(udata),
+                "CHAOS_ENGINE_TOOL_PY": "",
+                "CHAOS_ENGINE_USER_PAYLOAD": "",
+                "CHAOS_ENGINE_STATE_DIR": "",
+                "XDG_DATA_HOME": str(base / "xdg"),
+                "XDG_STATE_HOME": str(base / "xstate"),
+            }
+            res = subprocess.run([node, "-e", probe_js, str(js_path), str(proj)], env=env, capture_output=True, text=True, check=False, timeout=30)
+            self.assertEqual(0, res.returncode, res.stderr + res.stdout)
+            data = json.loads(res.stdout)
+            self.assertIn("heal", data["cmds"])
+            self.assertIn(str(uv_py), data["pys"])
+            self.assertIn(str(ce_bin_py), data["pys"])
+            self.assertIn(str(ce_py_exe), data["pys"])
+            self.assertEqual(str(newer / "tool.py"), data["tool"])
+
+
 if __name__ == "__main__":
     unittest.main()

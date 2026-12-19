@@ -146,6 +146,7 @@ BUNDLE_CAP = 9500
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
 # 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
+# 2026-12-19 (PDCA R3 #1012 partial): Measured census 20029798, 52890 slack after pruning verification (0 dead_modules).
 SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1190,27 +1191,32 @@ def _check_block_exec_modules(
 
 
 def bare_exec_module(root: Path) -> list[str]:
-    """AST check: every .exec_module() in harness/ must register sys.modules[...] before calling exec_module."""
+    """AST check: every .exec_module() in harness/, addons/, and installer/ must register sys.modules[...] first."""
     root = Path(root)
-    base = root / "harness"
-    if not base.is_dir():
-        return []
     flagged: list[str] = []
-    for path in sorted(base.rglob("*.py")):
-        if "__pycache__" in path.parts:
+    for sub in ("harness", "addons", "installer"):
+        base = root / sub
+        if not base.is_dir():
             continue
-        try:
-            tree = ast.parse(_read(path), filename=str(path))
-        except SyntaxError:
-            continue
-        aliases = _sys_aliases(tree)
-        bad_lines: list[int] = []
-        _check_block_exec_modules(tree.body, aliases, False, bad_lines, is_root=True)
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                _check_block_exec_modules(node.body, aliases, False, bad_lines)
-        for lineno in sorted(set(bad_lines)):
-            flagged.append(f"{_relative(root, path)}:{lineno}:exec_module")
+        for path in sorted(base.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            rel = _relative(root, path)
+            # Deferred pending #1021 (bootstrap rebuild deadlocked under orchestrate-only) — #1012 partial.
+            if rel == "installer/bootstrap.py" or rel.startswith("installer/bootstrap_parts/"):
+                continue
+            try:
+                tree = ast.parse(_read(path), filename=str(path))
+            except SyntaxError:
+                continue
+            aliases = _sys_aliases(tree)
+            bad_lines: list[int] = []
+            _check_block_exec_modules(tree.body, aliases, False, bad_lines, is_root=True)
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    _check_block_exec_modules(node.body, aliases, False, bad_lines)
+            for lineno in sorted(set(bad_lines)):
+                flagged.append(f"{rel}:{lineno}:exec_module")
     return flagged
 
 

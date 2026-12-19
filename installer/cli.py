@@ -1,6 +1,7 @@
 """Console entry for the chaosengine-harness CLI."""
 from __future__ import annotations
 
+import json
 import os
 import runpy
 import shutil
@@ -43,7 +44,8 @@ def bootstrap_args(argv: list[str], project: str) -> list[str]:
 def _managed_python_candidates() -> list[list[str]]:
     found, seen = [], set()
     add = lambda c: (seen.add(str(c)), found.append([str(c)])) if str(c) not in seen and c.is_file() else None
-    home = Path.home()
+    home_raw = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+    home = Path(os.path.expandvars(os.path.expanduser(home_raw))) if home_raw else Path.home()
     xs, xd, la = (os.environ.get(k, "").strip() for k in ("XDG_STATE_HOME", "XDG_DATA_HOME", "LOCALAPPDATA"))
     sdirs = [Path.cwd() / ".chaos-engine-state", (Path(xs) if xs else home / ".local/state") / "chaos-engine", home / ".local/state/chaos-engine"]
     if sd_env := os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip():
@@ -169,27 +171,40 @@ def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) ->
     receipt = udata / "user-receipt.json"
     if receipt.is_file():
         try:
-            raw_receipt = receipt.read_text(encoding="utf-8")
-            marker = '"commit"'
-            pos = raw_receipt.find(marker)
-            if pos != -1:
-                colon = raw_receipt.find(":", pos + len(marker))
-                q1 = raw_receipt.find('"', colon + 1) if colon != -1 else -1
-                q2 = raw_receipt.find('"', q1 + 1) if q1 != -1 else -1
-                commit = raw_receipt[q1 + 1 : q2].strip() if q1 != -1 and q2 != -1 else ""
-                if commit and (udata / "payload" / commit / "tool.py").is_file():
-                    return udata / "payload" / commit / "tool.py"
-        except OSError:
+            doc = json.loads(receipt.read_text(encoding="utf-8"))
+            commit = doc.get("commit") if isinstance(doc, dict) else None
+            if (
+                isinstance(commit, str)
+                and (commit := commit.strip())
+                and commit != "."
+                and "/" not in commit
+                and "\\" not in commit
+                and ".." not in commit
+                and "\x00" not in commit
+            ):
+                cand = udata / "payload" / commit / "tool.py"
+                if cand.is_file():
+                    return cand
+        except (OSError, json.JSONDecodeError, ValueError):
             pass
     payload_dir = udata / "payload"
     if payload_dir.is_dir():
-        ranked = sorted(
-            ((p.stat().st_mtime, p / "tool.py") for p in payload_dir.iterdir() if p.is_dir() and (p / "tool.py").is_file()),
-            key=lambda item: item[0],
-            reverse=True,
-        )
-        if ranked:
-            return ranked[0][1]
+        items: list[tuple[float, Path]] = []
+        try:
+            for p in payload_dir.iterdir():
+                try:
+                    if p.is_symlink() or not p.is_dir():
+                        continue
+                    tp = p / "tool.py"
+                    if tp.is_file():
+                        items.append((p.stat().st_mtime, tp))
+                except OSError:
+                    continue
+        except OSError:
+            items = []
+        if items:
+            items.sort(key=lambda item: item[0], reverse=True)
+            return items[0][1]
     if here is not None:
         repo_tool = here.parent / "harness" / "tool.py"
         if repo_tool.is_file():

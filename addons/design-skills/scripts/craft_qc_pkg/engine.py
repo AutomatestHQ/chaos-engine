@@ -10,6 +10,7 @@ import json
 import math
 import re
 import statistics
+import sys
 from pathlib import Path
 import os
 import unicodedata
@@ -2691,7 +2692,16 @@ def _hosted_cms():
     mod = importlib.util.module_from_spec(spec)
     if spec.loader is None:
         raise RuntimeError("hosted_cms_gates loader missing")
-    spec.loader.exec_module(mod)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return mod
 
 
@@ -2703,7 +2713,16 @@ def _hosted_cms_live():
     mod = importlib.util.module_from_spec(spec)
     if spec.loader is None:
         raise RuntimeError("hosted_cms_live loader missing")
-    spec.loader.exec_module(mod)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return mod
 
 
@@ -2882,7 +2901,16 @@ def _liveseo():
     mod = importlib.util.module_from_spec(spec)
     if spec.loader is None:
         raise RuntimeError("liveseo_gates loader missing")
-    spec.loader.exec_module(mod)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return mod
 
 
@@ -3147,7 +3175,16 @@ def cmd_uncaptionedspeech(qc, args) -> int:
             "uncaptionedspeech", qc.FAIL, hits=["missing-helper"], error="load failed",
         )
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     cues_path = Path(str(args.cues))
     asr_path = Path(str(args.asr))
     cues = mod.load_json_list(cues_path)
@@ -3206,7 +3243,16 @@ def cmd_karaokehumanfrag(qc, args) -> int:
             _sp = _ilu.spec_from_file_location("ce_human_cue_k", _hp)
             _hm = _ilu.module_from_spec(_sp)
             assert _sp.loader is not None
-            _sp.loader.exec_module(_hm)
+            _prev = sys.modules.get(_sp.name)
+            sys.modules[_sp.name] = _hm
+            try:
+                _sp.loader.exec_module(_hm)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(_sp.name, None)
+                else:
+                    sys.modules[_sp.name] = _prev
+                raise
             is_human_ass_dialogue = _hm.is_human_ass_dialogue
         if not is_human_ass_dialogue(style=style, name=name, text=text):
             continue
@@ -3256,7 +3302,16 @@ def cmd_web_ui(qc, args) -> int:
     if spec is None or spec.loader is None:
         return qc.report("web_ui", qc.FAIL, hits=["missing-helper"], error="load failed")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     obs_path = Path(str(args.file))
     if not obs_path.is_file():
         return qc.report(
@@ -3300,7 +3355,16 @@ def cmd_mggate(qc, args) -> int:
     if spec is None or spec.loader is None:
         return qc.report("mggate", qc.FAIL, hits=["missing-helper"], error="load failed")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     obs_path = Path(str(args.file))
     obs = mod.load_observations(obs_path)
     if obs is None:
