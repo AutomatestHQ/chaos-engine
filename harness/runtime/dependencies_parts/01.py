@@ -1492,10 +1492,13 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
                 "MemPalace init did not create the exact target: palace path is a symlink or non-directory"
             )
         if not _project_palace_accepts_home_adopt(palace):
+            allowed = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
+            kg_companions = {"knowledge_graph.sqlite3", "knowledge_graph.sqlite3-wal", "knowledge_graph.sqlite3-shm"}
             unexpected = sorted(
                 child.name
                 for child in palace.iterdir()
-                if child.name not in {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
+                if child.name not in allowed
+                and not (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
             )
             sample = ", ".join(unexpected[:5]) if unexpected else "non-empty palace"
             if len(unexpected) > 5:
@@ -1562,8 +1565,12 @@ def _project_palace_accepts_home_adopt(palace: Path) -> bool:
         return True
     if is_link_or_reparse(palace) or not palace.is_dir():
         return False
-    names = {child.name for child in palace.iterdir()}
-    return names <= {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
+    allowed = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
+    kg_companions = {"knowledge_graph.sqlite3", "knowledge_graph.sqlite3-wal", "knowledge_graph.sqlite3-shm"}
+    return all(
+        child.name in allowed or (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
+        for child in palace.iterdir()
+    )
 
 
 def adopt_mempalace_default_palace(project: Path) -> None:
