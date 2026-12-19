@@ -1,6 +1,6 @@
 ---
 name: secure-by-design
-description: Use when designing zero-trust mTLS/OIDC pairing, sealed CI/CD releases, ANR-proof mobile clients, agentic CLI turn detectors, or mobile terminal UX.
+description: Use when designing zero-trust mTLS/OIDC pairing, sealed CI/CD releases, ANR-proof mobile clients, agentic CLI turn detectors, mobile terminal UX, or apk-delivery.
 license: MIT
 ---
 

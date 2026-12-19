@@ -25,19 +25,10 @@ from tests.scripts.test_chaos_engine_install_wrappers import (has_implicit_strin
 
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import install_doc, installer_root, runtime_root  # noqa: E402
+from tests.support.test_io import _TD, _TDP  # noqa: E402
 BOOTSTRAP = installer_root(ROOT) / "bootstrap.py"
 COMMIT_ONE = "1" * 40
 COMMIT_TWO = "2" * 40
-
-_TD = tempfile.TemporaryDirectory
-
-class _TDP:
-    def __init__(self):
-        self._t = _TD()
-    def __enter__(self) -> Path:
-        return Path(self._t.__enter__())
-    def __exit__(self, *e):
-        return self._t.__exit__(*e)
 
 
 

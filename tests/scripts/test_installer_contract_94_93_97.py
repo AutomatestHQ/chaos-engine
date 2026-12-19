@@ -14,10 +14,6 @@ import re
 import sqlite3
 import subprocess
 import sys
-import tempfile
-
-def _rt(p): return p.read_text(encoding="utf-8")
-_TD = tempfile.TemporaryDirectory
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -29,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_root, references_root, runtime_root, skills_root  # noqa: E402
+from tests.support.test_io import _TD, _rt  # noqa: E402
 ensure_import_path(ROOT)
 COMMIT = "a" * 40
 WORKFLOW = ROOT / ".github/workflows" / "installer-contract.yml"

@@ -22,14 +22,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-def _wt(p, s): return p.write_text(s, encoding="utf-8")
-def _mk(p): p.mkdir(parents=True, exist_ok=True)
-
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path, runtime_root, tool_entry  # noqa: E402
+from tests.support.test_io import _TD, _TDP, _mk, _wt  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 SPECIFICATION = manifest_path(ROOT, "dependencies.json")
 TOOL = tool_entry(ROOT)
@@ -51,18 +49,6 @@ def load_controller():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-_TD = tempfile.TemporaryDirectory
-
-class _TDP:
-    def __init__(self):
-        self._t = _TD()
-    def __enter__(self) -> Path:
-        return Path(self._t.__enter__())
-    def __exit__(self, *e):
-        return self._t.__exit__(*e)
-
 
 
 def _spec():

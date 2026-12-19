@@ -11,7 +11,7 @@ Load when writing, optimizing, or auditing `.github/workflows/*.yml` and composi
 
 ## 2. Security & Credential Hygiene
 
-- Pin external actions to full 40-char commit SHAs in security-hardened repos (or current Node-24 major tracks `actions/checkout@v7`, `actions/setup-java@v6`, `actions/setup-node@v7`, `actions/upload-artifact@v7` to eliminate Node-20 deprecation warnings and day-0 Dependabot PR churn); in `.github/dependabot.yml` v2, use `package-ecosystem: "docker"` at `/` to cover `Dockerfile` and `docker-compose*.yml` files.
+- Pin every external action to its full 40-char commit SHA (with the human-readable major track as a trailing `# vX` comment, e.g., Node-24 major tracks updated via Dependabot) to prevent supply-chain drift and Node-20 deprecation warnings; in `.github/dependabot.yml` v2, use `package-ecosystem: "docker"` at `/` to cover `Dockerfile` and `docker-compose*.yml` files.
 - **User-Space Standalone JDK Truststores:** when provisioning standalone JDK tarballs inside containers where `/etc/ssl/certs/java/cacerts` is absent, import `$SSL_CERT_FILE` PEM blocks into `$JAVA_HOME/lib/security/cacerts` via `keytool -importcert -noprompt` and configure proxy `httpHeaders` in `~/.m2/settings.xml` before running Maven.
 - Default job permissions to least privilege (`permissions: contents: read`); use OIDC (`id-token: write`) for cloud deployments instead of static long-lived secrets.
 - **`pull_request_target` / `workflow_run` iron rule:** never check out or execute untrusted PR head code inside a privileged workflow token context!

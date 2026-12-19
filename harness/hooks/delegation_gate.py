@@ -415,6 +415,16 @@ def _receipt_ts(payload: dict) -> float | None:
     return rec_f if math.isfinite(rec_f) else None
 
 
+def _norm_root_key(path: str | Path) -> str:
+    """Normalize slash direction and Windows drive-letter casing without folding POSIX paths."""
+    text = str(path).replace("\\", "/")
+    if len(text) >= 2 and text[1] == ":" and text[0].isascii() and text[0].isalpha() and (len(text) == 2 or text[2] == "/"):
+        return text[0].lower() + text[1:]
+    if text.startswith("//?/") and len(text) >= 6 and text[5] == ":" and text[4].isascii() and text[4].isalpha() and (len(text) == 6 or text[6] == "/"):
+        return text[:4] + text[4].lower() + text[5:]
+    return text
+
+
 def _read_receipt_file(path: Path, root: Path, now: float | None) -> dict | None:
     payload = _parse_receipt_dict(path)
     if payload is None:
@@ -425,7 +435,8 @@ def _read_receipt_file(path: Path, root: Path, now: float | None) -> dict | None
     moment = time.time() if now is None else now
     if moment - rec_f > TTL_SECONDS:
         return None
-    if payload.get("root") != root.resolve().as_posix():
+    raw_root = payload.get("root")
+    if not isinstance(raw_root, str) or _norm_root_key(raw_root) != _norm_root_key(root.resolve().as_posix()):
         return None
     return payload
 
@@ -4024,14 +4035,15 @@ def _receipt_for_outcome(root: Path, *, session_id: str = "") -> tuple[dict | No
         scoped = False
     expired = False
     now = time.time()
-    resolved_root = root.resolve().as_posix()
+    resolved_root = _norm_root_key(root.resolve().as_posix())
     for path in candidates:
         raw = _parse_receipt_dict(path)
         if raw is None:
             continue
         rec_f = _receipt_ts(raw)
         if rec_f is not None:
-            if now - rec_f <= TTL_SECONDS and raw.get("root") == resolved_root:
+            raw_root = raw.get("root")
+            if now - rec_f <= TTL_SECONDS and isinstance(raw_root, str) and _norm_root_key(raw_root) == resolved_root:
                 return raw, ""
             if now - rec_f > TTL_SECONDS:
                 expired = True

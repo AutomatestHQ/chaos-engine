@@ -11,7 +11,6 @@ import shutil
 import sqlite3
 import subprocess  # nosec B404 - tests run the fixed local installer only.
 import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from datetime import datetime, timezone
@@ -23,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import evals_experiments_root, install_doc, installer_entry, manifest_path, runtime_root  # noqa: E402
+from tests.support.test_io import _TD, _TDP  # noqa: E402
 INSTALLER = installer_entry(ROOT, "install.py")
 SOURCE = ROOT
 TEST_COMMIT = "1" * 40
@@ -65,18 +65,6 @@ def load_module(path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-_TD = tempfile.TemporaryDirectory
-
-class _TDP:
-    def __init__(self):
-        self._t = _TD()
-    def __enter__(self) -> Path:
-        return Path(self._t.__enter__())
-    def __exit__(self, *e):
-        return self._t.__exit__(*e)
-
 
 
 def _consumer(tmp: str) -> Path:

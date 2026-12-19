@@ -10,13 +10,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
-
-def _wt(p, s): return p.write_text(s, encoding="utf-8")
-
-def _rt(p): return p.read_text(encoding="utf-8")
-def _mk(p): p.mkdir(parents=True, exist_ok=True)
-_TD = tempfile.TemporaryDirectory
 import textwrap
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -24,7 +17,10 @@ from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
+from tests.support.test_io import _TD, _mk, _rt, _wt  # noqa: E402
 
 
 def load(path: Path, name: str):
