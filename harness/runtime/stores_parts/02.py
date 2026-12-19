@@ -850,6 +850,23 @@ def _ensure_kmw_wiki(project: Path, *, overlay_mod=None) -> dict[str, object]:
         return {"status": "skipped", "reason": "error", "detail": str(exc)}
 
 
+def _is_tracked_adopter(wt_root: Path) -> bool:
+    try:
+        cm = _ce_load_module("_ce_consumer_kmw", Path(__file__).resolve().with_name("consumer_mode.py"))
+        if cm.enabled(wt_root):
+            return False
+    except (OSError, ImportError, RuntimeError, ValueError, TypeError):
+        if os.environ.get("CHAOS_ENGINE_CONSUMER", "").strip().casefold() not in {"", "0", "false", "no", "off"}:
+            return False
+    gi = wt_root / ".gitignore"
+    if not gi.is_file() or _is_kmw_link(gi):
+        return False
+    try:
+        return "CHAOSENGINE-RUNTIME:START" in gi.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+
+
 def ensure_kmw_bootstrap(
     project: Path,
     *,
@@ -881,8 +898,13 @@ def ensure_kmw_bootstrap(
     except (OSError, ImportError, RuntimeError, ValueError, TypeError):
         overlay_mod = None
         commit_overlay = False
-    patterns = tuple(p for p in KMW_EXCLUDE_PATTERNS if not (commit_overlay and p == "/.chaos-engine-user/"))
-    drop = ("/.chaos-engine-user/",) if commit_overlay else ()
+    drop_list: list[str] = []
+    if commit_overlay:
+        drop_list.append("/.chaos-engine-user/")
+    if _is_tracked_adopter(wt_root):
+        drop_list.extend(("/.memory/", "/.agents/"))
+    drop = tuple(drop_list)
+    patterns = tuple(p for p in KMW_EXCLUDE_PATTERNS if p not in drop)
     return {
         "status": "ok",
         "exclude": ensure_kmw_exclude(wt_root, _common=common, _patterns=patterns, _drop=drop),
