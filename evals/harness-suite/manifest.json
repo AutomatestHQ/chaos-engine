@@ -218,6 +218,33 @@
       "module": "tests.scripts.test_delegation_rule_328",
       "k": 1,
       "runner": "unittest"
+    },
+    {
+      "id": "reg-reflection-causal-attribution",
+      "set": "regression",
+      "area": "hooks",
+      "source_issue": 1001,
+      "module": "tests.scripts.test_reflection_causal_attribution",
+      "k": 1,
+      "runner": "unittest"
+    },
+    {
+      "id": "reg-brain-causal-fault-graph",
+      "set": "regression",
+      "area": "retrieve",
+      "source_issue": 1002,
+      "module": "tests.scripts.test_brain_causal_fault_graph",
+      "k": 1,
+      "runner": "unittest"
+    },
+    {
+      "id": "reg-self-improve-yield-exposure",
+      "set": "regression",
+      "area": "entry",
+      "source_issue": 1003,
+      "module": "tests.scripts.test_self_improve_yield_and_exposure",
+      "k": 1,
+      "runner": "unittest"
     }
   ]
 }

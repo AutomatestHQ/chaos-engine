@@ -107,7 +107,13 @@ BUNDLE_CAP = 9500
 # (0 dead_modules, 0 consolidated_reintroduced; always-loaded-budget.json 7086 B +0 B,
 # skill_listing_chars 2030/2200 +0 chars, tool.py +0 lines); +96 KiB covers clean-room stdlib
 # tool_server_guard.py, verify_e2e_security_posture.py, addon/skill refs, source-inventory/index regen, and tests.
-SIZE_CAP = 15 * 1024 * 1024 + 3980 * 1024
+# 2026-12-19 (PDCA C3 #1006, #1001-#1005): Measured census 19884330 after pruning verification
+# (0 dead_modules, 0 consolidated_reintroduced; always-loaded-budget.json 7086 B +0 B,
+# skill_listing_chars 2030/2200 +0 chars, tool.py +0 lines); +128 KiB covers #1006 fail-closed
+# flag-branch pruning in delete_guard_parts/02.py and AutoFA clean-room slices 1-4 (causal
+# signatures, _causal_integrity.py, memory-edge fault graph, stdlib yield_stats.py, exposure gate,
+# evals, references, THIRD_PARTY_NOTICES.md, and tests).
+SIZE_CAP = 15 * 1024 * 1024 + 4108 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {

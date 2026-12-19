@@ -1047,3 +1047,10 @@ report it. Do not invent a script for a single obvious line.
 - Do not replace an owned test with an untracked scratch file when the test
   is the proof the task needs.
 - Token savings never drop negation, safety, or required attribution.
+
+## Causal Attribution, Claim-Hash Invalidation & Yield Stats
+
+- `hooks/reflection.py` tracks commit-invariant `causalSignature` (`SHA-256[:24]` without `head`) so repeated failures across fix commits still trip `repeated-fingerprint`. Receipts accept optional `faultSide`, `earliestUnrecoveredStep`, `recoveryObserved`, and `clauseAssessments` (`derive_clause_verdict`), and `check_self_patch_integrity()` flags deleted/renamed tests, added skips, dropped/trivialized assertions, and uncensused budget bumps (helpers live in `hooks/_causal_integrity.py`).
+- `runtime/brain_bridge.py` (`record_causal_root_cause`, `query_causal_blast_radius`) records privacy-scrubbed `caused_by`/`mitigated_by`/`fault_side:*`/`memory_mode:*` triples, rejects/filters quarantined origins, and joins 1-2 hop Graphify AST neighbors (`EXTRACTED` ranked ahead of `INFERRED`) into `explain_with_context`.
+- `runtime/yield_stats.py` provides pure-stdlib Wilson CI, Fisher exact two-sided, Haldane-Anscombe OR, PPV@pi0 (`unavailable`, never `0.0`, on empty arms), `compute_claim_hash`, and `lint_heuristic_predicate`.
+- `runtime/heuristics.py` archives prior epochs on `claimHash` change (`revalidationRequired=True`, `freshConfirmations=0`) and gates fresh confirmations to unexposed task keys; `draft_skill_pr.py` enforces this gate for newly stamped items.

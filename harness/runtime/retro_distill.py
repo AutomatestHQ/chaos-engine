@@ -179,9 +179,44 @@ def distill_retro_findings(
     dropped_empty = 0
 
     for raw in findings:
+        raw_fault_side = ""
+        raw_memory_mode = ""
         if isinstance(raw, dict):
+            has_prov = (
+                raw.get("origin") is not None
+                or raw.get("trust") is not None
+                or isinstance(raw.get("provenance"), dict)
+            )
+            if has_prov:
+                try:
+                    from runtime import memory_provenance
+                except ImportError:
+                    import sys as _sys
+                    _h = str(Path(__file__).resolve().parents[1])
+                    if _h not in _sys.path:
+                        _sys.path.insert(0, _h)
+                    from runtime import memory_provenance
+
+                if not memory_provenance.is_retrievable(raw):
+                    continue
             raw_text = str(raw.get("text") or raw.get("lesson") or "")
             raw_cat = str(raw.get("category") or raw.get("pillar") or "")
+            fs_in = str(raw.get("fault_side") or raw.get("faultSide") or "").strip().casefold()
+            mm_in = str(raw.get("memory_mode") or raw.get("memoryMode") or "").strip().casefold()
+            if fs_in or mm_in:
+                try:
+                    from runtime import brain_bridge
+                except ImportError:
+                    import sys as _sys
+                    _h = str(Path(__file__).resolve().parents[1])
+                    if _h not in _sys.path:
+                        _sys.path.insert(0, _h)
+                    from runtime import brain_bridge
+
+                if fs_in:
+                    raw_fault_side = brain_bridge.validate_fault_side(fs_in)
+                if mm_in:
+                    raw_memory_mode = brain_bridge.validate_memory_fault_mode(mm_in)
         else:
             raw_text = str(raw or "")
             raw_cat = ""
@@ -196,6 +231,10 @@ def distill_retro_findings(
             continue
         existing.append(cleaned)
         entry = {"pillar": pillar, "file": PILLAR_FILES[pillar], "text": cleaned, "fingerprint": _fingerprint(cleaned)}
+        if raw_fault_side:
+            entry["faultSide"] = raw_fault_side
+        if raw_memory_mode:
+            entry["memoryMode"] = raw_memory_mode
         routed.append(entry)
 
     written_files: list[str] = []

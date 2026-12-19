@@ -66,8 +66,15 @@ def _load_sibling(name: str):
 
 
 
+def _valid_fresh_confirmations(item: dict[str, Any]) -> int:
+    raw = item.get("freshConfirmations")
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+        return 0
+    return raw
+
+
 def provenance_promotion_status(root: Path) -> dict[str, Any]:
-    """Report learned-item quarantine; quarantined items are skipped, not promoted."""
+    """Report learned-item quarantine; quarantined or unvalidated stamped items are skipped."""
     try:
         prov = _load_sibling("memory_provenance.py")
         heur = _load_sibling("heuristics.py")
@@ -78,11 +85,17 @@ def provenance_promotion_status(root: Path) -> dict[str, Any]:
     if not isinstance(items, list):
         items = []
     promotable = prov.filter_promotable(items)
+    eligible = [
+        it for it in promotable
+        if "claimHash" not in it
+        or (not it.get("revalidationRequired") and _valid_fresh_confirmations(it) >= 1)
+    ]
     return {
         **summary,
         "ok": True,
-        "promotable": len(promotable),
-        "policy": "quarantined items skipped for skill promotion until verify()",
+        "promotable": len(eligible),
+        "awaitingRevalidation": len(promotable) - len(eligible),
+        "policy": "quarantined items skipped; stamped items require fresh confirmation and no pending revalidation",
     }
 
 

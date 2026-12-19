@@ -148,3 +148,8 @@ Optional `addons/artcraft-suite/` ships `scripts/artcraft_ctl.py` (stdlib Python
   `FlashVSR` (`Apache-2.0`); `IC-Light` (`Apache-2.0` + `CreativeML OpenRAIL-M`);
   `BEN2`, `BiRefNet`, `FidelityFX CAS` (`MIT`); `Real-ESRGAN`, `OpenColorIO`
   (`BSD-3-Clause`); `libplacebo` (`LGPL-2.1+`); `DeepFilterNet3` (`MIT OR Apache-2.0`).
+
+## Clean-Room Causal Attribution & Yield Stats (ideas only)
+
+- **NVIDIA/AutoFA** (commit-invariant causal signatures, fault-side attribution, tri-state clause verdicts, self-patch integrity checks, claim-hash invalidation, dev-vs-heldout exposure gating, anti-proxy linting, and pure-stdlib yield statistics; ideas only, zero code copied; pinned commit `1a9ed0615a1332d5e04207470510a020c60cd4c6`, studied 2026-12-19) — `CC-BY-4.0 AND Apache-2.0`, Copyright 2026 NVIDIA Corporation & Affiliates (`https://github.com/NVIDIA/AutoFA`).
+- **Scale AI interaction taxonomy (`arXiv:2607.28802`)** (memory-edge fault mode taxonomy; ideas only, zero code copied; Harsh Raj et al.) — `CC-BY-4.0`.

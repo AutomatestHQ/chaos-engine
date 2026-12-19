@@ -61,7 +61,37 @@ def _connect_ro(database: Path) -> sqlite3.Connection:
     return conn
 
 
-def kg_query(project: Path, entity: str, *, include_expired: bool = False, limit: int = 100) -> dict[str, Any]:
+def _quarantine_sql_clause() -> str:
+    """SQL predicate filtering quarantined/untrusted rows before LIMIT."""
+    trusted_origins = "('owner', 'learning-session', 'verifier', 'doctor', 'ci', 'legacy')"
+    pred_norm = "LOWER(TRIM(COALESCE(predicate, '')))"
+    q_pred_norm = "LOWER(TRIM(COALESCE(q.predicate, '')))"
+    return (
+        " AND LOWER(TRIM(COALESCE(wing, ''))) != 'quarantined'"
+        " AND LOWER(TRIM(COALESCE(room, ''))) NOT IN ('web', 'tool-output', 'other-agent', 'unknown', 'org-hub')"
+        f" AND {pred_norm} != 'trust:quarantined'"
+        f" AND NOT ({pred_norm} LIKE 'origin:%' AND LOWER(TRIM(SUBSTR(TRIM(COALESCE(predicate, '')), 8))) NOT IN {trusted_origins})"
+        " AND NOT EXISTS ("
+        "SELECT 1 FROM triples q WHERE (q.valid_to IS NULL OR q.valid_to = '')"
+        " AND ((q.subject = triples.subject AND (TRIM(COALESCE(q.object, '')) = '' OR q.object = triples.object))"
+        " OR (TRIM(COALESCE(q.object, '')) = '' AND q.subject = triples.object))"
+        f" AND ({q_pred_norm} = 'trust:quarantined'"
+        f" OR ({q_pred_norm} LIKE 'origin:%' AND LOWER(TRIM(SUBSTR(TRIM(COALESCE(q.predicate, '')), 8))) NOT IN {trusted_origins}))"
+        ")"
+    )
+
+
+def _import_sibling_runtime(name: str):
+    try:
+        return __import__(f"runtime.{name}", fromlist=[name])
+    except ImportError:
+        _h = str(Path(__file__).resolve().parents[1])
+        if _h not in sys.path:
+            sys.path.insert(0, _h)
+        return __import__(f"runtime.{name}", fromlist=[name])
+
+
+def kg_query(project: Path, entity: str, *, include_expired: bool = False, limit: int = 100, filter_quarantined: bool = False) -> dict[str, Any]:
     """Triples whose subject or object matches ``entity``."""
     wanted = str(entity or "").strip()
     if not wanted:
@@ -75,11 +105,14 @@ def kg_query(project: Path, entity: str, *, include_expired: bool = False, limit
     except sqlite3.Error as error:
         return {"triples": [], "degraded": True, "reason": str(error)}
     with contextlib.closing(connection):
-        sql = "SELECT subject, predicate, object, wing, room, valid_to FROM triples WHERE (subject = ? OR object = ? OR subject LIKE ? OR object LIKE ?)"
+        like_pat = f"%{_escape_like(wanted)}%"
+        sql = "SELECT subject, predicate, object, wing, room, valid_to FROM triples WHERE (subject = ? OR object = ? OR subject LIKE ? ESCAPE '\\' OR object LIKE ? ESCAPE '\\')"
         if not include_expired:
             sql += " AND (valid_to IS NULL OR valid_to = '')"
+        if filter_quarantined:
+            sql += _quarantine_sql_clause()
         try:
-            rows = connection.execute(sql + " LIMIT ?", (wanted, wanted, f"%{wanted}%", f"%{wanted}%", capped)).fetchall()
+            rows = connection.execute(sql + " LIMIT ?", (wanted, wanted, like_pat, like_pat, capped)).fetchall()
         except sqlite3.Error as error:
             return {"triples": [], "degraded": True, "reason": str(error)}
     triples = [{"subject": s, "predicate": p, "object": o, "wing": w, "room": r, "valid_to": v} for s, p, o, w, r, v in rows]
@@ -430,11 +463,205 @@ def sync_vault_links(project: Path) -> dict[str, Any]:
     return {"ok": True, "pages": len(notes), "triples": len(rows)}
 
 
+FAULT_SIDES = (
+    "prompt-or-skill",
+    "hook-or-guard",
+    "tool-or-cli",
+    "memory-or-brain",
+    "subagent-handoff",
+    "grader-or-test",
+    "environment",
+)
+MEMORY_FAULT_MODES = (
+    "missed-write",
+    "state-staleness",
+    "overgeneralization",
+    "rationale-erosion",
+    "pollution",
+    "redundancy",
+    "missed-read",
+    "following-failure",
+    "subagent-handoff-loss",
+)
+MAX_BLAST_RADIUS_NODES = 200
+
+
+def validate_fault_side(fault_side: str) -> str:
+    value = str(fault_side or "").strip().casefold()
+    if value not in FAULT_SIDES:
+        raise ValueError(f"fault_side must be one of {FAULT_SIDES}")
+    return value
+
+
+def validate_memory_fault_mode(memory_mode: str) -> str:
+    value = str(memory_mode or "").strip().casefold()
+    if value not in MEMORY_FAULT_MODES:
+        raise ValueError(f"memory_mode must be one of {MEMORY_FAULT_MODES}")
+    return value
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def record_causal_root_cause(
+    project: Path,
+    *,
+    anchor: str,
+    root_cause: str,
+    mitigation: str = "",
+    fault_side: str = "tool-or-cli",
+    memory_mode: str | None = None,
+    wing: str = "chaosbrain",
+    room: str = "rca",
+    origin: str = "learning-session",
+) -> dict[str, Any]:
+    """Record privacy-scrubbed, provenance-checked causal root-cause & mitigation triples."""
+    fs = validate_fault_side(fault_side)
+    mm = validate_memory_fault_mode(memory_mode) if memory_mode is not None else None
+    memory_provenance = _import_sibling_runtime("memory_provenance")
+    retro_distill = _import_sibling_runtime("retro_distill")
+
+    prov_item = memory_provenance.stamp_fields(origin=origin)
+    if not memory_provenance.is_retrievable(prov_item):
+        return {"ok": False, "reason": "untrusted-origin", "origin": prov_item.get("origin", origin)}
+    w_norm = str(wing or "").strip().casefold()
+    r_norm = str(room or "").strip().casefold()
+    if w_norm == "quarantined" or r_norm in memory_provenance.UNTRUSTED_ORIGINS or r_norm == memory_provenance.ORG_HUB_ORIGIN:
+        return {"ok": False, "reason": "quarantined-target", "wing": wing, "room": room}
+
+    raw_anchor = canonical_anchor(anchor) if "::" in anchor else str(anchor or "").strip()
+    canon_anchor = retro_distill.scrub_distill_text(raw_anchor)
+    clean_cause = retro_distill.scrub_distill_text(root_cause)
+    clean_mit = retro_distill.scrub_distill_text(mitigation) if mitigation else ""
+    if not canon_anchor or not clean_cause:
+        return {"ok": False, "reason": "empty-anchor-or-cause"}
+
+    triples_written: list[dict[str, Any]] = [
+        kg_record(project, subject=canon_anchor, predicate="caused_by", obj=clean_cause, wing=wing, room=room),
+        kg_record(project, subject=canon_anchor, predicate=f"fault_side:{fs}", obj=clean_cause, wing=wing, room=room),
+    ]
+    if mm:
+        triples_written.append(
+            kg_record(project, subject=canon_anchor, predicate=f"memory_mode:{mm}", obj=clean_cause, wing=wing, room=room)
+        )
+    if clean_mit:
+        triples_written.append(
+            kg_record(project, subject=canon_anchor, predicate="mitigated_by", obj=clean_mit, wing=wing, room=room)
+        )
+    ok = all(bool(t.get("ok")) for t in triples_written)
+    return {
+        "ok": ok,
+        "anchor": canon_anchor,
+        "fault_side": fs,
+        "memory_mode": mm,
+        "origin": prov_item.get("origin", origin),
+        "triples": triples_written,
+    }
+
+
+def query_causal_blast_radius(
+    db_path: Path,
+    graph_path: Path,
+    anchor: str,
+    max_hops: int = 2,
+    *,
+    graph_data: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Join provenance-filtered KG causal triples with 1-2 hop Graphify AST neighbors (EXTRACTED before INFERRED)."""
+    from collections import deque
+
+    memory_provenance = _import_sibling_runtime("memory_provenance")
+    try:
+        hops_raw = 2 if isinstance(max_hops, bool) else int(max_hops or 2)
+    except (TypeError, ValueError):
+        hops_raw = 2
+    hops_cap = max(1, min(hops_raw, 2))
+    canon = canonical_anchor(anchor) if "::" in anchor else str(anchor or "").strip()
+    db_p = Path(db_path)
+    triples: list[dict[str, Any]] = []
+    if canon and db_p.is_file():
+        like_pat = f"%{_escape_like(canon)}%"
+        try:
+            with contextlib.closing(_connect_ro(db_p)) as connection:
+                sql = (
+                    "SELECT subject, predicate, object, wing, room, valid_to FROM triples "
+                    "WHERE (subject = ? OR object = ? OR subject LIKE ? ESCAPE '\\' OR object LIKE ? ESCAPE '\\') "
+                    "AND (valid_to IS NULL OR valid_to = '')"
+                    + _quarantine_sql_clause()
+                    + " LIMIT 100"
+                )
+                rows = connection.execute(sql, (canon, canon, like_pat, like_pat)).fetchall()
+                for s, p, o, w, r, v in rows:
+                    p_s = str(p or "")
+                    if p_s.startswith("origin:") and not memory_provenance.is_retrievable({"origin": p_s.split(":", 1)[1]}):
+                        continue
+                    triples.append({"subject": s, "predicate": p, "object": o, "wing": w, "room": r, "valid_to": v})
+        except sqlite3.Error:
+            triples = []
+
+    neighbors: list[dict[str, Any]] = []
+    raw: dict[str, Any] = {}
+    if isinstance(graph_data, dict):
+        raw = graph_data
+    elif canon:
+        gp = Path(graph_path)
+        if gp.is_file() and not gp.is_symlink():
+            try:
+                loaded = json.loads(gp.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    raw = loaded
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                raw = {}
+    raw_links = raw.get("links") if isinstance(raw.get("links"), list) else raw.get("edges")
+    links = raw_links if isinstance(raw_links, list) else []
+    if canon and links:
+        adj: dict[str, list[tuple[str, str]]] = {}
+        for link in links:
+            if not isinstance(link, dict):
+                continue
+            src = str(link.get("source") or link.get("from") or "").strip()
+            dst = str(link.get("target") or link.get("to") or "").strip()
+            conf = str(link.get("confidence") or link.get("kind") or "INFERRED").upper()
+            if src and dst:
+                adj.setdefault(src, []).append((dst, conf))
+                adj.setdefault(dst, []).append((src, conf))
+        visited: dict[str, dict[str, Any]] = {}
+        frontier: deque[tuple[str, int]] = deque([(canon, 0)])
+        seen = {canon}
+        while frontier and len(visited) < MAX_BLAST_RADIUS_NODES:
+            node, depth = frontier.popleft()
+            if depth >= hops_cap:
+                continue
+            edge_list = sorted(
+                adj.get(node, []),
+                key=lambda pair: (0 if pair[1] == "EXTRACTED" else 1, pair[0]),
+            )
+            for nxt, conf in edge_list:
+                if nxt in seen:
+                    continue
+                seen.add(nxt)
+                visited[nxt] = {"node": nxt, "hop": depth + 1, "confidence": conf, "via": node}
+                frontier.append((nxt, depth + 1))
+                if len(visited) >= MAX_BLAST_RADIUS_NODES:
+                    break
+        neighbors = sorted(
+            visited.values(),
+            key=lambda item: (0 if item["confidence"] == "EXTRACTED" else 1, item["hop"], item["node"]),
+        )
+    return {
+        "anchor": canon,
+        "max_hops": hops_cap,
+        "triples": triples,
+        "neighbors": neighbors,
+    }
+
+
 def explain_with_context(project: Path, symbol: str, *, wing: str | None = None, room: str | None = None) -> dict[str, Any]:
     """One object joining a Graphify explain with MemPalace triples and wiki vault anchors."""
     anchor = canonical_anchor(symbol) if "::" in symbol else symbol
     structural = _graphify_explain(project, symbol)
-    decisions = kg_query(project, anchor)
+    decisions = kg_query(project, anchor, filter_quarantined=True)
     tunnels: list[dict[str, Any]] = []
     database = _database(project)
     if database.is_file():
@@ -465,7 +692,22 @@ def explain_with_context(project: Path, symbol: str, *, wing: str | None = None,
         except sqlite3.Error:
             decisions = {**decisions, "degraded": True}
     degraded = bool(structural.get("degraded") or decisions.get("degraded"))
-    return {"structural": structural, "decisions": decisions, "tunnels": tunnels, "vault_notes": _vault_anchor_notes(project, symbol), "degraded": degraded}
+    loaded_graph = load_graph_json(project)
+    causal = query_causal_blast_radius(
+        database,
+        Path(str(loaded_graph.get("path") or _resolve_graph_path(project))),
+        anchor,
+        max_hops=2,
+        graph_data=loaded_graph if loaded_graph.get("exists") else {},
+    )
+    return {
+        "structural": structural,
+        "decisions": decisions,
+        "tunnels": tunnels,
+        "vault_notes": _vault_anchor_notes(project, symbol),
+        "causal_blast_radius": causal,
+        "degraded": degraded,
+    }
 
 
 def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> dict[str, Any]:

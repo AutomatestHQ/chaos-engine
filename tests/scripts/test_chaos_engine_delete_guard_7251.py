@@ -1139,6 +1139,82 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
         ):
             with self.assertRaises(G.Unsure, msg=bad): G._python_entries(P + bad)
 
+    def test_1006_flag_gated_fresh_branch_bash_and_direct_parity(self):
+        """#1006: unreached --fresh mv branch is skipped when flag absent; reachable/bypass cases still fail closed."""
+        with _PO(G, "DEFAULT_ALLOW", ()), tempfile.TemporaryDirectory() as td:
+            repo = Path(td).resolve(); git(repo, "init", "-q", "-b", "main"); _w(repo / "precious.txt", "only\n")
+            narration = repo / "run_narration.sh"
+            _w(
+                narration,
+                '#!/usr/bin/env bash\n'
+                'LEX="lex.tsv"; MP3=0; DRY=0; FRESH=0\n'
+                'while [ $# -gt 0 ]; do case "$1" in\n'
+                '  --script) shift 2;; --mp3) MP3=1; shift;; --fresh) FRESH=1; shift;; --dry-run) DRY=1; shift;; *) shift;; esac; done\n'
+                'HAS_OLD=1; W="/tmp/w"\n'
+                'if [ "$HAS_OLD" = 1 ] && [ "$FRESH" = 1 ]; then\n'
+                '  STALE="$W/stale-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$STALE"\n'
+                '  [ -d "$W/takes" ] && mv "$W/takes" "$STALE/"\n'
+                'fi\n'
+                'if [ "$DRY" = 1 ]; then\n'
+                '  python3 - <<\'PY\'\nprint("ok")\nPY\n'
+                'fi\n',
+            )
+            os.chmod(narration, 0o755)
+            # Without --fresh: both bash <script> and direct <script> allow.
+            self.assertEqual("", G.block_reason(f"bash {narration} --script s.md --mp3", repo, repo))
+            self.assertEqual("", G.block_reason(f"{narration} --script s.md --mp3", repo, repo))
+            # With --fresh: both bash <script> and direct <script> refuse computed mv destination.
+            for cmd in (
+                f"bash {narration} --script s.md --fresh",
+                f"{narration} --script s.md --fresh",
+                f"bash {narration} --script s.md --fresh=1",
+            ):
+                self.assertIn("computed mv destination", G.block_reason(cmd, repo, repo), cmd)
+
+            # Fail-closed negative cases: bypass attempts must still refuse.
+            adv_cases = [
+                ("reassigned.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nFRESH=1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("wildcard_case.sh", 'FRESH=0\ncase "$1" in --f*) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("short_bundle.sh", 'FRESH=0\ncase "$1" in -f|--fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "-xf"),
+                ("or_cond.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ] || [ "$X" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("neg_cond.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nif [ ! "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("else_branch.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then echo ok; else rm -rf precious.txt; fi\n', "--mp3"),
+                ("outside_if.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then echo ok; fi\nrm -rf precious.txt\n', "--mp3"),
+                ("env_default.sh", 'FRESH="${FRESH:-0}"\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("eval_poison.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\neval "FRESH=1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("func_case.sh", 'FRESH=0\nf() { case "$1" in --fresh) FRESH=1;; esac; }\nf --fresh\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("fallthrough.sh", 'FRESH=0\ncase "$1" in --other) echo 1;;& --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("cond_sub.sh", 'FRESH=0\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$(rm -rf precious.txt)" = 1 ] && [ "$FRESH" = 1 ]; then echo ok; fi\n', "--mp3"),
+                ("arith_assign.sh", 'FRESH=0\n(( FRESH = 1 ))\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("set_pos.sh", 'FRESH=0\nset -- --fresh\ncase "$1" in --fresh) FRESH=1;; esac\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("dot_source.sh", 'FRESH=0\ntrue; . ./evil.sh\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("declare_gn.sh", 'FRESH=0\ndeclare -g -n r=FRESH; r=1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("quoted_eval.sh", 'FRESH=0\ne"v"al "FRESH=1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("cmd_printf_v.sh", 'FRESH=0\ncommand pr""intf -v FRESH 1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("param_assign.sh", 'FRESH=""\n: "${FRESH:=1}"\nif [ -n "$FRESH" ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("arith_sub.sh", 'FRESH=0\nX="$((FRESH=1))"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("let_mut.sh", 'FRESH=0\nlet "FRESH=1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("getopts_mut.sh", 'FRESH=""\ngetopts "m" FRESH\nif [ -n "$FRESH" ]; then rm -rf precious.txt; fi\n', "-m"),
+                ("coproc_mut.sh", 'FRESH=""\ncoproc FRESH { echo 1; }\nif [ -n "$FRESH" ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("array_mut.sh", 'FRESH=0\nFRESH[0]=1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("env_read.sh", 'FRESH=0\nIFS=: read -r a b FRESH <<< "1:2:1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_eval.sh", 'FRESH=0\nif eval "FRESH=1"; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_printf_v.sh", 'FRESH=0\nif printf -v FRESH 1; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("while_read.sh", 'FRESH=0\necho 1 | while read -r FRESH; do if [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi; done\n', "--mp3"),
+                ("if_set_pos.sh", 'FRESH=0\nif set -- --fresh; then case "$1" in --fresh) FRESH=1;; esac; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_declare_n.sh", 'FRESH=0\nif declare -n r=FRESH; then r=1; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_source.sh", 'FRESH=0\nif source /tmp/evil.sh; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("if_for.sh", 'FRESH=0\nif for FRESH in 1; do :; done; then :; fi\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("bang_eval.sh", 'FRESH=0\n! eval "FRESH=1"\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("time_printf.sh", 'FRESH=0\ntime printf -v FRESH 1\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+                ("subshell_func.sh", 'FRESH=0\nf() ( case "$1" in --fresh) FRESH=1;; esac; if [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi )\nf --fresh\n', "--mp3"),
+                ("compound_func.sh", 'FRESH=0\nf() case "$1" in --fresh) FRESH=1;; esac\nf --fresh\nif [ "$FRESH" = 1 ]; then rm -rf precious.txt; fi\n', "--mp3"),
+            ]
+            for fname, body, args in adv_cases:
+                p = repo / fname
+                _w(p, "#!/usr/bin/env bash\n" + body)
+                self.assertNotEqual("", G.block_reason(f"bash {p} {args}", repo, repo), fname)
+
 
 if __name__ == "__main__":
     unittest.main()

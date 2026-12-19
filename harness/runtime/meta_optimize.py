@@ -201,6 +201,36 @@ def review(project: Path | None = None) -> dict[str, Any]:
     learning = _learning_slice(root)
     compress = _compress_slice(root)
     candidates = _issue_candidates(significance, learning, compress)
+    yield_mod = _ce_load_module("ce_meta_yield_stats", Path(__file__).resolve().parent / "yield_stats.py", cache=True)
+    heur_mod = _ce_load_module("ce_meta_heuristics", Path(__file__).resolve().parent / "heuristics.py", cache=True)
+    heur_items = [it for it in (heur_mod.load_index(root).get("items") or []) if isinstance(it, dict)]
+    claim_stamped = sum(1 for it in heur_items if "claimHash" in it)
+    fresh_confirmed = sum(
+        1 for it in heur_items
+        if "claimHash" in it and not it.get("revalidationRequired")
+        and isinstance(it.get("freshConfirmations"), int) and not isinstance(it.get("freshConfirmations"), bool)
+        and it["freshConfirmations"] >= 1
+    )
+    awaiting_reval = sum(
+        1 for it in heur_items
+        if "claimHash" in it and (it.get("revalidationRequired") or not (
+            isinstance(it.get("freshConfirmations"), int) and not isinstance(it.get("freshConfirmations"), bool)
+            and it["freshConfirmations"] >= 1
+        ))
+    )
+    yield_summary = yield_mod.evaluate_yield(0, 0, 0, 0)
+    yield_summary["confusionSource"] = "unavailable"
+    yield_summary["claimStamped"] = claim_stamped
+    yield_summary["freshConfirmed"] = fresh_confirmed
+    yield_summary["awaitingRevalidation"] = awaiting_reval
+    if isinstance(candidates, list) and candidates:
+        candidates = sorted(
+            candidates,
+            key=lambda c: (
+                0 if isinstance(c, dict) and c.get("yieldTier") == "GOOD"
+                else (1 if isinstance(c, dict) and c.get("yieldTier") == "OK" else 2)
+            ),
+        )
     return {
         "schemaVersion": SCHEMA_VERSION,
         "kind": "meta-optimize-review",
@@ -215,6 +245,7 @@ def review(project: Path | None = None) -> dict[str, Any]:
         "skillCompress": compress,
         "issueCandidates": candidates,
         "issueCandidateCount": len(candidates),
+        "yieldSummary": yield_summary,
         "policy": (
             "offline/periodic aggregation; propose issue candidates only; "
             "never Task Observer; never always-on SessionStart; "
