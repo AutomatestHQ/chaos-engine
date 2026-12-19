@@ -341,9 +341,23 @@ class ContinuationEngine495Test(unittest.TestCase):
             with self.assertRaises(subprocess.TimeoutExpired):
                 lr._run_with_heartbeat([sys.executable, "-c", child_code], cwd=str(root), env=os.environ.copy(), prompt="", timeout=1.0, heartbeat=None)
             if os.name == "posix" and pid_file.is_file():
+                # assert-justified: polling ProcessLookupError or zombie Z avoids unreaped-grandchild CI race
                 gc_pid = int(pid_file.read_text(encoding="utf-8").strip())
-                with self.assertRaises(ProcessLookupError):
-                    os.kill(gc_pid, 0)
+                import time as _t
+                dead = False
+                deadline = _t.monotonic() + 3.0
+                while _t.monotonic() < deadline:
+                    try:
+                        os.kill(gc_pid, 0)
+                        stat_p = Path(f"/proc/{gc_pid}/stat")
+                        if stat_p.is_file() and stat_p.read_text(encoding="utf-8", errors="ignore").split(") ", 1)[-1].startswith("Z"):
+                            dead = True
+                            break
+                    except (ProcessLookupError, FileNotFoundError):
+                        dead = True
+                        break
+                    _t.sleep(0.05)  # allow-sleep: poll kernel reap of killed grandchild PID
+                self.assertTrue(dead, f"grandchild {gc_pid} still alive after process-group kill")
 
             # skill_guard: plain, quoted, block scalar |, inline allowed, addons/docs ignored, symlink cycle terminates safely.
             for slug, val in (("plain-f", "fork"), ("q-f", '"fork"'), ("blk-f", "|\n  fork\n"), ("inline-ok", "inline")):
