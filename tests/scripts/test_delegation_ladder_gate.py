@@ -1532,3 +1532,34 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     assert GATE._read_receipt_file(sp, fake_win, 1_001.0) is None
     with mock.patch.object(GATE, "receipt_path", return_value=sp), mock.patch.object(GATE.time, "time", return_value=1_001.0):
         assert GATE._receipt_for_outcome(fake_win, session_id="sess-bad-980") == (None, "no receipt")
+
+
+def test_delegation_env_session_id_strict_scope() -> None:
+    import io
+    ambient = {
+        "CLAUDE_SESSION_ID": "amb-claude",
+        "CODEX_THREAD_ID": "amb-codex",
+        "OPENCODE_SESSION_ID": "amb-opencode",
+        "ANTIGRAVITY_CONVERSATION_ID": "amb-agy",
+        "CURSOR_CONVERSATION_ID": "amb-cursor",
+        "GROK_SESSION_ID": "amb-grok",
+    }
+    with mock.patch.dict(os.environ, {**ambient, "CHAOS_ENGINE_SESSION_ID": "explicit-1", "CHAOS_ENGINE_RESOLVED_IDENTITY": "T0:abc"}, clear=True):
+        assert GATE._env_session_id() == "explicit-1"
+    for ident, expected in (
+        ("T0:abc", "abc"),
+        ("T1:def", "def"),
+        ("T2:ghi", ""),
+        ("T3:jkl", ""),
+        ("colonless", ""),
+        ("none:xyz", ""),
+        ("T0:   ", ""),
+    ):
+        with mock.patch.dict(os.environ, {**ambient, "CHAOS_ENGINE_RESOLVED_IDENTITY": ident}, clear=True):
+            assert GATE._env_session_id() == expected, ident
+    with mock.patch.dict(os.environ, ambient, clear=True):
+        assert GATE._env_session_id() == ""
+    err = io.StringIO()
+    with mock.patch.object(GATE, "_session_identity_dg", return_value=None), mock.patch.object(sys, "stderr", err):
+        assert GATE._env_session_id() == ""
+    assert err.getvalue() == "warning: session_identity.py unavailable; session scope unset\n"

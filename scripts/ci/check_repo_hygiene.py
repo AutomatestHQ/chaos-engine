@@ -29,6 +29,29 @@ from runtime.repo_layout import harness_root, references_root, skills_root, tool
 
 
 LINE_CEILING = 1700
+# Shrink-only ratchet for legacy >1700-line modules under harness/runtime and harness/hooks (#1010).
+_LEGACY_LINE_CEILINGS = {
+    "harness/runtime/delete_guard_parts/00.py": 1802,
+    "harness/runtime/delete_guard_parts/01.py": 1785,
+    "harness/runtime/delete_guard_parts/02.py": 2938,
+    "harness/runtime/delete_guard_parts/03.py": 1706,
+    "harness/runtime/dependencies_parts/00.py": 1801,
+    "harness/runtime/dependencies_parts/01.py": 2060,
+    "harness/runtime/dependencies_parts/02.py": 2073,
+    "harness/runtime/plan_pane.py": 1749,
+    "harness/runtime/retrieve_parts/00.py": 1801,
+    "harness/runtime/stores_parts/00.py": 2235,
+    "harness/runtime/stores_parts/01.py": 2204,
+    "harness/runtime/user_layer.py": 2054,
+    "harness/runtime/worktree_overlay.py": 1829,
+    "harness/hooks/delegation_gate.py": 4539,
+    "harness/hooks/guard_parts/00.py": 2782,
+    "harness/hooks/guard_parts/01.py": 3598,
+    "harness/hooks/guard_parts/02.py": 2189,
+    "harness/hooks/guard_parts/03.py": 3284,
+    "harness/hooks/kernel_parts/00.py": 1778,
+    "harness/hooks/retrieve_justification_parts/00.py": 1947,
+}
 # Owner 2026-12-07. Measured bundle 8911. Cuts drop waste only.
 BUNDLE_CAP = 9500
 # Mega branch #491/#492/#493/#495 adds small-window continuation/KV/AB artifacts.
@@ -118,7 +141,11 @@ BUNDLE_CAP = 9500
 # tool.py +0 lines); +16 KiB covers idempotent [KMW] + anchored info/exclude auto-bootstrap,
 # full v5 .memory schema init, symlink/reparse/worktree/bare/git-env/CRLF/orphan-block guards,
 # preloaded uninstall cleanup, hosts KG-companion allowlist, and regression tests.
-SIZE_CAP = 15 * 1024 * 1024 + 4124 * 1024
+# 2026-12-19 (PDCA R1 #1010): Measured census 19964628, 118060 slack after pruning verification
+# (removed dead harness/runtime/hook_timing.py, stale .secret-guard-allow:5 runtime/handoff_receipt.py,
+# 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
+# headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
+SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
@@ -204,9 +231,13 @@ _IMPORT_SKIP = frozenset(
         "yaml",
     }
 )
+# Local store prefixes (.memory/, .mempalace/) and user-scope state (.chaos-engine-user/)
+# are excluded alongside host tool directories during untracked census.
 _HOST_PREFIXES = (
     ".grok/",
     ".memory/",
+    ".mempalace/",
+    ".chaos-engine-user/",
     ".agents/",
     ".claude/",
     ".codex/",
@@ -550,7 +581,7 @@ def _assertion_is_markdown_prose(node: ast.AST, text: str) -> bool:
 
 
 def dead_modules(root: Path) -> list[str]:
-    """runtime/*.py and rules/*.py with no caller outside tests/ and docs/."""
+    """runtime/*.py and rules/*.py (under harness/ or flat root) with no caller outside tests/ and docs/."""
     root = Path(root)
     texts: list[tuple[Path, str]] = []
     for path in root.rglob("*.py"):
@@ -561,18 +592,23 @@ def dead_modules(root: Path) -> list[str]:
             continue
         texts.append((path.resolve(), _read(path)))
     failing: list[str] = []
-    for directory in ("runtime", "rules"):
+    seen: set[Path] = set()
+    for directory in ("harness/runtime", "harness/rules", "runtime", "rules"):
         base = root / directory
         if not base.is_dir():
             continue
         for module in sorted(base.glob("*.py")):
             if not module.is_file() or module.name == "__init__.py":
                 continue
-            stem = module.stem
             identity = module.resolve()
+            if identity in seen:
+                continue
+            seen.add(identity)
+            relative = _relative(root, module)
+            stem = module.stem
             if any(_calls_module(text, stem) for path, text in texts if path != identity):
                 continue
-            failing.append(_relative(root, module))
+            failing.append(relative)
     return sorted(failing)
 
 
@@ -645,8 +681,9 @@ def _banned_path(relative: str) -> bool:
 
 
 def line_ceiling(root: Path) -> list[str]:
-    """Root ``*.py``, ``tool_entry(root)``, plus ``*.py`` under runtime/ and hooks/ over 1700 lines.
+    """Root ``*.py``, ``tool_entry(root)``, plus ``*.py`` under runtime/ and hooks/ (harness/ or flat) over ceiling.
 
+    Legacy >1700-line files are ratcheted shrink-only via ``_LEGACY_LINE_CEILINGS``.
     A file whose first or second line contains GENERATED-BUNDLE-OK is exempt.
     """
     root = Path(root)
@@ -655,20 +692,31 @@ def line_ceiling(root: Path) -> list[str]:
     entry = tool_entry(root)
     if entry.is_file():
         paths.append(entry)
-    for name in ("runtime", "hooks"):
+    for name in ("harness/runtime", "harness/hooks", "runtime", "hooks"):
         candidate = root / name
         if candidate.is_dir():
             paths.extend(sorted(candidate.rglob("*.py")))
-    seen: set[str] = set()
+    seen: set[Path] = set()
+    harness_dir = (root / "harness").resolve()
     for path in paths:
         if not path.is_file():
             continue
-        relative = _relative(root, path)
-        if relative in seen:
+        identity = path.resolve()
+        if identity in seen:
             continue
-        seen.add(relative)
+        seen.add(identity)
+        relative = _relative(root, path)
         lines = _read(path).splitlines()
-        if len(lines) <= LINE_CEILING:
+        lookup_key = relative
+        if lookup_key not in _LEGACY_LINE_CEILINGS and not lookup_key.startswith("harness/"):
+            try:
+                h_rel = f"harness/{identity.relative_to(harness_dir).as_posix()}"
+                if h_rel in _LEGACY_LINE_CEILINGS:
+                    lookup_key = h_rel
+            except ValueError:
+                pass
+        ceiling = _LEGACY_LINE_CEILINGS.get(lookup_key, LINE_CEILING)
+        if len(lines) <= ceiling:
             continue
         if any(GENERATED_MARKER in line for line in lines[:2]):
             continue
@@ -703,22 +751,42 @@ def _dir_is_gitignored_only(root: Path, candidate: Path) -> bool:
 def purity_failures(root: Path) -> list[str]:
     """Legacy skill directories, dated lesson rules, and duplicate scripts."""
     root = Path(root)
+    hroot = harness_root(root)
     failing: list[str] = []
     for name in FORBIDDEN_SKILL_DIRS:
-        for candidate in (skills_root(root) / name, root / "skills" / name):
+        seen_skill: set[Path] = set()
+        for candidate in (skills_root(root) / name, root / "harness" / "skills" / name, root / "skills" / name):
+            resolved = candidate.resolve()
+            if resolved in seen_skill:
+                continue
+            seen_skill.add(resolved)
             if candidate.is_dir() and not _dir_is_gitignored_only(root, candidate):
                 failing.append(f"skills/{name}")
                 break
-    rules = root / "rules"
-    if rules.is_dir():
+    seen_rules: set[Path] = set()
+    for rules in (hroot / "rules", root / "harness" / "rules", root / "rules"):
+        if not rules.is_dir():
+            continue
+        resolved = rules.resolve()
+        if resolved in seen_rules:
+            continue
+        seen_rules.add(resolved)
         for path in sorted(rules.iterdir()):
-            if any(part in path.name for part in FORBIDDEN_RULE_PARTS):
-                failing.append(f"rules/{path.name}")
-            elif path.name in FORBIDDEN_RULE_FILES:
-                failing.append(f"rules/{path.name}")
+            if any(part in path.name for part in FORBIDDEN_RULE_PARTS) or path.name in FORBIDDEN_RULE_FILES:
+                rel = _relative(root, path)
+                if rel not in failing:
+                    failing.append(rel)
+    seen_exact: set[Path] = set()
     for relative in FORBIDDEN_EXACT_PATHS:
-        if (root / relative).exists() and relative not in failing:
-            failing.append(relative)
+        for candidate in (root / relative, hroot / relative, root / "harness" / relative):
+            resolved = candidate.resolve()
+            if resolved in seen_exact:
+                continue
+            seen_exact.add(resolved)
+            if candidate.exists():
+                rel = _relative(root, candidate)
+                if rel not in failing:
+                    failing.append(rel)
     return failing
 
 
@@ -966,7 +1034,12 @@ def size_cap_bump_failures(
             while pos >= 0 and lines[pos].lstrip().startswith("#"):
                 comments.append(lines[pos])
                 pos -= 1
-            block_text = "\n".join(reversed(comments))
+            ordered = list(reversed(comments))
+            last_dated = max(
+                (i for i, line in enumerate(ordered) if re.match(r"^\s*#\s*\d{4}-\d{2}-\d{2}\b", line)),
+                default=0,
+            )
+            block_text = "\n".join(ordered[last_dated:])
     if not re.search(r"measured\s+census\s+\d+", block_text, re.IGNORECASE) or "pruning" not in block_text.casefold():
         failures.append("size_cap_bump: comment must cite 'Measured census <bytes>' and pruning justification")
     if dead_modules(root):
@@ -1228,24 +1301,40 @@ def hook_hot_path_hygiene(root: Path) -> list[str]:
 
 
 _DIRECT_SESSION_ENV_RE = re.compile(
-    r"""\bos\.environ(?:\.get\s*\(\s*|\[)\s*["']CHAOS_ENGINE_SESSION_ID["']"""
+    r"""\bos\.(?:getenv\s*\(|environ(?:\.(?:get|setdefault|pop)\s*\(\s*|\[))\s*["']CHAOS_ENGINE_SESSION_ID["']"""
 )
-_SESSION_ENV_EXEMPT_NAMES = frozenset({"user_paths.py", "plan_pane.py"})
+_SESSION_ENV_EXEMPT_PATHS = frozenset({
+    "harness/runtime/user_paths.py",
+    "runtime/user_paths.py",
+    "harness/runtime/session_identity.py",
+    "runtime/session_identity.py",
+    "harness/runtime/plan_pane.py",
+    "runtime/plan_pane.py",
+})
 
 
 def direct_session_env_reads(root: Path) -> list[str]:
-    """Flag runtime CLIs reading CHAOS_ENGINE_SESSION_ID directly instead of user_paths.resolve_env_session_id (#867)."""
-    runtime_dir = Path(root) / "harness" / "runtime"
-    if not runtime_dir.is_dir():
-        return []
+    """Flag runtime/hook modules reading CHAOS_ENGINE_SESSION_ID directly instead of user_paths.resolve_env_session_id (#867)."""
+    root = Path(root)
     flagged: list[str] = []
-    for path in sorted(runtime_dir.rglob("*.py")):
-        if path.name in _SESSION_ENV_EXEMPT_NAMES or not path.is_file():
+    seen: set[Path] = set()
+    for sub in ("harness/runtime", "harness/hooks", "runtime", "hooks"):
+        target_dir = root / sub
+        if not target_dir.is_dir():
             continue
-        rel = _relative(Path(root), path)
-        for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            if _DIRECT_SESSION_ENV_RE.search(line):
-                flagged.append(f"{rel}:{lineno}:direct_session_env_read")
+        for path in sorted(target_dir.rglob("*.py")):
+            if not path.is_file():
+                continue
+            rel = _relative(root, path)
+            if rel in _SESSION_ENV_EXEMPT_PATHS:
+                continue
+            identity = path.resolve()
+            if identity in seen:
+                continue
+            seen.add(identity)
+            for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if _DIRECT_SESSION_ENV_RE.search(line):
+                    flagged.append(f"{rel}:{lineno}:direct_session_env_read")
     return flagged
 
 
@@ -1416,9 +1505,6 @@ def main(argv: list[str] | None = None) -> int:
         for failure in check(root):
             exit_code = 1
             print(f"{name}: {failure}")
-    for failure in size_failures(root, include_untracked=arguments.include_untracked):
-        exit_code = 1
-        print(f"size_failures: {failure}")
     total_bytes = 0
     for relative in _census_paths(root, include_untracked=arguments.include_untracked):
         path = root / relative
@@ -1428,7 +1514,18 @@ def main(argv: list[str] | None = None) -> int:
             total_bytes += path.stat().st_size
         except OSError:
             continue
-    print(f"size_slack: {SIZE_CAP - total_bytes}")
+    if total_bytes > SIZE_CAP:
+        exit_code = 1
+        print(f"size_failures: bytes: {total_bytes} > {SIZE_CAP}")
+    size_slack = SIZE_CAP - total_bytes
+    print(f"size_slack: {size_slack}")
+    if size_slack < 32768:
+        print(f"warning: size_slack < 32768 ({size_slack} B)")
+    tool_path = tool_entry(root)
+    if tool_path.is_file():
+        tool_lines = len(_read(tool_path).splitlines())
+        if tool_lines >= 1680:
+            print(f"warning: tool_py_lines >= 1680 ({tool_lines})")
     if not arguments.include_untracked:
         for failure in size_cap_comment_failures(root, total_bytes):
             exit_code = 1

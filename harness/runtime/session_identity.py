@@ -175,6 +175,15 @@ def parse_resolved_env(value: str | None) -> Resolution | None:
     )
 
 
+def resolve_strong_session_id() -> str:
+    """Return explicit CHAOS_ENGINE_SESSION_ID or a T0/T1 CHAOS_ENGINE_RESOLVED_IDENTITY id."""
+    explicit = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip()
+    if explicit:
+        return explicit
+    parsed = parse_resolved_env(os.environ.get(RESOLVED_ENV, "").strip())
+    return parsed.session_id if parsed is not None and parsed.strong else ""
+
+
 def _boot_id() -> str:
     try:
         return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()

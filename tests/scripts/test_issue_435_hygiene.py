@@ -581,3 +581,132 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     intended = repo / "VERSION"
     drift = install_mod._stale_checkout_version_drift(overlay, intended, "1.20261209.9", "1.20261209.8")
     assert isinstance(drift, dict) and drift.get("checkoutDrift") is True
+
+
+def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkeypatch, capsys) -> None:
+    hr = tmp_path / "harness" / "runtime"
+    hh = tmp_path / "harness" / "hooks"
+    hru = tmp_path / "harness" / "rules"
+    hr.mkdir(parents=True)
+    hh.mkdir(parents=True)
+    hru.mkdir(parents=True)
+
+    # dead_modules scans harness/runtime and harness/rules even without identity.md
+    (hr / "orphan_mod.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (hru / "orphan_rule.py").write_text("VALUE = 2\n", encoding="utf-8")
+    (hr / "used_mod.py").write_text("VALUE = 3\n", encoding="utf-8")
+    (tmp_path / "caller.py").write_text("import used_mod\n", encoding="utf-8")
+    dead = hygiene.dead_modules(tmp_path)
+    assert "harness/runtime/orphan_mod.py" in dead
+    assert "harness/rules/orphan_rule.py" in dead
+    assert "harness/runtime/used_mod.py" not in dead
+
+    # line_ceiling flags new >1700-line file under runtime/hooks, skips GENERATED-BUNDLE-OK, ratchets legacy, dedupes symlink aliases
+    (hr / "new_big.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
+    (hh / "big_hook.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
+    (hh / "gen_hook.py").write_text("\n".join(["# GENERATED-BUNDLE-OK"] + ["x"] * 1701) + "\n", encoding="utf-8")
+    (hr / "plan_pane.py").write_text("\n".join(["x"] * 1749) + "\n", encoding="utf-8")
+    lc = hygiene.line_ceiling(tmp_path)
+    assert "harness/runtime/new_big.py" in lc and "harness/hooks/big_hook.py" in lc
+    assert "harness/hooks/gen_hook.py" not in lc and "harness/runtime/plan_pane.py" not in lc
+    (hr / "plan_pane.py").write_text("\n".join(["x"] * 1750) + "\n", encoding="utf-8")
+    assert "harness/runtime/plan_pane.py" in hygiene.line_ceiling(tmp_path)
+    flat_rt = tmp_path / "runtime"
+    flat_rt.mkdir()
+    symlinks_ok = True
+    try:
+        (flat_rt / "plan_pane.py").symlink_to(hr / "plan_pane.py")
+        (tmp_path / "plan_pane.py").symlink_to(hr / "plan_pane.py")
+    except OSError:
+        symlinks_ok = False
+    if symlinks_ok:
+        (hr / "plan_pane.py").write_text("\n".join(["x"] * 1749) + "\n", encoding="utf-8")
+        lc_sym = hygiene.line_ceiling(tmp_path)
+        assert "plan_pane.py" not in lc_sym and "runtime/plan_pane.py" not in lc_sym and "harness/runtime/plan_pane.py" not in lc_sym
+        (hr / "plan_pane.py").write_text("\n".join(["x"] * 1750) + "\n", encoding="utf-8")
+        assert sum(p.endswith("plan_pane.py") for p in hygiene.line_ceiling(tmp_path)) == 1
+
+    # purity_failures covers harness/rules (including FORBIDDEN_RULE_FILES/FORBIDDEN_EXACT_PATHS) and harness/skills without identity.md
+    (hru / "lessons_2026_12_01.py").write_text("x = 1\n", encoding="utf-8")
+    (hru / "test_quality_gate.py").write_text("x = 1\n", encoding="utf-8")
+    (hru / "web_ui_gate.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "harness" / "skills" / "colibri").mkdir(parents=True)
+    purity = hygiene.purity_failures(tmp_path)
+    assert "harness/rules/lessons_2026_12_01.py" in purity
+    assert "harness/rules/test_quality_gate.py" in purity
+    assert "harness/rules/web_ui_gate.py" in purity
+    assert "skills/colibri" in purity
+
+    # direct_session_env_reads uses path-scoped exemptions and detects os.getenv
+    (hh / "bad_hook.py").write_text('import os\nSID = os.environ.get("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
+    (hh / "user_paths.py").write_text('import os\nSID = os.getenv("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
+    (hr / "user_paths.py").write_text('import os\nSID = os.getenv("CHAOS_ENGINE_SESSION_ID", "")\n', encoding="utf-8")
+    env_hits = hygiene.direct_session_env_reads(tmp_path)
+    assert any(item.startswith("harness/hooks/bad_hook.py:2:") for item in env_hits)
+    assert any(item.startswith("harness/hooks/user_paths.py:2:") for item in env_hits)
+    assert not any(item.startswith("harness/runtime/user_paths.py:") for item in env_hits)
+
+    # size_cap_bump_failures scopes regex check to latest dated entry block
+    (tmp_path / "scripts" / "ci").mkdir(parents=True)
+    (tmp_path / "scripts" / "ci" / "check_repo_hygiene.py").write_text(
+        "# 2026-12-18 (old): Measured census 100 after pruning\n# 2026-12-19 (new): unreasoned bump\nSIZE_CAP = 999\n",
+        encoding="utf-8",
+    )
+    assert any("Measured census" in f for f in hygiene.size_cap_bump_failures(tmp_path, byte_cap=999, base_cap=100))
+
+    # check_repo_hygiene.main() prints non-fatal headroom warnings
+    mini = tmp_path / "mini"
+    mini.mkdir()
+    _clean_invariants(mini)
+    (mini / "harness").mkdir()
+    (mini / "harness" / "tool.py").write_text("\n".join(["x = 1"] * 1680) + "\n", encoding="utf-8")
+    mini_bytes = sum(p.stat().st_size for p in mini.rglob("*") if p.is_file())
+    monkeypatch.setattr(hygiene, "SIZE_CAP", mini_bytes + 100)
+    monkeypatch.setattr(hygiene, "size_cap_bump_failures", lambda _r: [])
+    monkeypatch.setattr(hygiene.subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, "", ""))
+    assert hygiene.main(["--root", str(mini)]) == 0
+    out = capsys.readouterr().out
+    assert "warning: size_slack < 32768" in out and "warning: tool_py_lines >= 1680" in out
+
+    # Standalone tool.py load without harness/ on sys.path and with a shadowing runtime package
+    import types
+    fake_runtime = types.ModuleType("runtime")
+    orig_path = list(sys.path)
+    orig_runtime = sys.modules.get("runtime")
+    orig_brain = sys.modules.get("runtime.brain_cli")
+    orig_layout = sys.modules.get("runtime.repo_layout")
+    harness_str = str(ROOT / "harness")
+    try:
+        sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != Path(harness_str).resolve()]
+        sys.modules["runtime"] = fake_runtime
+        sys.modules.pop("runtime.brain_cli", None)
+        sys.modules.pop("runtime.repo_layout", None)
+        spec = importlib.util.spec_from_file_location("ce_tool_standalone_1010", ROOT / "harness" / "tool.py")
+        standalone = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(standalone)
+        rows = standalone.search_local_tools("chaos engine skill", limit=3, root=ROOT)
+        assert isinstance(rows, list) and rows
+        assert sys.modules["_ce_brain_cli_tool"].search_local_tools("mempalace", limit=3, root=ROOT)
+        assert "_chaos_engine_tool_search" not in sys.modules
+    finally:
+        sys.path[:] = orig_path
+        if orig_runtime is None:
+            sys.modules.pop("runtime", None)
+        else:
+            sys.modules["runtime"] = orig_runtime
+        if orig_brain is not None:
+            sys.modules["runtime.brain_cli"] = orig_brain
+        if orig_layout is not None:
+            sys.modules["runtime.repo_layout"] = orig_layout
+
+    # Live repo invariants: clean direct_session_env_reads, tool.py <= 1600, allowlist entries exist
+    assert hygiene.direct_session_env_reads(ROOT) == []
+    assert len((ROOT / "harness" / "tool.py").read_text(encoding="utf-8").splitlines()) <= 1600
+    allow_lines = [
+        line.strip()
+        for line in (ROOT / ".secret-guard-allow").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert allow_lines
+    missing = [entry for entry in allow_lines if not (ROOT / entry).exists()]
+    assert missing == []

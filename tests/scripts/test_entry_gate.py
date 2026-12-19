@@ -171,14 +171,29 @@ def test_entry_gate_wiring_and_antigravity_parity_629(monkeypatch, tmp_path):
     deleg = _load("ce_q_deleg_675", ROOT / "harness/hooks/delegation_gate.py")
 
     monkeypatch.setenv("CHAOS_ENGINE_HOOK_EVENT", "SessionStart")
-    monkeypatch.setattr(lifecycle, "_launch_plan_pane", lambda project: None)
+    pane_calls = []
+    with monkeypatch.context() as mp:
+        mp.setattr(lifecycle, "_launch_plan_pane", lambda *a, **kw: pane_calls.append(kw))
+        lifecycle.session_start_context("token", "activation", session_id="  sid-pad  ", project=tmp_path)
+        lifecycle.session_start_context("token", "activation", session_id="   ", project=tmp_path)
+    assert pane_calls == [{"session_id": "sid-pad"}, {}]
+    fwd_sids = []
+    fake_pane = type("Pane", (), {"maybe_launch_watch_pane": staticmethod(lambda _proj, session_id="": fwd_sids.append(session_id))})()
+    (tmp_path / "dummy.py").write_text("", encoding="utf-8")
+    with monkeypatch.context() as mp:
+        mp.setattr(lifecycle, "_overlay_module", lambda name: tmp_path / "dummy.py")
+        mp.setattr(lifecycle, "_ce_load_module", lambda name, path: fake_pane)
+        lifecycle._launch_plan_pane(tmp_path, session_id="  sid-pad  ")
+        lifecycle._launch_plan_pane(tmp_path, session_id="   ")
+    assert fwd_sids == ["sid-pad", ""]
+    monkeypatch.setattr(lifecycle, "_launch_plan_pane", lambda project, session_id="": None)
     text = lifecycle.session_start_context("token", "activation", session_id="sess-q", project=tmp_path)
     state = ENTRY_GATE.load_entry_state(tmp_path, "sess-q")
     assert state["injected"] is True and state["acked"] is False
     assert "caveman=ultra" in text and "ponytail=ultra" in text and "radio silence" in text and "MemPalace" in text and "Graphify" in text and "brain-map" in text
 
     seen = []
-    monkeypatch.setattr(lifecycle, "_launch_plan_pane", lambda project: seen.append(project))
+    monkeypatch.setattr(lifecycle, "_launch_plan_pane", lambda project, session_id="": seen.append(project))
     monkeypatch.setenv("CHAOS_ENGINE_HOOK_EVENT", "SubagentStart")
     lifecycle.session_start_context("token", "activation", session_id="sess-sub", project=tmp_path)
     assert seen == [] and ENTRY_GATE.load_entry_state(tmp_path, "sess-sub")["injected"] is True
@@ -210,7 +225,7 @@ def test_entry_gate_wiring_and_antigravity_parity_629(monkeypatch, tmp_path):
     (tmp_path / ".chaos-engine-state").mkdir(exist_ok=True)
     (tmp_path / ".chaos-engine-state" / "brain-map.md").write_text("symbol: Widget\n", encoding="utf-8")
     monkeypatch.setenv("CHAOS_ENGINE_HOOK_EVENT", "SessionStart")
-    monkeypatch.setattr(lifecycle, "_launch_plan_pane", lambda project: None)
+    monkeypatch.setattr(lifecycle, "_launch_plan_pane", lambda project, session_id="": None)
     bmap_text = lifecycle.session_start_context("token", "activation", session_id="sess-map", project=tmp_path)
     assert "symbol: Widget" in bmap_text and "tool.py brain explain" in bmap_text
 
