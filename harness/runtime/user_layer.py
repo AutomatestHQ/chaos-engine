@@ -1618,9 +1618,13 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
         components["core"] = {"status": "healthy", "detail": f"payload={payload.name}"}
 
     skill_md = (payload / "skills" / "chaos-engine" / "SKILL.md") if payload is not None else None
+    skill_dirs_ok = payload is None or not any(
+        d.exists() and _is_link_or_junction(d)
+        for d in (payload / "skills", payload / "skills" / "chaos-engine")
+    )
     skill_ok = bool(skills) and (
         payload is None
-        or (len(skills) >= 2 and skill_md is not None and skill_md.is_file() and not _is_link_or_junction(skill_md))
+        or (len(skills) >= 2 and skill_dirs_ok and skill_md is not None and skill_md.is_file() and not _is_link_or_junction(skill_md))
     )
     components["skills"] = {
         "status": "healthy" if skill_ok else "recovery-required",

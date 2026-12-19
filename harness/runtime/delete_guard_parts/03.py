@@ -1078,16 +1078,24 @@ _GH_CROSS_REPO_FLAGS = frozenset({"-R", "--repo", "-H", "--hostname"})
 _GH_DISALLOWED_MERGE_FLAGS = frozenset({"--auto", "--disable-auto", "--help", "-h"})
 
 
+_GH_PREFIX_OVERRIDES = (
+    "-C", "--chdir", "GH_REPO=", "GH_HOST=", "GH_CONFIG_DIR=",
+    "GH_TOKEN=", "GH_ENTERPRISE_TOKEN=", "GITHUB_TOKEN=",
+    "GIT_DIR=", "GIT_WORK_TREE=", "GIT_COMMON_DIR=",
+)
+
+
 def _is_gh_pr_merge_no_auto(words: list[str]) -> tuple[bool, bool]:
     """Return ``(is_merge_without_auto, has_repo_override)`` for a direct ``gh ... pr merge``."""
     head, rest = _head(words)
     if head != "gh":
         return False, False
     prefix_len = max(0, len(words) - len(rest) - 1)
-    for tok in words[:prefix_len]:
-        if tok.startswith(("GH_REPO=", "GH_HOST=")) or tok == "-C" or tok.startswith("--chdir"):
-            return False, True
+    if any(tok.startswith(_GH_PREFIX_OVERRIDES) for tok in words[:prefix_len]):
+        return False, True
     for tok in rest:
+        if tok in _GH_DISALLOWED_MERGE_FLAGS or tok.startswith(("--auto=", "--disable-auto=", "--help=")):
+            return False, False
         if (
             tok in _GH_CROSS_REPO_FLAGS
             or tok.startswith(("--repo=", "--hostname="))
@@ -1108,8 +1116,8 @@ def _is_gh_pr_merge_no_auto(words: list[str]) -> tuple[bool, bool]:
             return False, False
         tail = rest[idx + 2 :]
         for arg in tail:
-            if arg in _GH_DISALLOWED_MERGE_FLAGS or arg.startswith(("--auto=", "--help=")):
-                return False, False
+            if UNSURE.search(arg):
+                return False, True
             if not arg.startswith("-") and ("://" in arg or "/" in arg):
                 return False, True
         return True, False
@@ -1275,7 +1283,7 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
         clean_args = _drop_git_options(rest, rest_masks)
         wt_targets, forced = _git_worktree_remove_targets(clean_args)
         if not wt_targets:
-            if clean_args[:1] != ["fetch"]:
+            if not clean_args or clean_args[0][0] != "fetch":
                 merge_ctx = None
             continue
         for raw_wt, mask in wt_targets:
@@ -1289,10 +1297,10 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
                         m_common = _git_common_dir(merge_cwd)
                         w_common = _git_common_dir(expanded)
                         allow_chained = m_common is not None and m_common == w_common
+                merge_ctx = None
                 reason = _worktree_remove_reason(expanded, forced=forced, allow_unmerged=allow_chained)
                 if reason:
                     return reason
-            merge_ctx = None
         for branch in _git_branch_force_delete_targets(clean_args):
             reason = _branch_force_delete_reason(seg_cwd, branch)
             if reason:

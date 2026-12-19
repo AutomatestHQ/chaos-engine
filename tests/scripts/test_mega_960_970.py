@@ -556,13 +556,17 @@ class TestHooksAndStores969(unittest.TestCase):
             _git(wt, "commit", "-m", "feat: demo")
             self.assertIn("not merged", del_guard._git_session_cleanup_reason(f"git worktree remove {wt}", repo))
             self.assertEqual("", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt}", repo))
+            self.assertEqual("", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git fetch origin && git worktree remove {wt}", repo))
             for denied in (
                 f"gh pr merge 12 --merge; git worktree remove {wt}",
                 f"gh pr merge 12 --merge || git worktree remove {wt}",
                 f"gh pr merge 12 --auto --merge && git worktree remove {wt}",
                 f"gh pr merge 12 --auto=true --merge && git worktree remove {wt}",
                 f"gh pr merge 12 --merge --help=true && git worktree remove {wt}",
+                f"gh --help pr merge && git worktree remove {wt}",
                 f"gh pr merge 12 --disable-auto && git worktree remove {wt}",
+                f"gh pr merge 12 --disable-auto=true && git worktree remove {wt}",
+                f"gh pr merge $(echo 12) --merge && git worktree remove {wt}",
                 f"gh pr merge 12 --merge && git worktree remove --force {wt}",
                 f"gh -R other/repo pr merge 12 --merge && git worktree remove {wt}",
                 f"gh pr merge 12 --merge -R other/repo && git worktree remove {wt}",
@@ -572,6 +576,11 @@ class TestHooksAndStores969(unittest.TestCase):
                 f"gh pr merge https://github.com/other/repo/pull/12 --merge && git worktree remove {wt}",
                 f"GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
                 f"env GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
+                f"env -C/other/repo gh pr merge 12 --merge && git worktree remove {wt}",
+                f"GIT_DIR=/other/.git gh pr merge 12 --merge && git worktree remove {wt}",
+                f"GIT_WORK_TREE=/other gh pr merge 12 --merge && git worktree remove {wt}",
+                f"GIT_COMMON_DIR=/other gh pr merge 12 --merge && git worktree remove {wt}",
+                f"GH_CONFIG_DIR=/other gh pr merge 12 --merge && git worktree remove {wt}",
                 f"gh pr merge 12 --merge && echo ok && git worktree remove {wt}",
                 f"cd {base / 'solo-nongit'} && gh pr merge 12 --merge && git worktree remove {wt}",
                 f'cd "$OTHER_REPO" && gh pr merge 12 --merge && git worktree remove {wt}',
@@ -661,6 +670,8 @@ class TestHooksAndStores969(unittest.TestCase):
             self.assertIn("--mode impact", ec.stdout)
             ew = subprocess.run([sys.executable, str(tool_py), "entry", "--worker"], cwd=ROOT, capture_output=True, text=True, check=False)
             self.assertNotIn("contract: branch=", ew.stdout)
+            ed = subprocess.run([sys.executable, str(tool_py), "entry", "--role", "delegate"], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertNotIn("contract: branch=", ed.stdout)
             pp = subprocess.run([sys.executable, str(tool_py), "pre-pr", "--project", ".", "--help"], cwd=ROOT, capture_output=True, text=True, check=False)
             self.assertEqual(pp.returncode, 0, pp.stderr)
             cell_spec = importlib.util.spec_from_file_location("ce_icc_999", ROOT / "scripts" / "ci" / "installer_contract_cell.py")
