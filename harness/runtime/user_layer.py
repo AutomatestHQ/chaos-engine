@@ -104,6 +104,9 @@ _PAYLOAD_PATHS = (
     "hooks", "runtime", "companions", "skills", "identity.md", "references",
     "tool.py", "install.py", "bootstrap.py", "installer", "VERSION",
     "rules", "schemas", "manifests", "profiles", "packs", "vendor",
+    "scripts/ci/chaos_engine_harness_eval_suite.py",
+    "scripts/ci/ce_version.py",
+    "scripts/ci/env_doctor.py",
 )
 
 

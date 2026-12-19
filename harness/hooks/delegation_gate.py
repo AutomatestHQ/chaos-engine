@@ -4072,6 +4072,11 @@ def _eval_suite():
     # This file is harness/hooks/delegation_gate.py. The suite stays at the repo root.
     base = here.parents[2] if here.parents[1].name == "harness" else here.parents[1]
     path = base / "scripts" / "ci" / "chaos_engine_harness_eval_suite.py"
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"missing {path}; reinstall or upgrade ChaosEngine so "
+            "scripts/ci/chaos_engine_harness_eval_suite.py is present"
+        )
     module = _ce_load_module("chaos_engine_harness_eval_suite", path)
     return module
 

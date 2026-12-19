@@ -167,3 +167,88 @@ def test_qualify_uses_the_eval_suite_metrics() -> None:
     assert "chaos_engine_harness_eval_suite" in source
     assert "pass_pow_k" in source
     assert "flakiness" in source
+
+
+def test_user_payload_ships_runtime_ci_scripts_and_runs_qualify_and_ce_version(tmp_path: Path) -> None:
+    """Installed user-layer payload includes scripts/ci helpers needed at runtime."""
+    import os
+    import subprocess
+    import sys
+
+    if str(ROOT / "harness") not in sys.path:
+        sys.path.insert(0, str(ROOT / "harness"))
+    from runtime import user_layer
+
+    payload = tmp_path / "payload" / "deadbeef"
+    user_layer._copy_payload(ROOT, payload)
+    for rel in (
+        "scripts/ci/chaos_engine_harness_eval_suite.py",
+        "scripts/ci/ce_version.py",
+        "scripts/ci/env_doctor.py",
+    ):
+        assert (payload / rel).is_file(), f"missing {rel} in user payload"
+
+    proj = tmp_path / "proj"
+    (proj / ".git").mkdir(parents=True)
+    env = {
+        **{k: v for k, v in os.environ.items() if k != "PYTHONPATH"},
+        "CHAOS_ENGINE_OFFLINE": "1",
+    }
+    tool = str(payload / "tool.py")
+    qualify = subprocess.run(
+        [sys.executable, tool, "delegation", "qualify", "--task-class", "epic", "--root", str(proj)],
+        cwd=proj,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert qualify.returncode == 0, qualify.stderr + qualify.stdout
+    assert qualify.stdout.splitlines()[0] == "insufficient-trials"
+
+    ce_ver = subprocess.run(
+        [sys.executable, tool, "ce-version", "read"],
+        cwd=proj,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ce_ver.returncode == 0, ce_ver.stderr + ce_ver.stdout
+    assert ce_ver.stdout.strip()
+
+    ce_chk = subprocess.run(
+        [sys.executable, tool, "ce-version", "check", "--root", str(payload)],
+        cwd=proj,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ce_chk.returncode == 0, ce_chk.stderr + ce_chk.stdout
+    assert "ce_version: pass" in ce_chk.stdout
+
+    env_doc = subprocess.run(
+        [sys.executable, str(payload / "scripts/ci/env_doctor.py"), "--help"],
+        cwd=proj,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert env_doc.returncode == 0, env_doc.stderr + env_doc.stdout
+
+
+def test_missing_eval_suite_gives_actionable_error(tmp_path: Path) -> None:
+    import importlib.util
+    import shutil
+    import pytest
+
+    hooks_dir = tmp_path / "overlay" / "hooks"
+    shutil.copytree(hooks_root(ROOT), hooks_dir)
+    spec = importlib.util.spec_from_file_location("ce_dg_missing_eval", hooks_dir / "delegation_gate.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with pytest.raises(FileNotFoundError, match="reinstall or upgrade ChaosEngine"):
+        mod._eval_suite()
