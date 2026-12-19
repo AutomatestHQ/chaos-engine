@@ -173,82 +173,44 @@ def test_user_payload_ships_runtime_ci_scripts_and_runs_qualify_and_ce_version(t
     """Installed user-layer payload includes scripts/ci helpers needed at runtime."""
     import os
     import subprocess
-    import sys
-
-    if str(ROOT / "harness") not in sys.path:
-        sys.path.insert(0, str(ROOT / "harness"))
     from runtime import user_layer
 
     payload = tmp_path / "payload" / "deadbeef"
     user_layer._copy_payload(ROOT, payload)
-    for rel in (
-        "scripts/ci/chaos_engine_harness_eval_suite.py",
-        "scripts/ci/ce_version.py",
-        "scripts/ci/env_doctor.py",
-    ):
-        assert (payload / rel).is_file(), f"missing {rel} in user payload"
+    for rel in ("scripts/ci/chaos_engine_harness_eval_suite.py", "scripts/ci/ce_version.py", "scripts/ci/env_doctor.py"):
+        assert (payload / rel).is_file(), rel
 
-    proj = tmp_path / "proj"
+    proj, home = tmp_path / "proj", tmp_path / "home"
     (proj / ".git").mkdir(parents=True)
+    home.mkdir()
+    strip = {"PYTHONPATH", "CHAOS_ENGINE_DERIVED_VERSION", "CHAOS_ENGINE_USER_PAYLOAD"}
     env = {
-        **{k: v for k, v in os.environ.items() if k != "PYTHONPATH"},
-        "CHAOS_ENGINE_OFFLINE": "1",
+        **{k: v for k, v in os.environ.items() if k not in strip},
+        "HOME": str(home), "XDG_DATA_HOME": str(home / "data"), "XDG_STATE_HOME": str(home / "state"),
+        "CHAOS_ENGINE_USER_DIR": str(home / "data"), "CHAOS_ENGINE_STATE_DIR": str(home / "state"),
+        "CHAOS_ENGINE_USER_HOME": str(home), "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "0", "CHAOS_ENGINE_OFFLINE": "1",
     }
     tool = str(payload / "tool.py")
-    qualify = subprocess.run(
-        [sys.executable, tool, "delegation", "qualify", "--task-class", "epic", "--root", str(proj)],
-        cwd=proj,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    run = lambda *a: subprocess.run([sys.executable, *a], cwd=proj, env=env, capture_output=True, text=True, check=False)
+    qualify = run(tool, "delegation", "qualify", "--task-class", "epic", "--root", str(proj))
     assert qualify.returncode == 0, qualify.stderr + qualify.stdout
     assert qualify.stdout.splitlines()[0] == "insufficient-trials"
-
-    ce_ver = subprocess.run(
-        [sys.executable, tool, "ce-version", "read"],
-        cwd=proj,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    ce_ver = run(tool, "ce-version", "read")
     assert ce_ver.returncode == 0, ce_ver.stderr + ce_ver.stdout
-    assert ce_ver.stdout.strip()
-
-    ce_chk = subprocess.run(
-        [sys.executable, tool, "ce-version", "check", "--root", str(payload)],
-        cwd=proj,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    assert ce_ver.stdout.strip() == (payload / "VERSION").read_text(encoding="utf-8").strip()
+    ce_chk = run(tool, "ce-version", "check", "--root", str(payload))
     assert ce_chk.returncode == 0, ce_chk.stderr + ce_chk.stdout
     assert "ce_version: pass" in ce_chk.stdout
-
-    env_doc = subprocess.run(
-        [sys.executable, str(payload / "scripts/ci/env_doctor.py"), "--help"],
-        cwd=proj,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    env_doc = run(str(payload / "scripts/ci/env_doctor.py"), "--help")
     assert env_doc.returncode == 0, env_doc.stderr + env_doc.stdout
 
 
 def test_missing_eval_suite_gives_actionable_error(tmp_path: Path) -> None:
-    import importlib.util
+    # assert-justified: load() already enforces spec and loader are non-null
     import shutil
-    import pytest
 
     hooks_dir = tmp_path / "overlay" / "hooks"
     shutil.copytree(hooks_root(ROOT), hooks_dir)
-    spec = importlib.util.spec_from_file_location("ce_dg_missing_eval", hooks_dir / "delegation_gate.py")
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = load("ce_dg_missing_eval", hooks_dir / "delegation_gate.py")
     with pytest.raises(FileNotFoundError, match="reinstall or upgrade ChaosEngine"):
-        mod._eval_suite()
+        mod.qualify_report([], "epic")
