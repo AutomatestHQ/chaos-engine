@@ -174,6 +174,35 @@ class S2SelfImproveTests(unittest.TestCase):
             ok_findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
             self.assertNotIn("valid addon.json", ok_findings)
             self.assertNotIn("unregistered", ok_findings)
+            # Non-standard directory cannot register by bare slug even with valid addon.json.
+            alt_sub = ad / "alt-skills" / "other"
+            alt_sub.mkdir(parents=True)
+            (alt_sub / "SKILL.md").write_text("---\nname: other\ndescription: ok\n---\n# other\n", encoding="utf-8")
+            (ad / "addon.json").write_text(json.dumps({"kind": "addon", "name": "demo", "router": "SKILL.md", "skills": ["test", "other"]}), encoding="utf-8")
+            alt_findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
+            self.assertIn("addons/demo/alt-skills/other/SKILL.md: unregistered", alt_findings)
+            # ./skills/<slug>/SKILL.md link in parent SKILL.md registers cleanly.
+            linked = ad / "skills" / "linked"
+            linked.mkdir(parents=True)
+            (linked / "SKILL.md").write_text("---\nname: linked\ndescription: ok\n---\n# linked\n", encoding="utf-8")
+            (ad / "SKILL.md").write_text("---\nname: demo\ndescription: ok\n---\n[linked](./skills/linked/SKILL.md)\n", encoding="utf-8")
+            link_findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
+            self.assertNotIn("addons/demo/skills/linked/SKILL.md: unregistered", link_findings)
+            # Stray addons/SKILL.md reports cleanly without IndexError.
+            stray = root / "addons" / "SKILL.md"
+            stray.write_text("---\nname: addons\ndescription: ok\n---\n# stray\n", encoding="utf-8")
+            self.assertIn("stray SKILL.md", "\n".join(vs.check_agentskills_frontmatter_and_body(root)))
+            stray.unlink()
+            # Non-dict harness-index.json fails cleanly without AttributeError or cascading unindexed findings.
+            m_dir = root / "manifests"
+            m_dir.mkdir()
+            ref_md = pr / "references" / "card.md"
+            ref_md.parent.mkdir(parents=True)
+            ref_md.write_text("# card\n", encoding="utf-8")
+            (m_dir / "harness-index.json").write_text("[]", encoding="utf-8")
+            l2_non_dict = "\n".join(vs.check_l2_index_and_links(root))
+            self.assertIn("must be a JSON object", l2_non_dict)
+            self.assertNotIn("unindexed L2 skill reference", l2_non_dict)
             (root / "scripts" / "ci").mkdir(parents=True)
             (root / "scripts" / "ci" / "agent_guidance_budget.json").write_text("[]", encoding="utf-8")
             self.assertIn("JSON object", "\n".join(vs.check_listing_budget(root)))
@@ -183,9 +212,32 @@ class S2SelfImproveTests(unittest.TestCase):
                 (root / "scripts" / "ci" / "agent_guidance_budget.json").unlink()
                 (root / "scripts" / "ci" / "agent_guidance_budget.json").symlink_to(tgt)
                 self.assertIn("symlinked skill listing budget", "\n".join(vs.check_listing_budget(root)))
-                (root / "manifests").mkdir()
-                (root / "manifests" / "harness-index.json").symlink_to(tgt)
+                # Symlinked harness-index.json refuses without cascading unregistered/unindexed spam.
+                idx_file = m_dir / "harness-index.json"
+                idx_file.unlink()
+                idx_file.symlink_to(tgt)
                 self.assertIn("symlinked harness-index.json", "\n".join(vs.check_l2_index_and_links(root)))
+                ag_sym = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
+                self.assertIn("symlinked harness-index.json", ag_sym)
+                self.assertNotIn("skills/chaos-engine/SKILL.md: unregistered", ag_sym)
+                # Symlinked manifests/ and harness/ pointing outside root are refused cleanly.
+                with tempfile.TemporaryDirectory() as ext_td:
+                    ext = Path(ext_td)
+                    (ext / "harness-index.json").write_text(json.dumps({"entries": [], "references": []}), encoding="utf-8")
+                    (ext / "identity.md").write_text("id\n", encoding="utf-8")
+                    (ext / "skills" / "ext").mkdir(parents=True)
+                    (ext / "skills" / "ext" / "SKILL.md").write_text("---\nname: ext\ndescription: bad\n---\n", encoding="utf-8")
+                    idx_file.unlink()
+                    m_dir.rmdir()
+                    m_dir.symlink_to(ext)
+                    self.assertIn("symlinked harness-index.json", "\n".join(vs.check_l2_index_and_links(root)))
+                    self.assertIn("symlinked harness-index.json", "\n".join(vs.check_agentskills_frontmatter_and_body(root)))
+                    (root / "harness").symlink_to(ext)
+                    h_l2 = "\n".join(vs.check_l2_index_and_links(root))
+                    h_ag = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
+                    self.assertIn("refusing symlinked or escaped harness root", h_l2)
+                    self.assertIn("refusing symlinked or escaped harness root", h_ag)
+                    self.assertNotIn("skills/ext/SKILL.md", h_ag)
 
     def test_skill_compress_cli_and_docs(self):
         self.assertTrue(SIG_DOC.is_file())
