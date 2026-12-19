@@ -184,6 +184,10 @@ def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monk
         link.symlink_to(real)
         with pytest.raises(OSError):
             honesty.load(link)
+        monkeypatch.setattr(atomic_io.os, "O_NOFOLLOW", 0, raising=False)
+        with pytest.raises(OSError, match="symlink"):
+            honesty.load(link)
+        assert handoff_receipt.is_placeholder_evidence(123) is True
         with pytest.raises(OSError):
             honesty.save(link, {"schemaVersion": 1, "coverage": "complete", "checks": []})
         assert link.is_symlink()

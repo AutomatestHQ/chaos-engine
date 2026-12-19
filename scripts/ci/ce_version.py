@@ -106,7 +106,7 @@ def future_version_error(value: str, today: dt.date | None = None) -> str | None
     ``check`` uses this function.
     """
     _major, date_int, _n = version_key(value)
-    day = today or dt.date.today()
+    day = today or dt.datetime.now(dt.timezone.utc).date()
     stamp = int(f"{day:%Y%m%d}")
     if date_int > stamp:
         return (

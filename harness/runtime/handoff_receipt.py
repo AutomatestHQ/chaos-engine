@@ -67,7 +67,7 @@ def normalize_and_validate_evidence(text: str, *, max_chars: int = 400) -> str:
     return norm
 
 
-def is_placeholder_evidence(text: str, *, max_chars: int = 400) -> bool:
+def is_placeholder_evidence(text: object, *, max_chars: int = 400) -> bool:
     try:
         normalize_and_validate_evidence(text, max_chars=max_chars)
         return False

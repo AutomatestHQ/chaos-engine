@@ -327,13 +327,19 @@ def test_issue_769_doctor_user_scope_reports_origin_drift_only_in_harness_checko
  origin_sha=subprocess.check_output(["git","-C",str(harness_repo),"rev-parse","HEAD"],text=True).strip()
  subprocess.run(["git","-C",str(harness_repo),"update-ref","refs/remotes/origin/main",origin_sha],check=True)
  payload_dir=user_dir/"payload"/stale_sha
- (payload_dir/"hooks").mkdir(parents=True);(payload_dir/"skills/chaos-engine").mkdir(parents=True)
+ (payload_dir/"hooks").mkdir(parents=True);(payload_dir/"skills/chaos-engine").mkdir(parents=True);(payload_dir/"scripts/ci").mkdir(parents=True)
  (payload_dir/"hooks/guard.py").write_text("# guard\n",encoding=U);(payload_dir/"tool.py").write_text("# tool\n",encoding=U)
+ for _ci in("chaos_engine_harness_eval_suite.py","ce_version.py","env_doctor.py"):
+  (payload_dir/"scripts/ci"/_ci).write_text("# ci\n",encoding=U)
  (payload_dir/"skills/chaos-engine/SKILL.md").write_text("# s\n",encoding=U)
  (user_dir/"current").mkdir();(user_dir/"current/launch.py").write_text("# l\n",encoding=U)
  (user_dir/"bin").mkdir();(user_dir/"bin/chaosengine-harness").write_text("#!/bin/sh\n",encoding=U)
  (user_dir/"user-receipt.json").write_text(json.dumps({"commit":stale_sha,"files":[]}),encoding=U)
  doc=user_layer.doctor_user_scope(project=harness_repo,probe_hooks=False)
+ assert doc["components"]["core"]["status"]=="healthy"
+ (payload_dir/"scripts/ci/ce_version.py").unlink()
+ assert user_layer.doctor_user_scope(project=harness_repo,probe_hooks=False)["components"]["core"]["status"]=="recovery-required"
+ (payload_dir/"scripts/ci/ce_version.py").write_text("# ci\n",encoding=U)
  assert"origin-drift"in doc["components"]
  drift=doc["components"]["origin-drift"]
  assert drift["status"]=="advisory"and drift["behind"]==1 and stale_sha in drift["detail"]and origin_sha in drift["detail"]

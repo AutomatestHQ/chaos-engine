@@ -534,7 +534,7 @@ def _wait_for_mutation(project: Path, proc: subprocess.Popen) -> None:
     waiter = threading.Event()
     deadline = time.time() + 20
     while time.time() < deadline:
-        if (project / ".chaos-engine" / "created.txt").is_file():
+        if (project / ".chaos-engine" / "created.txt").is_file() and (project / "CONCURRENT.txt").is_file():
             return
         if proc.poll() is not None:
             break

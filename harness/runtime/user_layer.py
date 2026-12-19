@@ -1562,8 +1562,19 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     components: dict[str, dict[str, object]] = {}
 
     missing = [str(p) for p in (receipt_path, launch, shim) if not p.is_file()]
-    if payload is None or not (payload / "hooks" / "guard.py").is_file() or not (payload / "tool.py").is_file():
-        missing.append(str(payload or (data / "payload")))
+    required_payload_files = (
+        "hooks/guard.py",
+        "tool.py",
+        "scripts/ci/chaos_engine_harness_eval_suite.py",
+        "scripts/ci/ce_version.py",
+        "scripts/ci/env_doctor.py",
+    )
+    if payload is None:
+        missing.append(str(data / "payload"))
+    else:
+        for rel_req in required_payload_files:
+            if not (payload / rel_req).is_file():
+                missing.append(str(payload / rel_req))
     if missing:
         components["core"] = {
             "status": "recovery-required",

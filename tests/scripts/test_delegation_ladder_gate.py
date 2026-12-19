@@ -1110,6 +1110,18 @@ def test_script_product_paths_uses_ast_not_regex_on_comments() -> None:
     mutating = "from pathlib import Path\nPath('harness/hooks/guard.py').write_text('x')\n"
     hits = GATE._script_product_paths(mutating, ROOT)
     assert any(item.endswith("harness/hooks/guard.py") for item in hits), hits
+    doc_and_comment = (
+        '"""Mentions src/app.py in docstring only."""\n'
+        "from pathlib import Path\n"
+        "# Mentions src/app.py in comment only\n"
+        "Path('/tmp/r5-report.txt').write_text('ok')\n"
+    )
+    assert GATE._script_product_paths(doc_and_comment, ROOT) == []
+    doc_bypass = (
+        '"""src/app.py"""\n'
+        "open(__doc__, 'w').write('x')\n"
+    )
+    assert any(p.endswith("src/app.py") for p in GATE._script_product_paths(doc_bypass, ROOT))
 
 
 def test_orchestrate_only_allows_repo_script_reading_repo_and_writing_tmp(tmp_path: Path) -> None:

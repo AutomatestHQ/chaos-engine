@@ -2479,8 +2479,32 @@ def _mask_non_target_py_literals(source: str) -> str:
             return source
 
     pa = _prompt_ast()
+    uses_doc = any(isinstance(n, ast.Name) and n.id == "__doc__" for n in ast.walk(tree))
     spans: list[tuple[int, int]] = []
+    import io as _io
+    import tokenize as _tokenize
+
+    try:
+        for tok in _tokenize.generate_tokens(_io.StringIO(source).readline):
+            if tok.type == _tokenize.COMMENT:
+                r1, c1 = tok.start
+                r2, c2 = tok.end
+                if 1 <= r1 <= len(lines) and 1 <= r2 <= len(lines):
+                    spans.append((offsets[r1 - 1] + c1, offsets[r2 - 1] + c2))
+    except (_tokenize.TokenError, IndentationError):
+        pass
     for node in ast.walk(tree):
+        if (
+            not uses_doc
+            and isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        ):
+            if sp := _span(node.body[0].value):
+                spans.append(sp)
+            continue
         if not isinstance(node, ast.Call):
             continue
         if isinstance(node.func, ast.Name) and node.func.id == "print" and "print" not in rebound:
