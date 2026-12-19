@@ -184,11 +184,15 @@ class TestRuntimePrimitives(unittest.TestCase):
         now = [100.0]
         cache = guard.ContextTTLCache(
             max_entries=2,
-            max_bytes=10,
+            max_bytes=12,
             default_ttl_seconds=10.0,
             clock=lambda: now[0],
         )
         self.assertFalse(cache.set("huge", b"01234567890"))
+        self.assertFalse(cache.set("k" * 20, b"a"))
+        self.assertFalse(cache.set("nan", b"1", ttl_seconds=float("nan")))
+        with self.assertRaises(ValueError):
+            cache.set("neg", b"1", size_bytes=-5)
         self.assertTrue(cache.set("a", b"12345"))
         self.assertTrue(cache.set("b", b"12345"))
         self.assertEqual(cache.get("a"), b"12345")  # touch a -> b is LRU
@@ -200,6 +204,31 @@ class TestRuntimePrimitives(unittest.TestCase):
         self.assertIsNone(cache.get("a"))
         self.assertEqual(cache.stats()["entries"], 0)
         self.assertEqual(cache.stats()["total_bytes"], 0)
+
+    def test_adv_r1_bypasses_closed(self) -> None:
+        # Basename spoofing rejected
+        r = guard.BoundedSubprocessRunner(allowed_executables={"python3"})
+        with self.assertRaises(PermissionError):
+            r.build_argv("/tmp/evil/python3")
+        # Empty root rejected
+        with self.assertRaises(ValueError):
+            guard.resolve_confined_path("", "foo.txt")
+        # AST bypasses caught
+        samples = (
+            ("CE-MCP-SHELL-002", "from subprocess import run\nrun('ls', shell=True)\n"),
+            ("CE-MCP-SHELL-002", "import subprocess as sp\nsp.run('ls', shell=1)\n"),
+            ("CE-MCP-SHELL-002", "import subprocess\ns = True\nsubprocess.run('ls', shell=s)\n"),
+            ("CE-MCP-SHELL-002", "import subprocess\nsubprocess.run('ls', **{'shell': True})\n"),
+            ("CE-MCP-SHELL-001", "from os import system\nsystem('ls')\n"),
+            ("CE-MCP-SHELL-001", "import os\nos.startfile('a')\n"),
+            ("CE-MCP-EXEC-001", "import builtins\nbuiltins.eval('1')\n"),
+            ("CE-MCP-ARG-001", "import subprocess\ndef f(extra_args):\n    validate_args([])\n    cmd = ['tool'] + extra_args\n    subprocess.run(cmd, shell=False)\n"),
+            ("CE-MCP-PATH-001", "from pathlib import Path\ndef f(rel_path):\n    p = Path(rel_path)\n    return p.read_text()\n"),
+            ("CE-MCP-AUTH-001", "from http.server import HTTPServer\nHTTPServer(('', 8000), object)\n"),
+        )
+        for expected_rule, code in samples:
+            rules = {f.rule_id for f in guard.scan_python_tool_server("s.py", source=code)}
+            self.assertIn(expected_rule, rules, code)
 
     def test_resolve_confined_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -303,6 +303,46 @@ class TestE2ESecurityPosture(unittest.TestCase):
                 rc = MOD.main(["--repo-owned"])
             self.assertEqual(rc, 2)
 
+    def test_adv_r1_redos_malformed_cors_and_newline_sanitization(self) -> None:
+        import time
+
+        # Bounded ReDoS scan completes in < 0.25s on adversarial repetition
+        t0 = time.monotonic()
+        rep_redos = MOD.analyze_posture(
+            har_doc=_clean_har() | {"log": {"entries": [{"request": {"method": "GET", "url": "/"}, "response": {"status": 200, "headers": [], "content": {"text": "System.AException: " * 2000}}}]}},
+            repo_owned=True,
+        )
+        self.assertLess(time.monotonic() - t0, 0.25)
+        self.assertNotIn("LEAKED-STACK-TRACE", {f["rule_id"] for f in rep_redos["findings"]})
+        # Malformed JSON types raise ValueError cleanly (no AttributeError/TypeError)
+        for bad in ({"log": [1]}, {"log": {"entries": 42}}, {"log": {"entries": [{"request": "bad"}]}}):
+            with self.assertRaises(ValueError):
+                MOD.analyze_posture(har_doc=bad, repo_owned=True)
+        with self.assertRaises(ValueError):
+            MOD.analyze_posture(oracle_matrix={"rules": 123}, repo_owned=True)
+        # Console text None does not crash
+        rep_none = MOD.analyze_posture(browser_bundle={"console": [{"text": None}]}, repo_owned=True)
+        self.assertEqual(rep_none["verdict"], "PASS")
+        # CORS null+credentials flagged; same-origin allowed; cross-origin case-insensitive flagged
+        origin = "https://" + "api.example.test"
+        cors_null = MOD.analyze_posture(
+            har_doc={"log": {"entries": [{"request": {"method": "GET", "url": f"{origin}/x", "headers": []}, "response": {"status": 200, "headers": [{"name": "Access-Control-Allow-Origin", "value": "null"}, {"name": "Access-Control-Allow-Credentials", "value": "true"}]}}]}},
+            repo_owned=True,
+        )
+        self.assertIn("CORS-NULL-CREDENTIALS", {f["rule_id"] for f in cors_null["findings"]})
+        cors_same = MOD.analyze_posture(
+            har_doc={"log": {"entries": [{"request": {"method": "GET", "url": f"{origin}/x", "headers": [{"name": "Origin", "value": origin}]}, "response": {"status": 200, "headers": [{"name": "Access-Control-Allow-Origin", "value": origin}, {"name": "Access-Control-Allow-Credentials", "value": "true"}]}}]}},
+            repo_owned=True,
+        )
+        self.assertNotIn("CORS-REFLECTED-CREDENTIALS", {f["rule_id"] for f in cors_same["findings"]})
+        # Newlines in cookie names cannot break <=15 line format_text contract
+        inj_headers = [{"name": "Set-Cookie", "value": f"s{i}\nINJ=1"} for i in range(6)]
+        rep_inj = MOD.analyze_posture(
+            har_doc={"log": {"entries": [{"request": {"method": "GET", "url": f"{origin}/x", "headers": []}, "response": {"status": 200, "headers": inj_headers}}]}},
+            repo_owned=True,
+        )
+        self.assertLessEqual(len(MOD.format_text(rep_inj).splitlines()), 15)
+
 
 if __name__ == "__main__":
     unittest.main()

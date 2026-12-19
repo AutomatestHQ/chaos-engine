@@ -18,7 +18,9 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import math
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -90,7 +92,8 @@ _AUTH_MARKERS = frozenset({
     "Security",
 })
 _ROUTE_DECORATOR_ATTRS = frozenset({"route", "get", "post", "put", "delete", "patch", "api_route"})
-_WILDCARD_HOSTS = frozenset({"0.0.0.0", "::"})
+_WILDCARD_HOSTS = frozenset({"0.0.0.0", "::", ""})
+_OS_SHELL_FUNCS = frozenset({"system", "popen", "startfile"})
 _PATH_CONFINEMENT_FUNCS = frozenset({"resolve_confined_path", "is_relative_to", "commonpath"})
 _FILE_OPS_OS = frozenset({"remove", "unlink", "rmdir", "rename", "replace", "makedirs", "mkdir"})
 _FILE_OPS_SHUTIL = frozenset({"rmtree", "copy", "copy2", "copytree", "move"})
@@ -131,6 +134,88 @@ def _call_name(node: ast.Call) -> tuple[str | None, str]:
         owner = func.value.id if isinstance(func.value, ast.Name) else None
         return owner, func.attr
     return None, ""
+
+
+def _is_shell_suspicious(node: ast.Call) -> bool:
+    for kw in node.keywords:
+        if kw.arg is None:
+            return True
+        if kw.arg == "shell":
+            if isinstance(kw.value, ast.Constant) and kw.value.value is False:
+                continue
+            return True
+    return False
+
+
+def _collect_import_aliases(tree: ast.AST) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+    """Return (module_aliases, symbol_aliases) mapping local name -> module / (module, attr)."""
+    mod_aliases: dict[str, str] = {}
+    sym_aliases: dict[str, tuple[str, str]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local = alias.asname or alias.name.split(".", 1)[0]
+                mod_aliases[local] = alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                local = alias.asname or alias.name
+                sym_aliases[local] = (node.module, alias.name)
+    return mod_aliases, sym_aliases
+
+
+def _collect_tainted_vars(
+    func_node: ast.FunctionDef | ast.AsyncFunctionDef, seed: set[str]
+) -> set[str]:
+    """Propagate simple assignments / BinOp / Path() / extend() aliases within a function."""
+    tainted = set(seed)
+    changed = True
+    while changed:
+        changed = False
+        for sub in ast.walk(func_node):
+            if isinstance(sub, ast.Assign):
+                if _collect_names(sub.value) & tainted:
+                    for tgt in sub.targets:
+                        if isinstance(tgt, ast.Name) and tgt.id not in tainted:
+                            tainted.add(tgt.id)
+                            changed = True
+            elif isinstance(sub, ast.AnnAssign) and sub.value is not None and isinstance(sub.target, ast.Name):
+                if (_collect_names(sub.value) & tainted) and sub.target.id not in tainted:
+                    tainted.add(sub.target.id)
+                    changed = True
+            elif isinstance(sub, ast.AugAssign) and isinstance(sub.target, ast.Name):
+                if (_collect_names(sub.value) & tainted) and sub.target.id not in tainted:
+                    tainted.add(sub.target.id)
+                    changed = True
+            elif isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "extend":
+                if isinstance(sub.func.value, ast.Name) and sub.args and (_collect_names(sub.args[0]) & tainted):
+                    if sub.func.value.id not in tainted:
+                        tainted.add(sub.func.value.id)
+                        changed = True
+    return tainted
+
+
+def _vars_validated_by(
+    func_node: ast.FunctionDef | ast.AsyncFunctionDef, validators: frozenset[str]
+) -> set[str]:
+    """Return variable names actually passed to or assigned from a validator/confinement call."""
+    validated: set[str] = set()
+    for sub in ast.walk(func_node):
+        if isinstance(sub, ast.Assign) and isinstance(sub.value, ast.Call):
+            _, fname = _call_name(sub.value)
+            if fname in validators:
+                for tgt in sub.targets:
+                    if isinstance(tgt, ast.Name):
+                        validated.add(tgt.id)
+                for arg in sub.value.args:
+                    validated |= _collect_names(arg)
+        if isinstance(sub, ast.Call):
+            _, fname = _call_name(sub)
+            if fname in validators:
+                if isinstance(sub.func, ast.Attribute):
+                    validated |= _collect_names(sub.func.value)
+                for arg in sub.args:
+                    validated |= _collect_names(arg)
+    return validated
 
 
 def _has_keyword_true(node: ast.Call, name: str) -> bool:
@@ -201,20 +286,45 @@ def scan_python_tool_server(
     path_or_source: str | Path,
     *,
     source: str | None = None,
+    base_dir: str | Path | None = None,
 ) -> list[Finding]:
     """Statically scan Python source for MCP / tool-server vulnerability classes."""
     if source is None:
-        path = Path(path_or_source)
+        if base_dir is not None:
+            path = resolve_confined_path(base_dir, path_or_source)
+        else:
+            path = Path(path_or_source)
         path_str = str(path).replace("\\", "/")
-        text = path.read_text(encoding="utf-8")
+        nofollow = getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+        fd = os.open(str(path), flags)
+        try:
+            chunks: list[bytes] = []
+            while True:
+                buf = os.read(fd, 65536)
+                if not buf:
+                    break
+                chunks.append(buf)
+            text = b"".join(chunks).decode("utf-8")
+        finally:
+            os.close(fd)
     else:
         path_str = str(path_or_source).replace("\\", "/")
         text = source
 
     tree = ast.parse(text, filename=path_str)
     lines = text.splitlines()
+    mod_aliases, sym_aliases = _collect_import_aliases(tree)
     findings: list[Finding] = []
     seen: set[tuple[str, int, int]] = set()
+
+    def resolve_call(node: ast.Call) -> tuple[str | None, str]:
+        owner, name = _call_name(node)
+        if owner is not None and owner in mod_aliases:
+            return mod_aliases[owner], name
+        if owner is None and name in sym_aliases:
+            return sym_aliases[name]
+        return owner, name
 
     def add(rule_id: str, node: ast.AST, message: str) -> None:
         lineno = getattr(node, "lineno", 1)
@@ -239,27 +349,28 @@ def scan_python_tool_server(
         )
 
     def scan_call(node: ast.Call, func_ctx: ast.FunctionDef | ast.AsyncFunctionDef | None) -> None:
-        owner, name = _call_name(node)
+        owner, name = resolve_call(node)
 
         # CE-MCP-SHELL-001
-        if (owner == "os" and name in {"system", "popen"}) or (
-            owner == "commands" and name in {"getoutput", "getstatusoutput"}
+        if (
+            (owner == "os" and (name in _OS_SHELL_FUNCS or name.startswith(("exec", "spawn"))))
+            or (owner == "commands" and name in {"getoutput", "getstatusoutput"})
         ):
             add("CE-MCP-SHELL-001", node, f"Avoid shell execution via {owner}.{name}().")
 
         # CE-MCP-SHELL-002
         if (owner == "subprocess" and name in _SUBPROCESS_FUNCS) or name == "create_subprocess_shell":
-            if name == "create_subprocess_shell" or _has_keyword_true(node, "shell"):
+            if name == "create_subprocess_shell" or _is_shell_suspicious(node):
                 add(
                     "CE-MCP-SHELL-002",
                     node,
-                    f"Avoid shell execution via {name}() with shell=True.",
+                    f"Avoid shell execution via {name}() with shell=True or dynamic shell kwargs.",
                 )
 
         # CE-MCP-EXEC-001
-        if owner is None and name in {"eval", "exec"}:
+        if owner in {None, "builtins"} and name in {"eval", "exec"}:
             add("CE-MCP-EXEC-001", node, f"Avoid dynamic code execution via {name}().")
-        elif owner is None and name == "compile":
+        elif owner in {None, "builtins"} and name == "compile":
             mode_val = None
             if len(node.args) >= 3 and isinstance(node.args[2], ast.Constant):
                 mode_val = node.args[2].value
@@ -272,8 +383,13 @@ def scan_python_tool_server(
         # CE-MCP-ARG-001
         if owner == "subprocess" and name in _SUBPROCESS_FUNCS and node.args:
             cmd_names = _collect_names(node.args[0])
-            raw_hits = sorted(cmd_names & _RAW_ARG_NAMES)
-            if raw_hits and not (func_ctx and _func_contains_call(func_ctx, _ARG_VALIDATION_FUNCS)):
+            if func_ctx is not None:
+                tainted_args = _collect_tainted_vars(func_ctx, _RAW_ARG_NAMES)
+                validated_args = _vars_validated_by(func_ctx, _ARG_VALIDATION_FUNCS)
+                raw_hits = sorted((cmd_names & tainted_args) - validated_args)
+            else:
+                raw_hits = sorted(cmd_names & _RAW_ARG_NAMES)
+            if raw_hits:
                 add(
                     "CE-MCP-ARG-001",
                     node,
@@ -281,7 +397,7 @@ def scan_python_tool_server(
                 )
 
         # CE-MCP-AUTH-001: wildcard host binding
-        if name in {"run", "HTTPServer", "ThreadingHTTPServer"}:
+        if name in {"run", "HTTPServer", "ThreadingHTTPServer", "bind"}:
             for kw in node.keywords:
                 if kw.arg == "host" and isinstance(kw.value, ast.Constant) and kw.value.value in _WILDCARD_HOSTS:
                     add(
@@ -308,24 +424,32 @@ def scan_python_tool_server(
         if func_ctx is not None:
             params = _func_param_names(func_ctx)
             is_file_op = (
-                (owner is None and name == "open")
+                (owner in {None, "builtins"} and name == "open")
                 or (owner == "os" and name in _FILE_OPS_OS)
                 or (owner == "shutil" and name in _FILE_OPS_SHUTIL)
                 or (isinstance(node.func, ast.Attribute) and name in _FILE_OPS_METHOD)
             )
             if is_file_op:
-                confined = _func_contains_call(func_ctx, _PATH_CONFINEMENT_FUNCS)
-                if not confined:
-                    arg_names = _collect_names(node.args[0]) if node.args else set()
-                    if isinstance(node.func, ast.Attribute) and name in _FILE_OPS_METHOD:
-                        arg_names |= _collect_names(node.func.value)
-                    tainted = sorted(arg_names & params)
-                    if tainted:
-                        add(
-                            "CE-MCP-PATH-001",
-                            node,
-                            f"File operation {name}() uses unconfined parameter(s): {', '.join(tainted)}.",
-                        )
+                tainted_paths = _collect_tainted_vars(func_ctx, params)
+                confined_paths = _vars_validated_by(func_ctx, _PATH_CONFINEMENT_FUNCS)
+                arg_names: set[str] = set()
+                if owner == "shutil" and name in _FILE_OPS_SHUTIL:
+                    for arg in node.args[:2]:
+                        arg_names |= _collect_names(arg)
+                elif node.args:
+                    arg_names |= _collect_names(node.args[0])
+                for kw in node.keywords:
+                    if kw.arg in {"file", "src", "dst", "path"}:
+                        arg_names |= _collect_names(kw.value)
+                if isinstance(node.func, ast.Attribute) and name in _FILE_OPS_METHOD:
+                    arg_names |= _collect_names(node.func.value)
+                tainted = sorted((arg_names & tainted_paths) - confined_paths)
+                if tainted:
+                    add(
+                        "CE-MCP-PATH-001",
+                        node,
+                        f"File operation {name}() uses unconfined parameter(s): {', '.join(tainted)}.",
+                    )
 
     def walk(node: ast.AST, func_ctx: ast.FunctionDef | ast.AsyncFunctionDef | None) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -408,8 +532,15 @@ class BoundedSubprocessRunner:
     ) -> list[str]:
         if not executable or "\x00" in executable:
             raise ValueError("Invalid executable name")
-        exe_key = executable if executable in self.allowed_executables else Path(executable).name
-        if exe_key not in self.allowed_executables:
+        if executable in self.allowed_executables:
+            resolved_exe = executable
+            exe_key = executable
+            if os.sep not in executable and (os.altsep is None or os.altsep not in executable):
+                found = shutil.which(executable)
+                if found is None:
+                    raise FileNotFoundError(f"Allowlisted executable not found in PATH: {executable}")
+                resolved_exe = str(Path(found).resolve())
+        else:
             raise PermissionError(f"Executable not allowlisted: {executable}")
 
         if self._per_exe_flags is not None:
@@ -417,7 +548,7 @@ class BoundedSubprocessRunner:
         else:
             allowed = self._global_flags or frozenset()
 
-        argv: list[str] = [executable]
+        argv: list[str] = [resolved_exe]
         for flag in flags:
             if "\x00" in flag or not flag.startswith("-"):
                 raise ValueError(f"Invalid flag token: {flag!r}")
@@ -445,19 +576,29 @@ class BoundedSubprocessRunner:
         env: Mapping[str, str] | None = None,
     ) -> RunResult:
         argv = self.build_argv(executable, flags=flags, operands=operands)
-        popen_kwargs: dict[str, Any] = {
-            "shell": False,
-            "stdout": subprocess.PIPE,
-            "stderr": subprocess.PIPE,
-            "cwd": str(cwd) if cwd is not None else None,
-            "env": dict(env) if env is not None else None,
-        }
+        cwd_str = str(cwd) if cwd is not None else None
+        env_map = dict(env) if env is not None else None
         if os.name == "posix":
-            popen_kwargs["start_new_session"] = True
-        elif hasattr(subprocess, "CREATE_NEW_PROCESS_GROUP"):
-            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-
-        proc = subprocess.Popen(argv, **popen_kwargs)
+            proc = subprocess.Popen(  # nosec B603 - allowlisted argv, shell=False
+                argv,
+                shell=False,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd=cwd_str,
+                env=env_map,
+                start_new_session=True,
+            )
+        else:
+            cflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            proc = subprocess.Popen(  # nosec B603 - allowlisted argv, shell=False
+                argv,
+                shell=False,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd=cwd_str,
+                env=env_map,
+                creationflags=cflags,
+            )
         stdout_chunks: list[bytes] = []
         stderr_chunks: list[bytes] = []
         out_trunc = [False]
@@ -482,10 +623,19 @@ class BoundedSubprocessRunner:
         except subprocess.TimeoutExpired:
             timed_out = True
             self._terminate_group(proc)
-            proc.wait(timeout=5.0)
-
-        t_out.join(timeout=2.0)
-        t_err.join(timeout=2.0)
+            try:
+                proc.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                pass
+        finally:
+            t_out.join(timeout=2.0)
+            t_err.join(timeout=2.0)
+            for stream in (proc.stdout, proc.stderr):
+                if stream is not None and not stream.closed:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
         return RunResult(
             returncode=None if timed_out else proc.returncode,
             stdout=b"".join(stdout_chunks),
@@ -503,18 +653,22 @@ class BoundedSubprocessRunner:
             except (ProcessLookupError, PermissionError, OSError):
                 pass
         elif os.name == "nt":
-            try:
-                subprocess.run(  # nosec B603 - fixed argv, no shell
-                    ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=5.0,
-                    check=False,
-                )
-                return
-            except (OSError, subprocess.SubprocessError):
-                pass
+            sys_root = os.environ.get("SystemRoot") or r"C:\Windows"
+            taskkill_exe = Path(sys_root) / "System32" / "taskkill.exe"
+            if taskkill_exe.is_file():
+                try:
+                    cp = subprocess.run(  # nosec B603 - fixed System32 argv, no shell
+                        [str(taskkill_exe), "/T", "/F", "/PID", str(proc.pid)],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5.0,
+                        check=False,
+                    )
+                    if cp.returncode == 0:
+                        return
+                except (OSError, subprocess.SubprocessError):
+                    pass
         try:
             proc.kill()
         except OSError:
@@ -557,8 +711,8 @@ class ContextTTLCache:
             self._total_bytes -= size
 
     def get(self, key: str, default: Any = None) -> Any:
-        now = self._clock()
         with self._lock:
+            now = self._clock()
             self._evict_expired(now)
             item = self._entries.get(key)
             if item is None:
@@ -576,14 +730,18 @@ class ContextTTLCache:
         size_bytes: int | None = None,
     ) -> bool:
         ttl = self._default_ttl if ttl_seconds is None else float(ttl_seconds)
-        if ttl <= 0:
+        if not math.isfinite(ttl) or ttl <= 0:
             self.delete(key)
             return False
-        size = self._estimate_size(value) if size_bytes is None else int(size_bytes)
+        key_bytes = len(key.encode("utf-8"))
+        val_bytes = self._estimate_size(value) if size_bytes is None else int(size_bytes)
+        if val_bytes < 0:
+            raise ValueError("size_bytes must be non-negative")
+        size = key_bytes + val_bytes
         if size > self._max_bytes:
             return False
-        now = self._clock()
         with self._lock:
+            now = self._clock()
             self._evict_expired(now)
             if key in self._entries:
                 _, _, old_size = self._entries.pop(key)
@@ -609,8 +767,8 @@ class ContextTTLCache:
             self._total_bytes = 0
 
     def stats(self) -> dict[str, int]:
-        now = self._clock()
         with self._lock:
+            now = self._clock()
             self._evict_expired(now)
             return {
                 "entries": len(self._entries),
@@ -622,8 +780,9 @@ class ContextTTLCache:
 
 def resolve_confined_path(root: str | Path, candidate: str | Path) -> Path:
     """Resolve candidate strictly inside root; raise ValueError on escape."""
+    root_str = str(root)
     cand_str = str(candidate)
-    if not cand_str or "\x00" in cand_str or "\x00" in str(root):
+    if not root_str or not cand_str or "\x00" in cand_str or "\x00" in root_str:
         raise ValueError("Invalid path input")
     root_resolved = Path(root).resolve(strict=False)
     cand_path = Path(cand_str)
@@ -714,8 +873,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     all_findings: list[Finding] = []
-    for path in py_files:
-        all_findings.extend(scan_python_tool_server(path))
+    try:
+        for path in py_files:
+            all_findings.extend(scan_python_tool_server(path))
+    except (OSError, SyntaxError, UnicodeDecodeError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
 
     if args.sarif:
         print(json.dumps(to_sarif(all_findings), indent=2))

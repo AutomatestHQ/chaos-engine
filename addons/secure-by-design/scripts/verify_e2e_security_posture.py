@@ -51,14 +51,46 @@ _SECRET_PREFIX_RE = re.compile(
     r"gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|"
     r"AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{10,}|xox[baprs]-[A-Za-z0-9-]{10,})"
 )
+_MAX_STACK_SCAN_BYTES = 65536
 _STACK_TRACE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"Traceback \(most recent call last\):"),
     re.compile(r"Exception in thread [\"']"),
-    re.compile(r"\bat\s+(?:java|javax|org|com)\.[A-Za-z0-9_.]+\([^)]*:\d+\)"),
-    re.compile(r"\bat\s+[A-Za-z0-9_$<>]+\s+\([^)]+:\d+:\d+\)"),
-    re.compile(r"System\.[A-Za-z0-9_.]+Exception:.*?(?:at\s+[A-Za-z0-9_.]+)", re.DOTALL),
-    re.compile(r"Fatal error:.*?Stack trace:", re.DOTALL),
+    re.compile(r"\bat\s+(?:java|javax|org|com)\.[A-Za-z0-9_.]{1,120}\([^)\r\n]{0,300}:\d+\)"),
+    re.compile(r"\bat\s+[A-Za-z0-9_$<>]{1,120}\s+\([^)\r\n]{1,300}:\d+:\d+\)"),
+    re.compile(r"System\.[A-Za-z0-9_.]{1,80}Exception:[\s\S]{0,400}?at\s+[A-Za-z0-9_.]+"),
+    re.compile(r"Fatal error:[\s\S]{0,400}?Stack trace:"),
 )
+
+
+def _sanitize_line(text: str) -> str:
+    return " ".join(str(text).replace("\r", " ").replace("\n", " ").splitlines())
+
+
+def _as_dict(value: Any, label: str) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be an object")
+    return value
+
+
+def _as_list(value: Any, label: str) -> list[Any]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError(f"{label} must be a list")
+    return value
+
+
+def _as_int(value: Any, label: str, default: int = 0) -> int:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        raise ValueError(f"{label} must be an integer")
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{label} must be an integer") from exc
 
 
 class _FallbackVerify:
@@ -284,8 +316,9 @@ def _inspect_http_entry(
 
     # Leaked server stack traces (CWE-209)
     if body_text:
+        scan_body = body_text[:_MAX_STACK_SCAN_BYTES]
         for pat in _STACK_TRACE_PATTERNS:
-            if pat.search(body_text):
+            if pat.search(scan_body):
                 emit(
                     "LEAKED-STACK-TRACE",
                     "medium",
@@ -387,6 +420,7 @@ def _inspect_http_entry(
     acao = _first_header(resp_headers, "access-control-allow-origin")
     acac = _first_header(resp_headers, "access-control-allow-credentials").casefold()
     req_origin = _first_header(req_headers, "origin")
+    target_origin = f"{scheme}://{parsed.netloc}".casefold() if scheme and parsed.netloc else ""
     if acac == "true":
         if acao == "*":
             emit(
@@ -396,12 +430,24 @@ def _inspect_http_entry(
                 "CORS allows wildcard '*' origin with Access-Control-Allow-Credentials: true.",
                 location,
             )
-        elif req_origin and acao == req_origin:
+        elif acao.casefold() == "null":
+            emit(
+                "CORS-NULL-CREDENTIALS",
+                "high",
+                "CWE-942",
+                "CORS allows 'null' origin with Access-Control-Allow-Credentials: true.",
+                location,
+            )
+        elif (
+            req_origin
+            and acao.casefold() == req_origin.casefold()
+            and (not target_origin or req_origin.casefold() != target_origin)
+        ):
             emit(
                 "CORS-REFLECTED-CREDENTIALS",
                 "high",
                 "CWE-942",
-                "CORS reflects request Origin with Access-Control-Allow-Credentials: true.",
+                "CORS reflects cross-origin request Origin with Access-Control-Allow-Credentials: true.",
                 location,
             )
 
@@ -459,15 +505,16 @@ def analyze_posture(
 
     # HAR 1.2 entries
     if har_doc is not None:
-        entries = ((har_doc.get("log") or {}).get("entries")) or []
+        log_obj = _as_dict(har_doc.get("log"), "har.log")
+        entries = _as_list(log_obj.get("entries"), "har.log.entries")
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
-            req = entry.get("request") or {}
-            resp = entry.get("response") or {}
+            req = _as_dict(entry.get("request"), "har.entry.request")
+            resp = _as_dict(entry.get("response"), "har.entry.response")
             url = str(req.get("url") or "")
             method = str(req.get("method") or "GET")
-            status = int(resp.get("status") or 0)
+            status = _as_int(resp.get("status"), "har.response.status")
             req_headers = _headers_map(req.get("headers"))
             resp_headers = _headers_map(resp.get("headers"))
             content = resp.get("content") or {}
@@ -482,19 +529,22 @@ def analyze_posture(
         page_url = str(browser_bundle.get("pageUrl") or browser_bundle.get("page_url") or "")
         bundle_page_scheme = urllib.parse.urlsplit(page_url).scheme.casefold() if page_url else ""
 
-        for entry in (browser_bundle.get("network") or browser_bundle.get("entries") or []):
+        net_items = _as_list(browser_bundle.get("network") if "network" in browser_bundle else browser_bundle.get("entries"), "browser_bundle.network")
+        for entry in net_items:
             if not isinstance(entry, dict):
                 continue
-            url = str(entry.get("url") or (entry.get("request") or {}).get("url") or "")
-            method = str(entry.get("method") or (entry.get("request") or {}).get("method") or "GET")
-            status = int(entry.get("status") or (entry.get("response") or {}).get("status") or 0)
-            req_headers = _headers_map(entry.get("requestHeaders") or (entry.get("request") or {}).get("headers"))
-            resp_headers = _headers_map(entry.get("responseHeaders") or (entry.get("response") or {}).get("headers"))
-            body_text = str(entry.get("body") or (entry.get("response") or {}).get("body") or "")
+            e_req = _as_dict(entry.get("request"), "browser.entry.request")
+            e_resp = _as_dict(entry.get("response"), "browser.entry.response")
+            url = str(entry.get("url") or e_req.get("url") or "")
+            method = str(entry.get("method") or e_req.get("method") or "GET")
+            status = _as_int(entry.get("status") if entry.get("status") is not None else e_resp.get("status"), "browser.entry.status")
+            req_headers = _headers_map(entry.get("requestHeaders") or e_req.get("headers"))
+            resp_headers = _headers_map(entry.get("responseHeaders") or e_resp.get("headers"))
+            body_text = str(entry.get("body") or e_resp.get("body") or "")
             observed_statuses.append((method.upper(), urllib.parse.urlsplit(url).path or "/", status))
             _inspect_http_entry(url, method, status, req_headers, resp_headers, body_text, bundle_page_scheme, emit)
 
-        for cookie in browser_bundle.get("cookies") or []:
+        for cookie in _as_list(browser_bundle.get("cookies"), "browser_bundle.cookies"):
             if not isinstance(cookie, dict):
                 continue
             cname = str(cookie.get("name") or "")
@@ -543,8 +593,9 @@ def analyze_posture(
                         f"browser.{store_name}.{key}",
                     )
 
-        for idx, msg in enumerate(browser_bundle.get("console") or []):
-            text = msg.get("text", "") if isinstance(msg, dict) else str(msg)
+        for idx, msg in enumerate(_as_list(browser_bundle.get("console"), "browser_bundle.console")):
+            raw_text = msg.get("text") if isinstance(msg, dict) else msg
+            text = "" if raw_text is None else str(raw_text)
             if _JWT_RE.search(text) or _SECRET_PREFIX_RE.search(text):
                 emit(
                     "CONSOLE-SECRET-LEAK",
@@ -558,7 +609,7 @@ def analyze_posture(
     matrix_results: list[dict[str, Any]] = []
     matrix_failed = 0
     if oracle_matrix is not None:
-        rules = oracle_matrix.get("rules") or []
+        rules = _as_list(oracle_matrix.get("rules"), "oracle_matrix.rules")
         for idx, rule in enumerate(rules):
             if not isinstance(rule, dict):
                 continue
@@ -566,10 +617,10 @@ def analyze_posture(
             role = str(rule.get("role") or "unknown")
             method = str(rule.get("method") or "GET").upper()
             path = str(rule.get("path") or "/")
-            expected = [int(s) for s in (rule.get("expected_statuses") or [])]
+            expected = [_as_int(s, "oracle.expected_statuses[]") for s in _as_list(rule.get("expected_statuses"), "oracle.expected_statuses")]
             observed: int | None = None
             if "observed_status" in rule and rule["observed_status"] is not None:
-                observed = int(rule["observed_status"])
+                observed = _as_int(rule["observed_status"], "oracle.observed_status")
             else:
                 for om, op, os_ in observed_statuses:
                     if om == method and op == path:
@@ -622,13 +673,16 @@ def format_text(report: dict[str, Any]) -> str:
     """Compact <= 15-line ChaosEngine verdict."""
     c = report["counts"]
     lines = [
-        f"VERDICT: {report['verdict']} | posture={report['scan_posture']} | classification={report['classification']}",
+        f"VERDICT: {_sanitize_line(report['verdict'])} | posture={_sanitize_line(report['scan_posture'])} | classification={_sanitize_line(report['classification'])}",
         f"COUNTS: total={c['total']} high={c['high']} medium={c['medium']} low={c['low']} matrix_failed={c['matrix_failed']}",
     ]
     max_finding_lines = 12
     findings = report["findings"]
     for f in findings[:max_finding_lines]:
-        lines.append(f"- [{f['severity'].upper()}] {f['rule_id']} ({f['cwe']}) {f['location']}: {f['message']}")
+        lines.append(
+            f"- [{_sanitize_line(f['severity'].upper())}] {_sanitize_line(f['rule_id'])} "
+            f"({_sanitize_line(f['cwe'])}) {_sanitize_line(f['location'])}: {_sanitize_line(f['message'])}"
+        )
     if len(findings) > max_finding_lines:
         lines.append(f"... (+{len(findings) - max_finding_lines} more findings; use --format json|sarif|ctrf)")
     return "\n".join(lines[:15]) + "\n"
@@ -798,7 +852,7 @@ def main(argv: list[str] | None = None) -> int:
             verifier_is_writer=args.verifier_is_writer,
             second_pass_verified=args.second_pass_verified,
         )
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError, json.JSONDecodeError) as exc:
         print(f"{TOOL_NAME}: {exc}", file=sys.stderr)
         return 2
 

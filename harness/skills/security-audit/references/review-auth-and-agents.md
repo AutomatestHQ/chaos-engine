@@ -22,7 +22,7 @@ Cite web auth findings with OWASP ASVS 5.0.0 (`v5.0.0-V<ch>.<sec>`) and CWE ids 
 
 ### 2.1 Tool-Server AST Invariants (`tool_server_guard.py`)
 
-When auditing Python MCP or companion daemon tool servers, run `addons/secure-by-design/scripts/tool_server_guard.py` (see [mcp-tool-server-hardening](../../../../addons/secure-by-design/skills/mcp-tool-server-hardening/SKILL.md)) and verify:
+When auditing Python MCP or companion daemon tool servers, run `addons/secure-by-design/scripts/tool_server_guard.py` (see opt-in `addons/secure-by-design/skills/mcp-tool-server-hardening/SKILL.md`) and verify:
 
 1. **No shell execution (`CE-MCP-SHELL-001/002`, CWE-78, `v5.0.0-V5.3.8`):** Reject `os.system`/`os.popen`/`commands.get*`, `subprocess.*(..., shell=True)`, and `create_subprocess_shell`; require `shell=False` with allowlisted executables and `--` operand separator (`BoundedSubprocessRunner`).
 2. **No raw argument pass-through (`CE-MCP-ARG-001`, CWE-88, `v5.0.0-V5.3.8`):** Reject unvalidated `additional_args`/`extra_args`/`raw_args`/`cli_args` forwarded into `subprocess.*` or command lists without flag allowlist validation.
