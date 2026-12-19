@@ -141,7 +141,7 @@ BUNDLE_CAP = 9500
 # tool.py +0 lines); +16 KiB covers idempotent [KMW] + anchored info/exclude auto-bootstrap,
 # full v5 .memory schema init, symlink/reparse/worktree/bare/git-env/CRLF/orphan-block guards,
 # preloaded uninstall cleanup, hosts KG-companion allowlist, and regression tests.
-# 2026-12-19 (PDCA R1 #1010): Measured census 19964367, 118321 slack after pruning verification
+# 2026-12-19 (PDCA R1 #1010): Measured census 19964628, 118060 slack after pruning verification
 # (removed dead harness/runtime/hook_timing.py, stale .secret-guard-allow:5 runtime/handoff_receipt.py,
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
@@ -1306,6 +1306,8 @@ _DIRECT_SESSION_ENV_RE = re.compile(
 _SESSION_ENV_EXEMPT_PATHS = frozenset({
     "harness/runtime/user_paths.py",
     "runtime/user_paths.py",
+    "harness/runtime/session_identity.py",
+    "runtime/session_identity.py",
     "harness/runtime/plan_pane.py",
     "runtime/plan_pane.py",
 })

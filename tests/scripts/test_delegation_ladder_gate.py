@@ -1560,6 +1560,6 @@ def test_delegation_env_session_id_strict_scope() -> None:
     with mock.patch.dict(os.environ, ambient, clear=True):
         assert GATE._env_session_id() == ""
     err = io.StringIO()
-    with mock.patch.object(GATE, "_user_paths_dg", return_value=None), mock.patch.object(sys, "stderr", err):
+    with mock.patch.object(GATE, "_session_identity_dg", return_value=None), mock.patch.object(sys, "stderr", err):
         assert GATE._env_session_id() == ""
-    assert err.getvalue() == "warning: user_paths.py unavailable; session scope unset\n"
+    assert err.getvalue() == "warning: session_identity.py unavailable; session scope unset\n"

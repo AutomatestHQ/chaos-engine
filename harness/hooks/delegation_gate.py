@@ -58,22 +58,22 @@ def _atomic_write_text(path: Path, text: str, *, fsync: bool = True) -> None:
     _get_atomic_io().atomic_write_text(path, text, fsync=fsync)
 
 
-_USER_PATHS_DG_MOD: object | None = None
-
-
-def _user_paths_dg():
-    global _USER_PATHS_DG_MOD
-    if _USER_PATHS_DG_MOD is not None:
-        return _USER_PATHS_DG_MOD
-    for parent_idx in (1, 2):
-        parents = Path(__file__).resolve().parents
-        if parent_idx < len(parents):
-            cand = parents[parent_idx] / "runtime" / "user_paths.py"
-            if cand.is_file():
-                mod = _ce_load_module("_ce_user_paths_dg", cand)
-                _USER_PATHS_DG_MOD = mod
-                return mod
+_DG_RUNTIME_MODS: dict[str, object] = {}
+def _load_dg_runtime(name: str, filename: str):
+    if (cached := _DG_RUNTIME_MODS.get(name)) is not None:
+        return cached
+    parents = Path(__file__).resolve().parents
+    for idx in (1, 2):
+        if idx < len(parents) and (cand := parents[idx] / "runtime" / filename).is_file():
+            mod = _ce_load_module(name, cand)
+            if mod is not None:
+                _DG_RUNTIME_MODS[name] = mod
+            return mod
     return None
+def _user_paths_dg():
+    return _load_dg_runtime("_ce_user_paths_dg", "user_paths.py")
+def _session_identity_dg():
+    return _load_dg_runtime("_ce_session_identity_dg", "session_identity.py")
 
 
 def _rewrite_cli_dg(text: str, cwd: Path | None = None) -> str:
@@ -316,11 +316,11 @@ def project_root(start: Path) -> Path:
 
 
 def _env_session_id() -> str:
-    mod = _user_paths_dg()
+    mod = _session_identity_dg()
     if mod is None:
-        sys.stderr.write("warning: user_paths.py unavailable; session scope unset\n")
+        sys.stderr.write("warning: session_identity.py unavailable; session scope unset\n")
         return ""
-    return mod.resolve_env_session_id(include_host_env=False, strong_tiers_only=True) if hasattr(mod, "resolve_env_session_id") else ""
+    return mod.resolve_strong_session_id() if hasattr(mod, "resolve_strong_session_id") else ""
 
 
 def _parent_session_candidates(
