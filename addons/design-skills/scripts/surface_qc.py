@@ -11,6 +11,7 @@ import json
 import math
 import re
 import struct
+import sys
 import zipfile
 from pathlib import Path
 
@@ -590,7 +591,16 @@ def _load_web_and_media_qc():
     if spec is None or spec.loader is None:
         raise RuntimeError(f"missing {path}")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = prev
+        raise
     return mod
 
 

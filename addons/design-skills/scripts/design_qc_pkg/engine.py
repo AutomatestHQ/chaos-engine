@@ -3503,7 +3503,16 @@ def craft_qc(name: str = "craft_qc"):
     """Load a sibling check module (craft: motion, copy, layout, rhythm; surface: tokens, a11y, decks, OG)."""
     spec = importlib.util.spec_from_file_location(f"design_{name}", Path(__file__).with_name(f"{name}.py"))
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = prev
+        raise
     return module
 
 
@@ -3541,7 +3550,16 @@ def _load_sibling_script(stem: str):
     if spec is None or spec.loader is None:
         raise RuntimeError(f"missing {path}")
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = prev
+        raise
     return mod
 
 

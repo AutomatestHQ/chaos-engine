@@ -76,7 +76,16 @@ def linked_worktree_refusal(project: Path) -> str | None:
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return module.linked_worktree_reason(Path(project))
 
 
@@ -1262,7 +1271,16 @@ def _runtime_piece(name: str):
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return module
 
 
@@ -1418,7 +1436,16 @@ def format_doctor_host_onboarding(
     if spec is None or spec.loader is None:
         return ""
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return module.format_host_onboarding_cards(
         detected=module.detect_install_hosts(),
         activated=clients if isinstance(clients, dict) else {},

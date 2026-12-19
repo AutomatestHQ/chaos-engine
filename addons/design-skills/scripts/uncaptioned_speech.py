@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -169,7 +170,16 @@ def human_cues(cues: list[dict]) -> list[dict]:
         if spec is None or spec.loader is None:
             raise ImportError("human_cue helper unavailable")
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except BaseException:
+            if prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = prev
+            raise
         is_human_json_cue = mod.is_human_json_cue
 
     out: list[dict] = []

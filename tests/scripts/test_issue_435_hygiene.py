@@ -718,3 +718,118 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert allow_lines
     missing = [entry for entry in allow_lines if not (ROOT / entry).exists()]
     assert missing == []
+
+
+def test_bare_exec_module_scans_addons_and_installer_skips_bootstrap(tmp_path: Path) -> None:
+    bare_src = (
+        "import importlib.util\n"
+        "def load(p):\n"
+        "    spec = importlib.util.spec_from_file_location('m', p)\n"
+        "    mod = importlib.util.module_from_spec(spec)\n"
+        "    spec.loader.exec_module(mod)\n"
+        "    return mod\n"
+    )
+    for rel in (
+        "addons/sample/mod.py",
+        "installer/install_parts/09.py",
+        "installer/bootstrap.py",
+        "installer/bootstrap_parts/00.py",
+    ):
+        dest = tmp_path / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(bare_src, encoding="utf-8")
+    two_calls = (
+        "import importlib.util, sys\n"
+        "def load_two(p1, p2):\n"
+        "    s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+        "    m1 = importlib.util.module_from_spec(s1)\n"
+        "    sys.modules[s1.name] = m1\n"
+        "    s1.loader.exec_module(m1)\n"
+        "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+        "    m2 = importlib.util.module_from_spec(s2)\n"
+        "    s2.loader.exec_module(m2)\n"
+        "    return m1, m2\n"
+    )
+    two_path = tmp_path / "addons" / "sample" / "two.py"
+    two_path.write_text(two_calls, encoding="utf-8")
+    hits = hygiene.bare_exec_module(tmp_path)
+    assert "addons/sample/mod.py:5:exec_module" in hits
+    assert "addons/sample/two.py:9:exec_module" in hits
+    assert "addons/sample/two.py:6:exec_module" not in hits
+    assert "installer/install_parts/09.py:5:exec_module" in hits
+    assert not any(h.startswith("installer/bootstrap.py:") for h in hits)
+    assert not any(h.startswith("installer/bootstrap_parts/") for h in hits)
+    assert hygiene.bare_exec_module(ROOT) == []
+
+
+def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Path) -> None:
+    cases = {
+        "addons/sample/after_with.py": (
+            "import importlib.util, sys\n"
+            "def load(ctx, p1, p2):\n"
+            "    with ctx:\n"
+            "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+            "        m1 = importlib.util.module_from_spec(s1)\n"
+            "        sys.modules[s1.name] = m1\n"
+            "        s1.loader.exec_module(m1)\n"
+            "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+            "    m2 = importlib.util.module_from_spec(s2)\n"
+            "    s2.loader.exec_module(m2)\n",
+            7,
+            10,
+        ),
+        "addons/sample/after_for.py": (
+            "import importlib.util, sys\n"
+            "def load(items, p2):\n"
+            "    for p1 in items:\n"
+            "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+            "        m1 = importlib.util.module_from_spec(s1)\n"
+            "        sys.modules[s1.name] = m1\n"
+            "        s1.loader.exec_module(m1)\n"
+            "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+            "    m2 = importlib.util.module_from_spec(s2)\n"
+            "    s2.loader.exec_module(m2)\n",
+            7,
+            10,
+        ),
+        "addons/sample/after_try.py": (
+            "import importlib.util, sys\n"
+            "def load(p1, p2):\n"
+            "    try:\n"
+            "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+            "        m1 = importlib.util.module_from_spec(s1)\n"
+            "        sys.modules[s1.name] = m1\n"
+            "        s1.loader.exec_module(m1)\n"
+            "    except Exception:\n"
+            "        pass\n"
+            "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+            "    m2 = importlib.util.module_from_spec(s2)\n"
+            "    s2.loader.exec_module(m2)\n",
+            7,
+            12,
+        ),
+        "addons/sample/try_finally.py": (
+            "import importlib.util, sys\n"
+            "def load(p1, p2):\n"
+            "    try:\n"
+            "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+            "        m1 = importlib.util.module_from_spec(s1)\n"
+            "        sys.modules[s1.name] = m1\n"
+            "        s1.loader.exec_module(m1)\n"
+            "    finally:\n"
+            "        s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+            "        m2 = importlib.util.module_from_spec(s2)\n"
+            "        s2.loader.exec_module(m2)\n",
+            7,
+            11,
+        ),
+    }
+    for rel, (src, _ok_line, _bad_line) in cases.items():
+        dest = tmp_path / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(src, encoding="utf-8")
+    hits = hygiene.bare_exec_module(tmp_path)
+    for rel, (_src, ok_line, bad_line) in cases.items():
+        assert f"{rel}:{bad_line}:exec_module" in hits, hits
+        assert f"{rel}:{ok_line}:exec_module" not in hits, hits
+    assert hygiene.bare_exec_module(ROOT) == []

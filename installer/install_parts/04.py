@@ -306,8 +306,17 @@ def _install_secret_guard(project: Path, target: Path) -> dict[str, object] | No
     module = importlib.util.module_from_spec(spec)
     previous = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
     try:
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         return module.install_secret_guard(project, guard)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print(f"ChaosEngine secret guard was not installed: {error}", file=sys.stderr)
@@ -324,7 +333,16 @@ def _repair_secret_guard(project: Path) -> dict[str, object]:
     if spec is None or spec.loader is None:
         return {"status": "failed", "component": "secret-guard", "reason": "git_hooks.py missing"}
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     result = module.install_secret_guard(Path(project), guard)
     return {"status": "repaired", "component": "secret-guard", "action": "hooks-path", "guard": result}
 
@@ -615,7 +633,16 @@ def _grok_bot_user_skill_root(home: Path | None = None) -> Path:
     if spec is None or spec.loader is None:
         raise RuntimeError("mcp_policy.py is required")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     for host, root in module.user_skill_roots(home):
         if host == "grok-bot":
             return root
@@ -647,11 +674,15 @@ def _hook_surfaces():
         if spec is None or spec.loader is None:
             raise RuntimeError("hook_surfaces.py is required")
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
         sys.modules[spec.name] = module
         try:
             spec.loader.exec_module(module)
-        except Exception:
-            sys.modules.pop(spec.name, None)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
             raise
         _HOOK_SURFACES = module
     return _HOOK_SURFACES
@@ -666,11 +697,15 @@ def _kernel_capabilities():
         if spec is None or spec.loader is None:
             raise RuntimeError("hooks/kernel.py is required")
         module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
         sys.modules[spec.name] = module
         try:
             spec.loader.exec_module(module)
-        except Exception:
-            sys.modules.pop(spec.name, None)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
             raise
         _KERNEL_CAPS = module.HOST_CAPABILITIES
     return _KERNEL_CAPS

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -22,7 +23,16 @@ def _load_parts() -> None:
     if spec is None or spec.loader is None:
         raise ImportError(_HELPER)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = prev
+        raise
     module.load_parts(globals(), _PARTS, __name__)
 
 

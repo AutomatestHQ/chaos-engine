@@ -146,6 +146,7 @@ BUNDLE_CAP = 9500
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
 # 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
+# 2026-12-19 (PDCA R3 #1012 partial): Measured census 20048800, 33888 slack after pruning verification (0 dead_modules).
 SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1156,23 +1157,32 @@ def _check_block_exec_modules(
             if _is_const_false(stmt.test):
                 registered = _check_block_exec_modules(stmt.orelse, aliases, registered, out)
                 continue
+            if _calls_spec_from_file_location(stmt.test):
+                registered = False
             r_then = _check_block_exec_modules(stmt.body, aliases, registered, out)
             r_else = _check_block_exec_modules(stmt.orelse, aliases, registered, out) if stmt.orelse else registered
             registered = r_then and r_else
             continue
         if isinstance(stmt, ast.Try):
             r_try = _check_block_exec_modules(stmt.body, aliases, registered, out)
-            for h in stmt.handlers:
-                _check_block_exec_modules(h.body, aliases, registered, out)
+            r_handlers = [
+                _check_block_exec_modules(h.body, aliases, registered and r_try, out)
+                for h in stmt.handlers
+            ]
             r_else = _check_block_exec_modules(stmt.orelse, aliases, r_try, out) if stmt.orelse else r_try
-            if stmt.finalbody:
-                _check_block_exec_modules(stmt.finalbody, aliases, r_else, out)
-            registered = r_else
+            post = all([r_else, *r_handlers])
+            registered = _check_block_exec_modules(stmt.finalbody, aliases, post, out) if stmt.finalbody else post
             continue
-        if isinstance(stmt, (ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.While)):
+        if isinstance(stmt, (ast.With, ast.AsyncWith)):
+            registered = _check_block_exec_modules(stmt.body, aliases, registered, out)
+            continue
+        if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)):
             r_body = _check_block_exec_modules(stmt.body, aliases, registered, out)
-            if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While)) and stmt.orelse:
-                _check_block_exec_modules(stmt.orelse, aliases, r_body, out)
+            if stmt.orelse:
+                r_orelse = _check_block_exec_modules(stmt.orelse, aliases, registered and r_body, out)
+                registered = registered and r_body and r_orelse
+            else:
+                registered = registered and r_body
             continue
         if isinstance(stmt, ast.Assign) and any(
             isinstance(t, ast.Subscript) and _is_sys_modules_attr(t.value, aliases) for t in stmt.targets
@@ -1180,37 +1190,57 @@ def _check_block_exec_modules(
             registered = True
             continue
         for node in ast.walk(stmt):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr == "setdefault" and _is_sys_modules_attr(node.func.value, aliases):
-                    registered = True
-                elif node.func.attr == "exec_module":
-                    if not registered:
-                        out.append(node.lineno)
+            if isinstance(node, ast.Call):
+                if _is_spec_from_file_call(node):
+                    registered = False
+                elif isinstance(node.func, ast.Attribute):
+                    if node.func.attr == "setdefault" and _is_sys_modules_attr(node.func.value, aliases):
+                        registered = True
+                    elif node.func.attr == "exec_module":
+                        if not registered:
+                            out.append(node.lineno)
+                        registered = False
     return registered
 
 
+def _is_spec_from_file_call(node: ast.Call) -> bool:
+    func = node.func
+    return (isinstance(func, ast.Attribute) and func.attr == "spec_from_file_location") or (
+        isinstance(func, ast.Name) and func.id == "spec_from_file_location"
+    )
+
+
+def _calls_spec_from_file_location(expr: ast.AST) -> bool:
+    return any(isinstance(n, ast.Call) and _is_spec_from_file_call(n) for n in ast.walk(expr))
+
+
 def bare_exec_module(root: Path) -> list[str]:
-    """AST check: every .exec_module() in harness/ must register sys.modules[...] before calling exec_module."""
+    """AST check: every .exec_module() in harness/, addons/, and installer/ must register sys.modules[...] first."""
     root = Path(root)
-    base = root / "harness"
-    if not base.is_dir():
-        return []
     flagged: list[str] = []
-    for path in sorted(base.rglob("*.py")):
-        if "__pycache__" in path.parts:
+    for sub in ("harness", "addons", "installer"):
+        base = root / sub
+        if not base.is_dir():
             continue
-        try:
-            tree = ast.parse(_read(path), filename=str(path))
-        except SyntaxError:
-            continue
-        aliases = _sys_aliases(tree)
-        bad_lines: list[int] = []
-        _check_block_exec_modules(tree.body, aliases, False, bad_lines, is_root=True)
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                _check_block_exec_modules(node.body, aliases, False, bad_lines)
-        for lineno in sorted(set(bad_lines)):
-            flagged.append(f"{_relative(root, path)}:{lineno}:exec_module")
+        for path in sorted(base.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            rel = _relative(root, path)
+            # Deferred pending #1021 (bootstrap rebuild deadlocked under orchestrate-only) — #1012 partial.
+            if rel == "installer/bootstrap.py" or rel.startswith("installer/bootstrap_parts/"):
+                continue
+            try:
+                tree = ast.parse(_read(path), filename=str(path))
+            except SyntaxError:
+                continue
+            aliases = _sys_aliases(tree)
+            bad_lines: list[int] = []
+            _check_block_exec_modules(tree.body, aliases, False, bad_lines, is_root=True)
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    _check_block_exec_modules(node.body, aliases, False, bad_lines)
+            for lineno in sorted(set(bad_lines)):
+                flagged.append(f"{rel}:{lineno}:exec_module")
     return flagged
 
 

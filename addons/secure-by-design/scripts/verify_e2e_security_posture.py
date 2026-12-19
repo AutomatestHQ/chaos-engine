@@ -131,7 +131,16 @@ def _load_security_verify() -> Any:
     if spec is None or spec.loader is None:
         return _FallbackVerify
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = prev
+        raise
     return mod
 
 

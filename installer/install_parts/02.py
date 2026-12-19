@@ -156,8 +156,16 @@ def _stop_hook_daemon(
             spec = importlib.util.spec_from_file_location("_ce_install_proc_utils", proc_mod)
             if spec and spec.loader:
                 mod = importlib.util.module_from_spec(spec)
+                _prev = sys.modules.get(spec.name)
                 sys.modules[spec.name] = mod
-                spec.loader.exec_module(mod)
+                try:
+                    spec.loader.exec_module(mod)
+                except BaseException:
+                    if _prev is None:
+                        sys.modules.pop(spec.name, None)
+                    else:
+                        sys.modules[spec.name] = _prev
+                    raise
                 loaded_proc = mod
     handled_pids: set[int] = set()
     for pid, start_token, pid_file in records:
@@ -714,7 +722,16 @@ def sync_repository_overlay_from_source(project: Path, commit: str | None = None
         if spec is None or spec.loader is None:
             return
         module = _ilu.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         if not getattr(module, "is_repository_checkout", lambda _p: False)(project):
             return
         differs = getattr(module, "owned_tree_differs_from_commit", None)

@@ -432,7 +432,16 @@ def _delete_guard_module(root: Path | None = None):
         return None
     spec = importlib.util.spec_from_file_location("_chaos_engine_delete_guard_doctor", path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return module
 
 
@@ -457,7 +466,16 @@ def backups_watch_advisory(root: Path | None = None) -> tuple[str, ...]:
             return ("warn", "(backups_watch.py missing)")
         spec = importlib.util.spec_from_file_location("_chaos_engine_backups_watch_doctor", path)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         status, reason = module.doctor_row()
     except Exception as error:  # nosec B110 - advisory only
         return ("warn", f"({type(error).__name__})")
@@ -486,10 +504,19 @@ def remote_credential_status(project: Path | None, root: Path | None = None) -> 
         return ("fail", "(project missing)")
     try:
         spec = importlib.util.spec_from_file_location("ce_remote_credential_doctor", path)
-        module = importlib.util.module_from_spec(spec)
         if spec is None or spec.loader is None:
             return ("fail", "(remote_credential_guard.py missing-loader)")
-        spec.loader.exec_module(module)
+        module = importlib.util.module_from_spec(spec)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         status, reason = module.doctor_check(Path(project))
     except Exception as error:  # nosec B110 - doctor reports, never crashes
         return ("fail", f"({type(error).__name__})")
@@ -560,7 +587,16 @@ def secret_guard_status(project: Path | None, root: Path | None = None) -> tuple
     try:
         spec = importlib.util.spec_from_file_location("ce_git_hooks_doctor", path)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         status, reason = module.guard_health(Path(project))
     except Exception as error:  # nosec B110 - a broken helper must not crash doctor
         return ("warn", f"({type(error).__name__})")
@@ -576,7 +612,16 @@ def token_economy_status(root: Path | None = None) -> tuple[str, ...]:
     try:
         spec = importlib.util.spec_from_file_location("_chaos_engine_token_economy_doctor", path)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         status, reason = module.doctor_check(root)
     except Exception as error:  # nosec B110 - doctor reports, never crashes
         return ("fail", f"({type(error).__name__})")
@@ -613,7 +658,16 @@ def mempalace_privacy_line(project: Path, root: Path | None = None) -> str:
     try:
         spec = importlib.util.spec_from_file_location("_chaos_engine_privacy_doctor", path)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        _prev = sys.modules.get(spec.name)
+        sys.modules[spec.name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _prev is None:
+                sys.modules.pop(spec.name, None)
+            else:
+                sys.modules[spec.name] = _prev
+            raise
         verdict, detail = module.status(project.resolve())
     except Exception as error:  # nosec B110 - doctor reports, never crashes
         return f"mempalace privacy: fail ({type(error).__name__})"
@@ -1139,7 +1193,16 @@ def attach_local_runtime_doctor(result: dict, project: Path) -> dict:
         spec = importlib.util.spec_from_file_location("_budget_483", budget_path)
         if spec is not None and spec.loader is not None:
             _budget_mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(_budget_mod)
+            _prev = sys.modules.get(spec.name)
+            sys.modules[spec.name] = _budget_mod
+            try:
+                spec.loader.exec_module(_budget_mod)
+            except BaseException:
+                if _prev is None:
+                    sys.modules.pop(spec.name, None)
+                else:
+                    sys.modules[spec.name] = _prev
+                raise
             row = _budget_mod.service_health_status(project)
             if isinstance(row, dict) and row.get("status") == "UNHEALTHY":
                 return {**result, "localRuntime": row}
@@ -1576,7 +1639,16 @@ def _bootstrap_host_resolution():
     if spec is None or spec.loader is None:
         raise ImportError(f"unable to load ChaosEngine host resolver: {path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    _prev = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _prev is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = _prev
+        raise
     return module
 
 
@@ -1817,8 +1889,16 @@ def _optim(project,extra=()):
  mod=importlib.util.module_from_spec(spec)
  folder=str(path.parent)
  sys.path.insert(0,folder)
+ _prev=sys.modules.get(spec.name)
+ sys.modules[spec.name]=mod
  try:
   spec.loader.exec_module(mod)
+ except BaseException:
+  if _prev is None:
+   sys.modules.pop(spec.name,None)
+  else:
+   sys.modules[spec.name]=_prev
+  raise
  finally:
   try:
    sys.path.remove(folder)
@@ -1913,8 +1993,17 @@ def _user_doctor_for_summary(project,pay,source,commit):
     parent=str(cand.parents[1])
     if parent not in sys.path:
      sys.path.insert(0,parent)
+    _prev=sys.modules.get(spec.name)
+    sys.modules[spec.name]=mod
     try:
-     spec.loader.exec_module(mod)
+     try:
+      spec.loader.exec_module(mod)
+     except BaseException:
+      if _prev is None:
+       sys.modules.pop(spec.name,None)
+      else:
+       sys.modules[spec.name]=_prev
+      raise
      doc=mod.doctor_user_scope(project,probe_hooks=False)
      if isinstance(doc,dict):
       return doc
@@ -1988,7 +2077,16 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
      spec=importlib.util.spec_from_file_location("ce_user_layer_fin",cand)
      if spec is not None and spec.loader is not None:
       ul_mod=importlib.util.module_from_spec(spec)
-      spec.loader.exec_module(ul_mod)
+      _prev=sys.modules.get(spec.name)
+      sys.modules[spec.name]=ul_mod
+      try:
+       spec.loader.exec_module(ul_mod)
+      except BaseException:
+       if _prev is None:
+        sys.modules.pop(spec.name,None)
+       else:
+        sys.modules[spec.name]=_prev
+       raise
       break
    if ul_mod is not None and callable(getattr(ul_mod,"finalize_user_layer_upgrade",None)):
     ul_mod.finalize_user_layer_upgrade(home=home,data_root=data,commit=commit,previous_commit=str(layer.get("previousCommit")or""))
@@ -2003,7 +2101,16 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
      spec=_ilu.spec_from_file_location("ce_ib_user_clean",cand)
      if spec is not None and spec.loader is not None:
       bmod=_ilu.module_from_spec(spec)
-      spec.loader.exec_module(bmod)
+      _prev=sys.modules.get(spec.name)
+      sys.modules[spec.name]=bmod
+      try:
+       spec.loader.exec_module(bmod)
+      except BaseException:
+       if _prev is None:
+        sys.modules.pop(spec.name,None)
+       else:
+        sys.modules[spec.name]=_prev
+       raise
       keep_b=bool(getattr(install_args,"keep_backup",False)or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP")=="1")
       removed=bmod.cleanup_install_backup(Path(bdir),keep_backup=keep_b)
       if callable(getattr(reporter,"note_substep",None)):
@@ -2024,7 +2131,16 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
     _hspec=_ilu_h.spec_from_file_location("ce_user_layer_heal_finish",_cand)
     if _hspec is not None and _hspec.loader is not None:
      _hmod=_ilu_h.module_from_spec(_hspec)
-     _hspec.loader.exec_module(_hmod)
+     _prev=sys.modules.get(_hspec.name)
+     sys.modules[_hspec.name]=_hmod
+     try:
+      _hspec.loader.exec_module(_hmod)
+     except BaseException:
+      if _prev is None:
+       sys.modules.pop(_hspec.name,None)
+      else:
+       sys.modules[_hspec.name]=_prev
+      raise
      ul_heal=_hmod
      break
  except Exception:

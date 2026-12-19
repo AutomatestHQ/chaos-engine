@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.error
 import urllib.parse
@@ -134,7 +135,16 @@ def _audit_storyboard(spec: dict[str, Any]) -> list[str]:
     if mod_spec is None or mod_spec.loader is None:
         raise RuntimeError(f"missing {path}")
     mod = importlib.util.module_from_spec(mod_spec)
-    mod_spec.loader.exec_module(mod)
+    prev = sys.modules.get(mod_spec.name)
+    sys.modules[mod_spec.name] = mod
+    try:
+        mod_spec.loader.exec_module(mod)
+    except BaseException:
+        if prev is None:
+            sys.modules.pop(mod_spec.name, None)
+        else:
+            sys.modules[mod_spec.name] = prev
+        raise
     return mod.audit_short_storyboard_spec(spec)
 
 

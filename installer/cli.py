@@ -1,7 +1,9 @@
 """Console entry for the chaosengine-harness CLI."""
 from __future__ import annotations
 
+import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -40,10 +42,41 @@ def bootstrap_args(argv: list[str], project: str) -> list[str]:
     return args
 
 
+def _is_file_safe(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def _is_dir_safe(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    try:
+        return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+    except OSError:
+        return True
+
+
+def _is_contained_file(path: Path, base_real: Path) -> bool:
+    try:
+        if _is_link_or_junction(path) or not _is_file_safe(path):
+            return False
+        return path.resolve().is_relative_to(base_real)
+    except OSError:
+        return False
+
+
 def _managed_python_candidates() -> list[list[str]]:
     found, seen = [], set()
-    add = lambda c: (seen.add(str(c)), found.append([str(c)])) if str(c) not in seen and c.is_file() else None
-    home = Path.home()
+    add = lambda c: (seen.add(str(c)), found.append([str(c)])) if str(c) not in seen and _is_file_safe(c) else None
+    home_raw = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+    home = Path(os.path.expandvars(os.path.expanduser(home_raw))) if home_raw else Path.home()
     xs, xd, la = (os.environ.get(k, "").strip() for k in ("XDG_STATE_HOME", "XDG_DATA_HOME", "LOCALAPPDATA"))
     sdirs = [Path.cwd() / ".chaos-engine-state", (Path(xs) if xs else home / ".local/state") / "chaos-engine", home / ".local/state/chaos-engine"]
     if sd_env := os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip():
@@ -70,9 +103,13 @@ def _managed_python_candidates() -> list[list[str]]:
         for exe in ("python3", "python", "python.exe"):
             add(bd / exe)
     for rt in roots:
-        if rt.is_dir():
+        if _is_dir_safe(rt):
             for exe in ("python.exe", "python3", "python"):
-                for m in sorted(rt.rglob(exe)):
+                try:
+                    matches = sorted(rt.rglob(exe))
+                except OSError:
+                    continue
+                for m in matches:
                     add(m)
     return found
 
@@ -86,8 +123,11 @@ def discover_python() -> list[str] | None:
         cmds.append([py, "-3"])
     probe = "import sys; raise SystemExit(0 if sys.version_info >= (3, 14) else 1)"
     for c in cmds:
-        if subprocess.run([*c, "-c", probe], check=False, capture_output=True).returncode == 0:
-            return c
+        try:
+            if subprocess.run([*c, "-c", probe], check=False, capture_output=True).returncode == 0:
+                return c
+        except OSError:
+            continue
     return None
 
 
@@ -110,15 +150,24 @@ def _user_data_dir() -> Path:
 
 def _project_from_tool_args(argv: list[str]) -> Path | None:
     for idx, arg in enumerate(argv):
-        if arg == "--project" and idx + 1 < len(argv) and argv[idx + 1].strip():
-            return Path(argv[idx + 1]).expanduser().resolve()
-        if arg.startswith("--project=") and arg.split("=", 1)[1].strip():
-            return Path(arg.split("=", 1)[1]).expanduser().resolve()
+        raw = ""
+        if arg == "--project" and idx + 1 < len(argv):
+            raw = argv[idx + 1]
+        elif arg.startswith("--project="):
+            raw = arg.split("=", 1)[1]
+        if raw.strip():
+            try:
+                return Path(raw).expanduser().resolve()
+            except OSError:
+                return Path(raw).expanduser()
     env_proj = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
     if env_proj:
-        cand = Path(env_proj).expanduser().resolve()
-        if cand.is_dir():
-            return cand
+        try:
+            cand = Path(env_proj).expanduser().resolve()
+            if cand.is_dir():
+                return cand
+        except OSError:
+            return None
     return None
 
 
@@ -126,73 +175,98 @@ def _git_main_root(start: Path) -> Path | None:
     git_exe = shutil.which("git")
     if not git_exe:
         return None
-    res = subprocess.run([git_exe, "-C", str(start), "rev-parse", "--git-common-dir"], capture_output=True, text=True, check=False)
-    if res.returncode != 0 or not res.stdout.strip():
+    try:
+        res = subprocess.run([git_exe, "-C", str(start), "rev-parse", "--git-common-dir"], capture_output=True, text=True, check=False)
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        common = Path(res.stdout.strip())
+        if not common.is_absolute():
+            common = (start / common).resolve()
+        return common.parent.resolve()
+    except OSError:
         return None
-    common = Path(res.stdout.strip())
-    if not common.is_absolute():
-        common = (start / common).resolve()
-    return common.parent.resolve()
 
 
 def resolve_tool_py(project: Path | None = None, *, here: Path | None = None) -> Path | None:
     """Resolve `tool.py` along project `.chaos-engine/tool.py` -> git_main_root -> active_user_payload."""
-    start = (project or Path.cwd()).resolve()
-    for cand in (start, *start.parents):
-        overlay_tool = cand / ".chaos-engine" / "tool.py"
-        if overlay_tool.is_file():
-            return overlay_tool
-    for cand in (start, *start.parents):
-        src_tool = cand / "harness" / "tool.py"
-        if src_tool.is_file():
-            return src_tool
-    main_root = _git_main_root(start)
-    if main_root is not None:
-        for rel in ((".chaos-engine", "tool.py"), ("harness", "tool.py")):
-            cand = main_root.joinpath(*rel)
-            if cand.is_file():
-                return cand
+    start: Path | None = project
+    try:
+        if start is None:
+            start = Path.cwd()
+        start = start.resolve()
+    except OSError:
+        pass
+    if start is not None:
+        for cand in (start, *start.parents):
+            overlay_tool = cand / ".chaos-engine" / "tool.py"
+            if _is_file_safe(overlay_tool):
+                return overlay_tool
+        for cand in (start, *start.parents):
+            src_tool = cand / "harness" / "tool.py"
+            if _is_file_safe(src_tool):
+                return src_tool
+        main_root = _git_main_root(start)
+        if main_root is not None:
+            for rel in ((".chaos-engine", "tool.py"), ("harness", "tool.py")):
+                cand = main_root.joinpath(*rel)
+                if _is_file_safe(cand):
+                    return cand
     env_tool = os.environ.get("CHAOS_ENGINE_TOOL_PY", "").strip()
     if env_tool:
         p = Path(env_tool).expanduser()
-        if p.is_file():
+        if _is_file_safe(p):
             return p
     env_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
     if env_payload:
         p = Path(env_payload).expanduser() / "tool.py"
-        if p.is_file():
+        if _is_file_safe(p):
             return p
     udata = _user_data_dir()
     current = udata / "current" / "tool.py"
-    if current.is_file():
+    if _is_file_safe(current):
         return current
-    receipt = udata / "user-receipt.json"
-    if receipt.is_file():
-        try:
-            raw_receipt = receipt.read_text(encoding="utf-8")
-            marker = '"commit"'
-            pos = raw_receipt.find(marker)
-            if pos != -1:
-                colon = raw_receipt.find(":", pos + len(marker))
-                q1 = raw_receipt.find('"', colon + 1) if colon != -1 else -1
-                q2 = raw_receipt.find('"', q1 + 1) if q1 != -1 else -1
-                commit = raw_receipt[q1 + 1 : q2].strip() if q1 != -1 and q2 != -1 else ""
-                if commit and (udata / "payload" / commit / "tool.py").is_file():
-                    return udata / "payload" / commit / "tool.py"
-        except OSError:
-            pass
     payload_dir = udata / "payload"
-    if payload_dir.is_dir():
-        ranked = sorted(
-            ((p.stat().st_mtime, p / "tool.py") for p in payload_dir.iterdir() if p.is_dir() and (p / "tool.py").is_file()),
-            key=lambda item: item[0],
-            reverse=True,
-        )
-        if ranked:
-            return ranked[0][1]
+    receipt = udata / "user-receipt.json"
+    if _is_file_safe(receipt):
+        try:
+            doc = json.loads(receipt.read_text(encoding="utf-8"))
+            commit = doc.get("commit") if isinstance(doc, dict) else None
+            if isinstance(commit, str):
+                commit = commit.strip()
+                if (
+                    re.fullmatch(r"[A-Za-z0-9._-]+", commit)
+                    and commit not in {".", ".."}
+                    and not commit.endswith(".")
+                ):
+                    base_real = payload_dir.resolve()
+                    commit_dir = payload_dir / commit
+                    if not _is_link_or_junction(commit_dir) and _is_dir_safe(commit_dir):
+                        cand = commit_dir / "tool.py"
+                        if _is_contained_file(cand, base_real):
+                            return cand
+        except (OSError, json.JSONDecodeError, ValueError):
+            pass
+    if _is_dir_safe(payload_dir):
+        items: list[tuple[float, Path]] = []
+        try:
+            base_real = payload_dir.resolve()
+            for p in payload_dir.iterdir():
+                try:
+                    if _is_link_or_junction(p) or not _is_dir_safe(p):
+                        continue
+                    tp = p / "tool.py"
+                    if _is_contained_file(tp, base_real):
+                        items.append((p.stat().st_mtime, tp))
+                except OSError:
+                    continue
+        except OSError:
+            items = []
+        if items:
+            items.sort(key=lambda item: item[0], reverse=True)
+            return items[0][1]
     if here is not None:
         repo_tool = here.parent / "harness" / "tool.py"
-        if repo_tool.is_file():
+        if _is_file_safe(repo_tool):
             return repo_tool
     return None
 
