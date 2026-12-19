@@ -567,7 +567,7 @@ def _resolve_projection_base(root: Path | None) -> Path:
         try:
             cwd_res, ov_res = cwd.resolve(), ov.resolve()
             if (cwd_res / "harness" / "tool.py").is_file() and not ov_res.is_relative_to(cwd_res):
-                return ov.parent
+                return ov.parent if ov.name == "tasks" else ov
         except OSError:
             pass
     return cwd
