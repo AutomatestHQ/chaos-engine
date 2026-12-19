@@ -138,8 +138,8 @@ class UpdateCheckTests(unittest.TestCase):
             def fail_fetch():
                 raise RuntimeError("offline")
 
-            offline_day = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-19")
-            offline_repeat = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-19")
+            offline_day = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-16")
+            offline_repeat = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-16")
             self.assertEqual("update check failed", offline_day)
             self.assertEqual("skipped", offline_repeat)
 

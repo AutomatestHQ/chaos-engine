@@ -1438,12 +1438,25 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     assert GATE.load_receipt(repo, now=1_001.0) is not None
     assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-isolated-980") is None
     assert GATE.load_receipt(repo, now=1_001.0, session_id="   ") is None
-    _mk(GATE.receipt_path(repo, "sess-bool-980").parent)
-    _wt(GATE.receipt_path(repo, "sess-bool-980"), json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": True}))
-    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-bool-980") is None
-    assert GATE._editing("Do not commit, fix foo.py") is True
-    assert GATE._editing("Do not edit, commit, or push") is False
-    for path_obj in ("edit nothing.py", "write nothing/handler.py", "change nothing-important.md"):
-        assert GATE._editing(path_obj) is True, path_obj
-    assert GATE._editing("Review diff and edit nothing.") is False
-    assert GATE.classify("invoke_subagent", {"TypeName": "adversarial-reviewer", "Prompt": "Do not commit, fix foo.py"}, ()) == "host-writer"
+    assert GATE.live_receipts(repo, now=1_001.0, session_id="   ") == []
+    assert GATE._receipt_for_outcome(repo, session_id="   ") == (None, "no receipt")
+    sp = GATE.receipt_path(repo, "sess-bad-980")
+    _mk(sp.parent)
+    rp = repo.resolve().as_posix()
+    for raw_bad in (
+        json.dumps({"rung": "free", "root": rp, "recorded_at": True}),
+        '{"rung":"free","root":"' + rp + '","recorded_at":NaN}',
+        '{"rung":"free","root":"' + rp + '","recorded_at":Infinity}',
+        '{"rung":"free","root":"' + rp + '","recorded_at":' + ("9" * 400) + '}',
+    ):
+        _wt(sp, raw_bad)
+        assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-bad-980") is None, raw_bad
+    sp.write_bytes(b"\xff\xfe")
+    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-bad-980") is None
+    _wt(sp, json.dumps({"rung": "free", "root": rp, "recorded_at": 1.0}))
+    assert GATE._receipt_for_outcome(repo, session_id="sess-bad-980") == (None, "receipt is older than TTL")
+    for bad_txt in ("Do not commit, fix foo.py", "Do not commit, and fix foo.py", "edit nothing.py", "write nothing/handler.py", "change nothing-important.md", "edit nothing but foo.py", "modify nothing except src/app.py", "edit nothing./a.py"):
+        assert GATE._editing(bad_txt) is True, bad_txt
+    for ok_txt in ("Do not edit, commit, or push", "Do not edit, commit, and push", "Review diff and edit nothing."):
+        assert GATE._editing(ok_txt) is False, ok_txt
+    assert GATE.classify("invoke_subagent", {"TypeName": "adversarial-reviewer", "Prompt": "Do not commit, and fix foo.py"}, ()) == "host-writer"

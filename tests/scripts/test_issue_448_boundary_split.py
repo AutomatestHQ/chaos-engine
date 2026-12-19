@@ -170,7 +170,7 @@ def test_overlay_one_push_cleans_up_hashed_operation_boundary_pkg_from_sys_modul
                 sys.modules.pop(key, None)
 
 
-def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
+def test_972_quoted_gh_heredocs_and_shell_negatives(tmp_path: Path) -> None:
     import pytest
     from rules import operation_boundary as ob
     from runtime import delete_guard as dg
@@ -185,7 +185,7 @@ def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
         f"{g}--title 'fix.sh' --body-file - <<'EOF'\n{e}",
     ):
         assert ob.relayed_delete_block(ok) is None, ok
-        assert dg.command_targets(ok, ROOT) == [], ok
+        assert dg.command_targets(ok, tmp_path) == [], ok
     assert ob.relayed_delete_block(f'{p}1 --body "a; $({c}\n{d}X\nEOF\n)"') is None
     for bad in (
         f"bash <<'EOF'\n{e}", f"{c} | sh\n{e}", f"{c} | cat | sh\n{e}",
@@ -198,8 +198,8 @@ def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
         f'{g}--body "$(bash <<\'EOF\'\n`foo\'\n{rm} /tmp/x\nEOF\n)"',
         f'{p}12 --body "$({c}\nExample: `{d}X` and `foo\'\nEOF\n)"',
     ):
-        with pytest.raises(dg.Unsure): dg.command_targets(u, ROOT)
-    assert ob.force_push_block(ROOT, f"{c} && git push --force\nprose\nEOF") == "force-push-without-approval"
+        with pytest.raises(dg.Unsure): dg.command_targets(u, tmp_path)
+    assert ob.force_push_block(tmp_path, f"{c} && git push --force\nprose\nEOF") == "force-push-without-approval"
     for fp in (
         'echo "$(cat <<\'EOF\'\nharmless\nEOF\ngit push --force origin main)"',
         "echo $(cat <<-'EOF'\nhi\n\tEOF\ngit push --force origin main)",
@@ -208,35 +208,51 @@ def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
         'echo "foo\\\\" && git push --force origin main',
         "echo $((1<<EOF))\ngit push --force origin main",
     ):
-        assert ob.force_push_block(ROOT, fp) == "force-push-without-approval", fp
+        assert ob.force_push_block(tmp_path, fp) == "force-push-without-approval", fp
     assert ob.relayed_delete_block(f'echo "$({c}\n{cl}\nEOF\n)" | bash') == "relayed-delete-code"
-    assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | bash') == "force-push-without-approval"
-    assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | sh') == "force-push-without-approval"
-    assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)"') is None
+    assert ob.force_push_block(tmp_path, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | bash') == "force-push-without-approval"
+    assert ob.force_push_block(tmp_path, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | sh') == "force-push-without-approval"
+    assert ob.force_push_block(tmp_path, f'echo "$({c}\ngit push --force origin main\nEOF\n)"') is None
     for fp_pipe in (
         f'echo "$({c}\ngit push --force origin main\nEOF\n)" | env bash',
         f'echo "$({c}\ngit push --force origin main\nEOF\n)" | command -p /bin/sh',
         f'echo "$({c}\ngit push --force origin main\nEOF\n)" | sudo -u root sh',
-        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | xargs sh',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | xargs -i sh',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | xargs -e sh',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | xargs -l bash',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | flock -e /tmp/lk bash',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | env -S\'bash -s\'',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | bas\\h',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | e\\nv bash',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | (bash)',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | 2>/dev/null bash',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | py',
         f'echo "$({c}\ngit push --force origin main\nEOF\n)" | C:\\Windows\\bash.exe',
+        'echo "$(cat<<\'EOF\'\ngit push --force origin main\nEOF\n)" | bash',
+        'echo "$(cat 0<<\'EOF\'\ngit push --force origin main\nEOF\n)" | bash',
+        'echo "$(echo "$(cat <<\'EOF\'\ngit push --force origin main\nEOF\n)" | bash)"',
+        "echo `cat <<'EOF'\ngit push --force origin main\nEOF\n` | bash",
+        'echo "`cat <<\'EOF\'\ngit push --force origin main\nEOF\n`" | bash',
         'echo "$(cat <<\'EOF\'\r\ngit push --force origin main\r\nEOF\r\n)" | bash',
         'echo "$(cat <<\'EOF\'\n  EOF\ngit push --force origin main\nEOF\n)" | bash',
         'echo "$(cat <<E\'O\'F\ngit push --force origin main\nEOF\n)" | bash',
         'echo "$(cat <<\\EOF\ngit push --force origin main\nEOF\n)" | bash',
         'echo "$(cat <<END-OF-FILE\ngit push --force origin main\nEND-OF-FILE\n)" | bash',
         'echo \'<<EOF\' "$(cat <<\'REAL\'\ngit push --force origin main\nREAL\n)" | bash',
-        'echo "$(cat <<\'EOF\'\nf=--force; git push $f origin main\nEOF\n)" | bash',
+        'echo "$(cat <<\'EOF\'\nf=-f; git push $f origin main\nEOF\n)" | bash',
+        'echo "$(cat <<\'EOF\'\nr=\'+HEAD:main\'; git push origin $r\nEOF\n)" | bash',
         "cat <<'EOF' | env bash\ngit push --force origin main\nEOF",
         "cat <<'A' && cat <<'B' | bash\nharmless\nA\ngit push --force origin main\nB",
+        "echo " + "$(" * 20 + "cat <<'EOF'\ngit push\nEOF\n" + ")" * 20 + " | bash",
     ):
-        assert ob.force_push_block(ROOT, fp_pipe) == "force-push-without-approval", fp_pipe
+        assert ob.force_push_block(tmp_path, fp_pipe) == "force-push-without-approval", fp_pipe
     for fp_ok in (
         f'echo "$({c}\ngit push --force origin main\nEOF\n)" && echo ok | bash',
         "cat <<'EOF'\ngit push --force origin main\nEOF\n; echo hi | bash",
         "echo hi | bash | cat <<'EOF'\ngit push --force origin main\nEOF",
         "cat <<'A' && echo ok | bash\ngit push --force origin main\nA",
     ):
-        assert ob.force_push_block(ROOT, fp_ok) is None, fp_ok
+        assert ob.force_push_block(tmp_path, fp_ok) is None, fp_ok
     for bad2 in (
         f"cat <<$'EOF'\nhi\nEOF\n{cl}",
         f"cat <<EO\\\nF\n$({d}ABC)\nEOF",
