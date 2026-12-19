@@ -1242,9 +1242,9 @@ def _status_palace(project: Path) -> Path:
                 return resolved
             try:
                 children = list(resolved.iterdir())
+                if not (children and all(c.is_file() and not is_link_or_reparse(c) and c.name in kg_only for c in children)):
+                    return resolved
             except OSError:
-                return resolved
-            if not (children and all(c.is_file() and not is_link_or_reparse(c) and c.name in kg_only for c in children)):
                 return resolved
     except OSError:
         return local

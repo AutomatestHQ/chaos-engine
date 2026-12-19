@@ -88,6 +88,12 @@ def test_first_run_creates_kmw_and_excludes_under_one_second(tmp_path: Path, mon
     assert not (repo / "graphify-out" / "graph.json").exists()
     assert not (kg.parent / "sqlite_exact.sqlite3").exists()
     assert hosts.mempalace_directory_status(kg.parent)["status"] == "initialization-required"
+    import runtime.dependencies as deps
+    assert deps._project_palace_accepts_home_adopt(kg.parent) is True
+    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(kg.parent)}):
+        assert deps.ensure_mempalace_exact_target(repo).is_file()
+    assert kg.is_file()
+    (kg.parent / "sqlite_exact.sqlite3").unlink()
     hosts.initialize_mempalace_runtime(repo)
     assert hosts.mempalace_runtime_status(repo)["status"] == "healthy" and kg.is_file()
     with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(kg.parent)}):
@@ -128,10 +134,12 @@ def test_idempotent_preserves_existing_data_and_dedupes_exclude(tmp_path: Path, 
     assert stores.remove_kmw_exclude(repo) is True
     assert excl.read_text(encoding="utf-8") == "# user rule\n*.local\n"
     assert stores.remove_kmw_exclude(repo) is False
-    # Orphan START, prefix collision, CRLF, negation, non-UTF-8.
+    # Orphan/nested START, prefix collision, CRLF, negation, non-UTF-8.
     excl.write_text("# CHAOSENGINE-KMW:START\n.memory/\n# keep\n*.secret\n", encoding="utf-8")
     assert stores.ensure_kmw_exclude(repo)["reason"] == "malformed-block" and stores.remove_kmw_exclude(repo) is False
     assert "*.secret" in excl.read_text(encoding="utf-8")
+    excl.write_text("# CHAOSENGINE-KMW:START\n# CHAOSENGINE-KMW:START\n.memory/\n# CHAOSENGINE-KMW:END\n", encoding="utf-8")
+    assert stores.ensure_kmw_exclude(repo)["reason"] == "malformed-block"
     excl.write_bytes(b"# note: # CHAOSENGINE-KMW:START\r\n!.memory/\r\n# CHAOSENGINE-KMW:END_OLD\r\n")
     res = stores.ensure_kmw_exclude(repo)
     out = excl.read_bytes().decode("utf-8")
@@ -178,10 +186,27 @@ def test_fail_open_nongit_protected_and_readonly(tmp_path: Path, monkeypatch) ->
     prot = _init_repo(tmp_path / "prot")
     monkeypatch.setenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", str(prot))
     assert stores.ensure_kmw_bootstrap(prot)["reason"] == "protected" and not (prot / ".memory").exists()
+    assert stores.remove_kmw_exclude(prot) is False
+    monkeypatch.setenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", str(prot / ".git"))
+    assert stores.ensure_kmw_bootstrap(prot)["reason"] == "protected" and not (prot / ".memory").exists()
     monkeypatch.delenv("CHAOS_ENGINE_PROTECTED_CHECKOUTS", raising=False)
     with mock.patch.dict(os.environ, {"GIT_DIR": str(prot / ".git")}):
         assert stores.ensure_kmw_bootstrap(non_git)["reason"] == "git-env" and list(non_git.iterdir()) == []
+        assert stores.remove_kmw_exclude(prot) is False
     ro = _init_repo(tmp_path / "ro")
+    (ro / ".memory" / "memory").mkdir(parents=True)
+    (ro / ".memory" / "memory").rmdir()
+    (ro / ".memory").mkdir(exist_ok=True)
+    (ro / ".memory" / "memory").write_text("blocker", encoding="utf-8")
+    assert stores._ensure_kmw_memory_config(ro)["reason"] == "invalid-entry"
+    assert not (ro / ".memory" / "schema").exists()
+    (ro / ".memory" / "memory").unlink()
+    (ro / ".memory" / "events.jsonl").mkdir()
+    assert stores._ensure_kmw_memory_config(ro)["reason"] == "invalid-entry"
+    (ro / ".memory" / "events.jsonl").rmdir()
+    (ro / ".git" / "info" / "exclude").chmod(0o444)
+    assert stores.ensure_kmw_exclude(ro)["reason"] == "readonly"
+    (ro / ".git" / "info" / "exclude").chmod(0o644)
     with mock.patch.object(os, "open", side_effect=PermissionError("ro")):
         res = stores.ensure_kmw_bootstrap(ro)
     assert res["status"] == "ok" and res["exclude"]["reason"] == "readonly" and res["memory"]["reason"] == "readonly" and res["knowledgeGraph"]["reason"] == "error"

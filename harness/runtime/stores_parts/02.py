@@ -548,47 +548,45 @@ def _is_protected_kmw_checkout(project: Path) -> bool:
 
 def _is_kmw_link(path: Path) -> bool:
     try:
-        common_mod = _ce_load_module("_ce_common_kmw", Path(__file__).resolve().with_name("common.py"))
-        return bool(common_mod.is_link_or_reparse(path))
-    except (OSError, ImportError, AttributeError):
-        return path.is_symlink()
+        if path.is_symlink():
+            return True
+        return bool(getattr(os.lstat(path), "st_file_attributes", 0) & 0x400)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
 
 
 def _has_link_ancestor(path: Path, stop: Path) -> bool:
     cur = path
-    try:
-        stop_res = stop.resolve()
-    except OSError:
-        return True
+    stop_abs = Path(os.path.normpath(os.path.abspath(str(stop))))
     while True:
         if _is_kmw_link(cur):
             return True
-        try:
-            if cur == stop or cur.resolve() == stop_res:
-                return False
-        except OSError:
-            return True
-        if cur.parent == cur:
+        if Path(os.path.normpath(os.path.abspath(str(cur)))) == stop_abs or cur.parent == cur:
             return False
         cur = cur.parent
 
 
 def _resolve_kmw_git_roots(root: Path) -> tuple[Path | None, Path | None, str]:
-    if not root.is_dir():
-        return None, None, "missing"
-    if _is_kmw_link(root):
-        return None, None, "symlink"
     if os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE"):
         return None, None, "git-env"
-    common = resolve_common_dir(root)
+    if not root.exists():
+        return None, None, "missing"
+    if _is_kmw_link(root) or not root.is_dir():
+        return None, None, "symlink" if _is_kmw_link(root) else "missing"
+    lex = Path(os.path.abspath(str(root)))
+    wt_root = next((c for c in (lex, *lex.parents) if (c / ".git").is_dir() or (c / ".git").is_file() or _is_kmw_link(c / ".git")), None)
+    if wt_root is None:
+        return None, None, "not-git" if resolve_common_dir(root) is None else "bare"
+    if _has_link_ancestor(lex, wt_root) or _is_kmw_link(wt_root / ".git"):
+        return None, None, "symlink"
+    common = resolve_common_dir(wt_root)
     if common is None:
         return None, None, "not-git"
-    resolved = root.resolve()
+    resolved = lex.resolve()
     common_resolved = common.resolve()
     if resolved == common_resolved or resolved.is_relative_to(common_resolved):
-        return None, None, "bare"
-    wt_root = next((c for c in (resolved, *resolved.parents) if (c / ".git").is_dir() or (c / ".git").is_file()), None)
-    if wt_root is None:
         return None, None, "bare"
     return wt_root, common_resolved, "ok"
 
@@ -616,6 +614,8 @@ def _parse_marked_blocks(text: str, start: str, end: str) -> tuple[str, list[str
                 buf = []
             else:
                 kept.append(raw)
+        elif stripped == start:
+            return text, [], True
         elif stripped == end:
             inner.extend(ln.strip() for ln in buf if ln.strip())
             in_block = False
@@ -631,12 +631,17 @@ def _atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.parent / f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    fd = os.open(tmp, flags, 0o644)
     try:
-        fd = os.open(tmp, flags, 0o644)
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+        try:
+            handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
             handle.write(text)
         os.replace(tmp, path)
-    except OSError:
+    except BaseException:
         try:
             if tmp.exists():
                 tmp.unlink()
@@ -654,14 +659,24 @@ def ensure_kmw_exclude(
     *,
     _common: Path | None = None,
     _patterns: tuple[str, ...] | None = None,
+    _drop: tuple[str, ...] = (),
 ) -> dict[str, object]:
     """Ensure local git ``info/exclude`` covers root-anchored KMW dirs without editing ``.gitignore``."""
-    common = _common if _common is not None else resolve_common_dir(Path(project))
+    proj = Path(project)
+    if _common is None and (os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE")):
+        return {"status": "skipped", "reason": "git-env"}
+    common = _common if _common is not None else resolve_common_dir(proj)
     if common is None:
         return {"status": "skipped", "reason": "not-git"}
+    if _is_protected_kmw_checkout(proj) or _is_protected_kmw_checkout(common):
+        return {"status": "skipped", "reason": "protected"}
     excl = common / "info" / "exclude"
     if _has_link_ancestor(excl, common):
         return {"status": "skipped", "reason": "symlink", "path": str(excl)}
+    if excl.exists() and not excl.is_file():
+        return {"status": "skipped", "reason": "not-file", "path": str(excl)}
+    if excl.exists() and not os.access(excl, os.W_OK):
+        return {"status": "skipped", "reason": "readonly", "path": str(excl)}
     patterns = KMW_EXCLUDE_PATTERNS if _patterns is None else _patterns
     try:
         existing = excl.read_bytes().decode("utf-8") if excl.is_file() else ""
@@ -669,6 +684,9 @@ def ensure_kmw_exclude(
         return {"status": "skipped", "reason": "encoding", "detail": str(exc)}
     except OSError as exc:
         return {"status": "skipped", "reason": "readonly", "detail": str(exc)}
+    kept, block_items, malformed = _parse_marked_blocks(existing, KMW_EXCLUDE_START, KMW_EXCLUDE_END)
+    drop_norms = {_norm_exclude_entry(p)[0] for p in _drop}
+    pruned_items = [ln for ln in block_items if _norm_exclude_entry(ln)[0] not in drop_norms]
     present: set[str] = set()
     negated: set[str] = set()
     for ln in existing.splitlines():
@@ -677,18 +695,19 @@ def ensure_kmw_exclude(
             continue
         (negated if is_neg else present).add(norm)
     missing = [pat for pat in patterns if (n := _norm_exclude_entry(pat)[0]) not in present and n not in negated]
-    if not missing:
+    if not missing and pruned_items == block_items:
         return {"status": "ok", "wrote": False, "path": str(excl), "added": []}
-    kept, block_items, malformed = _parse_marked_blocks(existing, KMW_EXCLUDE_START, KMW_EXCLUDE_END)
     if malformed:
         return {"status": "skipped", "reason": "malformed-block", "path": str(excl)}
     eol = "\r\n" if "\r\n" in existing else "\n"
-    entries = list(dict.fromkeys([*block_items, *missing]))
-    if kept and not kept.endswith(("\n", "\r")):
-        kept += eol
-    block = eol.join([KMW_EXCLUDE_START, *entries, KMW_EXCLUDE_END]) + eol
+    entries = list(dict.fromkeys([*pruned_items, *missing]))
+    body = kept
+    if entries:
+        if body and not body.endswith(("\n", "\r")):
+            body += eol
+        body += eol.join([KMW_EXCLUDE_START, *entries, KMW_EXCLUDE_END]) + eol
     try:
-        _atomic_write_text(excl, kept + block)
+        _atomic_write_text(excl, body)
         return {"status": "ok", "wrote": True, "path": str(excl), "added": missing}
     except OSError as exc:
         return {"status": "skipped", "reason": "readonly", "detail": str(exc)}
@@ -696,11 +715,16 @@ def ensure_kmw_exclude(
 
 def remove_kmw_exclude(project: Path) -> bool:
     """Remove only well-formed ``CHAOSENGINE-KMW`` blocks from local git ``info/exclude``."""
-    common = resolve_common_dir(Path(project))
-    if common is None:
+    if os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE"):
+        return False
+    proj = Path(project)
+    if _is_protected_kmw_checkout(proj):
+        return False
+    common = resolve_common_dir(proj)
+    if common is None or _is_protected_kmw_checkout(common):
         return False
     excl = common / "info" / "exclude"
-    if _has_link_ancestor(excl, common) or not excl.is_file():
+    if _has_link_ancestor(excl, common) or not excl.is_file() or not os.access(excl, os.W_OK):
         return False
     try:
         existing = excl.read_bytes().decode("utf-8")
@@ -715,11 +739,17 @@ def remove_kmw_exclude(project: Path) -> bool:
 
 def _ensure_kmw_kg(project: Path) -> dict[str, object]:
     try:
+        for var in ("CHAOS_ENGINE_MEMPALACE", "SHA" + "FT_MEMPALACE"):
+            raw = os.environ.get(var, "").strip()
+            if raw and _is_kmw_link(Path(raw).expanduser()):
+                return {"status": "skipped", "reason": "symlink", "path": raw}
         palace = resolve_palace(project)
         kg_path = palace / "knowledge_graph.sqlite3"
         if _is_protected_kmw_checkout(palace):
             return {"status": "skipped", "reason": "protected", "path": str(kg_path)}
-        if _has_link_ancestor(kg_path, palace.parent):
+        if _has_link_ancestor(kg_path, palace.parent) or any(
+            _is_kmw_link(palace / f"knowledge_graph.sqlite3{sfx}") for sfx in ("-wal", "-shm")
+        ):
             return {"status": "skipped", "reason": "symlink", "path": str(kg_path)}
         if kg_path.is_file() and kg_path.stat().st_size > 0:
             return {"status": "exists", "wrote": False, "path": str(kg_path)}
@@ -742,24 +772,34 @@ def _ensure_kmw_memory_config(project: Path) -> dict[str, object]:
     cfg = mem_dir / "config.json"
     schema_dst = mem_dir / "schema"
     events = mem_dir / "events.jsonl"
+    subdirs = (mem_dir, schema_dst, mem_dir / "memory", mem_dir / "relations")
     keeps = (mem_dir / "memory" / ".gitkeep", mem_dir / "relations" / ".gitkeep")
-    if any(_has_link_ancestor(p, project) for p in (cfg, schema_dst, events, *keeps)):
+    schema_files = tuple(schema_dst / name for name in _KMW_MEMORY_SCHEMAS)
+    if any(_has_link_ancestor(d, project) for d in subdirs):
+        return {"status": "skipped", "reason": "symlink", "path": str(cfg)}
+    if any(d.exists() and not d.is_dir() for d in subdirs):
+        return {"status": "skipped", "reason": "invalid-entry", "path": str(cfg)}
+    if any(_has_link_ancestor(p, project) for p in (cfg, events, *keeps, *schema_files)):
         return {"status": "skipped", "reason": "symlink", "path": str(cfg)}
     if cfg.exists():
         return {"status": "exists", "wrote": False, "path": str(cfg)}
+    if any(f.exists() and not f.is_file() for f in (events, *keeps, *schema_files)):
+        return {"status": "skipped", "reason": "invalid-entry", "path": str(cfg)}
     schema_src = _memory_schema_dir()
     if schema_src is None:
         return {"status": "skipped", "reason": "schema-missing", "path": str(cfg)}
+    created_dirs = [d for d in subdirs if not d.exists()]
+    created_files: list[Path] = []
     try:
         for name in _KMW_MEMORY_SCHEMAS:
             dst = schema_dst / name
             if not dst.exists():
                 _atomic_write_text(dst, (schema_src / name).read_text(encoding="utf-8"))
-        if not events.exists():
-            _atomic_write_text(events, "")
-        for kp in keeps:
-            if not kp.exists():
-                _atomic_write_text(kp, "")
+                created_files.append(dst)
+        for target in (events, *keeps):
+            if not target.exists():
+                _atomic_write_text(target, "")
+                created_files.append(target)
         project_name = project.name.strip() or resolve_primary_root(project).name.strip() or "project"
         normalized = re.sub(r"[^a-z0-9]+", "-", project_name.casefold()).strip("-") or "project"
         payload = {
@@ -770,21 +810,38 @@ def _ensure_kmw_memory_config(project: Path) -> dict[str, object]:
         _atomic_write_text(cfg, json.dumps(payload, indent=2, sort_keys=True) + "\n")
         return {"status": "ok", "wrote": True, "path": str(cfg)}
     except (OSError, UnicodeError) as exc:
+        for f in reversed(created_files):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+        for d in reversed(created_dirs):
+            try:
+                d.rmdir()
+            except OSError:
+                pass
         return {"status": "skipped", "reason": "readonly", "detail": str(exc)}
 
 
 def _ensure_kmw_wiki(project: Path, *, overlay_mod=None) -> dict[str, object]:
     try:
+        raw_env = os.environ.get("CHAOS_ENGINE_USER_OVERLAY", "").strip()
+        if raw_env and _is_kmw_link(Path(raw_env).expanduser()):
+            return {"status": "skipped", "reason": "symlink", "path": raw_env}
         mod = overlay_mod if overlay_mod is not None else _load_kmw_overlay_mod()
         if not mod.vault_mode(project):
             return {"status": "skipped", "reason": "vault-disabled"}
+        rel = mod.overlay_rel(project)
+        is_abs = Path(rel).is_absolute()
+        lex_overlay = Path(rel) if is_abs else (project / rel)
+        stop = lex_overlay.parent if is_abs else project
+        index_path = lex_overlay / "wiki" / "index.md"
+        if _has_link_ancestor(index_path, stop):
+            return {"status": "skipped", "reason": "symlink", "path": str(index_path)}
         overlay = mod.project_overlay(project)
         index_path = overlay / "wiki" / "index.md"
         if _is_protected_kmw_checkout(overlay):
             return {"status": "skipped", "reason": "protected", "path": str(index_path)}
-        stop = project if overlay.resolve().is_relative_to(project.resolve()) else overlay.parent
-        if _has_link_ancestor(index_path, stop):
-            return {"status": "skipped", "reason": "symlink", "path": str(index_path)}
         if index_path.is_file():
             return {"status": "exists", "wrote": False, "path": str(index_path)}
         mod.ensure_skeleton(overlay)
@@ -811,8 +868,11 @@ def ensure_kmw_bootstrap(
     if wt_root is None or common is None:
         return {"status": "skipped", "reason": state}
     primary = resolve_primary_root(wt_root)
-    if _is_protected_kmw_checkout(wt_root) or _is_protected_kmw_checkout(primary) or (
-        common.name == ".git" and _is_protected_kmw_checkout(common.parent)
+    if (
+        _is_protected_kmw_checkout(wt_root)
+        or _is_protected_kmw_checkout(primary)
+        or _is_protected_kmw_checkout(common)
+        or (common.name == ".git" and _is_protected_kmw_checkout(common.parent))
     ):
         return {"status": "skipped", "reason": "protected"}
     try:
@@ -822,9 +882,10 @@ def ensure_kmw_bootstrap(
         overlay_mod = None
         commit_overlay = False
     patterns = tuple(p for p in KMW_EXCLUDE_PATTERNS if not (commit_overlay and p == "/.chaos-engine-user/"))
+    drop = ("/.chaos-engine-user/",) if commit_overlay else ()
     return {
         "status": "ok",
-        "exclude": ensure_kmw_exclude(wt_root, _common=common, _patterns=patterns),
+        "exclude": ensure_kmw_exclude(wt_root, _common=common, _patterns=patterns, _drop=drop),
         "knowledgeGraph": _ensure_kmw_kg(wt_root) if init_kg else {"status": "skipped", "reason": "disabled"},
         "memory": _ensure_kmw_memory_config(wt_root) if init_memory else {"status": "skipped", "reason": "disabled"},
         "wiki": _ensure_kmw_wiki(wt_root, overlay_mod=overlay_mod),
