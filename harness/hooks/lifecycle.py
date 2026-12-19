@@ -805,7 +805,7 @@ def _launch_plan_pane(project: Path, session_id: str = "") -> None:
         return
     import importlib.util
     module = _ce_load_module("ce_plan_pane_launch", path)
-    module.maybe_launch_watch_pane(project, session_id=session_id)
+    module.maybe_launch_watch_pane(project, session_id=str(session_id or "").strip())
 
 
 def session_start_context(
@@ -882,8 +882,9 @@ def session_start_context(
     if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} or not effective_event:
         with contextlib.suppress(Exception):
             target_project = project if project is not None else Path.cwd()
-            if session_id:
-                _launch_plan_pane(target_project, session_id=str(session_id).strip())
+            clean_sid = str(session_id or "").strip()
+            if clean_sid:
+                _launch_plan_pane(target_project, session_id=clean_sid)
             else:
                 _launch_plan_pane(target_project)
     parts = [f"ChaosEngine: {activation}"]

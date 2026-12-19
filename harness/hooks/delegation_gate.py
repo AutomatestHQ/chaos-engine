@@ -43,8 +43,6 @@ def _ce_loader_mod():
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
-
-
 _ATOMIC_IO_MOD: object | None = None
 
 def _get_atomic_io():
@@ -319,9 +317,10 @@ def project_root(start: Path) -> Path:
 
 def _env_session_id() -> str:
     mod = _user_paths_dg()
-    if mod is not None and hasattr(mod, "resolve_env_session_id"):
-        return mod.resolve_env_session_id()
-    return ""
+    if mod is None:
+        sys.stderr.write("warning: user_paths.py unavailable; session scope unset\n")
+        return ""
+    return mod.resolve_env_session_id(include_host_env=False, strong_tiers_only=True) if hasattr(mod, "resolve_env_session_id") else ""
 
 
 def _parent_session_candidates(

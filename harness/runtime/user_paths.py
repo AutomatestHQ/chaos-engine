@@ -162,21 +162,32 @@ SESSION_ID_ENV_KEYS = (
 )
 
 
-def resolve_env_session_id(explicit: str | None = None) -> str:
+def resolve_env_session_id(
+    explicit: str | None = None,
+    *,
+    include_host_env: bool = True,
+    strong_tiers_only: bool = False,
+) -> str:
     """Resolve explicit session id, else host/harness session env vars."""
     text = str(explicit or "").strip()
     if text:
         return text
-    for key in SESSION_ID_ENV_KEYS:
+    keys = SESSION_ID_ENV_KEYS if include_host_env else SESSION_ID_ENV_KEYS[:1]
+    for key in keys:
         val = os.environ.get(key, "").strip()
         if val:
             return val
     resolved = os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").strip()
     if ":" in resolved:
         tier, _, sid = resolved.partition(":")
-        if tier.strip().casefold() != "none" and sid.strip():
-            return sid.strip()
-    elif resolved and resolved.casefold() != "none":
+        tier_text = tier.strip()
+        sid_text = sid.strip()
+        if strong_tiers_only:
+            if tier_text in {"T0", "T1"} and sid_text:
+                return sid_text
+        elif tier_text.casefold() != "none" and sid_text:
+            return sid_text
+    elif resolved and not strong_tiers_only and resolved.casefold() != "none":
         return resolved
     return ""
 

@@ -524,16 +524,15 @@ def _default_runtime_module(root: Path, name: str) -> Path:
 
 
 def _layout_fns(runpy_fn=None):
-    try:
-        from runtime import repo_layout
-
-        return {"harness_root": repo_layout.harness_root, "manifest_path": repo_layout.manifest_path}
-    except ImportError:
-        rl_path = Path(__file__).resolve().parents[1] / "runtime" / "repo_layout.py"
+    rl_path = Path(__file__).resolve().parent / "repo_layout.py"
+    if rl_path.is_file():
         if runpy_fn is not None:
             return runpy_fn(rl_path, "_ce_repo_layout")
         mod = _ce_load_module("_ce_repo_layout", rl_path)
         return {"harness_root": mod.harness_root, "manifest_path": mod.manifest_path}
+    from runtime import repo_layout
+
+    return {"harness_root": repo_layout.harness_root, "manifest_path": repo_layout.manifest_path}
 
 
 def search_local_tools(
@@ -602,13 +601,19 @@ def search_local_tools(
     rm = runtime_module_fn if runtime_module_fn is not None else _default_runtime_module
     policy = rm(project / "harness" if (project / "harness" / "runtime").is_dir() else project, "mcp_policy.py")
     if not policy.is_file():
-        policy = project / "runtime" / "mcp_policy.py"
+        for fallback in (project / "runtime" / "mcp_policy.py", project / ".chaos-engine" / "runtime" / "mcp_policy.py"):
+            if fallback.is_file():
+                policy = fallback
+                break
     if policy.is_file():
         try:
             if runpy_fn is not None:
                 namespace = runpy_fn(policy, "_chaos_engine_tool_search")
             else:
-                namespace = vars(_ce_load_module("_chaos_engine_tool_search", policy))
+                try:
+                    namespace = dict(vars(_ce_load_module("_chaos_engine_tool_search", policy)))
+                finally:
+                    sys.modules.pop("_chaos_engine_tool_search", None)
         except (OSError, RuntimeError, ValueError):
             namespace = {}
         table = namespace.get("EXPECTED_MCP_TOOL_NAMES") or {}

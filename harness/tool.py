@@ -1190,14 +1190,14 @@ def bind_store_invocation(tool: str, invocation: list[str], project: Path, insta
 
 def search_local_tools(query: str, limit: int = 5, root: Path | None = None) -> list[dict]:
     """Rank harness index, MCP names, and the level-1 catalog. Never more than ``limit``."""
-    from runtime.brain_cli import search_local_tools as _search_local_tools
-    return _search_local_tools(query, limit=limit, root=root, runtime_module_fn=runtime_module, runpy_fn=_runpy)
+    p = Path(__file__).resolve().parent / "runtime" / "brain_cli.py"
+    return (_ce_load_module("_ce_brain_cli_tool", p, cache=True) if p.is_file() else __import__("runtime.brain_cli", fromlist=("brain_cli",))).search_local_tools(query, limit=limit, root=root, runtime_module_fn=runtime_module, runpy_fn=_runpy)
 
 
 def tools_command(installed_root: Path, arguments: list[str]) -> int:
     """`tool.py tools search <query> --limit N`."""
-    from runtime.brain_cli import tools_command as _tools_command
-    return _tools_command(installed_root, arguments, runtime_module_fn=runtime_module, runpy_fn=_runpy)
+    p = Path(__file__).resolve().parent / "runtime" / "brain_cli.py"
+    return (_ce_load_module("_ce_brain_cli_tool", p, cache=True) if p.is_file() else __import__("runtime.brain_cli", fromlist=("brain_cli",))).tools_command(installed_root, arguments, runtime_module_fn=runtime_module, runpy_fn=_runpy)
 
 
 def _resolve_invocation_project(installed_root: Path, arguments: list[str] | None = None) -> tuple[Path, list[str]]:
