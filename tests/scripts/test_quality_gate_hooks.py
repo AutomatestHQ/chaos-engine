@@ -661,7 +661,9 @@ class GuardParityTests(unittest.TestCase):
             "root": root.resolve().as_posix(),
             "recorded_at": time.time(),
         }
-        (state / "delegation-receipt.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
+        sessions = state / "sessions"
+        sessions.mkdir(exist_ok=True)
+        (sessions / "ws3-quality.delegation-receipt.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
 
     def _deny_payload(self, host: str, tool_name: str, tool_input: dict, cwd: str | None = None) -> dict:
         completed = self._run(host, tool_name, tool_input, cwd=cwd)

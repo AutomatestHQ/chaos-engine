@@ -560,16 +560,50 @@ class TestHooksAndStores969(unittest.TestCase):
                 f"gh pr merge 12 --merge; git worktree remove {wt}",
                 f"gh pr merge 12 --merge || git worktree remove {wt}",
                 f"gh pr merge 12 --auto --merge && git worktree remove {wt}",
+                f"gh pr merge 12 --auto=true --merge && git worktree remove {wt}",
+                f"gh pr merge 12 --merge --help=true && git worktree remove {wt}",
+                f"gh pr merge 12 --disable-auto && git worktree remove {wt}",
                 f"gh pr merge 12 --merge && git worktree remove --force {wt}",
                 f"gh -R other/repo pr merge 12 --merge && git worktree remove {wt}",
+                f"gh pr merge 12 --merge -R other/repo && git worktree remove {wt}",
+                f"gh pr merge 12 --merge --repo=other/repo && git worktree remove {wt}",
+                f"gh pr merge 12 --merge -- -R other/repo && git worktree remove {wt}",
+                f"gh --hostname other.host pr merge 12 --merge && git worktree remove {wt}",
+                f"gh pr merge https://github.com/other/repo/pull/12 --merge && git worktree remove {wt}",
+                f"GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
+                f"env GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
+                f"gh pr merge 12 --merge && echo ok && git worktree remove {wt}",
+                f"cd {base / 'solo-nongit'} && gh pr merge 12 --merge && git worktree remove {wt}",
+                f'cd "$OTHER_REPO" && gh pr merge 12 --merge && git worktree remove {wt}',
             ):
                 self.assertTrue(del_guard._git_session_cleanup_reason(denied, repo), denied)
+            wt2 = base / "merge-wt-2"
+            _git(repo, "worktree", "add", "-b", "ChaosEngine/unmerged-demo-2", str(wt2))
+            (wt2 / "b.txt").write_text("commit\n", encoding="utf-8")
+            _git(wt2, "add", "b.txt")
+            _git(wt2, "commit", "-m", "feat: demo2")
+            self.assertIn(
+                "not merged",
+                del_guard._git_session_cleanup_reason(
+                    f"gh pr merge 12 --merge && git worktree remove {wt} && git worktree remove {wt2}",
+                    repo,
+                ),
+            )
+            wt_sym = base / "merge-wt-sym"
+            wt_sym.symlink_to(wt)
+            self.assertTrue(del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt_sym}", repo))
+            wt_det = base / "merge-wt-det"
+            _git(repo, "worktree", "add", "--detach", str(wt_det), "HEAD")
+            (wt_det / "d.txt").write_text("d\n", encoding="utf-8")
+            _git(wt_det, "add", "d.txt")
+            _git(wt_det, "commit", "-m", "feat: detach")
+            self.assertIn("detached", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt_det}", repo))
             (wt / "dirty.tmp").write_text("dirty\n", encoding="utf-8")
             self.assertIn("dirty/untracked", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt}", repo))
             (wt / "dirty.tmp").unlink()
             self.assertEqual("", del_guard.check('bash scripts/mvn_retry.sh "$log_file"')[0])
             self.assertIn("Delete guard", del_guard.check('rm -f "$log_file"')[0])
-            # 4. rewrite_cli_paths rewrites env_doctor.py; _copy_payload & doctor reject symlinks; atomic_io O_NOFOLLOW==0.
+            # 4. rewrite_cli_paths rewrites env_doctor.py; _copy_payload & doctor reject symlinks/parents; atomic_io O_NOFOLLOW==0 + samestat.
             u_data = base / "u-data"
             payload = u_data / "payload" / "abc"
             (payload / "scripts" / "ci").mkdir(parents=True)
@@ -595,6 +629,14 @@ class TestHooksAndStores969(unittest.TestCase):
             (src_sym / "harness" / "tool.py").symlink_to(real_f)
             with self.assertRaisesRegex(ValueError, "refusing symlink"):
                 user_layer._copy_payload(src_sym, base / "dst-payload")
+            src_parent_sym = base / "sym-parent-src"
+            (src_parent_sym / "harness" / "scripts").mkdir(parents=True)
+            outside_ci = base / "outside-ci"
+            outside_ci.mkdir()
+            (outside_ci / "env_doctor.py").write_text("SECRET = 1\n", encoding="utf-8")
+            (src_parent_sym / "harness" / "scripts" / "ci").symlink_to(outside_ci)
+            with self.assertRaisesRegex(ValueError, "refusing symlink"):
+                user_layer._copy_payload(src_parent_sym, base / "dst-parent-payload")
             req_env_doc = payload / "scripts" / "ci" / "env_doctor.py"
             req_env_doc.unlink()
             req_env_doc.symlink_to(real_f)
@@ -607,22 +649,37 @@ class TestHooksAndStores969(unittest.TestCase):
                 with self.assertRaises(OSError) as ctx:
                     atomic_io.read_regular_file(sym_target)
                 self.assertEqual(ctx.exception.errno, errno.ELOOP)
-            # 5. tool.py entry --contract and pre-pr --help + installer_contract_cell MAVEN_OPTS cache.
+                with mock.patch.object(os.path, "samestat", return_value=False):
+                    with self.assertRaises(OSError) as ctx2:
+                        atomic_io.read_regular_file(real_f)
+                    self.assertEqual(ctx2.exception.errno, errno.ELOOP)
+            # 5. tool.py entry --contract / --worker / --role delegate and pre-pr --project . --help + MAVEN_OPTS safety.
             tool_py = ROOT / "harness" / "tool.py"
             ec = subprocess.run([sys.executable, str(tool_py), "entry", "--contract"], cwd=ROOT, capture_output=True, text=True, check=False)
             self.assertEqual(ec.returncode, 0, ec.stderr)
             self.assertIn("branch=ChaosEngine/<slug>", ec.stdout)
             self.assertIn("--mode impact", ec.stdout)
-            pp = subprocess.run([sys.executable, str(tool_py), "pre-pr", "--help"], cwd=ROOT, capture_output=True, text=True, check=False)
+            ew = subprocess.run([sys.executable, str(tool_py), "entry", "--worker"], cwd=ROOT, capture_output=True, text=True, check=False)
+            self.assertNotIn("contract: branch=", ew.stdout)
+            pp = subprocess.run([sys.executable, str(tool_py), "pre-pr", "--project", ".", "--help"], cwd=ROOT, capture_output=True, text=True, check=False)
             self.assertEqual(pp.returncode, 0, pp.stderr)
             cell_spec = importlib.util.spec_from_file_location("ce_icc_999", ROOT / "scripts" / "ci" / "installer_contract_cell.py")
             cell_mod = importlib.util.module_from_spec(cell_spec)
             cell_spec.loader.exec_module(cell_mod)
-            m2 = base / "shared-m2"
-            with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MAVEN_REPO_LOCAL": str(m2), "MAVEN_OPTS": "-Xmx512m"}):
-                cell_mod._isolate(base / "iso")
-            self.assertIn("-Xmx512m", cell_mod._FACTOR_ENV["MAVEN_OPTS"])
-            self.assertIn(f"-Dmaven.repo.local={m2}", cell_mod._FACTOR_ENV["MAVEN_OPTS"])
+            m2 = (base / "shared-m2").resolve()
+            prev_env = dict(cell_mod._FACTOR_ENV)
+            try:
+                with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MAVEN_REPO_LOCAL": str(m2), "MAVEN_OPTS": "-Xmx512m"}):
+                    cell_mod._isolate(base / "iso")
+                self.assertIn("-Xmx512m", cell_mod._FACTOR_ENV["MAVEN_OPTS"])
+                self.assertIn(f"-Dmaven.repo.local={m2}", cell_mod._FACTOR_ENV["MAVEN_OPTS"])
+                unsafe_m2 = base / 'm2 "$(id)" space'
+                with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MAVEN_REPO_LOCAL": str(unsafe_m2), "MAVEN_OPTS": "-Xmx512m"}):
+                    cell_mod._isolate(base / "iso-unsafe")
+                self.assertNotIn("MAVEN_OPTS", cell_mod._FACTOR_ENV)
+            finally:
+                cell_mod._FACTOR_ENV.clear()
+                cell_mod._FACTOR_ENV.update(prev_env)
 
 
 if __name__ == "__main__":

@@ -176,15 +176,20 @@ def read_regular_file(path: Path | str, limit: int = 65536) -> bytes:
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
         raise ValueError("limit must be a non-negative int")
     nofollow = getattr(os, "O_NOFOLLOW", 0)
+    before: os.stat_result | None = None
     if nofollow == 0:
         target = Path(path)
+        before = os.lstat(target)
         is_junction = getattr(target, "is_junction", None)
-        if target.is_symlink() or (callable(is_junction) and is_junction()):
+        if stat.S_ISLNK(before.st_mode) or (callable(is_junction) and is_junction()):
             raise OSError(errno.ELOOP, "refusing symlink or junction", str(path))
     flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(str(path), flags)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        opened = os.fstat(fd)
+        if before is not None and not os.path.samestat(before, opened):
+            raise OSError(errno.ELOOP, "path changed during open (TOCTOU)", str(path))
+        if not stat.S_ISREG(opened.st_mode):
             raise ValueError(f"not a regular file: {path}")
         chunks: list[bytes] = []
         total = 0

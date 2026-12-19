@@ -246,6 +246,18 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
     if arguments[:1] == ["--bot-paste"]:
         module = runpy(runtime_module(installed_root, "bot_paste.py"), "_chaos_engine_bot_paste")
         return int(module["main"](arguments[1:]))
+    cleaned_args, flag_sid, direct, orchestrated, contract = _split_entry_flags(list(arguments))
+    if direct and orchestrated:
+        print("entry: --direct and --orchestrated are mutually exclusive", file=sys.stderr)
+        return 2
+    full, project, request, tier, phrase, role = entry_cli(cleaned_args)
+    project_path = Path(project) if project else None
+    overlay_project = project_path or (
+        installed_root.parent if _is_installed_overlay_dir(installed_root.resolve()) else Path.cwd()
+    )
+    if contract:
+        print(entry_contract_line(Path(installed_root), overlay_project), end="")
+        return 0
     try:
         stores = load_stores(installed_root)
         spawn = stores.get("maybe_spawn_refresh")
@@ -256,15 +268,6 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
             spawn(project)
     except (OSError, RuntimeError, ValueError, TypeError):
         pass
-    cleaned_args, flag_sid, direct, orchestrated, contract = _split_entry_flags(list(arguments))
-    if direct and orchestrated:
-        print("entry: --direct and --orchestrated are mutually exclusive", file=sys.stderr)
-        return 2
-    full, project, request, tier, phrase, role = entry_cli(cleaned_args)
-    project_path = Path(project) if project else None
-    if contract:
-        print(entry_contract_line(Path(installed_root), project_path), end="")
-        return 0
     text = entry_output(
         installed_root,
         full=full,
@@ -274,9 +277,6 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         tier=tier,
         record=project_path is not None,
         role=role,
-    )
-    overlay_project = project_path or (
-        installed_root.parent if _is_installed_overlay_dir(installed_root.resolve()) else Path.cwd()
     )
     gate_mod = None
     try:
@@ -332,7 +332,7 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         text += user_overlay.entry_lines(overlay_project)
     except (OSError, RuntimeError, ValueError, TypeError, ImportError):
         pass
-    if not full:
+    if not full and role not in {"worker", "delegate"}:
         text += entry_contract_line(Path(installed_root), overlay_project)
     print(text, end="")
     return 0
@@ -354,7 +354,7 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     """Fast local pre-PR gate running repo hygiene, docs parity, and skill checks."""
     import subprocess
 
-    if arguments and arguments[0] in {"--help", "-h"}:
+    if any(arg in {"--help", "-h"} for arg in arguments):
         print("usage: tool.py pre-pr [--project DIR]")
         return 0
     raw_project, rem = resolve_proj(installed_root, arguments)

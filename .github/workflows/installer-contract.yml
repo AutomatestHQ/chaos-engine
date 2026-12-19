@@ -191,7 +191,7 @@ jobs:
           python-version: "3.14"
 
       - name: Cache Maven repository
-        if: matrix.context == 'consumer-shaft' || matrix.context == 'maven-not-shaft'
+        if: matrix.context == 'consumer-shaft' || matrix.context == 'maven-not-shaft' || matrix.context == 'shaft-dev'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/m2-repository

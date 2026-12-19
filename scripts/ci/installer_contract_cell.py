@@ -405,15 +405,23 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
             t.mkdir(parents=True, exist_ok=True)
             _FACTOR_ENV[ek] = str(t)
     maven_repo_raw = os.environ.get("CHAOS_ENGINE_MAVEN_REPO_LOCAL", "").strip()
-    maven_repo = Path(maven_repo_raw) if maven_repo_raw else (cache_dir / "m2-repository" if cache_dir is not None else None)
+    maven_repo = (
+        Path(maven_repo_raw).expanduser().resolve()
+        if maven_repo_raw
+        else ((cache_dir / "m2-repository").resolve() if cache_dir is not None else None)
+    )
     if maven_repo is not None:
-        maven_repo.mkdir(parents=True, exist_ok=True)
-        flag = f"-Dmaven.repo.local={maven_repo}"
-        if any(ch.isspace() for ch in flag):
-            flag = f'-Dmaven.repo.local="{maven_repo}"'
-        existing = os.environ.get("MAVEN_OPTS", "").strip()
-        if "-Dmaven.repo.local=" not in existing:
-            _FACTOR_ENV["MAVEN_OPTS"] = f"{existing} {flag}".strip()
+        repo_str = str(maven_repo)
+        if any(ch.isspace() or ch in "\"'$`;|&<>\n\r" for ch in repo_str):
+            sys.stderr.write(
+                "installer-contract: skipping MAVEN_OPTS cache for unsafe/whitespace path\n"
+            )
+        else:
+            maven_repo.mkdir(parents=True, exist_ok=True)
+            flag = f"-Dmaven.repo.local={repo_str}"
+            existing = os.environ.get("MAVEN_OPTS", "").strip()
+            if "-Dmaven.repo.local=" not in existing:
+                _FACTOR_ENV["MAVEN_OPTS"] = f"{existing} {flag}".strip()
 
 
 

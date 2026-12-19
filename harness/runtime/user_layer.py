@@ -608,14 +608,27 @@ def _checkout_path(source: Path, relative: str) -> Path:
     return source / relative
 
 
-def _refuse_symlinks(path: Path) -> None:
+def _is_link_or_junction(path: Path) -> bool:
     if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    return bool(callable(is_junction) and is_junction())
+
+
+def _refuse_symlinks(path: Path, *, root: Path | None = None) -> None:
+    if root is not None:
+        cur = root
+        for part in path.relative_to(root).parts:
+            cur = cur / part
+            if _is_link_or_junction(cur):
+                raise ValueError(f"refusing symlink in payload source: {cur}")
+    elif _is_link_or_junction(path):
         raise ValueError(f"refusing symlink in payload source: {path}")
     if path.is_dir():
         for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
             for name in (*dirnames, *filenames):
                 entry = Path(dirpath) / name
-                if entry.is_symlink():
+                if _is_link_or_junction(entry):
                     raise ValueError(f"refusing symlink in payload source: {entry}")
 
 
@@ -623,9 +636,9 @@ def _copy_payload(source: Path, payload: Path) -> None:
     payload.mkdir(parents=True, exist_ok=True)
     for relative in _PAYLOAD_PATHS:
         origin = _checkout_path(source, relative)
-        if not origin.exists() and not origin.is_symlink():
+        if not origin.exists() and not _is_link_or_junction(origin):
             continue
-        _refuse_symlinks(origin)
+        _refuse_symlinks(origin, root=source)
         target = payload / relative
         if origin.is_dir():
             shutil.copytree(origin, target, dirs_exist_ok=True)
@@ -1573,7 +1586,10 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     skills = list_user_skills(project, data=data)
     components: dict[str, dict[str, object]] = {}
 
-    missing = [str(p) for p in (receipt_path, launch, shim) if not p.is_file() or p.is_symlink()]
+    missing = [str(p) for p in (receipt_path, launch, shim) if not p.is_file() or _is_link_or_junction(p)]
+    for parent_dir in (data / "current", data / "bin"):
+        if parent_dir.exists() and _is_link_or_junction(parent_dir):
+            missing.append(str(parent_dir))
     required_payload_files = (
         "hooks/guard.py",
         "tool.py",
@@ -1584,9 +1600,13 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     if payload is None:
         missing.append(str(data / "payload"))
     else:
+        for rel_dir in ("hooks", "scripts", "scripts/ci"):
+            dir_path = payload / rel_dir
+            if dir_path.exists() and _is_link_or_junction(dir_path):
+                missing.append(str(dir_path))
         for rel_req in required_payload_files:
             req_path = payload / rel_req
-            if not req_path.is_file() or req_path.is_symlink():
+            if not req_path.is_file() or _is_link_or_junction(req_path):
                 missing.append(str(req_path))
     if missing:
         components["core"] = {
@@ -1597,7 +1617,11 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     else:
         components["core"] = {"status": "healthy", "detail": f"payload={payload.name}"}
 
-    skill_ok = bool(skills) and (payload is None or (len(skills) >= 2 and (payload / "skills" / "chaos-engine" / "SKILL.md").is_file()))
+    skill_md = (payload / "skills" / "chaos-engine" / "SKILL.md") if payload is not None else None
+    skill_ok = bool(skills) and (
+        payload is None
+        or (len(skills) >= 2 and skill_md is not None and skill_md.is_file() and not _is_link_or_junction(skill_md))
+    )
     components["skills"] = {
         "status": "healthy" if skill_ok else "recovery-required",
         "count": len(skills),
