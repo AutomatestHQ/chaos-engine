@@ -500,14 +500,17 @@ def record_failure(
     raw_command = str(command or "")
     if failure_token in {"env-unavailable", *_IGNORED_FIX_CLASSES} or _non_product_command(raw_command):
         attempted = False
-    fields = {
+    causal_fields = {
         "phase": _bounded_token(phase),
         "target": _bounded_token(target),
         "failureClass": failure_token,
         "platform": _bounded_token(platform),
         "invariant": _bounded_token(invariant),
-        "head": _bounded_token(head),
     }
+    fields = {**causal_fields, "head": _bounded_token(head)}
+    causal_signature = hashlib.sha256(
+        json.dumps(causal_fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()[:24]
     fingerprint = hashlib.sha256(
         json.dumps(fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()[:24]
@@ -516,6 +519,7 @@ def record_failure(
         "kind": "task-failure",
         "failureId": "failure-" + (observation or secrets.token_hex(12)),
         "fingerprint": fingerprint,
+        "causalSignature": causal_signature,
         "attempted": bool(attempted),
         "observedAt": datetime.now(UTC).isoformat(),
         **fields,
@@ -527,6 +531,42 @@ def record_failure(
     if raw_command and attempted:
         entry["command"] = _command_label(raw_command)
     return entry if append_entry(session_id, entry) else None
+
+
+def _causal_integrity_mod():
+    return _ce_load_module(
+        "ce_causal_integrity",
+        Path(__file__).resolve().parent / "_causal_integrity.py",
+        cache=True,
+        check_mtime=True,
+    )
+
+
+FAULT_SIDES = (
+    "prompt-or-skill",
+    "hook-or-guard",
+    "tool-or-cli",
+    "memory-or-brain",
+    "subagent-handoff",
+    "grader-or-test",
+    "environment",
+)
+CLAUSE_STATUSES = frozenset({"supported", "contradicted", "unknown"})
+
+
+def derive_clause_verdict(assessments: object) -> bool | None:
+    return _causal_integrity_mod().derive_clause_verdict(assessments)
+
+
+def _normalize_clause_assessments(raw: object) -> dict[str, str] | list[object]:
+    return _causal_integrity_mod().normalize_clause_assessments(raw, _safe_text)
+
+
+def check_self_patch_integrity(
+    diff_text: str,
+    pre_existing_tests: object = (),
+) -> dict[str, object]:
+    return _causal_integrity_mod().check_self_patch_integrity(diff_text, pre_existing_tests)
 
 
 def mark_non_attempt(session_id: str, failure_id: str, reason: str) -> bool:
@@ -1012,6 +1052,9 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
             "failureFingerprints": sorted(
                 {str(item.get("fingerprint", "manual")) for item in active}
             ),
+            "causalSignatures": sorted(
+                {str(item.get("causalSignature") or item.get("fingerprint", "manual")) for item in active}
+            ),
             "countedCommands": _counted_commands(active),
             "attemptCount": len(active),
             "sessionId": session_id,
@@ -1021,6 +1064,7 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
     if len(active) < 3:
         return None
     fingerprints = [str(item.get("fingerprint", "manual")) for item in active]
+    causal_sigs = [str(item.get("causalSignature") or item.get("fingerprint", "manual")) for item in active]
     same = len(set(fingerprints)) == 1
     if not same:
         counts: dict[str, int] = {}
@@ -1029,8 +1073,17 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
         repeated = [value for value, count in counts.items() if count >= 3]
         if repeated:
             same = len(repeated) == 1
-        elif len(_recent(active, now)) < 3:
-            return None
+        else:
+            recent = _recent(active, now)
+            recent_causal = [str(item.get("causalSignature") or item.get("fingerprint", "manual")) for item in recent]
+            c_counts: dict[str, int] = {}
+            for value in recent_causal:
+                c_counts[value] = c_counts.get(value, 0) + 1
+            repeated_causal = [value for value, count in c_counts.items() if count >= 3]
+            if repeated_causal:
+                same = len(repeated_causal) == 1
+            elif len(recent) < 3:
+                return None
     # Helper agreement leaves this decision unchanged.
     if _unchanged_turns_stall(same) != same:
         same = bool(same)
@@ -1038,6 +1091,7 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
         "depth": "deep" if same else "task",
         "trigger": "repeated-fingerprint" if same else "third-fix",
         "failureFingerprints": sorted({str(item.get("fingerprint", "manual")) for item in active}),
+        "causalSignatures": sorted(set(causal_sigs)),
         "countedCommands": _counted_commands(active),
         "attemptCount": len(active),
         "sessionId": session_id,
@@ -1234,6 +1288,7 @@ def _validate_receipt_shape(receipt: dict) -> None:
         "failedAssumption", "approachesCompared", "chosenExperiment",
         "changedApproach", "proofCommandOrCheck", "proofOutcome",
         "durableDisposition", "issue", "trackingIssues", "noDeferredOrRiskWork",
+        "faultSide", "earliestUnrecoveredStep", "recoveryObserved", "clauseAssessments",
     }
     unknown = set(receipt) - allowed_fields
     if unknown:
@@ -1388,6 +1443,27 @@ def record_receipt(
             entry["noDeferredOrRiskWork"] = False
     elif no_deferred is True:
         entry["noDeferredOrRiskWork"] = True
+    fault_side = receipt.get("faultSide")
+    if fault_side is not None:
+        fs_tok = str(fault_side).strip().casefold()
+        if fs_tok not in FAULT_SIDES:
+            raise ValueError(f"faultSide must be one of {FAULT_SIDES}")
+        entry["faultSide"] = fs_tok
+    earliest_step = receipt.get("earliestUnrecoveredStep")
+    if earliest_step is not None:
+        if isinstance(earliest_step, bool) or not isinstance(earliest_step, int) or earliest_step < 0:
+            raise ValueError("earliestUnrecoveredStep must be a non-negative integer")
+        entry["earliestUnrecoveredStep"] = earliest_step
+    recovery_obs = receipt.get("recoveryObserved")
+    if recovery_obs is not None:
+        if not isinstance(recovery_obs, bool):
+            raise ValueError("recoveryObserved must be a boolean")
+        entry["recoveryObserved"] = recovery_obs
+    clause_assessments = receipt.get("clauseAssessments")
+    if clause_assessments is not None:
+        normalized_clauses = _normalize_clause_assessments(clause_assessments)
+        entry["clauseVerdict"] = derive_clause_verdict(normalized_clauses)
+        entry["clauseAssessments"] = normalized_clauses
     entry["receiptHash"] = _receipt_hash(session_id, entry)
     if not append_entry(session_id, entry):
         raise OSError("could not append reflection receipt")

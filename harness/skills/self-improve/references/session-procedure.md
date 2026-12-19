@@ -105,3 +105,7 @@ Every bullet in that block starts with `shipped:`, `tracked:`, `rejected:`, or `
 `shipped:` and `tracked:` each cite one `https://github.com` pull, issue, or commit URL.
 `rejected:` names a concrete reason; `out of scope`, `later`, and `separate decision` are not reasons.
 `nothing actionable` belongs here only when the block has no `tracked` bullet, no unmarked bullet, and no awaiting-approval bullet.
+
+## Yield Prefilter & Claim Revalidation
+
+When promoting heuristics from a Learning Session, mutate rules via `heuristics.apply_delta` (which archives prior epochs on `claimHash` change and resets `freshConfirmations = 0`). Confirm updated claims on an unexposed `task_key` before promotion via `draft_skill_pr.py`. Rank candidate audits with `yield_stats.evaluate_yield` (treating empty arms as `unavailable`, never `0.0`).

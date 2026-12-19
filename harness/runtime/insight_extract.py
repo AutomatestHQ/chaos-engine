@@ -235,9 +235,12 @@ def _append_insight(
             existing["at"] = int(time.time())
             save_index(document, project)
             return existing
+    from runtime import yield_stats
+
     item = {
         "id": insight_id,
         "text": cleaned,
+        "claimHash": yield_stats.compute_claim_hash(cleaned),
         "kind": kind,
         "importance": INITIAL_IMPORTANCE,
         "at": int(time.time()),
@@ -347,7 +350,11 @@ def apply_operator(
     if op == "EDIT":
         if text is None:
             raise ValueError("EDIT requires text")
-        item["text"] = _sanitize_text(text)
+        from runtime import yield_stats
+
+        cleaned_edit = _sanitize_text(text)
+        item["text"] = cleaned_edit
+        item["claimHash"] = yield_stats.compute_claim_hash(cleaned_edit)
         item["importance"] = _importance(item) + 1
         item["at"] = int(time.time())
         save_index(document, project)

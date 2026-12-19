@@ -655,6 +655,28 @@ def finalize(run_dir: Path) -> dict[str, object]:
         f"Coverage: {kept_count} sessions kept in manifest; "
         f"{len(cited)} cited in map-reduce-verify."
     )
+    try:
+        from runtime import yield_stats
+    except ImportError:
+        import sys as _sys
+        _h = str(Path(__file__).resolve().parents[1])
+        if _h not in _sys.path:
+            _sys.path.insert(0, _h)
+        from runtime import yield_stats
+    raw_cm = verdict.get("confusion") if isinstance(verdict.get("confusion"), dict) else {}
+    tp = int(raw_cm["tp"]) if isinstance(raw_cm.get("tp"), int) and not isinstance(raw_cm.get("tp"), bool) and raw_cm["tp"] >= 0 else 0
+    fp = int(raw_cm["fp"]) if isinstance(raw_cm.get("fp"), int) and not isinstance(raw_cm.get("fp"), bool) and raw_cm["fp"] >= 0 else 0
+    fn = int(raw_cm["fn"]) if isinstance(raw_cm.get("fn"), int) and not isinstance(raw_cm.get("fn"), bool) and raw_cm["fn"] >= 0 else 0
+    tn = int(raw_cm["tn"]) if isinstance(raw_cm.get("tn"), int) and not isinstance(raw_cm.get("tn"), bool) and raw_cm["tn"] >= 0 else 0
+    dft = int(raw_cm["distinctFailedTasks"]) if isinstance(raw_cm.get("distinctFailedTasks"), int) and not isinstance(raw_cm.get("distinctFailedTasks"), bool) and raw_cm["distinctFailedTasks"] >= 0 else 0
+    yield_summary = yield_stats.evaluate_yield(tp, fp, fn, tn, distinct_failed_tasks=dft)
+    actions = sorted(
+        actions,
+        key=lambda a: (
+            0 if a.get("yieldTier") == "GOOD"
+            else (1 if a.get("yieldTier") == "OK" else 2)
+        ),
+    )
     actions_doc = {
         "schemaVersion": 1,
         "kind": "learn-traces-actions",
@@ -664,6 +686,7 @@ def finalize(run_dir: Path) -> dict[str, object]:
         "coverageLine": coverage_line,
         "actions": actions,
         "rejected": rejected,
+        "yieldSummary": yield_summary,
         "policy": {
             "forbidHomeSkills": True,
             "forbiddenPrefixes": list(FORBIDDEN_TARGET_MARKERS),

@@ -419,7 +419,494 @@ _MKTEMP_DIR_RE = re.compile(r"^(?:\$\(|`)mktemp\b")
 _PWD_CMD_RE = re.compile(r"^(?:\$\(|`)(?:pwd(?:\s+-[PL])?|git\s+rev-parse\s+--show-toplevel)(?:\)|`)$")
 
 
-def _positional_shell_script_with_subcommand(rest: list[str], cwd: Path) -> tuple[Path | None, str]:
+_FLAG_LITERAL_RE = re.compile(r"^(?:--[A-Za-z0-9][A-Za-z0-9-]*|-[A-Za-z0-9])$")
+_UNSAFE_FLAG_PRUNE_RE = re.compile(
+    r"(?:\beval\b|\bnameref\b|\bsource\b|\bprintf\s+-v|\b(?:declare|typeset|local)\s+-[A-Za-z]*n\b"
+    r"|\$\{!|\bset\s+--\b|\bshopt\s+-s\s+(?:nocasematch|expand_aliases)\b|\balias\b|^\s*\.\s+)",
+    re.MULTILINE,
+)
+_FALSE_FLAG_INIT_RE = re.compile(r"""^([A-Z_][A-Z0-9_]*)=(0|""|''|false|no)$""")
+_ANY_VAR_ASSIGN_RE = re.compile(r"""^(?:(?:export|local|readonly|declare|typeset)\s+)?([A-Z_][A-Z0-9_]*)[+\-*/%&|^]?=""")
+_CASE_POS1_RE = re.compile(r"""^(?:"\$1"|\$1|"\$\{1\}"|\$\{1\})$""")
+_FALSY_ATOM_TRUTHY_RE = re.compile(
+    r"""^\s*(?:(?:\[\[\s*|\[\s*|test\s+))?(?:"?\$(?:\{([A-Z_][A-Z0-9_]*)\}|([A-Z_][A-Z0-9_]*))"?)\s*(?:==|=|-eq)\s*(?:"?(?:1|true|yes|on)"?)\s*(?:\]\]|\])?\s*$""",
+    re.IGNORECASE,
+)
+_FALSY_ATOM_NONEMPTY_RE = re.compile(
+    r"""^\s*(?:(?:\[\[\s*|\[\s*|test\s+))?(?:-n\s+)?(?:"?\$(?:\{([A-Z_][A-Z0-9_]*)\}|([A-Z_][A-Z0-9_]*))"?)\s*(?:\]\]|\])?\s*$"""
+)
+_ARITH_MUTATE_RE = re.compile(r"""\b([A-Z_][A-Z0-9_]*)\s*(?:[+\-*/%&|^]?=|\+\+|--)|(?:\+\+|--)\s*([A-Z_][A-Z0-9_]*)\b""")
+
+
+def _strip_outer_quotes(token: str) -> str:
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in {"'", '"'}:
+        return token[1:-1]
+    return token
+
+
+def _flag_matches_cli_args(flag: str, cli_args: list[str]) -> bool:
+    if flag.startswith("--"):
+        return any(arg == flag or arg.startswith(flag + "=") for arg in cli_args)
+    if len(flag) == 2 and flag.startswith("-"):
+        ch = flag[1]
+        return any(
+            arg == flag or (arg.startswith("-") and not arg.startswith("--") and ch in arg[1:])
+            for arg in cli_args
+        )
+    return True
+
+
+def _lex_flag_tokens(text: str) -> list[tuple[str, str, int, int]] | None:
+    """Minimal POSIX-like tokenizer for flag-branch reachability; returns None on ambiguity."""
+    tokens: list[tuple[str, str, int, int]] = []
+    pending_hd: list[tuple[str, bool, bool]] = []
+    n = len(text)
+    pos = 0
+    while pos < n:
+        ch = text[pos]
+        if ch in " \t\r":
+            pos += 1
+            continue
+        if ch == "\\" and pos + 1 < n and text[pos + 1] == "\n":
+            pos += 2
+            continue
+        if ch == "\n":
+            tokens.append(("sep", "\n", pos, pos + 1))
+            pos += 1
+            if pending_hd:
+                for delim, strip_tabs, quoted in pending_hd:
+                    if not quoted:
+                        return None
+                    while pos < n:
+                        nl = text.find("\n", pos)
+                        end_line = n if nl == -1 else nl
+                        line = text[pos:end_line]
+                        cmp_line = line.lstrip("\t") if strip_tabs else line
+                        pos = n if nl == -1 else nl + 1
+                        if cmp_line == delim:
+                            break
+                    else:
+                        return None
+                pending_hd.clear()
+            continue
+        if ch == "#":
+            nl = text.find("\n", pos)
+            pos = n if nl == -1 else nl
+            continue
+        if text.startswith(";;&", pos):
+            tokens.append(("sep", ";;&", pos, pos + 3))
+            pos += 3
+            continue
+        if text.startswith((";;", ";&", "&&", "||", "|&"), pos):
+            tok = text[pos : pos + 2]
+            tokens.append(("sep", tok, pos, pos + 2))
+            pos += 2
+            continue
+        if text.startswith("<<<", pos):
+            tokens.append(("op", "<<<", pos, pos + 3))
+            pos += 3
+            continue
+        if text.startswith(("<<-", "<<"), pos):
+            strip_tabs = text.startswith("<<-", pos)
+            pos += 3 if strip_tabs else 2
+            while pos < n and text[pos] in " \t":
+                pos += 1
+            d_start = pos
+            quoted = False
+            buf: list[str] = []
+            while pos < n and text[pos] not in " \t\n;&|()<>":
+                c = text[pos]
+                if c in {"'", '"'}:
+                    quoted = True
+                    q = c
+                    pos += 1
+                    while pos < n and text[pos] != q:
+                        if q == '"' and text[pos] == "\\" and pos + 1 < n:
+                            pos += 1
+                        buf.append(text[pos])
+                        pos += 1
+                    if pos >= n:
+                        return None
+                    pos += 1
+                elif c == "\\" and pos + 1 < n:
+                    quoted = True
+                    buf.append(text[pos + 1])
+                    pos += 2
+                else:
+                    buf.append(c)
+                    pos += 1
+            if not buf:
+                return None
+            pending_hd.append(("".join(buf), strip_tabs, quoted))
+            tokens.append(("op", "heredoc", d_start, pos))
+            continue
+        if ch in ";&|()":
+            tokens.append(("sep", ch, pos, pos + 1))
+            pos += 1
+            continue
+        start = pos
+        if text.startswith("((", pos):
+            depth = 2
+            pos += 2
+            while pos < n and depth > 0:
+                if text[pos] == "(":
+                    depth += 1
+                elif text[pos] == ")":
+                    depth -= 1
+                pos += 1
+            if depth != 0:
+                return None
+            tokens.append(("arith", text[start:pos], start, pos))
+            continue
+        while pos < n and text[pos] not in " \t\r\n;&|()":
+            c = text[pos]
+            if c == "'":
+                end_q = text.find("'", pos + 1)
+                if end_q == -1:
+                    return None
+                pos = end_q + 1
+            elif c == '"':
+                pos += 1
+                while pos < n and text[pos] != '"':
+                    if text[pos] == "\\" and pos + 1 < n:
+                        pos += 2
+                    elif text.startswith("$(", pos):
+                        sub_d = 1
+                        pos += 2
+                        while pos < n and sub_d > 0:
+                            sc = text[pos]
+                            if sc == "\\" and pos + 1 < n:
+                                pos += 2
+                            elif sc == "'":
+                                eq = text.find("'", pos + 1)
+                                if eq == -1:
+                                    return None
+                                pos = eq + 1
+                            elif sc == '"':
+                                pos += 1
+                                while pos < n and text[pos] != '"':
+                                    if text[pos] == "\\" and pos + 1 < n:
+                                        pos += 2
+                                    else:
+                                        pos += 1
+                                if pos >= n:
+                                    return None
+                                pos += 1
+                            elif sc == "(":
+                                sub_d += 1
+                                pos += 1
+                            elif sc == ")":
+                                sub_d -= 1
+                                pos += 1
+                            else:
+                                pos += 1
+                        if sub_d != 0:
+                            return None
+                    else:
+                        pos += 1
+                if pos >= n:
+                    return None
+                pos += 1
+            elif c == "\\" and pos + 1 < n:
+                pos += 2
+            else:
+                pos += 1
+        tokens.append(("word", text[start:pos], start, pos))
+    if pending_hd:
+        return None
+    return tokens
+
+
+def _cond_has_false_flag(cond_text: str, false_flags: dict[str, tuple[str, int]], if_start: int) -> bool:
+    stripped_cond = cond_text.strip().rstrip(";").strip()
+    if not stripped_cond:
+        return False
+    if "||" in stripped_cond or "!" in stripped_cond or "!=" in stripped_cond or "-ne" in stripped_cond or ";" in stripped_cond:
+        return False
+    if re.search(r"(?:\s|^)-o(?:\s|$)", stripped_cond):
+        return False
+    parts = [part.strip() for part in stripped_cond.split("&&") if part.strip()]
+    for part in parts:
+        cleaned = part.strip()
+        if cleaned.startswith("[[") and not cleaned.endswith("]]"):
+            cleaned = cleaned + " ]]"
+        elif cleaned.endswith("]]") and not cleaned.startswith("[["):
+            cleaned = "[[ " + cleaned
+        m = _FALSY_ATOM_TRUTHY_RE.fullmatch(cleaned)
+        if m:
+            var = m.group(1) or m.group(2)
+            info = false_flags.get(var)
+            if info is not None and if_start > info[1]:
+                return True
+            continue
+        m_ne = _FALSY_ATOM_NONEMPTY_RE.fullmatch(cleaned)
+        if m_ne:
+            var = m_ne.group(1) or m_ne.group(2)
+            info = false_flags.get(var)
+            if info is not None and info[0] in {'""', "''"} and if_start > info[1]:
+                return True
+    return False
+
+
+def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> str:
+    """Replace provably unreachable flag-gated ``if ...; then ...`` bodies with ``:`` (fail-closed)."""
+    if not text or cli_args is None:
+        return text
+    non_comment = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+    if _UNSAFE_FLAG_PRUNE_RE.search(non_comment):
+        return text
+    tokens = _lex_flag_tokens(text)
+    if tokens is None:
+        return text
+
+    unmatched_arm_ranges: list[tuple[int, int]] = []
+    brace_depth = 0
+    at_start = True
+    i = 0
+    m = len(tokens)
+    while i < m:
+        kind, val, s, _e = tokens[i]
+        if kind == "sep":
+            if val in {"\n", ";", "&&", "||", "|", "|&", ";;", ";&", ";;&", ")"}:
+                at_start = True
+            i += 1
+            continue
+        if at_start and kind == "word" and val == "{":
+            brace_depth += 1
+            i += 1
+            continue
+        if at_start and kind == "word" and val == "}":
+            brace_depth = max(0, brace_depth - 1)
+            i += 1
+            continue
+        if at_start and brace_depth == 0 and kind == "word" and val == "case":
+            if i + 2 < m and tokens[i + 1][0] == "word" and _CASE_POS1_RE.fullmatch(tokens[i + 1][1]) and tokens[i + 2][0] == "word" and tokens[i + 2][1] == "in":
+                case_arms: list[tuple[int, int]] = []
+                case_has_fallthrough = False
+                j = i + 3
+                while j < m:
+                    while j < m and tokens[j][0] == "sep" and tokens[j][1] == "\n":
+                        j += 1
+                    if j >= m or (tokens[j][0] == "word" and tokens[j][1] == "esac"):
+                        break
+                    if tokens[j][0] == "sep" and tokens[j][1] == "(":
+                        j += 1
+                    pats: list[str] = []
+                    bad_pat = False
+                    while j < m and not (tokens[j][0] == "sep" and tokens[j][1] == ")"):
+                        pk, pv, _, _ = tokens[j]
+                        if pk == "sep" and pv == "|":
+                            j += 1
+                            continue
+                        if pk == "word":
+                            pats.append(_strip_outer_quotes(pv))
+                            j += 1
+                        else:
+                            bad_pat = True
+                            break
+                    if bad_pat or j >= m or not (tokens[j][0] == "sep" and tokens[j][1] == ")"):
+                        case_has_fallthrough = True
+                        break
+                    j += 1
+                    body_start = tokens[j][2] if j < m else len(text)
+                    inner_case = 0
+                    body_end = body_start
+                    term = ""
+                    while j < m:
+                        tk, tv, ts, te = tokens[j]
+                        if tk == "word" and tv == "case":
+                            inner_case += 1
+                        elif tk == "word" and tv == "esac":
+                            if inner_case == 0:
+                                body_end = ts
+                                term = "esac"
+                                break
+                            inner_case -= 1
+                        elif inner_case == 0 and tk == "sep" and tv in {";;", ";&", ";;&"}:
+                            body_end = ts
+                            term = tv
+                            j += 1
+                            break
+                        j += 1
+                    if term in {";&", ";;&"}:
+                        case_has_fallthrough = True
+                    elif term in {";;", "esac"} and pats and all(_FLAG_LITERAL_RE.fullmatch(p) for p in pats):
+                        if not any(_flag_matches_cli_args(p, cli_args) for p in pats):
+                            case_arms.append((body_start, body_end))
+                    if term == "esac":
+                        break
+                if not case_has_fallthrough:
+                    unmatched_arm_ranges.extend(case_arms)
+                i = j + 1
+                at_start = False
+                continue
+        at_start = val in {"do", "then", "else", "elif"} if kind == "word" else False
+        i += 1
+
+    def _in_unmatched_arm(pos: int) -> bool:
+        return any(a <= pos < b for a, b in unmatched_arm_ranges)
+
+    init_info: dict[str, tuple[str, int]] = {}
+    init_counts: dict[str, int] = {}
+    disqualified: set[str] = set()
+    control_depth = 0
+    brace_depth = 0
+    at_start = True
+    i = 0
+    while i < m:
+        kind, val, s, _e = tokens[i]
+        if kind == "sep":
+            if val == "(":
+                control_depth += 1
+            elif val == ")":
+                control_depth = max(0, control_depth - 1)
+            if val in {"\n", ";", "&&", "||", "|", "|&", ";;", ";&", ";;&"}:
+                at_start = True
+            i += 1
+            continue
+        if kind == "arith":
+            for am in _ARITH_MUTATE_RE.finditer(val):
+                disqualified.add(am.group(1) or am.group(2))
+            at_start = False
+            i += 1
+            continue
+        if at_start and kind == "word":
+            if val in {"if", "while", "until", "for", "select", "case"}:
+                control_depth += 1
+                if val in {"for", "select"} and i + 1 < m and tokens[i + 1][0] == "word":
+                    disqualified.add(tokens[i + 1][1])
+                at_start = False
+                i += 1
+                continue
+            if val in {"fi", "done", "esac"}:
+                control_depth = max(0, control_depth - 1)
+                at_start = False
+                i += 1
+                continue
+            if val == "{":
+                brace_depth += 1
+                i += 1
+                continue
+            if val == "}":
+                brace_depth = max(0, brace_depth - 1)
+                i += 1
+                continue
+            if val in {"then", "else", "elif", "do"}:
+                i += 1
+                continue
+            if val in {"unset", "read", "mapfile", "readarray"}:
+                j = i + 1
+                while j < m and tokens[j][0] == "word":
+                    if not tokens[j][1].startswith("-"):
+                        disqualified.add(tokens[j][1])
+                    j += 1
+                i = j
+                at_start = False
+                continue
+            if val in {"export", "local", "readonly", "declare", "typeset"}:
+                j = i + 1
+                while j < m and tokens[j][0] == "word":
+                    m_asg = _ANY_VAR_ASSIGN_RE.match(tokens[j][1])
+                    if m_asg and not _in_unmatched_arm(tokens[j][2]):
+                        disqualified.add(m_asg.group(1))
+                    j += 1
+                i = j
+                at_start = False
+                continue
+            m_false = _FALSE_FLAG_INIT_RE.fullmatch(val)
+            if m_false and control_depth == 0 and brace_depth == 0:
+                var = m_false.group(1)
+                init_counts[var] = init_counts.get(var, 0) + 1
+                init_info[var] = (m_false.group(2), s)
+                i += 1
+                continue
+        if kind == "word" and not val.startswith(("'", '"')):
+            m_any = _ANY_VAR_ASSIGN_RE.match(val)
+            if m_any and not _in_unmatched_arm(s):
+                disqualified.add(m_any.group(1))
+        at_start = False
+        i += 1
+
+    false_flags = {
+        var: info for var, info in init_info.items()
+        if init_counts.get(var) == 1 and var not in disqualified
+    }
+    if not false_flags:
+        return text
+
+    replacements: list[tuple[int, int]] = []
+    at_start = True
+    i = 0
+    while i < m:
+        kind, val, s, _e = tokens[i]
+        if kind == "sep":
+            if val in {"\n", ";", "&&", "||", "|", "|&", ";;", ";&", ";;&", ")"}:
+                at_start = True
+            i += 1
+            continue
+        if at_start and kind == "word" and val == "if":
+            if_start = s
+            cond_start = tokens[i + 1][2] if i + 1 < m else len(text)
+            j = i + 1
+            nested = 0
+            then_idx = -1
+            while j < m:
+                tk, tv, ts, te = tokens[j]
+                if tk == "word" and tv == "if":
+                    nested += 1
+                elif tk == "word" and tv == "fi":
+                    if nested == 0:
+                        break
+                    nested -= 1
+                elif nested == 0 and tk == "word" and tv == "then":
+                    then_idx = j
+                    break
+                j += 1
+            if then_idx < 0:
+                return text
+            cond_text = text[cond_start : tokens[then_idx][2]]
+            body_start = tokens[then_idx][3]
+            k = then_idx + 1
+            nested = 0
+            body_end = -1
+            while k < m:
+                tk, tv, ts, te = tokens[k]
+                if tk == "word" and tv == "if":
+                    nested += 1
+                elif tk == "word" and tv == "fi":
+                    if nested == 0:
+                        body_end = ts
+                        break
+                    nested -= 1
+                elif nested == 0 and tk == "word" and tv in {"elif", "else"}:
+                    body_end = ts
+                    break
+                k += 1
+            if body_end < 0:
+                return text
+            if _cond_has_false_flag(cond_text, false_flags, if_start):
+                replacements.append((body_start, body_end))
+                i = k
+                at_start = True
+                continue
+        at_start = val in {"do", "then", "else", "elif"} if kind == "word" else False
+        i += 1
+
+    if not replacements:
+        return text
+    out: list[str] = []
+    cursor = 0
+    for start, end in replacements:
+        if start < cursor:
+            continue
+        out.append(text[cursor:start])
+        out.append(" : ; ")
+        cursor = end
+    out.append(text[cursor:])
+    return "".join(out)
+
+
+def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | None, str, list[str]]:
     index = 0
     while index < len(rest):
         token = rest[index]
@@ -434,20 +921,26 @@ def _positional_shell_script_with_subcommand(rest: list[str], cwd: Path) -> tupl
             continue
         break
     if index >= len(rest):
-        return None, ""
+        return None, "", []
     candidate = rest[index]
     if not candidate or candidate == "-" or any(ch in candidate for ch in "$`*?\n"):
-        return None, ""
+        return None, "", []
     raw = Path(os.path.expanduser(candidate))
     path = raw if raw.is_absolute() else (cwd / raw)
     try:
         if path.is_symlink() or not path.is_file():
-            return None, ""
+            return None, "", []
         if path.stat().st_size > 256 * 1024:
-            return None, ""
+            return None, "", []
     except OSError:
-        return None, ""
-    subcmd = next((arg for arg in rest[index + 1:] if arg and not arg.startswith("-")), "")
+        return None, "", []
+    cli_args = rest[index + 1 :]
+    subcmd = next((arg for arg in cli_args if arg and not arg.startswith("-")), "")
+    return path, subcmd, cli_args
+
+
+def _positional_shell_script_with_subcommand(rest: list[str], cwd: Path) -> tuple[Path | None, str]:
+    path, subcmd, _ = _positional_shell_invocation(rest, cwd)
     return path, subcmd
 
 
@@ -488,7 +981,14 @@ def _scope_shell_subcommand_body(text: str, subcmd: str) -> str | None:
     return None
 
 
-def _positional_shell_targets(pos_script: Path, subcmd: str, cwd: Path, *, cwd_computed: bool) -> list[tuple[str, bool, int]]:
+def _positional_shell_targets(
+    pos_script: Path,
+    subcmd: str,
+    cwd: Path,
+    *,
+    cwd_computed: bool,
+    cli_args: list[str] | None = None,
+) -> list[tuple[str, bool, int]]:
     try:
         pos_text = pos_script.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -501,6 +1001,8 @@ def _positional_shell_targets(pos_script: Path, subcmd: str, cwd: Path, *, cwd_c
             if not scoped.strip():
                 return []
             pos_text = scoped
+    if cli_args is not None:
+        pos_text = _strip_unreachable_flag_branches(pos_text, cli_args)
     is_clean = _is_clean_tracked_repo_script(pos_script, cwd)
     sub_found, _ = _command_targets(
         pos_text,
@@ -875,16 +1377,17 @@ def _command_targets(
                 sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
                 found.extend(sub_found)
             if not shell_scripts and not cwd_computed:
-                pos_script, subcmd = _positional_shell_script_with_subcommand(rest, cwd)
+                pos_script, subcmd, cli_args = _positional_shell_invocation(rest, cwd)
                 if pos_script is not None:
-                    found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed))
+                    found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args))
             continue
 
         if head.endswith(".sh") and not cwd_computed and not cmd.heredocs and not cmd.here_strings:
-            pos_script = _positional_shell_script([head], cwd)
+            raw_head = next((w for w in cmd.words if os.path.basename(w) == head), head)
+            pos_script = _positional_shell_script([raw_head], cwd)
             if pos_script is not None:
                 subcmd = next((arg for arg in rest if arg and not arg.startswith("-")), "")
-                found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed))
+                found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=rest))
                 continue
 
         if head == "git":

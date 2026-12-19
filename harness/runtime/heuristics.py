@@ -151,12 +151,27 @@ def save_index(document: dict[str, Any], project: Path | None = None) -> Path:
     return path
 
 
+MAX_EPOCH_HISTORY = 8
+MAX_EXPOSED_KEYS = 256
+
+
+def _yield_stats():
+    from runtime import yield_stats
+
+    return yield_stats
+
+
+def _hash_task_key(task_key: str) -> str:
+    return hashlib.sha256(str(task_key or "").strip().encode("utf-8")).hexdigest()[:24]
+
+
 def add_heuristic(
     text: str,
     *,
     source: str = "learning-session",
     origin: str | None = None,
     project: Path | None = None,
+    task_key: str | None = None,
 ) -> dict[str, Any]:
     """Append one privacy-safe heuristic; dedupe by content hash."""
     cleaned = _sanitize_text(text)
@@ -171,9 +186,17 @@ def add_heuristic(
     for existing in items:
         if isinstance(existing, dict) and existing.get("id") == item_id:
             return existing
+    exposed: list[str] = []
+    if task_key and str(task_key).strip():
+        exposed.append(_hash_task_key(task_key))
     item = {
         "id": item_id,
         "text": cleaned,
+        "claimHash": _yield_stats().compute_claim_hash(cleaned),
+        "exposedTaskKeys": exposed,
+        "freshConfirmations": 0,
+        "revalidationRequired": False,
+        "epochHistory": [],
         "source": source_name,
         "at": int(time.time()),
         "helpful": 0,
@@ -216,6 +239,7 @@ def record_feedback(
     outcome: str,
     *,
     project: Path | None = None,
+    task_key: str | None = None,
 ) -> dict[str, Any]:
     """Increment helpful or harmful on one playbook item (#6532)."""
     name = str(outcome or "").strip().casefold()
@@ -227,6 +251,16 @@ def record_feedback(
     # Normalize the sibling counter so legacy items persist both keys.
     item["helpful"] = _counter(item, "helpful")
     item["harmful"] = _counter(item, "harmful")
+    if task_key and str(task_key).strip():
+        tk_hash = _hash_task_key(task_key)
+        exposed = list(item.get("exposedTaskKeys") or [])
+        if tk_hash not in exposed:
+            exposed.append(tk_hash)
+            item["exposedTaskKeys"] = exposed[-MAX_EXPOSED_KEYS:]
+            if name == "helpful":
+                item["freshConfirmations"] = _counter(item, "freshConfirmations") + 1
+                if item.get("revalidationRequired"):
+                    item["revalidationRequired"] = False
     save_index(document, project)
     return item
 
@@ -237,10 +271,25 @@ def apply_delta(
     text: str,
     project: Path | None = None,
 ) -> dict[str, Any]:
-    """Replace playbook item text in place; keep id, counters, and provenance (#6532)."""
+    """Replace playbook item text in place; archive prior epoch when claimHash changes."""
     cleaned = _sanitize_text(text)
     document = load_index(project)
     item = _find_item(document, item_id)
+    old_hash = str(item.get("claimHash") or _yield_stats().compute_claim_hash(str(item.get("text") or "")))
+    new_hash = _yield_stats().compute_claim_hash(cleaned)
+    if old_hash != new_hash:
+        history = list(item.get("epochHistory") or [])
+        history.append(
+            {
+                "claimHash": old_hash,
+                "helpful": _counter(item, "helpful"),
+                "harmful": _counter(item, "harmful"),
+            }
+        )
+        item["epochHistory"] = history[-MAX_EPOCH_HISTORY:]
+        item["freshConfirmations"] = 0
+        item["revalidationRequired"] = True
+    item["claimHash"] = new_hash
     item["text"] = cleaned
     item["at"] = int(time.time())
     item["helpful"] = _counter(item, "helpful")

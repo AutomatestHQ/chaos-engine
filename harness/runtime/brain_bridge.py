@@ -430,6 +430,216 @@ def sync_vault_links(project: Path) -> dict[str, Any]:
     return {"ok": True, "pages": len(notes), "triples": len(rows)}
 
 
+FAULT_SIDES = (
+    "prompt-or-skill",
+    "hook-or-guard",
+    "tool-or-cli",
+    "memory-or-brain",
+    "subagent-handoff",
+    "grader-or-test",
+    "environment",
+)
+MEMORY_FAULT_MODES = (
+    "missed-write",
+    "state-staleness",
+    "overgeneralization",
+    "rationale-erosion",
+    "pollution",
+    "redundancy",
+    "missed-read",
+    "following-failure",
+    "subagent-handoff-loss",
+)
+MAX_BLAST_RADIUS_NODES = 200
+
+
+def validate_fault_side(fault_side: str) -> str:
+    value = str(fault_side or "").strip().casefold()
+    if value not in FAULT_SIDES:
+        raise ValueError(f"fault_side must be one of {FAULT_SIDES}")
+    return value
+
+
+def validate_memory_fault_mode(memory_mode: str) -> str:
+    value = str(memory_mode or "").strip().casefold()
+    if value not in MEMORY_FAULT_MODES:
+        raise ValueError(f"memory_mode must be one of {MEMORY_FAULT_MODES}")
+    return value
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def record_causal_root_cause(
+    project: Path,
+    *,
+    anchor: str,
+    root_cause: str,
+    mitigation: str = "",
+    fault_side: str = "tool-or-cli",
+    memory_mode: str | None = None,
+    wing: str = "chaosbrain",
+    room: str = "rca",
+    origin: str = "learning-session",
+) -> dict[str, Any]:
+    """Record privacy-scrubbed, provenance-checked causal root-cause & mitigation triples."""
+    fs = validate_fault_side(fault_side)
+    mm = validate_memory_fault_mode(memory_mode) if memory_mode is not None else None
+    from runtime import memory_provenance, retro_distill
+
+    prov_item = memory_provenance.stamp_fields(origin=origin)
+    if not memory_provenance.is_retrievable(prov_item):
+        return {"ok": False, "reason": "untrusted-origin", "origin": prov_item.get("origin", origin)}
+
+    canon_anchor = canonical_anchor(anchor) if "::" in anchor else str(anchor or "").strip()
+    clean_cause = retro_distill.scrub_distill_text(root_cause)
+    clean_mit = retro_distill.scrub_distill_text(mitigation) if mitigation else ""
+    if not canon_anchor or not clean_cause:
+        return {"ok": False, "reason": "empty-anchor-or-cause"}
+
+    triples_written: list[dict[str, Any]] = [
+        kg_record(project, subject=canon_anchor, predicate="caused_by", obj=clean_cause, wing=wing, room=room),
+        kg_record(project, subject=canon_anchor, predicate=f"fault_side:{fs}", obj=clean_cause, wing=wing, room=room),
+    ]
+    if mm:
+        triples_written.append(
+            kg_record(project, subject=canon_anchor, predicate=f"memory_mode:{mm}", obj=clean_cause, wing=wing, room=room)
+        )
+    if clean_mit:
+        triples_written.append(
+            kg_record(project, subject=canon_anchor, predicate="mitigated_by", obj=clean_mit, wing=wing, room=room)
+        )
+    ok = all(bool(t.get("ok")) for t in triples_written)
+    return {
+        "ok": ok,
+        "anchor": canon_anchor,
+        "fault_side": fs,
+        "memory_mode": mm,
+        "origin": prov_item.get("origin", origin),
+        "triples": triples_written,
+    }
+
+
+def query_causal_blast_radius(
+    db_path: Path,
+    graph_path: Path,
+    anchor: str,
+    max_hops: int = 2,
+) -> dict[str, Any]:
+    """Join provenance-filtered KG causal triples with 1-2 hop Graphify AST neighbors (EXTRACTED before INFERRED)."""
+    from collections import deque
+    from runtime import memory_provenance
+
+    try:
+        hops_raw = 2 if isinstance(max_hops, bool) else int(max_hops or 2)
+    except (TypeError, ValueError):
+        hops_raw = 2
+    hops_cap = max(1, min(hops_raw, 2))
+    canon = canonical_anchor(anchor) if "::" in anchor else str(anchor or "").strip()
+    db_p = Path(db_path)
+    triples: list[dict[str, Any]] = []
+    if canon and db_p.is_file():
+        like_pat = f"%{_escape_like(canon)}%"
+        try:
+            with contextlib.closing(_connect_ro(db_p)) as connection:
+                q_rows = connection.execute(
+                    "SELECT subject, predicate, object, wing, room FROM triples "
+                    "WHERE (valid_to IS NULL OR valid_to = '') "
+                    "AND (predicate = 'trust:quarantined' OR predicate LIKE 'origin:%' OR LOWER(COALESCE(wing,'')) = 'quarantined' OR LOWER(COALESCE(room,'')) IN ('web','tool-output','other-agent','unknown','org-hub'))"
+                ).fetchall()
+                quarantined_pairs: set[tuple[str, str]] = set()
+                quarantined_subjects: set[str] = set()
+                for qs, qp, qo, qw, qr in q_rows:
+                    qp_s = str(qp or "")
+                    qw_s = str(qw or "").strip().casefold()
+                    qr_s = str(qr or "").strip().casefold()
+                    if qp_s == "trust:quarantined":
+                        if qo:
+                            quarantined_pairs.add((str(qs), str(qo)))
+                        else:
+                            quarantined_subjects.add(str(qs))
+                    elif qp_s.startswith("origin:"):
+                        orig = qp_s.split(":", 1)[1].strip()
+                        if not memory_provenance.is_retrievable({"origin": orig}):
+                            if qo:
+                                quarantined_pairs.add((str(qs), str(qo)))
+                            else:
+                                quarantined_subjects.add(str(qs))
+                    elif qw_s == "quarantined" or (qr_s and not memory_provenance.is_retrievable({"origin": qr_s})):
+                        quarantined_pairs.add((str(qs), str(qo)))
+
+                rows = connection.execute(
+                    "SELECT subject, predicate, object, wing, room, valid_to FROM triples "
+                    "WHERE (subject = ? OR object = ? OR subject LIKE ? ESCAPE '\\' OR object LIKE ? ESCAPE '\\') "
+                    "AND (valid_to IS NULL OR valid_to = '') LIMIT 100",
+                    (canon, canon, like_pat, like_pat),
+                ).fetchall()
+                for s, p, o, w, r, v in rows:
+                    p_s = str(p or "")
+                    w_s = str(w or "").strip().casefold()
+                    r_s = str(r or "").strip().casefold()
+                    if p_s == "trust:quarantined" or w_s == "quarantined":
+                        continue
+                    if p_s.startswith("origin:") and not memory_provenance.is_retrievable({"origin": p_s.split(":", 1)[1]}):
+                        continue
+                    if r_s in memory_provenance.UNTRUSTED_ORIGINS or r_s == memory_provenance.ORG_HUB_ORIGIN:
+                        continue
+                    if str(s) in quarantined_subjects or (str(s), str(o)) in quarantined_pairs:
+                        continue
+                    triples.append({"subject": s, "predicate": p, "object": o, "wing": w, "room": r, "valid_to": v})
+        except sqlite3.Error:
+            triples = []
+
+    neighbors: list[dict[str, Any]] = []
+    gp = Path(graph_path)
+    if canon and gp.is_file() and not gp.is_symlink():
+        try:
+            raw = json.loads(gp.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            raw = {}
+        links = raw.get("links") or raw.get("edges") or [] if isinstance(raw, dict) else []
+        adj: dict[str, list[tuple[str, str]]] = {}
+        for link in links:
+            if not isinstance(link, dict):
+                continue
+            src = str(link.get("source") or "").strip()
+            dst = str(link.get("target") or "").strip()
+            conf = str(link.get("confidence") or link.get("kind") or "INFERRED").upper()
+            if src and dst:
+                adj.setdefault(src, []).append((dst, conf))
+                adj.setdefault(dst, []).append((src, conf))
+        visited: dict[str, dict[str, Any]] = {}
+        frontier: deque[tuple[str, int]] = deque([(canon, 0)])
+        seen = {canon}
+        while frontier and len(visited) < MAX_BLAST_RADIUS_NODES:
+            node, depth = frontier.popleft()
+            if depth >= hops_cap:
+                continue
+            edge_list = sorted(
+                adj.get(node, []),
+                key=lambda pair: (0 if pair[1] == "EXTRACTED" else 1, pair[0]),
+            )
+            for nxt, conf in edge_list:
+                if nxt in seen:
+                    continue
+                seen.add(nxt)
+                visited[nxt] = {"node": nxt, "hop": depth + 1, "confidence": conf, "via": node}
+                frontier.append((nxt, depth + 1))
+                if len(visited) >= MAX_BLAST_RADIUS_NODES:
+                    break
+        neighbors = sorted(
+            visited.values(),
+            key=lambda item: (0 if item["confidence"] == "EXTRACTED" else 1, item["hop"], item["node"]),
+        )
+    return {
+        "anchor": canon,
+        "max_hops": hops_cap,
+        "triples": triples,
+        "neighbors": neighbors,
+    }
+
+
 def explain_with_context(project: Path, symbol: str, *, wing: str | None = None, room: str | None = None) -> dict[str, Any]:
     """One object joining a Graphify explain with MemPalace triples and wiki vault anchors."""
     anchor = canonical_anchor(symbol) if "::" in symbol else symbol
@@ -465,7 +675,15 @@ def explain_with_context(project: Path, symbol: str, *, wing: str | None = None,
         except sqlite3.Error:
             decisions = {**decisions, "degraded": True}
     degraded = bool(structural.get("degraded") or decisions.get("degraded"))
-    return {"structural": structural, "decisions": decisions, "tunnels": tunnels, "vault_notes": _vault_anchor_notes(project, symbol), "degraded": degraded}
+    causal = query_causal_blast_radius(database, _resolve_graph_path(project), anchor, max_hops=2)
+    return {
+        "structural": structural,
+        "decisions": decisions,
+        "tunnels": tunnels,
+        "vault_notes": _vault_anchor_notes(project, symbol),
+        "causal_blast_radius": causal,
+        "degraded": degraded,
+    }
 
 
 def chaosbrain_writeback(project: Path, retro_summary: dict[str, Any] | str) -> dict[str, Any]:
