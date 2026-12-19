@@ -1445,10 +1445,31 @@ def _write_kmw_prefs(project: Path, *, init_kg: bool, init_memory: bool) -> None
     if is_link_or_reparse(state_dir) or is_link_or_reparse(prefs_path):
         raise ValueError("kmw prefs path is a link or reparse point")
     payload = json.dumps({"mempalace": bool(init_kg), "memory": bool(init_memory)}, sort_keys=True) + "\n"
+    writer = None
+    try:
+        writer = _load_stores_module().get("_atomic_write_text")
+    except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
+        writer = None
+    if callable(writer):
+        writer(prefs_path, payload)
+        return
+    import stat
+
+    existing_mode: int | None = None
+    try:
+        st = os.lstat(prefs_path)
+        if stat.S_ISREG(st.st_mode):
+            existing_mode = stat.S_IMODE(st.st_mode) & 0o777
+    except FileNotFoundError:
+        pass
+    mode = 0o644 if existing_mode is None else existing_mode
     tmp = state_dir / f".kmw-prefs.json.{os.getpid()}.{secrets.token_hex(6)}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(tmp, flags, mode)
     try:
         try:
+            if existing_mode is not None and hasattr(os, "fchmod"):
+                os.fchmod(fd, existing_mode)
             handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
         except BaseException:
             os.close(fd)

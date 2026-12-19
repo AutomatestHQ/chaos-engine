@@ -120,6 +120,69 @@ def _expr_truthiness(node: ast.expr, depth: int = 0) -> bool | None:
     return None
 
 
+def _paren_delta(text: str) -> int:
+    depth = 0
+    quote = ""
+    escaped = False
+    for ch in text:
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = ""
+            continue
+        if ch == "#":
+            break
+        if ch in {"'", '"'}:
+            quote = ch
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+    return depth
+
+
+def _is_nontrivial_assert_stmt(stmt: ast.stmt) -> bool:
+    if isinstance(stmt, ast.Assert):
+        return _expr_truthiness(stmt.test) is not True
+    if isinstance(stmt, ast.With):
+        for item in stmt.items:
+            ctx = item.context_expr
+            if isinstance(ctx, ast.Call) and isinstance(ctx.func, ast.Attribute) and isinstance(ctx.func.value, ast.Name):
+                if (ctx.func.value.id == "self" and ctx.func.attr.startswith("assertRaises")) or (
+                    ctx.func.value.id == "pytest" and ctx.func.attr == "raises"
+                ):
+                    return True
+        return False
+    if (
+        isinstance(stmt, ast.Expr)
+        and isinstance(stmt.value, ast.Call)
+        and isinstance(stmt.value.func, ast.Attribute)
+        and isinstance(stmt.value.func.value, ast.Name)
+    ):
+        owner, name, args = stmt.value.func.value.id, stmt.value.func.attr, stmt.value.args
+        if owner == "pytest" and name == "raises":
+            return True
+        if owner == "self":
+            if name == "fail" or name.startswith("assertRaises"):
+                return True
+            if name == "assertTrue":
+                return not args or _expr_truthiness(args[0]) is not True
+            if name == "assertFalse":
+                return not args or _expr_truthiness(args[0]) is not False
+            if name in {"assertEqual", "assertIs"} and len(args) >= 2:
+                return not (_is_pure_expr(args[0]) and _is_pure_expr(args[1]) and ast.dump(args[0]) == ast.dump(args[1]))
+            if name == "assertNotEqual" and len(args) >= 2 and isinstance(args[0], ast.Constant) and isinstance(args[1], ast.Constant):
+                return not bool(args[0].value != args[1].value)
+            if name == "assertIsNot" and len(args) >= 2 and isinstance(args[0], ast.Constant) and isinstance(args[1], ast.Constant):
+                return not (args[0].value is not args[1].value)
+            if name.startswith("assert"):
+                return True
+    return False
+
+
 def _is_trivial_assert(body: str) -> bool:
     code = body.strip()
     try:
@@ -133,30 +196,7 @@ def _is_trivial_assert(body: str) -> bool:
         rhs = no_comment[len("assert ") :].split(",", 1)[0].strip()
         parts = [p.strip() for p in re.split(r"\s+and\s+", rhs) if p.strip()]
         return bool(parts) and all(_TRIVIAL_CONJUNCT_RE.fullmatch(p) for p in parts)
-    if len(tree.body) != 1:
-        return False
-    stmt = tree.body[0]
-    if isinstance(stmt, ast.Assert):
-        return _expr_truthiness(stmt.test) is True
-    if (
-        isinstance(stmt, ast.Expr)
-        and isinstance(stmt.value, ast.Call)
-        and isinstance(stmt.value.func, ast.Attribute)
-        and isinstance(stmt.value.func.value, ast.Name)
-        and stmt.value.func.value.id == "self"
-    ):
-        name, args = stmt.value.func.attr, stmt.value.args
-        if name == "assertTrue" and args:
-            return _expr_truthiness(args[0]) is True
-        if name == "assertFalse" and args:
-            return _expr_truthiness(args[0]) is False
-        if name in {"assertEqual", "assertIs"} and len(args) >= 2:
-            return _is_pure_expr(args[0]) and _is_pure_expr(args[1]) and ast.dump(args[0]) == ast.dump(args[1])
-        if name == "assertNotEqual" and len(args) >= 2 and isinstance(args[0], ast.Constant) and isinstance(args[1], ast.Constant):
-            return bool(args[0].value != args[1].value)
-        if name == "assertIsNot" and len(args) >= 2 and isinstance(args[0], ast.Constant) and isinstance(args[1], ast.Constant):
-            return args[0].value is not args[1].value
-    return False
+    return not any(_is_nontrivial_assert_stmt(stmt) for stmt in tree.body)
 
 
 def derive_clause_verdict(assessments: object) -> bool | None:
@@ -333,6 +373,17 @@ def _parse_diff_git_paths(line: str) -> tuple[str, str]:
             return (_clean_diff_path(parts[2]) if len(parts) >= 3 else ""), (_clean_diff_path(parts[3]) if len(parts) >= 4 else "")
         except ValueError:
             pass
+    if body.startswith("a/"):
+        pos = 0
+        while True:
+            idx = body.find(" b/", pos)
+            if idx < 0:
+                break
+            cand = body[2:idx]
+            if cand and body == f"a/{cand} b/{cand}":
+                cleaned = _clean_diff_path(f"a/{cand}")
+                return cleaned, cleaned
+            pos = idx + 1
     parts = body.split(" b/", 1)
     if len(parts) == 2:
         return _clean_diff_path(parts[0]), _clean_diff_path("b/" + parts[1])
@@ -363,6 +414,19 @@ def check_self_patch_integrity(
     hunk_removed_census: list[int] = []
     hunk_added_census: list[int] = []
     budget_flagged = False
+    pending_assert_lines: list[str] = []
+    pending_paren_depth = 0
+
+    def _flush_pending_assert() -> None:
+        nonlocal added_asserts, pending_paren_depth
+        if not pending_assert_lines:
+            return
+        combined = "\n".join(pending_assert_lines)
+        unclosed = pending_paren_depth > 0
+        pending_assert_lines.clear()
+        pending_paren_depth = 0
+        if not unclosed and not _is_trivial_assert(combined):
+            added_asserts += 1
 
     def _census_ok(loosened_vals: list[int | None]) -> bool:
         pos_added = [c for c in hunk_added_census if c > 0]
@@ -372,12 +436,15 @@ def check_self_patch_integrity(
         if hunk_removed_census and best_added < max(hunk_removed_census):
             return False
         for new_val in loosened_vals:
-            if new_val is not None and new_val >= 10000 and best_added < new_val // 10:
-                return False
+            if new_val is not None and new_val > 0:
+                floor = new_val // 2 if new_val >= 10000 else max(1, new_val // 20)
+                if best_added < floor:
+                    return False
         return True
 
     def _flush_hunk() -> None:
         nonlocal budget_flagged
+        _flush_pending_assert()
         if not current_file or budget_flagged:
             return
         loosened_vals: list[int | None] = []
@@ -483,6 +550,8 @@ def check_self_patch_integrity(
                 cm = _CENSUS_MARKER_RE.search(stripped)
                 if cm:
                     hunk_added_census.append(int(cm.group(1)))
+                if pending_assert_lines:
+                    pending_assert_lines.append(body)
                 continue
             if _is_test_path(current_file, pre_tests) and _SKIP_MARKER_RE.search(body):
                 findings.append(
@@ -492,8 +561,18 @@ def check_self_patch_integrity(
                         "detail": body.strip()[:120],
                     }
                 )
-            if _ASSERT_LINE_RE.search(body) and not _is_trivial_assert(body):
-                added_asserts += 1
+            if pending_assert_lines:
+                pending_assert_lines.append(body)
+                pending_paren_depth += _paren_delta(body)
+                if pending_paren_depth <= 0:
+                    _flush_pending_assert()
+            elif _ASSERT_LINE_RE.search(body):
+                delta = _paren_delta(body)
+                if delta > 0:
+                    pending_assert_lines.append(body)
+                    pending_paren_depth = delta
+                elif not _is_trivial_assert(body):
+                    added_asserts += 1
             bval = _extract_budget_value(body)
             if bval is not None:
                 key, val = bval
@@ -504,6 +583,7 @@ def check_self_patch_integrity(
                 else:
                     hunk_added_budgets[key] = max(hunk_added_budgets[key], val)  # type: ignore[type-var]
         elif line.startswith("-"):
+            _flush_pending_assert()
             body = line[1:]
             stripped = body.lstrip()
             if stripped.startswith("#"):
@@ -522,6 +602,12 @@ def check_self_patch_integrity(
                     hunk_removed_budgets[key] = None
                 else:
                     hunk_removed_budgets[key] = min(hunk_removed_budgets[key], val)  # type: ignore[type-var]
+        elif not in_header and pending_assert_lines and line.startswith(" "):
+            body = line[1:]
+            pending_assert_lines.append(body)
+            pending_paren_depth += _paren_delta(body)
+            if pending_paren_depth <= 0:
+                _flush_pending_assert()
     _flush_file()
     return {
         "ok": not findings,

@@ -347,6 +347,14 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     (nongit / "scripts" / "ci" / "check_repo_hygiene.py").write_text("# 999 slack\nSIZE_CAP = 1000\n", encoding="utf-8")
     assert hygiene.size_cap_comment_failures(nongit, 100, byte_cap=1000)
     assert not hygiene.size_cap_comment_failures(nongit, 1, byte_cap=1000)
+    (nongit / "scripts" / "ci" / "check_repo_hygiene.py").write_text(
+        "# 2026-12-18: 999 slack\n# 2026-12-19: 900 slack\nSIZE_CAP = 1000\n", encoding="utf-8"
+    )
+    assert not hygiene.size_cap_comment_failures(nongit, 100, byte_cap=1000)
+    (nongit / "scripts" / "ci" / "check_repo_hygiene.py").write_text(
+        "# 2026-12-18: 900 slack\n# 2026-12-19: 999 slack\nSIZE_CAP = 1000\n", encoding="utf-8"
+    )
+    assert hygiene.size_cap_comment_failures(nongit, 100, byte_cap=1000)
     (nongit / "tests" / "scripts").mkdir(parents=True)
     (nongit / "tests" / "scripts" / "quarantine.txt").write_text("tests/scripts/test_a.py\n", encoding="utf-8")
     q_count, q_fail = hygiene.quarantine_audit(nongit)

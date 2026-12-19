@@ -47,8 +47,13 @@ def _load_common():
     try:
         import runtime.common as module
     except ImportError:
-        module = _ce_load_module("runtime.common", Path(__file__).resolve().parent / "common.py", cache=True)
-    return module
+        module = None
+    if module is not None and hasattr(module, "KG_COMPANION_FILES") and hasattr(module, "is_kg_only_palace"):
+        return module
+    here = Path(__file__).resolve()
+    path = (here.parents[1] if here.parent.name.endswith("_parts") else here.parent) / "common.py"
+    key = f"_ce_common_{hashlib.sha256(str(path).encode('utf-8')).hexdigest()[:12]}"
+    return _ce_load_module(key, path, cache=True)
 
 
 is_link_or_reparse = _load_common().is_link_or_reparse

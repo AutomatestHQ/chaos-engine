@@ -337,6 +337,51 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         self.assertFalse(reflection.check_self_patch_integrity(decr_census)["ok"])
 
+        # R2 Adv fixes: multi-stmt trivial assert, multiline trivial assert, deleted ' b/' path, forged sub-10k and 100M census.
+        semi_triv = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1 @@\n-    self.assertEqual(a, b)\n+    assert " + "True; pass\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(semi_triv, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+            "assertion-deleted",
+        )
+        multi_triv = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1,3 @@\n-    self.assertEqual(a, b)\n+    assert (\n+        " + "1 == 1\n+    )\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(multi_triv, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+            "assertion-deleted",
+        )
+        multi_real = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1,3 @@\n-    self.assertEqual(a, b)\n+    assert (\n+        a == b\n+    )\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(multi_real, ["tests/scripts/test_old.py"])["ok"])
+        del_b_path = (
+            "diff --git a/tests/sub b/test_x.py b/tests/sub b/test_x.py\n"
+            "deleted file mode 100644\n"
+        )
+        res_del_b = reflection.check_self_patch_integrity(del_b_path)
+        self.assertEqual(res_del_b["findings"][0]["code"], "deleted-test-file")
+        self.assertEqual(res_del_b["findings"][0]["file"], "tests/sub b/test_x.py")
+        sub10k_forged = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n-SIZE_CAP = 100\n+# Measured census 1\n+SIZE_CAP = 9999\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(sub10k_forged)["ok"])
+        huge_forged = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n-SIZE_CAP = 20082688\n+# Measured census 10000000\n+SIZE_CAP = 100000000\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(huge_forged)["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

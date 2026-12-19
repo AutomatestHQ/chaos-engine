@@ -22,14 +22,18 @@ KG_COMPANION_FILES = frozenset({
 
 
 def is_kg_only_palace(palace: Path) -> bool:
-    """True when ``palace`` is a non-empty dir holding only regular KG companion files."""
+    """True when ``palace`` is a non-empty dir holding ``knowledge_graph.sqlite3`` and only regular KG companion files."""
     try:
         if is_link_or_reparse(palace) or not palace.is_dir():
             return False
         children = list(palace.iterdir())
-        return bool(children) and all(
-            c.name in KG_COMPANION_FILES and not is_link_or_reparse(c) and c.is_file()
-            for c in children
+        return (
+            bool(children)
+            and any(c.name == "knowledge_graph.sqlite3" for c in children)
+            and all(
+                c.name in KG_COMPANION_FILES and not is_link_or_reparse(c) and c.is_file()
+                for c in children
+            )
         )
     except OSError:
         return False
