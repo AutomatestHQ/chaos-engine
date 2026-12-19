@@ -1282,10 +1282,8 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
         rest_masks = _suffix_masks(payload.words, rest, payload.word_masks)
         clean_args = _drop_git_options(rest, rest_masks)
         wt_targets, forced = _git_worktree_remove_targets(clean_args)
-        if not wt_targets:
-            if not clean_args or clean_args[0][0] != "fetch":
-                merge_ctx = None
-            continue
+        if not wt_targets and (not clean_args or clean_args[0][0] != "fetch"):
+            merge_ctx = None
         for raw_wt, mask in wt_targets:
             if seg_computed and _needs_computed_cwd([raw_wt]):
                 return "cannot verify computed git worktree path"
