@@ -504,3 +504,186 @@ def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None 
     tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, stale_path)
     return payload
+
+
+KMW_EXCLUDE_START = "# CHAOSENGINE-KMW:START"
+KMW_EXCLUDE_END = "# CHAOSENGINE-KMW:END"
+KMW_EXCLUDE_PATTERNS = (
+    ".chaos-engine-user/",
+    ".chaos-engine-state/",
+    ".memory/",
+    ".mempalace/",
+    "graphify-out/",
+    ".agents/",
+)
+
+
+def _is_protected_kmw_checkout(project: Path) -> bool:
+    items = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
+    if not items:
+        return False
+    try:
+        resolved = project.resolve()
+    except OSError:
+        resolved = project
+    for item in items:
+        cand = Path(item)
+        if project == cand:
+            return True
+        try:
+            cand_resolved = cand.resolve()
+        except OSError:
+            continue
+        if resolved == cand_resolved or cand_resolved in resolved.parents:
+            return True
+    return False
+
+
+def _norm_exclude_entry(line: str) -> str:
+    text = line.strip()
+    if not text or text.startswith("#") or text.startswith("!"):
+        return ""
+    return text.strip("/")
+
+
+def _split_marked_block(text: str, start: str, end: str) -> tuple[str, list[str]]:
+    if start not in text or end not in text:
+        return text, []
+    begin = text.index(start)
+    end_pos = text.find(end, begin + len(start))
+    if end_pos < 0:
+        return text, []
+    finish = end_pos + len(end)
+    if text[finish:finish + 1] == "\n":
+        finish += 1
+    inner = [ln.strip() for ln in text[begin + len(start):end_pos].splitlines() if ln.strip()]
+    return text[:begin] + text[finish:], inner
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def ensure_kmw_exclude(project: Path) -> dict[str, object]:
+    """Ensure local git ``info/exclude`` covers KMW and overlay dirs without editing ``.gitignore``."""
+    common = resolve_common_dir(Path(project))
+    if common is None:
+        return {"status": "skipped", "reason": "not-git"}
+    excl = common / "info" / "exclude"
+    if excl.parent.is_symlink() or excl.is_symlink():
+        return {"status": "skipped", "reason": "symlink", "path": str(excl)}
+    try:
+        existing = excl.read_text(encoding="utf-8") if excl.is_file() else ""
+        present = {norm for ln in existing.splitlines() if (norm := _norm_exclude_entry(ln))}
+        missing = [pat for pat in KMW_EXCLUDE_PATTERNS if _norm_exclude_entry(pat) not in present]
+        if not missing:
+            return {"status": "ok", "wrote": False, "path": str(excl), "added": []}
+        kept, block_items = _split_marked_block(existing, KMW_EXCLUDE_START, KMW_EXCLUDE_END)
+        entries = list(dict.fromkeys([*block_items, *missing]))
+        if kept and not kept.endswith("\n"):
+            kept += "\n"
+        block = "\n".join([KMW_EXCLUDE_START, *entries, KMW_EXCLUDE_END]) + "\n"
+        _atomic_write_text(excl, kept + block)
+        return {"status": "ok", "wrote": True, "path": str(excl), "added": missing}
+    except OSError as exc:
+        return {"status": "skipped", "reason": "readonly", "detail": str(exc)}
+
+
+def remove_kmw_exclude(project: Path) -> bool:
+    """Remove only the ``CHAOSENGINE-KMW`` block from local git ``info/exclude``."""
+    common = resolve_common_dir(Path(project))
+    if common is None:
+        return False
+    excl = common / "info" / "exclude"
+    if excl.parent.is_symlink() or excl.is_symlink() or not excl.is_file():
+        return False
+    try:
+        existing = excl.read_text(encoding="utf-8")
+        kept, _ = _split_marked_block(existing, KMW_EXCLUDE_START, KMW_EXCLUDE_END)
+        if kept == existing:
+            return False
+        _atomic_write_text(excl, kept)
+        return True
+    except OSError:
+        return False
+
+
+def _ensure_kmw_kg(project: Path) -> dict[str, object]:
+    palace = resolve_palace(project)
+    kg_path = palace / "knowledge_graph.sqlite3"
+    if palace.is_symlink() or kg_path.is_symlink():
+        return {"status": "skipped", "reason": "symlink", "path": str(kg_path)}
+    try:
+        if kg_path.is_file() and kg_path.stat().st_size > 0:
+            return {"status": "exists", "wrote": False, "path": str(kg_path)}
+        _init_knowledge_graph_db(palace)
+        return {"status": "ok", "wrote": True, "path": str(kg_path)}
+    except (OSError, sqlite3.Error, ImportError, RuntimeError, ValueError) as exc:
+        return {"status": "skipped", "reason": "error", "detail": str(exc)}
+
+
+def _ensure_kmw_memory_config(project: Path) -> dict[str, object]:
+    cfg = project / ".memory" / "config.json"
+    if cfg.parent.is_symlink() or cfg.is_symlink():
+        return {"status": "skipped", "reason": "symlink", "path": str(cfg)}
+    if cfg.exists():
+        return {"status": "exists", "wrote": False, "path": str(cfg)}
+    try:
+        project_name = project.name.strip() or resolve_primary_root(project).name.strip() or "project"
+        normalized = re.sub(r"[^a-z0-9]+", "-", project_name.casefold()).strip("-") or "project"
+        payload = {
+            "version": 5,
+            "project": {"id": f"project.{normalized}", "name": project_name},
+            "memory": {"autoIndex": True, "defaultTokenBudget": 6000},
+        }
+        _atomic_write_text(cfg, json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        return {"status": "ok", "wrote": True, "path": str(cfg)}
+    except OSError as exc:
+        return {"status": "skipped", "reason": "readonly", "detail": str(exc)}
+
+
+def _ensure_kmw_wiki(project: Path) -> dict[str, object]:
+    try:
+        ov_path = Path(__file__).resolve().with_name("user_overlay.py")
+        overlay_mod = _ce_load_module("_ce_user_overlay_kmw", ov_path)
+        overlay = overlay_mod.project_overlay(project)
+        index_path = overlay / "wiki" / "index.md"
+        if overlay.is_symlink() or (overlay / "wiki").is_symlink() or index_path.is_symlink():
+            return {"status": "skipped", "reason": "symlink", "path": str(index_path)}
+        if index_path.is_file():
+            return {"status": "exists", "wrote": False, "path": str(index_path)}
+        overlay_mod.ensure_skeleton(overlay)
+        return {"status": "ok", "wrote": index_path.is_file(), "path": str(index_path)}
+    except (OSError, ImportError, RuntimeError, ValueError, TypeError) as exc:
+        return {"status": "skipped", "reason": "error", "detail": str(exc)}
+
+
+def ensure_kmw_bootstrap(project: Path) -> dict[str, object]:
+    """Idempotent, zero-network ``[KMW]`` + ``info/exclude`` bootstrap inside a git repo.
+
+    Heavy ``G`` (Graphify) and ``P`` (MemPalace) extraction stay on ``stores refresh --if-stale``.
+    Never mutates tracked ``.gitignore`` and always fails open.
+    """
+    root = Path(project)
+    if _is_protected_kmw_checkout(root):
+        return {"status": "skipped", "reason": "protected"}
+    if resolve_common_dir(root) is None:
+        return {"status": "skipped", "reason": "not-git"}
+    return {
+        "status": "ok",
+        "exclude": ensure_kmw_exclude(root),
+        "knowledgeGraph": _ensure_kmw_kg(root),
+        "memory": _ensure_kmw_memory_config(root),
+        "wiki": _ensure_kmw_wiki(root),
+    }

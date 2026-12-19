@@ -1062,6 +1062,12 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
         if consumer is not None:
             # #6237: remove only our marked info/exclude block.
             consumer.remove_exclude(project)
+        try:
+            remove_kmw = _load_stores_module().get("remove_kmw_exclude")
+            if callable(remove_kmw):
+                remove_kmw(project)
+        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
+            pass
         if user_overlay is not None:
             user_overlay.remove_pointer(project)
         _uninstall_store_schedule(project)

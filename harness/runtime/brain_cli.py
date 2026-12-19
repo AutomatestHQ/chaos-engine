@@ -260,14 +260,23 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         return 0
     try:
         stores = load_stores(installed_root)
-        spawn = stores.get("maybe_spawn_refresh")
-        if callable(spawn):
+    except (OSError, RuntimeError, ValueError, TypeError):
+        stores = {}
+    boot_kmw = stores.get("ensure_kmw_bootstrap") if isinstance(stores, dict) else None
+    if callable(boot_kmw):
+        try:
+            boot_kmw(overlay_project)
+        except (OSError, RuntimeError, ValueError, TypeError):
+            pass
+    spawn = stores.get("maybe_spawn_refresh") if isinstance(stores, dict) else None
+    if callable(spawn):
+        try:
             project = installed_root.resolve()
             if _is_installed_overlay_dir(project):
                 project = project.parent
             spawn(project)
-    except (OSError, RuntimeError, ValueError, TypeError):
-        pass
+        except (OSError, RuntimeError, ValueError, TypeError):
+            pass
     text = entry_output(
         installed_root,
         full=full,

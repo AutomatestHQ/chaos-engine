@@ -455,7 +455,7 @@ def entry_lines(project: Path) -> str:
             )
             if wiki_pages > 0:
                 unprocessed = 0
-        if wiki_pages or unprocessed or (overlay / "wiki" / "index.md").is_file():
+        if wiki_pages or unprocessed:
             lines.append(
                 f"Domain vault: {wiki_pages} wiki pages ({unprocessed} unprocessed in raw/); query via MemPalace kb_domain or wiki/index.md."
             )

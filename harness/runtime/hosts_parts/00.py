@@ -1230,9 +1230,19 @@ def _status_palace(project: Path) -> Path:
         return local
     # A missing resolver path must not hide the checkout palace doctor and
     # account init already use. An existing central palace still wins.
+    # Ignore a palace dir holding only KMW knowledge_graph companions unless explicitly pinned.
     try:
         if resolved.exists() and resolved.resolve() != local.resolve():
-            return resolved
+            kg_only = {
+                "knowledge_graph.sqlite3",
+                "knowledge_graph.sqlite3-wal",
+                "knowledge_graph.sqlite3-shm",
+            }
+            if _palace_env_set():
+                return resolved
+            items = [child.name for child in resolved.iterdir()]
+            if not (items and all(name in kg_only for name in items)):
+                return resolved
     except OSError:
         return local
     return local

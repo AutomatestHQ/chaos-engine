@@ -1414,6 +1414,12 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
         if "pytest" not in sys.modules:
             host_controller.activate_detected_plugins(project, which=shutil.which)
         migrate_legacy_paths(project)
+        try:
+            boot_kmw = _load_stores_module().get("ensure_kmw_bootstrap")
+            if callable(boot_kmw):
+                boot_kmw(project)
+        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
+            pass
         return target
 
 
