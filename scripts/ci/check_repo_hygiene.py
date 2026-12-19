@@ -103,7 +103,11 @@ BUNDLE_CAP = 9500
 # test_io.py renamed to io_helpers.py, tool.py +0 lines, bundle_bytes 7086 B +0 B); +32 KiB
 # covers entry --contract, pre-pr, delete_guard gh-merge chain, non-git stores cap/guard,
 # env_registry/settings/bootstrap regen, #992 hardening, and regression tests.
-SIZE_CAP = 15 * 1024 * 1024 + 3884 * 1024
+# 2026-12-19 (PDCA C2 #998: #994-#997): Measured census 19777379 after pruning verification
+# (0 dead_modules, 0 consolidated_reintroduced; always-loaded-budget.json 7086 B +0 B,
+# skill_listing_chars 2030/2200 +0 chars, tool.py +0 lines); +96 KiB covers clean-room stdlib
+# tool_server_guard.py, verify_e2e_security_posture.py, addon/skill refs, and unit tests.
+SIZE_CAP = 15 * 1024 * 1024 + 3980 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {

@@ -15,6 +15,9 @@ EXPECTED_SKILLS = (
     "mobile-resilience-and-anr-proofing",
     "agentic-cli-turn-detection",
     "mobile-terminal-ux-patterns",
+    "apk-delivery",
+    "mcp-tool-server-hardening",
+    "e2e-security-gate",
 )
 PII_PATTERNS = (
     re.compile(r"/Users/|/home/|C:\\\\Users", re.IGNORECASE),
