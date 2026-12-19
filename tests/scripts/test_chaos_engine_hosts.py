@@ -31,7 +31,7 @@ if str(ROOT) not in sys.path:
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from runtime.repo_layout import harness_root, hooks_root, manifest_path, plugin_adapters_root, runtime_root, tool_entry, vendor_root, skills_root  # noqa: E402
 from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
-from tests.support.test_io import _TD, _TDP, _mk, _rt, _wt  # noqa: E402
+from tests.support.io_helpers import _TD, _TDP, _mk, _rt, _wt  # noqa: E402
 
 OVERLAY = lazy_session_overlay(ROOT)
 HOSTS = runtime_root(ROOT) / "hosts.py"

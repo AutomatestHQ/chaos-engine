@@ -1206,6 +1206,26 @@ def _refresh_memory(
     write_memory_marker(state_root, store_revision(cwd) if common is not None else revision)
 
 
+def _is_multi_repo_parent(root: Path) -> bool:
+    """True when a non-git directory directly contains >= 2 non-hidden git checkouts."""
+    count = 0
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return False
+    for child in entries:
+        if child.name.startswith("."):
+            continue
+        try:
+            if child.is_dir() and (child / ".git").exists():
+                count += 1
+                if count >= 2:
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def refresh(
     cwd: Path,
     *,
@@ -1235,6 +1255,13 @@ def refresh(
         return 0
     common = resolve_common_dir(cwd)
     if common is None and not is_git_work_tree(cwd):
+        live = Path(cwd).resolve()
+        if _is_multi_repo_parent(live):
+            _stderr_note(
+                f"stores: refusing to index multi-repo parent `{live}`; pass --project <repo>",
+                flush=True,
+            )
+            return 0
         # #7487: non-git projects bind stores to one content fingerprint.
         def _pending(name: str) -> bool:
             return name in selected and not _component_current(cwd, name)
@@ -1242,37 +1269,44 @@ def refresh(
         if not any(_pending(name) for name in ("graphify", "mempalace", "memory")):
             return 0
         invoke = runner or subprocess.run
-        live = Path(cwd).resolve()
-        rev = project_content_revision(cwd)
-        if _pending("graphify"):
-            scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
-            try:
-                _refresh_graphify(
+        wall_cap = store_if_stale_wall_seconds() if if_stale else None
+        deadline = (time.monotonic() + wall_cap) if (if_stale and wall_cap is not None) else None
+        wall_tok = _ACTIVE_WALL_CAP.set(
+            (wall_cap, wall_cap is None, deadline) if if_stale else None
+        )
+        try:
+            rev = project_content_revision(cwd)
+            if _pending("graphify"):
+                scratch = Path(tempfile.mkdtemp(prefix="chaos-engine-graphify-"))
+                try:
+                    _refresh_graphify(
+                        cwd,
+                        snapshot=live,
+                        scratch=scratch,
+                        revision=rev,
+                        invoke=invoke,
+                    )
+                finally:
+                    shutil.rmtree(scratch, ignore_errors=True)
+            if _pending("mempalace"):
+                _refresh_mempalace(
                     cwd,
                     snapshot=live,
-                    scratch=scratch,
+                    primary=live,
                     revision=rev,
                     invoke=invoke,
                 )
-            finally:
-                shutil.rmtree(scratch, ignore_errors=True)
-        if _pending("mempalace"):
-            _refresh_mempalace(
-                cwd,
-                snapshot=live,
-                primary=live,
-                revision=rev,
-                invoke=invoke,
-            )
-        if _pending("memory") or (explicit_components and "memory" in selected):
-            _refresh_memory(
-                cwd,
-                primary=live,
-                common=None,
-                revision=rev,
-                invoke=invoke,
-                explicit=explicit_components,
-            )
+            if _pending("memory") or (explicit_components and "memory" in selected):
+                _refresh_memory(
+                    cwd,
+                    primary=live,
+                    common=None,
+                    revision=rev,
+                    invoke=invoke,
+                    explicit=explicit_components,
+                )
+        finally:
+            _ACTIVE_WALL_CAP.reset(wall_tok)
         return 0
     if common is None:
         raise RuntimeError("store refresh requires a git repository")

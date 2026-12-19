@@ -184,11 +184,12 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
     return bridge_main(args)
 
 
-def _split_entry_flags(arguments: list[str]) -> tuple[list[str], str, bool, bool]:
+def _split_entry_flags(arguments: list[str]) -> tuple[list[str], str, bool, bool, bool]:
     cleaned: list[str] = []
     session_id = ""
     direct = False
     orchestrated = False
+    contract = False
     index = 0
     while index < len(arguments):
         arg = arguments[index]
@@ -201,10 +202,27 @@ def _split_entry_flags(arguments: list[str]) -> tuple[list[str], str, bool, bool
             direct = True
         elif arg == "--orchestrated":
             orchestrated = True
+        elif arg == "--contract":
+            contract = True
         else:
             cleaned.append(arg)
         index += 1
-    return cleaned, session_id, direct, orchestrated
+    return cleaned, session_id, direct, orchestrated, contract
+
+
+def entry_contract_line(installed_root: Path, project: Path | None = None) -> str:
+    """Turn-1 branch, PR-body, and impact-retrieve contract (outside --full byte cap)."""
+    text = (
+        "contract: branch=ChaosEngine/<slug> "
+        "body=<!-- chaos-engine:agentic -->,## Plan,## Scope,## Riskiest assumption,"
+        "retrieve: memory|mempalace|graphify used|skipped(<reason>) "
+        'impact=python3 .chaos-engine/tool.py retrieve --mode impact "<query>"\n'
+    )
+    try:
+        from runtime.user_paths import rewrite_cli_paths
+        return rewrite_cli_paths(text, installed_root=installed_root, project=project)
+    except ImportError:
+        return text
 
 
 def _load_hook_mod(installed_root: Path, filename: str, mod_name: str):
@@ -228,6 +246,18 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
     if arguments[:1] == ["--bot-paste"]:
         module = runpy(runtime_module(installed_root, "bot_paste.py"), "_chaos_engine_bot_paste")
         return int(module["main"](arguments[1:]))
+    cleaned_args, flag_sid, direct, orchestrated, contract = _split_entry_flags(list(arguments))
+    if direct and orchestrated:
+        print("entry: --direct and --orchestrated are mutually exclusive", file=sys.stderr)
+        return 2
+    full, project, request, tier, phrase, role = entry_cli(cleaned_args)
+    project_path = Path(project) if project else None
+    overlay_project = project_path or (
+        installed_root.parent if _is_installed_overlay_dir(installed_root.resolve()) else Path.cwd()
+    )
+    if contract:
+        print(entry_contract_line(Path(installed_root), overlay_project), end="")
+        return 0
     try:
         stores = load_stores(installed_root)
         spawn = stores.get("maybe_spawn_refresh")
@@ -238,12 +268,6 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
             spawn(project)
     except (OSError, RuntimeError, ValueError, TypeError):
         pass
-    cleaned_args, flag_sid, direct, orchestrated = _split_entry_flags(list(arguments))
-    if direct and orchestrated:
-        print("entry: --direct and --orchestrated are mutually exclusive", file=sys.stderr)
-        return 2
-    full, project, request, tier, phrase, role = entry_cli(cleaned_args)
-    project_path = Path(project) if project else None
     text = entry_output(
         installed_root,
         full=full,
@@ -253,9 +277,6 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         tier=tier,
         record=project_path is not None,
         role=role,
-    )
-    overlay_project = project_path or (
-        installed_root.parent if _is_installed_overlay_dir(installed_root.resolve()) else Path.cwd()
     )
     gate_mod = None
     try:
@@ -311,13 +332,63 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         text += user_overlay.entry_lines(overlay_project)
     except (OSError, RuntimeError, ValueError, TypeError, ImportError):
         pass
+    if not full and role not in {"worker", "delegate"}:
+        text += entry_contract_line(Path(installed_root), overlay_project)
     print(text, end="")
     return 0
 
 
+_PRE_PR_CHECKS: tuple[tuple[str, ...], ...] = (
+    ("scripts/ci/check_repo_hygiene.py",),
+    ("scripts/ci/docs_drift.py", "--all"),
+    ("scripts/docs/gen_reference.py", "--check"),
+    ("scripts/ci/validate_skills.py", "--check"),
+    ("scripts/ci/check_thin_router.py",),
+    ("scripts/ci/check_undefined_names.py",),
+    ("scripts/ci/dead_reference.py",),
+    ("harness/runtime/harness_map.py", "--check"),
+)
+
+
+def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, shared_root) -> int:
+    """Fast local pre-PR gate running repo hygiene, docs parity, and skill checks."""
+    import subprocess
+
+    if any(arg in {"--help", "-h"} for arg in arguments):
+        print("usage: tool.py pre-pr [--project DIR]")
+        return 0
+    raw_project, rem = resolve_proj(installed_root, arguments)
+    if rem:
+        print("usage: tool.py pre-pr [--project DIR]", file=sys.stderr)
+        return 2
+    proj = shared_root(raw_project)
+    ran = 0
+    failed: list[str] = []
+    for spec in _PRE_PR_CHECKS:
+        script = proj / spec[0]
+        if not script.is_file():
+            continue
+        ran += 1
+        proc = subprocess.run([sys.executable, str(script), *spec[1:]], cwd=str(proj), check=False)  # nosec B603
+        label = " ".join(spec)
+        if proc.returncode != 0:
+            failed.append(f"{label} (exit {proc.returncode})")
+    if ran == 0:
+        print("pre-pr: no repository CI gate scripts found", file=sys.stderr)
+        return 0
+    if failed:
+        print("pre-pr: FAIL -> " + "; ".join(failed), file=sys.stderr)
+        return 1
+    print(f"pre-pr: pass ({ran} checks)")
+    return 0
+
+
 def pre_push_command(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root, overlay_file, load_mod) -> int:
-    """Dispatch `tool.py pre-push|operation-boundary` (#899; keeps tool.py under 1700 lines)."""
+    """Dispatch `tool.py pre-push|pre-pr|operation-boundary` (#899; keeps tool.py under 1700 lines)."""
     import json
+
+    if tool == "pre-pr":
+        return pre_pr_command(installed_root, arguments, resolve_proj, shared_root)
 
     if arguments and arguments[0] in {"--help", "-h"}:
         print(f"usage: tool.py {tool} [--explain] [--json] [--project DIR]")

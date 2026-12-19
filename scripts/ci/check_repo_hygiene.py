@@ -98,7 +98,12 @@ BUNDLE_CAP = 9500
 # 2026-12-19 (PDCA R2 #984): Measured census 19616499 after pruning verification (0 dead_modules,
 # 0 consolidated_reintroduced; shared _McpClientBase extracted in mcp_cli_transport.py); +64 KiB
 # covers #984 runtime wiring, #982 trigger corpus expansion, and #986 test/doc hardening.
-SIZE_CAP = 15 * 1024 * 1024 + 3852 * 1024
+# 2026-12-19 (PDCA C1 #999, #992): Measured census 19680851 after pruning verification
+# (0 dead_modules, 0 consolidated_reintroduced; shared _payload_rel_cli extracted in user_paths.py,
+# test_io.py renamed to io_helpers.py, tool.py +0 lines, bundle_bytes 7086 B +0 B); +32 KiB
+# covers entry --contract, pre-pr, delete_guard gh-merge chain, non-git stores cap/guard,
+# env_registry/settings/bootstrap regen, #992 hardening, and regression tests.
+SIZE_CAP = 15 * 1024 * 1024 + 3884 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
@@ -781,24 +786,26 @@ def size_failures(
     return failures
 
 
-# Skill, catalog, and harness-index diffs do not need the installer matrix or Core.
+# Skill, docs, catalog, and harness-index diffs do not need the installer matrix or Core.
 _HEAVY_SKIP_EXACT = frozenset(
     {
         "harness/references/catalog.md",
         "harness/references/level-1-catalog.md",
+        "harness/references/delivery-cycle.md",
         "harness/manifests/harness-index.json",
     }
 )
 
 
-_HEAVY_SKIP_PREFIXES = ("harness/skills/", "docs/brand/", "docs/assets/")
+_HEAVY_SKIP_PREFIXES = ("harness/skills/", "docs/brand/", "docs/assets/", "docs/guides/", "docs/reference/")
 
 
 def schedule_heavy_jobs(paths: list[str]) -> bool:
     """True when a diff should run the Core matrix.
 
     False only when every path is under ``harness/skills/``, ``docs/brand/``,
-    ``docs/assets/``, or is one of the catalog and harness-index files.
+    ``docs/assets/``, ``docs/guides/``, ``docs/reference/``, or is one of the
+    catalog, delivery-cycle, and harness-index files.
     An empty diff does not schedule Core.
     Installer workflows use the same path list as ``paths-ignore``.
     """

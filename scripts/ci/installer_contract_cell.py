@@ -96,8 +96,13 @@ def _emit(completed: subprocess.CompletedProcess[str]) -> None:
     sys.stderr.write(completed.stderr or "")
 
 
-def _retry(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
-    sys.stderr.write("installer-contract: retrying once after a failed fetch\n")
+def _retry(
+    argv: list[str], *, cwd: Path, timeout: int, attempt: int = 1, delay: int = 0
+) -> subprocess.CompletedProcess[str]:
+    total = len(_TRANSIENT_DELAYS_SECONDS)
+    sys.stderr.write(
+        f"installer-contract: retrying after {delay}s (attempt {attempt}/{total}) after a failed fetch\n"
+    )
     completed = _invoke(argv, cwd=cwd, timeout=timeout)
     _emit(completed)
     return completed
@@ -107,9 +112,9 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
     completed = _invoke(argv, cwd=cwd, timeout=timeout)
     _emit(completed)
     if _rate_limited(completed) or _fetch_flake(completed):
-        for delay in _TRANSIENT_DELAYS_SECONDS:
+        for attempt, delay in enumerate(_TRANSIENT_DELAYS_SECONDS, start=1):
             time.sleep(delay)
-            completed = _retry(argv, cwd=cwd, timeout=timeout)
+            completed = _retry(argv, cwd=cwd, timeout=timeout, attempt=attempt, delay=delay)
             if not _rate_limited(completed) and not _fetch_flake(completed):
                 break
     if completed.returncode != 0:
@@ -399,6 +404,24 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
             t = cache_dir / sub
             t.mkdir(parents=True, exist_ok=True)
             _FACTOR_ENV[ek] = str(t)
+    maven_repo_raw = os.environ.get("CHAOS_ENGINE_MAVEN_REPO_LOCAL", "").strip()
+    maven_repo = (
+        Path(maven_repo_raw).expanduser().resolve()
+        if maven_repo_raw
+        else ((cache_dir / "m2-repository").resolve() if cache_dir is not None else None)
+    )
+    if maven_repo is not None:
+        repo_str = str(maven_repo)
+        if any(ch.isspace() or ch in "\"'$`;|&<>\n\r" for ch in repo_str):
+            sys.stderr.write(
+                "installer-contract: skipping MAVEN_OPTS cache for unsafe/whitespace path\n"
+            )
+        else:
+            maven_repo.mkdir(parents=True, exist_ok=True)
+            flag = f"-Dmaven.repo.local={repo_str}"
+            existing = os.environ.get("MAVEN_OPTS", "").strip()
+            if "-Dmaven.repo.local=" not in existing:
+                _FACTOR_ENV["MAVEN_OPTS"] = f"{existing} {flag}".strip()
 
 
 

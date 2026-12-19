@@ -16,7 +16,7 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import execution_workflows_corpus, harness_root, installer_entry, references_root, skills_root, vendor_root  # noqa: E402
-from tests.support.test_io import _rt  # noqa: E402
+from tests.support.io_helpers import _rt  # noqa: E402
 CORE = ROOT
 INSTALLER_SPEC = importlib.util.spec_from_file_location("chaos_engine_installer_portable_core", installer_entry(CORE, "install.py"))
 if INSTALLER_SPEC is None or INSTALLER_SPEC.loader is None:

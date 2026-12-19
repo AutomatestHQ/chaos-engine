@@ -58,9 +58,9 @@ documentation edit.
 
 The installer pages name every client id, every inference variable, and the
 explicit `--hosts` / `-Hosts` / `CHAOS_ENGINE_HOST` forms under the one-liner.
-`tests/scripts/test_chaos_engine_host_completion_7813.py` (in
-ShaftHQ/SHAFT_ENGINE, against its `chaos-engine/README.md`) fails when that
-section is missing or sits above the command, and
+`tests/scripts/test_chaos_engine_host_completion_7813.py` (in this repository,
+moved out of `ShaftHQ/SHAFT_ENGINE` in `#8057`) fails when that section is
+missing or sits above the command, and
 `SHAFT_ENGINE/tests/scripts/test_overlay_pre_push.py` validates downstream
 `harness_pin.txt` and reference budget pins before upgrades. This repository's
-CI does not run it.
+CI does not run the downstream `SHAFT_ENGINE` test.

@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
-from tests.support.test_io import _TD, _mk, _rt, _wt  # noqa: E402
+from tests.support.io_helpers import _TD, _mk, _rt, _wt  # noqa: E402
 
 
 def load(path: Path, name: str):

@@ -116,11 +116,12 @@ def future_version_error(value: str, today: dt.date | None = None) -> str | None
     return None
 
 
-def resolve_effective_version(root: Path) -> str:
+def resolve_effective_version(root: Path, *, allow_remote: bool | None = None) -> str:
     """Derived, manifest, or offline-fallback version. Not the raw VERSION bytes."""
     from runtime.version_resolver import resolve_version
 
-    return resolve_version(Path(root), allow_remote=True).version
+    remote = (os.environ.get("CHAOS_ENGINE_OFFLINE") != "1") if allow_remote is None else allow_remote
+    return resolve_version(Path(root), allow_remote=remote).version
 
 
 def read_version(path: Path | None = None) -> str:

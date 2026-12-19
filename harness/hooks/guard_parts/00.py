@@ -1264,7 +1264,7 @@ def _pr_body_block(commands: tuple[str, ...]) -> str:
             )
             if errors:
                 return (
-                    "PR body would fail the CI PR Body guard: " + errors[0] + ". It needs `## Riskiest assumption` "
+                    "PR body would fail the CI PR Body guard: " + "; ".join(errors) + ". It needs `## Riskiest assumption` "
                     "(one targeted test in backticks, or N/A), `## Plan`, `## Scope` (brace-free path prefixes), "
                     "`retrieve: memory|mempalace|graphify used|skipped(<reason>)` (e.g. `retrieve: memory used(...)`), "
                     "and `<!-- chaos-engine:agentic -->`; then rerun."

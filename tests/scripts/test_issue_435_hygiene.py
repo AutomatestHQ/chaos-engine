@@ -216,14 +216,30 @@ def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> Non
     assert report.startswith("tracked_file_delta:")
     assert "+1" in report
     assert "-0" in report
-    skill_only = ["harness/skills/local-agency/SKILL.md", "harness/references/catalog.md", "harness/references/level-1-catalog.md", "harness/manifests/harness-index.json", ]
+    skill_only = [
+        "harness/skills/local-agency/SKILL.md",
+        "harness/references/catalog.md",
+        "harness/references/level-1-catalog.md",
+        "harness/references/delivery-cycle.md",
+        "harness/manifests/harness-index.json",
+        "docs/guides/overview.md",
+        "docs/reference/keywords.md",
+    ]
     assert hygiene.schedule_heavy_jobs(skill_only) is False
     assert hygiene.schedule_heavy_jobs(skill_only + ["scripts/ci/check_repo_hygiene.py"]) is True
     assert "FILE_CAP" not in HYGIENE_PATH.read_text(encoding="utf-8")
 
 
 def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
-    patterns = ("harness/skills/**", "harness/references/catalog.md", "harness/references/level-1-catalog.md", "harness/manifests/harness-index.json", )
+    patterns = (
+        "harness/skills/**",
+        "harness/references/catalog.md",
+        "harness/references/level-1-catalog.md",
+        "harness/references/delivery-cycle.md",
+        "harness/manifests/harness-index.json",
+        "docs/guides/**",
+        "docs/reference/**",
+    )
     workflows = ROOT / ".github" / "workflows"
     for name in ("installer-contract.yml", "install-windows.yml"):
         text = (workflows / name).read_text(encoding="utf-8")

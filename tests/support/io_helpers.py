@@ -1,5 +1,4 @@
 """Shared test I/O and temp-directory helpers."""
-# assert-justified: shared test I/O helper module under tests/support/, not a test file
 
 from __future__ import annotations
 

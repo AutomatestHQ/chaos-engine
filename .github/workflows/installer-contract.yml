@@ -12,9 +12,12 @@ on:
       - "harness/skills/**"
       - "harness/references/catalog.md"
       - "harness/references/level-1-catalog.md"
+      - "harness/references/delivery-cycle.md"
       - "harness/manifests/harness-index.json"
       - "docs/brand/**"
       - "docs/assets/**"
+      - "docs/guides/**"
+      - "docs/reference/**"
   push:
     branches: [main]
 
@@ -187,8 +190,20 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Cache Maven repository
+        if: matrix.context == 'consumer-shaft' || matrix.context == 'maven-not-shaft' || matrix.context == 'shaft-dev'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/m2-repository
+          key: maven-${{ runner.os }}-${{ matrix.context }}-${{ hashFiles('scripts/ci/installer_contract_cell.py') }}
+          restore-keys: |
+            maven-${{ runner.os }}-${{ matrix.context }}-
+            maven-${{ runner.os }}-
+
       - name: Installer contract cell
         shell: bash
+        env:
+          CHAOS_ENGINE_MAVEN_REPO_LOCAL: ${{ runner.temp }}/m2-repository
         run: |
           python scripts/ci/installer_contract_cell.py \
             --mode "${{ matrix.mode }}" \
@@ -226,8 +241,19 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Cache Maven repository
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/m2-repository
+          key: maven-${{ runner.os }}-batch-${{ hashFiles('scripts/ci/installer_contract_cell.py') }}
+          restore-keys: |
+            maven-${{ runner.os }}-batch-
+            maven-${{ runner.os }}-
+
       - name: Batched macOS contract cells
         shell: bash
+        env:
+          CHAOS_ENGINE_MAVEN_REPO_LOCAL: ${{ runner.temp }}/m2-repository
         run: |
           cat > "$RUNNER_TEMP/macos-contract-batch.json" <<'JSON'
           [
