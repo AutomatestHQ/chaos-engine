@@ -9,11 +9,11 @@ On demand for mobile UI runs.
 
 ## 2. Safety & Patterns
 
-[Mobile client](../../../references/execution-workflows.md#mobile-client-automation-portable) · [Mobile retro](../../../references/mobile-retro-harness.md) · [Appium recover](../../../references/appium-driver-npm-recover.md) · [patterns](mobile-automation-patterns.md) · [Appium drivers](appium-server-drivers.md) · [AVD/simctl](mobile-devices-emulators.md) · [APK/Keystore](android-cli-apk-and-keystore.md) · [resilience](appium-resilience-and-locators.md). MASVS stays here; attacks in `security-audit`.
+[Workflows](../../../references/execution-workflows.md) · [Mobile client](../../../references/workflows/11-tdd.md#mobile-client-automation-portable) · [Mobile retro](../../../references/mobile-retro-harness.md) · [Appium recover](../../../references/appium-driver-npm-recover.md) · [patterns](mobile-automation-patterns.md) · [Appium drivers](appium-server-drivers.md) · [AVD/simctl](mobile-devices-emulators.md) · [APK/Keystore](android-cli-apk-and-keystore.md) · [resilience](appium-resilience-and-locators.md). MASVS stays here; attacks in `security-audit`.
 
 ## 3. Background Android Control
 
-1. **Route 0 (`ChaosControl` Relay + Queue):** Remote default (`"stop_bg_on_complete": true`, 90s idle `VirtualDisplay` watchdog, `tree` `max_nodes` `60–100`, commit gate) -> [android-background-control.md](android-background-control.md).
+1. **Route 0 (`ChaosControl` v3.2):** Remote default (`MAX_APPROVALS=1`, 90s watchdog) -> [android-background-control.md](android-background-control.md) · [v3.2](chaos-control-multidevice-v3.md).
 2. **Route A (`scripts/android_bg_ctl.py`):** Local ADB `VirtualDisplay`.
 3. **Route B (`shaft-cli` / `shaft-mcp`):** Persistent Appium.
 

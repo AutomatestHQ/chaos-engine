@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import shlex
 
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
@@ -53,6 +54,7 @@ from .parser import (
     _normalized,
     _raw_command_pieces,
     _shell_statements,
+    _strip_heredoc_closer,
     _strip_unquoted_comment,
     _unquoted_code,
     strip_heredoc_bodies,
@@ -122,27 +124,175 @@ def _collapsed_force(command: str) -> bool:
     return any(_FORCE.search(part) for part in segments)
 
 
-def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
-    text = _normalized(command)
-    pieces = _hparts(command or "")
+_BORROWED_FORCE = re.compile(
+    r"""(?:^|[\s="'`])(?:--force(?:-with-lease|-if-includes)?(?=$|[\s;|&)<>\\"'`=])|-[A-Za-z]*f[A-Za-z]*(?=$|[\s;|&)<>\\"'`])|\+\S+)"""
+)
+
+
+def _force_push_pieces(pieces: list[str]) -> bool:
     segments = [
-        part
-        for part in pieces
-        if _has_git_push(part) and not _is_approve_invocation(part)
+        part for part in pieces if _has_git_push(part) and not _is_approve_invocation(part)
     ]
     borrowed = any(re.search(r"[`$]", part) for part in segments) and any(
-        (
-            _ASSIGN.match(part.strip()) is not None
-            or _BURIED_ASSIGN.search(part) is not None
-        )
-        and _FORCE.search(part) is not None
+        (_ASSIGN.match(part.strip()) is not None or _BURIED_ASSIGN.search(part) is not None)
+        and (_FORCE.search(part) is not None or _BORROWED_FORCE.search(part) is not None)
         for part in pieces
     )
+    return (
+        any(_FORCE.search(part) for part in segments)
+        or any(_FORCE_WORD.search(_unquoted_code(part)) for part in segments)
+        or borrowed
+    )
+
+
+def _strip_leading_redirs(toks: list[str]) -> list[str]:
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if re.fullmatch(r"\d*[<>]+|&>", t):
+            i += 2; continue
+        if re.match(r"^(?:\d*[<>]+|&>)\S", t):
+            i += 1; continue
+        break
+    return toks[i:]
+
+
+def _stage_runs_shell(stage: str) -> bool:
+    norm = re.sub(
+        r"([A-Za-z]:\\|\\\\)([^\s;|&\"']+)",
+        lambda m: m.group(0).replace("\\", "/"),
+        stage.strip(),
+    )
+    if not norm:
+        return False
+    try:
+        toks = _strip_leading_redirs(shlex.split(norm, posix=True))
+    except ValueError:
+        return True
+    head = _effective_heredoc_head(toks, 0)
+    return bool(head) and _sh_head(head)
+
+
+def _scan_backtick(tx: str, start: int) -> int | None:
+    i, n = start + 1, len(tx)
+    while i < n:
+        if tx[i] == "`" and not _escaped(tx, i):
+            return i + 1
+        i += 1
+    return None
+
+
+def _scan_piped_heredocs(text: str, *, match_pipeline: bool = False, _depth: int = 0) -> tuple[bool, list[str]]:
+    """Quote-aware heredoc collector; checks downstream shell stages when *match_pipeline*."""
+    bodies: list[str] = []
+    if _depth > 4:
+        return match_pipeline, bodies
+    n, i, q, cur_grp, s_idx = len(text), 0, "", 0, 0
+    pd: list[tuple[str, bool, int, int]] = []
+    heredocs: list[tuple[int, int, str]] = []
+    stages: list[tuple[int, int, str]] = []
+    buf: list[str] = []
+
+    def flush() -> None:
+        nonlocal s_idx
+        if match_pipeline:
+            stages.append((cur_grp, s_idx, "".join(buf))); buf.clear(); s_idx += 1
+
+    def check() -> bool:
+        nonlocal cur_grp, s_idx
+        if not match_pipeline:
+            return False
+        if buf: flush()
+        for h_grp, h_idx, body in heredocs:
+            if any(_stage_runs_shell(st) for g, si, st in stages if g == h_grp and si > h_idx):
+                if _force_push_pieces(_hparts(body)) or _piped_shell_force_push(body, _depth + 1):
+                    return True
+        heredocs.clear(); stages.clear(); cur_grp = 0; s_idx = 0
+        return False
+
+    def absorb_sub(span_inner: str, span_raw: str) -> bool:
+        hit, inner = _scan_piped_heredocs(span_inner, match_pipeline=match_pipeline, _depth=_depth + 1)
+        if hit and match_pipeline:
+            return True
+        if match_pipeline:
+            heredocs.extend((cur_grp, s_idx, b) for b in inner)
+            buf.append(span_raw)
+        bodies.extend(inner)
+        return False
+
+    while i < n:
+        c = text[i]
+        if q:
+            if q == '"' and text.startswith("$(", i) and not _escaped(text, i) and (end := _scan_cs(text, i + 2)) is not None:
+                if absorb_sub(text[i + 2 : end - 1], text[i:end]): return True, bodies
+                i = end; continue
+            if q == '"' and c == "`" and not _escaped(text, i) and (end := _scan_backtick(text, i)) is not None:
+                if absorb_sub(text[i + 1 : end - 1], text[i:end]): return True, bodies
+                i = end; continue
+            if match_pipeline: buf.append(c)
+            if c == q and (q == "'" or not _escaped(text, i)): q = ""
+            i += 1; continue
+        if c == "\\" and i + 1 < n:
+            step = 3 if text[i + 1] == "\r" and i + 2 < n and text[i + 2] == "\n" else 2
+            if match_pipeline: buf.append(text[i : i + step])
+            i += step; continue
+        if c == "#" and (i == 0 or text[i - 1] in " \t\n\r;&|("):
+            while i < n and text[i] not in "\n\r": i += 1
+            continue
+        if text.startswith("$(", i) and (end := _scan_cs(text, i + 2)) is not None:
+            if absorb_sub(text[i + 2 : end - 1], text[i:end]): return True, bodies
+            i = end; continue
+        if c == "`" and (end := _scan_backtick(text, i)) is not None:
+            if absorb_sub(text[i + 1 : end - 1], text[i:end]): return True, bodies
+            i = end; continue
+        if c in "'\"":
+            q = c
+            if match_pipeline: buf.append(c)
+            i += 1; continue
+        if text.startswith("<<", i) and not _is_arith_shift(text, i) and (found := _heredoc_delimiter(text, i)) is not None:
+            pd.append((found[0], text.startswith("<<-", i), cur_grp, s_idx))
+            if match_pipeline: buf.append(text[i : found[1]])
+            i = found[1]; continue
+        if pd and c in "\n\r":
+            i += 1 + (c == "\r" and i + 1 < n and text[i + 1] == "\n")
+            while pd:
+                delim, strip_tabs, h_grp, h_idx = pd.pop(0)
+                body_buf: list[str] = []
+                i = _consume_heredoc(text, i, delim, body_buf, strip_tabs)
+                body = _strip_heredoc_closer("".join(body_buf), delim)
+                if match_pipeline:
+                    heredocs.append((h_grp, h_idx, body))
+                bodies.append(body)
+            if check(): return True, bodies
+            continue
+        if match_pipeline:
+            if text.startswith("|&", i): flush(); i += 2; continue
+            if text.startswith("&&", i) or text.startswith("||", i):
+                if pd: flush(); cur_grp += 1
+                elif check(): return True, bodies
+                i += 2; continue
+            if c in ";\n\r" or (c == "&" and not (i > 0 and text[i - 1] in "<>") and not text.startswith("&>", i)):
+                if pd and c in ";&": flush(); cur_grp += 1
+                elif check(): return True, bodies
+                i += 1 + (c == "\r" and i + 1 < n and text[i + 1] == "\n"); continue
+            if c == "|": flush(); i += 1; continue
+            buf.append(c)
+        i += 1
+    return check(), bodies
+
+
+def _piped_shell_force_push(command: str, _depth: int = 0) -> bool:
+    if _depth > 4 or not command or "push" not in command.casefold() or "|" not in command or "<<" not in command:
+        return False
+    return _scan_piped_heredocs(command, match_pipeline=True, _depth=_depth)[0]
+
+
+def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
+    text = _normalized(command)
     if (
-        not any(_FORCE.search(part) for part in segments)
-        and not any(_FORCE_WORD.search(_unquoted_code(part)) for part in segments)
-        and not borrowed
+        not _force_push_pieces(_hparts(command or ""))
         and not _collapsed_force(command)
+        and not _piped_shell_force_push(command)
     ):
         return None
     path = _approval_root(root) / ".chaos-engine-state" / "force-push-approval.txt"
@@ -594,8 +744,8 @@ _WRAPPER_VAL_FLAGS = {
     "exec": frozenset({"-a"}),
     "stdbuf": frozenset({"-o", "-e", "-i", "--output", "--error", "--input"}),
     "ionice": frozenset({"-n", "-p", "-c", "--class", "--classdata", "--pid", "--pgid", "--uid"}),
-    "flock": frozenset({"-w", "--timeout", "--wait", "-e", "--conflict-exit-code", "-c", "--command"}),
-    "xargs": frozenset({"-i", "-a", "-n", "-p", "-d", "-e", "-l", "-s", "--arg-file", "--delimiter", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}),
+    "flock": frozenset({"-w", "--timeout", "--wait", "-E", "--conflict-exit-code", "-c", "--command"}),
+    "xargs": frozenset({"-I", "-a", "-n", "-P", "-d", "-E", "-L", "-s", "--arg-file", "--delimiter", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}),
 }
 _SCRIPT_EXTS = (
     ".sh", ".bash", ".zsh", ".ksh", ".dash", ".ash", ".fish",
@@ -605,10 +755,12 @@ _SCRIPT_EXTS = (
 
 
 def _strip_opener_token(tok: str) -> str:
-    return tok.lstrip("({").partition("<<")[0]
+    return tok.lstrip("({").rstrip(")}").partition("<<")[0]
 
 
-def _effective_heredoc_head(tokens: list[str], start: int) -> str:
+def _effective_heredoc_head(tokens: list[str], start: int, _depth: int = 0) -> str:
+    if _depth > 8:
+        return "sh"
     idx = start
     while idx < len(tokens):
         tok = _strip_opener_token(tokens[idx])
@@ -629,22 +781,22 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
                     break
                 if opt.startswith("-"):
                     if base == "env" and opt in {"-S", "--split-string"} and idx + 1 < len(tokens):
-                        import shlex as _sx
                         try:
-                            split_toks = _sx.split(tokens[idx + 1], posix=True)
+                            split_toks = shlex.split(tokens[idx + 1], posix=True)
                         except ValueError:
                             return "sh"
-                        return _effective_heredoc_head(split_toks + tokens[idx + 2 :], 0)
-                    if base == "env" and opt.startswith("--split-string="):
-                        import shlex as _sx
+                        return _effective_heredoc_head(split_toks + tokens[idx + 2 :], 0, _depth + 1)
+                    if base == "env" and (opt.startswith("--split-string=") or (opt.startswith("-S") and len(opt) > 2)):
+                        raw_s = opt.partition("=")[2] if opt.startswith("--") else opt[2:]
                         try:
-                            split_toks = _sx.split(opt.partition("=")[2], posix=True)
+                            split_toks = shlex.split(raw_s, posix=True)
                         except ValueError:
                             return "sh"
-                        return _effective_heredoc_head(split_toks + tokens[idx + 1 :], 0)
-                    if base == "flock" and opt in {"-c", "--command"} and idx + 1 < len(tokens):
+                        return _effective_heredoc_head(split_toks + tokens[idx + 1 :], 0, _depth + 1)
+                    if base == "flock" and ((opt in {"-c", "--command"} and idx + 1 < len(tokens)) or (opt.startswith("-c") and len(opt) > 2) or opt.startswith("--command=")):
                         return "sh"
-                    idx += 2 if opt.casefold() in val_flags else 1
+                    is_val = (opt.casefold() in val_flags) if opt.startswith("--") else (opt in val_flags)
+                    idx += 2 if is_val else 1
                     continue
                 if base in {"env", "sudo"} and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", opt):
                     idx += 1
@@ -664,7 +816,7 @@ def _effective_heredoc_head(tokens: list[str], start: int) -> str:
 
 def _sh_head(h: str) -> bool:
     folded = (h or "").casefold()
-    return not folded or folded in _HEREDOC_SHELL_HEADS or folded.startswith("python")
+    return not folded or folded in _HEREDOC_SHELL_HEADS or folded in {"py", "py.exe"} or folded.startswith("python")
 
 
 def _sp(ts, ops):
@@ -719,7 +871,11 @@ def _is_shell_heredoc(s):
 
 
 def _is_arith_shift(tx: str, pos: int) -> bool:
-    return pos > 0 and (tx[pos - 1].isalnum() or tx[pos - 1] in "_)]")
+    prefix = tx[:pos]
+    line_start = max(prefix.rfind("\n"), prefix.rfind("\r")) + 1
+    seg = prefix[line_start:]
+    open_pos = seg.rfind("$((")
+    return open_pos >= 0 and "))" not in seg[open_pos + 3 :]
 
 
 def _scan_cs(tx, st):

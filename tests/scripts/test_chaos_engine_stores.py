@@ -15,6 +15,11 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
+def _wt(p, s): return p.write_text(s, encoding="utf-8")
+
+def _rt(p): return p.read_text(encoding="utf-8")
+def _mk(p): p.mkdir(parents=True, exist_ok=True)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
@@ -59,7 +64,7 @@ class SharedStoreTest(unittest.TestCase):
         self.git("init", cwd=self.primary)
         self.git("config", "user.email", "stores@example.invalid", cwd=self.primary)
         self.git("config", "user.name", "Stores Test", cwd=self.primary)
-        (self.primary / "source.py").write_text("print('indexed')\n", encoding="utf-8")
+        _wt(self.primary / "source.py", "print('indexed')\n")
         self.git("add", "source.py", cwd=self.primary)
         self.git("commit", "-m", "indexed source", cwd=self.primary)
         self.git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.primary)
@@ -112,7 +117,7 @@ class SharedStoreTest(unittest.TestCase):
         previous = self.git("rev-parse", "HEAD", cwd=self.primary).stdout.strip()
         for index in range(450):
             relative = self.primary / f"bulk_{index:04d}.py"
-            relative.write_text(f"print({index})\n", encoding="utf-8")
+            _wt(relative, f"print({index})\n")
         self.git("add", ".", cwd=self.primary)
         self.git("commit", "-m", "bulk change set", cwd=self.primary)
         tip = self.git("rev-parse", "HEAD", cwd=self.primary).stdout.strip()
@@ -136,7 +141,7 @@ class SharedStoreTest(unittest.TestCase):
         self.git("init", cwd=clone)
         self.git("config", "user.email", "stores@example.invalid", cwd=clone)
         self.git("config", "user.name", "Stores Test", cwd=clone)
-        (clone / "keep.py").write_text("print('clone')\n", encoding="utf-8")
+        _wt(clone / "keep.py", "print('clone')\n")
         self.git("add", "keep.py", cwd=clone)
         self.git("commit", "-m", "clone source", cwd=clone)
         self.git("remote", "add", "origin", origin, cwd=clone)
@@ -150,14 +155,14 @@ class SharedStoreTest(unittest.TestCase):
         connection.close()
         graph = self.primary / "graphify-out"
         graph.mkdir()
-        (graph / "graph.json").write_text("{}\n", encoding="utf-8")
+        _wt(graph / "graph.json", "{}\n")
         tool = self.sandbox / "mempalace"
-        tool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        _wt(tool, "#!/bin/sh\nexit 0\n")
         tool.chmod(0o755)
         receipt = {"schemaVersion": 2, "scope": "user", "components": {"mempalace": {"action": "reuse"}}, "commands": {"mempalace": str(tool)}, }
-        (self.primary / ".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
-        (self.primary / "source.py").write_text("print('indexed')\n", encoding="utf-8")
-        (clone / "source.py").write_text("print('indexed')\n", encoding="utf-8")
+        _wt(self.primary / ".chaos-engine-dependencies.json", json.dumps(receipt))
+        _wt(self.primary / "source.py", "print('indexed')\n")
+        _wt(clone / "source.py", "print('indexed')\n")
 
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REGISTRY": str(registry)}):
             self.assertEqual(palace, self.stores.resolve_palace(self.primary))
@@ -234,11 +239,11 @@ class SharedStoreTest(unittest.TestCase):
         revision = self.git("rev-parse", "HEAD", cwd=self.primary).stdout.strip()
         graph_out = self.primary / "graphify-out"
         graph_out.mkdir()
-        (graph_out / "graph.json").write_text("{}\n", encoding="utf-8")
+        _wt(graph_out / "graph.json", "{}\n")
         manifest = graph_out / "manifest.json"
-        manifest.write_text('{"nodes": 1}\n', encoding="utf-8")
+        _wt(manifest, '{"nodes": 1}\n')
         digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }), encoding="utf-8")
+        _wt(graph_out / ".chaos-engine-source-revision.json", json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }))
         palace = self.stores.resolve_palace(self.primary)
         palace.mkdir(parents=True)
         # #6377: a palace counts as current only with at least one document row,
@@ -261,15 +266,15 @@ class SharedStoreTest(unittest.TestCase):
     def _fresh_graph(self, revision: str) -> None:
         graph_out = self.primary / "graphify-out"
         graph_out.mkdir(exist_ok=True)
-        (graph_out / "graph.json").write_text("{}\n", encoding="utf-8")
+        _wt(graph_out / "graph.json", "{}\n")
         manifest = graph_out / "manifest.json"
-        manifest.write_text('{"nodes": 1}\n', encoding="utf-8")
+        _wt(manifest, '{"nodes": 1}\n')
         digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
-        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }), encoding="utf-8")
+        _wt(graph_out / ".chaos-engine-source-revision.json", json.dumps({"schema_version": 1, "indexed_revision": revision, "manifest_sha256": digest, }))
 
     def _palace_with_one_row(self) -> Path:
         palace = self.stores.resolve_palace(self.primary)
-        palace.mkdir(parents=True, exist_ok=True)
+        _mk(palace)
         connection = sqlite3.connect(palace / "sqlite_exact.sqlite3")
         connection.execute("create table documents (id integer primary key, body text)")
         connection.execute("insert into documents (body) values ('x')")
@@ -288,7 +293,7 @@ class SharedStoreTest(unittest.TestCase):
             calls.append(command)
             ignore = Path(cwd) / ".gitignore"
             if "mine" in command and ignore.is_file():
-                self.ignores.append(ignore.read_text(encoding="utf-8").split())
+                self.ignores.append(_rt(ignore).split())
             return 0
 
         original_which = self.stores.shutil.which
@@ -315,7 +320,7 @@ class SharedStoreTest(unittest.TestCase):
         self.assertIn("--apply", syncs[0])
         self.assertIn(str(snapshot), syncs[0])
 
-        (self.primary / "other.py").write_text("print('other')\n", encoding="utf-8")
+        _wt(self.primary / "other.py", "print('other')\n")
         self.git("add", "other.py", cwd=self.primary)
         self.git("commit", "-m", "other file", cwd=self.primary)
         self.git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.primary)
@@ -352,11 +357,11 @@ class SharedStoreTest(unittest.TestCase):
         self.assertEqual("absent", retrieve.graph_freshness_field(self.primary)["status"])
         graph_out = self.primary / "graphify-out"
         graph_out.mkdir()
-        (graph_out / "graph.json").write_text("{}\n", encoding="utf-8")
-        (graph_out / "manifest.json").write_text('{"nodes": 1}\n', encoding="utf-8")
+        _wt(graph_out / "graph.json", "{}\n")
+        _wt(graph_out / "manifest.json", '{"nodes": 1}\n')
         self.stores.write_marker(graph_out, self.git("rev-parse", "HEAD", cwd=self.primary).stdout.strip())
         self.assertEqual("fresh", retrieve.graph_freshness_field(self.primary)["status"])
-        (self.primary / "source.py").write_text("print('changed')\n", encoding="utf-8")
+        _wt(self.primary / "source.py", "print('changed')\n")
         self.git("commit", "-am", "new commit", cwd=self.primary)
         self.git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.primary)
         stale = retrieve.graph_freshness_field(self.primary)
@@ -380,7 +385,7 @@ class SharedStoreTest(unittest.TestCase):
         self.git("init", "-b", "main", cwd=local)
         self.git("config", "user.email", "stores@example.invalid", cwd=local)
         self.git("config", "user.name", "Stores Test", cwd=local)
-        (local / "source.py").write_text("print('local')\n", encoding="utf-8")
+        _wt(local / "source.py", "print('local')\n")
         self.git("add", "source.py", cwd=local)
         self.git("commit", "-m", "local source", cwd=local)
         head = self.git("rev-parse", "HEAD", cwd=local).stdout.strip()
@@ -394,9 +399,9 @@ class SharedStoreTest(unittest.TestCase):
     def test_doctor_names_a_stale_graph_and_the_repair_command(self):
         graph_out = self.primary / "graphify-out"
         graph_out.mkdir()
-        (graph_out / "graph.json").write_text("{}\n", encoding="utf-8")
-        (graph_out / "manifest.json").write_text("{}\n", encoding="utf-8")
-        (graph_out / ".chaos-engine-source-revision.json").write_text(json.dumps({"schema_version": 1, "indexed_revision": "a" * 40, "manifest_sha256": "b" * 64, }), encoding="utf-8")
+        _wt(graph_out / "graph.json", "{}\n")
+        _wt(graph_out / "manifest.json", "{}\n")
+        _wt(graph_out / ".chaos-engine-source-revision.json", json.dumps({"schema_version": 1, "indexed_revision": "a" * 40, "manifest_sha256": "b" * 64, }))
 
         row = self.stores.graphify_doctor_row(self.linked)
 
@@ -408,8 +413,8 @@ class SharedStoreTest(unittest.TestCase):
     def test_unstamped_graph_stays_sync_advisory(self):
         graph_out = self.primary / "graphify-out"
         graph_out.mkdir()
-        (graph_out / "graph.json").write_text("{}\n", encoding="utf-8")
-        (graph_out / "manifest.json").write_text("{}\n", encoding="utf-8")
+        _wt(graph_out / "graph.json", "{}\n")
+        _wt(graph_out / "manifest.json", "{}\n")
 
         row = self.stores.graphify_doctor_row(self.primary)
 
@@ -420,9 +425,9 @@ class SharedStoreTest(unittest.TestCase):
     def test_tip_lag_is_sync_advisory_and_ancestor_refresh_is_incremental(self):
         revision = self.git("rev-parse", "HEAD", cwd=self.primary).stdout.strip()
         self._fresh_graph(revision)
-        (self.primary / "graphify-out" / "graph.json").write_text('{"nodes":[{"id":"keep"}]}\n', encoding="utf-8")
+        _wt(self.primary / "graphify-out" / "graph.json", '{"nodes":[{"id":"keep"}]}\n')
         self.stores.write_marker(self.primary / "graphify-out", revision)
-        (self.primary / "other.py").write_text("print('other')\n", encoding="utf-8")
+        _wt(self.primary / "other.py", "print('other')\n")
         self.git("add", "other.py", cwd=self.primary)
         self.git("commit", "-m", "other file", cwd=self.primary)
         self.git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.primary)
@@ -440,9 +445,9 @@ class SharedStoreTest(unittest.TestCase):
             if "extract" in command:
                 produced = Path(command[command.index("--out") + 1]) / "graphify-out"
                 seen["seeded"] = (produced / "graph.json").read_text(encoding="utf-8")
-                produced.mkdir(parents=True, exist_ok=True)
-                (produced / "graph.json").write_text('{"nodes":[]}\n', encoding="utf-8")
-                (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
+                _mk(produced)
+                _wt(produced / "graph.json", '{"nodes":[]}\n')
+                _wt(produced / "manifest.json", "{}\n")
             if "mine" in command:
                 seen["mine"].append(Path(cwd) / ".gitignore")
             return 0
@@ -463,7 +468,7 @@ class SharedStoreTest(unittest.TestCase):
         self.assertEqual(["other.py"], self.stores.incremental_mine_paths(self.stores.store_snapshot_path(self.stores.resolve_common_dir(self.primary)), revision, moved), )
 
         self._fresh_graph("f" * 40)
-        (self.primary / "graphify-out" / "graph.json").write_text('{"nodes":[{"id":"foreign"}]}\n', encoding="utf-8")
+        _wt(self.primary / "graphify-out" / "graph.json", '{"nodes":[{"id":"foreign"}]}\n')
         self.stores.write_marker(self.primary / "graphify-out", "f" * 40)
         marker = self.stores.palace_marker_path(palace)
         if marker.exists():
@@ -476,9 +481,9 @@ class SharedStoreTest(unittest.TestCase):
             if "extract" in command:
                 produced = Path(command[command.index("--out") + 1]) / "graphify-out"
                 self.assertFalse((produced / "graph.json").exists())
-                produced.mkdir(parents=True, exist_ok=True)
-                (produced / "graph.json").write_text('{"nodes":[]}\n', encoding="utf-8")
-                (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
+                _mk(produced)
+                _wt(produced / "graph.json", '{"nodes":[]}\n')
+                _wt(produced / "manifest.json", "{}\n")
             return 0
 
         with mock.patch.object(self.stores.shutil, "which", side_effect=which), \
@@ -498,8 +503,8 @@ class SharedStoreTest(unittest.TestCase):
     def test_busy_if_stale_refresh_drops_the_attempt_stamp(self):
         common = self.stores.resolve_common_dir(self.primary)
         stamp = common / "chaos-engine" / self.stores.ATTEMPT_STAMP
-        stamp.parent.mkdir(parents=True, exist_ok=True)
-        stamp.write_text(("a" * 40) + "\n", encoding="utf-8")
+        _mk(stamp.parent)
+        _wt(stamp, ("a" * 40) + "\n")
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             with self.stores.refresh_lock(common):
                 self.assertEqual(0, self.stores.refresh(self.primary, if_stale=True, runner=lambda command, cwd: 0))
@@ -527,7 +532,7 @@ class SharedStoreTest(unittest.TestCase):
         self.assertIn("--if-stale", spawned[0][0])
 
         stamp = self.stores.resolve_common_dir(self.linked) / "chaos-engine" / self.stores.ATTEMPT_STAMP
-        stamp.write_text(("c" * 40) + "\n", encoding="utf-8")
+        _wt(stamp, ("c" * 40) + "\n")
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_REFRESH": "1"}):
             moved = self.stores.maybe_spawn_refresh(self.linked, popen=popen)
         self.assertEqual("spawned", moved)
@@ -546,16 +551,13 @@ class SharedStoreTest(unittest.TestCase):
         import json, unittest.mock
 
         reg = self.sandbox / "reg-807"
-        reg.mkdir(parents=True, exist_ok=True)
+        _mk(reg)
         proj_a = self.sandbox / "proj-a"
         proj_b = self.sandbox / "proj-b"
         for p in (proj_a, proj_b):
-            (p / ".chaos-engine").mkdir(parents=True, exist_ok=True)
-            (p / ".chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
-        (reg / "shared.json").write_text(
-            json.dumps({"origin": "https://example.invalid/repo.git", "roots": [str(proj_a.resolve()), str(proj_b.resolve())]}),
-            encoding="utf-8",
-        )
+            _mk(p / ".chaos-engine")
+            _wt(p / ".chaos-engine" / "tool.py", "# tool\n")
+        _wt(reg / "shared.json", json.dumps({"origin": "https://example.invalid/repo.git", "roots": [str(proj_a.resolve()), str(proj_b.resolve())]}))
         with mock.patch.dict("os.environ", {"CHAOS_ENGINE_STORE_REGISTRY": str(reg)}):
             timer = self.stores.install_schedule(proj_a, home=self.home)
             self.assertTrue(self.stores.schedule_installed(self.home))
@@ -569,8 +571,8 @@ class SharedStoreTest(unittest.TestCase):
             self.assertFalse(self.stores.schedule_installed(self.home))
         macos_home = self.sandbox / "mac-home"
         plist = macos_home / "Library/LaunchAgents/com.chaosengine.stores.refresh.plist"
-        plist.parent.mkdir(parents=True, exist_ok=True)
-        plist.write_text("<plist/>", encoding="utf-8")
+        _mk(plist.parent)
+        _wt(plist, "<plist/>")
         self.assertTrue(self.stores.schedule_installed(macos_home))
         self.assertEqual([plist.resolve()], self.stores.uninstall_schedule(home=macos_home, force=True))
         self.assertFalse(self.stores.schedule_installed(macos_home))
@@ -605,7 +607,7 @@ class SharedStoreTest(unittest.TestCase):
 
         legacy = self.linked / ".chaos-engine-state" / "mempalace"
         legacy.mkdir(parents=True)
-        (legacy / "keep.txt").write_text("legacy data\n", encoding="utf-8")
+        _wt(legacy / "keep.txt", "legacy data\n")
         hint = self.stores.palace_migration_hint(self.linked)
         self.assertIsNotNone(hint)
         self.assertIn(str(legacy.resolve()), hint)
@@ -618,8 +620,8 @@ class SharedStoreTest(unittest.TestCase):
     def test_documentation_refresh_files_mdx_headings_and_links(self):
         corpus = self.sandbox / "docs-corpus"
         (corpus / "journeys").mkdir(parents=True)
-        (corpus / "guide.md").write_text("# Guide page\n\n[Start](journeys/start.mdx)\n", encoding="utf-8")
-        (corpus / "journeys" / "start.mdx").write_text("# Journey start\n\n[Back](../guide.md)\n", encoding="utf-8")
+        _wt(corpus / "guide.md", "# Guide page\n\n[Start](journeys/start.mdx)\n")
+        _wt(corpus / "journeys" / "start.mdx", "# Journey start\n\n[Back](../guide.md)\n")
         indexed = self.stores.index_documentation(corpus)
         paths = {page["path"] for page in indexed["pages"]}
         self.assertEqual(paths, {"guide.md", "journeys/start.mdx"})
@@ -637,9 +639,9 @@ class SharedStoreTest(unittest.TestCase):
 
         def graph_runner(command, cwd):
             produced = Path(command[command.index("--out") + 1]) / "graphify-out"
-            produced.mkdir(parents=True, exist_ok=True)
-            (produced / "graph.json").write_text('{"nodes": [], "edges": []}\n', encoding="utf-8")
-            (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
+            _mk(produced)
+            _wt(produced / "graph.json", '{"nodes": [], "edges": []}\n')
+            _wt(produced / "manifest.json", "{}\n")
             return 0
 
         with mock.patch.object(self.stores.shutil, "which", side_effect=which):
@@ -660,7 +662,7 @@ class SharedStoreTest(unittest.TestCase):
         sidecar = palace.parent / "mempalace-documentation-pages.json"
         self.assertTrue(sidecar.is_file(), sidecar)
         self.assertFalse((palace / "documentation-pages.json").exists())
-        palace_filing = json.loads(sidecar.read_text(encoding="utf-8"))
+        palace_filing = json.loads(_rt(sidecar))
         self.assertIn("journeys/start.mdx", {page["path"] for page in palace_filing["pages"]})
 
     def _stamp_default_tip(self) -> str:
@@ -690,7 +692,7 @@ class SharedStoreTest(unittest.TestCase):
 
     def test_feature_branch_is_not_current_for_this_worktree(self):
         revision = self._stamp_default_tip()
-        (self.linked / "only_feature.py").write_text("def feature_only_symbol():\n    return 1\n", encoding="utf-8")
+        _wt(self.linked / "only_feature.py", "def feature_only_symbol():\n    return 1\n")
         self.git("add", "only_feature.py", cwd=self.linked)
         self.git("commit", "-m", "feature only symbol", cwd=self.linked)
         head = self.git("rev-parse", "HEAD", cwd=self.linked).stdout.strip()
@@ -734,7 +736,7 @@ class SharedStoreTest(unittest.TestCase):
     def test_memory_stamp_blocks_fresh_spawn_when_configured(self):
         revision = self._stamp_default_tip()
         (self.primary / ".memory").mkdir()
-        (self.primary / ".memory" / "config.json").write_text("{}\n", encoding="utf-8")
+        _wt(self.primary / ".memory" / "config.json", "{}\n")
         spawned = []
 
         def popen(command, **kwargs):
@@ -815,13 +817,13 @@ class DocumentationPassTest(unittest.TestCase):
 
     def _write(self, relative: str, text: str = "# Page\n") -> None:
         path = self.root / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        _mk(path.parent)
+        _wt(path, text)
 
     def test_graphifyignore_drops_harness_pages_but_not_bare_doc_suffix_rules(self):
         for relative in (".chaos-engine/identity.md", ".agents/skills/x/SKILL.md", "notes/keep.md", "notes/drafts/skip.md", "notes/drafts/keep-me.md", "deep/target-like/page.mdx"):
             self._write(relative)
-        (self.root / ".graphifyignore").write_text("# harness\n.chaos-engine/\n.agents/\n*.md\n**/*.mdx\nnotes/drafts/\n!notes/drafts/keep-me.md\n", encoding="utf-8")
+        _wt(self.root / ".graphifyignore", "# harness\n.chaos-engine/\n.agents/\n*.md\n**/*.mdx\nnotes/drafts/\n!notes/drafts/keep-me.md\n")
         paths = [page["path"] for page in self.stores.index_documentation(self.root)["pages"]]
         self.assertEqual(["deep/target-like/page.mdx", "notes/drafts/keep-me.md", "notes/keep.md"], paths)
 
@@ -870,7 +872,7 @@ class DocumentationPassTest(unittest.TestCase):
         filing = self.root / "filing"
         graph_file = self.root / "graph.json"
         self.stores._apply_documentation_index(self.root, graph_file, filing)
-        graph = json.loads(graph_file.read_text(encoding="utf-8"))
+        graph = json.loads(_rt(graph_file))
         raw_pages = json.loads((filing / "documentation-pages.json").read_text(encoding="utf-8"))["pages"]
         start = next(page for page in raw_pages if page["path"] == "review/start.md")
         self.assertEqual(list(links), start["links"])
@@ -915,7 +917,7 @@ class DocumentationPassTest(unittest.TestCase):
                       {"source": "docs:pruned.md", "target": "pruned.md", "kind": "link"},
                       {"source": "docs:start.md", "target": "old.md", "kind": "link"}],
         }), encoding="utf-8")
-        (target / "manifest.json").write_text("{}", encoding="utf-8")
+        _wt(target / "manifest.json", "{}")
         scratch = self.root / "scratch"
         (corpus / "old.md").unlink()
 
@@ -929,7 +931,7 @@ class DocumentationPassTest(unittest.TestCase):
                 store_revision=lambda cwd: "c" * 40,
             ):
                 self.stores._refresh_graphify(self.root, snapshot=corpus, scratch=scratch, revision="c" * 40, invoke=lambda command, cwd: 0)
-            return json.loads(graph_file.read_text(encoding="utf-8"))
+            return json.loads(_rt(graph_file))
 
         first = refresh()
         self.assertEqual(["code:entry", "code:helper", "docs:start.md"], [node["id"] for node in first["nodes"]])
@@ -968,13 +970,13 @@ class DocumentationPassTest(unittest.TestCase):
             "nodes": [{"id": f"code:{label}", "label": label, "file_type": "code", "source_file": "code.py"} for label in ("entry", "helper")],
             "links": [{"source": "code:entry", "target": "code:helper", "relation": "calls", "confidence": "EXTRACTED", "source_file": "code.py"}],
         }
-        graph_file.write_text(json.dumps(code_graph), encoding="utf-8")
+        _wt(graph_file, json.dumps(code_graph))
         self.stores._apply_documentation_index(self.root, graph_file)
-        self.assertEqual(code_graph, json.loads(graph_file.read_text(encoding="utf-8")))
+        self.assertEqual(code_graph, json.loads(_rt(graph_file)))
 
         self._write("start.md", "# Start\n[Section](#details)\n## Details\n")
         self.stores._apply_documentation_index(self.root, graph_file)
-        updated = json.loads(graph_file.read_text(encoding="utf-8"))
+        updated = json.loads(_rt(graph_file))
         self.assertNotIn("edges", updated)
         self.assertEqual(code_graph["links"], updated["links"][:1])
         self.assertEqual(["contains", "link"], [edge["relation"] for edge in updated["links"][1:]])
@@ -984,36 +986,36 @@ class DocumentationPassTest(unittest.TestCase):
         graph_file = self.root / "graph.json"
         code_nodes = [{"id": "code:entry"}, {"id": "code:helper"}]
         code_edge = {"source": "code:entry", "target": "code:helper", "relation": "calls", "confidence": "EXTRACTED", "source_file": "code.py"}
-        graph_file.write_text(json.dumps({"nodes": code_nodes + [{"id": "docs:start.md"}], "links": [code_edge], "edges": [{"source": "docs:start.md", "target": "#details", "kind": "link"}], }), encoding="utf-8")
+        _wt(graph_file, json.dumps({"nodes": code_nodes + [{"id": "docs:start.md"}], "links": [code_edge], "edges": [{"source": "docs:start.md", "target": "#details", "kind": "link"}], }))
         self.stores._apply_documentation_index(self.root, graph_file)
-        graph = json.loads(graph_file.read_text(encoding="utf-8"))
+        graph = json.loads(_rt(graph_file))
         self.assertNotIn("links", graph)
         self.assertEqual(code_nodes, graph["nodes"][:2])
         self.assertEqual(code_edge, graph["edges"][0])
         self.assertEqual([("contains", "docs:start.md#details"), ("link", "docs:start.md#details")], [(e["relation"], e["target"]) for e in graph["edges"][1:]])
         self.stores._apply_documentation_index(self.root, graph_file)
-        self.assertEqual(graph, json.loads(graph_file.read_text(encoding="utf-8")))
+        self.assertEqual(graph, json.loads(_rt(graph_file)))
 
     def test_malformed_cached_rows_do_not_disrupt_the_documentation_merge(self):
         self._write("start.md", "# Start\n## Section\n")
         graph_file = self.root / "graph.json"
         code_nodes = [{"id": "code:entry"}, {"id": "code:helper"}, {"id": []}, {"id": {}}, None]
         code_edges = [{"source": "code:entry", "target": "code:helper", "relation": "calls"}, {"source": [], "target": {}, "relation": "calls"}, {"source": {}, "target": [], "relation": "calls"}, "invalid cached row", ]
-        graph_file.write_text(json.dumps({"nodes": code_nodes, "edges": code_edges}), encoding="utf-8")
+        _wt(graph_file, json.dumps({"nodes": code_nodes, "edges": code_edges}))
         self.stores._apply_documentation_index(self.root, graph_file)
-        graph = json.loads(graph_file.read_text(encoding="utf-8"))
+        graph = json.loads(_rt(graph_file))
         self.assertEqual(code_nodes, graph["nodes"][:len(code_nodes)])
         self.assertEqual(code_edges, graph["edges"][:len(code_edges)])
         self.assertEqual("docs:start.md#section", graph["edges"][-1]["target"])
         self.stores._apply_documentation_index(self.root, graph_file)
-        self.assertEqual(graph, json.loads(graph_file.read_text(encoding="utf-8")))
+        self.assertEqual(graph, json.loads(_rt(graph_file)))
 
     @unittest.skipUnless(shutil.which("graphify"), "graphify CLI not installed")
     def test_graphify_query_finds_text_under_a_sub_heading(self):
         self._write("teaching/leveling-up.md", "# Leveling Up\n\n## Cohorts\n\nRound thirtyfour mentoring.\n")
         self._write("other.md", "# Other\n\n[Cohorts](teaching/leveling-up.md#cohorts)\n")
         graph = self.root / "graph.json"
-        graph.write_text('{"directed": false, "multigraph": false, "graph": {}, "nodes": [], "edges": []}\n', encoding="utf-8")
+        _wt(graph, '{"directed": false, "multigraph": false, "graph": {}, "nodes": [], "edges": []}\n')
         self.stores.merge_documentation_graph(graph, self.stores.index_documentation(self.root))
         completed = subprocess.run(  # nosec B603 B607 - fixed graphify argv.
             ["graphify", "query", "thirtyfour mentoring", "--graph", str(graph)],
@@ -1051,7 +1053,7 @@ class DocumentationPassTest(unittest.TestCase):
             ).stdout
 
         def read_graph():
-            return json.loads(graph_file.read_text(encoding="utf-8"))
+            return json.loads(_rt(graph_file))
 
         extract()
         code_graph = read_graph()
@@ -1088,8 +1090,8 @@ class StoreIndexAttributionTest(unittest.TestCase):
     def _tree(self) -> None:
         for relative in [*self.PATHS, "chaos-engine/skills/architect/references/other.md", "chaos-engine/skills/kanban/SKILL.md", "chaos-engine/tool.py", "drop.md"]:
             (self.root / relative).parent.mkdir(parents=True, exist_ok=True)
-            (self.root / relative).write_text("x\n", encoding="utf-8")
-        (self.root / ".gitignore").write_text("\n".join(self.stores.confine_rules(self.PATHS)) + "\n", encoding="utf-8")
+            _wt(self.root / relative, "x\n")
+        _wt(self.root / ".gitignore", "\n".join(self.stores.confine_rules(self.PATHS)) + "\n")
 
     def test_doc_node_carries_source_file_and_retrieve_names_it(self):
         graph = self.root / "graph.json"
@@ -1185,7 +1187,7 @@ with mod.refresh_lock(Path(sys.argv[2])):
         spec.loader.exec_module(retrieve)
         project = self.root
         (project / "chaos-engine").mkdir()
-        (project / "chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
+        _wt(project / "chaos-engine" / "tool.py", "# tool\n")
         with mock.patch.dict(os.environ, {"CHAOS_ENGINE_MEMPALACE": str(self.palace)}), \
              mock.patch.object(retrieve.subprocess, "run", side_effect=AssertionError("searched")):
             receipt = retrieve._run_store(project, "mempalace", "lease")
@@ -1267,9 +1269,9 @@ class StoreHardeningTest(unittest.TestCase):
         palace = self.tmp / "mempalace"
         palace.mkdir()
         legacy_pages = palace / "documentation-pages.json"
-        legacy_pages.write_text('{"pages":[{"path":"old.md"}]}', encoding="utf-8")
+        _wt(legacy_pages, '{"pages":[{"path":"old.md"}]}')
         legacy_marker = palace / self.stores.GENERIC_MARKER
-        legacy_marker.write_text(json.dumps({"schema_version": 1, "indexed_revision": "ab" * 20}), encoding="utf-8")
+        _wt(legacy_marker, json.dumps({"schema_version": 1, "indexed_revision": "ab" * 20}))
         self.assertEqual("ab" * 20, self.stores.palace_indexed_revision(palace))
         self.assertFalse(legacy_marker.exists())
         self.assertTrue((palace.parent / "mempalace-source-revision.json").is_file())
@@ -1298,18 +1300,18 @@ class StoreHardeningTest(unittest.TestCase):
         tool = self.tmp / "uv-tools" / "mempalace" / "Scripts"
         tool.mkdir(parents=True)
         interpreter = tool / "python.exe"
-        interpreter.write_text("interp", encoding="utf-8")
+        _wt(interpreter, "interp")
         launcher = tool / "mempalace.exe"
-        launcher.write_text("#! /not/used/python\n", encoding="utf-8")
+        _wt(launcher, "#! /not/used/python\n")
         with mock.patch.object(self.stores.os, "name", "nt"):
             prefix = self.stores.fast_mine_prefix(str(launcher))
         self.assertEqual(str(interpreter), prefix[0])
         self.assertTrue(prefix[1].endswith("mempalace_fast_mine.py"))
         spaced = self.tmp / "Program Files" / "python"
         spaced.parent.mkdir()
-        spaced.write_text("py", encoding="utf-8")
+        _wt(spaced, "py")
         script = self.tmp / "mempalace"
-        script.write_text(f"#!{spaced}\n", encoding="utf-8")
+        _wt(script, f"#!{spaced}\n")
         prefix = self.stores.fast_mine_prefix(str(script))
         self.assertEqual(str(spaced), prefix[0])
 
@@ -1337,11 +1339,11 @@ class StoreHardeningTest(unittest.TestCase):
         subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
         subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
         subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
-        (repo / "a.py").write_text("a\n", encoding="utf-8")
+        _wt(repo / "a.py", "a\n")
         subprocess.run(["git", "add", "a.py"], cwd=repo, check=True)
         subprocess.run(["git", "commit", "-m", "a"], cwd=repo, check=True, capture_output=True)
         base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
-        (repo / "café.py").write_text("c\n", encoding="utf-8")
+        _wt(repo / "café.py", "c\n")
         subprocess.run(["git", "add", "café.py"], cwd=repo, check=True)
         subprocess.run(["git", "commit", "-m", "c"], cwd=repo, check=True, capture_output=True)
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
@@ -1361,10 +1363,10 @@ class StoreHardeningTest(unittest.TestCase):
         snapshot = self.tmp / "snap"
         (snapshot / "src").mkdir(parents=True)
         (snapshot / "chaos-engine").mkdir()
-        (snapshot / "src" / "a.py").write_text("x\n", encoding="utf-8")
-        (snapshot / "chaos-engine" / "SKILL.md").write_text("h\n", encoding="utf-8")
+        _wt(snapshot / "src" / "a.py", "x\n")
+        _wt(snapshot / "chaos-engine" / "SKILL.md", "h\n")
         ignore = snapshot / ".gitignore"
-        ignore.write_text("keep\n", encoding="utf-8")
+        _wt(ignore, "keep\n")
         before = ignore.read_bytes()
         seen = []
 
@@ -1388,8 +1390,8 @@ class StoreHardeningTest(unittest.TestCase):
             staged.append(out)
             produced = out / "graphify-out"
             produced.mkdir(parents=True)
-            (produced / "graph.json").write_text("{}\n", encoding="utf-8")
-            (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
+            _wt(produced / "graph.json", "{}\n")
+            _wt(produced / "manifest.json", "{}\n")
             return 0
 
         with mock.patch.object(self.stores, "resolve_graph_out", return_value=target_parent / "graphify-out"), \
@@ -1438,7 +1440,7 @@ class StoreHardeningTest(unittest.TestCase):
         dependencies = load_split_module("dependencies")
         project = self.tmp / "proj"
         project.mkdir()
-        (project / "keep.py").write_text("x\n", encoding="utf-8")
+        _wt(project / "keep.py", "x\n")
         snapshot = project / ".git" / "chaos-engine" / "store-snapshot"
         self.assertFalse(dependencies._prunable_source(project, str(snapshot / "keep.py"), []))
         self.assertTrue(dependencies._prunable_source(project, str(snapshot / "gone.md"), []))
@@ -1458,14 +1460,14 @@ class StoreHardeningTest(unittest.TestCase):
         root = self.tmp / "tree"
         (root / "plugins" / "x").mkdir(parents=True)
         (root / "src").mkdir()
-        (root / "plugins" / "x" / "a.txt").write_text("a\n", encoding="utf-8")
-        (root / "src" / "b.txt").write_text("b\n", encoding="utf-8")
+        _wt(root / "plugins" / "x" / "a.txt", "a\n")
+        _wt(root / "src" / "b.txt", "b\n")
         first = self.stores.project_content_revision(root)
-        (root / "plugins" / "x" / "a.txt").write_text("changed\n", encoding="utf-8")
+        _wt(root / "plugins" / "x" / "a.txt", "changed\n")
         self.assertEqual(first, self.stores.project_content_revision(root))
-        (root / "AGENTS.md").write_text("<!-- updated by Activate clients -->\n", encoding="utf-8")
-        (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
-        (root / "GEMINI.md").write_text("@AGENTS.md\n", encoding="utf-8")
+        _wt(root / "AGENTS.md", "<!-- updated by Activate clients -->\n")
+        _wt(root / "CLAUDE.md", "@AGENTS.md\n")
+        _wt(root / "GEMINI.md", "@AGENTS.md\n")
         self.assertEqual(first, self.stores.project_content_revision(root))
 
     def test_refresh_prunes_drawers_with_sqlite(self):
@@ -1509,7 +1511,7 @@ class StoreHardeningTest(unittest.TestCase):
             subprocess.run(["git", "-C", str(primary), "checkout", "-B", "main"], check=True, capture_output=True)
             subprocess.run(["git", "-C", str(primary), "config", "user.email", "s@example.invalid"], check=True)
             subprocess.run(["git", "-C", str(primary), "config", "user.name", "Stores"], check=True)
-            (primary / "a.py").write_text("print(1)\n", encoding="utf-8")
+            _wt(primary / "a.py", "print(1)\n")
             subprocess.run(["git", "-C", str(primary), "add", "a.py"], check=True)
             subprocess.run(["git", "-C", str(primary), "commit", "-m", "c1"], check=True, capture_output=True)
             subprocess.run(["git", "-C", str(primary), "push", "-u", "origin", "main"], check=True, capture_output=True)
@@ -1520,23 +1522,23 @@ class StoreHardeningTest(unittest.TestCase):
             subprocess.run(["git", "-C", str(other), "checkout", "main"], check=True, capture_output=True)
             subprocess.run(["git", "-C", str(other), "config", "user.email", "o@example.invalid"], check=True)
             subprocess.run(["git", "-C", str(other), "config", "user.name", "Other"], check=True)
-            (other / "b.py").write_text("print(2)\n", encoding="utf-8")
+            _wt(other / "b.py", "print(2)\n")
             subprocess.run(["git", "-C", str(other), "add", "b.py"], check=True)
             subprocess.run(["git", "-C", str(other), "commit", "-m", "c2"], check=True, capture_output=True)
             subprocess.run(["git", "-C", str(other), "push", "origin", "main"], check=True, capture_output=True)
             upstream_sha = subprocess.check_output(["git", "-C", str(other), "rev-parse", "HEAD"], text=True).strip()
 
             (primary / ".memory").mkdir()
-            (primary / ".memory" / "config.json").write_text("{}\n", encoding="utf-8")
+            _wt(primary / ".memory" / "config.json", "{}\n")
             calls: list[list[str]] = []
 
             def runner(command, cwd):
                 calls.append(list(command))
                 if "extract" in command:
                     out = Path(command[command.index("--out") + 1]) / "graphify-out"
-                    out.mkdir(parents=True, exist_ok=True)
-                    (out / "graph.json").write_text("{}\n", encoding="utf-8")
-                    (out / "manifest.json").write_text("{}\n", encoding="utf-8")
+                    _mk(out)
+                    _wt(out / "graph.json", "{}\n")
+                    _wt(out / "manifest.json", "{}\n")
                 return 0
 
             original_which = self.stores.shutil.which
@@ -1572,11 +1574,11 @@ class StoreHardeningTest(unittest.TestCase):
             self.assertEqual([], calls)
 
             # Dirty primary checkout behind origin/main blocks with fix-next.
-            (other / "c.py").write_text("print(3)\n", encoding="utf-8")
+            _wt(other / "c.py", "print(3)\n")
             subprocess.run(["git", "-C", str(other), "add", "c.py"], check=True)
             subprocess.run(["git", "-C", str(other), "commit", "-m", "c3"], check=True, capture_output=True)
             subprocess.run(["git", "-C", str(other), "push", "origin", "main"], check=True, capture_output=True)
-            (primary / "a.py").write_text("dirty\n", encoding="utf-8")
+            _wt(primary / "a.py", "dirty\n")
             with self.assertRaisesRegex(RuntimeError, r"fix-next:"):
                 self.stores.refresh(primary, if_stale=True, runner=runner)
 
@@ -1617,25 +1619,25 @@ class BrainNodeTest(unittest.TestCase):
 
         config = home / ".config" / "chaos-engine" / "brain.json"
         config.parent.mkdir(parents=True)
-        config.write_text(json.dumps({"bind": "127.0.0.1"}), encoding="utf-8")
+        _wt(config, json.dumps({"bind": "127.0.0.1"}))
         state, printed, calls = self._status(home)
         self.assertEqual("local", state)
         self.assertEqual("local\n", printed)
         self.assertEqual([], calls)
 
-        config.write_text(json.dumps({"bind": "brain.example"}), encoding="utf-8")
+        _wt(config, json.dumps({"bind": "brain.example"}))
         state, printed, calls = self._status(home)
         self.assertEqual("remote", state)
         self.assertEqual("remote\n", printed)
         self.assertEqual([], calls)
 
-        config.write_text("{", encoding="utf-8")
+        _wt(config, "{")
         state, printed, calls = self._status(home)
         self.assertEqual("error", state)
         self.assertEqual("error\n", printed)
         self.assertEqual([], calls)
 
-        config.write_text(json.dumps({"bind": "0.0.0.0"}), encoding="utf-8")
+        _wt(config, json.dumps({"bind": "0.0.0.0"}))
         state, printed, calls = self._status(home)
         self.assertEqual("error", state)
         self.assertEqual("error\n", printed)
@@ -1731,25 +1733,25 @@ class BrainNodeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             proj = Path(td)
             (proj / "src").mkdir()
-            (proj / "src" / "app.py").write_text("print('v1')\n", encoding="utf-8")
-            (proj / "README.md").write_text("# Demo\n", encoding="utf-8")
+            _wt(proj / "src" / "app.py", "print('v1')\n")
+            _wt(proj / "README.md", "# Demo\n")
             baseline = self.stores.project_content_revision(proj)
 
             # Root and nested Class I / Class P managed instruction files must not alter non-git revision
-            (proj / "AGENT.md").write_text("agent rules\n", encoding="utf-8")
-            (proj / "AGENTS.override.md").write_text("override\n", encoding="utf-8")
-            (proj / "CLAUDE.local.md").write_text("personal\n", encoding="utf-8")
-            (proj / "opencode.json").write_text('{"$schema":"https://opencode.ai/config.json"}\n', encoding="utf-8")
-            (proj / "src" / "AGENTS.md").write_text("nested agents\n", encoding="utf-8")
-            (proj / "src" / "CLAUDE.md").write_text("nested claude\n", encoding="utf-8")
-            (proj / "src" / "GEMINI.md").write_text("nested gemini\n", encoding="utf-8")
-            (proj / "src" / "CLAUDE.local.md").write_text("nested local\n", encoding="utf-8")
+            _wt(proj / "AGENT.md", "agent rules\n")
+            _wt(proj / "AGENTS.override.md", "override\n")
+            _wt(proj / "CLAUDE.local.md", "personal\n")
+            _wt(proj / "opencode.json", '{"$schema":"https://opencode.ai/config.json"}\n')
+            _wt(proj / "src" / "AGENTS.md", "nested agents\n")
+            _wt(proj / "src" / "CLAUDE.md", "nested claude\n")
+            _wt(proj / "src" / "GEMINI.md", "nested gemini\n")
+            _wt(proj / "src" / "CLAUDE.local.md", "nested local\n")
             self.assertEqual(baseline, self.stores.project_content_revision(proj))
 
             graph_out = self.stores.resolve_graph_out(proj)
-            graph_out.mkdir(parents=True, exist_ok=True)
-            (graph_out / "manifest.json").write_text('{"files":{}}\n', encoding="utf-8")
-            (graph_out / "graph.json").write_text('{"nodes":[],"edges":[]}\n', encoding="utf-8")
+            _mk(graph_out)
+            _wt(graph_out / "manifest.json", '{"files":{}}\n')
+            _wt(graph_out / "graph.json", '{"nodes":[],"edges":[]}\n')
             self.stores.write_marker(graph_out, baseline)
             self.assertTrue(self.stores.graph_freshness(proj)[0])
 
@@ -1760,7 +1762,7 @@ class BrainNodeTest(unittest.TestCase):
             self.assertTrue(self.stores.graph_freshness(proj)[0])
 
             # Real source file edit still changes the content digest
-            (proj / "src" / "app.py").write_text("print('v2')\n", encoding="utf-8")
+            _wt(proj / "src" / "app.py", "print('v2')\n")
             self.assertNotEqual(baseline, self.stores.project_content_revision(proj))
 
     def test_sqlite_quick_check_stamp_cache_timeout_fallback_and_corruption_detection(self):
@@ -1824,7 +1826,7 @@ class BrainNodeTest(unittest.TestCase):
             proj = Path(td)
             palace = proj / ".chaos-engine-state" / "mempalace"
             palace.mkdir(parents=True)
-            (palace / ".quick-check-stamp.json").write_text("{}\n", encoding="utf-8")
+            _wt(palace / ".quick-check-stamp.json", "{}\n")
             created = deps.ensure_mempalace_exact_target(proj)
             self.assertTrue(created.is_file())
             aside = deps.set_aside_mempalace_index(proj)
@@ -1882,7 +1884,7 @@ def test_ensure_store_snapshot_prunes_orphaned_index_lock(tmp_path: Path, monkey
         ["git", "-C", str(repo), "config", "user.email", "test@example.invalid"],
     ):
         subprocess.run(args, check=True)
-    (repo / "README.md").write_text("hi\n", encoding="utf-8")
+    _wt(repo / "README.md", "hi\n")
     subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
     rev = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
@@ -1890,8 +1892,8 @@ def test_ensure_store_snapshot_prunes_orphaned_index_lock(tmp_path: Path, monkey
     with st.refresh_lock(common):
         snap = st.ensure_store_snapshot(repo, common, rev)
         lock = common / "worktrees" / "store-snapshot" / "index.lock"
-        lock.write_text("stale\n", encoding="utf-8")
-        (repo / "README.md").write_text("v2\n", encoding="utf-8")
+        _wt(lock, "stale\n")
+        _wt(repo / "README.md", "v2\n")
         subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-qm", "v2"], check=True)
         rev2 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
@@ -1902,13 +1904,13 @@ def test_ensure_store_snapshot_prunes_orphaned_index_lock(tmp_path: Path, monkey
         assert subprocess.check_output(["git", "-C", str(snap2), "rev-parse", "HEAD"], text=True).strip() == rev2
 
         # Live git holder protects lock; symlink lock is never unlinked.
-        lock.write_text("live\n", encoding="utf-8")
+        _wt(lock, "live\n")
         monkeypatch.setattr(st, "_live_git_holds_snapshot", lambda *_a: True)
         assert st._prune_orphaned_snapshot_locks(common, snap2) == []
         assert lock.is_file()
         lock.unlink()
         target = tmp_path / "outside.txt"
-        target.write_text("keep\n", encoding="utf-8")
+        _wt(target, "keep\n")
         lock.symlink_to(target)
         monkeypatch.setattr(st, "_live_git_holds_snapshot", lambda *_a: False)
         assert st._prune_orphaned_snapshot_locks(common, snap2) == []
@@ -1930,17 +1932,14 @@ def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path:
     subprocess.run(["git", "init", "-q", "-b", "main", str(proj)], check=True)
     subprocess.run(["git", "-C", str(proj), "config", "user.name", "Test"], check=True)
     subprocess.run(["git", "-C", str(proj), "config", "user.email", "t@example.invalid"], check=True)
-    (proj / "base.py").write_text("x = 1\n", encoding="utf-8")
+    _wt(proj / "base.py", "x = 1\n")
     subprocess.run(["git", "-C", str(proj), "add", "base.py"], check=True)
     subprocess.run(["git", "-C", str(proj), "commit", "-qm", "init"], check=True)
-    (proj / "base.py").write_text("x = 2\n", encoding="utf-8")
+    _wt(proj / "base.py", "x = 2\n")
 
     receipt = proj / ".chaos-engine-state" / "research-receipt.md"
-    receipt.parent.mkdir(parents=True, exist_ok=True)
-    receipt.write_text(
-        'retrieve: used\n{"freshness": {"status": "worktree-drift", "defaultBranchFresh": true}, "hits": [{"path": "other.py"}]}\n',
-        encoding="utf-8",
-    )
+    _mk(receipt.parent)
+    _wt(receipt, 'retrieve: used\n{"freshness": {"status": "worktree-drift", "defaultBranchFresh": true}, "hits": [{"path": "other.py"}]}\n')
     assert rj.impact_edit_block_reason(
         project=proj,
         event_name="PreToolUse",
@@ -1949,10 +1948,7 @@ def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path:
         tool_input={"file_path": "base.py"},
     ) is None
 
-    receipt.write_text(
-        'retrieve: used\n{"freshness": {"status": "stale"}, "hits": [{"path": "base.py"}]}\n',
-        encoding="utf-8",
-    )
+    _wt(receipt, 'retrieve: used\n{"freshness": {"status": "stale"}, "hits": [{"path": "base.py"}]}\n')
     blocked = rj.impact_edit_block_reason(
         project=proj,
         event_name="PreToolUse",
@@ -1980,13 +1976,13 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
     subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.invalid"], check=True)
     files = {f"f{i}.py": f"def f{i}(): return {i}\n" for i in range(6)}
     for name, content in files.items():
-        (repo / name).write_text(content, encoding="utf-8")
+        _wt(repo / name, content)
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
     rev1 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
 
     target = st.resolve_graph_out(repo)
-    target.mkdir(parents=True, exist_ok=True)
+    _mk(target)
     (target / "graph.json").write_text(
         json.dumps(
             {
@@ -1997,11 +1993,8 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
         + "\n",
         encoding="utf-8",
     )
-    (target / "manifest.json").write_text(
-        json.dumps({"files": {name: 1 for name in files}}) + "\n",
-        encoding="utf-8",
-    )
-    (target / "documentation-pages.json").write_text('{"pages": []}\n', encoding="utf-8")
+    _wt(target / "manifest.json", json.dumps({"files": {name: 1 for name in files}}) + "\n")
+    _wt(target / "documentation-pages.json", '{"pages": []}\n')
     st.write_marker(target, rev1)
 
     monkeypatch.setattr(st, "_store_tool", lambda name: name)
@@ -2011,7 +2004,7 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
     assert calls == []
 
     # 2) 1 changed file (1/6 <= 25%) uses diff-scoped extract, merges nodes, and skips doc index.
-    (repo / "f1.py").write_text("def f1(): return 99\n", encoding="utf-8")
+    _wt(repo / "f1.py", "def f1(): return 99\n")
     subprocess.run(["git", "-C", str(repo), "add", "f1.py"], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "edit f1"], check=True)
     rev2 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
@@ -2020,13 +2013,10 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
         calls.append(cmd)
         src = Path(cmd[cmd.index("extract") + 1])
         out = Path(cmd[cmd.index("--out") + 1]) / "graphify-out"
-        out.mkdir(parents=True, exist_ok=True)
+        _mk(out)
         assert (src / "f1.py").is_file() and not (src / "f0.py").exists()
-        (out / "graph.json").write_text(
-            json.dumps({"nodes": [{"id": "n1_new", "source_file": "f1.py"}], "edges": []}) + "\n",
-            encoding="utf-8",
-        )
-        (out / "manifest.json").write_text('{"files": {"f1.py": 2}}\n', encoding="utf-8")
+        _wt(out / "graph.json", json.dumps({"nodes": [{"id": "n1_new", "source_file": "f1.py"}], "edges": []}) + "\n")
+        _wt(out / "manifest.json", '{"files": {"f1.py": 2}}\n')
         return 0
 
     doc_calls: list[Path] = []
@@ -2040,7 +2030,7 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
     assert merged_graph["edges"] == [{"source": "n0", "target": "n2"}]
 
     # 2b) Git copy (C) keeps old_rel nodes and manifest entry alive while indexing the new copy.
-    (repo / "f0_copy.py").write_text(files["f0.py"], encoding="utf-8")
+    _wt(repo / "f0_copy.py", files["f0.py"])
     subprocess.run(["git", "-C", str(repo), "add", "f0_copy.py"], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "copy f0"], check=True)
     rev_copy = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
@@ -2051,13 +2041,10 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
         calls.append(cmd)
         src = Path(cmd[cmd.index("extract") + 1])
         out = Path(cmd[cmd.index("--out") + 1]) / "graphify-out"
-        out.mkdir(parents=True, exist_ok=True)
+        _mk(out)
         assert (src / "f0_copy.py").is_file() and not (src / "f0.py").exists()
-        (out / "graph.json").write_text(
-            json.dumps({"nodes": [{"id": "n0_copy", "source_file": "f0_copy.py"}], "edges": []}) + "\n",
-            encoding="utf-8",
-        )
-        (out / "manifest.json").write_text('{"files": {"f0_copy.py": 1}}\n', encoding="utf-8")
+        _wt(out / "graph.json", json.dumps({"nodes": [{"id": "n0_copy", "source_file": "f0_copy.py"}], "edges": []}) + "\n")
+        _wt(out / "manifest.json", '{"files": {"f0_copy.py": 1}}\n')
         return 0
 
     st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr_copy", revision=rev_copy, invoke=copy_invoke)
@@ -2069,7 +2056,7 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
 
     # 3) .gitignore change forces full-snapshot extract.
     calls.clear()
-    (repo / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    _wt(repo / ".gitignore", "*.log\n")
     subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "ignore"], check=True)
     rev3 = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
@@ -2079,9 +2066,9 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path: Path, monkeypatc
         src = Path(cmd[cmd.index("extract") + 1])
         assert src == repo
         out = Path(cmd[cmd.index("--out") + 1]) / "graphify-out"
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "graph.json").write_text('{"nodes": [], "edges": []}\n', encoding="utf-8")
-        (out / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
+        _mk(out)
+        _wt(out / "graph.json", '{"nodes": [], "edges": []}\n')
+        _wt(out / "manifest.json", '{"files": {}}\n')
         return 0
 
     st._refresh_graphify(repo, snapshot=repo, scratch=tmp_path / "scr3", revision=rev3, invoke=full_invoke)

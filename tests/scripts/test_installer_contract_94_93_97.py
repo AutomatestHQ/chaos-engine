@@ -15,6 +15,8 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+
+def _rt(p): return p.read_text(encoding="utf-8")
 _TD = tempfile.TemporaryDirectory
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -576,7 +578,7 @@ class StdinAndTimeoutTest(unittest.TestCase):
 
 class WorkflowContractTest(unittest.TestCase):
     def test_matrix_matches_the_sixteen_job_table(self):
-        text = WORKFLOW.read_text(encoding="utf-8")
+        text = _rt(WORKFLOW)
         rows = re.findall(r"- os: (?P<os>\S+)\n\s+mode: (?P<mode>\S+)\n\s+context: (?P<context>\S+)\n" r"\s+framework: (?P<framework>\S+)\n\s+timeout: (?P<timeout>\d+)", text)
         batched = [(item["os"], item["mode"], item["context"], item.get("framework", "none"), str(item.get("timeout", 30)), item) for match in re.finditer(r'\{"os":"macos-latest",[^\n]+\}', text) for item in [json.loads(match.group(0))]]
         all_rows = rows + [entry[:5] for entry in batched]
@@ -624,12 +626,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertEqual(("project+local", "both", "merge", "none"), assigned[("macos-latest", "fresh", "shaft-dev")])
 
     def test_upstream_watch_stays_one_compare_job(self):
-        text = UPSTREAM.read_text(encoding="utf-8")
+        text = _rt(UPSTREAM)
         self.assertNotIn("strategy:", text)
         self.assertEqual(1, text.count("runs-on:"))
 
     def test_install_windows_fast_job_stays(self):
-        text = WINDOWS.read_text(encoding="utf-8")
+        text = _rt(WINDOWS)
         self.assertIn("CHAOS_ENGINE_SKIP_TOOLS", text)
         self.assertIn('python-version: "3.14"', text)
         self.assertIn("./.github/actions/setup-py", text)
@@ -649,7 +651,7 @@ class WorkflowContractTest(unittest.TestCase):
             self.assertTrue((ld / "installer-contract-macos-latest-upgrade-harness-dev-none.log").is_file())
 
     def test_cell_script_covers_doctor_smoke_sentinel_and_timeouts(self):
-        text = CELL.read_text(encoding="utf-8")
+        text = _rt(CELL)
         self.assertIn("0.4.20261115.5", text)
         self.assertIn("DEVNULL", text)
         self.assertIn("uninstall", text)
@@ -721,7 +723,7 @@ class WorkflowContractTest(unittest.TestCase):
 
     def test_upgrade_replace_recaptures_bytes_after_the_pinned_install(self):
         cell = self._cell()
-        text = CELL.read_text(encoding="utf-8")
+        text = _rt(CELL)
         recapture = text.index("_recapture_saved(project, saved)")
         self.assertLess(recapture, text.index("_upgrade(", recapture))
         with _TD() as temporary:
@@ -867,22 +869,22 @@ print(payload["tag_name"])
 
 class SkillContractTest(unittest.TestCase):
     def test_ci_skill_names_the_checked_action_docs(self):
-        text = CI_SKILL.read_text(encoding="utf-8")
+        text = _rt(CI_SKILL)
         for url in DOC_URLS:
             self.assertIn(url, text)
         self.assertIn("github.run_id", text)
 
     def test_architect_points_at_bigger_picture_before_a_nontrivial_change(self):
-        text = ARCHITECT.read_text(encoding="utf-8")
+        text = _rt(ARCHITECT)
         self.assertIn("bigger-picture-first", text)
         self.assertNotIn("PreToolUse", text)
 
     def test_research_receipt_requires_the_official_manual_url(self):
-        text = RECEIPT.read_text(encoding="utf-8")
+        text = _rt(RECEIPT)
         self.assertIn("official manual", text)
 
     def test_changelog_unreleased_records_the_contract(self):
-        text = CHANGELOG.read_text(encoding="utf-8")
+        text = _rt(CHANGELOG)
         unreleased = text.split("## [0.4", 1)[0]
         self.assertIn("needs-repair", unreleased)
         self.assertIn("installer-contract.yml", unreleased)

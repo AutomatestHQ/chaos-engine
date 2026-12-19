@@ -128,11 +128,13 @@ _FREE_COMMAND = re.compile(
     re.IGNORECASE,
 )
 _REVIEW_TEXT = re.compile(r"adversarial review", re.IGNORECASE)
+_EDIT_ACTION = r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)"
 _NEGATED_EDIT = re.compile(
-    r"\b(?:do not|don't|does not|never)\s+"
-    r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)\b"
-    r"(?:\s*(?:,\s*(?:or\s+|and\s+)?|\s+(?:or|and|nor)\s+)"
-    r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)\b)*",
+    rf"\b(?:do not|don't|does not|never)\s+{_EDIT_ACTION}\b"
+    rf"(?:(?:\s*,\s*{_EDIT_ACTION}\b)+\s*,?\s+(?:or|and|nor)\s+{_EDIT_ACTION}\b"
+    rf"|(?:\s*,\s*{_EDIT_ACTION}\b)*\s*,?\s+(?:or|nor)\s+{_EDIT_ACTION}\b"
+    rf"|\s+and\s+{_EDIT_ACTION}\b)?"
+    r"|\b(?:edit|modify|change|write|touch|delete|mutate)\s+nothing(?![\w/\\-])(?!\.[/\w\\])(?!\s+(?:but|except|other\s+than)\b)",
     re.IGNORECASE,
 )
 _CONSULT_TYPE = re.compile(r"research|owner[-_\s]?consult|consultant|explore", re.IGNORECASE)
@@ -388,24 +390,40 @@ def brief_ok(text: str) -> bool:
 
 def load_receipt(root: Path, now: float | None = None, *, session_id: str = "") -> dict | None:
     if session_id:
-        scoped = _read_receipt_file(receipt_path(root, session_id), root, now)
-        if scoped is not None:
-            return scoped
+        if not _safe_session_key(session_id):
+            return None
+        return _read_receipt_file(receipt_path(root, session_id), root, now)
     return _read_receipt_file(receipt_path(root), root, now)
 
 
-def _read_receipt_file(path: Path, root: Path, now: float | None) -> dict | None:
+def _parse_receipt_dict(path: Path) -> dict | None:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, UnicodeError):
         return None
-    if not isinstance(payload, dict):
-        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _receipt_ts(payload: dict) -> float | None:
     recorded = payload.get("recorded_at")
-    if not isinstance(recorded, (int, float)):
+    if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
+        return None
+    try:
+        rec_f = float(recorded)
+    except OverflowError:
+        return None
+    return rec_f if math.isfinite(rec_f) else None
+
+
+def _read_receipt_file(path: Path, root: Path, now: float | None) -> dict | None:
+    payload = _parse_receipt_dict(path)
+    if payload is None:
+        return None
+    rec_f = _receipt_ts(payload)
+    if rec_f is None:
         return None
     moment = time.time() if now is None else now
-    if moment - float(recorded) > TTL_SECONDS:
+    if moment - rec_f > TTL_SECONDS:
         return None
     if payload.get("root") != root.resolve().as_posix():
         return None
@@ -462,6 +480,8 @@ def live_receipts(
     session's scoped receipts when they have none of their own.
     """
     if session_id:
+        if not _safe_session_key(session_id):
+            return []
         own_present, own = _scoped_receipts_for(root, session_id, now)
         if own_present:
             return own
@@ -3994,21 +4014,29 @@ def load_outcome_rows(root: Path) -> list[dict]:
 
 
 def _receipt_for_outcome(root: Path, *, session_id: str = "") -> tuple[dict | None, str]:
-    candidates = [receipt_path(root, session_id)] if _safe_session_key(session_id) else []
-    candidates.append(receipt_path(root))
+    if session_id:
+        if not _safe_session_key(session_id):
+            return None, "no receipt"
+        candidates = [receipt_path(root, session_id)]
+        scoped = True
+    else:
+        candidates = [receipt_path(root)]
+        scoped = False
     expired = False
+    now = time.time()
+    resolved_root = root.resolve().as_posix()
     for path in candidates:
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        raw = _parse_receipt_dict(path)
+        if raw is None:
             continue
-        loaded = _read_receipt_file(path, root, None)
-        if loaded is not None:
-            return loaded, ""
-        recorded = raw.get("recorded_at") if isinstance(raw, dict) else None
-        if isinstance(recorded, (int, float)) and not isinstance(recorded, bool):
-            if time.time() - float(recorded) > TTL_SECONDS:
+        rec_f = _receipt_ts(raw)
+        if rec_f is not None:
+            if now - rec_f <= TTL_SECONDS and raw.get("root") == resolved_root:
+                return raw, ""
+            if now - rec_f > TTL_SECONDS:
                 expired = True
+                if scoped:
+                    break
     return None, "receipt is older than TTL" if expired else "no receipt"
 
 

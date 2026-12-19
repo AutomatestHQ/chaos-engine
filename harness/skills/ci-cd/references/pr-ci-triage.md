@@ -39,5 +39,10 @@ Load whenever PR CI has red jobs. Diagnose all failing jobs together before edit
 
 ## 5. Live GitHub Pre-Flight & IPv4 Keep-Alive Batching (#946)
 
-- Query live `GET /repos/{owner}/{repo}/issues/{n}` (`state == "open"`), `GET /repos/{owner}/{repo}/pulls/{n}`, and `GET /repos/{owner}/{repo}` (`allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge`, `delete_branch_on_merge`, `default_branch`) before mutating or calling `PUT /pulls/{n}/merge` (avoids `HTTP 405 Method Not Allowed` and stale post-compaction mutations), then verify remote branch deletion (`HTTP 404` on `GET /git/ref/heads/<branch>`) and clean up temporary local worktrees.
-- In container VMs with unrouted IPv6, avoid `80–120s` per-call `urllib` stalls by resolving `socket.gethostbyname("api.github.com")` once and reusing one TLS-wrapped `http.client.HTTPSConnection` (`Connection: keep-alive`, `Accept-Encoding: gzip`) across multi-step REST/Git Data batches.
+Canonical rules: [backlog-grooming-and-direct-filing.md](../../work-item/references/backlog-grooming-and-direct-filing.md#live-github-api-pre-flight--ipv4-keep-alive-batching).
+
+## 6. Non-Blocking Optional `macos-*` Runner Starvation
+
+- Strictly for **non-required/optional** hosted `macos-*` jobs, runner-reclaimed **cancellations** proven unstarted (`steps: []`, `stepCount: 0`, or unstarted `Set up job`) are non-blocking for PR triage/merge when Ubuntu, Windows, and security/governance checks pass; do not spin rerun loops. (Queued/stalled jobs stay pending until settled or waived by owner policy.)
+- Separate rule: empty-step cancelled `installer-contract` jobs remain **blocking** on installer diffs and rerun once before `runnerReclaimWaiver`.
+- Always block merge on **any** executed macOS failure (compile, assertion, test, runtime, or non-empty-step cancel).

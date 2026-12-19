@@ -42,6 +42,8 @@ SOURCE_HOOK = hooks_root(ROOT) / "guard.py"
 
 _TD = tempfile.TemporaryDirectory
 _NODE_SKIP = "node is required for this launcher check"
+_GH_PR = {"command": "gh pr create --base main --title x --body y"}
+def _out(c): return c.stdout + c.stderr
 def _env(t: str) -> dict[str, str]: return {**os.environ, "TMPDIR": t, "TEMP": t}
 
 
@@ -365,7 +367,7 @@ class ChaosEngineHookTest(unittest.TestCase):
                 cwd=temporary,
                 check=False,
             )
-        rendered = completed.stdout + completed.stderr
+        rendered = _out(completed)
         self.assertNotEqual(0, completed.returncode, rendered)
         payload = json.loads(completed.stdout)
         self.assertNotEqual({}, payload)
@@ -392,7 +394,7 @@ class ChaosEngineHookTest(unittest.TestCase):
         with _TD() as temporary:
             Path(temporary, ".chaos-engine.transaction.json").write_text('{"operation":"install"}\n', encoding="utf-8")
             completed = self._run_launch_js(temporary, {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "400"})
-        rendered = completed.stdout + completed.stderr
+        rendered = _out(completed)
         self.assertNotEqual(0, completed.returncode, rendered)
         payload = json.loads(completed.stdout)
         self.assertIn("temporarily unavailable", rendered)
@@ -420,7 +422,7 @@ class ChaosEngineHookTest(unittest.TestCase):
                 completed = self._run_launch_js(temporary, {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "3000"})
             finally:
                 planter.wait(timeout=5)
-            rendered = completed.stdout + completed.stderr
+            rendered = _out(completed)
             self.assertNotIn("repair the original installation", rendered, rendered)
             self.assertNotIn("temporarily unavailable", rendered, rendered)
             self.assertEqual(0, completed.returncode, rendered)
@@ -470,7 +472,7 @@ class ChaosEngineHookTest(unittest.TestCase):
                 completed = self._run_launch_js(temporary, {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "800"})
             finally:
                 planter.wait(timeout=5)
-        rendered = completed.stdout + completed.stderr
+        rendered = _out(completed)
         payload = json.loads(completed.stdout)
         self.assertEqual("block", payload.get("decision"))
         self.assertIn("repair the original installation", rendered)
@@ -545,7 +547,7 @@ if (guardWaitMs("9999999") !== 600000) process.exit(4);
         with _TD() as temporary:
             Path(temporary, ".chaos-engine.transaction.json").write_text('{"operation":"install"}\n', encoding="utf-8")
             completed = self._run_launch_js(temporary, {**os.environ, "CHAOS_ENGINE_GUARD_WAIT_MS": "-5"})
-        rendered = completed.stdout + completed.stderr
+        rendered = _out(completed)
         self.assertNotEqual(0, completed.returncode, rendered)
         payload = json.loads(completed.stdout)
         self.assertEqual("block", payload.get("decision"))
@@ -587,7 +589,7 @@ process.stderr.write(result.stderr || '');
         self.assertGreaterEqual(len(lines), 2, completed.stdout)
         self.assertNotEqual("0", lines[0])
         payload = json.loads("\n".join(lines[1:]))
-        rendered = completed.stdout + completed.stderr
+        rendered = _out(completed)
         self.assertIn("repository working directory unavailable", rendered)
         self.assertNotIn(private, rendered)
         self.assertNotEqual({}, payload)
@@ -607,7 +609,7 @@ process.stderr.write(result.stderr || '');
             cwd=ROOT,
             check=False,
         )
-        rendered = completed.stdout + completed.stderr
+        rendered = _out(completed)
         self.assertNotIn("repository working directory unavailable", rendered)
         self.assertNotIn("ChaosEngine guard unavailable", rendered)
         payload = json.loads(completed.stdout or "{}")
@@ -1024,7 +1026,7 @@ process.stderr.write(result.stderr || '');
                 {
                     "hook_event_name": "PostToolUse",
                     "tool_name": "PowerShell",
-                    "tool_input": {"command": "gh pr create --base main --title x --body y"},
+                    "tool_input": _GH_PR,
                     "tool_response": {"status": "success", "exit_code": 0},
                     "session_id": "portable-delivery",
                 },
@@ -1044,7 +1046,7 @@ process.stderr.write(result.stderr || '');
                     "hook_event_name": "PostToolUse",
                     "cwd": str(root),
                     "tool_name": "Bash",
-                    "tool_input": {"command": "gh pr create --base main --title x --body y"},
+                    "tool_input": _GH_PR,
                     "tool_response": {"status": "success", "exit_code": 0, "stdout": "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/6320\n", },
                     "session_id": session,
                 },
@@ -1074,7 +1076,7 @@ process.stderr.write(result.stderr || '');
                     "hook_event_name": "PostToolUse",
                     "cwd": str(root),
                     "tool_name": "Bash",
-                    "tool_input": {"command": "gh pr create --base main --title x --body y"},
+                    "tool_input": _GH_PR,
                     "tool_response": {"status": "success", "exit_code": 0, "stdout": f"https://github.com/ShaftHQ/SHAFT_ENGINE/pull/{number}\n", },
                     "session_id": session,
                 },
@@ -1112,7 +1114,7 @@ process.stderr.write(result.stderr || '');
                     "hook_event_name": "PostToolUse",
                     "cwd": str(root),
                     "tool_name": "Bash",
-                    "tool_input": {"command": "gh pr create --base main --title x --body y"},
+                    "tool_input": _GH_PR,
                     "tool_response": {"status": "success", "exit_code": 0},
                     "session_id": "numberless-pr",
                 },
@@ -1334,7 +1336,7 @@ process.stderr.write(result.stderr || '');
                     "hook_event_name": "PostToolUse",
                     "cwd": str(root),
                     "tool_name": "Bash",
-                    "tool_input": {"command": "gh pr create --base main --title x --body y"},
+                    "tool_input": _GH_PR,
                     "tool_response": {"status": "success", "exit_code": 0, "stdout": "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/6322\n", },
                     "session_id": "pr-creator",
                 },
@@ -1396,7 +1398,7 @@ process.stderr.write(result.stderr || '');
                         "hook_event_name": "PostToolUse",
                         "cwd": str(root),
                         "tool_name": "Bash",
-                        "tool_input": {"command": "gh pr create --base main --title x --body y"},
+                        "tool_input": _GH_PR,
                         "tool_response": {"status": "success", "exit_code": 0, "stdout": f"https://github.com/ShaftHQ/SHAFT_ENGINE/pull/{number}\n", },
                         "session_id": session,
                     },

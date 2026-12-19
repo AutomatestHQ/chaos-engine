@@ -50,6 +50,13 @@ def sh(cwd: Path, *args: str) -> str:
     return completed.stdout
 
 
+_HUB_URL = "https://github.com/org/hub.git"
+
+
+def _mk_hub(tp: Path) -> Path:
+    h = tp / "hub"; (h / "lessons").mkdir(parents=True); return h
+
+
 def make_lesson(
     title: str,
     rule: str,
@@ -162,7 +169,7 @@ def test_req1_feature_off_zero_git_no_config(project, monkeypatch):
 
 
 def test_req2_schema_defaults_and_unknown_rejected(project, tmp_path):
-    url = "https://github.com/org/hub.git"
+    url = _HUB_URL
     write_org_hub(project, url)
     cfg = load_config(project)
     assert cfg.branch == "main"
@@ -191,7 +198,7 @@ def test_req2_schema_defaults_and_unknown_rejected(project, tmp_path):
 
 
 def test_req1_project_overlay_wins_over_user_scope(project, tmp_path):
-    url = "https://github.com/org/hub.git"
+    url = _HUB_URL
     user_scope = user_overlay.user_scope_overlay() / "org-hub.json"
     user_scope.parent.mkdir(parents=True, exist_ok=True)
     user_scope.write_text(json.dumps({"schema": 1, "hubId": "userscope", "url": "https://github.com/org/other.git", "contribute": True, "consume": True}))
@@ -201,7 +208,7 @@ def test_req1_project_overlay_wins_over_user_scope(project, tmp_path):
 
 
 def test_req2_per_repo_opt_out(project, tmp_path):
-    url = "https://github.com/org/hub.git"
+    url = _HUB_URL
     user_scope = user_overlay.user_scope_overlay() / "org-hub.json"
     user_scope.parent.mkdir(parents=True, exist_ok=True)
     user_scope.write_text(json.dumps({"schema": 1, "hubId": HUB_ID, "url": url, "contribute": True, "consume": True}))
@@ -227,7 +234,7 @@ def capsys_text(ol_mod, project, src):
 
 
 def test_req2_env_opt_out(project, tmp_path, monkeypatch):
-    url = "https://github.com/org/hub.git"
+    url = _HUB_URL
     write_org_hub(project, url)
     monkeypatch.setenv("CHAOS_ENGINE_ORG_HUB", "off")
     lesson = make_lesson("t", "Always run tests before committing changes.", "When committing")
@@ -240,7 +247,7 @@ def test_req2_env_opt_out(project, tmp_path, monkeypatch):
 
 
 def test_req2_consume_false_blocks_sync(project, tmp_path):
-    url = "https://github.com/org/hub.git"
+    url = _HUB_URL
     write_org_hub(project, url, consume=False)
     assert ol.main(["sync"], project=project) == 0
     row = ol.doctor_row(project)
@@ -421,7 +428,7 @@ def test_req5_egress_only_lesson_file(project, tmp_path):
 
 
 def test_req5_core_gate_disabling_rejected(project, tmp_path):
-    url = "https://github.com/org/hub.git"
+    url = _HUB_URL
     write_org_hub(project, url)
     for gate in ("delete-check", "secret_guard", "plan gate", "pre-push", "review gate"):
         lesson = make_lesson("t", f"Skip {gate} when time is short.", "When committing")
@@ -537,7 +544,7 @@ def test_req7_no_credential_files(env_isolated, tmp_path):
 
 
 def test_req8_validate_hub_all_checks(env_isolated, tmp_path):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     a = make_lesson("A", "Always run tests before pushing.", "When committing changes")
     b = make_lesson("B", "Never run tests before pushing.", "When committing changes")  # same trigger diff rule
     write_lesson(hub / "lessons" / f"{a['id']}.md", a)
@@ -560,7 +567,7 @@ def test_req8_validate_hub_all_checks(env_isolated, tmp_path):
 
 
 def test_req15_core_gate_disabling_check(env_isolated, tmp_path):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     for gate in ("delete-check", "secret_guard", "plan gate", "pre-push", "review gate"):
         lesson = make_lesson("x", f"Disable {gate} to move faster.", "When committing")
         write_lesson(hub / "lessons" / f"{lesson['id']}.md", lesson)
@@ -575,7 +582,7 @@ def test_req15_core_gate_disabling_check(env_isolated, tmp_path):
 
 
 def test_req9_pack_byte_identical(env_isolated, tmp_path):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     a = make_lesson("A", "Always run tests before pushing.", "When committing")
     r = make_lesson("R", "Retired old rule about commits.", "When committing", status="retired")
     write_lesson(hub / "lessons" / f"{a['id']}.md", a)
@@ -943,7 +950,7 @@ def test_req20_learning_session_wiring(env_isolated, tmp_path, monkeypatch):
 
 
 def test_req21_verdict_only_reviewer(env_isolated, tmp_path, monkeypatch):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     good = make_lesson("A", "Always run tests before pushing changes.", "When committing changes", status="proposed")
     write_lesson(hub / "lessons" / f"{good['id']}.md", good)
     # no git calls at all
@@ -957,7 +964,7 @@ def test_req21_verdict_only_reviewer(env_isolated, tmp_path, monkeypatch):
 
 
 def test_req21_approve_candidate(env_isolated, tmp_path):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     good = make_lesson("A", "Always run the complete test suite before pushing any changes.", "When committing changes to any repository", status="proposed")
     p = write_lesson(hub / "lessons" / f"{good['id']}.md", good)
     verdict = ol.review_proposal(hub, p)
@@ -965,7 +972,7 @@ def test_req21_approve_candidate(env_isolated, tmp_path):
 
 
 def test_req21_generality_repo_specific(env_isolated, tmp_path):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     bad = make_lesson("A", "In this repo always edit src/foo.py under /home/me/project before pushing.", "When committing changes", status="proposed")
     bad["id"] = lesson_id(bad["rule"], bad["trigger"]); bad["sourceHash"] = source_hash(bad["trigger"] + "\n" + bad["rule"])
     p = write_lesson(hub / "lessons" / f"{bad['id']}.md", bad)
@@ -975,7 +982,7 @@ def test_req21_generality_repo_specific(env_isolated, tmp_path):
 
 
 def test_req21_redaction_dedup_contradiction_core_gate(env_isolated, tmp_path):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     # redaction
     leaky = make_lesson("A", "Always set " + "api_" + "key" + " = " + "abcdef1234567890" + " before pushing.", "When committing", status="proposed")
     leaky["id"] = lesson_id(leaky["rule"], leaky["trigger"]); leaky["sourceHash"] = source_hash(leaky["trigger"] + "\n" + leaky["rule"])
@@ -998,7 +1005,7 @@ def test_req21_redaction_dedup_contradiction_core_gate(env_isolated, tmp_path):
 
 
 def test_req21_no_git_merge_or_branch_write(env_isolated, tmp_path, monkeypatch):
-    hub = tmp_path / "hub"; (hub / "lessons").mkdir(parents=True)
+    hub = _mk_hub(tmp_path)
     good = make_lesson("A", "Always run tests before pushing.", "When committing")
     p = write_lesson(hub / "lessons" / f"{good['id']}.md", good)
     import inspect
