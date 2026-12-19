@@ -180,10 +180,16 @@ def frontmatter_errors(path: Path) -> list[str]:
     return errors
 
 
-def lint_skill_frontmatter(root: Path | None = None, *, skill: str | None = None) -> list[str]:
+def lint_skill_frontmatter(
+    root: Path | None = None,
+    *,
+    skill: str | None = None,
+    paths: list[Path] | None = None,
+) -> list[str]:
     """Every in-tree (or targeted) SKILL.md name/description error, in path order."""
     errors: list[str] = []
-    for path in skill_markdown_paths(root):
+    targets = paths if paths is not None else skill_markdown_paths(root)
+    for path in targets:
         if skill and path.parent.name != skill:
             continue
         errors.extend(frontmatter_errors(path))
@@ -378,7 +384,7 @@ def audit_tree(
                 report["diffStub"] = stub
     over = sum(1 for report in skills if report["score"]["overBudget"])
     with_proposals = sum(1 for report in skills if report["proposals"])
-    frontmatter = lint_skill_frontmatter(root, skill=skill)
+    frontmatter = lint_skill_frontmatter(root, skill=skill, paths=paths if skill else None)
     return {
         "schemaVersion": SCHEMA_VERSION,
         "kind": "skill-compress-audit",

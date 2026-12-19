@@ -132,20 +132,24 @@ class S2SelfImproveTests(unittest.TestCase):
             stub = self.compress.propose_diff_stub(audited)
             self.assertIn("PROPOSE ONLY", stub)
             self.assertEqual(snap, target.read_bytes())
-            # --skill scopes frontmatter linting; body >= 500 triggers overBudget even when total matches.
+            # --skill scopes frontmatter linting to discovered paths; body=499/total=504 keeps overBudget False.
             bad = project / "skills" / "other-bad"
             bad.mkdir(parents=True)
             (bad / "SKILL.md").write_text("---\nname: wrong\n---\nbody\n", encoding="utf-8")
-            (project / "chaos-engine" / "skills" / "demo" / "SKILL.md").write_text(
-                "---\nname: demo\ndescription: ok\n---\n" + ("x\n" * 500), encoding="utf-8"
-            )
-            scoped = self.compress.audit_tree(project, skill="demo")
-            self.assertEqual([], scoped["frontmatterErrors"])
-            self.assertTrue(scoped["skills"][0]["score"]["overBudget"])
+            (project / "skills" / "demo").mkdir(parents=True)
+            (project / "skills" / "demo" / "SKILL.md").write_text("---\nname: wrong\n---\nbody\n", encoding="utf-8")
+            demo_md = project / "chaos-engine" / "skills" / "demo" / "SKILL.md"
+            demo_md.write_text("---\nname: demo\ndescription: ok\n---\n" + ("x\n" * 499), encoding="utf-8")
+            at_lim = self.compress.audit_tree(project, skill="demo")
+            self.assertEqual([], at_lim["frontmatterErrors"])
+            self.assertFalse(at_lim["skills"][0]["score"]["overBudget"])
+            self.assertTrue(at_lim["skills"][0]["score"]["totalOverBudget"])
+            self.assertEqual("", self.compress.propose_diff_stub(at_lim["skills"][0]))
+            demo_md.write_text("---\nname: demo\ndescription: ok\n---\n" + ("x\n" * 500), encoding="utf-8")
+            self.assertTrue(self.compress.audit_tree(project, skill="demo")["skills"][0]["score"]["overBudget"])
             self.assertTrue(self.compress.audit_tree(project)["frontmatterErrors"])
 
     def test_validate_skills_structural_addon_and_portable_router_982(self):
-        import importlib.util, json as _json, os
         spec = importlib.util.spec_from_file_location("vs_982", ROOT / "scripts/ci/validate_skills.py")
         vs = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(vs)
@@ -155,9 +159,9 @@ class S2SelfImproveTests(unittest.TestCase):
             sub = ad / "skills" / "test"
             sub.mkdir(parents=True)
             (ad / "scripts").mkdir()
-            (ad / "addon.json").write_text(_json.dumps({"kind": "not-addon", "name": "demo", "router": "SKILL.md", "description": "mentions test"}), encoding="utf-8")
+            (ad / "addon.json").write_text(json.dumps({"kind": "not-addon", "name": "demo", "router": "SKILL.md", "skills": ["test"]}), encoding="utf-8")
             (ad / "scripts" / "demo_ctl.py").write_text("attest = True\n", encoding="utf-8")
-            (ad / "SKILL.md").write_text("---\nname: demo\ndescription: ok\n---\n# router\n", encoding="utf-8")
+            (ad / "SKILL.md").write_text("---\nname: demo\ndescription: ok\n---\nalt-skills/test/SKILL.md\n", encoding="utf-8")
             (sub / "SKILL.md").write_text("---\nname: test\ndescription: ok\n---\n# sub\n", encoding="utf-8")
             pr = root / "skills" / "chaos-engine"
             pr.mkdir(parents=True)
@@ -166,12 +170,22 @@ class S2SelfImproveTests(unittest.TestCase):
             self.assertIn("valid addon.json", findings)
             self.assertIn("addons/demo/skills/test/SKILL.md: unregistered", findings)
             self.assertIn("startup router has 500 words", findings)
+            (ad / "addon.json").write_text(json.dumps({"kind": "addon", "name": "demo", "router": "SKILL.md", "skills": ["test"]}), encoding="utf-8")
+            ok_findings = "\n".join(vs.check_agentskills_frontmatter_and_body(root))
+            self.assertNotIn("valid addon.json", ok_findings)
+            self.assertNotIn("unregistered", ok_findings)
             (root / "scripts" / "ci").mkdir(parents=True)
+            (root / "scripts" / "ci" / "agent_guidance_budget.json").write_text("[]", encoding="utf-8")
+            self.assertIn("JSON object", "\n".join(vs.check_listing_budget(root)))
             if hasattr(os, "symlink") and os.name == "posix":
                 tgt = root / "real.json"
                 tgt.write_text("{}", encoding="utf-8")
+                (root / "scripts" / "ci" / "agent_guidance_budget.json").unlink()
                 (root / "scripts" / "ci" / "agent_guidance_budget.json").symlink_to(tgt)
                 self.assertIn("symlinked skill listing budget", "\n".join(vs.check_listing_budget(root)))
+                (root / "manifests").mkdir()
+                (root / "manifests" / "harness-index.json").symlink_to(tgt)
+                self.assertIn("symlinked harness-index.json", "\n".join(vs.check_l2_index_and_links(root)))
 
     def test_skill_compress_cli_and_docs(self):
         self.assertTrue(SIG_DOC.is_file())

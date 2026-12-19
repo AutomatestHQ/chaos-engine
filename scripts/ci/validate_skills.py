@@ -58,11 +58,14 @@ def check_listing_budget(root: Path = ROOT) -> list[str]:
     over ``host_skill_metadata_globs``. Vendor trees stay out of those globs.
     """
     budget_path = root / "scripts/ci/agent_guidance_budget.json"
-    if budget_path.is_symlink():
+    root_res = root.resolve()
+    if budget_path.is_symlink() or budget_path.parent.is_symlink() or budget_path.parent.parent.is_symlink():
         return ["refusing symlinked skill listing budget: scripts/ci/agent_guidance_budget.json"]
     if not budget_path.is_file():
         return ["missing skill listing budget: scripts/ci/agent_guidance_budget.json"]
     try:
+        if not budget_path.resolve().is_relative_to(root_res):
+            return ["refusing escaped skill listing budget: scripts/ci/agent_guidance_budget.json"]
         budget = json.loads(budget_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return [f"unreadable skill listing budget: {exc}"]
@@ -93,13 +96,20 @@ _MD_LINK = re.compile(r"\[[^\]]+\]\(([^)#\s]+)")
 def check_l2_index_and_links(root: Path = ROOT) -> list[str]:
     """Verify every L2 skill reference card is indexed and skill links resolve."""
     findings: list[str] = []
+    root_res = root.resolve()
     hroot = harness_root(root)
     idx_path = hroot / "manifests" / "harness-index.json"
-    if not idx_path.is_file():
+    if not idx_path.is_file() and not idx_path.is_symlink():
         idx_path = root / "manifests" / "harness-index.json"
-    if idx_path.is_file():
+    if idx_path.is_symlink():
+        findings.append(f"refusing symlinked harness-index.json: {idx_path}")
+    elif idx_path.is_file():
         try:
-            payload = json.loads(idx_path.read_text(encoding="utf-8"))
+            if not idx_path.resolve().is_relative_to(root_res):
+                findings.append(f"refusing escaped harness-index.json: {idx_path}")
+                payload = {}
+            else:
+                payload = json.loads(idx_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             payload = {}
         indexed_refs = {
@@ -108,16 +118,25 @@ def check_l2_index_and_links(root: Path = ROOT) -> list[str]:
             if isinstance(item, dict)
         }
         sroot = skills_root(root)
-        if sroot.is_dir():
+        if sroot.is_dir() and not sroot.is_symlink():
+            sroot_res = sroot.resolve()
             for md in sorted(sroot.glob("*/references/**/*.md")):
-                rel = f"skills/{md.relative_to(sroot).as_posix()}"
+                if md.is_symlink() or md.parent.is_symlink() or not md.is_file():
+                    continue
+                try:
+                    if not md.resolve().is_relative_to(sroot_res):
+                        continue
+                    rel = f"skills/{md.relative_to(sroot).as_posix()}"
+                except (OSError, ValueError) as exc:
+                    findings.append(f"unreadable skill reference: {md}: {exc}")
+                    continue
                 if rel not in indexed_refs:
                     findings.append(f"unindexed L2 skill reference: {rel}")
     sroot = skills_root(root)
     if sroot.is_dir() and not sroot.is_symlink():
         sroot_res = sroot.resolve()
         for md in sorted(sroot.rglob("*.md")):
-            if md.is_symlink() or not md.is_file():
+            if md.is_symlink() or md.parent.is_symlink() or not md.is_file():
                 continue
             try:
                 if not md.resolve().is_relative_to(sroot_res):
@@ -131,7 +150,12 @@ def check_l2_index_and_links(root: Path = ROOT) -> list[str]:
                 for target in _MD_LINK.findall(line):
                     if "://" in target or target.startswith("mailto:") or "{" in target or "}" in target:
                         continue
-                    if not (md.parent / target).exists():
+                    cand = md.parent / target
+                    try:
+                        in_root = cand.resolve().is_relative_to(root_res)
+                    except (OSError, ValueError):
+                        in_root = False
+                    if not in_root or not cand.exists():
                         findings.append(f"broken skill link: {rel}:{lineno}:{target}")
     return findings
 
@@ -236,11 +260,13 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
     findings: list[str] = []
     hroot = harness_root(root)
     idx_path = hroot / "manifests" / "harness-index.json"
-    if not idx_path.is_file():
+    if not idx_path.is_file() and not idx_path.is_symlink():
         idx_path = root / "manifests" / "harness-index.json"
-    has_index = idx_path.is_file()
+    has_index = idx_path.is_file() or idx_path.is_symlink()
     indexed_paths: set[str] = set()
-    if has_index:
+    if idx_path.is_symlink():
+        findings.append(f"agentskills: {idx_path}: symlinked harness-index.json refused")
+    elif has_index:
         try:
             doc = json.loads(idx_path.read_text(encoding="utf-8"))
             entries = doc.get("entries") if isinstance(doc, dict) else None
@@ -317,35 +343,56 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
         elif skill_md.is_relative_to(root / "addons"):
             a_rel = skill_md.relative_to(root / "addons")
             addon_dir = root / "addons" / a_rel.parts[0]
+            if addon_dir.is_symlink():
+                findings.append(f"agentskills: {rel}: symlinked addon directory refused")
+                continue
+            addon_res = addon_dir.resolve()
             addon_json = addon_dir / "addon.json"
             aj_doc: dict | None = None
             if addon_json.is_file() and not addon_json.is_symlink():
                 try:
-                    loaded = json.loads(addon_json.read_text(encoding="utf-8"))
-                    aj_doc = loaded if isinstance(loaded, dict) else None
+                    if addon_json.resolve().is_relative_to(addon_res):
+                        loaded = json.loads(addon_json.read_text(encoding="utf-8"))
+                        aj_doc = loaded if isinstance(loaded, dict) else None
                 except (OSError, ValueError):
                     aj_doc = None
+            aj_meta_ok = (
+                aj_doc is not None
+                and aj_doc.get("kind") == "addon"
+                and aj_doc.get("name") == addon_dir.name
+                and isinstance(aj_doc.get("router"), str)
+                and aj_doc.get("router") == "SKILL.md"
+            )
             if len(a_rel.parts) == 2:
-                aj_valid = (
-                    aj_doc is not None
-                    and aj_doc.get("kind") == "addon"
-                    and aj_doc.get("name") == addon_dir.name
-                    and str(aj_doc.get("router") or "") == a_rel.parts[1]
-                )
-                registered = (f"addons/{a_rel.as_posix()}" in indexed_paths) or aj_valid
+                registered = (f"addons/{a_rel.as_posix()}" in indexed_paths) or (aj_meta_ok and aj_doc["router"] == a_rel.parts[1])
                 if not registered:
                     findings.append(f"agentskills: {rel}: unregistered in harness-index.json or valid addon.json")
             else:
                 parent_skill = addon_dir / "SKILL.md"
-                ctl_blobs = "\n".join(
-                    p.read_text(encoding="utf-8", errors="replace")
-                    for p in sorted((addon_dir / "scripts").glob("*_ctl.py"))
-                    if p.is_file() and not p.is_symlink()
-                ) if (addon_dir / "scripts").is_dir() else ""
+                scripts_dir = addon_dir / "scripts"
+                ctl_blobs = ""
+                if scripts_dir.is_dir() and not scripts_dir.is_symlink():
+                    try:
+                        if scripts_dir.resolve().is_relative_to(addon_res):
+                            chunks: list[str] = []
+                            for p in sorted(scripts_dir.glob("*_ctl.py")):
+                                if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(addon_res):
+                                    chunks.append(p.read_text(encoding="utf-8", errors="replace"))
+                            ctl_blobs = "\n".join(chunks)
+                    except OSError as exc:
+                        findings.append(f"agentskills: {rel}: unreadable scripts/: {exc}")
+                parent_text = ""
+                if parent_skill.is_file() and not parent_skill.is_symlink():
+                    try:
+                        if parent_skill.resolve().is_relative_to(addon_res):
+                            parent_text = parent_skill.read_text(encoding="utf-8", errors="replace")
+                    except OSError as exc:
+                        findings.append(f"agentskills: {rel}: unreadable parent SKILL.md: {exc}")
                 sub_rel = a_rel.relative_to(a_rel.parts[0]).as_posix()
                 slug = a_rel.parts[-2]
+                in_skills_dir = len(a_rel.parts) == 4 and a_rel.parts[1] == "skills"
                 aj_entries: set[str] = set()
-                if aj_doc is not None:
+                if aj_meta_ok and aj_doc is not None:
                     for field in ("skills", "subskills"):
                         val = aj_doc.get(field)
                         if isinstance(val, list):
@@ -357,12 +404,14 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
                                         if isinstance(x.get(k), str):
                                             aj_entries.add(x[k])
                         elif isinstance(val, dict):
-                            aj_entries.update(str(k) for k in val.keys())
+                            aj_entries.update(str(k) for k, v in val.items() if v)
+                sub_rel_re = re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(sub_rel)}(?![A-Za-z0-9_./-])")
                 slug_re = re.compile(rf"(?<![A-Za-z0-9_-]){re.escape(slug)}(?![A-Za-z0-9_-])")
+                in_aj = sub_rel in aj_entries or (in_skills_dir and slug in aj_entries)
                 registered = (
                     (f"addons/{a_rel.as_posix()}" in indexed_paths)
-                    or (parent_skill.is_file() and not parent_skill.is_symlink() and sub_rel in parent_skill.read_text(encoding="utf-8", errors="replace"))
-                    or (slug in aj_entries or sub_rel in aj_entries)
+                    or bool(parent_text and sub_rel_re.search(parent_text))
+                    or in_aj
                     or bool(slug_re.search(ctl_blobs))
                 )
                 if not registered:
