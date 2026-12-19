@@ -180,10 +180,18 @@ def frontmatter_errors(path: Path) -> list[str]:
     return errors
 
 
-def lint_skill_frontmatter(root: Path | None = None) -> list[str]:
-    """Every in-tree SKILL.md name/description error, in path order."""
+def lint_skill_frontmatter(
+    root: Path | None = None,
+    *,
+    skill: str | None = None,
+    paths: list[Path] | None = None,
+) -> list[str]:
+    """Every in-tree (or targeted) SKILL.md name/description error, in path order."""
     errors: list[str] = []
-    for path in skill_markdown_paths(root):
+    targets = paths if paths is not None else skill_markdown_paths(root)
+    for path in targets:
+        if skill and path.parent.name != skill:
+            continue
         errors.extend(frontmatter_errors(path))
     return errors
 
@@ -224,14 +232,15 @@ def audit_skill(path: Path) -> dict[str, Any]:
     for index in range(1, len(lines)):
         if lines[index].strip() and lines[index] == lines[index - 1]:
             duplicate_pairs += 1
-    over_budget = line_count > L2_LINE_BUDGET
+    body_line_count = len(body_lines)
+    over_budget = body_line_count >= L2_LINE_BUDGET
     # Bounded compress proposals (never applied).
     proposals: list[dict[str, Any]] = []
     if over_budget:
         proposals.append(
             {
                 "action": "split-refs",
-                "reason": f"over L2 budget ({line_count}>{L2_LINE_BUDGET})",
+                "reason": f"over L2 body budget ({body_line_count}>={L2_LINE_BUDGET})",
                 "hint": "Move long examples/tables into references/; keep router lean",
             }
         )
@@ -269,13 +278,14 @@ def audit_skill(path: Path) -> dict[str, Any]:
     score = {
         "lineCount": line_count,
         "byteCount": byte_count,
-        "bodyLines": len(body_lines),
+        "bodyLines": body_line_count,
         "frontmatterLines": len(frontmatter.splitlines()) if frontmatter else 0,
         "fillerHits": len(filler_hits),
         "longFences": len(long_fences),
         "blankRuns": blank_runs,
         "duplicatePairs": duplicate_pairs,
         "overBudget": over_budget,
+        "totalOverBudget": line_count >= L2_LINE_BUDGET,
         "l2Budget": L2_LINE_BUDGET,
     }
     return {
@@ -374,7 +384,7 @@ def audit_tree(
                 report["diffStub"] = stub
     over = sum(1 for report in skills if report["score"]["overBudget"])
     with_proposals = sum(1 for report in skills if report["proposals"])
-    frontmatter = lint_skill_frontmatter(root)
+    frontmatter = lint_skill_frontmatter(root, skill=skill, paths=paths if skill else None)
     return {
         "schemaVersion": SCHEMA_VERSION,
         "kind": "skill-compress-audit",
@@ -390,7 +400,7 @@ def audit_tree(
     }
 
 
-def assert_no_mutate(before: dict[str, str], after: dict[str, str]) -> None:
+def assert_no_mutate(before: dict[str, bytes], after: dict[str, bytes]) -> None:
     """Test helper: skill file bytes must be unchanged by audit."""
     if before != after:
         raise AssertionError("skill_compress_audit mutated SKILL.md (forbidden)")
