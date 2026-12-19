@@ -7,12 +7,8 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
-
-def _wt(p, s): return p.write_text(s, encoding="utf-8")
-def _rt(p): return p.read_text(encoding="utf-8")
-def _mk(p): p.mkdir(parents=True, exist_ok=True)
-_TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
@@ -20,7 +16,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import execution_workflows_corpus, hooks_root, references_root, skills_root  # noqa: E402
+from tests.support.test_io import _TD, _mk, _rt, _wt  # noqa: E402
 
 
 def _layout_file(relative: str) -> Path:
@@ -1460,3 +1459,21 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     for ok_txt in ("Do not edit, commit, or push", "Do not edit, commit, and push", "Review diff and edit nothing."):
         assert GATE._editing(ok_txt) is False, ok_txt
     assert GATE.classify("invoke_subagent", {"TypeName": "adversarial-reviewer", "Prompt": "Do not commit, and fix foo.py"}, ()) == "host-writer"
+    # Windows drive-letter casing normalizes without folding POSIX paths.
+    assert GATE._norm_root_key("C:\\Users\\Demo\\Repo") == "c:/Users/Demo/Repo"
+    assert GATE._norm_root_key("c:/Users/Demo/Repo") == "c:/Users/Demo/Repo"
+    assert GATE._norm_root_key("/tmp/CaseA") != GATE._norm_root_key("/tmp/casea")
+    fake_win = mock.MagicMock()
+    fake_win.resolve.return_value.as_posix.return_value = "c:/Users/Demo/Repo"
+    _wt(sp, json.dumps({"rung": "free", "root": "C:/Users/Demo/Repo", "recorded_at": 1_000.0}))
+    assert GATE._read_receipt_file(sp, fake_win, 1_001.0) is not None
+    fake_posix = mock.MagicMock()
+    fake_posix.resolve.return_value.as_posix.return_value = "/tmp/CaseA"
+    _wt(sp, json.dumps({"rung": "free", "root": "/tmp/casea", "recorded_at": 1_000.0}))
+    assert GATE._read_receipt_file(sp, fake_posix, 1_001.0) is None
+    _wt(sp, json.dumps({"rung": "free", "root": "C:/Users/Demo/Repo", "recorded_at": 1_000.0}))
+    with mock.patch.object(GATE, "receipt_path", return_value=sp), mock.patch.object(GATE.time, "time", return_value=1_001.0):
+        win_raw, win_err = GATE._receipt_for_outcome(fake_win, session_id="sess-bad-980")
+    assert win_raw is not None and win_err == ""
+    _wt(sp, json.dumps({"rung": "free", "root": 123, "recorded_at": 1_000.0}))
+    assert GATE._read_receipt_file(sp, fake_win, 1_001.0) is None

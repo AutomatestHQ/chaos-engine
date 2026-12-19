@@ -15,11 +15,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-def _wt(p, s): return p.write_text(s, encoding="utf-8")
-
-def _rt(p): return p.read_text(encoding="utf-8")
-def _mk(p): p.mkdir(parents=True, exist_ok=True)
-
 
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
@@ -28,6 +23,7 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
+from tests.support.test_io import _mk, _rt, _wt  # noqa: E402
 STORES = runtime_root(ROOT) / "stores.py"
 TOOL = tool_entry(ROOT)
 

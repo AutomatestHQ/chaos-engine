@@ -6,7 +6,7 @@ Detailed checklists for [work-item](../SKILL.md).
 
 Every decision/number/preference names its speaker (owner: message id + short quote; agent: name; source: path + SHA or URL) in `| Date (Africa/Cairo) | Decided by | Delegated by | Decision |`. Lessons REQs require `use-case:` (otherwise move to do-not-adopt with `reopen-trigger:`); only `improve-existing` or `new` become tickets.
 
-Include `User Scenarios & Testing`, `Edge Cases`, `Functional Requirements`, `Success Criteria`, `Assumptions` or `Out of scope` (preserve adopter template fields). On rewrites, specialize User Story, `FR-*`, and `SC-*` from the issue's acceptance (`scripts.agents.issue_filing.rewrite_body_spec_kit` lives in ShaftHQ/SHAFT_ENGINE, not here).
+Include `User Scenarios & Testing`, `Edge Cases`, `Functional Requirements`, `Success Criteria`, `Assumptions` or `Out of scope` (preserve adopter template fields). On rewrites, specialize User Story, `FR-*`, and `SC-*` from the issue's acceptance (`scripts.agents.issue_filing.rewrite_body_spec_kit` lives in `AutomatestHQ/shaft`, not here).
 
 ## Explore before writing (K1–K8)
 

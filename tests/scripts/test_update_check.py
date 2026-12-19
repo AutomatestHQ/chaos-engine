@@ -122,9 +122,15 @@ class UpdateCheckTests(unittest.TestCase):
                 calls.append(1)
                 return "9.9.9"
 
-            first = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today="2026-12-17")
-            second = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today="2026-12-17")
-            next_day = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today="2026-12-18")
+            import datetime as _dt
+
+            today_utc = _dt.datetime.now(_dt.timezone.utc).date()
+            day_one = (today_utc - _dt.timedelta(days=2)).isoformat()
+            day_two = (today_utc - _dt.timedelta(days=1)).isoformat()
+            offline_date = (today_utc - _dt.timedelta(days=3)).isoformat()
+            first = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today=day_one)
+            second = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today=day_one)
+            next_day = daily_update_check_once(state, fetcher=fake_fetch, installed="1.0.0", today=day_two)
             self.assertEqual("update available: 9.9.9", first)
             self.assertEqual("skipped", second)
             self.assertEqual("update available: 9.9.9", next_day)
@@ -138,8 +144,8 @@ class UpdateCheckTests(unittest.TestCase):
             def fail_fetch():
                 raise RuntimeError("offline")
 
-            offline_day = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-16")
-            offline_repeat = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today="2026-12-16")
+            offline_day = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today=offline_date)
+            offline_repeat = daily_update_check_once(state, fetcher=fail_fetch, installed="1.0.0", today=offline_date)
             self.assertEqual("update check failed", offline_day)
             self.assertEqual("skipped", offline_repeat)
 

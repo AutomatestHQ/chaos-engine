@@ -21,11 +21,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-def _wt(p, s): return p.write_text(s, encoding="utf-8")
-
-def _rt(p): return p.read_text(encoding="utf-8")
-def _mk(p): p.mkdir(parents=True, exist_ok=True)
-
 
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
@@ -36,6 +31,7 @@ if str(ROOT) not in sys.path:
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from runtime.repo_layout import harness_root, hooks_root, manifest_path, plugin_adapters_root, runtime_root, tool_entry, vendor_root, skills_root  # noqa: E402
 from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
+from tests.support.test_io import _TD, _TDP, _mk, _rt, _wt  # noqa: E402
 
 OVERLAY = lazy_session_overlay(ROOT)
 HOSTS = runtime_root(ROOT) / "hosts.py"
@@ -65,18 +61,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
-
-_TD = tempfile.TemporaryDirectory
-
-class _TDP:
-    def __init__(self):
-        self._t = _TD()
-    def __enter__(self) -> Path:
-        return Path(self._t.__enter__())
-    def __exit__(self, *e):
-        return self._t.__exit__(*e)
-
 
 
 def _mt_st(m, r): return m.maven_tools_cache_status(root=r)["status"]

@@ -27,7 +27,7 @@ Off-screen Android 12+ `VirtualDisplay` control that keeps the user's `displayId
 ### Atomic At-Most-Once Queue Lifecycle
 
 1. **Enqueue:** Write `task-<task_id>.json` into `<queue-folder-id>` with `task_id`, `goal`, `steps`, `max_steps`, `require_confirm_before_commit: true`, and `stop_bg_on_complete: true`.
-2. **Execute (at-most-once):** The relay worker polls every `3s` while `phone_connected` is `true`, atomically renames `task-<task_id>.json` -> `DONE_task-<task_id>.json` before execution (preventing duplicate runs), executes deterministic `steps` or a server-side `gemini-2.5-flash` tool loop, runs `stop_bg` on completion (backed by the `90s` idle watchdog), and writes `result-<task_id>.json` to `<results-folder-id>`.
+2. **Execute (at-most-once):** The relay worker polls every `3s` while `phone_connected` is `true`, atomically renames `task-<task_id>.json` -> `DONE_task-<task_id>.json` before execution (preventing duplicate runs), executes deterministic `steps` or a server-side `<model-id>` tool loop, runs `stop_bg` on completion (backed by the `90s` idle watchdog), and writes `result-<task_id>.json` to `<results-folder-id>`.
 3. **Read Result:** Read `result-<task_id>.json` (`status`, `summary`, `steps_executed`, `output`).
 
 ### Context-Budget & Supported `steps` Commands
