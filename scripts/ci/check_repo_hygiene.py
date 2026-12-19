@@ -35,8 +35,8 @@ _LEGACY_LINE_CEILINGS = {
     "harness/runtime/delete_guard_parts/01.py": 1785,
     "harness/runtime/delete_guard_parts/02.py": 2938,
     "harness/runtime/delete_guard_parts/03.py": 1706,
-    "harness/runtime/dependencies_parts/00.py": 1801,
-    "harness/runtime/dependencies_parts/01.py": 2060,
+    "harness/runtime/dependencies_parts/00.py": 1800,
+    "harness/runtime/dependencies_parts/01.py": 2058,
     "harness/runtime/dependencies_parts/02.py": 2073,
     "harness/runtime/plan_pane.py": 1749,
     "harness/runtime/retrieve_parts/00.py": 1801,
@@ -145,6 +145,7 @@ BUNDLE_CAP = 9500
 # (removed dead harness/runtime/hook_timing.py, stale .secret-guard-allow:5 runtime/handoff_receipt.py,
 # 0 dead_modules, 0 consolidated_reintroduced; harness/tool.py 1700->1600 lines); +128 KiB restores
 # headroom and covers harness/ hygiene blind-spot fixes, _LEGACY_LINE_CEILINGS ratchet, and tests.
+# 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
 SIZE_CAP = 15 * 1024 * 1024 + 4252 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -952,10 +953,8 @@ def _census_paths(root: Path, include_untracked: bool = False) -> list[str]:
     return tracked
 
 
-def size_cap_comment_failures(
-    root: Path, total_bytes: int, byte_cap: int = SIZE_CAP
-) -> list[str]:
-    """Fail when a numeric slack integer in the SIZE_CAP comment disagrees with live census."""
+def _latest_size_cap_comment_block(root: Path) -> list[str]:
+    """Return comment lines from the last dated entry above SIZE_CAP (or all contiguous comments)."""
     script = Path(root) / "scripts" / "ci" / "check_repo_hygiene.py"
     if not script.is_file():
         return []
@@ -963,11 +962,26 @@ def size_cap_comment_failures(
     idx = next((i for i, line in enumerate(lines) if line.startswith("SIZE_CAP =")), None)
     if idx is None:
         return []
-    block: list[str] = []
+    comments: list[str] = []
     pos = idx - 1
     while pos >= 0 and lines[pos].lstrip().startswith("#"):
-        block.append(lines[pos])
+        comments.append(lines[pos])
         pos -= 1
+    ordered = list(reversed(comments))
+    last_dated = max(
+        (i for i, line in enumerate(ordered) if re.match(r"^\s*#\s*\d{4}-\d{2}-\d{2}\b", line)),
+        default=0,
+    )
+    return ordered[last_dated:]
+
+
+def size_cap_comment_failures(
+    root: Path, total_bytes: int, byte_cap: int = SIZE_CAP
+) -> list[str]:
+    """Fail when a numeric slack integer in the SIZE_CAP comment disagrees with live census."""
+    block = _latest_size_cap_comment_block(root)
+    if not block:
+        return []
     live_slack = byte_cap - total_bytes
     failures: list[str] = []
     for comment in block:
@@ -1023,23 +1037,7 @@ def size_cap_bump_failures(
     if byte_cap <= base_cap:
         return []
     failures: list[str] = []
-    script = Path(root) / "scripts" / "ci" / "check_repo_hygiene.py"
-    block_text = ""
-    if script.is_file():
-        lines = _read(script).splitlines()
-        idx = next((i for i, line in enumerate(lines) if line.startswith("SIZE_CAP =")), None)
-        if idx is not None:
-            pos = idx - 1
-            comments: list[str] = []
-            while pos >= 0 and lines[pos].lstrip().startswith("#"):
-                comments.append(lines[pos])
-                pos -= 1
-            ordered = list(reversed(comments))
-            last_dated = max(
-                (i for i, line in enumerate(ordered) if re.match(r"^\s*#\s*\d{4}-\d{2}-\d{2}\b", line)),
-                default=0,
-            )
-            block_text = "\n".join(ordered[last_dated:])
+    block_text = "\n".join(_latest_size_cap_comment_block(root))
     if not re.search(r"measured\s+census\s+\d+", block_text, re.IGNORECASE) or "pruning" not in block_text.casefold():
         failures.append("size_cap_bump: comment must cite 'Measured census <bytes>' and pruning justification")
     if dead_modules(root):
@@ -1308,8 +1306,6 @@ _SESSION_ENV_EXEMPT_PATHS = frozenset({
     "runtime/user_paths.py",
     "harness/runtime/session_identity.py",
     "runtime/session_identity.py",
-    "harness/runtime/plan_pane.py",
-    "runtime/plan_pane.py",
 })
 
 

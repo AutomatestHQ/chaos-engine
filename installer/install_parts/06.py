@@ -1532,13 +1532,8 @@ def _mempalace_sqlite_missing_finding(project: Path) -> dict[str, object] | None
         return None
     if (palace / "sqlite_exact.sqlite3").is_file():
         return None
-    kg_only = {"knowledge_graph.sqlite3", "knowledge_graph.sqlite3-wal", "knowledge_graph.sqlite3-shm"}
-    try:
-        children = list(palace.iterdir())
-        if children and all(c.is_file() and not is_link_or_reparse(c) and c.name in kg_only for c in children):
-            return None
-    except OSError:
-        pass
+    if is_kg_only_palace(palace):
+        return None
     return {
         "status": "invalid",
         "detail": "MemPalace palace is missing sqlite_exact.sqlite3 (L84)",

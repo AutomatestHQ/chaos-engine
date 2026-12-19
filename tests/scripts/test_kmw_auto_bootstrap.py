@@ -237,3 +237,165 @@ def test_entry_bootstraps_kmw_and_preserves_byte_caps(tmp_path: Path) -> None:
     assert (repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").is_file()
     assert (repo / ".memory" / "config.json").is_file() and (repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
     assert _git(repo, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_kmw_helpers_mode_prefs_and_exclude_guards(tmp_path: Path, monkeypatch) -> None:
+    import runtime.brain_cli as brain_cli
+    import runtime.common as common
+
+    _clear_env(monkeypatch)
+    # Canonical KG companion check ignores empty, missing, symlink, and mixed dirs.
+    empty_dir = tmp_path / "empty"
+    empty_dir.mkdir()
+    assert common.is_kg_only_palace(empty_dir) is False
+    assert common.is_kg_only_palace(tmp_path / "missing") is False
+    kg_dir = tmp_path / "kg-only"
+    kg_dir.mkdir()
+    (kg_dir / "knowledge_graph.sqlite3").write_bytes(b"db")
+    assert common.is_kg_only_palace(kg_dir) is True
+    (kg_dir / "extra.txt").write_text("x", encoding="utf-8")
+    assert common.is_kg_only_palace(kg_dir) is False
+    sym_dir = tmp_path / "sym-kg"
+    sym_dir.symlink_to(kg_dir)
+    assert common.is_kg_only_palace(sym_dir) is False
+
+    # Orphan WAL without DB is not a KG-only palace.
+    wal_only = tmp_path / "wal-only"
+    wal_only.mkdir()
+    (wal_only / "knowledge_graph.sqlite3-wal").write_bytes(b"wal")
+    assert common.is_kg_only_palace(wal_only) is False
+
+    # ensure_kmw_exclude / remove_kmw_exclude reject bare repos, empty GIT_DIR, and symlinked .git/ancestors/exclude.
+    bare = tmp_path / "bare2.git"
+    _git(tmp_path, "init", "--bare", "-q", str(bare))
+    assert stores.ensure_kmw_exclude(bare)["reason"] == "bare"
+    assert stores.remove_kmw_exclude(bare) is False
+    real_repo = _init_repo(tmp_path / "real-repo")
+    with mock.patch.dict(os.environ, {"GIT_DIR": ""}):
+        assert stores.ensure_kmw_exclude(real_repo)["reason"] == "git-env"
+        assert stores.remove_kmw_exclude(real_repo) is False
+    sym_repo = tmp_path / "sym-repo"
+    sym_repo.symlink_to(real_repo)
+    assert stores.ensure_kmw_exclude(sym_repo)["reason"] == "symlink"
+    assert stores.remove_kmw_exclude(sym_repo) is False
+    sub_real = real_repo / "sub_real"
+    sub_real.mkdir()
+    sym_mid = real_repo / "sym_mid"
+    sym_mid.symlink_to(sub_real)
+    assert stores.ensure_kmw_exclude(sym_mid)["reason"] == "symlink"
+    assert stores.remove_kmw_exclude(sym_mid) is False
+    excl_real = real_repo / ".git" / "info" / "exclude"
+    excl_bak = tmp_path / "exclude.bak"
+    excl_bak.write_bytes(excl_real.read_bytes())
+    excl_real.unlink()
+    excl_real.symlink_to(excl_bak)
+    assert stores.ensure_kmw_exclude(real_repo)["reason"] == "symlink"
+    assert stores.remove_kmw_exclude(real_repo) is False
+    excl_real.unlink()
+    excl_real.write_bytes(excl_bak.read_bytes())
+    git_target = tmp_path / "git-target"
+    git_target.mkdir()
+    sym_git_repo = tmp_path / "sym-git-repo"
+    sym_git_repo.mkdir()
+    (sym_git_repo / ".git").symlink_to(git_target)
+    assert stores.ensure_kmw_exclude(sym_git_repo)["reason"] == "symlink"
+    assert stores.remove_kmw_exclude(sym_git_repo) is False
+
+    # Existing POSIX mode (0o600) is preserved across atomic info/exclude rewrite.
+    if os.name == "posix":
+        excl = real_repo / ".git" / "info" / "exclude"
+        excl.chmod(0o600)
+        res = stores.ensure_kmw_exclude(real_repo)
+        assert res["wrote"] is True
+        assert (excl.stat().st_mode & 0o777) == 0o600
+        assert stores.remove_kmw_exclude(real_repo) is True
+        assert (excl.stat().st_mode & 0o777) == 0o600
+
+    # entry_command honors persisted kmw-prefs.json opt-outs (including from subdirs).
+    opt_repo = _init_repo(tmp_path / "opt-out-repo")
+    prefs = opt_repo / ".chaos-engine-state" / "kmw-prefs.json"
+    prefs.parent.mkdir(parents=True)
+    prefs.write_text(json.dumps({"mempalace": False, "memory": False}), encoding="utf-8")
+    opt_sub = opt_repo / "sub"
+    opt_sub.mkdir()
+    env = _clean_env(tmp_path / "opt-home")
+    tool = str(tool_entry(ROOT))
+    p = subprocess.run([sys.executable, tool, "entry", "--project", str(opt_sub), "--worker"], cwd=opt_sub, env=env, capture_output=True, text=True, check=False)  # nosec B603
+    assert p.returncode == 0
+    assert not (opt_repo / ".git" / "chaos-engine" / "mempalace" / "knowledge_graph.sqlite3").exists()
+    assert not (opt_repo / ".memory" / "config.json").exists()
+    assert (opt_repo / ".chaos-engine-user" / "wiki" / "index.md").is_file()
+
+    # Non-bool, non-dict, corrupt JSON, and symlink prefs warn on stderr and default to True.
+    import io
+    from contextlib import redirect_stderr
+    bad_repo = _init_repo(tmp_path / "bad-prefs-repo")
+    bad_prefs = bad_repo / ".chaos-engine-state" / "kmw-prefs.json"
+    bad_prefs.parent.mkdir(parents=True)
+    for raw, want in (
+        (json.dumps({"mempalace": "false", "memory": None}), (True, True)),
+        (json.dumps(["not", "a", "dict"]), (True, True)),
+        ("{broken", (True, True)),
+    ):
+        bad_prefs.write_text(raw, encoding="utf-8")
+        err = io.StringIO()
+        with redirect_stderr(err):
+            assert brain_cli._read_kmw_prefs(bad_repo) == want
+        assert "warning: kmw prefs" in err.getvalue()
+    bad_target = tmp_path / "prefs-target.json"
+    bad_target.write_text(json.dumps({"mempalace": False, "memory": False}), encoding="utf-8")
+    bad_prefs.unlink()
+    bad_prefs.symlink_to(bad_target)
+    err = io.StringIO()
+    with redirect_stderr(err):
+        assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
+    assert "warning: kmw prefs" in err.getvalue()
+    # Oversized (> 4096 bytes) prefs file warns and defaults to (True, True).
+    bad_prefs.unlink()
+    bad_prefs.write_text(json.dumps({"mempalace": False, "memory": False, "pad": "x" * 4100}), encoding="utf-8")
+    err = io.StringIO()
+    with redirect_stderr(err):
+        assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
+    assert "warning: kmw prefs" in err.getvalue()
+    # FIFO at kmw-prefs.json is rejected non-blockingly without hanging.
+    if hasattr(os, "mkfifo"):
+        bad_prefs.unlink()
+        os.mkfifo(bad_prefs)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            assert brain_cli._read_kmw_prefs(bad_repo) == (True, True)
+        assert "warning: kmw prefs" in err.getvalue()
+        pf_fifo = subprocess.run([sys.executable, tool, "entry", "--project", str(bad_repo), "--worker"], cwd=bad_repo, env=env, capture_output=True, text=True, timeout=5, check=False)  # nosec B603
+        assert pf_fifo.returncode == 0 and "warning: kmw prefs" in pf_fifo.stderr
+    # entry_command warns on stderr when load_stores fails.
+    err = io.StringIO()
+    with redirect_stderr(err):
+        rc = brain_cli.entry_command(
+            ROOT,
+            ["--project", str(bad_repo), "--worker"],
+            lambda *_a, **_k: {},
+            lambda *_a, **_k: Path("missing"),
+            lambda _r: (_ for _ in ()).throw(RuntimeError("boom-stores")),
+            lambda _a: (False, str(bad_repo), "", "", "", "worker"),
+            lambda *_a, **_k: "ok\n",
+        )
+    assert rc == 0 and "warning: stores load skipped: boom-stores" in err.getvalue()
+
+    # _write_kmw_prefs preserves 0o600 (POSIX) and uninstall_with_dependencies removes kmw-prefs.json.
+    import installer.install as inst
+    pref_repo = _init_repo(tmp_path / "pref-mode-repo")
+    pref_file = pref_repo / ".chaos-engine-state" / "kmw-prefs.json"
+    pref_file.parent.mkdir(parents=True)
+    pref_file.write_text(json.dumps({"mempalace": True, "memory": True}), encoding="utf-8")
+    if os.name == "posix":
+        pref_file.chmod(0o600)
+    inst._write_kmw_prefs(pref_repo, init_kg=False, init_memory=True)
+    if os.name == "posix":
+        assert (pref_file.stat().st_mode & 0o777) == 0o600
+    assert json.loads(pref_file.read_text(encoding="utf-8")) == {"mempalace": False, "memory": True}
+    inst.uninstall_with_dependencies(pref_repo)
+    assert not pref_file.exists()
+
+    # search_local_tools default root=None resolves repo root cleanly (not harness/).
+    assert isinstance(brain_cli.search_local_tools("brain", limit=2), list)
+    assert brain_cli.search_local_tools("brain", limit=2)

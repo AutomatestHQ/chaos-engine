@@ -48,26 +48,42 @@ def _is_protected_checkout(project: Path) -> bool:
 
 
 def _sibling_module(name: str) -> Any | None:
+    def _usable(mod: Any) -> bool:
+        if mod is None:
+            return False
+        if name == "common":
+            return hasattr(mod, "KG_COMPANION_FILES") and hasattr(mod, "is_kg_only_palace")
+        return True
+
     try:
-        return __import__(f"runtime.{name}", fromlist=[name])
+        mod = __import__(f"runtime.{name}", fromlist=[name])
+        if _usable(mod):
+            return mod
     except ImportError:
         pkg_parent = str(Path(__file__).resolve().parents[1])
         if pkg_parent not in sys.path:
             sys.path.insert(0, pkg_parent)
             try:
-                return __import__(f"runtime.{name}", fromlist=[name])
+                mod = __import__(f"runtime.{name}", fromlist=[name])
+                if _usable(mod):
+                    return mod
             except ImportError:
                 pass
-        path = Path(__file__).resolve().with_name(f"{name}.py")
-        if not path.is_file():
-            return None
-        spec = importlib.util.spec_from_file_location(f"_ce_heal_{name}", path)
-        if spec is None or spec.loader is None:
-            return None
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = mod
-        spec.loader.exec_module(mod)
-        return mod
+    path = Path(__file__).resolve().with_name(f"{name}.py")
+    if not path.is_file():
+        return None
+    mod_name = (
+        f"_ce_heal_common_{hashlib.sha256(str(path).encode('utf-8')).hexdigest()[:12]}"
+        if name == "common"
+        else f"_ce_heal_{name}"
+    )
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod if _usable(mod) else None
 
 
 def _stamp_dir(root: Path, *, user_scope: bool = False) -> Path:
@@ -827,11 +843,12 @@ def chaosbrain_writeback(
     wiki_dir = _resolve_wiki_dir(root)
     palace_dir = _resolve_palace_dir(root)
     graph_dir = _resolve_graph_dir(root)
+    _common = _sibling_module("common")
+    if _common is None or not hasattr(_common, "KG_COMPANION_FILES"):
+        raise RuntimeError("runtime/common.py unavailable: KG_COMPANION_FILES missing")
     snap = _snapshot_files([
         root / ".memory" / "events.jsonl",
-        palace_dir / "knowledge_graph.sqlite3",
-        palace_dir / "knowledge_graph.sqlite3-wal",
-        palace_dir / "knowledge_graph.sqlite3-shm",
+        *(palace_dir / name for name in sorted(_common.KG_COMPANION_FILES)),
         graph_dir / "graph.json",
         root / ".chaos-engine-state" / "graph-delta.json",
         root / ".chaos-engine-state" / "graph-staleness.json",

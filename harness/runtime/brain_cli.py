@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -241,6 +242,113 @@ def _is_installed_overlay_dir(path: Path) -> bool:
     )
 
 
+def _is_kmw_link(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        return bool(getattr(os.lstat(path), "st_file_attributes", 0) & 0x400)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def _resolve_kmw_prefs_root(project: Path, resolve_git_roots=None) -> Path | None:
+    if callable(resolve_git_roots):
+        wt_root, _common, state = resolve_git_roots(project)
+        if wt_root is not None:
+            return Path(wt_root)
+        if state == "symlink":
+            sys.stderr.write(f"warning: kmw prefs ignored (link or reparse point): {project}\n")
+            return None
+        return Path(project) if state == "not-git" else None
+    try:
+        lex = Path(os.path.abspath(str(project)))
+        wt_root = next(
+            (c for c in (lex, *lex.parents) if (c / ".git").is_dir() or (c / ".git").is_file() or _is_kmw_link(c / ".git")),
+            None,
+        )
+        if wt_root is None:
+            return lex
+        cur = lex
+        while True:
+            if _is_kmw_link(cur):
+                sys.stderr.write(f"warning: kmw prefs ignored (link or reparse point): {cur}\n")
+                return None
+            if cur == wt_root or cur.parent == cur:
+                break
+            cur = cur.parent
+        if _is_kmw_link(wt_root / ".git"):
+            sys.stderr.write(f"warning: kmw prefs ignored (link or reparse point): {wt_root / '.git'}\n")
+            return None
+        return wt_root
+    except OSError as exc:
+        sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
+        return None
+
+
+def _read_kmw_prefs(project: Path, *, resolve_git_roots=None) -> tuple[bool, bool]:
+    """Read install-time ``[KMW]`` opt-outs from ``.chaos-engine-state/kmw-prefs.json``."""
+    import json
+
+    base = _resolve_kmw_prefs_root(project, resolve_git_roots=resolve_git_roots)
+    if base is None:
+        return True, True
+    state_dir = base / ".chaos-engine-state"
+    prefs_path = state_dir / "kmw-prefs.json"
+    for cand in (state_dir, prefs_path):
+        try:
+            if cand.is_symlink() or (getattr(os.lstat(cand), "st_file_attributes", 0) & 0x400):
+                sys.stderr.write(f"warning: kmw prefs ignored (link or reparse point): {cand}\n")
+                return True, True
+        except FileNotFoundError:
+            return True, True
+        except OSError as exc:
+            sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
+            return True, True
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(prefs_path, flags)
+    except FileNotFoundError:
+        return True, True
+    except OSError as exc:
+        sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
+        return True, True
+    fd_owned = True
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 4096:
+            sys.stderr.write(f"warning: kmw prefs ignored (not a small regular file): {prefs_path}\n")
+            return True, True
+        handle = os.fdopen(fd, "rb")
+        fd_owned = False
+        with handle:
+            raw_bytes = handle.read(4097)
+        if len(raw_bytes) > 4096:
+            sys.stderr.write(f"warning: kmw prefs ignored (exceeds 4096 bytes): {prefs_path}\n")
+            return True, True
+        data = json.loads(raw_bytes.decode("utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        sys.stderr.write(f"warning: kmw prefs read skipped: {exc}\n")
+        return True, True
+    finally:
+        if fd_owned:
+            os.close(fd)
+    if not isinstance(data, dict):
+        sys.stderr.write(f"warning: kmw prefs ignored (expected JSON object): {prefs_path}\n")
+        return True, True
+    out: list[bool] = []
+    for key in ("mempalace", "memory"):
+        if key not in data:
+            out.append(True)
+        elif isinstance(data[key], bool):
+            out.append(data[key])
+        else:
+            sys.stderr.write(f"warning: kmw prefs {key!r} ignored (expected bool, got {type(data[key]).__name__})\n")
+            out.append(True)
+    return out[0], out[1]
+
+
 def entry_command(installed_root, arguments, runpy, runtime_module, load_stores, entry_cli, entry_output) -> int:
     # shortcut: harness/tool.py line ceiling is 1700, move this branch back when the file has room
     if arguments[:1] == ["--bot-paste"]:
@@ -260,16 +368,21 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
         return 0
     try:
         stores = load_stores(installed_root)
-    except (OSError, RuntimeError, ValueError, TypeError):
+    except (OSError, RuntimeError, ValueError, TypeError) as exc:
+        sys.stderr.write(f"warning: stores load skipped: {exc}\n")
         stores = {}
     boot_kmw = stores.get("ensure_kmw_bootstrap") if isinstance(stores, dict) else None
     user_state = stores.get("user_scoped_project_state") if isinstance(stores, dict) else None
     if callable(boot_kmw):
         try:
             if not (callable(user_state) and user_state(overlay_project) is not None):
-                boot_kmw(overlay_project)
-        except (OSError, RuntimeError, ValueError, TypeError):
-            pass
+                init_kg, init_memory = _read_kmw_prefs(
+                    overlay_project,
+                    resolve_git_roots=stores.get("_resolve_kmw_git_roots"),
+                )
+                boot_kmw(overlay_project, init_kg=init_kg, init_memory=init_memory)
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            sys.stderr.write(f"warning: kmw bootstrap skipped: {exc}\n")
     spawn = stores.get("maybe_spawn_refresh") if isinstance(stores, dict) else None
     if callable(spawn):
         try:
@@ -547,7 +660,11 @@ def search_local_tools(
     import json
     import re
 
-    project = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    if root is not None:
+        project = Path(root)
+    else:
+        here = Path(__file__).resolve()
+        project = here.parents[2 if here.parents[1].name == "harness" else 1]
     tokens = [token for token in re.findall(r"[a-z0-9]+", query.casefold()) if len(token) > 1]
     _layout = _layout_fns(runpy_fn)
     _hroot = _layout["harness_root"](project)

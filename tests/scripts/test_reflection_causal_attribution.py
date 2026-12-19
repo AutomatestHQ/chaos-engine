@@ -277,6 +277,162 @@ class TestReflectionCausalAttribution(unittest.TestCase):
         )
         self.assertTrue(reflection.check_self_patch_integrity(dot_diff)["ok"])
 
+        # R2 (#1013): AST trivial asserts, fail/assertRaises, hunk ---/+++ lines, ' b/' paths, forged/decreasing census.
+        for triv in (
+            "assert " + "not (False)",
+            "assert " + "True is not False",
+            "assert " + "len(items) >= 0",
+            "assert " + "x == x or True",
+            "assert " + "1 != 2",
+        ):
+            d = (
+                "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+                "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+                f"@@ -1 +1 @@\n-    self.assertEqual(a, b)\n+    {triv}\n"
+            )
+            self.assertEqual(
+                reflection.check_self_patch_integrity(d, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+                "assertion-deleted",
+                msg=triv,
+            )
+        for removed in ("    self.fail('boom')", "    with self.assertRaises(ValueError):"):
+            d = (
+                "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+                "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+                f"@@ -1 +1 @@\n-{removed}\n+    pass\n"
+            )
+            self.assertEqual(
+                reflection.check_self_patch_integrity(d, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+                "assertion-deleted",
+                msg=removed,
+            )
+        hunk_prefix = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1 @@\n"
+            f"+++{skip_tok}\n"
+            "--- assert x == 1\n"
+        )
+        codes = [f["code"] for f in reflection.check_self_patch_integrity(hunk_prefix, ["tests/scripts/test_old.py"])["findings"]]
+        self.assertIn("added-skip-marker", codes)
+        b_path = (
+            "diff --git a/tests/sub b/test_x.py b/tests/sub b/test_x.py\n"
+            "--- a/tests/sub b/test_x.py\n+++ b/tests/sub b/test_x.py\n"
+            "@@ -1 +1 @@\n-    assert a == 1\n+    pass\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(b_path)["findings"][0]["file"],
+            "tests/sub b/test_x.py",
+        )
+        forged_census = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1,2 +1,2 @@\n-SIZE_CAP = 20082688\n+# Measured census 1\n+SIZE_CAP = 25000000\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(forged_census)["ok"])
+        decr_census = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1,2 +1,2 @@\n-# Measured census 19964628\n-SIZE_CAP = 20082688\n+# Measured census 10000000\n+SIZE_CAP = 25000000\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(decr_census)["ok"])
+
+        # R2 Adv fixes: multi-stmt trivial assert, multiline trivial assert, deleted ' b/' path, forged sub-10k and 100M census.
+        semi_triv = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1 @@\n-    self.assertEqual(a, b)\n+    assert " + "True; pass\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(semi_triv, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+            "assertion-deleted",
+        )
+        multi_triv = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1,3 @@\n-    self.assertEqual(a, b)\n+    assert (\n+        " + "1 == 1\n+    )\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(multi_triv, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+            "assertion-deleted",
+        )
+        multi_real = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1,3 @@\n-    self.assertEqual(a, b)\n+    assert (\n+        a == b\n+    )\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(multi_real, ["tests/scripts/test_old.py"])["ok"])
+        del_b_path = (
+            "diff --git a/tests/sub b/test_x.py b/tests/sub b/test_x.py\n"
+            "deleted file mode 100644\n"
+        )
+        res_del_b = reflection.check_self_patch_integrity(del_b_path)
+        self.assertEqual(res_del_b["findings"][0]["code"], "deleted-test-file")
+        self.assertEqual(res_del_b["findings"][0]["file"], "tests/sub b/test_x.py")
+        sub10k_forged = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n-SIZE_CAP = 100\n+# Measured census 1\n+SIZE_CAP = 9999\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(sub10k_forged)["ok"])
+        huge_forged = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n-SIZE_CAP = 20082688\n+# Measured census 10000000\n+SIZE_CAP = 100000000\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(huge_forged)["ok"])
+
+        # Continuous ref // 2 floor across 10k boundary, old=None, pending assert reset, and header guard.
+        cont_pass = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n-SIZE_CAP = 9500\n+# Measured census 4999\n+SIZE_CAP = 10000\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(cont_pass)["ok"])
+        cont_fail = cont_pass.replace("Measured census 4999", "Measured census 1")
+        self.assertFalse(reflection.check_self_patch_integrity(cont_fail)["ok"])
+        no_old_fail = (
+            "diff --git a/scripts/ci/check_repo_hygiene.py b/scripts/ci/check_repo_hygiene.py\n"
+            "--- a/scripts/ci/check_repo_hygiene.py\n+++ b/scripts/ci/check_repo_hygiene.py\n"
+            "@@ -1 +1,2 @@\n+# Measured census 4999\n+SIZE_CAP = 10000\n"
+        )
+        self.assertFalse(reflection.check_self_patch_integrity(no_old_fail)["ok"])
+        hunk_reset = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1,2 @@\n+    assert (\n"
+            "@@ -10 +11,2 @@\n-    self.assertEqual(a, b)\n+    a == b\n+    )\n"
+        )
+        self.assertEqual(
+            reflection.check_self_patch_integrity(hunk_reset, ["tests/scripts/test_old.py"])["findings"][0]["code"],
+            "assertion-deleted",
+        )
+        file_reset = (
+            "diff --git a/tests/scripts/test_a.py b/tests/scripts/test_a.py\n"
+            "--- a/tests/scripts/test_a.py\n+++ b/tests/scripts/test_a.py\n"
+            "@@ -1 +1,2 @@\n+    assert (\n"
+            "diff --git a/tests/scripts/test_del.py b/tests/scripts/test_del.py\n"
+            "deleted file mode 100644\n"
+            "diff --git a/tests/scripts/test_b.py b/tests/scripts/test_b.py\n"
+            "--- a/tests/scripts/test_b.py\n+++ b/tests/scripts/test_b.py\n"
+            "@@ -1 +1,2 @@\n-    self.assertEqual(a, b)\n+    a == b\n+    )\n"
+        )
+        reset_codes = [
+            f["code"]
+            for f in reflection.check_self_patch_integrity(
+                file_reset, ["tests/scripts/test_a.py", "tests/scripts/test_del.py", "tests/scripts/test_b.py"]
+            )["findings"]
+        ]
+        self.assertEqual(reset_codes, ["deleted-test-file", "assertion-deleted"])
+        hdr_guard = (
+            "diff --git a/tests/scripts/test_old.py b/tests/scripts/test_old.py\n"
+            "-    assert a == 1\n"
+            "+SIZE_CAP = 99999\n"
+            "--- a/tests/scripts/test_old.py\n+++ b/tests/scripts/test_old.py\n"
+            "@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+        )
+        self.assertTrue(reflection.check_self_patch_integrity(hdr_guard, ["tests/scripts/test_old.py"])["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

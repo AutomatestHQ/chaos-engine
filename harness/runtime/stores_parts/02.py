@@ -14,6 +14,7 @@ import json
 import os
 import socket
 import sqlite3
+import stat
 import threading
 import time
 from pathlib import Path
@@ -569,7 +570,7 @@ def _has_link_ancestor(path: Path, stop: Path) -> bool:
 
 
 def _resolve_kmw_git_roots(root: Path) -> tuple[Path | None, Path | None, str]:
-    if os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE"):
+    if "GIT_DIR" in os.environ or "GIT_WORK_TREE" in os.environ:
         return None, None, "git-env"
     if not root.exists():
         return None, None, "missing"
@@ -629,11 +630,21 @@ def _parse_marked_blocks(text: str, start: str, end: str) -> tuple[str, list[str
 
 def _atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    existing_mode: int | None = None
+    try:
+        st = os.lstat(path)
+        if stat.S_ISREG(st.st_mode):
+            existing_mode = stat.S_IMODE(st.st_mode) & 0o777
+    except FileNotFoundError:
+        pass
+    mode = 0o644 if existing_mode is None else existing_mode
     tmp = path.parent / f".{path.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp"
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-    fd = os.open(tmp, flags, 0o644)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(tmp, flags, mode)
     try:
         try:
+            if existing_mode is not None and hasattr(os, "fchmod"):
+                os.fchmod(fd, existing_mode)
             handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
         except BaseException:
             os.close(fd)
@@ -663,11 +674,12 @@ def ensure_kmw_exclude(
 ) -> dict[str, object]:
     """Ensure local git ``info/exclude`` covers root-anchored KMW dirs without editing ``.gitignore``."""
     proj = Path(project)
-    if _common is None and (os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE")):
-        return {"status": "skipped", "reason": "git-env"}
-    common = _common if _common is not None else resolve_common_dir(proj)
-    if common is None:
-        return {"status": "skipped", "reason": "not-git"}
+    if _common is None:
+        wt_root, common, state = _resolve_kmw_git_roots(proj)
+        if wt_root is None or common is None:
+            return {"status": "skipped", "reason": state}
+    else:
+        common = _common
     if _is_protected_kmw_checkout(proj) or _is_protected_kmw_checkout(common):
         return {"status": "skipped", "reason": "protected"}
     excl = common / "info" / "exclude"
@@ -715,13 +727,17 @@ def ensure_kmw_exclude(
 
 def remove_kmw_exclude(project: Path) -> bool:
     """Remove only well-formed ``CHAOSENGINE-KMW`` blocks from local git ``info/exclude``."""
-    if os.environ.get("GIT_DIR") or os.environ.get("GIT_WORK_TREE"):
-        return False
     proj = Path(project)
     if _is_protected_kmw_checkout(proj):
         return False
-    common = resolve_common_dir(proj)
-    if common is None or _is_protected_kmw_checkout(common):
+    wt_root, common, _state = _resolve_kmw_git_roots(proj)
+    if (
+        wt_root is None
+        or common is None
+        or _is_protected_kmw_checkout(wt_root)
+        or _is_protected_kmw_checkout(common)
+        or (common.name == ".git" and _is_protected_kmw_checkout(common.parent))
+    ):
         return False
     excl = common / "info" / "exclude"
     if _has_link_ancestor(excl, common) or not excl.is_file() or not os.access(excl, os.W_OK):
@@ -733,7 +749,8 @@ def remove_kmw_exclude(project: Path) -> bool:
             return False
         _atomic_write_text(excl, kept)
         return True
-    except (OSError, UnicodeError, ValueError):
+    except (OSError, UnicodeError, ValueError) as exc:
+        sys.stderr.write(f"warning: kmw exclude cleanup skipped: {exc}\n")
         return False
 
 

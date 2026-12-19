@@ -897,6 +897,17 @@ def uninstall_with_dependencies(
     for residue in (project / BUNDLE_OPTIONS_PATH, project / LOCK_NAME):
         with contextlib.suppress(FileNotFoundError):
             residue.unlink()
+    state_dir = project / ".chaos-engine-state"
+    prefs = state_dir / "kmw-prefs.json"
+    try:
+        if is_link_or_reparse(state_dir) or is_link_or_reparse(prefs):
+            sys.stderr.write(f"warning: kmw prefs cleanup skipped (link or reparse point): {prefs}\n")
+        elif prefs.is_file():
+            prefs.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        sys.stderr.write(f"warning: kmw prefs cleanup skipped: {exc}\n")
 
 
 def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, and core teardown.
@@ -924,7 +935,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             consumer = None
         try:
             remove_kmw = _load_stores_module().get("remove_kmw_exclude")
-        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
+        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError) as exc:
+            sys.stderr.write(f"warning: kmw cleanup skipped: {exc}\n")
             remove_kmw = None
         runtime = project / ".chaos-engine-runtime"
         removing = project / ".chaos-engine-runtime.removing"
@@ -973,8 +985,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             if callable(remove_kmw):
                 try:
                     remove_kmw(project)
-                except (OSError, RuntimeError, ValueError, TypeError):
-                    pass
+                except (OSError, RuntimeError, ValueError, TypeError) as exc:
+                    sys.stderr.write(f"warning: kmw cleanup skipped: {exc}\n")
             uninstall(project, _locked=True)
             return
         preserve_owned_edits(project)
@@ -1074,8 +1086,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
         if callable(remove_kmw):
             try:
                 remove_kmw(project)
-            except (OSError, RuntimeError, ValueError, TypeError):
-                pass
+            except (OSError, RuntimeError, ValueError, TypeError) as exc:
+                sys.stderr.write(f"warning: kmw cleanup skipped: {exc}\n")
         if user_overlay is not None:
             user_overlay.remove_pointer(project)
         _uninstall_store_schedule(project)

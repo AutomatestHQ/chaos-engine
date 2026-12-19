@@ -1492,8 +1492,7 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
                 "MemPalace init did not create the exact target: palace path is a symlink or non-directory"
             )
         if not _project_palace_accepts_home_adopt(palace):
-            allowed = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
-            kg_companions = {"knowledge_graph.sqlite3", "knowledge_graph.sqlite3-wal", "knowledge_graph.sqlite3-shm"}
+            allowed, kg_companions = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}, _load_common().KG_COMPANION_FILES
             unexpected = sorted(
                 child.name
                 for child in palace.iterdir()
@@ -1565,8 +1564,7 @@ def _project_palace_accepts_home_adopt(palace: Path) -> bool:
         return True
     if is_link_or_reparse(palace) or not palace.is_dir():
         return False
-    allowed = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}
-    kg_companions = {"knowledge_graph.sqlite3", "knowledge_graph.sqlite3-wal", "knowledge_graph.sqlite3-shm"}
+    allowed, kg_companions = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}, _load_common().KG_COMPANION_FILES
     return all(
         child.name in allowed or (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
         for child in palace.iterdir()

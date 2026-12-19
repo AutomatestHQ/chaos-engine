@@ -1414,17 +1414,76 @@ def install_with_dependencies(  # noqa: MC0001 - owned resources share one compe
         if "pytest" not in sys.modules:
             host_controller.activate_detected_plugins(project, which=shutil.which)
         migrate_legacy_paths(project)
+        init_kg = bool(bundle.get("mempalace", True))
+        init_memory = bool(bundle.get("memory", True))
+        try:
+            _write_kmw_prefs(project, init_kg=init_kg, init_memory=init_memory)
+        except (OSError, ValueError, TypeError) as exc:
+            sys.stderr.write(f"warning: kmw prefs skipped: {exc}\n")
         try:
             boot_kmw = _load_stores_module().get("ensure_kmw_bootstrap")
             if callable(boot_kmw):
-                boot_kmw(
-                    project,
-                    init_kg=bool(bundle.get("mempalace", True)),
-                    init_memory=bool(bundle.get("memory", True)),
-                )
-        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
-            pass
+                boot_kmw(project, init_kg=init_kg, init_memory=init_memory)
+        except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError) as exc:
+            sys.stderr.write(f"warning: kmw bootstrap skipped: {exc}\n")
         return target
+
+
+def _write_kmw_prefs(project: Path, *, init_kg: bool, init_memory: bool) -> None:
+    """Persist install-time ``[KMW]`` opt-outs atomically without modifying ``.chaos-engine/``."""
+    state_dir = project / ".chaos-engine-state"
+    prefs_path = state_dir / "kmw-prefs.json"
+    if is_link_or_reparse(state_dir) or is_link_or_reparse(prefs_path):
+        raise ValueError("kmw prefs path is a link or reparse point")
+    if init_kg and init_memory and not prefs_path.exists():
+        return
+    if state_dir.exists() and not state_dir.is_dir():
+        raise ValueError("kmw prefs state path is not a directory")
+    if prefs_path.exists() and not prefs_path.is_file():
+        raise ValueError("kmw prefs path is not a regular file")
+    state_dir.mkdir(parents=True, exist_ok=True)
+    if is_link_or_reparse(state_dir) or is_link_or_reparse(prefs_path):
+        raise ValueError("kmw prefs path is a link or reparse point")
+    payload = json.dumps({"mempalace": bool(init_kg), "memory": bool(init_memory)}, sort_keys=True) + "\n"
+    writer = None
+    try:
+        writer = _load_stores_module().get("_atomic_write_text")
+    except (KeyError, OSError, RuntimeError, ValueError, TypeError, ImportError):
+        writer = None
+    if callable(writer):
+        writer(prefs_path, payload)
+        return
+    import stat
+
+    existing_mode: int | None = None
+    try:
+        st = os.lstat(prefs_path)
+        if stat.S_ISREG(st.st_mode):
+            existing_mode = stat.S_IMODE(st.st_mode) & 0o777
+    except FileNotFoundError:
+        pass
+    mode = 0o644 if existing_mode is None else existing_mode
+    tmp = state_dir / f".kmw-prefs.json.{os.getpid()}.{secrets.token_hex(6)}.tmp"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(tmp, flags, mode)
+    try:
+        try:
+            if existing_mode is not None and hasattr(os, "fchmod"):
+                os.fchmod(fd, existing_mode)
+            handle = os.fdopen(fd, "w", encoding="utf-8", newline="")
+        except BaseException:
+            os.close(fd)
+            raise
+        with handle:
+            handle.write(payload)
+        os.replace(tmp, prefs_path)
+    except BaseException:
+        try:
+            if tmp.exists():
+                tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 _install_with_dependencies_body = install_with_dependencies
