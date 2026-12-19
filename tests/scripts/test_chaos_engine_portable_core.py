@@ -8,6 +8,8 @@ import xml.etree.ElementTree as ET  # nosec B405
 from pathlib import Path
 import sys
 
+def _rt(p): return p.read_text(encoding="utf-8")
+
 
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
@@ -31,7 +33,7 @@ HOST_PARITY = references_root(CORE) / "host-parity-matrix.md"
 def router_text() -> str:
     """The router card plus canonical behavioral references."""
     return "\n\n".join(
-        path.read_text(encoding="utf-8")
+        _rt(path)
         for path in (CANONICAL_SKILL, DELIVERY_CYCLE, LIFECYCLE_HOOKS, HOST_PARITY)
     )
 
@@ -81,8 +83,8 @@ POSIX_ABSOLUTE_PATH = _MachinePathPattern()
 
 class ChaosEnginePortableCoreTest(unittest.TestCase):
     def test_validation_scope_recommends_balanced_and_ci_reruns_only_changed_tests(self):
-        skill_text = CANONICAL_SKILL.read_text(encoding="utf-8")
-        cycle_text = DELIVERY_CYCLE.read_text(encoding="utf-8")
+        skill_text = _rt(CANONICAL_SKILL)
+        cycle_text = _rt(DELIVERY_CYCLE)
         guidance = "\n\n".join(
             (
                 skill_text,
@@ -166,7 +168,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertNotIn("Peer with the owner", truth)
 
     def test_portable_readme_uses_existing_contained_targets(self):
-        readme = PORTABLE_README.read_text(encoding="utf-8")
+        readme = _rt(PORTABLE_README)
         targets = re.findall(r'\[[^]]+\]\(([^)]+)\)', readme)
         targets.extend(re.findall(r"(?m)^\s{0,3}\[[^]]+\]:\s*(\S+)", readme))
         targets.extend(re.findall(r'(?:href|src|srcset)="([^"]+)"', readme))
@@ -232,7 +234,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertIn("Chinese seal", brand)
         self.assertIn("abstract dark-authority", brand)
 
-        readme = PORTABLE_README.read_text(encoding="utf-8")
+        readme = _rt(PORTABLE_README)
         self.assertIn("Quantum Mandate", readme)
         self.assertNotIn("amber core", readme)
 
@@ -290,7 +292,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         }
 
         for path in sorted(BRAND_ASSETS.glob("*.svg")):
-            content = path.read_text(encoding="utf-8")
+            content = _rt(path)
             root = ET.fromstring(content)  # nosec B314
             colors = {value for element in root.iter() for name, value in element.attrib.items() if name.rsplit("}", 1)[-1] in {"fill", "stroke"} and value != "none"}
             with self.subTest(path=path.name):
@@ -317,15 +319,15 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         self.assertEqual(2, len(micro_specimens))
 
         for name in ("lockup-light.svg", "lockup-dark.svg"):
-            content = (BRAND_ASSETS / name).read_text(encoding="utf-8")
+            content = _rt(BRAND_ASSETS / name)
             self.assertIn('d="M1610 0V130M1610 0H1680', content)
             self.assertIn('d="M2220 0V130M2220 0H2290', content)
 
         self.assertIn("interface and data-visualization use only", brand)
 
     def test_chaos_engine_is_the_canonical_skill_without_a_discoverable_alias(self):
-        canonical = CANONICAL_SKILL.read_text(encoding="utf-8")
-        repository_adapter = REPOSITORY_ADAPTER.read_text(encoding="utf-8")
+        canonical = _rt(CANONICAL_SKILL)
+        repository_adapter = _rt(REPOSITORY_ADAPTER)
 
         self.assertRegex(canonical, r"(?m)^name: chaos-engine$")
         self.assertIn("skills/chaos-engine/SKILL.md", repository_adapter)
@@ -524,7 +526,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
     def test_host_adapters_select_the_canonical_entrypoint(self):
         for adapter in (OVERLAY / ".agents/skills/chaos-engine/SKILL.md", OVERLAY / ".claude/skills/chaos-engine/SKILL.md", ):
             with self.subTest(adapter=adapter):
-                content = adapter.read_text(encoding="utf-8")
+                content = _rt(adapter)
                 self.assertTrue("chaos-engine/skills/chaos-engine/SKILL.md" in content or ".agents/skills/chaos-engine/SKILL.md" in content)
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_portable_local_coding_delegate_is_optional_and_routed.
@@ -535,7 +537,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
         leaks = (r"D:\AI", "shaft-java-agent", "qwen", "Ollama", "Aider", "SHAFT_LOCAL_AI", )
 
         self.assertTrue(skill_root.is_dir(), "optional portable skill must exist to be scanned")
-        texts = [portable_routing.read_text(encoding="utf-8")]
+        texts = [_rt(portable_routing)]
         for path in skill_root.rglob("*"):
             if path.is_file() and "__pycache__" not in path.parts:
                 texts.append(path.read_text(encoding="utf-8", errors="ignore"))
@@ -552,7 +554,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
 
         probe = skills_root(CORE) / "local-runtimes/scripts/local-coding-delegate/probe_hardware.py"
         self.assertTrue(probe.is_file())
-        tree = ast.parse(probe.read_text(encoding="utf-8"))
+        tree = ast.parse(_rt(probe))
         imported = {alias.name.split(".", 1)[0] for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in (node.names if isinstance(node, ast.Import) else [ast.alias(node.module or "", None)])}
         allowed = {"__future__", "argparse", "json", "os", "platform", "ctypes", "subprocess", "sys", "pathlib", }
         self.assertTrue(imported <= allowed, imported - allowed)

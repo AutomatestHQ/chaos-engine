@@ -11,6 +11,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+def _wt(p, s): return p.write_text(s, encoding="utf-8")
+
+def _rt(p): return p.read_text(encoding="utf-8")
+def _mk(p): p.mkdir(parents=True, exist_ok=True)
 _TD = tempfile.TemporaryDirectory
 import textwrap
 import unittest
@@ -197,7 +202,7 @@ class HookParityTests(unittest.TestCase):
                 env=env,
                 check=False,
             )
-            lines = trace.read_text(encoding="utf-8").splitlines()
+            lines = _rt(trace).splitlines()
             self.assertEqual(1, len(lines))
             self.assertNotIn(secret, lines[0])
             host, event, session, tool_call, pid, *trace_identity = lines[0].split("\t")
@@ -379,25 +384,20 @@ class HookParityTests(unittest.TestCase):
             )
 
             def prepare(directory: Path) -> None:
-                (directory / "package.json").write_text('{"type":"module"}\n', encoding="utf-8")
-                (directory / "plugin.js").write_text(source, encoding="utf-8")
+                _wt(directory / "package.json", '{"type":"module"}\n')
+                _wt(directory / "plugin.js", source)
                 stub = directory / "node_modules" / "@opencode" / "plugin"
-                stub.mkdir(parents=True, exist_ok=True)
-                (stub / "package.json").write_text(
-                    '{"type":"module","main":"index.js"}\n', encoding="utf-8"
-                )
-                (stub / "index.js").write_text(
-                    "export const Plugin = { define(definition) { return definition; } };\n",
-                    encoding="utf-8",
-                )
-                (directory / "driver.mjs").write_text(driver, encoding="utf-8")
+                _mk(stub)
+                _wt(stub / "package.json", '{"type":"module","main":"index.js"}\n')
+                _wt(stub / "index.js", "export const Plugin = { define(definition) { return definition; } };\n")
+                _wt(directory / "driver.mjs", driver)
 
             prepare(root)
 
             def run(mode: str, timeout_ms: str | None = None) -> subprocess.CompletedProcess[str]:
                 hooks = root / ".chaos-engine" / "hooks"
-                hooks.mkdir(parents=True, exist_ok=True)
-                (hooks / "launch.py").write_text(fake, encoding="utf-8")
+                _mk(hooks)
+                _wt(hooks / "launch.py", fake)
                 env = os.environ.copy()
                 env["FAKE_GUARD"] = mode
                 env["FAKE_STDIN"] = str(root / "stdin.txt")
@@ -557,9 +557,9 @@ class HookParityTests(unittest.TestCase):
         with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
-            hooks_dir.mkdir(parents=True, exist_ok=True)
-            (project / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
-            (hooks_dir / ".layer").write_text("project\n", encoding="utf-8")
+            _mk(hooks_dir)
+            _wt(project / ".chaos-engine" / "install.py", "# install\n")
+            _wt(hooks_dir / ".layer", "project\n")
             guard_hits = project / "guard-hits.log"
             (hooks_dir / "guard.py").write_text(
                 textwrap.dedent(
@@ -574,8 +574,8 @@ class HookParityTests(unittest.TestCase):
                 encoding="utf-8",
             )
             sessions_dir = project / ".chaos-engine-state" / "sessions"
-            sessions_dir.mkdir(parents=True, exist_ok=True)
-            (sessions_dir / "sess-108.layer").write_text("project\n", encoding="utf-8")
+            _mk(sessions_dir)
+            _wt(sessions_dir / "sess-108.layer", "project\n")
 
             payload = json.dumps(
                 {
@@ -606,8 +606,8 @@ class HookParityTests(unittest.TestCase):
             )
             self.assertEqual(0, proj_res.returncode, proj_res.stderr)
             self.assertEqual({"decision": "allow"}, json.loads(proj_res.stdout))
-            self.assertEqual(1, len(project_trace.read_text(encoding="utf-8").splitlines()))
-            self.assertEqual(1, len(guard_hits.read_text(encoding="utf-8").splitlines()))
+            self.assertEqual(1, len(_rt(project_trace).splitlines()))
+            self.assertEqual(1, len(_rt(guard_hits).splitlines()))
 
             # User-layer duplicate for active project session defers cleanly (exit 0, 0 extra guard runs).
             user_res = subprocess.run(
@@ -621,7 +621,7 @@ class HookParityTests(unittest.TestCase):
             )
             self.assertEqual(0, user_res.returncode, user_res.stderr)
             self.assertEqual("", user_res.stdout.strip())
-            self.assertEqual(1, len(guard_hits.read_text(encoding="utf-8").splitlines()))
+            self.assertEqual(1, len(_rt(guard_hits).splitlines()))
 
             # Foreign host env (GROK_HOOK_EVENT / CURSOR_TRACE_ID) on user layer also defers cleanly.
             for env_key, env_val in (("GROK_HOOK_EVENT", "PreToolUse"), ("CURSOR_TRACE_ID", "trace-1")):
@@ -648,7 +648,7 @@ class HookParityTests(unittest.TestCase):
                 )
                 self.assertEqual(0, foreign_res.returncode, foreign_res.stderr)
                 self.assertEqual("", foreign_res.stdout.strip())
-                self.assertEqual(1, len(guard_hits.read_text(encoding="utf-8").splitlines()))
+                self.assertEqual(1, len(_rt(guard_hits).splitlines()))
 
         # 3. Verify Cursor preToolUse and stop payloads normalize and render accurately.
         cursor_pre = self.kernel.normalize_event(
@@ -744,12 +744,12 @@ class HookParityTests(unittest.TestCase):
         with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
-            hooks_dir.mkdir(parents=True, exist_ok=True)
+            _mk(hooks_dir)
             real_guard = project / "real_guard.py"
-            real_guard.write_text('import json; print(json.dumps({"decision": "allow"}))\n', encoding="utf-8")
+            _wt(real_guard, 'import json; print(json.dumps({"decision": "allow"}))\n')
             link = hooks_dir / "guard.py"
             link.symlink_to(real_guard)
-            (project / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
+            _wt(project / ".chaos-engine" / "install.py", "# install\n")
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
             res = subprocess.run(
                 [sys.executable, str(hooks_root(ROOT) / "launch.py"), "claude"],
@@ -770,13 +770,10 @@ class HookParityTests(unittest.TestCase):
         with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
-            hooks_dir.mkdir(parents=True, exist_ok=True)
+            _mk(hooks_dir)
             guard_log = project / "guard.log"
-            (hooks_dir / "guard.py").write_text(
-                f'import json, sys; raw=sys.stdin.read(); open({str(guard_log)!r},"w",encoding="utf-8").write(raw); print(json.dumps({{"decision":"allow"}}))',
-                encoding="utf-8",
-            )
-            (project / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
+            _wt(hooks_dir / "guard.py", f'import json, sys; raw=sys.stdin.read(); open({str(guard_log)!r},"w",encoding="utf-8").write(raw); print(json.dumps({{"decision":"allow"}}))')
+            _wt(project / ".chaos-engine" / "install.py", "# install\n")
             bom = "\ufeff"
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
             res = subprocess.run(
@@ -789,7 +786,7 @@ class HookParityTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(0, res.returncode)
-            written = guard_log.read_text(encoding="utf-8")
+            written = _rt(guard_log)
             self.assertFalse(written.startswith("\ufeff"))
             parsed = json.loads(written)
             self.assertEqual("PreToolUse", parsed["hook_event_name"])
@@ -802,13 +799,10 @@ class HookParityTests(unittest.TestCase):
         with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
-            hooks_dir.mkdir(parents=True, exist_ok=True)
+            _mk(hooks_dir)
             guard_log = project / "guard.log"
-            (hooks_dir / "guard.py").write_text(
-                f'import json, sys; raw=sys.stdin.read(); open({str(guard_log)!r},"w",encoding="utf-8").write(raw); print(json.dumps({{"decision":"allow"}}))',
-                encoding="utf-8",
-            )
-            (project / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
+            _wt(hooks_dir / "guard.py", f'import json, sys; raw=sys.stdin.read(); open({str(guard_log)!r},"w",encoding="utf-8").write(raw); print(json.dumps({{"decision":"allow"}}))')
+            _wt(project / ".chaos-engine" / "install.py", "# install\n")
             bom = "\ufeff"
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
             res = subprocess.run(
@@ -821,7 +815,7 @@ class HookParityTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(0, res.returncode)
-            written = guard_log.read_text(encoding="utf-8")
+            written = _rt(guard_log)
             self.assertFalse(written.startswith("\ufeff"))
             parsed = json.loads(written)
             self.assertEqual("PreToolUse", parsed["hook_event_name"])
@@ -834,12 +828,12 @@ class HookParityTests(unittest.TestCase):
         with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
-            hooks_dir.mkdir(parents=True, exist_ok=True)
+            _mk(hooks_dir)
             real_guard = project / "real_guard.py"
-            real_guard.write_text('import json; print(json.dumps({"decision": "allow"}))\n', encoding="utf-8")
+            _wt(real_guard, 'import json; print(json.dumps({"decision": "allow"}))\n')
             link = hooks_dir / "guard.py"
             link.symlink_to(real_guard)
-            (project / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
+            _wt(project / ".chaos-engine" / "install.py", "# install\n")
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
             res = subprocess.run(
                 [node, str(hooks_root(ROOT) / "launch.js"), "claude"],
@@ -870,7 +864,7 @@ class RetrieveGateTests(unittest.TestCase):
             project = Path(temporary)
             docs = project / "docs"
             docs.mkdir()
-            (docs / "a.md").write_text("x\n", encoding="utf-8")
+            _wt(docs / "a.md", "x\n")
             command = "cat docs/*.md"
             baseline = justify.file_read_block_reason(
                 project=project,
@@ -992,13 +986,13 @@ class RetrieveGateTests(unittest.TestCase):
             )
             subprocess.run(["git", "config", "user.name", "Dev"], cwd=project, check=True)
             target = project / "kept.txt"
-            target.write_text("a\n", encoding="utf-8")
+            _wt(target, "a\n")
             subprocess.run(["git", "add", "kept.txt"], cwd=project, check=True)
             subprocess.run(
                 ["git", "commit", "-m", "init"], cwd=project, check=True, capture_output=True
             )
-            target.write_text("b\n", encoding="utf-8")
-            (project / "other.txt").write_text("c\n", encoding="utf-8")
+            _wt(target, "b\n")
+            _wt(project / "other.txt", "c\n")
             justification._mark_session(project, "s", owe=True)
             allowed = justification.impact_edit_block_reason(
                 project=project,
@@ -1028,7 +1022,7 @@ class RetrieveGateTests(unittest.TestCase):
                 justification._write_payload(project, {"schemaVersion": 1, "citations": []})
             self.assertTrue(called.get("yes"))
             ledger = project / ".chaos-engine-state" / "retrieve-justification.json"
-            json.loads(ledger.read_text(encoding="utf-8"))
+            json.loads(_rt(ledger))
             self.assertEqual([], list(ledger.parent.glob(".retrieve-justification.*.tmp")))
 
     def test_prepend_macos_path_on_darwin(self):
@@ -1071,13 +1065,10 @@ class RetrieveGateTests(unittest.TestCase):
         with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
-            hooks_dir.mkdir(parents=True, exist_ok=True)
+            _mk(hooks_dir)
             guard_log = project / "guard.log"
-            (hooks_dir / "guard.py").write_text(
-                f'import json, sys, os; open({str(guard_log)!r},"w",encoding="utf-8").write(os.environ.get("PATH",""))',
-                encoding="utf-8",
-            )
-            (project / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
+            _wt(hooks_dir / "guard.py", f'import json, sys, os; open({str(guard_log)!r},"w",encoding="utf-8").write(os.environ.get("PATH",""))')
+            _wt(project / ".chaos-engine" / "install.py", "# install\n")
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
             env = os.environ.copy()
             original_path = env.get("PATH", "")
@@ -1093,7 +1084,7 @@ class RetrieveGateTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(0, res.returncode, res.stderr)
-            path_value = guard_log.read_text(encoding="utf-8")
+            path_value = _rt(guard_log)
             local_bin = require_homedir_local_bin()
             self.assertTrue(path_value.startswith("/opt/homebrew/bin:" + local_bin + ":"),
                             f"expected PATH to start with /opt/homebrew/bin:{local_bin}:, got {path_value!r}")
@@ -1106,13 +1097,10 @@ class RetrieveGateTests(unittest.TestCase):
         with _TD() as temporary:
             project = Path(temporary)
             hooks_dir = project / ".chaos-engine" / "hooks"
-            hooks_dir.mkdir(parents=True, exist_ok=True)
+            _mk(hooks_dir)
             guard_log = project / "guard.log"
-            (hooks_dir / "guard.py").write_text(
-                f'import json, sys, os; open({str(guard_log)!r},"w",encoding="utf-8").write(os.environ.get("PATH",""))',
-                encoding="utf-8",
-            )
-            (project / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
+            _wt(hooks_dir / "guard.py", f'import json, sys, os; open({str(guard_log)!r},"w",encoding="utf-8").write(os.environ.get("PATH",""))')
+            _wt(project / ".chaos-engine" / "install.py", "# install\n")
             payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash"})
             env = os.environ.copy()
             original_path = env.get("PATH", "")
@@ -1127,7 +1115,7 @@ class RetrieveGateTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(0, res.returncode, res.stderr)
-            path_value = guard_log.read_text(encoding="utf-8")
+            path_value = _rt(guard_log)
             self.assertEqual(original_path, path_value)
 
     def test_darwin_path_assertion_is_not_skipped_on_this_host(self):
@@ -1201,7 +1189,7 @@ class HookPathIssueTests(unittest.TestCase):
             hooks.mkdir(parents=True)
             for name in ("launch.py", "fast_path.py", "matchers.json"):
                 shutil.copy(hooks_root(ROOT) / name, hooks / name)
-            (project / ".chaos-engine" / "install.py").write_text("#\n", encoding="utf-8")
+            _wt(project / ".chaos-engine" / "install.py", "#\n")
             log = project / "guard-log"
             (hooks / "guard.py").write_text(
                 "from pathlib import Path\n"
@@ -1209,7 +1197,7 @@ class HookPathIssueTests(unittest.TestCase):
                 "print('{}')\n",
                 encoding="utf-8",
             )
-            (project / "notes.txt").write_text("hi\n", encoding="utf-8")
+            _wt(project / "notes.txt", "hi\n")
 
             def run(payload: str) -> subprocess.CompletedProcess[str]:
                 return subprocess.run(
@@ -1278,9 +1266,9 @@ class HookPathIssueTests(unittest.TestCase):
             root = Path(temporary)
             state = root / ".chaos-engine-state"
             state.mkdir()
-            (state / "hook-python").write_text(sys.executable + "\n", encoding="utf-8")
+            _wt(state / "hook-python", sys.executable + "\n")
             guard = root / "guard.py"
-            guard.write_text("print('{}')\n", encoding="utf-8")
+            _wt(guard, "print('{}')\n")
             with mock.patch.object(self.launch.os, "execv") as execv:
                 self.launch.run_guard(root, guard, "{}")
             self.assertFalse(execv.called)
@@ -1299,10 +1287,10 @@ class HookPathIssueTests(unittest.TestCase):
             root = Path(temporary)
             git_dir = root / ".git"
             git_dir.mkdir()
-            (git_dir / "HEAD").write_text("ref: refs/heads/demo\n", encoding="utf-8")
+            _wt(git_dir / "HEAD", "ref: refs/heads/demo\n")
             state = root / ".chaos-engine-state"
             state.mkdir()
-            (state / "session-branch").write_text("demo\nref: refs/heads/demo\n", encoding="utf-8")
+            _wt(state / "session-branch", "demo\nref: refs/heads/demo\n")
             with mock.patch.object(self.guard.subprocess, "run") as run:
                 self.assertEqual("demo", self.guard._push_head_branch(root))
                 self.assertFalse(run.called)
@@ -1317,8 +1305,8 @@ class HookPathIssueTests(unittest.TestCase):
             target = Path(temporary) / ".chaos-engine"
             hooks = target / "hooks"
             hooks.mkdir(parents=True)
-            (hooks / "guard.py").write_text("code = compile(part.read_text())\n", encoding="utf-8")
-            (target / "manifest.json").write_text('{"files": {}}\n', encoding="utf-8")
+            _wt(hooks / "guard.py", "code = compile(part.read_text())\n")
+            _wt(target / "manifest.json", '{"files": {}}\n')
             before = self.install.hook_path_warnings(Path(temporary), target)
             self.assertTrue(any("compiles part text" in item for item in before))
             copied = self.install.ensure_cached_part_loader(target, ROOT)
@@ -1333,7 +1321,7 @@ class HookPathIssueTests(unittest.TestCase):
             project = Path(temporary)
             hooks = project / ".chaos-engine" / "hooks"
             hooks.mkdir(parents=True)
-            (hooks / "launch.py").write_text("print('ok')\n", encoding="utf-8")
+            _wt(hooks / "launch.py", "print('ok')\n")
             previous = os.environ.get("PYTHONDONTWRITEBYTECODE")
             previous_pyc = os.environ.get("PYTHONPYCACHEPREFIX")
             os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -1381,10 +1369,7 @@ class HookPathIssueTests(unittest.TestCase):
             project = Path(temporary)
             (project / ".chaos-engine" / "hooks").mkdir(parents=True)
             guard_hits = project / "guard-hits.log"
-            (project / ".chaos-engine" / "hooks" / "guard.py").write_text(
-                f"from pathlib import Path\nPath({str(guard_hits)!r}).write_text('hit\\n', encoding='utf-8')\nprint('{{}}')\n",
-                encoding="utf-8",
-            )
+            _wt(project / ".chaos-engine" / "hooks" / "guard.py", f"from pathlib import Path\nPath({str(guard_hits)!r}).write_text('hit\\n', encoding='utf-8')\nprint('{{}}')\n")
             clean_env = {
                 k: v
                 for k, v in os.environ.items()
@@ -1511,14 +1496,14 @@ class HookPathIssueTests(unittest.TestCase):
 
             state = root / ".chaos-engine-state"
             state.mkdir()
-            (state / "delegation-receipt.json").write_text("{}\n", encoding="utf-8")
+            _wt(state / "delegation-receipt.json", "{}\n")
             with mock.patch.object(self.guard, "_delegation_module", return_value=None) as load_del:
                 self.guard._delegation_block(
                     {"cwd": str(root)}, "PreToolUse", "Bash", {"command": "pytest -q"}, ("pytest -q",)
                 )
                 self.assertTrue(load_del.called)
 
-            (state / "diff-snapshot.json").write_text("{}\n", encoding="utf-8")
+            _wt(state / "diff-snapshot.json", "{}\n")
             with mock.patch.object(self.guard, "_delegation_module", return_value=None) as load_del:
                 self.guard._finish_delegation_diff(
                     {"cwd": str(root)}, "Bash", {"command": "pytest -q"}, ("pytest -q",)

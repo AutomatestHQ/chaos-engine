@@ -22,6 +22,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+def _wt(p, s): return p.write_text(s, encoding="utf-8")
+def _mk(p): p.mkdir(parents=True, exist_ok=True)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -71,7 +74,7 @@ def _load_spec():
     return load_controller(), _spec()
 
 
-def _wt_tool(p): p.write_text("tool\n", encoding="utf-8")
+def _wt_tool(p): _wt(p, "tool\n")
 def _gtp(m, l): return m._graphify_tool_python(str(l))
 def _ok_ns(): return SimpleNamespace(returncode=0, stdout="", stderr="")
 
@@ -158,7 +161,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         integrity_receipt = {key: value for key, value in receipt.items() if key != "receiptIntegritySha256"}
         encoded = json.dumps(integrity_receipt, sort_keys=True, separators=(",", ":")).encode()
         receipt["receiptIntegritySha256"] = module.hashlib.sha256(encoded).hexdigest()
-        receipt_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        _wt(receipt_path, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
     def test_runtime_lock_closes_descriptor_when_stream_creation_fails(self):
         module = load_controller()
@@ -194,7 +197,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             worktree = Path(temporary)
             resolver = worktree / "tools/repository-map/resolve_mempalace.py"
             resolver.parent.mkdir(parents=True)
-            resolver.write_text("# fixture\n", encoding="utf-8")
+            _wt(resolver, "# fixture\n")
             with mock.patch.object(module.subprocess, "run", return_value=SimpleNamespace(stdout="/repo/.git\n")):
                 # Windows resolves "/repo" onto the worktree's drive (#6205).
                 self.assertEqual((worktree / "/repo").resolve(), module.shared_project_root(worktree))
@@ -208,7 +211,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             worktree = Path(temporary)
             resolver = worktree / "tools/repository-map/resolve_mempalace.py"
             resolver.parent.mkdir(parents=True)
-            resolver.write_text("# fixture\n", encoding="utf-8")
+            _wt(resolver, "# fixture\n")
             head = "a" * 40
             origin = "b" * 40
             with mock.patch.object(module, "shared_project_root", return_value=Path("/repo")), mock.patch.object(
@@ -227,7 +230,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             worktree = Path(temporary)
             resolver = worktree / "tools/repository-map/resolve_mempalace.py"
             resolver.parent.mkdir(parents=True)
-            resolver.write_text("# fixture\n", encoding="utf-8")
+            _wt(resolver, "# fixture\n")
             head = "a" * 40
             origin = "b" * 40
             with mock.patch.object(module, "shared_project_root", return_value=Path("/repo")), mock.patch.object(
@@ -262,10 +265,10 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             project = Path(temporary).resolve()
             core = project / ".chaos-engine"
             core.mkdir()
-            (core / "dependencies.py").write_text("def active_dispatch(project, tool, arguments):\n" "    return [tool, *arguments]\n", encoding="utf-8")
+            _wt(core / "dependencies.py", "def active_dispatch(project, tool, arguments):\n" "    return [tool, *arguments]\n")
             resolver = project / "tools/repository-map/resolve_mempalace.py"
             resolver.parent.mkdir(parents=True)
-            resolver.write_text("# fixture\n", encoding="utf-8")
+            _wt(resolver, "# fixture\n")
             with mock.patch.object(module, "shared_project_root", return_value=project), mock.patch.object(
                 module, "enforce_tool_origin_main_policy"
             ) as enforce:
@@ -288,7 +291,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             del environment
             executable = Path(command[0])
             if not executable.exists() and executable.is_relative_to(root.parent):
-                executable.parent.mkdir(parents=True, exist_ok=True)
+                _mk(executable.parent)
                 _wt_tool(executable)
             return SimpleNamespace(stdout="tool 1.0\n", stderr="")
 
@@ -415,7 +418,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         contract = specification["dependencies"]["graphify"]
         with _TD() as temporary:
             script = Path(temporary) / "graphify"
-            script.write_text("#!/tmp/graphifyy/bin/python\n", encoding="utf-8")
+            _wt(script, "#!/tmp/graphifyy/bin/python\n")
 
             def runner(command, **_kwargs):
                 if command[1:3] == ["-c", "import anyio"]:
@@ -667,13 +670,13 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             older = root / "path" / "java"
             portable.parent.mkdir(parents=True)
             older.parent.mkdir()
-            portable.write_text("new\n", encoding="utf-8")
-            older.write_text("old\n", encoding="utf-8")
+            _wt(portable, "new\n")
+            _wt(older, "old\n")
             if os.name != "nt":
                 portable.chmod(0o755)
                 older.chmod(0o755)
             user.mkdir()
-            (user / "user.properties").write_text(f"java={portable}\njava.version=25.0.5+8\n", encoding="utf-8")
+            _wt(user / "user.properties", f"java={portable}\njava.version=25.0.5+8\n")
             seen: list[str] = []
 
             def runner(command, **_kwargs):
@@ -698,7 +701,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         with _TDP() as root:
             user = root / "user"
             user.mkdir()
-            (user / "user.properties").write_text(f"mempalace={root / 'gone' / 'mempalace'}\nmempalace.version=9.9.9\n", encoding="utf-8")
+            _wt(user / "user.properties", f"mempalace={root / 'gone' / 'mempalace'}\nmempalace.version=9.9.9\n")
             with mock.patch.dict(module.os.environ, {"CHAOS_ENGINE_USER_DIR": str(user)}):
                 self.assertIsNone(module.resolve_greenlit_command("mempalace"))
                 self.assertEqual("9.9.9", module.greenlit_version("mempalace"))
@@ -721,10 +724,10 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             user = Path(temporary) / "user"
             binary = Path(temporary) / "Program Files" / "Java" / "bin" / "java.exe"
             binary.parent.mkdir(parents=True)
-            binary.write_text("java\n", encoding="utf-8")
+            _wt(binary, "java\n")
             binary.chmod(0o755)
             user.mkdir()
-            (user / "user.properties").write_text(f"java={binary}\n", encoding="utf-8")
+            _wt(user / "user.properties", f"java={binary}\n")
             with mock.patch.dict(module.os.environ, {"CHAOS_ENGINE_USER_DIR": str(user)}):
                 self.assertEqual(str(binary), module.resolve_greenlit_command("java"))
 
@@ -737,7 +740,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         pinned = specification["tools"]["mempalace"]["package"].split("==", 1)[1]
         with _TD() as temporary:
             stub = str(Path(temporary) / "mempalace.cmd")
-            Path(stub).write_text("@echo off\r\n", encoding="utf-8")
+            _wt(Path(stub), "@echo off\r\n")
 
             received_commands: list[list[str]] = []
 
@@ -827,7 +830,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         with _TD() as temporary:
             executable = Path(temporary) / ".chaos-engine-runtime-generations/owned/bin/node"
             executable.parent.mkdir(parents=True)
-            executable.write_text("node\n", encoding="utf-8")
+            _wt(executable, "node\n")
             executable.chmod(0o755)
             discovered = module.discover_executables(["node"], which=lambda _name: str(executable))
         self.assertEqual("invalid", discovered["node"]["status"])
@@ -863,11 +866,11 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         module = load_controller()
         with _TDP() as root:
             (root / "bin").mkdir()
-            (root / "bin/node").write_text("node\n", encoding="utf-8")
+            _wt(root / "bin/node", "node\n")
             scripts = root / "lib/node_modules/npm/bin"
             scripts.mkdir(parents=True)
             for name in ("npm", "npx"):
-                scripts.joinpath(f"{name}-cli.js").write_text("script\n", encoding="utf-8")
+                _wt(scripts.joinpath(f"{name}-cli.js"), "script\n")
 
             module._ensure_node_siblings(root, "linux")
 
@@ -1046,7 +1049,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         module = load_controller()
         with _TDP() as project:
             path = project / module.ACCOUNT_RECEIPT_NAME
-            path.write_text(json.dumps({"schemaVersion": 1, "components": {"node": {"status": "healthy"}}, "commands": {"node": "/usr/bin/node"}, }), encoding="utf-8")
+            _wt(path, json.dumps({"schemaVersion": 1, "components": {"node": {"status": "healthy"}}, "commands": {"node": "/usr/bin/node"}, }))
 
             migrated = module.read_account_receipt(project)
 
@@ -1067,7 +1070,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self.assertNotIn("--auto-mine", fresh[0])
             self.assertNotIn(["/tools/mempalace", "mine", "."], fresh)
             self.assertEqual({"MEMPALACE_PALACE_PATH": palace, "MEMPALACE_BACKEND": "sqlite_exact", "MEMPALACE_BACKEND_EXPLICIT": "sqlite_exact", }, module.mempalace_project_setup_environment(project, fresh[0]))
-            project.joinpath("mempalace.yaml").write_text("wing: test\n", encoding="utf-8")
+            _wt(project.joinpath("mempalace.yaml"), "wing: test\n")
             configured = module.project_setup_plan(project, commands)
             self.assertNotIn(init_command, configured)
             self.assertIn(mine_command, configured)
@@ -1078,7 +1081,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
 
             state = project / ".chaos-engine-state/mempalace"
             state.mkdir(parents=True)
-            state.joinpath(".mined").write_text("current\n", encoding="utf-8")
+            _wt(state.joinpath(".mined"), "current\n")
             self.assertNotIn(init_command, module.project_setup_plan(project, commands))
             self.assertIn(mine_command, module.project_setup_plan(project, commands))
             # #6377: an empty palace file is not indexed; it needs a document row.
@@ -1090,16 +1093,16 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             state.joinpath(".mined").unlink()
             self.assertNotIn(init_command, module.project_setup_plan(project, commands))
             self.assertNotIn(mine_command, module.project_setup_plan(project, commands))
-            state.joinpath(".mined").write_text("current\n", encoding="utf-8")
+            _wt(state.joinpath(".mined"), "current\n")
             graph = project / "graphify-out/graph.json"
             graph.parent.mkdir()
-            graph.write_text("{}\n", encoding="utf-8")
+            _wt(graph, "{}\n")
             skill = project / ".agents/skills/graphify/SKILL.md"
             skill.parent.mkdir(parents=True)
-            skill.write_text("# graphify\n", encoding="utf-8")
+            _wt(skill, "# graphify\n")
             memory = project / ".memory/config.json"
             memory.parent.mkdir()
-            memory.write_text("{}\n", encoding="utf-8")
+            _wt(memory, "{}\n")
             self.assertEqual([], module.project_setup_plan(project, commands))
 
     def test_project_setup_rejects_nonregular_mempalace_configuration(self):
@@ -1246,7 +1249,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             def runner(command, **kwargs):
                 calls.append((command, kwargs["env"], kwargs["timeout"]))
                 palace = project / ".chaos-engine-state/mempalace"
-                palace.mkdir(parents=True, exist_ok=True)
+                _mk(palace)
                 palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"SQLite format 3\x00")
                 if len(calls) < 3:
                     return SimpleNamespace(returncode=1, stdout="", stderr="[SSL: UNEXPECTED_EOF_WHILE_READING]")
@@ -1276,7 +1279,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             def transient_failure(command, **kwargs):
                 calls.append(command)
                 palace = project / ".chaos-engine-state/mempalace"
-                palace.mkdir(parents=True, exist_ok=True)
+                _mk(palace)
                 palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"SQLite format 3\x00")
                 return SimpleNamespace(returncode=1, stdout="", stderr="[SSL: UNEXPECTED_EOF_WHILE_READING]")
 
@@ -1378,7 +1381,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         with _TDP() as project:
             resolver = project / "tools/repository-map/resolve_mempalace.py"
             resolver.parent.mkdir(parents=True)
-            resolver.write_text("# repository resolver\n", encoding="utf-8")
+            _wt(resolver, "# repository resolver\n")
 
             planned = module.project_setup_plan(project, {"mempalace": "/tools/mempalace"})
 
@@ -1392,7 +1395,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         module = load_controller()
         with _TD() as temporary:
             preferred = Path(temporary) / "python3"
-            preferred.write_text("fixture\n", encoding="utf-8")
+            _wt(preferred, "fixture\n")
             specification = {"schemaVersion": 3, "dependencies": {"python": {"executables": ["python3"], "probe": ["python3", "--version"]}}, }
             runner = mock.Mock(return_value=SimpleNamespace(returncode=0, stdout="Python 3.14.7\n", stderr=""))
 
@@ -1424,7 +1427,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             calls.append((command, environment.copy()))
             executable = Path(command[0])
             if not executable.exists() and executable.is_relative_to(Path(temporary)):
-                executable.parent.mkdir(parents=True, exist_ok=True)
+                _mk(executable.parent)
                 _wt_tool(executable)
             return SimpleNamespace(stdout="tool 1.0\n", stderr="")
 
@@ -1475,14 +1478,14 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                     if package in {"graphifyy", "mempalace"}:
                         target_name = "graphify" if package == "graphifyy" else "mempalace"
                         target = first / "uv-tools" / package / "bin" / target_name
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        target.write_text("tool\n", encoding="utf-8")
+                        _mk(target.parent)
+                        _wt(target, "tool\n")
                         link = first / "bin" / target_name
-                        link.parent.mkdir(parents=True, exist_ok=True)
+                        _mk(link.parent)
                         if not link.exists() and not link.is_symlink():
                             self.symlink_or_skip(target, link)
                 if not executable.exists() and executable.is_relative_to(first):
-                    executable.parent.mkdir(parents=True, exist_ok=True)
+                    _mk(executable.parent)
                     _wt_tool(executable)
                 return SimpleNamespace(stdout="tool 1.0\n", stderr="")
 
@@ -1508,8 +1511,8 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             targets = {"uv-tools/graphify/bin/graphify": "graphify\n", "uv-python/python3": "python\n", "npm/node_modules/@aictx/memory/bin/memory.js": "memory\n", }
             for relative, content in targets.items():
                 target = runtime / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content, encoding="utf-8")
+                _mk(target.parent)
+                _wt(target, content)
             links = {
                 "bin/graphify": runtime / "uv-tools/graphify/bin/graphify",
                 "bootstrap/bin/python3": runtime / "uv-python/python3",
@@ -1518,7 +1521,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             }
             for relative, target in links.items():
                 link = runtime / relative
-                link.parent.mkdir(parents=True, exist_ok=True)
+                _mk(link.parent)
                 self.symlink_or_skip(target, link)
 
             module.canonicalize_runtime_links(runtime)
@@ -1532,7 +1535,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         module = load_controller()
         with _TDP() as root:
             outside = root / "outside"
-            outside.write_text("mine\n", encoding="utf-8")
+            _wt(outside, "mine\n")
             cases = {"external": outside, "dangling": Path("missing"), "cycle": Path("cycle"), }
             for name, target in cases.items():
                 runtime = root / name
@@ -1559,7 +1562,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                     self.assertTrue(Path(module.executable(runtime / "bin", name)).is_file())
 
                 unknown = runtime / "foreign.txt"
-                unknown.write_text("mine\n", encoding="utf-8")
+                _wt(unknown, "mine\n")
                 with self.assertRaisesRegex(ValueError, "foreign|drift"):
                     module.repair(runtime, specification, runner=runner)
                 self.assertEqual("mine\n", unknown.read_text(encoding="utf-8"))
@@ -1574,14 +1577,14 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
                 executable = Path(command[0])
                 if command[1:3] == ["tool", "install"] and command[-1].startswith("graphifyy=="):
                     target = runtime / "uv-tools/graphifyy/bin/graphify"
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text("tool\n", encoding="utf-8")
+                    _mk(target.parent)
+                    _wt(target, "tool\n")
                     link = runtime / "bin/graphify"
-                    link.parent.mkdir(parents=True, exist_ok=True)
+                    _mk(link.parent)
                     if not link.exists() and not link.is_symlink():
                         self.symlink_or_skip(target, link)
                 if not executable.exists() and executable.is_relative_to(runtime.parent):
-                    executable.parent.mkdir(parents=True, exist_ok=True)
+                    _mk(executable.parent)
                     _wt_tool(executable)
                 return SimpleNamespace(stdout="tool 1.0\n", stderr="")
 
@@ -1630,7 +1633,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             receipt["ownership"]["metadataSha256"] = module.hashlib.sha256(json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             integrity = {key: value for key, value in receipt.items() if key != "receiptIntegritySha256"}
             receipt["receiptIntegritySha256"] = module.hashlib.sha256(json.dumps(integrity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-            receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+            _wt(receipt_path, json.dumps(receipt))
             calls = []
             runner = self.fake_runner(runtime)
 
@@ -1653,7 +1656,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             receipt["ownership"]["links"] = ["invalid"]
             integrity = {key: value for key, value in receipt.items() if key != "receiptIntegritySha256"}
             receipt["receiptIntegritySha256"] = module.hashlib.sha256(json.dumps(integrity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-            receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+            _wt(receipt_path, json.dumps(receipt))
 
             with self.assertRaisesRegex(ValueError, "ownership record"):
                 self._r(module, runtime, specification)
@@ -1669,7 +1672,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             runtime = root / ".chaos-engine-runtime"
             self._r(module, runtime, specification)
             outside = root / "outside.txt"
-            outside.write_text("mine\n", encoding="utf-8")
+            _wt(outside, "mine\n")
             entrypoint = Path(module.executable(runtime / "bin", "graphify"))
             entrypoint.unlink()
             self.symlink_or_skip(outside, entrypoint)
@@ -1689,7 +1692,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             receipt["ownership"]["metadataSha256"] = module.hashlib.sha256(json.dumps(metadata_receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
             integrity_receipt = {key: value for key, value in receipt.items() if key != "receiptIntegritySha256"}
             receipt["receiptIntegritySha256"] = module.hashlib.sha256(json.dumps(integrity_receipt, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-            (runtime / module.RECEIPT_NAME).write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _wt(runtime / module.RECEIPT_NAME, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
             loaded = module.read_receipt(runtime)
             module.verify_receipt(runtime, loaded, specification)
@@ -1742,7 +1745,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             runtime = _rt(temporary)
             runtime.mkdir()
             marker = runtime / "user-owned.txt"
-            marker.write_text("mine\n", encoding="utf-8")
+            _wt(marker, "mine\n")
 
             with self.assertRaisesRegex(ValueError, "receipt"):
                 self._r(module, runtime, specification)
@@ -1791,7 +1794,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
         with _TD() as temporary:
             runtime = _rt(temporary)
             runtime.mkdir()
-            (runtime / "receipt.json").write_text(json.dumps({"schemaVersion": 1, "checkedAt": "2026-08-12T00:00:00+00:00"}), encoding="utf-8")
+            _wt(runtime / "receipt.json", json.dumps({"schemaVersion": 1, "checkedAt": "2026-08-12T00:00:00+00:00"}))
             with self.assertRaisesRegex(ValueError, "schema"):
                 module.doctor(runtime, runner=self.fake_runner(runtime), specification=specification)
 
@@ -1828,7 +1831,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             def cache_creating_runner(command, environment):
                 result = runner(command, environment)
                 cache = runtime / "bin/__pycache__"
-                cache.mkdir(parents=True, exist_ok=True)
+                _mk(cache)
                 (cache / "graphify.cpython-314.pyc").write_bytes(b"generated")
                 return result
 
@@ -1865,7 +1868,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             cache.mkdir()
             (cache / "graphify.cpython-314.pyc").write_bytes(b"generated")
             unknown = cache / "keep.txt"
-            unknown.write_text("mine\n", encoding="utf-8")
+            _wt(unknown, "mine\n")
 
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.status(runtime, specification)
@@ -1877,7 +1880,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             runtime = _rt(temporary)
             self._r(module, runtime, specification)
             entrypoint = Path(module.probe_plan(runtime)["graphify"][0][0])
-            entrypoint.write_text("changed\n", encoding="utf-8")
+            _wt(entrypoint, "changed\n")
 
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.status(runtime, specification)
@@ -1907,7 +1910,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             cache.mkdir()
             (cache / "graphify.cpython-314.pyc").write_bytes(b"generated")
             unknown = cache / "keep.txt"
-            unknown.write_text("mine\n", encoding="utf-8")
+            _wt(unknown, "mine\n")
 
             with self.assertRaisesRegex(ValueError, "ownership drift"):
                 module.remove(runtime, specification)
@@ -1948,7 +1951,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             receipt_path = runtime / "receipt.json"
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
             receipt["checkedAt"] = "2099-01-01T00:00:00+00:00"
-            receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+            _wt(receipt_path, json.dumps(receipt))
             with self.assertRaisesRegex(ValueError, "integrity drift"):
                 module.status(runtime, specification)
 
@@ -1985,8 +1988,8 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             building = runtime.with_name(f"{runtime.name}.building")
             runtime.replace(backup)
             runtime.mkdir()
-            (runtime / "partial.txt").write_text("partial", encoding="utf-8")
-            building.write_text(module.BUILD_MARKER_MAGIC, encoding="utf-8")
+            _wt(runtime / "partial.txt", "partial")
+            _wt(building, module.BUILD_MARKER_MAGIC)
 
             self._r(module, runtime, specification)
 
@@ -2000,8 +2003,8 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             runtime = _rt(temporary)
             building = runtime.with_name(f"{runtime.name}.building")
             runtime.mkdir()
-            (runtime / "partial.txt").write_text("partial", encoding="utf-8")
-            building.write_text(module.BUILD_MARKER_MAGIC, encoding="utf-8")
+            _wt(runtime / "partial.txt", "partial")
+            _wt(building, module.BUILD_MARKER_MAGIC)
 
             self._r(module, runtime, specification)
 
@@ -2016,7 +2019,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             changed = json.loads(json.dumps(specification))
             changed["tools"]["memory"]["package"] = "@aictx/memory@next"
             selected = root / "dependencies.json"
-            selected.write_text(json.dumps(changed), encoding="utf-8")
+            _wt(selected, json.dumps(changed))
             with mock.patch.object(module, "run_command", self.fake_runner(runtime)):
                 with mock.patch("sys.argv", ["dependencies.py", "doctor", "--runtime", str(runtime), "--specification", str(selected)]):
                     self.assertEqual(1, module.main())
@@ -2037,7 +2040,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self._r(module, runtime, specification)
             building = runtime.with_name(f"{runtime.name}.building")
             owned = building.with_name(f"{building.name}{module.BUILD_MARKER_OWNED_SUFFIX}")
-            building.write_text(module.BUILD_MARKER_MAGIC, encoding="utf-8")
+            _wt(building, module.BUILD_MARKER_MAGIC)
             building.replace(owned)
 
             self._r(module, runtime, specification)
@@ -2053,7 +2056,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
             self._r(module, runtime, specification)
             building = runtime.with_name(f"{runtime.name}.building")
             owned = building.with_name(f"{building.name}{module.BUILD_MARKER_OWNED_SUFFIX}")
-            owned.write_text("mine\n", encoding="utf-8")
+            _wt(owned, "mine\n")
 
             with self.assertRaisesRegex(ValueError, "scratch collision"):
                 self._r(module, runtime, specification)
@@ -2254,7 +2257,7 @@ class PythonDownloadLag6325Test(unittest.TestCase):
         calls = []
         with _TDP() as project:
             interpreter = project / "python3.14"
-            interpreter.write_text("", encoding="utf-8")
+            _wt(interpreter, "")
 
             def runner(command, **_kwargs):
                 calls.append(list(command))
@@ -2298,7 +2301,7 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         module = load_controller()
         with _TDP() as root:
             binary = root / "graphify"
-            binary.write_text("graphify\n", encoding="utf-8")
+            _wt(binary, "graphify\n")
             binary.chmod(0o755)
             user = root / "user"
             quiet = {"CHAOS_ENGINE_USER_DIR": str(user), "PYTEST_XDIST_WORKER": "gw0", "PYTEST_CURRENT_TEST": "", "CHAOS_ENGINE_USER_PATHS": "", }
@@ -2316,7 +2319,7 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         module = load_controller()
         with _TDP() as root:
             binary = root / "graphify"
-            binary.write_text("graphify\n", encoding="utf-8")
+            _wt(binary, "graphify\n")
             binary.chmod(0o755)
             user = root / "user"
             with mock.patch.object(module.sys, "argv", ["install.py"]), \
@@ -2365,9 +2368,9 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         specification = self.specification()
         with _TDP() as root:
             python = root / "python.exe"
-            python.write_text("python", encoding="utf-8")
+            _wt(python, "python")
             real = root / "python3"
-            real.write_text("python3", encoding="utf-8")
+            _wt(real, "python3")
             calls = []
 
             def runner(command, **_kwargs):
@@ -2404,7 +2407,7 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         specification = self.specification()
         with _TDP() as root:
             launcher = root / "py.exe"
-            launcher.write_text("py", encoding="utf-8")
+            _wt(launcher, "py")
             calls = []
 
             def runner(command, **_kwargs):
@@ -2492,8 +2495,8 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         with _TDP() as project:
             graphify_bin = project / "graphify"
             python_bin = project / "python3"
-            graphify_bin.write_text("", encoding="utf-8")
-            python_bin.write_text("", encoding="utf-8")
+            _wt(graphify_bin, "")
+            _wt(python_bin, "")
 
             def which_windows(name, path=None):
                 if name == "python3":
@@ -2673,10 +2676,10 @@ class DanglingCeUvToolShimsTest(unittest.TestCase):
             # Healthy graphifyy tree + shim
             target = tools / "graphifyy" / "bin" / "graphify"
             target.parent.mkdir(parents=True)
-            target.write_text("#!/bin/sh\n", encoding="utf-8")
+            _wt(target, "#!/bin/sh\n")
             (bin_dir / "graphify").symlink_to(target)
             # Foreign binary must never be reported
-            (bin_dir / "foreign-tool").write_text("#!/bin/sh\n", encoding="utf-8")
+            _wt(bin_dir / "foreign-tool", "#!/bin/sh\n")
             found = module.dangling_ce_uv_tool_shims(bin_dir=bin_dir, tools_root=tools)
             self.assertEqual(["mempalace", "mempalace-mcp"], found)
 
@@ -2695,7 +2698,7 @@ class GraphifyToolPythonTest(unittest.TestCase):
         return (mock.patch.dict(os.environ, env, clear=True), mock.patch.object(module.Path, "home", return_value=home))
 
     def _touch(self, path: Path, payload: bytes = b"py") -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        _mk(path.parent)
         path.write_bytes(payload)
 
     def test_shebang_wins_over_uv_tool_roots(self):
@@ -2825,7 +2828,7 @@ class GraphifyExtraRepairTest(unittest.TestCase):
 
         with _TDP() as root:
             launcher = root / "graphify"
-            launcher.write_text("#!/opt/graphifyy/bin/python\n", encoding="utf-8")
+            _wt(launcher, "#!/opt/graphifyy/bin/python\n")
 
             def which_real(name):
                 if name == "graphify":
@@ -2856,7 +2859,7 @@ class GraphifyExtraRepairTest(unittest.TestCase):
         with _TDP() as root:
             absent = module.repair_graphify_extra_if_present(root, specification, runner=runner, which=lambda _name: None)
             launcher = root / "graphify"
-            launcher.write_text("#!/opt/graphifyy/bin/python\n", encoding="utf-8")
+            _wt(launcher, "#!/opt/graphifyy/bin/python\n")
             with mock.patch.object(module, "run_uv_tool_install_with_lock") as locked:
                 current = module.repair_graphify_extra_if_present(root, specification, runner=runner, which=lambda name: str(launcher) if name == "graphify" else None)
         self.assertEqual("absent", absent)
@@ -2883,12 +2886,12 @@ class GraphifyExtraRepairTest(unittest.TestCase):
             tool_bin = root / "account-home" / ".local" / "bin"
             tool_bin.mkdir(parents=True)
             graphify = tool_bin / "graphify"
-            graphify.write_text("#!/opt/graphifyy/bin/python\n", encoding="utf-8")
+            _wt(graphify, "#!/opt/graphifyy/bin/python\n")
             graphify.chmod(0o755)
             uv = tool_bin / "uv"
-            uv.write_text("#!/bin/sh\n", encoding="utf-8")
+            _wt(uv, "#!/bin/sh\n")
             uv.chmod(0o755)
-            (project / ".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "scope": "user", "components": {}, "commands": {"graphify": str(graphify), "uv": str(uv)}, }), encoding="utf-8")
+            _wt(project / ".chaos-engine-dependencies.json", json.dumps({"schemaVersion": 2, "scope": "user", "components": {}, "commands": {"graphify": str(graphify), "uv": str(uv)}, }))
             # Simulate CI runner where ~/.local/bin is NOT on PATH.
             with mock.patch.dict(os.environ, {"HOME": str(root / "account-home"), "USERPROFILE": str(root / "account-home"), "PATH": "/nonexistent", "UV_TOOL_DIR": str(root / "uv-tools"), }, clear=True):
                 status = module.repair_graphify_extra_if_present(project, specification, runner=runner, which=shutil.which)
@@ -2937,9 +2940,9 @@ class MempalaceTokenizersConstraintTest(unittest.TestCase):
         with _TDP() as root:
             py = root / "mempalace-venv" / "bin" / "python"
             py.parent.mkdir(parents=True)
-            py.write_text("#!/bin/sh\n", encoding="utf-8")
+            _wt(py, "#!/bin/sh\n")
             launcher = root / "mempalace"
-            launcher.write_text(f"#!{py}\n", encoding="utf-8")
+            _wt(launcher, f"#!{py}\n")
             probed = module.probe_account_dependency("mempalace", str(launcher), specification["dependencies"]["mempalace"], runner=runner)
             self.assertFalse(probed["extraImport"])
             actions = module.resolve_account_actions(specification, {"mempalace": probed})
@@ -2964,11 +2967,11 @@ class MempalaceTokenizersConstraintTest(unittest.TestCase):
         with _TDP() as root:
             py = root / "mempalace-venv" / "bin" / "python"
             py.parent.mkdir(parents=True)
-            py.write_text("#!/bin/sh\n", encoding="utf-8")
+            _wt(py, "#!/bin/sh\n")
             launcher = root / "mempalace"
-            launcher.write_text(f"#!{py}\n", encoding="utf-8")
+            _wt(launcher, f"#!{py}\n")
             uv = root / "uv"
-            uv.write_text("#!/bin/sh\n", encoding="utf-8")
+            _wt(uv, "#!/bin/sh\n")
             repaired = {"done": False}
             seen_commands: list[list[str]] = []
 

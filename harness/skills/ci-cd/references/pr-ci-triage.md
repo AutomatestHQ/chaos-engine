@@ -41,3 +41,9 @@ Load whenever PR CI has red jobs. Diagnose all failing jobs together before edit
 
 - Query live `GET /repos/{owner}/{repo}/issues/{n}` (`state == "open"`), `GET /repos/{owner}/{repo}/pulls/{n}`, and `GET /repos/{owner}/{repo}` (`allow_squash_merge`, `allow_merge_commit`, `allow_rebase_merge`, `delete_branch_on_merge`, `default_branch`) before mutating or calling `PUT /pulls/{n}/merge` (avoids `HTTP 405 Method Not Allowed` and stale post-compaction mutations), then verify remote branch deletion (`HTTP 404` on `GET /git/ref/heads/<branch>`) and clean up temporary local worktrees.
 - In container VMs with unrouted IPv6, avoid `80–120s` per-call `urllib` stalls by resolving `socket.gethostbyname("api.github.com")` once and reusing one TLS-wrapped `http.client.HTTPSConnection` (`Connection: keep-alive`, `Accept-Encoding: gzip`) across multi-step REST/Git Data batches.
+
+## 6. Non-Blocking Optional `macos-*` Runner Starvation
+
+- Strictly for **non-required/optional** GitHub-hosted `macos-*` jobs, queued, stalled, or runner-reclaimed cancellations proven unstarted (`steps: []`, `stepCount: 0`, or unstarted `Set up job`; `installer-contract` empty-step cancels rerun once before `runnerReclaimWaiver`) are non-blocking for PR polling, triage, and merge gates whenever Ubuntu, Windows, and security/governance checks pass green.
+- Do not spin rerun loops on macOS host starvation.
+- Still block merge on **any** executed macOS failure (compile, assertion, test, runtime, or non-empty-step cancel).

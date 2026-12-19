@@ -53,8 +53,6 @@ class MergeGateTests(unittest.TestCase):
     def reason(self, command, snapshot):
         return self.guard.merge_before_ready_reason(command, probe=lambda _target: snapshot)
 
-    def _mrr(self, s): return self.guard.merge_readiness_reason(s)
-
     def test_in_progress_check_has_not_finished(self):
         snapshot = ready(checks=[{"name": "installer", "status": "IN_PROGRESS", "conclusion": ""}])
         self.assertIn("installer has not finished", self.reason("gh pr merge 76 --merge", snapshot))

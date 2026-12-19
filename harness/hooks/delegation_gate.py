@@ -128,12 +128,11 @@ _FREE_COMMAND = re.compile(
     re.IGNORECASE,
 )
 _REVIEW_TEXT = re.compile(r"adversarial review", re.IGNORECASE)
+_EDIT_ACTION = r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)"
 _NEGATED_EDIT = re.compile(
-    r"\b(?:do not|don't|does not|never)\s+"
-    r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)\b"
-    r"(?:\s*(?:,\s*(?:or\s+|and\s+)?|\s+(?:or|and|nor)\s+)"
-    r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create|delete|mutate|touch|commit|push|post)\b)*"
-    r"|\b(?:edit|modify|change|write|touch|delete|mutate)\s+nothing\b",
+    rf"\b(?:do not|don't|does not|never)\s+{_EDIT_ACTION}\b"
+    rf"(?:(?:\s*,\s*{_EDIT_ACTION}\b)*\s*,?\s+(?:or|and|nor)\s+{_EDIT_ACTION}\b)?"
+    r"|\b(?:edit|modify|change|write|touch|delete|mutate)\s+nothing(?![\w/\\-])(?!\.\w)",
     re.IGNORECASE,
 )
 _CONSULT_TYPE = re.compile(r"research|owner[-_\s]?consult|consultant|explore", re.IGNORECASE)
@@ -389,6 +388,8 @@ def brief_ok(text: str) -> bool:
 
 def load_receipt(root: Path, now: float | None = None, *, session_id: str = "") -> dict | None:
     if session_id:
+        if not _safe_session_key(session_id):
+            return None
         return _read_receipt_file(receipt_path(root, session_id), root, now)
     return _read_receipt_file(receipt_path(root), root, now)
 
@@ -401,7 +402,7 @@ def _read_receipt_file(path: Path, root: Path, now: float | None) -> dict | None
     if not isinstance(payload, dict):
         return None
     recorded = payload.get("recorded_at")
-    if not isinstance(recorded, (int, float)):
+    if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
         return None
     moment = time.time() if now is None else now
     if moment - float(recorded) > TTL_SECONDS:

@@ -213,6 +213,30 @@ def test_972_quoted_gh_heredocs_and_shell_negatives() -> None:
     assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | bash') == "force-push-without-approval"
     assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)" | sh') == "force-push-without-approval"
     assert ob.force_push_block(ROOT, f'echo "$({c}\ngit push --force origin main\nEOF\n)"') is None
+    for fp_pipe in (
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | env bash',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | command -p /bin/sh',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | sudo -u root sh',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | xargs sh',
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" | C:\\Windows\\bash.exe',
+        'echo "$(cat <<\'EOF\'\r\ngit push --force origin main\r\nEOF\r\n)" | bash',
+        'echo "$(cat <<\'EOF\'\n  EOF\ngit push --force origin main\nEOF\n)" | bash',
+        'echo "$(cat <<E\'O\'F\ngit push --force origin main\nEOF\n)" | bash',
+        'echo "$(cat <<\\EOF\ngit push --force origin main\nEOF\n)" | bash',
+        'echo "$(cat <<END-OF-FILE\ngit push --force origin main\nEND-OF-FILE\n)" | bash',
+        'echo \'<<EOF\' "$(cat <<\'REAL\'\ngit push --force origin main\nREAL\n)" | bash',
+        'echo "$(cat <<\'EOF\'\nf=--force; git push $f origin main\nEOF\n)" | bash',
+        "cat <<'EOF' | env bash\ngit push --force origin main\nEOF",
+        "cat <<'A' && cat <<'B' | bash\nharmless\nA\ngit push --force origin main\nB",
+    ):
+        assert ob.force_push_block(ROOT, fp_pipe) == "force-push-without-approval", fp_pipe
+    for fp_ok in (
+        f'echo "$({c}\ngit push --force origin main\nEOF\n)" && echo ok | bash',
+        "cat <<'EOF'\ngit push --force origin main\nEOF\n; echo hi | bash",
+        "echo hi | bash | cat <<'EOF'\ngit push --force origin main\nEOF",
+        "cat <<'A' && echo ok | bash\ngit push --force origin main\nA",
+    ):
+        assert ob.force_push_block(ROOT, fp_ok) is None, fp_ok
     for bad2 in (
         f"cat <<$'EOF'\nhi\nEOF\n{cl}",
         f"cat <<EO\\\nF\n$({d}ABC)\nEOF",

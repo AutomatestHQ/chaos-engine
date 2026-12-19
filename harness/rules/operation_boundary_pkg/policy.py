@@ -53,6 +53,7 @@ from .parser import (
     _normalized,
     _raw_command_pieces,
     _shell_statements,
+    _strip_heredoc_closer,
     _strip_unquoted_comment,
     _unquoted_code,
     strip_heredoc_bodies,
@@ -122,42 +123,136 @@ def _collapsed_force(command: str) -> bool:
     return any(_FORCE.search(part) for part in segments)
 
 
-_PIPED_SHELL_RE = re.compile(r"\|\s*&?\s*(?:(?:/\S+/)?(?:ba|da|z|a|k)?sh)\b", re.I)
-_HEREDOC_BODY_RE = re.compile(r"<<-?\s*(?:['\"]|\$')?([A-Za-z_][A-Za-z0-9_]*)(?:['\"])?[^\n]*\n(.*?)\n[ \t]*\1(?:\n|$)", re.S)
+def _force_push_pieces(pieces: list[str]) -> bool:
+    segments = [
+        part for part in pieces if _has_git_push(part) and not _is_approve_invocation(part)
+    ]
+    borrowed = any(re.search(r"[`$]", part) for part in segments) and any(
+        (_ASSIGN.match(part.strip()) is not None or _BURIED_ASSIGN.search(part) is not None)
+        and _FORCE.search(part) is not None
+        for part in pieces
+    )
+    return (
+        any(_FORCE.search(part) for part in segments)
+        or any(_FORCE_WORD.search(_unquoted_code(part)) for part in segments)
+        or borrowed
+    )
 
 
-def _piped_shell_force_push(command: str) -> bool:
-    if not command or "push" not in command.casefold() or "|" not in command:
+def _stage_runs_shell(stage: str) -> bool:
+    norm = re.sub(r"\\(?=[A-Za-z0-9_.-])", "/", stage.strip())
+    if not norm:
         return False
-    for m in _HEREDOC_BODY_RE.finditer(command):
-        tail = command[m.end() :]
-        if _PIPED_SHELL_RE.search(tail):
-            body = m.group(2)
-            if any(_has_git_push(p) and (_FORCE.search(p) or _FORCE_WORD.search(_unquoted_code(p))) for p in _hparts(body)):
-                return True
-    return False
+    try:
+        import shlex
+        toks = shlex.split(norm, posix=True)
+    except ValueError:
+        return True
+    head = _effective_heredoc_head(toks, 0)
+    return bool(head) and _sh_head(head)
+
+
+def _scan_piped_heredocs(text: str, *, match_pipeline: bool = False, _depth: int = 0) -> tuple[bool, list[str]]:
+    """Quote-aware heredoc collector; checks downstream shell stages when *match_pipeline*."""
+    n, i, q, ticks, cur_grp, s_idx = len(text), 0, "", False, 0, 0
+    pd: list[tuple[str, bool, int, int]] = []
+    heredocs: list[tuple[int, int, str]] = []
+    stages: list[tuple[int, int, str]] = []
+    bodies: list[str] = []
+    buf: list[str] = []
+
+    def flush() -> None:
+        nonlocal s_idx
+        if match_pipeline:
+            stages.append((cur_grp, s_idx, "".join(buf))); buf.clear(); s_idx += 1
+
+    def check() -> bool:
+        nonlocal cur_grp, s_idx
+        if not match_pipeline:
+            return False
+        if buf: flush()
+        for h_grp, h_idx, body in heredocs:
+            if any(_stage_runs_shell(st) for g, si, st in stages if g == h_grp and si > h_idx):
+                if _force_push_pieces(_hparts(body)) or _piped_shell_force_push(body, _depth + 1):
+                    return True
+        heredocs.clear(); stages.clear(); cur_grp = 0; s_idx = 0
+        return False
+
+    while i < n:
+        c = text[i]
+        if ticks:
+            if match_pipeline: buf.append(c)
+            if c == "`" and not _escaped(text, i): ticks = False
+            i += 1; continue
+        if q:
+            if q == '"' and text.startswith("$(", i) and not _escaped(text, i) and (end := _scan_cs(text, i + 2)) is not None:
+                _, inner = _scan_piped_heredocs(text[i + 2 : end - 1], _depth=_depth + 1)
+                (heredocs.extend((cur_grp, s_idx, b) for b in inner) if match_pipeline else bodies.extend(inner))
+                if match_pipeline: buf.append(text[i:end])
+                i = end; continue
+            if match_pipeline: buf.append(c)
+            if c == q and (q == "'" or not _escaped(text, i)): q = ""
+            i += 1; continue
+        if c == "\\" and i + 1 < n:
+            step = 3 if text[i + 1] == "\r" and i + 2 < n and text[i + 2] == "\n" else 2
+            if match_pipeline: buf.append(text[i : i + step])
+            i += step; continue
+        if c == "#" and (i == 0 or text[i - 1] in " \t\n\r;&|("):
+            while i < n and text[i] not in "\n\r": i += 1
+            continue
+        if text.startswith("$(", i) and (end := _scan_cs(text, i + 2)) is not None:
+            _, inner = _scan_piped_heredocs(text[i + 2 : end - 1], _depth=_depth + 1)
+            (heredocs.extend((cur_grp, s_idx, b) for b in inner) if match_pipeline else bodies.extend(inner))
+            if match_pipeline: buf.append(text[i:end])
+            i = end; continue
+        if c == "`":
+            ticks = True
+            if match_pipeline: buf.append(c)
+            i += 1; continue
+        if c in "'\"":
+            q = c
+            if match_pipeline: buf.append(c)
+            i += 1; continue
+        if text.startswith("<<", i) and not _is_arith_shift(text, i) and (found := _heredoc_delimiter(text, i)) is not None:
+            pd.append((found[0], text.startswith("<<-", i), cur_grp, s_idx))
+            if match_pipeline: buf.append(text[i : found[1]])
+            i = found[1]; continue
+        if pd and c in "\n\r":
+            i += 1 + (c == "\r" and i + 1 < n and text[i + 1] == "\n")
+            while pd:
+                delim, strip_tabs, h_grp, h_idx = pd.pop(0)
+                body_buf: list[str] = []
+                i = _consume_heredoc(text, i, delim, body_buf, strip_tabs)
+                body = _strip_heredoc_closer("".join(body_buf), delim)
+                (heredocs.append((h_grp, h_idx, body)) if match_pipeline else bodies.append(body))
+            if check(): return True, bodies
+            continue
+        if match_pipeline:
+            if text.startswith("|&", i): flush(); i += 2; continue
+            if text.startswith("&&", i) or text.startswith("||", i):
+                if pd: flush(); cur_grp += 1
+                elif check(): return True, bodies
+                i += 2; continue
+            if c in ";\n\r" or (c == "&" and not (i > 0 and text[i - 1] in "<>") and not text.startswith("&>", i)):
+                if pd and c in ";&": flush(); cur_grp += 1
+                elif check(): return True, bodies
+                i += 1 + (c == "\r" and i + 1 < n and text[i + 1] == "\n"); continue
+            if c == "|": flush(); i += 1; continue
+            buf.append(c)
+        i += 1
+    return check(), bodies
+
+
+def _piped_shell_force_push(command: str, _depth: int = 0) -> bool:
+    if _depth > 4 or not command or "push" not in command.casefold() or "|" not in command or "<<" not in command:
+        return False
+    return _scan_piped_heredocs(command, match_pipeline=True, _depth=_depth)[0]
 
 
 def force_push_block(root: Path, command: str, *, attempt_token: str = "") -> str | None:
     text = _normalized(command)
-    pieces = _hparts(command or "")
-    segments = [
-        part
-        for part in pieces
-        if _has_git_push(part) and not _is_approve_invocation(part)
-    ]
-    borrowed = any(re.search(r"[`$]", part) for part in segments) and any(
-        (
-            _ASSIGN.match(part.strip()) is not None
-            or _BURIED_ASSIGN.search(part) is not None
-        )
-        and _FORCE.search(part) is not None
-        for part in pieces
-    )
     if (
-        not any(_FORCE.search(part) for part in segments)
-        and not any(_FORCE_WORD.search(_unquoted_code(part)) for part in segments)
-        and not borrowed
+        not _force_push_pieces(_hparts(command or ""))
         and not _collapsed_force(command)
         and not _piped_shell_force_push(command)
     ):

@@ -8,6 +8,10 @@ import json
 import os
 import subprocess
 import tempfile
+
+def _wt(p, s): return p.write_text(s, encoding="utf-8")
+def _rt(p): return p.read_text(encoding="utf-8")
+def _mk(p): p.mkdir(parents=True, exist_ok=True)
 _TD = tempfile.TemporaryDirectory
 import time
 import unittest
@@ -29,9 +33,9 @@ def _layout_file(relative: str) -> Path:
 
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
-    chunks = [path.read_text(encoding="utf-8")]
+    chunks = [_rt(path)]
     if parts.is_dir():
-        chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
+        chunks.extend(_rt(item) for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
 
@@ -64,7 +68,7 @@ BRIEF = "\n".join(
 def _seed_skill(root: Path) -> None:
     d = root / "skills" / "chaos-engine"
     d.mkdir(parents=True)
-    (d / "SKILL.md").write_text("x", encoding="utf-8")
+    _wt(d / "SKILL.md", "x")
 
 class DelegationReceiptTest(unittest.TestCase):
     def _receipt(self, root: Path, **overrides: object) -> dict:
@@ -84,8 +88,8 @@ class DelegationReceiptTest(unittest.TestCase):
         }
         payload.update(overrides)
         path = GATE.receipt_path(root)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload), encoding="utf-8")
+        _mk(path.parent)
+        _wt(path, json.dumps(payload))
         return payload
 
     def test_host_writer_is_refused_without_a_paid_receipt(self) -> None:
@@ -99,7 +103,7 @@ class DelegationReceiptTest(unittest.TestCase):
 
     def _brief(self, root: Path, text: str = BRIEF) -> str:
         path = root / "brief.md"
-        path.write_text(text, encoding="utf-8")
+        _wt(path, text)
         return path.resolve().as_posix()
 
     def test_free_opencode_requires_high_effort_and_a_free_receipt(self) -> None:
@@ -119,7 +123,7 @@ class DelegationReceiptTest(unittest.TestCase):
             brief_dir = root / ".chaos-engine-state" / "session-scratch"
             brief_dir.mkdir(parents=True)
             brief_path = brief_dir / "brief-1.md"
-            brief_path.write_text(BRIEF, encoding="utf-8")
+            _wt(brief_path, BRIEF)
             result = GATE.main(["record", "--root", str(root), "--rung", "free", "--free", "selected", "--effort", "high", "--brief", str(brief_path), "--why", "test", ])
             self.assertEqual(result, 0)
             rel = ".chaos-engine-state/session-scratch/brief-1.md"
@@ -325,7 +329,7 @@ class DelegationReceiptTest(unittest.TestCase):
             state.mkdir()
             GATE.set_execution_mode(root, "orchestrated")
             master = state / "mega-brief.md"
-            master.write_text(BRIEF, encoding="utf-8")
+            _wt(master, BRIEF)
             allowed = ({"file_path": ".ce-brief.md"}, {"path": str(master)}, {"target_file": ".chaos-engine-state/mega-brief.md"})
             for tool_input in allowed:
                 with self.subTest(receipt="none", tool_input=tool_input):
@@ -389,31 +393,31 @@ class AllHostsShareTheGateTest(unittest.TestCase):
         self.assertIn("def _delegation_block", guard)
         self.assertIn("delegation_gate", guard)
         self.assertIn('is_subagent=bool(event.get("agent_id") or event.get("agentId"))', guard)
-        matchers = json.loads((hooks_root(ROOT) / "matchers.json").read_text(encoding="utf-8"))
+        matchers = json.loads(_rt(hooks_root(ROOT) / "matchers.json"))
         preventive = " ".join(matchers["preventive"])
         for tool in ("spawn_subagent", "spawn_agent", "Task", "run_terminal_command", "Bash", "search_replace"):
             with self.subTest(tool=tool):
                 self.assertIn(tool, preventive)
 
     def test_hookless_clients_receive_the_same_ladder(self) -> None:
-        entry = (references_root(ROOT) / "bot-entry.md").read_text(encoding="utf-8")
+        entry = _rt(references_root(ROOT) / "bot-entry.md")
         self.assertIn("Grok Bot", entry)
         self.assertIn("OpenBot", entry)
         self.assertIn("delegation ladder", entry.casefold())
-        lifecycle = (hooks_root(ROOT) / "lifecycle.py").read_text(encoding="utf-8")
+        lifecycle = _rt(hooks_root(ROOT) / "lifecycle.py")
         self.assertIn("Delegation ladder:", lifecycle)
-        dispatch = (skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py").read_text(encoding="utf-8")
+        dispatch = _rt(skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py")
         self.assertIn("_free_writer_block", dispatch)
 
     def test_ladder_prose_has_one_source(self) -> None:
-        skill = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
+        skill = _rt(skills_root(ROOT) / "chaos-engine" / "SKILL.md")
         self.assertEqual(1, skill.count("### Delegation ladder"))
         self.assertIn("highest available reasoning effort", skill)
         for relative in ("references/execution-workflows.md", "references/roles.md", "skills/local-agency/SKILL.md", "skills/local-runtimes/SKILL.md", "docs/guides/local-agency.md"):
             if relative == "references/execution-workflows.md":
                 body = execution_workflows_corpus(ROOT)
             else:
-                body = _layout_file(relative).read_text(encoding="utf-8")
+                body = _rt(_layout_file(relative))
             with self.subTest(path=relative):
                 self.assertNotIn("highest available reasoning effort", body)
                 self.assertIn("delegation ladder", body.casefold())
@@ -421,7 +425,7 @@ class AllHostsShareTheGateTest(unittest.TestCase):
     def test_runtime_failure_prose_follows_the_ladder(self) -> None:
         paths = ("skills/local-runtimes/references/freetoken.md", "skills/local-runtimes/references/omniroute.md", "skills/local-runtimes/references/local-openai-compat.md", "skills/local-agency/scripts/dispatch.py")
         for relative in paths:
-            body = _layout_file(relative).read_text(encoding="utf-8")
+            body = _rt(_layout_file(relative))
             with self.subTest(path=relative):
                 self.assertNotIn("native implementer", body)
                 self.assertNotIn("session agents", body)
@@ -496,7 +500,7 @@ class AllHostsShareTheGateTest(unittest.TestCase):
             ):
                 rc_ok = guard._run_event(event, "claude")
                 self.assertEqual(0, rc_ok)
-            saved = json.loads(rounds_file.read_text(encoding="utf-8"))
+            saved = json.loads(_rt(rounds_file))
             self.assertEqual(1, saved["subjects"]["ChaosEngine/downstream"])
 
     def test_owner_session_lift_via_receipt_and_env(self) -> None:
@@ -525,8 +529,8 @@ class AllHostsShareTheGateTest(unittest.TestCase):
                 self.assertIn("3 adversarial reviews", denied_env or "")
 
     def test_the_review_chain_is_in_the_router_and_the_cycle(self) -> None:
-        skill = (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
-        cycle = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
+        skill = _rt(skills_root(ROOT) / "chaos-engine" / "SKILL.md")
+        cycle = _rt(references_root(ROOT) / "delivery-cycle.md")
         delegation = execution_workflows_corpus(ROOT)
         self.assertIn("The gate refuses another.", skill)
         self.assertIn("A second failed review ends the chain", skill)
@@ -586,8 +590,8 @@ class RepairReceiptPathScopeTest(unittest.TestCase):
             "recorded_at": 1_000.0,
         }
         path = GATE.receipt_path(root)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload), encoding="utf-8")
+        _mk(path.parent)
+        _wt(path, json.dumps(payload))
         return payload
 
     def test_repair_receipt_allows_edit_when_path_in_files_list(self) -> None:
@@ -638,8 +642,8 @@ class RepairReceiptPathScopeTest(unittest.TestCase):
             _seed_skill(root)
             payload = {"rung": "direct", "effort": "low", "free": "not-applicable", "why": "", "files": ["rules/operation_boundary.py"], "root": root.resolve().as_posix(), "recorded_at": 1_000.0, }
             path = GATE.receipt_path(root)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload), encoding="utf-8")
+            _mk(path.parent)
+            _wt(path, json.dumps(payload))
             denied = GATE.writer_block("Edit", {"path": "rules/operation_boundary.py"}, (), root, now=1_000.0)
             self.assertIsNotNone(denied)
 
@@ -647,7 +651,7 @@ class RepairReceiptPathScopeTest(unittest.TestCase):
 def _mark_project(root: Path) -> None:
     skill = root / "skills" / "chaos-engine"
     skill.mkdir(parents=True)
-    (skill / "SKILL.md").write_text("x", encoding="utf-8")
+    _wt(skill / "SKILL.md", "x")
 
 
 def _delegate_rows(root: Path) -> list[tuple[Path, dict]]:
@@ -656,7 +660,7 @@ def _delegate_rows(root: Path) -> list[tuple[Path, dict]]:
     if not directory.is_dir():
         return rows
     for path in sorted(directory.glob("*.json")):
-        rows.append((path, json.loads(path.read_text(encoding="utf-8"))))
+        rows.append((path, json.loads(_rt(path))))
     return rows
 
 
@@ -667,8 +671,8 @@ class DelegateReceiptsTest(unittest.TestCase):
             _mark_project(root)
             free_brief = root / "free-brief.md"
             paid_brief = root / "paid-brief.md"
-            free_brief.write_text(BRIEF, encoding="utf-8")
-            paid_brief.write_text(BRIEF, encoding="utf-8")
+            _wt(free_brief, BRIEF)
+            _wt(paid_brief, BRIEF)
             moment = time.time()
             self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "free", "--free", "selected", "--effort", "high", "--brief", str(free_brief), "--why", "free delegate", ]))
             self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "paid", "--free", "too-complex", "--effort", "low", "--brief", str(paid_brief), "--why", "paid delegate", ]))
@@ -686,11 +690,11 @@ class DelegateReceiptsTest(unittest.TestCase):
             paid_bytes = paid_rows[0][0].read_bytes()
             self.assertEqual(0, GATE.main(["record", "--root", str(root), "--rung", "free", "--free", "selected", "--effort", "high", "--brief", str(free_brief), "--why", "replaced free delegate", ]))
             self.assertEqual(paid_bytes, paid_rows[0][0].read_bytes())
-            self.assertEqual("paid", json.loads(paid_rows[0][0].read_text(encoding="utf-8"))["rung"])
-            expired = json.loads(free_rows[0][0].read_text(encoding="utf-8"))
+            self.assertEqual("paid", json.loads(_rt(paid_rows[0][0]))["rung"])
+            expired = json.loads(_rt(free_rows[0][0]))
             expired["recorded_at"] = moment - GATE.TTL_SECONDS - 5
-            free_rows[0][0].write_text(json.dumps(expired), encoding="utf-8")
-            self.assertEqual("paid", json.loads(paid_rows[0][0].read_text(encoding="utf-8"))["rung"])
+            _wt(free_rows[0][0], json.dumps(expired))
+            self.assertEqual("paid", json.loads(_rt(paid_rows[0][0]))["rung"])
             denied_free = GATE.writer_block("run_terminal_command", {}, (free_command,), root, now=moment)
             self.assertIsNotNone(denied_free)
             self.assertIsNone(GATE.writer_block("Task", paid_prompt, (), root, now=moment))
@@ -708,14 +712,14 @@ class OrchestrateOnlyScriptWriteTest(unittest.TestCase):
             _mark_project(root)
             outside.mkdir()
             target = root / "bootstrap.py"
-            target.write_text("x\n", encoding="utf-8")
+            _wt(target, "x\n")
             script = outside / "swap.py"
-            script.write_text("from pathlib import Path\n" f"Path({target.resolve().as_posix()!r}).write_text('y')\n", encoding="utf-8")
+            _wt(script, "from pathlib import Path\n" f"Path({target.resolve().as_posix()!r}).write_text('y')\n")
             command = f"python3 {script.as_posix()}"
             self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (command,), root, now=1_000.0))
             mode = root / ".chaos-engine-state" / "session-mode.json"
-            mode.parent.mkdir(parents=True, exist_ok=True)
-            mode.write_text(json.dumps({"mode": "orchestrate-only"}) + "\n", encoding="utf-8")
+            _mk(mode.parent)
+            _wt(mode, json.dumps({"mode": "orchestrate-only"}) + "\n")
             denied = GATE.writer_block("run_terminal_command", {}, (command,), root, now=1_000.0)
             self.assertIn(target.resolve().as_posix(), denied or "")
             remove = "python3 -c " + json.dumps(f"import os; os.remove({target.resolve().as_posix()!r})")
@@ -732,7 +736,7 @@ def _git(root: Path, *args: str) -> None:
 def _tracked_repo(root: Path) -> Path:
     _mark_project(root)
     target = root / "bootstrap.py"
-    target.write_text("a\n", encoding="utf-8")
+    _wt(target, "a\n")
     _git(root, "init", "-q")
     _git(root, "add", "-A")
     return target
@@ -746,8 +750,8 @@ class OrchestrateEvidenceTest(unittest.TestCase):
             skill = root / ".agents" / "skills" / "chaos-engine" / "SKILL.md"
             command = (f"mkdir -p {skill.parent.as_posix()} && " f"printf '%s\\n' pointer > {skill.as_posix()}")
             mode = root / ".chaos-engine-state" / "session-mode.json"
-            mode.parent.mkdir(parents=True, exist_ok=True)
-            mode.write_text(json.dumps({"mode": "orchestrate-only"}) + "\n", encoding="utf-8")
+            _mk(mode.parent)
+            _wt(mode, json.dumps({"mode": "orchestrate-only"}) + "\n")
             denied = GATE.writer_block("run_terminal_command", {}, (command,), root, now=1_000.0)
             named = skill.resolve().as_posix()
             self.assertIn(named, denied or "")
@@ -762,13 +766,13 @@ class OrchestrateEvidenceTest(unittest.TestCase):
             root = Path(temporary)
             _mark_project(root)
             target = root / "bootstrap.py"
-            target.write_text("x\n", encoding="utf-8")
+            _wt(target, "x\n")
             script = "python3 -c " + json.dumps(f"from pathlib import Path; Path({target.resolve().as_posix()!r}).write_text('y')")
             self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (script,), root, now=1_000.0))
             skill = root / ".agents" / "skills" / "chaos-engine" / "SKILL.md"
             command = (f"mkdir -p {skill.parent.as_posix()} && " f"printf '%s\\n' pointer > {skill.as_posix()}")
             self.assertIsNone(GATE.writer_block("run_terminal_command", {}, (command,), root, now=1_000.0))
-            log = (root / ".chaos-engine-state" / "direct-edits.jsonl").read_text(encoding="utf-8")
+            log = _rt(root / ".chaos-engine-state" / "direct-edits.jsonl")
             self.assertIn("rung=direct", log)
             self.assertIn(target.resolve().as_posix(), log)
             self.assertIn(skill.resolve().as_posix(), log)
@@ -779,22 +783,22 @@ class OrchestrateEvidenceTest(unittest.TestCase):
             target = _tracked_repo(root)
             command = "python3 dispatch.py argv --prompt implement"
             GATE.begin_diff(root, "run_terminal_command", {}, (command,))
-            target.write_text("b\n", encoding="utf-8")
+            _wt(target, "b\n")
             flagged = GATE.finish_diff(root, "run_terminal_command", {}, (command,))
             self.assertEqual([], flagged)
             direct = root / ".chaos-engine-state" / "direct-edits.jsonl"
             self.assertFalse(direct.exists())
-            attributed = (root / ".chaos-engine-state" / "writer-attributions.jsonl").read_text(encoding="utf-8")
+            attributed = _rt(root / ".chaos-engine-state" / "writer-attributions.jsonl")
             self.assertIn("dispatch.py", attributed)
             self.assertIn(target.resolve().as_posix(), attributed)
             plain = root / "other.py"
-            plain.write_text("a\n", encoding="utf-8")
+            _wt(plain, "a\n")
             _git(root, "add", "-A")
             GATE.begin_diff(root, "run_terminal_command", {}, ("echo hi",))
-            plain.write_text("c\n", encoding="utf-8")
+            _wt(plain, "c\n")
             flagged = GATE.finish_diff(root, "run_terminal_command", {}, ("echo hi",))
             self.assertIn(plain.resolve().as_posix(), flagged)
-            logged = direct.read_text(encoding="utf-8")
+            logged = _rt(direct)
             self.assertIn("rung=direct", logged)
             self.assertIn(plain.resolve().as_posix(), logged)
 
@@ -809,7 +813,7 @@ class OrchestrateEvidenceTest(unittest.TestCase):
             root = Path(temporary)
             _mark_project(root)
             for index in range(1400):
-                (root / f"f{index}.txt").write_text("x\n", encoding="utf-8")
+                _wt(root / f"f{index}.txt", "x\n")
             _git(root, "init", "-q")
             _git(root, "add", "-A")
             self.assertLessEqual(GATE.diff_budget_p95_ms(root, samples=20), 30.0)
@@ -824,8 +828,8 @@ class OrchestrateEvidenceTest(unittest.TestCase):
             self.assertEqual("", GATE.session_mode_line(root))
             self.assertEqual("", GATE.stop_summary(root))
             mode = root / ".chaos-engine-state" / "session-mode.json"
-            mode.parent.mkdir(parents=True, exist_ok=True)
-            mode.write_text(json.dumps({"mode": "orchestrate-only"}) + "\n", encoding="utf-8")
+            _mk(mode.parent)
+            _wt(mode, json.dumps({"mode": "orchestrate-only"}) + "\n")
             self.assertEqual("mode: orchestrate-only", GATE.session_mode_line(root))
             summary = GATE.stop_summary(root)
             self.assertIn("mode: orchestrate-only", summary)
@@ -838,29 +842,29 @@ class ProjectRootReceiptTest(unittest.TestCase):
             root = Path(temporary) / "wt"
             skill = root / "harness" / "skills" / "chaos-engine"
             skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text("skill\n", encoding="utf-8")
+            _wt(skill / "SKILL.md", "skill\n")
             (root / ".chaos-engine").mkdir()
             found = GATE.project_root(root / "harness" / "runtime" / "secret_guard.py")
             self.assertEqual(root.resolve(), found)
             bare = Path(temporary) / "only-skill"
             nested = bare / "harness" / "skills" / "chaos-engine"
             nested.mkdir(parents=True)
-            (nested / "SKILL.md").write_text("skill\n", encoding="utf-8")
+            _wt(nested / "SKILL.md", "skill\n")
             self.assertEqual((bare / "harness").resolve(), GATE.project_root(bare / "harness" / "runtime" / "x.py"))
             git_wt = Path(temporary) / "git-wt"
             git_wt.mkdir(parents=True)
-            (git_wt / ".git").write_text("gitdir: /tmp/main/.git/worktrees/git-wt\n", encoding="utf-8")
+            _wt(git_wt / ".git", "gitdir: /tmp/main/.git/worktrees/git-wt\n")
             (git_wt / "harness" / ".chaos-engine-state").mkdir(parents=True)
             wt_skill = git_wt / "harness" / "skills" / "chaos-engine"
             wt_skill.mkdir(parents=True)
-            (wt_skill / "SKILL.md").write_text("skill\n", encoding="utf-8")
+            _wt(wt_skill / "SKILL.md", "skill\n")
             self.assertEqual(git_wt.resolve(), GATE.project_root(git_wt / "harness" / "hooks" / "x.py"))
 
     def _ur(self,d):
      o=Path(d)/'user'
      (o/'.chaos-engine-state').mkdir(parents=True)
      n=o/'CLAUDE.md'
-     n.write_text('user\n',encoding='utf-8')
+     _wt(n, 'user\n')
      return(o,n)
     def test_user_level_root_nested_and_new_files_share_one_root(self):
      P=GATE.project_root
@@ -897,12 +901,12 @@ class ProjectRootReceiptTest(unittest.TestCase):
       k.mkdir(parents=True)
       (k/'.git').mkdir()
       GATE.set_execution_mode(k,'orchestrated')
-      (k/'lib.py').write_text('x\n',encoding='utf-8')
+      _wt(k/'lib.py', 'x\n')
       assert k.resolve()==GATE.project_root(k/'lib.py');assert l.resolve()==GATE.project_root(l/'app.py')
       f={'rung':'direct','effort':'low','free':'not-applicable','why':'repair','mechanical':False,'escalated':False,'prior':'','tier':'cheapest','brief_ok':True,'brief':'','root':l.resolve().as_posix(),'recorded_at':1000.0}
       g=GATE.receipt_path(l)
-      g.parent.mkdir(parents=True,exist_ok=True)
-      g.write_text(json.dumps(f),encoding='utf-8')
+      _mk(g.parent)
+      _wt(g, json.dumps(f))
       h=GATE.writer_block('Edit',{'path':str(k/'lib.py')},(),l,now=1000.0)
       assert'rung=direct'in(h or'');assert GATE.writer_block('Edit',{'path':'app.py'},(),l,now=1000.0)is None
 
@@ -915,7 +919,7 @@ class SingleModeDelivery679Test(unittest.TestCase):
             for tool in ("Write", "Edit", "StrReplace"):
                 with self.subTest(tool=tool):
                     self.assertIsNone(GATE.writer_block(tool, {"path": f"src/{tool.lower()}.py"}, (), root, now=1_000.0, session_id="s679"))
-            log = (root / ".chaos-engine-state" / "direct-edits.jsonl").read_text(encoding="utf-8")
+            log = _rt(root / ".chaos-engine-state" / "direct-edits.jsonl")
             self.assertIn("rung=direct", log)
             self.assertIn("src/write.py", log)
             review_input = {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: branch-679\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
@@ -932,7 +936,7 @@ class SingleModeDelivery679Test(unittest.TestCase):
         with _TD() as temporary:
             root = Path(temporary)
             (root / ".chaos-engine").mkdir()
-            (root / ".chaos-engine.toml").write_text('[execution]\nmode = "orchestrated"\n', encoding="utf-8")
+            _wt(root / ".chaos-engine.toml", '[execution]\nmode = "orchestrated"\n')
             self.assertEqual("orchestrated", GATE.execution_mode(root))
             denied = GATE.writer_block("Write", {"path": "app.py"}, (), root, now=1_000.0)
             self.assertIn("rung=direct", denied or "")
@@ -1025,9 +1029,9 @@ def test_session_scoped_receipts_and_execution_mode_isolation_813(tmp_path: Path
     (root / ".git").mkdir(parents=True)
     brief_a = root / ".chaos-engine-state" / "brief-a.md"
     brief_b = root / ".chaos-engine-state" / "brief-b.md"
-    brief_a.parent.mkdir(parents=True, exist_ok=True)
-    brief_a.write_text(f"{BRIEF}\n# Session A\n", encoding="utf-8")
-    brief_b.write_text(f"{BRIEF}\n# Session B\n", encoding="utf-8")
+    _mk(brief_a.parent)
+    _wt(brief_a, f"{BRIEF}\n# Session A\n")
+    _wt(brief_b, f"{BRIEF}\n# Session B\n")
 
     # Session B is orchestrated with a paid receipt; Session A switches to single mode.
     GATE.set_execution_mode(root, "orchestrated", session_id="sess-B")
@@ -1077,13 +1081,13 @@ def test_adopter_install_without_tests_runs_delegation_gate_record_822(tmp_path:
     for sub in ("hooks", "runtime"):
         shutil.copytree(ROOT / "harness" / sub, overlay / sub)
     eval_dst = overlay / "scripts/ci/chaos_engine_harness_eval_suite.py"
-    eval_dst.parent.mkdir(parents=True, exist_ok=True)
+    _mk(eval_dst.parent)
     shutil.copy2(ROOT / "scripts/ci/chaos_engine_harness_eval_suite.py", eval_dst)
     (adopter / "tests").mkdir()
-    (adopter / "tests/__init__.py").write_text("", encoding="utf-8")
+    _wt(adopter / "tests/__init__.py", "")
     brief = adopter / ".chaos-engine-state/brief-822.md"
-    brief.parent.mkdir(parents=True, exist_ok=True)
-    brief.write_text(f"{BRIEF}\n", encoding="utf-8")
+    _mk(brief.parent)
+    _wt(brief, f"{BRIEF}\n")
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     dg = str(overlay / "hooks/delegation_gate.py")
     run = lambda *a: subprocess.run([sys.executable, *a], cwd=adopter, env=env, capture_output=True, text=True, check=False)
@@ -1091,7 +1095,7 @@ def test_adopter_install_without_tests_runs_delegation_gate_record_822(tmp_path:
     assert proc.returncode == 0, proc.stderr + proc.stdout
     assert (adopter / ".chaos-engine-state/delegation-receipt.json").is_file()
     bh = hashlib.sha256(brief.read_bytes()).hexdigest()
-    (adopter / ".chaos-engine-state/delegation-outcomes.jsonl").write_text("\n".join(json.dumps({"task_class": "t822", "brief_sha256": bh, "verdict": "match", "trial": i}) for i in range(1, 4)) + "\n", encoding="utf-8")
+    _wt(adopter / ".chaos-engine-state/delegation-outcomes.jsonl", "\n".join(json.dumps({"task_class": "t822", "brief_sha256": bh, "verdict": "match", "trial": i}) for i in range(1, 4)) + "\n")
     qp = run(dg, "qualify", "--task-class", "t822", "--root", str(adopter))
     assert qp.returncode == 0, qp.stderr + qp.stdout
     assert qp.stdout.splitlines()[0] == "qualified"
@@ -1115,9 +1119,9 @@ def test_orchestrate_only_allows_repo_script_reading_repo_and_writing_tmp(tmp_pa
     (repo / ".git").mkdir(parents=True)
     (repo / ".chaos-engine").mkdir()
     (repo / "src").mkdir()
-    (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+    _wt(repo / "src" / "app.py", "x = 1\n")
     ce_tool = repo / ".chaos-engine" / "tool.py"
-    ce_tool.write_text("from pathlib import Path\nPath('src/app.py').write_text('y')\n", encoding="utf-8")
+    _wt(ce_tool, "from pathlib import Path\nPath('src/app.py').write_text('y')\n")
     reader_script = repo / "scripts" / "inspect.py"
     reader_script.parent.mkdir(parents=True)
     reader_script.write_text(
@@ -1205,18 +1209,18 @@ def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(tmp_pa
         (repo / d).mkdir(parents=True)
     body = "from pathlib import Path\nPath('src/out.py').write_text('x')\n"
     wpy = repo / "src/helper.py"
-    wpy.write_text(body, encoding="utf-8")
+    _wt(wpy, body)
     ud = tmp_path / "user-data"
     pt = ud / "payload/abc123/tool.py"
     pt.parent.mkdir(parents=True)
-    pt.write_text(body, encoding="utf-8")
+    _wt(pt, body)
     monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(ud))
     assert GATE._python_sources(f"python3 -m pytest {wpy}", repo) == []
     assert GATE._python_sources(f"python3 {pt} reflection receipt", repo) == []
     ch = GATE._python_sources(f"python3 -m pytest tests/x.py && python3 {wpy}", repo)
     assert len(ch) == 1 and "src/out.py" in ch[0]
     brief = repo / ".chaos-engine-state/brief.md"
-    brief.write_text(f"{BRIEF}\n# Subagent Task\n", encoding="utf-8")
+    _wt(brief, f"{BRIEF}\n# Subagent Task\n")
     GATE.set_execution_mode(repo, "orchestrate-only")
     assert GATE.main(["record", "--rung", "paid", "--effort", "low", "--free", "unreachable-declined", "--why", "delegated subagent", "--brief", str(brief), "--session-id", "sess-parent", "--root", str(repo)]) == 0
     wb = lambda t, inp, cmds, sid="sess-parent", sub=False: GATE.writer_block(t, inp, cmds, repo, is_subagent=sub, session_id=sid)
@@ -1243,12 +1247,12 @@ def test_948_wave2_subagent_lineage_python_m_and_nonexistent_project_root(tmp_pa
     assert wb("write_file", {"file_path": "src/a.py"}, (), "sess-plain-root", False) is not None
     assert wb("write_file", {"file_path": "src/a.py"}, (), "sess-child-env", True) is None
     assert wb("write_file", {"file_path": "src/a.py"}, (), "child-conv:agent:ag1", True) is None
-    raw = GATE.receipt_path(repo, "sess-parent").read_text(encoding="utf-8")
-    GATE.receipt_path(repo).write_text(raw, encoding="utf-8")
+    raw = _rt(GATE.receipt_path(repo, "sess-parent"))
+    _wt(GATE.receipt_path(repo), raw)
     ed = repo / GATE.RECEIPTS_DIR / "sess-expired"
-    ed.mkdir(parents=True, exist_ok=True)
+    _mk(ed)
     ep = json.loads(raw); ep["recorded_at"] = 1.0
-    (ed / "paid.json").write_text(json.dumps(ep), encoding="utf-8")
+    _wt(ed / "paid.json", json.dumps(ep))
     assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired:agent:deadbeef") == []
     assert GATE.live_receipts(repo, now=1_000_000.0, session_id="sess-expired") == []
 
@@ -1257,7 +1261,7 @@ def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflectio
     repo = tmp_path / "user-repo"
     (repo / ".git").mkdir(parents=True)
     (repo / "src").mkdir()
-    (repo / "src/app.py").write_text("x = 1\n", encoding="utf-8")
+    _wt(repo / "src/app.py", "x = 1\n")
     monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "user-state"))
     monkeypatch.setenv("CHAOS_ENGINE_HOOK_LAYER", "user")
     GATE.set_execution_mode(repo, "orchestrate-only", session_id="s-user-952")
@@ -1287,7 +1291,7 @@ def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflectio
         assert wb(bad) is not None, bad
     mut = "from pathlib import Path\nPath('src/app.py').write_text('mutated')\n"
     for rel in ("src/reflection.py", "hooks/reflection.py", "scripts/agents/reflection.py"):
-        (p := repo / rel).parent.mkdir(parents=True, exist_ok=True); p.write_text(mut, encoding="utf-8")
+        _mk((p := repo / rel).parent); _wt(p, mut)
         assert wb(f"python3 {rel}") is not None, rel
     rev = {"subagent_type": "reviewer", "prompt": "adversarial review\nreview-subject: subj-955\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
     cm = lambda cid: g._delegation_commit_review({"hook_event_name": "PreToolUse", "cwd": str(repo), "tool_name": "Agent", "tool_use_id": cid, "tool_input": rev}, "PreToolUse", "Agent", rev, ()) == ""
@@ -1305,7 +1309,7 @@ def test_952_953_955_user_state_isolation_nonexistent_walk_orchestrate_reflectio
 
 def test_973_observational_matchers_and_failed_post_tool_rollback(tmp_path: Path) -> None:
     import re
-    m = json.loads((ROOT / "harness/hooks/matchers.json").read_text(encoding="utf-8"))
+    m = json.loads(_rt(ROOT / "harness/hooks/matchers.json"))
     obs, prv = "|".join(m["observational"]), "|".join(m["preventive"])
     for t in ("Task", "Agent", "spawn_agent", "spawn_subagent", "collaboration.spawn_agent", "task", "agent", "invoke_subagent"):
         assert re.fullmatch(obs, t) is not None, t
@@ -1378,7 +1382,7 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
     sr = mk("repo-973-sess")
     rec, rbk = GATE.record_review_round, GATE.rollback_review_round
     assert rec(rev, sr, tool_call_id="shared-id", session_id="sess-a") is None
-    assert [json.loads(l) for l in (sr / ".chaos-engine-state/review-rounds.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()][0]["session_id"] == "sess-a"
+    assert [json.loads(l) for l in _rt(sr / ".chaos-engine-state/review-rounds.jsonl").splitlines() if l.strip()][0]["session_id"] == "sess-a"
     assert rbk(sr, tool_call_id="shared-id", session_id="sess-b") is False and rbk(sr, tool_call_id="shared-id", session_id="") is False and cnt(sr) == 1
     assert rec(rev, sr, tool_call_id="shared-id", session_id="sess-b") is None and cnt(sr) == 2
     assert rbk(sr, tool_call_id="shared-id", session_id="sess-a") is True and cnt(sr) == 1
@@ -1387,14 +1391,14 @@ def test_973_r1_review_regressions(tmp_path: Path) -> None:
     for bl in ('"not-a-dict"\n', '42\n', '{corrupt\n'):
         br = mk(f"repo-bad-{abs(hash(bl))}")
         (st := br / ".chaos-engine-state").mkdir(parents=True)
-        (st / "review-rounds.jsonl").write_text(bl, encoding="utf-8")
+        _wt(st / "review-rounds.jsonl", bl)
         d = rec(rev, br, tool_call_id="c-bad", session_id="sess-a")
         assert isinstance(d, str) and "review-rounds" in d and rbk(br, tool_call_id="c-bad", session_id="sess-a") is False, bl
     for n, cid, fn in (("repo-973-legacy-cap", "leg-same", "cap"), ("repo-973-legacy", "leg-1", "rb")):
         lr = mk(n)
         (st := lr / ".chaos-engine-state").mkdir(parents=True)
-        (st / "review-rounds.json").write_text(json.dumps({"subjects": {"subj-973-r1": 1}}), encoding="utf-8")
-        (st / "review-rounds.jsonl").write_text(json.dumps({"subject": "subj-973-r1", "tool_call_id": cid}) + "\n", encoding="utf-8")
+        _wt(st / "review-rounds.json", json.dumps({"subjects": {"subj-973-r1": 1}}))
+        _wt(st / "review-rounds.jsonl", json.dumps({"subject": "subj-973-r1", "tool_call_id": cid}) + "\n")
         if fn == "cap":
             assert rec(rev, lr, tool_call_id=cid, session_id="sess-new") is None and cnt(lr) == 2
             cl = GATE.check_review_chain(rev, lr)
@@ -1430,9 +1434,16 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     ti = {"TypeName": "adversarial-reviewer", "Role": "Reviewer R1", "Prompt": prompt}
     assert GATE.classify("invoke_subagent", ti, ()) == "review"
     # Legacy shared delegation-receipt.json must not bleed into a session-scoped caller.
-    GATE.receipt_path(repo).write_text(
-        json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": 1_000.0}),
-        encoding="utf-8",
-    )
+    _wt(GATE.receipt_path(repo), json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": 1_000.0}))
     assert GATE.load_receipt(repo, now=1_001.0) is not None
     assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-isolated-980") is None
+    assert GATE.load_receipt(repo, now=1_001.0, session_id="   ") is None
+    _mk(GATE.receipt_path(repo, "sess-bool-980").parent)
+    _wt(GATE.receipt_path(repo, "sess-bool-980"), json.dumps({"rung": "free", "root": repo.resolve().as_posix(), "recorded_at": True}))
+    assert GATE.load_receipt(repo, now=1_001.0, session_id="sess-bool-980") is None
+    assert GATE._editing("Do not commit, fix foo.py") is True
+    assert GATE._editing("Do not edit, commit, or push") is False
+    for path_obj in ("edit nothing.py", "write nothing/handler.py", "change nothing-important.md"):
+        assert GATE._editing(path_obj) is True, path_obj
+    assert GATE._editing("Review diff and edit nothing.") is False
+    assert GATE.classify("invoke_subagent", {"TypeName": "adversarial-reviewer", "Prompt": "Do not commit, fix foo.py"}, ()) == "host-writer"
