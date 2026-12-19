@@ -333,7 +333,7 @@ def test_issue_769_doctor_user_scope_reports_origin_drift_only_in_harness_checko
   (payload_dir/"scripts/ci"/_ci).write_text("# ci\n",encoding=U)
  (payload_dir/"skills/chaos-engine/SKILL.md").write_text("# s\n",encoding=U)
  (user_dir/"current").mkdir();(user_dir/"current/launch.py").write_text("# l\n",encoding=U)
- (user_dir/"bin").mkdir();(user_dir/"bin/chaosengine-harness").write_text("#!/bin/sh\n",encoding=U)
+ (user_dir/"bin").mkdir();(user_dir/"bin"/("chaosengine-harness.cmd" if os.name=="nt" else "chaosengine-harness")).write_text("#!/bin/sh\n",encoding=U)
  (user_dir/"user-receipt.json").write_text(json.dumps({"commit":stale_sha,"files":[]}),encoding=U)
  doc=user_layer.doctor_user_scope(project=harness_repo,probe_hooks=False)
  assert doc["components"]["core"]["status"]=="healthy"
