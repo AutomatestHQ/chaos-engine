@@ -88,6 +88,14 @@ def load_merged_servers(project: Path) -> dict[str, dict]:
     return {name: _normalize(entry) for name, entry in merged.items()}
 
 
+def server_entry_scope(project: Path, name: str) -> str:
+    """Effective origin scope matching load_merged_servers() precedence."""
+    project = Path(project)
+    if name in _servers_from(project / ".chaos-engine-user" / "mcp-cli.json"):
+        return "user"
+    return "project"
+
+
 def expand_env_vars(obj, env=None):
     env = os.environ if env is None else env
 
@@ -168,6 +176,19 @@ def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
             errors.append("maxToolOutputBytes must be a positive integer")
     if "flattenStructuredContent" in entry and not isinstance(entry["flattenStructuredContent"], bool):
         errors.append("flattenStructuredContent must be a boolean")
+    if "descriptionOverrides" in entry:
+        ov = entry["descriptionOverrides"]
+        if not isinstance(ov, dict) or any(
+            not isinstance(k, str)
+            or not k.strip()
+            or not isinstance(v, dict)
+            or set(v.keys()) != {"paths"}
+            or not isinstance(v["paths"], list)
+            or not v["paths"]
+            or not all(isinstance(p, str) and p.strip() and all(s.strip() for s in p.split(".")) for p in v["paths"])
+            for k, v in ov.items()
+        ):
+            errors.append("descriptionOverrides must map tool names to {paths: [non-empty dotted strings]}")
     return errors
 
 

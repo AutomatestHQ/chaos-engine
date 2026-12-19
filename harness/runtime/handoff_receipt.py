@@ -258,6 +258,8 @@ def write(directory: Path, task: str, receipt: dict) -> Path:
 
 def read(directory: Path, task: str) -> dict | None:
     target = path_for(directory, task)
+    if target.is_symlink():
+        raise OSError(f"refusing symlink receipt path: {target}")
     if not target.is_file():
         return None
     return honesty.load(target)
@@ -276,6 +278,8 @@ def verification_status(receipt: dict) -> str:
         if not isinstance(item, dict):
             return "unknown"
         if item.get("howObtained") not in {"measured", "computed"}:
+            return "unknown"
+        if "evidence" in item and is_placeholder_evidence(item.get("evidence")):
             return "unknown"
         if item.get("exit") not in (0, "0"):
             return "failed"

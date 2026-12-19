@@ -162,3 +162,42 @@ def test_handoff_delivery_and_placeholder_evidence_976():
     assert handoff_receipt.verify_delivery({"eventIds": [True]}, seen_event_ids=[1])["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({})["uncertain_delivery"] is True
     assert handoff_receipt.verify_delivery({"deliveryId": did.upper()}, expected_delivery_id=did)["ok"] is True
+    # verification_status rejects placeholder and non-string evidence when supplied.
+    assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "TBD"}]}) == "unknown"
+    assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": 123}]}) == "unknown"
+    assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "pytest 9 passed"}]}) == "passed"
+
+
+def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monkeypatch):
+    import errno, os, threading, pytest, atomic_io, honesty
+
+    if os.name == "posix":
+        monkeypatch.setattr(atomic_io, "_fsync_dir", lambda _d: (_ for _ in ()).throw(OSError(errno.EINVAL, "unsupported")))
+        atomic_io._seal_dirs(tmp_path, seal_ancestors=True)
+        monkeypatch.setattr(atomic_io, "_fsync_dir", lambda _d: (_ for _ in ()).throw(OSError(errno.EIO, "io")))
+        with pytest.raises(OSError) as exc:
+            atomic_io._seal_dirs(tmp_path, seal_ancestors=False)
+        assert exc.value.errno == errno.EIO
+        real = tmp_path / "r.json"
+        real.write_text('{"schemaVersion":2}\n', encoding="utf-8")
+        link = tmp_path / "l.json"
+        link.symlink_to(real)
+        with pytest.raises(OSError):
+            honesty.load(link)
+        with pytest.raises(OSError):
+            honesty.save(link, {"schemaVersion": 1, "coverage": "complete", "checks": []})
+        assert link.is_symlink()
+        dangling = tmp_path / "d.handoff.json"
+        dangling.symlink_to(tmp_path / "missing.json")
+        with pytest.raises(OSError):
+            handoff_receipt.read(tmp_path, "d")
+    big = tmp_path / "big.json"
+    big.write_bytes(b'{"schemaVersion":2,"pad":"' + b"x" * (4 * 1024 * 1024) + b'"}\n')
+    with pytest.raises(ValueError, match="limit"):
+        honesty.save(big, {"schemaVersion": 1, "coverage": "complete", "checks": []})
+    victim = tmp_path / f".out.txt.{os.getpid()}.{threading.get_ident()}.0.tmp"
+    victim.write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(atomic_io, "_NONCE", iter([0]))
+    with pytest.raises(FileExistsError):
+        atomic_io.atomic_write_text(tmp_path / "out.txt", "x")
+    assert victim.read_text(encoding="utf-8") == "keep"

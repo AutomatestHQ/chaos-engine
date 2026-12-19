@@ -11,6 +11,7 @@ from runtime.mcp_cli_config import (
     BUILTIN_PRESETS,
     load_merged_servers,
     save_server_entry,
+    server_entry_scope,
     validate_server_entry,
 )
 from runtime.mcp_cli_lease import call_via_lease, lease_status, stop_lease
@@ -26,10 +27,7 @@ def _entry(project: Path, name: str) -> dict:
     entry = servers.get(name)
     if entry is None:
         raise ValueError(f"missing server {name}")
-    errors = validate_server_entry(name, entry, scope="user")
-    project_file = project / ".chaos-engine" / "mcp-cli.json"
-    if project_file.is_file() and name in json.loads(project_file.read_text(encoding="utf-8")).get("mcpServers", {}):
-        errors = validate_server_entry(name, entry, scope="project")
+    errors = validate_server_entry(name, entry, scope=server_entry_scope(project, name))
     if errors:
         raise ValueError("; ".join(errors))
     return entry

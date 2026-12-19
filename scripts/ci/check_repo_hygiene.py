@@ -95,7 +95,10 @@ BUNDLE_CAP = 9500
 # 2026-12-18 (Mega PR #948): Measured census 19522000 after pruning verification (0 dead_modules,
 # 0 consolidated redundant test files; tests appended to existing suites); +128 KiB covers
 # Wave 1-4 hook/subagent/freshness/cleanup/retro fixes, generated reference docs, and bootstrap.
-SIZE_CAP = 15 * 1024 * 1024 + 3788 * 1024
+# 2026-12-19 (PDCA R2 #984): Measured census 19616499 after pruning verification (0 dead_modules,
+# 0 consolidated_reintroduced; shared _McpClientBase extracted in mcp_cli_transport.py); +64 KiB
+# covers #984 runtime wiring, #982 trigger corpus expansion, and #986 test/doc hardening.
+SIZE_CAP = 15 * 1024 * 1024 + 3852 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
