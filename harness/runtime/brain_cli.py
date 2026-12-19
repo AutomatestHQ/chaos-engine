@@ -515,5 +515,156 @@ def maybe_provision_user_engine(installed_root: Path, tool: str, arguments: list
         return
 
 
+def _default_runtime_module(root: Path, name: str) -> Path:
+    root = Path(root)
+    for nested in (root / "runtime" / name, root / "harness" / "runtime" / name):
+        if nested.is_file():
+            return nested
+    return root / name
+
+
+def _layout_fns(runpy_fn=None):
+    try:
+        from runtime import repo_layout
+
+        return {"harness_root": repo_layout.harness_root, "manifest_path": repo_layout.manifest_path}
+    except ImportError:
+        rl_path = Path(__file__).resolve().parents[1] / "runtime" / "repo_layout.py"
+        if runpy_fn is not None:
+            return runpy_fn(rl_path, "_ce_repo_layout")
+        mod = _ce_load_module("_ce_repo_layout", rl_path)
+        return {"harness_root": mod.harness_root, "manifest_path": mod.manifest_path}
+
+
+def search_local_tools(
+    query: str,
+    limit: int = 5,
+    root: Path | None = None,
+    *,
+    runtime_module_fn=None,
+    runpy_fn=None,
+) -> list[dict]:
+    """Rank harness index, MCP names, and the level-1 catalog. Never more than ``limit``."""
+    import json
+    import re
+
+    project = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    tokens = [token for token in re.findall(r"[a-z0-9]+", query.casefold()) if len(token) > 1]
+    _layout = _layout_fns(runpy_fn)
+    _hroot = _layout["harness_root"](project)
+    documents: list[dict] = []
+    index = Path(_layout["manifest_path"](project, "harness-index.json"))
+    if index.is_file():
+        try:
+            payload = json.loads(index.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            payload = {}
+        for entry in payload.get("entries") or []:
+            if not isinstance(entry, dict):
+                continue
+            text = " ".join(
+                str(entry.get(key) or "") for key in ("name", "description", "path", "kind", "family")
+            )
+            documents.append(
+                {"name": entry.get("name"), "path": entry.get("path"), "source": "harness-index", "text": text}
+            )
+        for ref in payload.get("references") or []:
+            if not isinstance(ref, dict):
+                continue
+            keywords = " ".join(str(k) for k in (ref.get("keywords") or []))
+            text = " ".join(
+                str(ref.get(key) or "") for key in ("title", "parent_skill", "path", "kind")
+            ) + " " + keywords
+            documents.append(
+                {
+                    "name": ref.get("title") or ref.get("path"),
+                    "path": ref.get("path"),
+                    "parent_skill": ref.get("parent_skill"),
+                    "kind": ref.get("kind") or "skill-reference",
+                    "source": "harness-index",
+                    "text": text,
+                }
+            )
+    catalog = _hroot / "references" / "level-1-catalog.md"
+    if not catalog.is_file():
+        catalog = project / ".chaos-engine" / "references" / "level-1-catalog.md"
+    if catalog.is_file():
+        try:
+            lines = catalog.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            lines = []
+        for line in lines:
+            stripped = line.strip()
+            if stripped:
+                documents.append(
+                    {"name": stripped[:80], "path": "references/level-1-catalog.md", "source": "catalog", "text": stripped}
+                )
+    rm = runtime_module_fn if runtime_module_fn is not None else _default_runtime_module
+    policy = rm(project / "harness" if (project / "harness" / "runtime").is_dir() else project, "mcp_policy.py")
+    if not policy.is_file():
+        policy = project / "runtime" / "mcp_policy.py"
+    if policy.is_file():
+        try:
+            if runpy_fn is not None:
+                namespace = runpy_fn(policy, "_chaos_engine_tool_search")
+            else:
+                namespace = vars(_ce_load_module("_chaos_engine_tool_search", policy))
+        except (OSError, RuntimeError, ValueError):
+            namespace = {}
+        table = namespace.get("EXPECTED_MCP_TOOL_NAMES") or {}
+        if isinstance(table, dict):
+            for server, names in table.items():
+                documents.append({"name": str(server), "path": "runtime/mcp_policy.py", "source": "mcp", "text": str(server)})
+                for name in names or []:
+                    documents.append(
+                        {"name": str(name), "path": "runtime/mcp_policy.py", "source": "mcp", "text": f"{server} {name}"}
+                    )
+    ranked = []
+    for document in documents:
+        folded = str(document["text"]).casefold()
+        word_counts: dict[str, int] = {}
+        for word in re.findall(r"[a-z0-9]+", folded):
+            word_counts[word] = word_counts.get(word, 0) + 1
+        score = sum(word_counts.get(token, 0) * 3 + folded.count(token) for token in tokens)
+        if score <= 0:
+            continue
+        ranked.append((score, {key: value for key, value in document.items() if key != "text"}))
+    ranked.sort(key=lambda item: (-item[0], str(item[1].get("name") or "")))
+    return [row for _score, row in ranked[: max(0, int(limit))]]
+
+
+def tools_command(
+    installed_root: Path,
+    arguments: list[str],
+    *,
+    runtime_module_fn=None,
+    runpy_fn=None,
+) -> int:
+    """`tool.py tools search <query> --limit N`."""
+    import json
+
+    if not arguments or arguments[0] != "search":
+        print("usage: tool.py tools search <query> [--limit N]", file=sys.stderr)
+        return 2
+    limit = 5
+    words: list[str] = []
+    pending = arguments[1:]
+    index = 0
+    while index < len(pending):
+        if pending[index] == "--limit" and index + 1 < len(pending):
+            limit = int(pending[index + 1])
+            index += 2
+            continue
+        words.append(pending[index])
+        index += 1
+    project = installed_root.resolve()
+    _mp = _layout_fns(runpy_fn)["manifest_path"]
+    if not Path(_mp(project, "harness-index.json")).is_file():
+        project = project.parent
+    rows = search_local_tools(" ".join(words), limit=limit, root=project, runtime_module_fn=runtime_module_fn, runpy_fn=runpy_fn)
+    print(json.dumps(rows[:limit]))
+    return 0
+
+
 if __name__ == "__main__":
     raise SystemExit(main())

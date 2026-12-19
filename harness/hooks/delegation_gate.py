@@ -318,14 +318,9 @@ def project_root(start: Path) -> Path:
 
 
 def _env_session_id() -> str:
-    direct = os.environ.get("CHAOS_ENGINE_SESSION_ID", "").strip()
-    if direct:
-        return direct
-    resolved = os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").strip()
-    if ":" in resolved:
-        tier, _, sid = resolved.partition(":")
-        if tier in {"T0", "T1"} and sid.strip():
-            return sid.strip()
+    mod = _user_paths_dg()
+    if mod is not None and hasattr(mod, "resolve_env_session_id"):
+        return mod.resolve_env_session_id()
     return ""
 
 

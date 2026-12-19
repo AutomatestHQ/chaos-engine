@@ -581,3 +581,56 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     intended = repo / "VERSION"
     drift = install_mod._stale_checkout_version_drift(overlay, intended, "1.20261209.9", "1.20261209.8")
     assert isinstance(drift, dict) and drift.get("checkoutDrift") is True
+
+
+def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path) -> None:
+    hr = tmp_path / "harness" / "runtime"
+    hh = tmp_path / "harness" / "hooks"
+    hru = tmp_path / "harness" / "rules"
+    hr.mkdir(parents=True)
+    hh.mkdir(parents=True)
+    hru.mkdir(parents=True)
+
+    # dead_modules scans harness/runtime and harness/rules even without identity.md
+    (hr / "orphan_mod.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (hru / "orphan_rule.py").write_text("VALUE = 2\n", encoding="utf-8")
+    (hr / "used_mod.py").write_text("VALUE = 3\n", encoding="utf-8")
+    (tmp_path / "caller.py").write_text("import used_mod\n", encoding="utf-8")
+    dead = hygiene.dead_modules(tmp_path)
+    assert "harness/runtime/orphan_mod.py" in dead
+    assert "harness/rules/orphan_rule.py" in dead
+    assert "harness/runtime/used_mod.py" not in dead
+
+    # line_ceiling flags new >1700-line file and +1 growth over legacy ratchet
+    (hr / "new_big.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
+    (hr / "plan_pane.py").write_text("\n".join(["x"] * 1749) + "\n", encoding="utf-8")
+    assert "harness/runtime/new_big.py" in hygiene.line_ceiling(tmp_path)
+    assert "harness/runtime/plan_pane.py" not in hygiene.line_ceiling(tmp_path)
+    (hr / "plan_pane.py").write_text("\n".join(["x"] * 1750) + "\n", encoding="utf-8")
+    assert "harness/runtime/plan_pane.py" in hygiene.line_ceiling(tmp_path)
+
+    # purity_failures covers harness/rules including FORBIDDEN_EXACT_PATHS
+    (hru / "lessons_2026_12_01.py").write_text("x = 1\n", encoding="utf-8")
+    (hru / "test_quality_gate.py").write_text("x = 1\n", encoding="utf-8")
+    purity = hygiene.purity_failures(tmp_path)
+    assert "harness/rules/lessons_2026_12_01.py" in purity
+    assert "harness/rules/test_quality_gate.py" in purity
+
+    # direct_session_env_reads scans harness/hooks as well as harness/runtime
+    (hh / "bad_hook.py").write_text(
+        'import os\nSID = os.environ.get("CHAOS_ENGINE_SESSION_ID", "")\n',
+        encoding="utf-8",
+    )
+    assert any(item.startswith("harness/hooks/bad_hook.py:2:") for item in hygiene.direct_session_env_reads(tmp_path))
+
+    # Live repo invariants: clean direct_session_env_reads, tool.py <= 1600, allowlist entries exist
+    assert hygiene.direct_session_env_reads(ROOT) == []
+    assert len((ROOT / "harness" / "tool.py").read_text(encoding="utf-8").splitlines()) <= 1600
+    allow_lines = [
+        line.strip()
+        for line in (ROOT / ".secret-guard-allow").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert allow_lines
+    missing = [entry for entry in allow_lines if not (ROOT / entry).exists()]
+    assert missing == []

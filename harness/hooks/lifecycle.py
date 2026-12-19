@@ -798,14 +798,14 @@ def _brain_map_card(project: Path | None) -> str:
     )
 
 
-def _launch_plan_pane(project: Path) -> None:
+def _launch_plan_pane(project: Path, session_id: str = "") -> None:
     """SessionStart and SubagentStart: zero-token plan watch pane. Never raises."""
     path = _overlay_module("plan_pane.py")
     if not path.is_file():
         return
     import importlib.util
     module = _ce_load_module("ce_plan_pane_launch", path)
-    module.maybe_launch_watch_pane(project)
+    module.maybe_launch_watch_pane(project, session_id=session_id)
 
 
 def session_start_context(
@@ -881,18 +881,11 @@ def session_start_context(
                     gate.persist_latest_session(session_id, root=root)
     if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} or not effective_event:
         with contextlib.suppress(Exception):
-            prev_sid = os.environ.get("CHAOS_ENGINE_SESSION_ID")
-            set_sid = bool(session_id and not (prev_sid or "").strip())
-            if set_sid:
-                os.environ["CHAOS_ENGINE_SESSION_ID"] = str(session_id).strip()
-            try:
-                _launch_plan_pane(project if project is not None else Path.cwd())
-            finally:
-                if set_sid:
-                    if prev_sid is None:
-                        os.environ.pop("CHAOS_ENGINE_SESSION_ID", None)
-                    else:
-                        os.environ["CHAOS_ENGINE_SESSION_ID"] = prev_sid
+            target_project = project if project is not None else Path.cwd()
+            if session_id:
+                _launch_plan_pane(target_project, session_id=str(session_id).strip())
+            else:
+                _launch_plan_pane(target_project)
     parts = [f"ChaosEngine: {activation}"]
     if update_note:
         parts.append(update_note)

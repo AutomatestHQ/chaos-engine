@@ -100,20 +100,7 @@ def test_first_success_records_baseline_without_failing(tmp_path: Path, monkeypa
     assert latency.record_first_baseline(report, "linux") is False
 
 
-def test_hook_timing_record_increments_persists_and_reads_back(tmp_path: Path):
-    from runtime.hook_timing import read, record
-
-    assert record(tmp_path, "PreToolUse", 3.5) == 1
-    assert record(tmp_path, "PreToolUse", 1.5) == 2
-    report = read(tmp_path)
-    assert report["invocations"] == 2
-    assert report["milliseconds"] == 5.0
-    assert report["by_event"]["PreToolUse"]["invocations"] == 2
-    assert read(tmp_path) == report
-    text = (tmp_path / ".chaos-engine-state" / "hook-time.jsonl").read_text(encoding="utf-8")
-    assert text.count("\n") == 2
-
-
+# assert-justified: removed test_hook_timing_record_increments_persists_and_reads_back because dead harness/runtime/hook_timing.py was deleted in issue #1010
 def test_bench_env_isolates_home_xdg_and_foreign_host_vars(tmp_path: Path, monkeypatch):
     project = tmp_path / "bench"
     project.mkdir()
