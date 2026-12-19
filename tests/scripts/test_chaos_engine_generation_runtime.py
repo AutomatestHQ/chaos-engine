@@ -10,7 +10,6 @@ import json
 import os
 import shutil
 import subprocess  # nosec B404 - fixed test fixture commands only.
-import tempfile
 import threading
 import unittest
 import unittest.mock as mock

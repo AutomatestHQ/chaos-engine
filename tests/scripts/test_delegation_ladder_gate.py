@@ -1462,6 +1462,8 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     # Windows drive-letter casing normalizes without folding POSIX paths.
     assert GATE._norm_root_key("C:\\Users\\Demo\\Repo") == "c:/Users/Demo/Repo"
     assert GATE._norm_root_key("c:/Users/Demo/Repo") == "c:/Users/Demo/Repo"
+    assert GATE._norm_root_key("\\\\?\\C:\\Users\\Demo\\Repo") == "//?/c:/Users/Demo/Repo"
+    assert GATE._norm_root_key("A:posixrel") == "A:posixrel"
     assert GATE._norm_root_key("/tmp/CaseA") != GATE._norm_root_key("/tmp/casea")
     fake_win = mock.MagicMock()
     fake_win.resolve.return_value.as_posix.return_value = "c:/Users/Demo/Repo"
@@ -1471,9 +1473,13 @@ def test_980_reviewer_prompt_and_session_receipt_isolation(tmp_path: Path) -> No
     fake_posix.resolve.return_value.as_posix.return_value = "/tmp/CaseA"
     _wt(sp, json.dumps({"rung": "free", "root": "/tmp/casea", "recorded_at": 1_000.0}))
     assert GATE._read_receipt_file(sp, fake_posix, 1_001.0) is None
+    with mock.patch.object(GATE, "receipt_path", return_value=sp), mock.patch.object(GATE.time, "time", return_value=1_001.0):
+        assert GATE._receipt_for_outcome(fake_posix, session_id="sess-bad-980") == (None, "no receipt")
     _wt(sp, json.dumps({"rung": "free", "root": "C:/Users/Demo/Repo", "recorded_at": 1_000.0}))
     with mock.patch.object(GATE, "receipt_path", return_value=sp), mock.patch.object(GATE.time, "time", return_value=1_001.0):
         win_raw, win_err = GATE._receipt_for_outcome(fake_win, session_id="sess-bad-980")
     assert win_raw is not None and win_err == ""
     _wt(sp, json.dumps({"rung": "free", "root": 123, "recorded_at": 1_000.0}))
     assert GATE._read_receipt_file(sp, fake_win, 1_001.0) is None
+    with mock.patch.object(GATE, "receipt_path", return_value=sp), mock.patch.object(GATE.time, "time", return_value=1_001.0):
+        assert GATE._receipt_for_outcome(fake_win, session_id="sess-bad-980") == (None, "no receipt")

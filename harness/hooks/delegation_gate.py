@@ -418,8 +418,10 @@ def _receipt_ts(payload: dict) -> float | None:
 def _norm_root_key(path: str | Path) -> str:
     """Normalize slash direction and Windows drive-letter casing without folding POSIX paths."""
     text = str(path).replace("\\", "/")
-    if len(text) >= 2 and text[1] == ":" and text[0].isascii() and text[0].isalpha():
+    if len(text) >= 2 and text[1] == ":" and text[0].isascii() and text[0].isalpha() and (len(text) == 2 or text[2] == "/"):
         return text[0].lower() + text[1:]
+    if text.startswith("//?/") and len(text) >= 6 and text[5] == ":" and text[4].isascii() and text[4].isalpha() and (len(text) == 6 or text[6] == "/"):
+        return text[:4] + text[4].lower() + text[5:]
     return text
 
 

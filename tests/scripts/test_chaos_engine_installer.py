@@ -11,7 +11,6 @@ import shutil
 import sqlite3
 import subprocess  # nosec B404 - tests run the fixed local installer only.
 import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from datetime import datetime, timezone
