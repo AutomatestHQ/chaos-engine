@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runtime.repo_layout import runtime_root  # noqa: E402
 from bash_path import posix_bash  # noqa: E402
 from test_issue33_shaft import NEW, OLD, REPO, ROOT, _ShaftServer, _modules, _pom  # noqa: E402
-from _install_scenarios_support import DROP_LINE, _addons, _assert_host_skills, _assert_ran, _core_tree, _distribution, _doctor, _env, _run, _seed_host_skills  # noqa: E402
+from _install_scenarios_support import DROP_LINE, _addons, _assert_host_skills, _assert_ran, _core_tree, _distribution, _doctor, _env, _isolate_home_env, _run, _seed_host_skills  # noqa: E402,F401
 
 
 def test_core_checkout_installs_both_addons_and_runs_local_post_install(tmp_path):

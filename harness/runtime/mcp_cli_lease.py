@@ -33,8 +33,40 @@ def session_dir(project: Path) -> Path:
     return user_paths.workspace_state_dir(Path(project)) / "mcp-sessions"
 
 
-def _legacy_session_dir(project: Path) -> Path:
-    return Path(project) / ".chaos-engine-state" / "mcp-sessions"
+def _same_dir(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return a == b
+
+
+def _legacy_session_dir(project: Path) -> Path | None:
+    root = Path(project)
+    state_root = root / ".chaos-engine-state"
+    legacy = state_root / "mcp-sessions"
+    if state_root.is_symlink() or legacy.is_symlink() or not legacy.is_dir():
+        return None
+    try:
+        if not legacy.resolve().is_relative_to(root.resolve()):
+            return None
+    except OSError:
+        return None
+    return legacy
+
+
+def _trusted_legacy_lease(path: Path) -> dict | None:
+    if path.is_symlink():
+        return None
+    try:
+        st = path.lstat()
+    except OSError:
+        return None
+    if os.name != "nt" and (st.st_uid != os.getuid() or (st.st_mode & 0o022) != 0):
+        return None
+    data = _read_lease(path)
+    if not data or not str(data.get("pid_start_token") or "").strip():
+        return None
+    return data
 
 
 def _read_lease_with_fallback(project: Path, name: str) -> tuple[Path, dict | None]:
@@ -43,9 +75,9 @@ def _read_lease_with_fallback(project: Path, name: str) -> tuple[Path, dict | No
     if data is not None:
         return primary, data
     legacy_dir = _legacy_session_dir(project)
-    if legacy_dir != primary.parent:
+    if legacy_dir is not None and not _same_dir(legacy_dir, primary.parent):
         legacy = legacy_dir / primary.name
-        data = _read_lease(legacy)
+        data = _trusted_legacy_lease(legacy)
         if data is not None:
             return legacy, data
     return primary, None
@@ -422,20 +454,22 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
 def lease_status(project: Path) -> list[dict]:
     primary = session_dir(project)
     legacy = _legacy_session_dir(project)
-    folders = [primary] if legacy == primary else [primary, legacy]
+    folders: list[tuple[Path, bool]] = [(primary, False)]
+    if legacy is not None and not _same_dir(legacy, primary):
+        folders.append((legacy, True))
     rows = []
     seen: set[str] = set()
-    for folder in folders:
+    for folder, is_legacy in folders:
         if not folder.is_dir():
             continue
         for path in sorted(folder.glob("*.json")):
-            if path.stem in seen:
-                continue
-            lease = _read_lease(path)
+            lease = _trusted_legacy_lease(path) if is_legacy else _read_lease(path)
             if not lease:
                 continue
             if not _lease_alive(lease):
                 path.unlink(missing_ok=True)
+                continue
+            if path.stem in seen:
                 continue
             seen.add(path.stem)
             rows.append(
@@ -452,19 +486,22 @@ def lease_status(project: Path) -> list[dict]:
 def stop_lease(project: Path, name: str) -> bool:
     primary = session_dir(project)
     legacy = _legacy_session_dir(project)
+    targets: list[tuple[Path, bool]] = []
     if name == "--all":
-        targets = list(primary.glob("*.json"))
-        if legacy != primary and legacy.is_dir():
-            targets.extend(legacy.glob("*.json"))
+        targets.extend((p, False) for p in primary.glob("*.json"))
+        if legacy is not None and not _same_dir(legacy, primary):
+            targets.extend((p, True) for p in legacy.glob("*.json"))
     else:
-        targets = [lease_path(project, name)]
-        if legacy != primary:
-            targets.append(legacy / targets[0].name)
+        p = lease_path(project, name)
+        targets.append((p, False))
+        if legacy is not None and not _same_dir(legacy, primary):
+            targets.append((legacy / p.name, True))
     stopped = False
-    for path in targets:
-        lease = _read_lease(path)
+    for path, is_legacy in targets:
+        lease = _trusted_legacy_lease(path) if is_legacy else _read_lease(path)
         if not lease:
-            path.unlink(missing_ok=True)
+            if not is_legacy:
+                path.unlink(missing_ok=True)
             continue
         pid = lease.get("pid")
         if not _lease_alive(lease):

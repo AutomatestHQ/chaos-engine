@@ -65,14 +65,14 @@ def _invoke(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.Completed
 
 # A minute, then two. Covers a GitHub secondary limit and a Maven Central blip.
 _TRANSIENT_DELAYS_SECONDS = (60, 120)
-_RETRY_AFTER_RE = re.compile(r"retry-after\s*[:=]\s*([0-9]{1,4})\b", re.IGNORECASE)
+_RETRY_AFTER_RE = re.compile(r"retry-after\s*[:=]\s*([0-9]+)\b", re.IGNORECASE)
 
 
 def _retry_after_seconds(completed: subprocess.CompletedProcess[str]) -> int | None:
-    match = _RETRY_AFTER_RE.search(_output_text(completed))
-    if not match:
+    matches = _RETRY_AFTER_RE.findall(_output_text(completed))
+    if not matches:
         return None
-    return max(1, min(180, int(match.group(1))))
+    return max(1, min(180, int(matches[-1])))
 
 
 def _retry_delay_seconds(
@@ -85,7 +85,7 @@ def _retry_delay_seconds(
     if retry_after is not None:
         return retry_after
     low = _output_text(completed).casefold()
-    if "429" in low or "too many requests" in low:
+    if any(m in low for m in ("http status: 429", "status 429", "too many requests")):
         return default_delay + random.randint(0, max(0, jitter_max))
     return default_delay
 
@@ -138,7 +138,7 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
     _emit(completed)
     if _rate_limited(completed) or _fetch_flake(completed):
         for attempt, base_delay in enumerate(_TRANSIENT_DELAYS_SECONDS, start=1):
-            delay = int(round(_retry_delay_seconds(completed, base_delay)))
+            delay = _retry_delay_seconds(completed, base_delay)
             time.sleep(delay)
             completed = _retry(argv, cwd=cwd, timeout=timeout, attempt=attempt, delay=delay)
             if not _rate_limited(completed) and not _fetch_flake(completed):

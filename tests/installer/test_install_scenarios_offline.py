@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runtime.repo_layout import runtime_root  # noqa: E402
 from bash_path import posix_bash  # noqa: E402
 from test_issue33_shaft import NEW, OLD, REPO, ROOT, _ShaftServer, _modules, _pom  # noqa: E402
-from _install_scenarios_support import OFFER, OFFER_LINE, _addons, _assert_host_skills, _assert_ran, _cli, _distribution, _doctor, _env, _offer_module, _run, _seed_host_skills, _skill_project  # noqa: E402
+from _install_scenarios_support import OFFER, OFFER_LINE, _addons, _assert_host_skills, _assert_ran, _cli, _distribution, _doctor, _env, _isolate_home_env, _offer_module, _run, _seed_host_skills, _skill_project  # noqa: E402,F401
 
 
 def test_offline_reports_package_install_and_the_offer(tmp_path, monkeypatch):

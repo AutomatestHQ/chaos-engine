@@ -114,7 +114,7 @@ def _load_shard_timings(root: Path = ROOT) -> dict[str, float]:
                         if not (resolved / norm).is_file():
                             parts = Path(norm).parts
                             for end in range(len(parts) - 1, 0, -1):
-                                cand = Path(*parts[:end]).with_suffix(".py")
+                                cand = Path(*parts[: end - 1], f"{parts[end - 1]}.py")
                                 if (resolved / cand).is_file():
                                     norm = cand.as_posix()
                                     break
@@ -295,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         if parse_junit_durations is None:
             print("parse_junit_durations unavailable", file=sys.stderr)
             return 1
-        durations = parse_junit_durations([Path(p) for p in args.write_timings])
+        durations = parse_junit_durations([Path(p) for p in args.write_timings], root=args.root)
         compact = {
             k: round(float(v), 1)
             for k, v in durations.items()

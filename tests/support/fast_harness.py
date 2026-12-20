@@ -220,7 +220,7 @@ def _resolve_classname_file(classname: str, root: Path) -> str:
     """Resolve pytest JUnit classname (e.g. ``tests.scripts.test_foo.MyTest``) to real ``.py`` path."""
     parts = [p for p in classname.split(".") if p]
     for end in range(len(parts), 0, -1):
-        cand = Path(*parts[:end]).with_suffix(".py")
+        cand = Path(*parts[: end - 1], f"{parts[end - 1]}.py")
         if (root / cand).is_file():
             return cand.as_posix()
     return "/".join(parts) + ".py" if parts else ""

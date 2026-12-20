@@ -375,11 +375,27 @@ def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path: Pat
     sd = mcp_cli_lease.session_dir(repo)
     assert sd != legacy_dir
     assert sd.is_relative_to(user_state)
-    # Legacy lease in .chaos-engine-state is still discovered and cleaned up by lease_status/stop_lease
+    # Untrusted legacy lease (missing pid_start_token) is ignored and never unlinked or signaled
+    untrusted = legacy_dir / "untrusted.json"
+    untrusted.write_text(json.dumps({"pid": os.getpid(), "port": 1, "token": "t", "idle_timeout_sec": 10}), encoding="utf-8")
+    assert mcp_cli_lease._read_lease_with_fallback(repo, "untrusted")[1] is None
+    assert mcp_cli_lease.lease_status(repo) == []
+    assert untrusted.exists()
+    # Trusted owned legacy lease with non-empty pid_start_token is discovered and dead PID reaped
     stale = legacy_dir / "old.json"
-    stale.write_text(json.dumps({"pid": 99999999, "port": 1, "token": "t", "idle_timeout_sec": 10}), encoding="utf-8")
+    stale.write_text(json.dumps({"pid": 99999999, "pid_start_token": "proc:1", "port": 1, "token": "t", "idle_timeout_sec": 10}), encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(stale, 0o600)
     assert mcp_cli_lease.lease_status(repo) == []
     assert not stale.exists()
+    # Symlinked legacy directory is rejected
+    if hasattr(os, "symlink"):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        sym_repo = tmp_path / "sym-repo"
+        sym_repo.mkdir()
+        (sym_repo / ".chaos-engine-state").symlink_to(outside)
+        assert mcp_cli_lease._legacy_session_dir(sym_repo) is None
     # Project-scoped (.chaos-engine/ present) keeps in-tree state
     (repo / ".chaos-engine").mkdir()
     assert user_paths.is_user_scoped_workspace(repo) is False
