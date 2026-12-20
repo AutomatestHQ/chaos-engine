@@ -11,7 +11,9 @@ Actions target git-tracked overlay paths only — never ~/.grok/skills.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -276,26 +278,129 @@ def iter_session_files(root: Path) -> list[Path]:
     return files
 
 
+SUPPORTED_HOSTS = ("grok", "claude", "codex", "gemini", "opencode", "copilot", "cursor", "antigravity")
+
+
 def host_roots(home: Path) -> list[tuple[str, Path]]:
     return [
-        ("grok", Path(os_environ_home(home, "GROK_HOME", ".grok")) / "sessions"),
-        ("claude", Path(os_environ_home(home, "CLAUDE_CONFIG_DIR", ".claude")) / "projects"),
-        ("codex", Path(os_environ_home(home, "CODEX_HOME", ".codex")) / "sessions"),
-        ("gemini", Path(os_environ_home(home, "GEMINI_HOME", ".gemini")) / "tmp"),
-        ("gemini", Path(os_environ_home(home, "GEMINI_HOME", ".gemini")) / "sessions"),
+        ("grok", os_environ_home(home, "GROK_HOME", ".grok") / "sessions"),
+        ("claude", os_environ_home(home, "CLAUDE_CONFIG_DIR", ".claude") / "projects"),
+        ("codex", os_environ_home(home, "CODEX_HOME", ".codex") / "sessions"),
+        ("gemini", os_environ_home(home, "GEMINI_HOME", ".gemini") / "tmp"),
+        ("gemini", os_environ_home(home, "GEMINI_HOME", ".gemini") / "sessions"),
+        ("opencode", os_environ_home(home, "OPENCODE_HOME", ".local/share/opencode") / "sessions"),
+        ("copilot", os_environ_home(home, "COPILOT_HOME", ".config/github-copilot") / "sessions"),
+        ("cursor", os_environ_home(home, "CURSOR_HOME", ".cursor") / "projects"),
+        ("antigravity", os_environ_home(home, "ANTIGRAVITY_HOME", ".gemini/antigravity-cli") / "brain"),
     ]
 
 
 def os_environ_home(home: Path, env_name: str, default_name: str) -> Path:
-    import os
-
     configured = os.environ.get(env_name)
     if configured:
         return Path(configured)
-    # CLAUDE_CONFIG is a file path in mcp_policy; prefer CLAUDE_CONFIG_DIR / .claude dir.
-    if env_name == "CLAUDE_CONFIG_DIR":
-        return home / ".claude"
-    return home / default_name
+    return home / ".claude" if env_name == "CLAUDE_CONFIG_DIR" else home / default_name
+
+
+def dedupe_key_for(sid: str, off: int, line: str) -> str:
+    return hashlib.sha256(f"{sid}:{off}:{line}".encode("utf-8", errors="replace")).hexdigest()
+
+
+def _ni(v: object) -> int:
+    try: return 0 if isinstance(v, bool) or v is None else max(0, int(v))
+    except (ValueError, TypeError): return 0
+
+
+_pk = lambda d, *ks: _ni(next((d[k] for k in ks if k in d), 0))
+_TF = ("prompt_tokens", "completion_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens", "cache_read_tokens", "reasoning_tokens")
+
+
+def _mk_ev(h: str, sid: str, dk: str, mode: str, model: str, sub: bool, p: int, o: int, cw5: int, cw1h: int, cr: int, r: int) -> dict[str, object]:
+    return dict(host=h, session_id=sid, dedupe_key=dk, input_mode=mode, model=model, is_subagent=sub, **dict(zip(_TF, (max(0, p - cr - cw5 - cw1h) if mode == "INPUT_IS_TOTAL" else max(0, p), o, cw5, cw1h, cr, r))))
+
+
+def iter_jsonl_with_offsets(path: Path, start_offset: int = 0) -> tuple[list[tuple[int, str, dict[str, object]]], int]:
+    rows: list[tuple[int, str, dict[str, object]]] = []
+    try:
+        pos = start_offset if 0 <= start_offset <= path.stat().st_size else 0
+        with path.open("rb") as fh:
+            fh.seek(pos)
+            while (raw := fh.readline()) and raw.endswith(b"\n"):
+                lo, pos = pos, fh.tell(); ln = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                if not ln.strip(): continue
+                try: obj = json.loads(ln)
+                except json.JSONDecodeError: continue
+                if isinstance(obj, dict): rows.append((lo, ln, obj))
+    except OSError: return [], start_offset
+    return rows, pos
+
+
+def opencode_bridge_esm() -> str:
+    return "import { appendFileSync } from 'node:fs';\nexport const recordUsage = (o, e) => appendFileSync(o, JSON.stringify({host:'opencode',session_id:e.sessionID,model:e.modelID,tokens:{input:e.tokens?.input??0,output:e.tokens?.output??0,reasoning:e.tokens?.reasoning??0,cache:{read:e.tokens?.cache?.read??0,write:e.tokens?.cache?.write??0}}})+'\\n');\n"
+
+
+def _extract_claude_file(path: Path, sid: str, start_offset: int, is_sub: bool, up: dict[object, dict[str, object]]) -> int:
+    recs, new_off = iter_jsonl_with_offsets(path, start_offset)
+    for off, raw, row in recs:
+        msg = row.get("message") if isinstance(row.get("message"), dict) else {}
+        model, u = str(msg.get("model") or row.get("model") or ""), (msg.get("usage") if isinstance(msg.get("usage"), dict) else row.get("usage"))
+        if model == "<synthetic>" or str(row.get("source") or "").casefold() == "synthetic" or not isinstance(u, dict): continue
+        cc = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else {}
+        cw5, cw1h = _ni(cc.get("ephemeral_5m_input_tokens")), _ni(cc.get("ephemeral_1h_input_tokens"))
+        cnt = (_ni(u.get("input_tokens")), _ni(u.get("output_tokens")), cw5 if (cw5 or cw1h) else _ni(u.get("cache_creation_input_tokens")), cw1h, _ni(u.get("cache_read_input_tokens")), _ni(u.get("reasoning_tokens")))
+        if not sum(cnt): continue
+        mid, rid, dk = msg.get("id") or row.get("message_id"), row.get("requestId") or row.get("request_id"), dedupe_key_for(sid, off, raw)
+        k: object = (str(mid), str(rid)) if (mid or rid) else dk; prev = up.get(k)
+        ev = _mk_ev("claude", sid, dk if prev is None else str(prev["dedupe_key"]), "INPUT_IS_UNCACHED", model, is_sub, *cnt)
+        if prev is not None:
+            for fk in _TF: ev[fk] = max(_ni(prev.get(fk)), _ni(ev[fk]))
+        up[k] = ev
+    return new_off
+
+
+def _otlp_attrs(items: object) -> dict[str, object]:
+    if isinstance(items, dict): return items
+    return {str(it["key"]): (next((it["value"][k] for k in ("intValue", "doubleValue", "stringValue", "boolValue") if k in it["value"]), it["value"]) if isinstance(it.get("value"), dict) else it.get("value")) for it in (items if isinstance(items, list) else []) if isinstance(it, dict) and "key" in it}
+
+
+def read_gemini_otlp(path: Path, *, session_id: str = "", start_offset: int = 0) -> tuple[list[dict[str, object]], int, int]:
+    sid, evs, cmp_n = (session_id or session_id_for(path, "gemini")), [], 0
+    recs, new_off = iter_jsonl_with_offsets(path, start_offset)
+    if not recs and path.suffix.casefold() == ".json":
+        try: rt = path.read_text(encoding="utf-8", errors="replace"); p = json.loads(rt); recs, new_off = ([(0, rt, p)] if isinstance(p, dict) else []), path.stat().st_size
+        except (OSError, json.JSONDecodeError): return [], 0, start_offset
+    def _v(off: int, raw: str, n: dict[str, object]) -> None:
+        nonlocal cmp_n
+        a = _otlp_attrs(n.get("attributes")); en = str(n.get("name") or n.get("event.name") or n.get("type") or a.get("event.name") or "")
+        if "chat_compression" in en: cmp_n += 1; return
+        if "token.usage" in en or "gen_ai.usage.input_tokens" in a or "input_token_count" in a:
+            cnt = (_pk(a, "gen_ai.usage.input_tokens", "input_token_count", "input"), _pk(a, "gen_ai.usage.output_tokens", "output_token_count", "output"), _pk(a, "gen_ai.usage.cache_creation.input_tokens"), 0, _pk(a, "gen_ai.usage.cache_read.input_tokens", "cached_content_token_count", "cached"), _pk(a, "gen_ai.usage.reasoning_tokens", "thoughts_token_count", "thoughts"))
+            if sum(cnt): evs.append(_mk_ev("gemini", sid, dedupe_key_for(sid, off, raw), "INPUT_IS_TOTAL", str(a.get("gen_ai.request.model") or a.get("model") or ""), False, *cnt))
+        for rk in ("resourceLogs", "scopeLogs", "logRecords", "resourceMetrics", "scopeMetrics", "metrics", "events"):
+            for it in (n.get(rk) if isinstance(n.get(rk), list) else []):
+                if isinstance(it, dict): _v(off, raw, it)
+    for off, raw, obj in recs: _v(off, raw, obj)
+    return evs, cmp_n, new_off
+
+
+def read_host_token_events(path: Path, host: str, *, session_id: str = "", start_offset: int = 0, include_subagents: bool = True) -> tuple[list[dict[str, object]], int]:
+    h = host.strip().casefold(); sid = session_id or session_id_for(path, h)
+    if h == "gemini": evs, _, off = read_gemini_otlp(path, session_id=sid, start_offset=start_offset); return evs, off
+    if h == "claude":
+        up: dict[object, dict[str, object]] = {}; off = _extract_claude_file(path, sid, start_offset, False, up)
+        if include_subagents and (sd := path.parent / path.stem / "subagents").is_dir():
+            for sp in sorted(sd.glob("*.jsonl")): _extract_claude_file(sp, f"{sid}:{sp.stem}", 0, True, up)
+        return list(up.values()), off
+    recs, off = iter_jsonl_with_offsets(path, start_offset); evs = []
+    for lo, raw, row in recs:
+        pl = row.get("payload") if isinstance(row.get("payload"), dict) else row
+        pt, info = str(pl.get("type") or row.get("type") or ""), (pl.get("info") if isinstance(pl.get("info"), dict) else {})
+        u = ((info.get("last_token_usage") or pl.get("usage") or row.get("usage")) if (h == "codex" and pt in {"token_count", "PostModelRequest"}) else (pl.get("tokens") or row.get("tokens") or pl.get("usage")) if h == "opencode" else (None if h == "codex" else (pl.get("usage") or pl.get("token_usage") or pl.get("last_token_usage") or pl.get("tokens") or row.get("usage"))))
+        if not isinstance(u, dict): continue
+        co = u.get("cache") if isinstance(u.get("cache"), dict) else {}
+        cnt = (_pk(u, "input_tokens", "prompt_tokens", "input"), _pk(u, "output_tokens", "completion_tokens", "output"), _pk(u, "cache_write_5m_tokens", "cache_creation_input_tokens") or _ni(co.get("write")), _pk(u, "cache_write_1h_tokens"), _pk(u, "cached_input_tokens", "cache_read_input_tokens", "cache_read_tokens") or _ni(co.get("read")), _pk(u, "reasoning_tokens", "reasoning"))
+        if sum(cnt): evs.append(_mk_ev(h, sid, dedupe_key_for(sid, lo, raw), "INPUT_IS_TOTAL", str(pl.get("model") or row.get("model") or ""), bool(row.get("isSubagent") or row.get("isSidechain")), *cnt))
+    return evs, off
 
 
 def collect(home: Path, out: Path) -> dict[str, object]:

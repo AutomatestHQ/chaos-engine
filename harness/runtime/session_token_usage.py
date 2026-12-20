@@ -15,7 +15,15 @@ import sys
 import time
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+CACHE_WRITE_5M_MULT = 1.25
+CACHE_WRITE_1H_MULT = 2.0
+CACHE_READ_MULT = 0.10
+RECORD_MODEL_ID_ENV = "CHAOSHUB_RECORD_MODEL_ID"
+MODEL_TIERS = frozenset({"frontier", "strong", "balanced", "fast", "local", "unknown"})
+INPUT_IS_TOTAL_HOSTS = frozenset({"codex", "openai", "gemini", "opencode", "copilot", "cursor", "antigravity"})
+INPUT_IS_UNCACHED_HOSTS = frozenset({"claude", "anthropic"})
+TIER_RATES_USD_PER_M: dict[str, tuple[float, float]] = {"frontier": (15.0, 75.0), "strong": (3.0, 15.0), "balanced": (1.5, 7.5), "fast": (0.8, 4.0), "local": (0.0, 0.0)}
 CHANNELS = frozenset({"local", "cloud"})
 # Coarse enums only — never persist vendor/model identifiers.
 RUNTIME_CLASSES = frozenset(
@@ -62,34 +70,45 @@ def _ledger_path(session_id: str, project: Path | None = None) -> Path:
     return _state_dir(project) / f"{safe}.json"
 
 
+def record_model_id_enabled() -> bool: return os.environ.get(RECORD_MODEL_ID_ENV) == "1"
+
+
+def classify_model_tier(model_id: str | None = None, explicit_tier: str | None = None) -> str:
+    if explicit_tier and explicit_tier in MODEL_TIERS and explicit_tier != "unknown": return explicit_tier
+    m = str(model_id or "").strip().casefold()
+    if not m: return "unknown"
+    for tier, keys in (("frontier", ("opus", "o1", "o3", "gpt-5", "pro")), ("strong", ("sonnet", "codex", "gpt-4o", "gemini-2.5", "gemini-2.0")), ("fast", ("haiku", "mini", "flash", "lite", "small")), ("local", ("local", "qwen", "llama", "ollama", "gemma", "deepseek-r1"))):
+        if any(k in m for k in keys): return tier
+    return "balanced" if "-" in m else "unknown"
+
+
+def normalize_input_tokens(raw_input: int, *, cache_read: int = 0, cache_write_5m: int = 0, cache_write_1h: int = 0, host: str = "", input_mode: str = "") -> int:
+    mode = (input_mode or "").upper()
+    tot = mode == "INPUT_IS_TOTAL" or (not mode and host.casefold() in INPUT_IS_TOTAL_HOSTS)
+    v = max(0, int(raw_input))
+    return max(0, v - max(0, int(cache_read)) - max(0, int(cache_write_5m)) - max(0, int(cache_write_1h))) if tot else v
+
+
+def compute_event_cost(*, channel: str, prompt_tokens: int, completion_tokens: int, cache_write_5m_tokens: int = 0, cache_write_1h_tokens: int = 0, cache_read_tokens: int = 0, reasoning_tokens: int = 0, model_tier: str = "unknown", input_usd_per_m: float | None = None, output_usd_per_m: float | None = None, subscription: bool = False) -> tuple[float | None, float | None]:
+    if channel == "local" and input_usd_per_m is None and output_usd_per_m is None: return 0.0, 0.0
+    rate = (input_usd_per_m, output_usd_per_m) if (input_usd_per_m is not None and output_usd_per_m is not None) else TIER_RATES_USD_PER_M.get(model_tier)
+    if rate is None: return None, None
+    shadow = round(((prompt_tokens + cache_write_5m_tokens * CACHE_WRITE_5M_MULT + cache_write_1h_tokens * CACHE_WRITE_1H_MULT + cache_read_tokens * CACHE_READ_MULT) * float(rate[0]) + (completion_tokens + reasoning_tokens) * float(rate[1])) / 1e6, 8)
+    return (0.0 if subscription else shadow), shadow
+
+
 def _empty_ledger(session_id: str) -> dict[str, object]:
-    return {
-        "schemaVersion": SCHEMA_VERSION,
-        "sessionId": session_id,
-        "events": [],
-        "totals": {
-            "localPromptTokens": 0,
-            "localCompletionTokens": 0,
-            "cloudPromptTokens": 0,
-            "cloudCompletionTokens": 0,
-        },
-    }
+    return {"schemaVersion": SCHEMA_VERSION, "sessionId": session_id, "rev": 0, "synced_rev": 0, "events": [], "totals": {"localPromptTokens": 0, "localCompletionTokens": 0, "cloudPromptTokens": 0, "cloudCompletionTokens": 0, "cacheWrite5mTokens": 0, "cacheWrite1hTokens": 0, "cacheReadTokens": 0, "reasoningTokens": 0, "shadowCostUsd": 0.0, "costUsd": None}}
 
 
 def _load(session_id: str, project: Path | None = None) -> dict[str, object]:
     path = _ledger_path(session_id, project)
-    if not path.is_file():
-        return _empty_ledger(_safe_session_id(session_id))
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"session token ledger unreadable: {error}") from error
-    if not isinstance(raw, dict) or raw.get("schemaVersion") != SCHEMA_VERSION:
-        raise ValueError("session token ledger schema mismatch")
-    events = raw.get("events")
-    if not isinstance(events, list):
-        raise ValueError("session token ledger events must be a list")
-    return raw
+    if not path.is_file(): return _empty_ledger(_safe_session_id(session_id))
+    try: raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e: raise ValueError(f"session token ledger unreadable: {e}") from e
+    if not isinstance(raw, dict) or raw.get("schemaVersion") not in (1, SCHEMA_VERSION): raise ValueError("session token ledger schema mismatch")
+    if not isinstance(raw.get("events"), list): raise ValueError("session token ledger events must be a list")
+    raw["schemaVersion"] = SCHEMA_VERSION; raw.setdefault("rev", 0); raw.setdefault("synced_rev", 0); return raw
 
 
 def _write(ledger: dict[str, object], project: Path | None = None) -> Path:
@@ -110,60 +129,76 @@ def _as_nonneg_int(value: object, field: str) -> int:
     return value
 
 
-def record(
-    session_id: str,
-    *,
-    channel: str,
-    prompt_tokens: int,
-    completion_tokens: int,
-    runtime_class: str = "unknown",
-    project: Path | None = None,
-) -> dict[str, object]:
-    """Append one usage event and refresh totals. Privacy-safe fields only."""
-    if channel not in CHANNELS:
-        raise ValueError("channel must be local or cloud")
-    if runtime_class not in RUNTIME_CLASSES:
-        raise ValueError("unsupported runtime class")
-    prompt = _as_nonneg_int(prompt_tokens, "prompt_tokens")
-    completion = _as_nonneg_int(completion_tokens, "completion_tokens")
-    if prompt == 0 and completion == 0:
-        raise ValueError("at least one of prompt_tokens or completion_tokens must be > 0")
-    ledger = _load(session_id, project)
-    events = ledger.get("events")
-    if not isinstance(events, list):
-        raise TypeError("ledger events must be a list")
-    events.append(
-        {
-            "channel": channel,
-            "runtimeClass": runtime_class,
-            "promptTokens": prompt,
-            "completionTokens": completion,
-        }
-    )
-    totals = {
-        "localPromptTokens": 0,
-        "localCompletionTokens": 0,
-        "cloudPromptTokens": 0,
-        "cloudCompletionTokens": 0,
-    }
-    for event in events:
-        if not isinstance(event, dict):
-            continue
-        ch = event.get("channel")
-        pt = event.get("promptTokens")
-        ct = event.get("completionTokens")
-        if not isinstance(pt, int) or not isinstance(ct, int):
-            continue
-        if ch == "local":
-            totals["localPromptTokens"] += pt
-            totals["localCompletionTokens"] += ct
-        elif ch == "cloud":
-            totals["cloudPromptTokens"] += pt
-            totals["cloudCompletionTokens"] += ct
-    ledger["totals"] = totals
-    path = _write(ledger, project)
-    ledger["path"] = str(path)
+_TC = ("promptTokens", "completionTokens", "cache_write_5m_tokens", "cache_write_1h_tokens", "cache_read_tokens", "reasoning_tokens")
+_TMAP = (("cache_write_5m_tokens", "cacheWrite5mTokens"), ("cache_write_1h_tokens", "cacheWrite1hTokens"), ("cache_read_tokens", "cacheReadTokens"), ("reasoning_tokens", "reasoningTokens"))
+
+
+def _recompute_totals(events: list[object]) -> dict[str, object]:
+    t: dict[str, object] = {"localPromptTokens": 0, "localCompletionTokens": 0, "cloudPromptTokens": 0, "cloudCompletionTokens": 0, **{v: 0 for _, v in _TMAP}, "shadowCostUsd": 0.0, "costUsd": None}
+    cs, hc = 0.0, False
+    for e in events:
+        if not isinstance(e, dict): continue
+        ch, pt, ct = e.get("channel"), e.get("promptTokens"), e.get("completionTokens")
+        if isinstance(pt, int) and isinstance(ct, int) and ch in CHANNELS:
+            t[f"{ch}PromptTokens"] = int(t[f"{ch}PromptTokens"]) + pt; t[f"{ch}CompletionTokens"] = int(t[f"{ch}CompletionTokens"]) + ct
+        for ek, tk in _TMAP:
+            if isinstance((v := e.get(ek)), int) and not isinstance(v, bool): t[tk] = int(t[tk]) + v
+        if isinstance((sc := e.get("shadow_cost_usd")), (int, float)) and not isinstance(sc, bool): t["shadowCostUsd"] = round(float(t["shadowCostUsd"]) + float(sc), 8)
+        if isinstance((cu := e.get("cost_usd")), (int, float)) and not isinstance(cu, bool): cs += float(cu); hc = True
+    t["costUsd"] = round(cs, 8) if hc else None; return t
+
+
+def record(session_id: str, *, channel: str, prompt_tokens: int, completion_tokens: int, runtime_class: str = "unknown", ticket_key: str = "UNTRACKED", cache_write_5m_tokens: int = 0, cache_write_1h_tokens: int = 0, cache_read_tokens: int = 0, reasoning_tokens: int = 0, model_id: str | None = None, model_tier: str | None = None, subscription: bool = False, is_subagent: bool = False, input_usd_per_m: float | None = None, output_usd_per_m: float | None = None, dedupe_key: str = "", project: Path | None = None) -> dict[str, object]:
+    if channel not in CHANNELS: raise ValueError("channel must be local or cloud")
+    if runtime_class not in RUNTIME_CLASSES: raise ValueError("unsupported runtime class")
+    cnt = dict(zip(_TC, (_as_nonneg_int(v, k) for k, v in (("prompt_tokens", prompt_tokens), ("completion_tokens", completion_tokens), ("cache_write_5m_tokens", cache_write_5m_tokens), ("cache_write_1h_tokens", cache_write_1h_tokens), ("cache_read_tokens", cache_read_tokens), ("reasoning_tokens", reasoning_tokens)))))
+    if not sum(cnt.values()): raise ValueError("at least one token counter must be > 0")
+    tier = classify_model_tier(model_id, model_tier)
+    ckw = dict(channel=channel, model_tier=tier, input_usd_per_m=input_usd_per_m, output_usd_per_m=output_usd_per_m, subscription=subscription)
+    cu, su = compute_event_cost(**{k: cnt[k] for k in _TC[2:]}, prompt_tokens=cnt["promptTokens"], completion_tokens=cnt["completionTokens"], **ckw)
+    ledger = _load(session_id, project); events = ledger.get("events")
+    if not isinstance(events, list): raise TypeError("ledger events must be a list")
+    ev: dict[str, object] = {"channel": channel, "runtimeClass": runtime_class, **cnt, "ticket_key": str(ticket_key or "UNTRACKED").strip() or "UNTRACKED", "model_tier": tier, "cost_usd": cu, "shadow_cost_usd": su, "is_subagent": bool(is_subagent)}
+    if record_model_id_enabled() and model_id: ev["model_id"] = str(model_id).strip()[:96]
+    if dedupe_key: ev["dedupe_key"] = str(dedupe_key)[:128]
+    changed, prev = True, next((i for i in events if dedupe_key and isinstance(i, dict) and i.get("dedupe_key") == ev["dedupe_key"]), None)
+    if prev is not None:
+        m = {**prev, **{k: max(int(prev.get(k) or 0), cnt[k]) for k in _TC}}
+        m["cost_usd"], m["shadow_cost_usd"] = compute_event_cost(**{k: int(m[k]) for k in _TC[2:]}, prompt_tokens=int(m["promptTokens"]), completion_tokens=int(m["completionTokens"]), **ckw)
+        changed = any(m.get(k) != prev.get(k) for k in (*_TC, "cost_usd", "shadow_cost_usd"))
+        prev.update(m)
+        if changed: ledger["rev"] = int(ledger.get("rev") or 0) + 1; prev["rev"] = ledger["rev"]
+    else:
+        ledger["rev"] = int(ledger.get("rev") or 0) + 1; ev["rev"] = ledger["rev"]; events.append(ev)
+    ledger["totals"] = _recompute_totals(events)
+    ledger["path"] = str(_write(ledger, project) if changed else _ledger_path(session_id, project))
+    if changed and os.environ.get("CHAOSHUB_URL", "").strip():
+        try:
+            try: import runtime.chaoshub_sync as _cs
+            except ImportError: import chaoshub_sync as _cs  # type: ignore[no-redef]
+            _cs.request_sync(project)
+        except Exception: pass
     return ledger
+
+
+def unsynced_ledgers(project: Path | None = None, *, limit: int = 500) -> list[dict[str, object]]:
+    cap, folder, allow_mid, batch = max(1, min(int(limit), 500)), _state_dir(project), record_model_id_enabled(), []
+    if not folder.is_dir(): return []
+    for path in sorted(folder.glob("*.json")):
+        if path.name.endswith((".tool-receipt.json", ".tmp")): continue
+        try: doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError): continue
+        if not isinstance(doc, dict) or (rev := int(doc.get("rev") or 0)) <= (sy := int(doc.get("synced_rev") or 0)): continue
+        evs = [{k: v for k, v in e.items() if allow_mid or k not in ("model_id", "modelId")} for e in (doc.get("events") if isinstance(doc.get("events"), list) else []) if isinstance(e, dict) and int(e.get("rev") or 0) > sy]
+        batch.append({"sessionId": str(doc.get("sessionId") or path.stem), "schemaVersion": SCHEMA_VERSION, "rev": rev, "synced_rev": sy, "totals": doc.get("totals") or {}, "events": evs})
+        if len(batch) >= cap: break
+    return batch
+
+
+def mark_synced(session_id: str, synced_rev: int, *, project: Path | None = None) -> dict[str, object]:
+    ledger = _load(session_id, project)
+    ledger["synced_rev"] = max(int(ledger.get("synced_rev") or 0), min(int(synced_rev), int(ledger.get("rev") or 0)))
+    _write(ledger, project); return ledger
 
 
 def estimate_cost_usd(
@@ -219,12 +254,15 @@ def summarize(session_id: str, project: Path | None = None) -> dict[str, object]
     return {
         "schemaVersion": SCHEMA_VERSION,
         "sessionId": _safe_session_id(session_id),
+        "rev": int(ledger.get("rev") or 0),
+        "synced_rev": int(ledger.get("synced_rev") or 0),
         "eventCount": len(events) if isinstance(events, list) else 0,
         "totals": totals,
         "cost": cost,
         "runtimeClasses": runtime_classes,
+        "modelTiers": sorted({str(e.get("model_tier")) for e in events if isinstance(e, dict) and e.get("model_tier") in MODEL_TIERS}),
         "privacy": {
-            "storesModelIds": False,
+            "storesModelIds": record_model_id_enabled(),
             "storesProviderNames": False,
             "storesPrompts": False,
             "storesPaths": False,
