@@ -200,6 +200,8 @@ class TestSkillAskWave1(unittest.TestCase):
             self.assertEqual(len(AQ.check_bbox_overlaps([{"page": 1, "x0": 0, "y0": 0, "x1": 10, "y1": 10}, {"page": 1, "x0": 5, "y0": 5, "x1": 12, "y1": 12}])), 1)
             pdf = d / "ok.pdf"
             pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+            self.assertFalse(AQ.check_artifact(pdf)["ok"])
+            pdf.write_bytes(b"%PDF-1.4\nxref\n0 1\nstartxref\n9\n%%EOF\n")
             self.assertTrue(AQ.check_artifact(pdf)["ok"])
             good_spec = "Update scripts/ci/artifact_qa.py at d2c53edf to validate xlsx errors, pptx math, docx zoom, pdf bounds, and exit code 1."
             qs = ["Where is artifact_qa.py?", "Which xlsx errors?", "How about pptx math?", "Does docx zoom pass?", "What exit code?"]
