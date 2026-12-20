@@ -873,10 +873,9 @@ def _scope_antigravity_env_session(sid: str) -> str:
     try:
         pa = _ce_load_module("_ce_prompt_and_ast_rj", helper)
         parent = pa.antigravity_parent_session_id(sid)
-    except Exception:
+    except (OSError, ImportError, AttributeError):
         return sid
     if not parent or parent == sid:
         return sid
     digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:24]
     return f"{parent}:agent:{digest}"
-

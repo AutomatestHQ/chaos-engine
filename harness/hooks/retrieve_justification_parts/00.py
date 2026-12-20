@@ -780,9 +780,9 @@ def _session_key(session_id: str | None) -> str:
     if not str(session_id or "").strip():
         for key in _SESSION_ENV_KEYS:
             if val := os.environ.get(key, "").strip():
-                session_id = _scope_antigravity_env_session(val) if key == "ANTIGRAVITY_CONVERSATION_ID" else val
+                session_id = val
                 break
-    text = str(session_id or "").strip()
+    text = _scope_antigravity_env_session(str(session_id or "").strip())
     if not text:
         return _ANONYMOUS_SESSION
     if len(text) > 128:
