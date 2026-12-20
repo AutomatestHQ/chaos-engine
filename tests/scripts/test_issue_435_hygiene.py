@@ -754,7 +754,7 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     assert missing == []
 
 
-def test_bare_exec_module_scans_addons_and_installer_skips_bootstrap(tmp_path: Path) -> None:
+def test_bare_exec_module_scans_addons_and_installer_incl_bootstrap(tmp_path: Path) -> None:
     bare_src = (
         "import importlib.util\n"
         "def load(p):\n"
@@ -765,6 +765,7 @@ def test_bare_exec_module_scans_addons_and_installer_skips_bootstrap(tmp_path: P
     )
     for rel in (
         "addons/sample/mod.py",
+        "harness/runtime/ce_ui.py",
         "installer/install_parts/09.py",
         "installer/bootstrap.py",
         "installer/bootstrap_parts/00.py",
@@ -794,9 +795,10 @@ def test_bare_exec_module_scans_addons_and_installer_skips_bootstrap(tmp_path: P
     assert "addons/sample/mod.py:5:exec_module" in hits
     assert "addons/sample/two.py:13:exec_module" in hits
     assert "addons/sample/two.py:7:exec_module" not in hits
+    assert "harness/runtime/ce_ui.py:5:exec_module" in hits
     assert "installer/install_parts/09.py:5:exec_module" in hits
-    assert not any(h.startswith("installer/bootstrap.py:") for h in hits)
-    assert not any(h.startswith("installer/bootstrap_parts/") for h in hits)
+    assert "installer/bootstrap.py:5:exec_module" in hits
+    assert "installer/bootstrap_parts/00.py:5:exec_module" in hits
     assert hygiene.bare_exec_module(ROOT) == []
 
 
