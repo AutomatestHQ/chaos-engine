@@ -336,44 +336,42 @@ TESTING_RULE_PATHS = (
 )
 
 
-def testing_rule_text(relative: str) -> str:
-    """Host-native path scope plus the same short testing rules."""
-    shared = (
+from collections import namedtuple
+ScopedRuleSpec = namedtuple("ScopedRuleSpec", ("slug", "description", "globs", "body"))
+
+
+TESTING_RULE_SPEC = ScopedRuleSpec(
+    slug="testing",
+    description="Path-scoped testing rules",
+    globs=("tests/**", "src/test/**", "*test*.*"),
+    body=(
         "# Testing\n\n"
         "Map every acceptance criterion to a check that can fail.\n"
         "An input-bearing criterion needs an invalid partition or a boundary check.\n"
         "Do not overwrite a human-edited test unless the owner named that file.\n"
         "Cite only symbols that exist in the tree. Technique notes: "
         "`.chaos-engine/references/test-design.md`.\n"
-    )
-    scope = 'tests/**,src/test/**,*test*.*'
-    if relative.endswith("testing.instructions.md"):
+    ),
+)
+
+
+def render_scoped_rule(spec: ScopedRuleSpec, relative: str) -> str:
+    """Render *spec* using the frontmatter syntax required by *relative*'s host."""
+    scope = ",".join(spec.globs)
+    if relative.endswith(f"{spec.slug}.instructions.md"):
         front = f'---\napplyTo: "{scope}"\n---\n\n'
     elif relative.startswith(".agents/rules/"):
-        front = (
-            "---\n"
-            "trigger: glob\n"
-            f'globs: "{scope}"\n'
-            "description: Path-scoped testing rules\n"
-            "---\n\n"
-        )
-    elif relative.endswith("testing.md"):
-        front = (
-            "---\npaths:\n"
-            '  - "tests/**"\n'
-            '  - "src/test/**"\n'
-            '  - "*test*.*"\n'
-            "---\n\n"
-        )
+        front = f'---\ntrigger: glob\nglobs: "{scope}"\ndescription: {spec.description}\n---\n\n'
+    elif relative.endswith(f"{spec.slug}.md"):
+        front = "---\npaths:\n" + "".join(f'  - "{g}"\n' for g in spec.globs) + "---\n\n"
     else:
-        front = (
-            "---\n"
-            "description: Path-scoped testing rules\n"
-            f'globs: "{scope}"\n'
-            "alwaysApply: false\n"
-            "---\n\n"
-        )
-    return front + shared
+        front = f'---\ndescription: {spec.description}\nglobs: "{scope}"\nalwaysApply: false\n---\n\n'
+    return front + spec.body
+
+
+def testing_rule_text(relative: str) -> str:
+    """Host-native path scope plus the same short testing rules."""
+    return render_scoped_rule(TESTING_RULE_SPEC, relative)
 
 
 def testing_rule_bytes(relative: str, before: bytes | None, *, keep_edits: bool = True) -> bytes:

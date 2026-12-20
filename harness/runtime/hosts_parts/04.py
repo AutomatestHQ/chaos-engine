@@ -622,12 +622,19 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
                 windows=True, host=host, managed_python=managed_python, event="SessionStart",
             )
         if (native == "SessionEnd" and host in {"codex", "grok"}) or (
-            native == "Interrupt" and host == "codex"
+            native == "Interrupt" and host in {"codex", "claude"}
         ):
             # SessionEnd and Interrupt accept at most 3 seconds.
             command["timeout"] = 3
         if host == "grok" and native == "PreToolUse":
             command["failClosed"] = True
+        if host == "claude" and native in {
+            "PreToolUse",
+            "PreSkillShellCommand",
+            "UserPromptExpansion",
+            "PermissionRequest",
+        }:
+            command["onFailure"] = "block"
         group = {"hooks": [command]}
         if native == "PreToolUse":
             group["matcher"] = PRE_TOOL_MATCHER

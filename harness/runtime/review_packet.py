@@ -520,3 +520,18 @@ def strong_tier_review_problems(
         if writer_alias and reviewer_alias and writer_alias == reviewer_alias and not owner_opt_in_ref.strip():
             problems.append("same-alias review rejected without owner_opt_in_ref")
     return problems
+
+
+def filter_and_cap_findings(fs,*,compiler_diagnostics=(),max_important=32)->dict:
+ dn=[str(d).casefold() for d in compiler_diagnostics if d];imp,dem,sk,adv=[],[],[],[]
+ for it in fs:
+  if any(d in f"{it.get('message','')} {it.get('rule_id','')}".casefold() for d in dn):sk+=[it];continue
+  if str(it.get("tier","important")).casefold()!="important":adv+=[it];continue
+  s=str(it.get("failure_scenario","")).strip()
+  bad=not s or s.casefold() in {"n/a","na","none","style","nit","tbd","todo","-"} or len(s)<10 or len(imp)>=max_important
+  (dem if bad else imp).append({**it,"tier":"nit"} if bad else it)
+ return {"important":imp,"demoted":dem,"skipped_compiler":sk,"advisory":adv}
+def check_model_switch_drift(rev,*,writer_models=(),switches=())->dict:
+ sn={str(m).casefold() for m in writer_models if m}|{str(s.get(k)).casefold() for s in switches for k in ("from_model","to_model") if s.get(k)}
+ return {"same_model_as_writer":str(rev or "").casefold() in sn,"writer_models":sorted(sn)}
+from runtime.review_backtest import dispatch_staggered_wave

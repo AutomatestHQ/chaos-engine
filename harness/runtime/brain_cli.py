@@ -592,11 +592,17 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
             for item in report["findings"]:
                 print(f"  [{item['severity']}] {item['rule']}: {item['path']} ({item['detail']})")
         return 0 if report["ok"] else 1
+    dm = load_mod("_ce_dr", runtime_module(installed_root, "host_spec_drift.py"))
+    if "--host-spec-drift" in rem:
+        rep = dm.audit_host_spec_drift(proj / "harness/runtime")
+        print(json.dumps(rep) if "--json" in rem else f"drift:{rep['status']}")
+        return 0 if rep["ok"] else 1
     rc = 0
     for inst in (installed_root / "install.py", installed_root.parent / "installer" / "install.py"):
         if inst.is_file():
             rc = subprocess.call([sys.executable, str(inst), "doctor", "--project", str(proj), *rem])  # nosec B603
             break
+    for w in dm.check_claude_env_and_rules(proj): print(f"  [warn] {w}")
     pane_mod = runtime_module(installed_root, "plan_pane.py")
     if pane_mod.is_file():
         try:

@@ -135,10 +135,16 @@ def format_pacing_context(
     elapsed_m = float(snapshot.get("elapsed_seconds") or 0.0) / 60.0
     budget_m = float(snapshot.get("budget_seconds") or 0.0) / 60.0
     mode = str(snapshot.get("pacing_directive") or "use_available_resources")
-    return (
-        f"[ce-pacing elapsed={elapsed_m:.1f}m/{budget_m:.0f}m ({float(ratio):.2f}) "
-        f"iter={iterations_used}/{max_iterations} mode={mode}]"
-    )
+    extra = (f" ac={ac:.0f}%" + ("(ckpt)" if ac >= 85 else "") if isinstance((ac := snapshot.get("autocompact_used_pct")), (int, float)) else "") + (f" miss={str(snapshot['last_miss_cause'])[:24]}" if snapshot.get("last_miss_cause") else "")
+    return f"[ce-pacing elapsed={elapsed_m:.1f}m/{budget_m:.0f}m ({float(ratio):.2f}) iter={iterations_used}/{max_iterations} mode={mode}{extra}]"
+def compute_stop_state_hash(t,d,g)->str:return hashlib.sha256(json.dumps([t or "none",sorted(map(str,d)),g or "no-git"]).encode()).hexdigest()[:16]
+def has_active_session_crons(p)->bool:return isinstance(p,Mapping) and bool(p.get("session_crons"))
+def check_stop_circuit_breaker(sd:Path,sid:str,*,task_id="none",unpaid_duties=(),git_tree_digest="",max_strikes=3)->dict:
+ sf="".join(c for c in sid if c.isalnum() or c in "._-")[:64] or "d";sh=compute_stop_state_hash(task_id,unpaid_duties,git_tree_digest);fp=Path(sd)/f"stop-breaker-{sf}.json"
+ try:pr=json.loads(fp.read_text(encoding="utf-8"))
+ except (OSError,ValueError):pr={}
+ st=int(pr.get("strikes") or 0)+1 if isinstance(pr,dict) and pr.get("state_hash")==sh else 1;tr=st>=max_strikes;rec={"state_hash":sh,"strikes":st,"unpaid_duties":sorted(map(str,unpaid_duties))}
+ fp.parent.mkdir(parents=True,exist_ok=True);tp=fp.with_suffix(".tmp");tp.write_text(json.dumps(rec),encoding="utf-8");os.replace(tp,fp);return {**rec,"allow_stop":tr,"reason":"stop_circuit_breaker_tripped" if tr else f"strike_{st}/{max_strikes}"}
 
 
 def evaluate_continuation(
@@ -153,6 +159,7 @@ def evaluate_continuation(
     user_aborted: bool = False,
     compaction_pending: bool = False,
     env_unavailable: bool = False,
+    session_crons: Sequence[Any] = (),
     resume_text: str = "",
 ) -> dict[str, Any]:
     """Single provider-neutral continuation decision function (REQ-5).
@@ -169,6 +176,8 @@ def evaluate_continuation(
         return {"continue_loop": False, "exit_code": 0, "reason": "foreign_session_ledger", "prompt": ""}
     if user_aborted:
         return {"continue_loop": False, "exit_code": 0, "reason": "user_aborted", "prompt": ""}
+    if session_crons:
+        return {"continue_loop": False, "exit_code": 0, "reason": "session_crons_active", "prompt": ""}
     if compaction_pending:
         return {"continue_loop": False, "exit_code": 0, "reason": "compaction_pending", "prompt": ""}
     if env_unavailable:

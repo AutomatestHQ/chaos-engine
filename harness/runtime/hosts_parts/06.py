@@ -24,11 +24,12 @@ def known_legacy_guard(project: Path, current: bytes) -> bool:
     )
 
 
-def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None:
+def role_adapter_desired(relative: str, *, legacy: bool = False, pre_ccbp: bool = False) -> bytes | None:
     """Return the candidate fully-owned role adapter bytes for one managed path.
 
     Role adapters load the ~2 KB delegate card, not the full router (#6176).
     ``legacy=True`` renders the pre-#6176 router-loading image for upgrades.
+    ``pre_ccbp=True`` renders the pre-#1043 image without Claude hardening keys.
     """
     roles = {
         "orchestrator": (
@@ -98,21 +99,26 @@ def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None
         f"{process_owner} {responsibility}"
     )
     if host in {"claude", "grok"} and kind == "md":
+        hardened = host == "claude" and not (legacy or pre_ccbp)
         if role == "scout":
+            mcp = "mcpServers: []\nomitClaudeMd: true\npermissionMode: plan\n" if hardened else "mcpInheritance: none\n"
             return (
                 f"---\nname: chaos-engine-{role}\ndescription: {responsibility}\n"
                 "tools: WebSearch, WebFetch, web_search, web_fetch\n"
                 "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n"
-                f"mcpInheritance: none\n---\n\n{body}\n"
+                f"{mcp}---\n\n{body}\n"
             ).encode()
         tools = (
             "Read, Grep, Glob, Bash"
             if role == "reviewer"
             else "Read, Grep, Glob, Bash, Write, Edit"
         )
+        extra = ""
+        if hardened and role in {"reviewer", "mechanical-helper"}:
+            extra = "omitClaudeMd: true\n" + ("permissionMode: plan\n" if role == "reviewer" else "")
         return (
             f"---\nname: chaos-engine-{role}\ndescription: {responsibility}\n"
-            f"tools: {tools}\n---\n\n{body}\n"
+            f"tools: {tools}\n{extra}---\n\n{body}\n"
         ).encode()
     if host == "codex" and kind == "toml":
         sandbox = 'sandbox_mode = "read-only"\n' if role in {"reviewer", "scout"} else ""
@@ -248,7 +254,8 @@ def upgrade_before_images(
         if relative in ROLE_ADAPTER_PATHS:
             desired = role_adapter_desired(relative)
             legacy = role_adapter_desired(relative, legacy=True)
-            if isinstance(observed, bytes) and observed in {desired, legacy} - {None}:
+            prior = role_adapter_desired(relative, pre_ccbp=True)
+            if isinstance(observed, bytes) and observed in {desired, legacy, prior} - {None}:
                 continue
             if keep_edits:
                 if kept_edited is not None:
