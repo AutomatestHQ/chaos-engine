@@ -15,10 +15,12 @@ import sys
 import time
 from pathlib import Path
 
-try:
-    from runtime import atomic_io
-except ImportError:
-    import atomic_io  # type: ignore[no-redef]
+def _atomic_io():
+    try:
+        from runtime import atomic_io as _aio
+    except ImportError:
+        import atomic_io as _aio  # type: ignore[no-redef]
+    return _aio
 
 SCHEMA_VERSION = 2
 CACHE_WRITE_5M_MULT = 1.25
@@ -119,7 +121,7 @@ def _load(session_id: str, project: Path | None = None) -> dict[str, object]:
 def _write(ledger: dict[str, object], project: Path | None = None) -> Path:
     session_id = str(ledger["sessionId"])
     path = _ledger_path(session_id, project)
-    atomic_io.atomic_write_json(path, ledger, indent=2, sort_keys=True)
+    _atomic_io().atomic_write_json(path, ledger, indent=2, sort_keys=True)
     return path
 
 
@@ -162,7 +164,7 @@ def record(session_id: str, *, channel: str, prompt_tokens: int, completion_toke
     if record_model_id_enabled() and model_id: ev["model_id"] = str(model_id).strip()[:96]
     if dedupe_key: ev["dedupe_key"] = str(dedupe_key)[:128]
     lpath = _ledger_path(session_id, project)
-    with atomic_io.file_lock(lpath):
+    with _atomic_io().file_lock(lpath):
         ledger = _load(session_id, project); events = ledger.get("events")
         if not isinstance(events, list): raise TypeError("ledger events must be a list")
         changed, prev = True, next((i for i in events if dedupe_key and isinstance(i, dict) and i.get("dedupe_key") == ev["dedupe_key"]), None)
@@ -202,7 +204,7 @@ def unsynced_ledgers(project: Path | None = None, *, limit: int = 500) -> list[d
 
 
 def mark_synced(session_id: str, synced_rev: int, *, project: Path | None = None) -> dict[str, object]:
-    with atomic_io.file_lock(_ledger_path(session_id, project)):
+    with _atomic_io().file_lock(_ledger_path(session_id, project)):
         ledger = _load(session_id, project)
         ledger["synced_rev"] = max(int(ledger.get("synced_rev") or 0), min(int(synced_rev), int(ledger.get("rev") or 0)))
         _write(ledger, project)
