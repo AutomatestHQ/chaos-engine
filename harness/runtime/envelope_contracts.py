@@ -164,3 +164,14 @@ class KeyedLanes:
                 self._attempts.pop(slot, None)
                 self._save()
             return res
+
+
+def main(argv: list[str] | None = None) -> int:
+    import json, sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] != ["strip"]:
+        print("usage: tool.py envelope strip [json]", file=sys.stderr)
+        return 2
+    raw = args[1] if len(args) > 1 else sys.stdin.read()
+    print(json.dumps(strip_envelope_credentials(json.loads(raw)), sort_keys=True))
+    return 0

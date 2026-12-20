@@ -198,3 +198,14 @@ def assert_nothing_lost(conn: sqlite3.Connection, *, require_dispatched: bool = 
         "pending_effects": 0,
         "undispatched_outbox": undisp,
     }
+
+
+def main(argv: list[str] | None = None) -> int:
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2 or args[0] != "verify":
+        print("usage: tool.py wal-journal verify <sqlite-path>", file=sys.stderr)
+        return 2
+    with open_journal(args[1]) as conn:
+        print(json.dumps(assert_nothing_lost(conn)))
+    return 0

@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import sys
 import urllib.parse
 from pathlib import Path
@@ -82,11 +83,26 @@ def chaos_control_live_preset() -> dict:
     return preset
 
 
+def _local_node_tool_preset(binary: str, project_root: str = ".") -> dict:
+    return {
+        "transport": "stdio",
+        "command": shutil.which(binary) or binary,
+        "args": ["mcp", "--cwd", project_root],
+        "mode": "stateful",
+        "compact": True,
+        "idleTimeoutSec": 300,
+        "callTimeoutSec": 60,
+        "startupTimeoutSec": 30,
+    }
+
+
 BUILTIN_PRESETS = {
     "playwright": playwright_preset,
     "chaos-control": chaos_control_preset,
     "chaos-control-live": chaos_control_live_preset,
     "shaft-mcp": shaft_mcp_preset,
+    "fast-anything": lambda: _local_node_tool_preset("fast-anything"),
+    "shrink-anything": lambda: _local_node_tool_preset("shrink-anything"),
 }
 TOOL_SELECTOR_MACROS = frozenset({"@all", "@read-only", "@write", "@destructive"})
 AUTH_ROLES = frozenset({"consumption", "admin"})
