@@ -2247,6 +2247,177 @@
         "scripts/ci/installer_contract_cell.py:407"
       ],
       "since": "1.20261219"
+    },
+    {
+      "name": "ANTIGRAVITY_HOME",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "directory path",
+      "optin": "value",
+      "effect": "Override base directory for Antigravity session trace discovery (defaults to ~/.gemini/antigravity-cli).",
+      "read_at": [
+        "harness/runtime/learn_traces.py:294"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOSHUB_ALLOW_LOOPBACK_HTTP",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "When 1, allow plain http:// CHAOSHUB_URL only for loopback hosts (127.0.0.1, localhost, ::1).",
+      "read_at": [
+        "harness/runtime/chaoshub_sync.py:26"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOSHUB_RECORD_MODEL_ID",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "When 1, allow session_token_usage to store and export truncated model_id fields.",
+      "read_at": [
+        "harness/runtime/session_token_usage.py:78"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOSHUB_TOKEN_FILE",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "file path",
+      "optin": "value",
+      "effect": "Explicit path to a regular 0600 ChaosHub HMAC token file (defaults to ~/.config/chaos-engine/chaoshub.token when keyring lookup is empty).",
+      "read_at": [
+        "harness/runtime/chaoshub_sync.py:39"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOSHUB_URL",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "https:// URL (or loopback http:// with opt-in)",
+      "optin": "opt-in",
+      "effect": "Base URL enabling opt-in detached ChaosHub FinOps ledger sync.",
+      "read_at": [
+        "harness/runtime/chaoshub_sync.py:177",
+        "harness/runtime/chaoshub_sync.py:191",
+        "harness/runtime/session_token_usage.py:181"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_CONTEXT_REMAINING_CHARS",
+      "class": "internal",
+      "type": "int",
+      "default": "unset",
+      "values": "> 0",
+      "optin": "value",
+      "effect": "Remaining context budget in chars capping mcp describe output to 80% of remaining space.",
+      "read_at": [
+        "harness/runtime/mcp_cli.py:188"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_ENGINE_TICKET",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "owner/repo#N or #N",
+      "optin": "value",
+      "effect": "Explicit ticket key override for task ledger and FinOps ticket binding.",
+      "read_at": [
+        "harness/runtime/task_ledger.py:185"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_MCP_BROKER_SOCK",
+      "class": "internal",
+      "type": "str",
+      "default": "unset",
+      "values": "unix path or tcp://host:port",
+      "optin": "value",
+      "effect": "Socket endpoint for authenticated MCP CLI broker calls.",
+      "read_at": [
+        "harness/runtime/mcp_cli_lease.py:781"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_MCP_BROKER_TOKEN",
+      "class": "internal",
+      "type": "str",
+      "default": "unset",
+      "values": "",
+      "optin": "value",
+      "effect": "Bearer token for authenticated MCP CLI broker calls.",
+      "read_at": [
+        "harness/runtime/mcp_cli_lease.py:782"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_TURN_ID",
+      "class": "internal",
+      "type": "str",
+      "default": "default",
+      "values": "",
+      "optin": "value",
+      "effect": "Turn identifier keying cumulative inline MCP tool token spill tracking.",
+      "read_at": [
+        "harness/runtime/mcp_cli.py:127"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_UNATTENDED",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "When 1, expire AG-UI HITL approval prompts immediately instead of waiting interactive_ttl.",
+      "read_at": [
+        "harness/runtime/agui_stream.py:290"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CURSOR_HOME",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "directory path",
+      "optin": "value",
+      "effect": "Override base directory for Cursor session trace discovery (defaults to ~/.cursor).",
+      "read_at": [
+        "harness/runtime/learn_traces.py:293"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "OPENCODE_HOME",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "directory path",
+      "optin": "value",
+      "effect": "Override base directory for OpenCode session trace discovery (defaults to ~/.local/share/opencode).",
+      "read_at": [
+        "harness/runtime/learn_traces.py:291"
+      ],
+      "since": "1.20261220"
     }
   ]
 }

@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -268,6 +270,71 @@ def audit_prompt_hobbles(paths: list[Path] | tuple[Path, ...], *, strict_ci: boo
     }
 
 
+TOK_PER_CHAR_DEFAULT = 0.478
+DEFAULT_LOCAL_VRAM_MIB = 4740
+DEFAULT_LOCAL_MAX_B = 4.0
+LOCAL_ELIGIBLE_SHAPES = frozenset({"extraction", "classification", "ast-classification", "diff-classification", "pairwise-rubric", "single-item-rubric"})
+
+def _require_int(val: Any, name: str, *, min_value: int = 0) -> int:
+    if isinstance(val, bool) or not isinstance(val, int) or val < min_value:
+        raise ValueError(f"{name} must be an int >= {min_value}")
+    return val
+
+def estimate_tokens(text_or_chars: str | int, *, tok_per_char: float = TOK_PER_CHAR_DEFAULT) -> int:
+    chars = len(text_or_chars) if isinstance(text_or_chars, str) else _require_int(text_or_chars, "chars")
+    if isinstance(tok_per_char, bool) or not isinstance(tok_per_char, (int, float)) or not math.isfinite(tok_per_char) or tok_per_char <= 0:
+        raise ValueError("tok_per_char must be finite > 0 and chars >= 0")
+    return math.ceil(chars * tok_per_char)
+
+def preflight_context_budget(
+    *, input_text: str = "", input_chars: int | None = None, model_context_window: int = 32_768,
+    reserved_output_tokens: int = 16_000, tool_schema_tokens: int = 0, tok_per_char: float = TOK_PER_CHAR_DEFAULT,
+    reasoning_enabled: bool = False, reasoning_budget_tokens: int = 0, min_answer_tokens: int = 1024,
+) -> dict[str, Any]:
+    _require_int(model_context_window, "model_context_window", min_value=1)
+    _require_int(reserved_output_tokens, "reserved_output_tokens", min_value=0)
+    _require_int(tool_schema_tokens, "tool_schema_tokens", min_value=0)
+    _require_int(reasoning_budget_tokens, "reasoning_budget_tokens", min_value=0)
+    _require_int(min_answer_tokens, "min_answer_tokens", min_value=0)
+    est_in = estimate_tokens(input_text if input_chars is None else input_chars, tok_per_char=tok_per_char)
+    total, avail_in = est_in + reserved_output_tokens + tool_schema_tokens, model_context_window - reserved_output_tokens - tool_schema_tokens
+    headroom = reserved_output_tokens - (reasoning_budget_tokens if reasoning_enabled else 0)
+    ok, reason = (False, "context-window-exceeded") if (total > model_context_window or avail_in < 0) else ((False, "reasoning-output-starvation") if (reasoning_enabled and headroom < min_answer_tokens) else (True, "ok"))
+    return {"ok": ok, "reason": reason, "estimated_input_tokens": est_in, "reserved_output_tokens": reserved_output_tokens, "tool_schema_tokens": tool_schema_tokens, "total_tokens": total, "model_context_window": model_context_window, "available_input_tokens": avail_in, "overflow_tokens": max(0, total - model_context_window), "answer_headroom_tokens": headroom}
+
+def prune_pareto_dominated(candidates: Sequence[Mapping[str, Any]], objectives: Sequence[tuple[str, str] | str]) -> list[Mapping[str, Any]]:
+    if not objectives:
+        raise ValueError("objectives must be non-empty")
+    specs = [(o, 1.0) if isinstance(o, str) else (o[0], 1.0 if o[1] == "max" else (-1.0 if o[1] == "min" else (_ for _ in ()).throw(ValueError(f"invalid direction {o[1]!r}")))) for o in objectives]
+    vecs: list[tuple[int, tuple[float, ...]]] = []
+    for i, r in enumerate(candidates):
+        vals = tuple(r[k] for k, _ in specs)
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in vals):
+            continue
+        vecs.append((i, tuple(float(v) * s for v, (_, s) in zip(vals, specs))))
+    return [candidates[i] for i, vi in vecs if not any(j != i and all(vj[d] >= vi[d] for d in range(len(specs))) and any(vj[d] > vi[d] for d in range(len(specs))) for j, vj in vecs)]
+
+def route_capability_tier(
+    *, task_shape: str, option_count: int = 1, local_vram_mib: int = DEFAULT_LOCAL_VRAM_MIB,
+    model_params_b: float | None = None, reasoning_enabled: bool = False,
+    reserved_output_tokens: int = 0, min_answer_tokens: int = 1024,
+) -> dict[str, Any]:
+    shape, headroom_ok = task_shape.strip().casefold(), (not reasoning_enabled) or reserved_output_tokens >= min_answer_tokens
+    if option_count >= 4 or shape in ("list-selection", "multi-constraint-selection", "stateful-replanning"):
+        tier, allowed, reason = "frontier-free-first", False, "multi-option-or-replanning"
+    elif isinstance(local_vram_mib, bool) or not isinstance(local_vram_mib, (int, float)) or not math.isfinite(local_vram_mib) or local_vram_mib <= 0:
+        tier, allowed, reason = "frontier-free-first", False, "invalid-vram"
+    elif model_params_b is not None and (isinstance(model_params_b, bool) or not isinstance(model_params_b, (int, float)) or not math.isfinite(model_params_b) or model_params_b <= 0):
+        tier, allowed, reason = "frontier-free-first", False, "invalid-model-params"
+    elif local_vram_mib > DEFAULT_LOCAL_VRAM_MIB or (model_params_b is not None and model_params_b > DEFAULT_LOCAL_MAX_B):
+        tier, allowed, reason = "frontier-free-first", False, "exceeds-4740-mib-vram"
+    elif shape in LOCAL_ELIGIBLE_SHAPES and option_count <= 2:
+        tier, allowed, reason = "local-4b", True, "local-eligible-shape"
+    else:
+        tier, allowed, reason = "frontier-free-first", False, "unclassified-shape"
+    return {"tier": tier, "allowedLocal": allowed, "reason": reason, "localVramLimitMib": DEFAULT_LOCAL_VRAM_MIB, "outputHeadroomOk": headroom_ok}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -280,15 +347,31 @@ def main(argv: list[str] | None = None) -> int:
     shrink = sub.add_parser("compact")
     shrink.add_argument("--project", type=Path, default=None)
     shrink.add_argument("--eval-manifest", type=Path, default=None)
+    pf = sub.add_parser("preflight")
+    pf.add_argument("--chars", type=int, required=True)
+    pf.add_argument("--window", type=int, default=32_768)
+    pf.add_argument("--reserve-output", type=int, default=16_000)
+    pf.add_argument("--tool-tokens", type=int, default=0)
+    pf.add_argument("--reasoning", action="store_true")
+    pf.add_argument("--reasoning-budget", type=int, default=0)
     args = parser.parse_args(argv)
     if args.command == "record":
         payload = record_segment(args.text, keep=args.keep, project=args.project)
     elif args.command == "check":
         payload = check_budget(args.project)
+    elif args.command == "preflight":
+        payload = preflight_context_budget(
+            input_chars=args.chars,
+            model_context_window=args.window,
+            reserved_output_tokens=args.reserve_output,
+            tool_schema_tokens=args.tool_tokens,
+            reasoning_enabled=args.reasoning,
+            reasoning_budget_tokens=args.reasoning_budget,
+        )
     else:
         payload = compact(args.project, eval_manifest=args.eval_manifest)
     print(json.dumps(payload, sort_keys=True))
-    return 0
+    return 0 if args.command != "preflight" or payload["ok"] else 2
 
 
 if __name__ == "__main__":

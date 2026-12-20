@@ -9,6 +9,7 @@ import re
 import sys
 import urllib.parse
 from pathlib import Path
+from runtime import atomic_io
 
 DEFAULTS = {
     "mode": "stateless",
@@ -76,12 +77,39 @@ def shaft_mcp_preset() -> dict:
     }
 
 
+def chaos_control_live_preset() -> dict:
+    preset = chaos_control_preset()
+    preset["liveDesktop"] = True
+    return preset
+
+
+def _local_node_tool_preset(binary: str, project_root: str = ".") -> dict:
+    return {
+        "transport": "stdio",
+        "command": binary,
+        "args": ["mcp", "--cwd", project_root],
+        "mode": "stateful",
+        "compact": True,
+        "idleTimeoutSec": 300,
+        "callTimeoutSec": 60,
+        "startupTimeoutSec": 30,
+    }
+
+
 BUILTIN_PRESETS = {
     "playwright": playwright_preset,
     "chaos-control": chaos_control_preset,
+    "chaos-control-live": chaos_control_live_preset,
     "shaft-mcp": shaft_mcp_preset,
+    "fast-anything": lambda: _local_node_tool_preset("fast-anything"),
+    "shrink-anything": lambda: _local_node_tool_preset("shrink-anything"),
 }
+TOOL_SELECTOR_MACROS = frozenset({"@all", "@read-only", "@write", "@destructive"})
+AUTH_ROLES = frozenset({"consumption", "admin"})
+CAPABILITY_SCHEMA_VERSION = 1
+WELL_KNOWN_PATHS = ("/.well-known/mcp.json", "/.well-known/agent-card.json", "/v1/capabilities")
 _NON_LOOPBACK_FLAGS = frozenset({"--http", "--host", "--bind"})
+_HOST_TOKEN_RE = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 
 
 def _read_json(path: Path) -> dict:
@@ -280,9 +308,112 @@ def _loopback_and_bearer_errors(name: str, entry: dict, *, scope: str) -> list[s
     return errs
 
 
+def _parse_host_only(h: str) -> str:
+    raw = str(h or "").strip()
+    if not raw or any(c.isspace() or c in ",@/" for c in raw) or not _HOST_TOKEN_RE.fullmatch(raw):
+        return ""
+    if raw.startswith("["):
+        return raw[1 : raw.find("]")].casefold() if "]" in raw[2:] else ""
+    return (raw.rsplit(":", 1)[0] if raw.count(":") == 1 else raw).casefold()
+
+
+def host_allowed(host_header: str, entry: dict) -> bool:
+    """DNS-rebinding Host allowlist: loopback always allowed; LAN/Tailscale must be listed."""
+    host = _parse_host_only(host_header)
+    if not host:
+        return False
+    if _is_loopback_host(host):
+        return True
+    return any((p := _parse_host_only(str(x))) and (p == host or (p.startswith("*.") and host.endswith(p[1:]) and len(host) > len(p) - 1)) for x in (entry.get("allowedHosts") or ()))
+
+
+def _macro_match(macro: str, tool: dict) -> bool:
+    a = tool.get("annotations") if isinstance(tool.get("annotations"), dict) else {}
+    return True if macro == "@all" else (a.get("readOnlyHint") is True if macro == "@read-only" else (a.get("destructiveHint") is True if macro == "@destructive" else a.get("readOnlyHint") is not True))
+
+
+def resolve_tool_selector(selector: object, tools: list[dict]) -> set[str]:
+    """Expand selector fail-closed; unknown literal tool names raise ValueError."""
+    if not selector:
+        return set()
+    by_name = {str(t.get("name") or ""): t for t in tools if isinstance(t, dict) and t.get("name")}
+    out: set[str] = set()
+    for raw in selector if isinstance(selector, (list, tuple, set, frozenset)) else ():
+        tok = str(raw or "").strip()
+        if not tok:
+            raise ValueError("empty tool selector entry")
+        if tok.startswith("@"):
+            if tok not in TOOL_SELECTOR_MACROS:
+                raise ValueError(f"unknown tool selector macro {tok!r}")
+            out.update(n for n, t in by_name.items() if _macro_match(tok, t))
+        elif tok in by_name:
+            out.add(tok)
+        else:
+            raise ValueError(f"unknown tool {tok!r} in selector (fail-closed)")
+    return out
+
+
+def validate_tool_selectors(entry: dict, tools: list[dict]) -> dict[str, set[str]]:
+    return {k: resolve_tool_selector(entry.get(k), tools) for k in ("enableTools", "disableTools", "requireApprovalForTools")}
+
+
+def is_admin_tool(entry: dict, tool_name: str, annotations: dict | None = None) -> bool:
+    return (isinstance(annotations, dict) and annotations.get("destructiveHint") is True) or tool_name in (entry.get("adminTools") or ())
+
+
+def assert_tool_role_allowed(entry: dict, tool_name: str, annotations: dict | None = None) -> None:
+    role = str(entry.get("authRole") or "consumption").strip().casefold()
+    if role != "admin" and is_admin_tool(entry, tool_name, annotations):
+        raise PermissionError(f"admin tool {tool_name!r} refused under authRole={role!r}")
+
+
+def normalize_capabilities_doc(doc: dict) -> dict:
+    if not isinstance(doc, dict):
+        raise ValueError("capabilities descriptor must be a JSON object")
+    lst = lambda k: [str(x) for x in (doc.get(k) or ())] if isinstance(doc.get(k), (list, tuple)) else []
+    flags = doc.get("flags")
+    return {"schemaVersion": CAPABILITY_SCHEMA_VERSION, "modes": lst("modes"), "platforms": lst("platforms"), "resourceGuides": lst("resourceGuides"), "flags": {str(k): bool(v) for k, v in flags.items()} if isinstance(flags, dict) else {}, "clientBindingHeader": "X-Client-Id", "authSplit": {"consumption": "read/non-destructive", "admin": "destructive/management"}}
+
+
+def bind_client_profile(project: Path, client_id: str, profile: str, *, server: str | None = None) -> Path:
+    cid, prof = str(client_id or "").strip(), str(profile or "").strip()
+    if not cid or not prof:
+        raise ValueError("client_id and profile must be non-empty")
+    path = _scope_path(Path(project), "user")
+    data = _read_json(path)
+    bindings = data.get("clientBindings") if isinstance(data.get("clientBindings"), dict) else {}
+    bindings[cid] = {"profile": prof, **({"server": server} if server else {})}
+    data["clientBindings"] = bindings
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_io.atomic_write_json(path, data, indent=2, sort_keys=True)
+    return path
+
+
+def resolve_client_profile(project: Path, client_id: str) -> dict | None:
+    b = _read_json(_scope_path(Path(project), "user")).get("clientBindings")
+    return dict(b[client_id]) if isinstance(b, dict) and isinstance(b.get(client_id), dict) else None
+
+
+def _extra_policy_errors(entry: dict) -> list[str]:
+    errs = [f"{k} must be a positive integer" for k in ("maxInlineTokens", "maxTotalInlineTokens") if k in entry and (isinstance(entry[k], bool) or not isinstance(entry[k], int) or entry[k] <= 0)]
+    for k in ("enableTools", "disableTools", "requireApprovalForTools", "adminTools", "allowedHosts"):
+        if k in entry:
+            v = entry[k]
+            if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+                errs.append(f"{k} must be a list of non-empty strings")
+            elif k in {"enableTools", "disableTools", "requireApprovalForTools"} and any(x.startswith("@") and x not in TOOL_SELECTOR_MACROS for x in v):
+                errs.append(f"{k} has unknown macro")
+    if "authRole" in entry and str(entry["authRole"]).casefold() not in AUTH_ROLES:
+        errs.append("authRole must be consumption or admin")
+    if "clientId" in entry and (not isinstance(entry["clientId"], str) or not entry["clientId"].strip()):
+        errs.append("clientId must be a non-empty string")
+    return errs
+
+
 def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
     errors = _proxy_errors(entry)
     errors.extend(_loopback_and_bearer_errors(name, entry, scope=scope))
+    errors.extend(_extra_policy_errors(entry))
     try:
         from runtime import mcp_policy as policy
     except ImportError:

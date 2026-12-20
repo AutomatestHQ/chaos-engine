@@ -582,7 +582,7 @@ def render_agent(root: Path) -> str:
         flag = _flags(row) or ", ".join(row.env)
         source = _own(AGENT_MD, [f"{_install_options_rel(root)}:{lines_by_key.get(row.key, 1)}"])
         out.append(
-            f"| `{_cell(row.key)}` | `{_cell(_default(row.default))}` | {_cell(flag)} | {source} |"
+            f"|`{_cell(row.key)}`|`{_cell(_default(row.default))}`|{_cell(flag)}|{source}|"
         )
     out.extend([
         "",
@@ -643,7 +643,7 @@ def render_agent(root: Path) -> str:
         "| --- | --- |",
     ])
     for rel, name, line in _commands(root):
-        out.append(f"| `{_cell(name)}` | {_own(AGENT_MD, [f'{rel}:{line}'])} |")
+        out.append(f"|`{_cell(name)}`|{_own(AGENT_MD, [f'{rel}:{line}'])}|")
     out.append("")
     text = "\n".join(out)
     if len(text.encode("utf-8")) > AGENT_LIMIT:
