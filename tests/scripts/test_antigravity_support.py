@@ -1069,6 +1069,43 @@ class AntigravitySupportTests(unittest.TestCase):
                     if expect == "deny":
                         self.assertIn("delegation ladder:", doc.get("reason", ""), doc)
 
+    def test_retrieve_justification_scopes_antigravity_subagent_and_inherits_parent(self) -> None:
+        rj = _load("ce_1037_rj", ROOT / "harness" / "hooks" / "retrieve_justification.py")
+        rf = _load("ce_1037_rf", ROOT / "harness" / "hooks" / "reflection.py")
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary) / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.py"], cwd=repo, check=True)
+            subprocess.run(
+                ["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "init"],
+                cwd=repo,
+                check=True,
+            )
+            scoped = rf.scope_session_id("agy-root-1037", "agy-child-1037")
+            base_env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_") and k not in {"CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID"}}
+            edit_in = {"file_path": str(repo / "app.py")}
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-root-1037"}, clear=True):
+                rj._mark_session(repo, scoped, owe=True)
+                self.assertIsNotNone(rj.impact_edit_block_reason(project=repo, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit_in, is_subagent=True))
+                rj.record_store_outcome(repo, "graphify", "used", "q", "app.py")
+                self.assertIsNone(rj.impact_edit_block_reason(project=repo, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit_in, is_subagent=True))
+            # Parent retrieved=True satisfies unretrieved child row; self-parent stays denied.
+            repo2 = Path(temporary) / "repo2"
+            repo2.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=repo2, check=True)
+            (repo2 / "b.py").write_text("y = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "b.py"], cwd=repo2, check=True)
+            subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "init"], cwd=repo2, check=True)
+            edit2 = {"file_path": str(repo2 / "b.py")}
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_CONVERSATION_ID": "agy-self-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-self-1037"}, clear=True):
+                self.assertEqual("agy-self-1037", rj._session_key(None))
+                rj._mark_session(repo2, scoped, owe=True)
+                self.assertIsNotNone(rj.impact_edit_block_reason(project=repo2, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit2, is_subagent=True))
+                rj.record_store_outcome(repo2, "graphify", "used", "q", "b.py", session_id="agy-root-1037")
+                self.assertIsNone(rj.impact_edit_block_reason(project=repo2, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit2, is_subagent=True))
+
 
 if __name__ == "__main__":
     unittest.main()
