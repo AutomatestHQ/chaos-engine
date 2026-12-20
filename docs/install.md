@@ -330,7 +330,7 @@ python3 .chaos-engine/install.py doctor --project .
 ```
 
 On Windows use py -3 instead of python3. A successful install also prints a
-first-session brief and five host onboarding cards. You can stop reading here
+first-session brief and six host onboarding cards. You can stop reading here
 for a normal first install.
 
 ## Optional add-ons

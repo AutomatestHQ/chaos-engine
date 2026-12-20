@@ -169,11 +169,16 @@ def _load_module(name: str, path: Path):
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
+    _had = spec.name in sys.modules
+    _prev = sys.modules.get(spec.name)
     sys.modules[spec.name] = module
     try:
         spec.loader.exec_module(module)
-    except Exception:
-        sys.modules.pop(spec.name, None)
+    except BaseException:
+        if _had:
+            sys.modules[spec.name] = _prev
+        else:
+            sys.modules.pop(spec.name, None)
         raise
     return module
 

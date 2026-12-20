@@ -281,6 +281,42 @@
       "module": "tests.scripts.test_kmw_auto_bootstrap",
       "k": 1,
       "runner": "pytest"
+    },
+    {
+      "id": "reg-prompt-dehobbling-audit",
+      "set": "regression",
+      "area": "skills",
+      "source_issue": 1019,
+      "module": "tests.scripts.test_prompt_dehobbling_audit",
+      "k": 1,
+      "runner": "pytest"
+    },
+    {
+      "id": "reg-wallclock-pacing-no-panic",
+      "set": "regression",
+      "area": "runtime",
+      "source_issue": 1019,
+      "module": "tests.scripts.test_pacing_and_env_blockers",
+      "k": 1,
+      "runner": "pytest"
+    },
+    {
+      "id": "reg-verifier-gate-and-convergence",
+      "set": "regression",
+      "area": "hooks",
+      "source_issue": 1019,
+      "module": "tests.scripts.test_honest_verifier_and_convergence",
+      "k": 1,
+      "runner": "pytest"
+    },
+    {
+      "id": "reg-dotenv-sandbox-and-holdout-climb",
+      "set": "regression",
+      "area": "hooks",
+      "source_issue": 1019,
+      "module": "tests.scripts.test_guard_dotenv_and_holdout_hillclimb",
+      "k": 1,
+      "runner": "pytest"
     }
   ]
 }

@@ -1344,7 +1344,7 @@ SCRIPT_TOOLS = {
     "dod": "dod.py",
     "usage": "session_token_usage.py",
     "job": "jobs.py",
-    "checkpoint": "task_ledger.py",
+    "checkpoint": "task_ledger.py", "ledger": "task_ledger.py",
     "resume": "task_ledger.py",
     "check": "task_ledger.py",
     "loop": "loop_runner.py",
@@ -1394,7 +1394,7 @@ def script_tool(installed_root: Path, tool: str, arguments: list[str]) -> int:
     module = _runpy(module_path, f"_chaos_engine_{tool}")
     if tool == "usage":
         return int(module["main"](["usage", *arguments]))
-    if tool in {"checkpoint", "resume", "check", "output-search", "output-resume", "output-stats", "output-purge"}:
+    if tool in {"checkpoint", "ledger", "resume", "check", "output-search", "output-resume", "output-stats", "output-purge"}:
         return int(module["main"](arguments, tool))
     if tool == "routing":
         return int(module["main_routing"](arguments, installed_root))

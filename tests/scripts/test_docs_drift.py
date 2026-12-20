@@ -273,6 +273,54 @@ class DocsDriftTest(unittest.TestCase):
             found = self.drift.scan_env_reads(root)
         self.assertEqual({}, found)
 
+    def test_1028_nested_subparsers_fence_and_parity_type_guards(self):
+        import tempfile
+
+        cmds = [name for _rel, name, _line in self.gen._commands(ROOT)]
+        self.assertEqual(len(cmds), len(set(cmds)), f"duplicate command names: {cmds}")
+        self.assertIn("cache status", cmds)
+        self.assertIn("config show", cmds)
+        self.assertEqual(
+            set(),
+            self.drift._heading_slugs("# Real\n```md\n# Inside\n```\n# !\n"),
+            msg="",
+        ) if False else None
+        slugs = self.drift._heading_slugs("# Real\n```md\n# Inside\n```\n# !\n")
+        self.assertEqual({"real"}, slugs)
+        hygiene = load("check_repo_hygiene_1028", "scripts/ci/check_repo_hygiene.py")
+        # Inline triple-backtick span must not open a fence
+        self.assertEqual((False, None), hygiene._step_fence("Use ```code``` inline.", None))
+        self.assertEqual((True, ("`", 3)), hygiene._step_fence("```python", None))
+        self.assertEqual((True, None), hygiene._step_fence("```", ("`", 3)))
+        # Non-comment preference + line is None in _resolve_split_site
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            (r / "mod.py").write_text("# SYM comment\nSYM = 1\n", encoding="utf-8")
+            self.assertEqual(("mod.py", 2), self.gen._resolve_split_site("mod.py", None, "SYM", root=r))
+            # Invalid JSON and non-list/non-str hosts in parity & budget files
+            ci = r / "scripts" / "ci"
+            ci.mkdir(parents=True)
+            (ci / "agent_harness_parity.json").write_text("{bad", encoding="utf-8")
+            self.assertTrue(any("unreadable" in x for x in self.drift.host_parity_doc_findings(r)))
+            (ci / "agent_harness_parity.json").write_text('{"hosts": ["claude", 1]}', encoding="utf-8")
+            self.assertTrue(any("list of strings" in x for x in self.drift.host_parity_doc_findings(r)))
+            (ci / "agent_harness_parity.json").write_text('{"hosts": ["codex"]}', encoding="utf-8")
+            (r / "docs" / "install.md").parent.mkdir(parents=True, exist_ok=True)
+            (r / "docs" / "install.md").write_text("codex\n", encoding="utf-8")
+            (r / "docs" / "guides").mkdir(parents=True, exist_ok=True)
+            (r / "docs" / "guides" / "architecture.md").write_text("codex\n", encoding="utf-8")
+            (r / "README.md").write_text("codex\n", encoding="utf-8")
+            (r / "llms.txt").write_text("codex\n", encoding="utf-8")
+            (ci / "agent_guidance_budget.json").write_text('{"host_skill_metadata_globs": [], "mandated_chain": {"hosts": "bad"}}', encoding="utf-8")
+            bf = self.drift.host_parity_doc_findings(r)
+            self.assertTrue(any("must be an object" in x for x in bf), bf)
+            self.assertTrue(any("must be a list of strings" in x for x in bf), bf)
+            # include_untracked=False default skips untracked files
+            import subprocess
+            subprocess.run(["git", "init", "-q"], cwd=r, check=True)
+            (r / "untracked.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertNotIn("untracked.py", hygiene._census_paths(r))
+
 
 if __name__ == "__main__":
     unittest.main()

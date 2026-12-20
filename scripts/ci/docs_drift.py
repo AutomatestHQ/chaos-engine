@@ -521,14 +521,32 @@ def _slug(text: str) -> str:
     )
 
 
+def _step_fence(line: str, fence: tuple[str, int] | None) -> tuple[bool, tuple[str, int] | None]:
+    if fence is None:
+        if re.match(r"^\s{0,3}(`{3,}[^`]*|~{3,}.*)$", line):
+            token = re.match(r"^\s{0,3}(`{3,}|~{3,})", line).group(1)  # type: ignore[union-attr]
+            return True, (token[0], len(token))
+        return False, None
+    close = re.match(r"^\s{0,3}(`{3,}|~{3,})\s*$", line)
+    if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= fence[1]:
+        return True, None
+    return True, fence
+
+
 def _heading_slugs(text: str) -> set[str]:
     slugs: set[str] = set()
     counts: dict[str, int] = {}
+    fence: tuple[str, int] | None = None
     for line in text.splitlines():
-        match = re.match(r"#{1,6}\s+(.+?)\s*$", line)
+        in_fence, fence = _step_fence(line, fence)
+        if in_fence:
+            continue
+        match = re.match(r"^\s{0,3}#{1,6}\s+(.+?)\s*$", line)
         if match is None:
             continue
         slug = _slug(match.group(1))
+        if not slug:
+            continue
         count = counts.get(slug, 0)
         counts[slug] = count + 1
         slugs.add(slug if count == 0 else f"{slug}-{count}")
@@ -595,7 +613,10 @@ def markdown_findings(root: Path) -> list[str]:
     for path in _doc_files(root):
         text = path.read_text(encoding="utf-8", errors="replace")
         rel = path.relative_to(root).as_posix()
-        if text.count("```") % 2:
+        fence: tuple[str, int] | None = None
+        for line in text.splitlines():
+            _in_fence, fence = _step_fence(line, fence)
+        if fence is not None:
             findings.append(f"{rel} has an unclosed code fence")
         if text and not text.endswith("\n"):
             findings.append(f"{rel} does not end with a newline")
@@ -630,7 +651,10 @@ def host_parity_doc_findings(root: Path) -> list[str]:
         parity = json.loads(parity_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         return [f"scripts/ci/agent_harness_parity.json unreadable: {exc}"]
-    hosts = list((parity.get("hosts") if isinstance(parity, dict) else None) or [])
+    raw_hosts = parity.get("hosts") if isinstance(parity, dict) else None
+    if not isinstance(raw_hosts, list) or not all(isinstance(h, str) for h in raw_hosts):
+        return ["scripts/ci/agent_harness_parity.json: hosts must be a list of strings"]
+    hosts = list(raw_hosts)
     if not hosts:
         return ["scripts/ci/agent_harness_parity.json: hosts list is empty"]
     findings: list[str] = []
@@ -664,8 +688,22 @@ def host_parity_doc_findings(root: Path) -> list[str]:
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             findings.append(f"scripts/ci/agent_guidance_budget.json unreadable: {exc}")
         else:
-            globs = set(((budget.get("host_skill_metadata_globs") if isinstance(budget, dict) else None) or {}).keys())
-            mandated = set((((budget.get("mandated_chain") if isinstance(budget, dict) else None) or {}).get("hosts")) or [])
+            if not isinstance(budget, dict):
+                findings.append("scripts/ci/agent_guidance_budget.json: root must be a JSON object")
+                return findings
+            raw_globs = budget.get("host_skill_metadata_globs")
+            raw_chain = budget.get("mandated_chain")
+            raw_mandated = raw_chain.get("hosts") if isinstance(raw_chain, dict) else None
+            if not isinstance(raw_globs, dict):
+                findings.append("scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs must be an object")
+                globs: set[str] = set()
+            else:
+                globs = set(raw_globs.keys())
+            if not isinstance(raw_mandated, list) or not all(isinstance(h, str) for h in raw_mandated):
+                findings.append("scripts/ci/agent_guidance_budget.json: mandated_chain.hosts must be a list of strings")
+                mandated: set[str] = set()
+            else:
+                mandated = set(raw_mandated)
             for host in hosts:
                 if host not in globs:
                     findings.append(f"scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs missing {host}")

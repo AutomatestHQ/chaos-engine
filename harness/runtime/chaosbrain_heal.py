@@ -81,8 +81,17 @@ def _sibling_module(name: str) -> Any | None:
     if spec is None or spec.loader is None:
         return None
     mod = importlib.util.module_from_spec(spec)
+    _had = spec.name in sys.modules
+    _prev = sys.modules.get(spec.name)
     sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        if _had:
+            sys.modules[spec.name] = _prev
+        else:
+            sys.modules.pop(spec.name, None)
+        raise
     return mod if _usable(mod) else None
 
 

@@ -114,6 +114,33 @@ def next_action_after_failures(
     return f"retry {item_id}"
 
 
+PACING_THRESHOLDS = (0.50, 0.75, 0.90)
+
+
+def format_pacing_context(
+    snapshot: Mapping[str, Any],
+    *,
+    iterations_used: int = 0,
+    max_iterations: int = DEFAULT_MAX_ITERATIONS,
+    prev_ratio: float | None = None,
+) -> str:
+    """Emit compact 1-line dynamic pacing context only on state/threshold crossings (#1019 Slice 2)."""
+    ratio = snapshot.get("elapsed_ratio")
+    if ratio is None or not isinstance(ratio, (int, float)) or isinstance(ratio, bool):
+        return ""
+    if prev_ratio is not None:
+        crossed = any(prev_ratio < t <= ratio for t in PACING_THRESHOLDS)
+        if not crossed:
+            return ""
+    elapsed_m = float(snapshot.get("elapsed_seconds") or 0.0) / 60.0
+    budget_m = float(snapshot.get("budget_seconds") or 0.0) / 60.0
+    mode = str(snapshot.get("pacing_directive") or "use_available_resources")
+    return (
+        f"[ce-pacing elapsed={elapsed_m:.1f}m/{budget_m:.0f}m ({float(ratio):.2f}) "
+        f"iter={iterations_used}/{max_iterations} mode={mode}]"
+    )
+
+
 def evaluate_continuation(
     *,
     ledger_active: bool,

@@ -11,8 +11,17 @@ _SPEC = importlib.util.spec_from_file_location("probe_hardware_home", _PATH)
 if _SPEC is None or _SPEC.loader is None:
     raise ImportError(_PATH)
 _MODULE = importlib.util.module_from_spec(_SPEC)
+_had = _SPEC.name in sys.modules
+_prev = sys.modules.get(_SPEC.name)
 sys.modules[_SPEC.name] = _MODULE
-_SPEC.loader.exec_module(_MODULE)
+try:
+    _SPEC.loader.exec_module(_MODULE)
+except BaseException:
+    if _had:
+        sys.modules[_SPEC.name] = _prev
+    else:
+        sys.modules.pop(_SPEC.name, None)
+    raise
 
 classify = _MODULE.classify
 probe = _MODULE.probe

@@ -467,18 +467,22 @@ def desired_content(
         pinned_enabled[plugin_id] = True
         pinned_enabled[f"caveman@{claude_marketplace_name}"] = True
         pinned_enabled[f"ponytail@{claude_marketplace_name}"] = True
-        desired_settings = json.dumps(
-            {
-                **settings,
-                "enabledPlugins": pinned_enabled,
-                "extraKnownMarketplaces": {
-                    **marketplaces,
-                    claude_marketplace_name: desired_marketplace,
-                },
+        perms = settings.get("permissions") if isinstance(settings.get("permissions"), dict) else {}
+        deny_list = list(perms.get("deny")) if isinstance(perms.get("deny"), list) else []
+        for req_deny in ("Read(.env)", "Read(.env.*)", "Bash(git push --force*)", "Bash(git reset --hard*)"):
+            if req_deny not in deny_list:
+                deny_list.append(req_deny)
+        hardened_settings = {
+            **settings,
+            "enabledPlugins": pinned_enabled,
+            "extraKnownMarketplaces": {
+                **marketplaces,
+                claude_marketplace_name: desired_marketplace,
             },
-            indent=2,
-            sort_keys=True,
-        ) + "\n"
+            "permissions": {**perms, "deny": deny_list},
+        }
+        hardened_settings.pop("autoAllowBashIfSandboxed", None) if hardened_settings.get("autoAllowBashIfSandboxed") is True else None
+        desired_settings = json.dumps(hardened_settings, indent=2, sort_keys=True) + "\n"
         settings_collision = plugin_id in enabled and enabled[plugin_id] is not True
         marketplace_collision = (
             claude_marketplace_name in marketplaces
@@ -501,6 +505,8 @@ def desired_content(
             already_clean = (
                 enabled == pinned_enabled
                 and marketplaces.get(claude_marketplace_name) == desired_marketplace
+                and settings.get("permissions", {}).get("deny") == deny_list
+                and settings.get("autoAllowBashIfSandboxed") is not True
                 and before[".claude/settings.json"] is not None
             )
             if already_clean and claude_settings is not None:
@@ -509,6 +515,9 @@ def desired_content(
                 settings["enabledPlugins"] = pinned_enabled
                 marketplaces[claude_marketplace_name] = desired_marketplace
                 settings["extraKnownMarketplaces"] = marketplaces
+                settings["permissions"] = {**perms, "deny": deny_list}
+                if settings.get("autoAllowBashIfSandboxed") is True:
+                    settings.pop("autoAllowBashIfSandboxed", None)
                 after[".claude/settings.json"] = (
                     json.dumps(settings, indent=detected_indent, sort_keys=False) + "\n"
                 ).encode()

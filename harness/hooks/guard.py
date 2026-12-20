@@ -16,8 +16,17 @@ def _load_parts() -> None:
         if spec is None or spec.loader is None:
             raise ImportError(helper)
         module = importlib.util.module_from_spec(spec)
+        _had = spec.name in sys.modules
+        _prev = sys.modules.get(spec.name)
         sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _had:
+                sys.modules[spec.name] = _prev
+            else:
+                sys.modules.pop(spec.name, None)
+            raise
     globals()["_ce_load_module"] = module.load_module
     globals()["_ce_load_optional"] = module.load_optional
     globals()["_ce_load_cached"] = module.load_cached

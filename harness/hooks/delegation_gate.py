@@ -323,16 +323,9 @@ def _env_session_id() -> str:
     return mod.resolve_strong_session_id() if hasattr(mod, "resolve_strong_session_id") else ""
 
 
-def _parent_session_candidates(
-    session_id: str = "",
-    parent_session_id: str = "",
-    *,
-    is_subagent: bool = False,
-) -> list[str]:
-    raw = str(session_id or "").strip()
-    out: list[str] = []
-    explicit = str(parent_session_id or "").strip()
-    if explicit and explicit != raw and explicit not in out:
+def _parent_session_candidates(session_id: str = "", parent_session_id: str = "", *, is_subagent: bool = False) -> list[str]:
+    raw, out, explicit = str(session_id or "").strip(), [], str(parent_session_id or "").strip()
+    if explicit and explicit != raw:
         out.append(explicit)
     if ":agent:" in raw:
         parent = raw.split(":agent:", 1)[0].strip()
@@ -342,6 +335,9 @@ def _parent_session_candidates(
         env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
         if env_parent and env_parent != raw and env_parent not in out:
             out.append(env_parent)
+    agy_parent = _prompt_ast().antigravity_parent_session_id(raw)
+    if agy_parent and agy_parent != raw and agy_parent not in out:
+        out.append(agy_parent)
     return out
 
 
@@ -2019,7 +2015,7 @@ def _python_sources_for_statement(statement: str, cwd: Path) -> list[str]:
                 script = Path(cwd) / script
             try:
                 resolved_script = script.resolve()
-                skip = _is_harness_script(resolved_script)
+                skip = _is_harness_script(resolved_script) or _prompt_ast().is_readonly_ci_script_call(resolved_script, trailing_args, project_root(resolved_script))
                 if not skip:
                     for root_cand in (project_root(cwd).resolve(), project_root(resolved_script).resolve()):
                         try:
@@ -2566,19 +2562,20 @@ def _ast_constant_paths(tree: object | None, masked_ids: set[int]) -> list[str]:
 
 def _script_product_paths(source: str, cwd: Path) -> list[str]:
     pa = _prompt_ast()
-    if pa.inline_python_is_readonly(source):
-        return []
-    if not pa.python_source_mutates_files(source):
+    if pa.inline_python_is_readonly(source) or not pa.python_source_mutates_files(source):
         return []
     ast_paths = _ast_mutating_paths(source)
     if ast_paths is not None:
         candidates = ast_paths
     else:
         masked, tree, masked_ids = _mask_non_target_py_literals_info(source)
-        candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
-        for extra in _ast_constant_paths(tree, masked_ids):
-            if extra not in candidates:
-                candidates.append(extra)
+        extra_ids = pa.non_target_literal_ids(tree)
+        if extra_ids:
+            # Skip raw regex over docstrings/raise/regex literals when reflection-free (#1021).
+            candidates = _ast_constant_paths(tree, masked_ids | extra_ids)
+        else:
+            candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]
+            candidates.extend(x for x in _ast_constant_paths(tree, masked_ids) if x not in candidates)
     found: list[str] = []
     for raw in candidates:
         named = _product_edit_path(raw, cwd)

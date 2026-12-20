@@ -1015,6 +1015,18 @@ class AntigravitySupportTests(unittest.TestCase):
                 self.assertEqual(0, out.returncode, out.stderr)
                 self.assertEqual("allow", json.loads(out.stdout)["decision"], out.stdout)
 
+    def test_1027_non_antigravity_explicit_hosts_does_not_restore_agents_hooks(self):
+        with _TD() as temporary:
+            project = Path(temporary) / "proj"
+            sk = project / ".chaos-engine" / "skills" / "chaos-engine" / "SKILL.md"
+            sk.parent.mkdir(parents=True)
+            sk.write_text("---\nname: chaos-engine\ndescription: test\n---\n", encoding="utf-8")
+            self.hosts.install(project, core_commit="a" * 40, capability_policy_digest="b" * 64)
+            hooks_file = project / ".agents" / "hooks.json"
+            self.assertTrue(hooks_file.is_file())
+            self.install.reconcile_locked_host_completion(project, ("claude",))
+            self.assertFalse(hooks_file.exists(), "explicit --hosts claude must not restore .agents/hooks.json")
+
 
 if __name__ == "__main__":
     unittest.main()

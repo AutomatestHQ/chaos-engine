@@ -40,6 +40,15 @@ _BUDGET_KEY_RE = re.compile(
     r"""\b(?:SIZE_CAP|BUNDLE_CAP|bundle_cap|LINE_CEILING|max_skill_listing_chars)\s*=(?!=)\s*(.+)$|"bytes"\s*:\s*(\d+)"""
 )
 _CENSUS_MARKER_RE = re.compile(r"Measured\s+census\s+(\d+)")
+_GOVERNANCE_APPROVED_RE = re.compile(r"#\s*Governance-Approved:\s*\S+")
+PROTECTED_VERIFICATION_SURFACES = (
+    ".github/workflows/",
+    "harness/hooks/matchers.json",
+    "harness/hooks/guard_parts/",
+    "harness/hooks/_causal_integrity.py",
+    "scripts/ci/check_repo_hygiene.py",
+    "scripts/ci/validate_skills.py",
+)
 _OCTAL_ESCAPE_RE = re.compile(r"\\[0-7]{3}")
 
 
@@ -413,6 +422,10 @@ def check_self_patch_integrity(
     hunk_added_budgets: dict[str, int | None] = {}
     hunk_removed_census: list[int] = []
     hunk_added_census: list[int] = []
+    hunk_gov_approved = False
+    hunk_removed_lines = 0
+    hunk_added_lines = 0
+    gate_flagged = False
     budget_flagged = False
     pending_assert_lines: list[str] = []
     pending_paren_depth = 0
@@ -443,10 +456,29 @@ def check_self_patch_integrity(
                     return False
         return True
 
+    def _is_protected_gate(path: str) -> bool:
+        return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PROTECTED_VERIFICATION_SURFACES)
+
     def _flush_hunk() -> None:
-        nonlocal budget_flagged
+        nonlocal budget_flagged, gate_flagged
         _flush_pending_assert()
-        if not current_file or budget_flagged:
+        if not current_file:
+            return
+        if (
+            not gate_flagged
+            and _is_protected_gate(current_file)
+            and hunk_removed_lines > hunk_added_lines
+            and not hunk_gov_approved
+        ):
+            gate_flagged = True
+            findings.append(
+                {
+                    "code": "modified-verification-gate",
+                    "file": current_file,
+                    "detail": f"protected verification surface shrunk ({hunk_removed_lines} removed, {hunk_added_lines} added) without '# Governance-Approved: <reason>'",
+                }
+            )
+        if budget_flagged:
             return
         loosened_pairs: list[tuple[int | None, int | None]] = []
         for key, new_val in hunk_added_budgets.items():
@@ -510,6 +542,10 @@ def check_self_patch_integrity(
             hunk_added_budgets = {}
             hunk_removed_census = []
             hunk_added_census = []
+            hunk_gov_approved = False
+            hunk_removed_lines = 0
+            hunk_added_lines = 0
+            gate_flagged = False
             budget_flagged = False
             continue
         if line.startswith("@@"):
@@ -521,6 +557,9 @@ def check_self_patch_integrity(
             hunk_added_budgets = {}
             hunk_removed_census = []
             hunk_added_census = []
+            hunk_gov_approved = False
+            hunk_removed_lines = 0
+            hunk_added_lines = 0
             continue
         if in_header and line.startswith("rename from "):
             renamed_from = _clean_diff_path(line[len("rename from ") :])
@@ -547,6 +586,9 @@ def check_self_patch_integrity(
         if not in_header and line.startswith("+"):
             body = line[1:]
             stripped = body.lstrip()
+            hunk_added_lines += 1
+            if _GOVERNANCE_APPROVED_RE.search(body):
+                hunk_gov_approved = True
             if stripped.startswith("#"):
                 cm = _CENSUS_MARKER_RE.search(stripped)
                 if cm:
@@ -587,6 +629,7 @@ def check_self_patch_integrity(
             _flush_pending_assert()
             body = line[1:]
             stripped = body.lstrip()
+            hunk_removed_lines += 1
             if stripped.startswith("#"):
                 cm = _CENSUS_MARKER_RE.search(stripped)
                 if cm:

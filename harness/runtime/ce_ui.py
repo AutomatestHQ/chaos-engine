@@ -32,11 +32,16 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             if spec is None or spec.loader is None:
                 raise ImportError(f"cannot load {resolved}")
             mod = importlib.util.module_from_spec(spec)
+            _had = spec.name in sys.modules
+            _prev = sys.modules.get(spec.name)
             sys.modules[spec.name] = mod
             try:
                 spec.loader.exec_module(mod)
-            except Exception:
-                sys.modules.pop(spec.name, None)
+            except BaseException:
+                if _had:
+                    sys.modules[spec.name] = _prev
+                else:
+                    sys.modules.pop(spec.name, None)
                 raise
             return mod
 

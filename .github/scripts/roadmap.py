@@ -19,10 +19,10 @@ import subprocess  # nosec B404 - runs the fixed `gh api graphql` command only.
 import sys
 from pathlib import Path
 
-# SHAFT_ENGINE#8056 was transferred here. GraphQL does not follow that redirect.
+# Owner Decision G (#1018): #1029 supersedes closed epic #41.
 EPIC_OWNER = "AutomatestHQ"
 EPIC_REPO = "chaos-engine"
-EPIC_NUMBER = 41
+EPIC_NUMBER = 1029
 ROADMAP = Path("ROADMAP.md")
 GENERATED_PREFIX = "Generated on "
 

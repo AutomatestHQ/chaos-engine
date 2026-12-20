@@ -549,6 +549,30 @@ def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = Fals
     return sorted(findings)
 
 
+def check_prompt_hobbles(root: Path = ROOT) -> list[str]:
+    """Fail on explicit-reasoning-scaffold errors across core skills, identity, companions, and addons (#1019)."""
+    hroot = harness_root(root)
+    paths: list[Path] = []
+    if (hroot / "skills").is_dir():
+        paths.extend(sorted((hroot / "skills").glob("*/SKILL.md")))
+    if (hroot / "identity.md").is_file():
+        paths.append(hroot / "identity.md")
+    if (hroot / "companions").is_dir():
+        paths.extend(sorted((hroot / "companions").glob("*.md")))
+    if (root / "addons").is_dir():
+        paths.extend(sorted((root / "addons").glob("*/skills/*/SKILL.md")))
+    if str(hroot) not in sys.path:
+        sys.path.insert(0, str(hroot))
+    from runtime import context_rot
+
+    report = context_rot.audit_prompt_hobbles(paths, strict_ci=True)
+    return [
+        f"prompt-hobble: {item['rule']}: {item['path']}: {item['detail']}"
+        for item in report["findings"]
+        if item["severity"] == "error"
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args not in (["--check"], ["--check", "--single-agent"]):
@@ -562,6 +586,7 @@ def main(argv: list[str] | None = None) -> int:
         *check_agentskills_frontmatter_and_body(),
         *check_portable_skill_path_hygiene(),
         *check_no_fork_context_skills(single_agent="--single-agent" in args),
+        *check_prompt_hobbles(ROOT),
     ]
     for item in findings:
         print(item, file=sys.stderr)

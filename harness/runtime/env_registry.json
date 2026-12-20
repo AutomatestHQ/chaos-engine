@@ -378,6 +378,19 @@
       "since": "1.20261201.0"
     },
     {
+      "name": "CHAOS_ENGINE_COMMIT_GATE_MODE",
+      "class": "user",
+      "type": "str",
+      "default": "enforce",
+      "values": "off, observe, enforce",
+      "optin": "value",
+      "effect": "Commit gate mode for pre_done_review escape hatch (#1019).",
+      "read_at": [
+        "harness/runtime/pre_done_review.py:1467"
+      ],
+      "since": "1.20261218.7"
+    },
+    {
       "name": "CHAOS_ENGINE_COMPACT_REACK",
       "class": "user",
       "type": "bool",

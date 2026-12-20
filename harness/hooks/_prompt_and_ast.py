@@ -266,3 +266,125 @@ def python_source_mutates_files(source: str) -> bool:
             if attr in _OS_SHUTIL_MUTATE and mod_name in {"os", "shutil"}:
                 return True
     return False
+
+
+_REFLECTION_NAMES = frozenset({
+    "__doc__", "getdoc", "get_docstring", "co_consts", "f_globals",
+    "eval", "exec", "compile", "__import__", "setattr", "getattr",
+    "__getattribute__", "globals", "locals", "vars",
+})
+_READONLY_CI_SCRIPTS = frozenset({
+    ("scripts", "ci", "check_repo_hygiene.py"),
+    ("scripts", "ci", "docs_drift.py"),
+})
+_FLAG_CHECK_CI_SCRIPTS = frozenset({
+    ("scripts", "ci", "build_bootstrap.py"),
+    ("scripts", "ci", "sync_ce_ui.py"),
+    ("harness", "runtime", "harness_map.py"),
+    ("harness", "runtime", "harness_index.py"),
+})
+_NO_WRITE_CI_SCRIPTS = frozenset({
+    ("scripts", "ci", "validate_chaos_engine_readme.py"),
+    ("scripts", "ci", "validate_skills.py"),
+})
+
+
+def antigravity_parent_session_id(session_id: str = "") -> str:
+    """Return Antigravity rootConversationId when env metadata proves subagent lineage (#1021)."""
+    import json
+
+    raw_meta = os.environ.get("ANTIGRAVITY_SOURCE_METADATA", "").strip()
+    if not raw_meta:
+        return ""
+    try:
+        meta = json.loads(raw_meta)
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(meta, dict):
+        return ""
+    conv = str(meta.get("conversationId") or "").strip()
+    root_conv = str(meta.get("rootConversationId") or "").strip()
+    if not conv or not root_conv or conv == root_conv:
+        return ""
+    cur = str(session_id or "").strip()
+    if cur and cur != conv:
+        return ""
+    return root_conv
+
+
+def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], root: Path) -> bool:
+    """Allow known repo CI validators only when invoked in strictly read-only mode (#1021)."""
+    try:
+        rel = resolved_script.resolve().relative_to(root.resolve()).parts
+    except (ValueError, OSError):
+        return False
+    args = {str(a).strip() for a in trailing_args}
+    if rel in _READONLY_CI_SCRIPTS:
+        return not (args & {"--write", "--fix", "-w"})
+    if rel in _FLAG_CHECK_CI_SCRIPTS:
+        return "--check" in args and not (args & {"--write", "--fix", "-w"})
+    if rel in _NO_WRITE_CI_SCRIPTS:
+        return not (args & {"--write", "--fix", "-w"})
+    return False
+
+
+def has_reflection_primitive(tree) -> bool:
+    """True when AST references docstring/reflection primitives that can read masked literals."""
+    import ast
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in _REFLECTION_NAMES:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr in _REFLECTION_NAMES:
+            return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and "__doc__" in node.value:
+            return True
+    return False
+
+
+def non_target_literal_ids(tree) -> set[int]:
+    """Return AST node ids of docstrings, raise messages, and re.compile patterns when reflection-free."""
+    import ast
+
+    if tree is None or has_reflection_primitive(tree):
+        return set()
+    ids: set[int] = set()
+
+    def _collect_str(node) -> None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            ids.add(id(node))
+        elif isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    ids.add(id(part))
+
+    def _mark_docstring(body) -> None:
+        if (
+            body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            ids.add(id(body[0].value))
+
+    _mark_docstring(getattr(tree, "body", ()))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _mark_docstring(node.body)
+        elif isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+            for arg in node.exc.args:
+                _collect_str(arg)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"compile", "match", "search", "fullmatch"}
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "re"
+            and node.args
+        ):
+            _collect_str(node.args[0])
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument":
+            for kw in node.keywords:
+                if kw.arg == "help":
+                    _collect_str(kw.value)
+    return ids

@@ -1433,5 +1433,49 @@ def main(argv: list[str]) -> int:
     return 1 if findings else 0
 
 
+COMMIT_GATE_MODES = ("off", "observe", "enforce")
+DIFF_RELIABILITY_CHECKS = (
+    ("installer-catalog-embed", ("harness/runtime/install_options.py", "installer/bootstrap_parts/05.py"), r"_INSTALL_CATALOG_EMBED|CATALOG", "#1019", "Run scripts/ci/build_bootstrap.py --check after catalog edits."),
+    ("sqlite-quick-check-stamp", ("harness/runtime/stores_parts/", "harness/runtime/retrieve_parts/"), r"quick-check-stamp|progress_handler", "#1019", "Verify SQLite 1.5s progress handler and stamp fallback."),
+    ("windows-hook-argv-9009", ("harness/hooks/launch.py", "harness/runtime/hosts_parts/"), r"command|argv|launch\.py", "#1019", "Verify hook argv avoids unquoted Windows 9009 shell strings."),
+    ("always-loaded-and-skill-budget", ("harness/identity.md", "harness/companions/", "harness/skills/"), r"SKILL\.md|always-loaded", "#1019", "Preserve always-loaded-budget.json (7086 B) and max_skill_listing_chars."),
+    ("crlf-gitattributes-guard", (".gitattributes", "install.sh", "install.ps1"), r"eol=|\.sh|\.ps1", "#1019", "Keep LF for .sh and expected line endings per .gitattributes."),
+    ("worktree-overlay-push", ("harness/runtime/worktree_overlay.py", "harness/runtime/git_hooks.py"), r"worktree|overlay", "#1019", "Verify worktree overlay preserves primary checkout safety."),
+)
+
+
+def select_diff_triggered_checks(changed_files: list[str] | tuple[str, ...], diff_text: str = "") -> list[dict[str, str]]:
+    """Select only incident-backed checks matching touched files or diff symbols (#1019 Slice 3)."""
+    norm_files = [str(f).replace("\\", "/").lstrip("./") for f in changed_files if str(f).strip()]
+    selected: list[dict[str, str]] = []
+    for check_id, prefixes, sym_re, ref, hint in DIFF_RELIABILITY_CHECKS:
+        file_hit = any(f == p or (p.endswith("/") and f.startswith(p)) or f.startswith(p) for f in norm_files for p in prefixes)
+        sym_hit = bool(diff_text and re.search(sym_re, diff_text))
+        if file_hit or sym_hit:
+            selected.append({"id": check_id, "ref": ref, "hint": hint})
+    return selected
+
+
+def evaluate_commit_gate_escape(
+    block_ids: list[str] | tuple[str, ...],
+    *,
+    mode: str | None = None,
+    attempt_count: int = 1,
+    is_security: bool = False,
+) -> dict[str, object]:
+    """Allow pass #3 after 2 identical non-security blocks with audited stamp, never 'verified' (#1019 Slice 3)."""
+    eff_mode = (mode or os.environ.get("CHAOS_ENGINE_COMMIT_GATE_MODE") or "enforce").strip().casefold()
+    if eff_mode not in COMMIT_GATE_MODES:
+        eff_mode = "enforce"
+    ids = sorted({str(item).strip() for item in block_ids if str(item).strip()})
+    if not ids or eff_mode == "off":
+        return {"allow": True, "mode": eff_mode, "verification_stamp": "verified" if not ids else "gate_off", "blocking_ids": ids}
+    if eff_mode == "observe":
+        return {"allow": True, "mode": eff_mode, "verification_stamp": "observed_with_blocks", "blocking_ids": ids}
+    if not is_security and attempt_count >= 3:
+        return {"allow": True, "mode": eff_mode, "verification_stamp": "escape_hatch_after_2_blocks", "blocking_ids": ids}
+    return {"allow": False, "mode": eff_mode, "verification_stamp": "blocked", "blocking_ids": ids}
+
+
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

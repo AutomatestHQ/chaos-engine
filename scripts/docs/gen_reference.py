@@ -489,7 +489,40 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
     for path in candidates:
         rel = path.relative_to(root).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        # Map parser var -> command prefix, and subparser var -> parent command prefix (#1028).
+        parser_prefix: dict[str, str] = {}
+        subparser_prefix: dict[str, str] = {}
         seen_calls: set[int] = set()
+
+        def _qualify(sub_var: str, name: str) -> str:
+            parent = subparser_prefix.get(sub_var, "")
+            return f"{parent} {name}" if parent else name
+
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and node.value.func.attr == "add_parser"
+                and node.value.args
+                and isinstance(node.value.args[0], ast.Constant)
+                and isinstance(node.value.args[0].value, str)
+            ):
+                parser_prefix[node.targets[0].id] = node.value.args[0].value
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and node.value.func.attr == "add_subparsers"
+                and isinstance(node.value.func.value, ast.Name)
+            ):
+                parent = parser_prefix.get(node.value.func.value.id, "")
+                subparser_prefix[node.targets[0].id] = parent
         for node in ast.walk(tree):
             if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and isinstance(node.iter, (ast.Tuple, ast.List)):
                 items = [elt.value for elt in node.iter.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
@@ -500,8 +533,9 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
                         arg = sub.args[0]
                         if isinstance(arg, ast.Name) and arg.id == node.target.id:
                             seen_calls.add(id(sub))
+                            sub_var = sub.func.value.id if isinstance(sub.func.value, ast.Name) else ""
                             for item in items:
-                                found.append((rel, item, arg.lineno))
+                                found.append((rel, _qualify(sub_var, item), arg.lineno))
         for node in ast.walk(tree):
             if id(node) in seen_calls or not isinstance(node, ast.Call) or not node.args:
                 continue
@@ -510,7 +544,8 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
                 continue
             arg = node.args[0]
             if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                found.append((rel, arg.value, arg.lineno))
+                sub_var = func.value.id if isinstance(func.value, ast.Name) else ""
+                found.append((rel, _qualify(sub_var, arg.value), arg.lineno))
     return found
 
 
@@ -537,6 +572,8 @@ def render_agent(root: Path) -> str:
         "",
         "## Environment",
         "",
+        "Full text: [settings](../reference/settings.md).",
+        "",
         "| Name | Class | Opt | Default | Effect | Source |",
         "| --- | --- | --- | --- | --- | --- |",
     ])
@@ -545,12 +582,12 @@ def render_agent(root: Path) -> str:
             continue
         sites = list(row.get("read_at") or [])[:1]
         out.append(
-            "| `{name}` | {cls} | {optin} | `{default}` | {effect} | {source} |".format(
+            "|`{name}`|{cls}|{optin}|`{default}`|{effect}|{source}|".format(
                 name=_cell(row["name"]),
                 cls=_cell(row.get("class", "")),
                 optin=_cell(row.get("optin", "")),
                 default=_cell(row.get("default", "unset")),
-                effect=_cell(_clip(str(row.get("effect", "")), 10)),
+                effect=_cell(_clip(str(row.get("effect", "")), 20)),
                 source=_own(AGENT_MD, sites, symbol=str(row["name"]), root=root),
             )
         )
@@ -558,13 +595,15 @@ def render_agent(root: Path) -> str:
         "",
         "## Keywords",
         "",
+        "Full text: [keywords](../reference/keywords.md).",
+        "",
         "| Phrase | Kind | Enforced by | Effect | Source |",
         "| --- | --- | --- | --- | --- |",
     ])
     for row in load_keywords(root):
         phrase = f"`{_cell(row.get('phrases', [''] )[0])}`"
         out.append(
-            f"| {phrase} | {_cell(row.get('kind', ''))} | {_cell(row.get('enforced_by', ''))} | {_cell(_clip(str(row.get('effect', '')), 14))} | {_own(AGENT_MD, _keyword_sources(row))} |"
+            f"|{phrase}|{_cell(row.get('kind', ''))}|{_cell(row.get('enforced_by', ''))}|{_cell(_clip(str(row.get('effect', '')), 24))}|{_own(AGENT_MD, _keyword_sources(row))}|"
         )
     out.extend([
         "",
@@ -576,7 +615,7 @@ def render_agent(root: Path) -> str:
     for row in load_status_codes(root):
         sites = [str(item) for item in row.get("emitted_by") or []][:1]
         out.append(
-            f"| `{_cell(row.get('code', ''))}` | {_cell(_clip(str(row.get('meaning', '')), 12))} | {_own(AGENT_MD, sites, symbol=str(row.get('code', '')), root=root)} |"
+            f"|`{_cell(row.get('code', ''))}`|{_cell(_clip(str(row.get('meaning', '')), 24))}|{_own(AGENT_MD, sites, symbol=str(row.get('code', '')), root=root)}|"
         )
     out.extend([
         "",

@@ -612,16 +612,16 @@ Vendor context windows and instruction-size caps stay `unknown` until an officia
 
 | id | entry_files | hooks | hard_cap_bytes | source |
 | --- | --- | --- | --- | --- |
-| claude | CLAUDE.md, .claude/skills/chaos-engine/SKILL.md | lifecycle, exit 2 honored | unknown | hooks/kernel.py |
-| codex | AGENTS.md, .agents/skills/chaos-engine/SKILL.md | lifecycle, exit 2 honored | unknown | hooks/kernel.py |
+| claude | CLAUDE.md, .claude/skills/chaos-engine/SKILL.md | lifecycle via hooks/launch.py, exit 2 honored | unknown | hooks/kernel.py |
+| codex | AGENTS.md, .agents/skills/chaos-engine/SKILL.md | lifecycle via hooks/launch.py, exit 2 honored | unknown | hooks/kernel.py |
 | gemini | GEMINI.md, .agents/skills/chaos-engine/SKILL.md | lifecycle via hooks/launch.js, exit 2 honored | unknown | hooks/kernel.py |
-| grok | AGENTS.md, .grok/plugins/chaos-engine | lifecycle, exit 2 honored | unknown | hooks/kernel.py |
+| grok | AGENTS.md, .grok/plugins/chaos-engine | lifecycle via hooks/launch.py, exit 2 honored | unknown | hooks/kernel.py |
 | copilot | AGENTS.md, .github/copilot-instructions.md, .github/skills/chaos-engine/SKILL.md | lifecycle via hooks/launch.py, exit 2 not honored | unknown | hooks/kernel.py |
 | opencode | AGENTS.md, .opencode/plugins/chaos-engine/index.js | lifecycle via hooks/launch.py, exit 2 not honored | unknown | hooks/kernel.py |
 | cursor | AGENTS.md, .cursor/hooks.json | lifecycle via hooks/launch.py, exit 2 not honored | unknown | hooks/kernel.py |
 | antigravity | AGENTS.md, GEMINI.md, .agents/skills/chaos-engine/SKILL.md, .agents/hooks.json (alias `agy`) | lifecycle via hooks/launch.py, exit 2 not honored (deny exit 0 JSON) | unknown | hooks/kernel.py |
-| grok-bot | references/bot-entry.md | instruction-only, no receipt shim | unknown | runtime/hosts_parts/02.py |
-| openbot | AGENTS.md, .chaos-engine/skills/chaos-engine/SKILL.md | instruction-only, no receipt shim (Grok child user-level PreToolUse hook only); 32000-char instruction cap | unknown | docs/guides/tools/openbot.md |
+| grok-bot | `BOT_ENTRY` (references/bot-entry.md) | instruction-only, no receipt shim | unknown | runtime/hosts_parts/02.py |
+| openbot | AGENTS.md, .chaos-engine/skills/chaos-engine/SKILL.md | instruction-only, no receipt shim (Grok child user-level PreToolUse hook only); 32,000-char injection cap | unknown | docs/guides/tools/openbot.md |
 
 ### Harness budgets
 
