@@ -82,3 +82,25 @@ def test_stateful_and_1106(tmp_path,monkeypatch):
   os.environ.pop("CHAOS_ENGINE_RESOLVED_IDENTITY",None)
   sid,tier,_,rf=G._resolved_identity_state(norm,"cursor")
   assert sid=="c1" and tier=="T0" and "conversationId" in rf and G._ID_RUNTIME_CACHE["_src"]=="payload.session_id"
+def test_w2_lifecycle_dispatches(tmp_path,monkeypatch):
+ import io as _io,contextlib as _cl
+ p,sid=tmp_path,"w2-s1";monkeypatch.setenv("CHAOS_ENGINE_HOST","claude")
+ with _cl.redirect_stdout(_io.StringIO()):G._session_start_output({"hook_event_name":"PreCompact","session_id":sid,"cwd":str(p),"summary":"Bearer secretTok12345 keep-me"},"PreCompact",sid,G._session_token("PreCompact",sid))
+ b=_io.StringIO()
+ with _cl.redirect_stdout(b):G._session_start_output({"hook_event_name":"PostCompact","session_id":sid,"cwd":str(p)},"PostCompact",sid,G._session_token("PostCompact",sid))
+ assert "keep-me" in b.getvalue() and "secretTok" not in b.getvalue()
+ b2=_io.StringIO()
+ with _cl.redirect_stdout(b2):G._session_start_output({"hook_event_name":"PostCompact","session_id":sid,"cwd":str(p)},"PostCompact",sid,G._session_token("PostCompact",sid))
+ assert "[ce-capsule]" not in b2.getvalue()
+ bc=_io.StringIO()
+ with _cl.redirect_stdout(bc):rc=G._run_event({"hook_event_name":"Stop","session_id":sid,"cwd":str(p),"session_crons":[1]},"claude")
+ assert rc==0 and "session_crons_active" in bc.getvalue()
+ with mock.patch.object(G,"_stop_block_previous",lambda *a:(print(json.dumps({"decision":"block","reason":"owed"})) or 2)):
+  r=[G._stop_block({"hook_event_name":"Stop","session_id":sid,"cwd":str(p),"task_id":"t1","unpaid_duties":["d1"],"git_tree_digest":"g1"},"Stop","",sid) for _ in range(3)]
+ assert r==[2,2,0]
+ G._guarded_event({"hook_event_name":"StopFailure","session_id":sid,"cwd":str(p),"reason":"rate_limit","detail":"token=ghp_1234567890abcd"},"grok")
+ G._run_event({"hook_event_name":"PostModelSwitch","session_id":sid,"cwd":str(p),"from_model":"opus","to_model":"sonnet"},"claude")
+ assert "StopFailure:rate_limit" in (p/".chaos-engine-state/env-blockers.jsonl").read_text("utf-8") and "ghp_" not in (p/".chaos-engine-state/env-blockers.jsonl").read_text("utf-8")
+ assert "sonnet" in (p/".chaos-engine-state/model-switches.jsonl").read_text("utf-8")
+ sub={"hook_event_name":"SubagentStop","session_id":"","cwd":str(p),"last_assistant_message":"x \u202e sk-abcdefghijkl12"}
+ G._run_event(sub,"cursor");assert "[REDACTED_SECRET]" in sub["last_assistant_message"] and "\u202e" not in sub["last_assistant_message"]

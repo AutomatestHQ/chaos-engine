@@ -55,7 +55,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `CHAOSHUB_ALLOW_LOOPBACK_HTTP` | opt-in | `0` |  | `CHAOSHUB_ALLOW_LOOPBACK_HTTP` | When 1, allow plain http:// CHAOSHUB_URL only for loopback hosts (127.0.0.1, localhost, ::1). | [owner](../../harness/runtime/chaoshub_sync.py#L17) |
 | `CHAOSHUB_RECORD_MODEL_ID` | opt-in | `0` |  | `CHAOSHUB_RECORD_MODEL_ID` | When 1, allow session_token_usage to store and export truncated model_id fields. | [owner](../../harness/runtime/session_token_usage.py#L29) |
 | `CHAOSHUB_URL` | opt-in | `unset` |  | `CHAOSHUB_URL` | Base URL enabling opt-in detached ChaosHub FinOps ledger sync. | [owner](../../harness/runtime/chaoshub_sync.py#L17) |
-| `CHAOS_ALLOW_MAIN_PUSH` | opt-in | `unset` |  | `CHAOS_ALLOW_MAIN_PUSH` | Allows a direct push to main or master while secret scanning still runs. | [owner](../../harness/runtime/secret_guard.py#L988) |
+| `CHAOS_ALLOW_MAIN_PUSH` | opt-in | `unset` |  | `CHAOS_ALLOW_MAIN_PUSH` | Allows a direct push to main or master while secret scanning still runs. | [owner](../../harness/runtime/secret_guard.py#L16) |
 | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | opt-in | `0` |  | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | Allow installing an older ChaosEngine version over a newer installed version. | [owner](../../installer/bootstrap_parts/05.py#L780) |
 | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | opt-out | `unset` |  | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | Set to 1 to skip the eval-parity check. | [owner](../../harness/runtime/silent_verify.py#L129) |
 | `CHAOS_ENGINE_ALLOW_NON_PROJECT` | opt-in | `0` |  | `CHAOS_ENGINE_ALLOW_NON_PROJECT` | Allow project-scoped installs in directories without git or project markers. | [owner](../../installer/bootstrap_parts/05.py#L779) |
@@ -215,7 +215,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOSHUB_RECORD_MODEL_ID` | user | bool | `0` | 0\|1 | opt-in | When 1, allow session_token_usage to store and export truncated model_id fields. | [owner](../../harness/runtime/session_token_usage.py#L29) |
 | `CHAOSHUB_TOKEN_FILE` | user | str | `unset` | file path | value | Explicit path to a regular 0600 ChaosHub HMAC token file (defaults to ~/.config/chaos-engine/chaoshub.token when keyring lookup is empty). | [owner](../../harness/runtime/chaoshub_sync.py#L17) |
 | `CHAOSHUB_URL` | user | str | `unset` | https:// URL (or loopback http:// with opt-in) | opt-in | Base URL enabling opt-in detached ChaosHub FinOps ledger sync. | [owner](../../harness/runtime/chaoshub_sync.py#L17) |
-| `CHAOS_ALLOW_MAIN_PUSH` | user | str | `unset` | 1, true, yes, on | opt-in | Allows a direct push to main or master while secret scanning still runs. | [owner](../../harness/runtime/secret_guard.py#L988) |
+| `CHAOS_ALLOW_MAIN_PUSH` | user | str | `unset` | 1, true, yes, on | opt-in | Allows a direct push to main or master while secret scanning still runs. | [owner](../../harness/runtime/secret_guard.py#L16) |
 | `CHAOS_CONTROL_HTTP_URL` | user | str | `unset` |  | value | Optional loopback HTTP (or SPKI-pinned HTTPS) ChaosControl MCP URL overriding stdio default. | [owner](../../addons/chaos-control/scripts/chaos_ctl.py#L41) |
 | `CHAOS_ENGINE_ADDON_PATHS` | user | str | `unset` |  | value | Search path list for local optional add-on packs. | [owner](../../harness/runtime/addon_catalog.py#L34) |
 | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | user | bool | `0` | 0\|1 | opt-in | Allow installing an older ChaosEngine version over a newer installed version. | [owner](../../installer/bootstrap_parts/05.py#L780) |
@@ -315,13 +315,13 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_OWNER_CONFIRM_TOKEN` | maint | str | `unset` |  | value | Owner confirmation token used when hooks.disable_requires_owner_code is enabled. | [owner](../../harness/runtime/hooks_cli.py#L109) |
 | `CHAOS_ENGINE_PLAN_MUX` | maint | str | `unset` |  | value | Active in-terminal frozen-pane PTY multiplexer session token set for child shells (#756). | [owner](../../harness/runtime/plan_pane.py#L197) |
 | `CHAOS_ENGINE_PLAN_TERMINAL_KEY` | maint | str | `unset` |  | value | Explicit terminal-tab or pane isolation key scoping active plan bindings and watch sentinels. | [owner](../../harness/runtime/plan_pane.py#L195) |
-| `CHAOS_ENGINE_PREREQ_DISK_PATH` | maint | str | `unset` |  | value | Path checked for free disk space during prerequisite probe. | [owner](../../harness/runtime/task_ledger.py#L941) |
+| `CHAOS_ENGINE_PREREQ_DISK_PATH` | maint | str | `unset` |  | value | Path checked for free disk space during prerequisite probe. | [owner](../../harness/runtime/task_ledger.py#L964) |
 | `CHAOS_ENGINE_PRIMARY` | maint | str | `unset` |  | value | Override primary checkout path for delete_guard checks. | [owner](../../harness/runtime/delete_guard_parts/03.py#L222) |
 | `CHAOS_ENGINE_PROBE_TTY` | maint | bool | `0` | 0\|1 | value | When 1, allows plan_pane terminal-key resolution to probe the live controlling TTY even when given an isolated mapping env. | [owner](../../harness/runtime/plan_pane.py#L219) |
 | `CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN` | maint | str | `unset` |  | value | Override origin URL for SHAFT pack sync fixtures. | [owner](../../harness/packs/shaft/sync.py#L90) |
 | `CHAOS_ENGINE_SHAFT_LOCK_TIMEOUT` | maint | str | `30` | float seconds | value | Override bounded lock wait timeout in seconds for concurrent SHAFT cache and provisioning operations. | [owner](../../harness/packs/shaft/sync.py#L175) |
 | `CHAOS_ENGINE_SHIM_INTERPRETER` | maint | str | `unset` |  | value | Explicit Python path baked into the Windows py shim. | [owner](../../install.ps1#L1214) |
-| `CHAOS_ENGINE_SPEC_DIR` | maint | str | `unset` |  | value | Override directory storing task spec files. | [owner](../../harness/runtime/task_ledger.py#L1096) |
+| `CHAOS_ENGINE_SPEC_DIR` | maint | str | `unset` |  | value | Override directory storing task spec files. | [owner](../../harness/runtime/task_ledger.py#L1119) |
 | `CHAOS_ENGINE_STORE_REGISTRY` | maint | str | `unset` |  | value | Override path to the local store registry JSON. | [owner](../../harness/runtime/stores_parts/00.py#L424) |
 | `CHAOS_ENGINE_TASKS_DIR` | maint | str | `unset` |  | value | Override directory storing task ledger state. | [owner](../../harness/runtime/task_ledger.py#L38) |
 | `CHAOS_ENGINE_TOOL_PY` | maint | str | `unset` | path | value | Explicit user-scope tool.py CLI entrypoint path emitted by hooks and store hints (#748). | [owner](../../harness/runtime/user_paths.py#L350) |
@@ -354,7 +354,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_HOOK_EVENT` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L57) |
 | `CHAOS_ENGINE_HOOK_LAYER` | Select project vs user hook layer for launch and lifecycle. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L307) |
 | `CHAOS_ENGINE_HOOK_PAYLOAD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L65) |
-| `CHAOS_ENGINE_HOOK_SOURCE` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/hosts_parts/03.py#L1263) |
+| `CHAOS_ENGINE_HOOK_SOURCE` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/hosts_parts/03.py#L1264) |
 | `CHAOS_ENGINE_HOST_CONFIG` | Optional explicit host config path for read-only context-window detection (#495 REQ-1). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/context_budget.py#L110) |
 | `CHAOS_ENGINE_INSTALL_SESSION_ID` | Override the per-run session ID (YYYYMMDDTHHMMSSZ-<hex>) used to name installer logs, failure reports, traces, and prompts. | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/00.py#L395) |
 | `CHAOS_ENGINE_JOB` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/jobs.py#L44) |

@@ -209,3 +209,50 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   tl=_rt("_ce_task_ledger","task_ledger.py")
   if tl is None or tl.resolve_ticket_key(workdir=cp)==tl.UNTRACKED_TICKET:return "CE-TICKET-REQUIRED"
  return ""
+_HBK=("last_assistant_message","lastAssistantMessage","message","summary","output","result","handback")
+def compact_capsule(ev,en,sid,rendered):
+ proj=_G["_scratch_project"](ev)
+ if not sid or proj is None or _G["_is_protected_scratch_project"](proj):return rendered
+ try:
+  ss=_G.get("session_scratch") or _G["_load_sibling"]("session_scratch")
+  if ss is None:return rendered
+  if en=="PreCompact":
+   cap=next((v for k in ("capsule","summary","compaction_summary","last_assistant_message","lastAssistantMessage") if (v:=ev.get(k))),None)
+   if not cap and rendered and (objs:=_G["_json_objects"](rendered)):
+    d=objs[0];p=d.get("compactionSurvivalPacket");cap=d.get("compactionResult") or (p.get("summary") if isinstance(p,dict) else "") or ""
+   if cap:ss.write_precompact_capsule(proj,sid,cap)
+  elif en=="PostCompact" and (cap:=ss.consume_postcompact_capsule(proj,sid)):
+   note=f"[ce-capsule] {cap}";max_b=int(getattr(_G.get("_lifecycle"),"SESSION_START_MAX_BYTES",4096));objs=_G["_json_objects"](rendered) if rendered else []
+   if objs and len(objs)==1:
+    pl=dict(objs[0]);ex=str(pl.get("additionalContext") or "").rstrip();nb=len(note.encode("utf-8"))
+    if ex and len((ex+"\n"+note).encode("utf-8"))>max_b:ex=ex.encode("utf-8")[:max(0,max_b-nb-1)].decode("utf-8",errors="ignore").rstrip()
+    pl["additionalContext"]=f"{ex}\n{note}" if ex else note;return json.dumps(pl)+"\n"
+   return _G["_append_context"](rendered,note)
+ except Exception:pass
+ return rendered
+def handle_observe(ev,en):
+ if not isinstance(ev,dict) or (tl:=_rt("_ce_task_ledger","task_ledger.py")) is None:return
+ try:
+  cwd=Path(str(ev.get("cwd") or Path.cwd()))
+  if en=="StopFailure":
+   tl.route_stop_failure(cwd,str(ev.get("reason") or ev.get("error_type") or ev.get("error") or ev.get("stop_failure_reason") or "unknown"),detail=str(ev.get("detail") or ev.get("message") or ev.get("error_message") or ""),session_id=str(ev.get("session_id") or ev.get("sessionId") or ""),task_id=str(ev.get("task_id") or ev.get("ticket_key") or ""))
+  elif en=="PostModelSwitch":
+   fm=str(ev.get("from_model") or ev.get("previous_model") or ev.get("fromModel") or "");tm=str(ev.get("to_model") or ev.get("model") or ev.get("new_model") or ev.get("toModel") or "")
+   if fm or tm:tl.record_model_switch(cwd,from_model=fm,to_model=tm,reason=str(ev.get("reason") or ""),task_id=str(ev.get("task_id") or ev.get("ticket_key") or ""))
+ except Exception:pass
+def sanitize_handback(ev):
+ if not isinstance(ev,dict) or (sg:=_rt("_ce_secret_guard","secret_guard.py")) is None:return
+ try:
+  for k in _HBK:
+   if isinstance((v:=ev.get(k)),str) and v and (r:=sg.sanitize_subagent_handback(v)) and r.get("text")!=v:ev[k]=r["text"]
+ except Exception:pass
+def stop_cron_or_breaker(ev,sid,rendered=None):
+ try:
+  cg=_G["_load_sibling"]("continuation_gate")
+  if cg is None:return None
+  if rendered is None:return {"decision":"allow","reason":"session_crons_active"} if cg.has_active_session_crons(ev) else None
+  cwd=_G["_resolve_project_root"](str(ev.get("cwd") or Path.cwd()));sd=_G["_workspace_state_g03"](cwd)
+  rd=ev.get("unpaid_duties");du=[str(x) for x in rd] if isinstance(rd,(list,tuple,set)) and rd else [str((_G["_json_objects"](rendered) or [{}])[0].get("reason") or "stop_blocked")[:120]]
+  br=cg.check_stop_circuit_breaker(sd,sid or "default",task_id=str(ev.get("task_id") or ev.get("ticket_key") or "none"),unpaid_duties=du,git_tree_digest=str(ev.get("git_tree_digest") or ""))
+  return {"decision":"allow","reason":str(br.get("reason") or "stop_circuit_breaker_tripped")} if isinstance(br,dict) and br.get("allow_stop") else None
+ except Exception:return None

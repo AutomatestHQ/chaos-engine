@@ -7,6 +7,9 @@ if "_post_tool_activity" not in globals():
 
 _post_tool_activity_previous = _post_tool_activity
 _run_event_previous = _run_event
+_guarded_event_previous = _guarded_event
+_session_start_output_previous = _session_start_output
+_stop_block_previous = _stop_block
 _read_dedupe = _load_sibling("read_dedupe")
 _HOOKS_DIR_G04 = Path(__file__).resolve().parent
 _GUARD_POLICIES_REG: object | None = None
@@ -197,13 +200,62 @@ def _post_tool_activity(event, event_name, commands, session_id, receipt_command
         sys.stdout.write(rendered)
 
 
+def _session_start_output(event, event_name, session_id, token):
+    if event_name not in _COMPACT_EVENTS:
+        return _session_start_output_previous(event, event_name, session_id, token)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        result = _session_start_output_previous(event, event_name, session_id, token)
+    rendered = _policy("w2_barriers").compact_capsule(event, event_name, session_id, buffer.getvalue())
+    if rendered:
+        sys.stdout.write(rendered)
+    return result
+
+
+def _stop_block(event, event_name, tool_name, session_id):
+    if event_name != "Stop":
+        return _stop_block_previous(event, event_name, tool_name, session_id)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        result = _stop_block_previous(event, event_name, tool_name, session_id)
+    rendered = buffer.getvalue()
+    if result not in (None, 0):
+        allow = _policy("w2_barriers").stop_cron_or_breaker(event, session_id, rendered)
+        if allow is not None:
+            print(json.dumps(allow))
+            return 0
+    if rendered:
+        sys.stdout.write(rendered)
+    return result
+
+
+def _guarded_event(event, host):
+    if isinstance(event, dict) and host == "grok" and str(event.get("hook_event_name") or event.get("hookEventName") or "") == "StopFailure":
+        _policy("w2_barriers").handle_observe(event, "StopFailure")
+    return _guarded_event_previous(event, host)
+
+
 def _run_event(event, host):
-    if isinstance(event, dict) and (any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event) or _subagent_start(event)):
-        w2 = _policy("w2_barriers")
-        if any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event):
-            w2.strip_event_credentials(event)
-        if _subagent_start(event):
-            w2.inherit_ticket(event)
+    if isinstance(event, dict):
+        ev_n = str(event.get("hook_event_name") or event.get("hookEventName") or "")
+        sens = any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event)
+        sub_s = _subagent_start(event)
+        sub_stop = ev_n.casefold().replace("_", "") == "subagentstop"
+        obs = ev_n in {"StopFailure", "PostModelSwitch"}
+        crons = ev_n == "Stop" and bool(event.get("session_crons"))
+        if sens or sub_s or sub_stop or obs or crons:
+            w2 = _policy("w2_barriers")
+            if sens:
+                w2.strip_event_credentials(event)
+            if sub_s:
+                w2.inherit_ticket(event)
+            if sub_stop:
+                w2.sanitize_handback(event)
+            if obs:
+                w2.handle_observe(event, ev_n)
+            if crons and (allow := w2.stop_cron_or_breaker(event, "")) is not None:
+                print(json.dumps(allow))
+                return 0
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
         result = _run_event_previous(event, host)
