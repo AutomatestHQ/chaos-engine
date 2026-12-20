@@ -38,7 +38,7 @@ for realignment and delegate questions. Select and switch modes only through
 [execution workflows](../execution-workflows.md); this file does not redefine
 their criteria or writer limits. Each writer owns an isolated worktree and its own branch. Before dispatching a second writer, run the ownership and conflict checks in [parallel streams](../parallel-streams.md) and hand the brief template from that card. A `.chaos-engine` symlink stays untracked. The orchestrator alone pushes the pull-request branch. While
 a writer, subagent, or required check is live, automatically follow
-[orchestrator follow-through](../execution-workflows.md#orchestrator-follow-through); never a
+[orchestrator follow-through](03-delegation-cycle.md#orchestrator-follow-through); never a
 heartbeat.
 
 Treat agent lifetime as part of the assignment. Each delegated subagent runs the

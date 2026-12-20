@@ -1,6 +1,6 @@
 # Job apply steps
 
-The 13-step procedure for [Apply](../SKILL.md#apply). Send authority stays in [outbound-send.md](../../../harness/references/work-github-playbook.md#outbound-send).
+The 13-step procedure for [Apply](../SKILL.md#cards). Send authority stays in [outbound-send.md](../../../harness/references/work-github-playbook.md#outbound-send).
 
 Before drafting, run:
 

@@ -75,7 +75,7 @@ When the lesson is about agent/harness **effectiveness on product tasks**
 | CLI `--fix-next-only` / catalog rows | Chat discovery of known repair paths |
 
 See [zero-llm-catalog](../../../references/zero-llm-catalog.md) and
-[silent-verify](../../../references/harness-learn.md#silent-on-success-errors-only-verify).
+[silent-verify](../../../references/harness-learn.md#silent-on-success--errors-only-verify).
 
 ## Learning Session report line
 

@@ -41,4 +41,4 @@ Mega tip splits (#598, #604): one root cause, one fast check. 1) Thin-router con
 A failing test flags an area for investigation. It does not change desired, agreed product behavior. If the failure is the desirable behavior showing up, fix or change the test — never strip agreed product behavior so an older assertion goes green.
 
 ## Records
-[test-plan.md](execution-workflows.md#test-plan), [completion-report.md](execution-workflows.md#completion-report), [incident-report.md](execution-workflows.md#incident-report).
+[test-plan.md](workflows/12-windows-mobile-start.md#test-plan), [completion-report.md](workflows/12-windows-mobile-start.md#completion-report), [incident-report.md](workflows/12-windows-mobile-start.md#incident-report).

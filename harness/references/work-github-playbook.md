@@ -24,7 +24,7 @@
 # Work GitHub — playbook
 
 A session-shaped method for taking an issue from filed to merged. Load
-the canonical ChaosEngine entrypoint alongside this playbook. Start with [planning and tracking](work-github-playbook.md#work-github-planning-and-tracking), then return here for delivery.
+the canonical ChaosEngine entrypoint alongside this playbook. Start with [planning and tracking](work-github-playbook.md#work-github--planning-and-tracking), then return here for delivery.
 
 GitHub writes use `gh` (`issue create`, `pr create`, comments, labels). Never
 GitHub MCP for those jobs. Default ChaosEngine MCP catalogs never include
@@ -41,7 +41,7 @@ Program: epic plus native sub-issues; one orchestrator; local implementers; two 
 Rule every open design choice on the issue before the first implementing commit. A ticket that reaches code still choosing between candidate fixes converts that choice into review rounds. Before committing any subagent's work, and before reviewing or shipping any nontrivial diff, file deferred/out-of-scope/adjacent-finding/follow-up items.
 
 Complete approved scope. Run the local tests, self-accept, then follow [delivery cycle](delivery-cycle.md): review 1 with the push, reconcile, then review 2. Do not start both reviewers in one step. A CI-only repair on the final watch does not start a third reviewer. Squash merge, merge queue, and the required-check gate are in [§7](#7-push-pr-green-merge-compact). Triage automated CI, annotations, bots, and PR comments; batch-fix applicable findings.
-Never push one tip per micro-fix when fresh-installer paths are implicated ([how](execution-workflows.md#tip-churn-preflight-batch-micro-fixes)).
+Never push one tip per micro-fix when fresh-installer paths are implicated ([how](workflows/10-pr-scope-check-h-pr-scope.md#tip-churn-preflight-batch-micro-fixes)).
 Do not stop behavior work for per-step commits, tests, reviews, PR-body updates, or delivery receipts.
 
 After the implementation batch is ready, resolve repository identity from the
@@ -236,7 +236,7 @@ PR. Non-overlapping paths may merge in parallel once each is green and reviewed.
    conflict or stale head, then return to watch. Never force-push away
    owner-visible history. Any new push restarts the comment gate before
    merging. Static-analysis `ACTION_REQUIRED` (≥medium, any category)
-   is unit red ([gate](execution-workflows.md#static-analysis-action_required-gate),
+   is unit red ([gate](workflows/11-tdd.md#static-analysis-action_required-gate),
    [Complexity](complexity-gate.md)); never merge on it.
 
 Unresolved `reviewThreads` and actionable code-quality bot comments (`tool.py pr triage <n>`) block merge. Triage all threads, bot findings, and CI checks in one batch; apply genuine fixes in a single commit/push, reply with the commit SHA, and run `resolveReviewThread` before returning to the watch. Purely informational status/coverage badges (`codecov`, zero-finding summaries) do not block merge.
@@ -768,7 +768,7 @@ threads. The orchestrator is the status plane.
 
 ### Follow-up
 
-[bot-entry](bot-entry.md), [sequential WIP](execution-workflows.md#sequential-wip-one-item-at-a-time),
+[bot-entry](bot-entry.md), [sequential WIP](workflows/03-delegation-cycle.md#sequential-wip-one-item-at-a-time),
 [multi-agent PDCA](design-review-video-checklist.md#multi-agent-pdca-loop).
 
 ## Verification-gap lens
@@ -885,7 +885,7 @@ with `shell_check: True` or `shell_files` plus `project_root`/`root`.
 ### Related
 
 Mobile / backend retro helpers (freeze, Blocked gate, primary time-cap, tracked NO_PUSH, evidence pin, NamedBlock by gap id): [mobile-retro-harness.md](mobile-retro-harness.md).
-Public-repo client-name scrub: [client-name-scrub.md](execution-workflows.md#client-name-scrub-public-repos).
+Public-repo client-name scrub: [client-name-scrub.md](workflows/12-windows-mobile-start.md#client-name-scrub-public-repos).
 
 name: fix-bug-class
 description: Use when a reporter names one broken path; fix the owned-path class with transactional preflight and a full version-hop matrix test, not a one-file patch.

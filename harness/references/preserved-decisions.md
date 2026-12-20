@@ -64,7 +64,7 @@ No plan document.
 
 Stop for an owner decision.
 
-Ledger: [delivery ledger](bot-entry.md#delivery-ledger).
+Ledger: [delivery ledger](workflows/03-delegation-cycle.md#delivery-ledger).
 
 ## Implement Companions at task start via `tool.py entry` ([bot entry](bot-entry.md)): [Caveman](../companions/style-card.md), [Ponytail](../companions/style-card.md).
 

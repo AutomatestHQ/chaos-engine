@@ -110,7 +110,7 @@ BLOCKED-INFRA board row when warn, block, or ≥80% used. Close gate: clean git 
 
 ### Follow-up
 
-[cleanup scopes](../execution-workflows.md#cleanup-scopes), [delete-check discipline](../execution-workflows.md#delete-check-discipline-d5),
+[cleanup scopes](../execution-workflows.md#cleanup-scopes), [delete-check discipline](07-delete-guard.md#delete-check-discipline-d5),
 `scripts/ci/box_disk_guard.py`, `scripts/ci/worktree_hygiene.py`,
 `scripts/ci/worker_ownership.py`, `scripts/ci/delivery_cleanup.py`.
 

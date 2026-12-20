@@ -55,7 +55,7 @@ re-deriving the plan from chat.
 
 ### Follow-up
 
-[bot entry](../bot-entry.md) Session cap; [task isolation](../execution-workflows.md#task-isolation).
+[bot entry](../bot-entry.md) Session cap; [task isolation](04-worker-keep-alive-keep-alive.md#task-isolation).
 
 ### Generated assets
 

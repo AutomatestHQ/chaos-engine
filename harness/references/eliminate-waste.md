@@ -33,7 +33,7 @@ Waste is any token, retry, duplicate tool, proxy hop, or retry-the-same-search t
 - Do not print a full workflow selector. A class-selection check prints a match count.
 - A fresh triage receipt skips a repeat. `python3 scripts/agents/nightly_triage_receipt.py` (repo-only).
 - Offline coverage that only extends one already-selected test class ships as one pull request until that class diff exceeds 400 lines or the local class run exceeds 2 minutes. Further cases stay one unpushed commit while that pull request is open.
-- Do not push one tip per micro-fix. Run [tip-churn preflight](execution-workflows.md#tip-churn-preflight-batch-micro-fixes) first.
+- Do not push one tip per micro-fix. Run [tip-churn preflight](workflows/10-pr-scope-check-h-pr-scope.md#tip-churn-preflight-batch-micro-fixes) first.
 
 Checked-in memory: `.memory/memory/constraints/token-optimization-is-eliminate-waste.md`.
 

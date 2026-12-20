@@ -1,6 +1,6 @@
 # Test analysis and design
 
-For new tests, plans, or AC/ADR/diff analysis. Menu: [test-design.md](../../../references/test-design.md). TDD: [tdd.md](../../../references/execution-workflows.md#tdd), [tdd-failure-modes.md](../../../references/execution-workflows.md#tdd-failure-modes). AI SUT: `profiles/ai-sut/README.md`.
+For new tests, plans, or AC/ADR/diff analysis. Menu: [test-design.md](../../../references/test-design.md). TDD: [tdd.md](../../../references/execution-workflows.md#tdd), [tdd-failure-modes.md](../../../references/workflows/11-tdd.md#tdd-failure-modes). AI SUT: `profiles/ai-sut/README.md`.
 
 ## Shift-left
 

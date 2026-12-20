@@ -13,7 +13,7 @@ flow resolves a configured upstream branch to an immutable commit, downloads
 only that commit's validated `chaos-engine/` subtree, and installs ChaosEngine
 inside the target project.
 
-The canonical one-liners below use the official `AutomatestHQ/shaft` upstream.
+The canonical one-liners below use the official `AutomatestHQ/chaos-engine` upstream.
 Source identity is not copied into the adopter payload.
 `CHAOS_ENGINE_REPOSITORY` remains a local-file override when the invocation URL
 cannot be parsed. Change into the target project or folder first; both scripts
@@ -45,13 +45,13 @@ client, or when you name the client. The full contract is
 | `CURSOR_AGENT` or `CURSOR_CONVERSATION_ID` | `cursor` |
 
 An empty value is ignored. Two different clients stop the install.
-`gemini`, `copilot`, `opencode`, and `grok-bot` are never inferred. Ignored
+`gemini`, `copilot`, `opencode`, `antigravity`, `grok-bot`, and `openbot` are never inferred. Ignored
 for selection: `PATH`, a `cursor` program, `GROK_SESSION_ID`, `GEMINI_HOME`,
 `GEMINI_PROJECT_DIR`, and `COPILOT_HOME`. The published one-liner stays silent.
 
 Name the client with `CHAOS_ENGINE_HOST` or `--hosts` (PowerShell `-Hosts`).
 Valid ids: `claude`, `codex`, `grok`, `gemini`, `copilot`, `opencode`,
-`cursor`, `grok-bot`. Unknown ids stop the install.
+`cursor`, `antigravity` (alias `agy`), `grok-bot`, `openbot`. Unknown ids stop the install.
 
 ```bash
 url="https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"
@@ -66,21 +66,22 @@ curl -fsSL "$url" | bash -s -- "$url" --hosts grok
 `Which clients should this install complete?` once. Enter accepts `claude`,
 `codex`, `grok`, and `gemini` when those commands are on `PATH`. When none of
 them are, Enter completes no client and keeps the unattended PATH shims.
-`copilot`, `opencode`, `cursor`, and `grok-bot` must be typed. An explicit
+`copilot`, `opencode`, `cursor`, `antigravity`, `grok-bot`, and `openbot` must be typed. An explicit
 host value skips the question.
 
 Portable host files are still written for every client. Claude and Codex
 register a marketplace when that CLI is on `PATH` and the client is in the
-resolved host set. Cursor writes
-`.cursor/hooks.json` and OpenCode writes
-`.opencode/plugins/chaos-engine/index.js` only when that host is in the
-resolved host set; shims for hosts outside the set are removed. The resolved
-set comes from `--hosts`, `CHAOS_ENGINE_HOST`, the wizard, or a single
-inferred host. When no host is resolved, the unattended path registers a
-Claude or Codex marketplace only when that CLI is on `PATH`, and writes the
-Cursor or OpenCode receipt shim only when that CLI is on `PATH` or its project
-markers exist. Gemini, Grok, Copilot, and Grok Bot get neither. Grok Bot
-writes no receipt shim. Naming `grok` does not enable `--lean-grok-skills`.
+resolved host set. Cursor writes `.cursor/hooks.json`, OpenCode writes
+`.opencode/plugins/chaos-engine/index.js`, and Antigravity writes `.agents/hooks.json`
+only when that host is in the resolved host set; shims for hosts outside the set
+are removed. The resolved set comes from `--hosts`, `CHAOS_ENGINE_HOST`, the wizard,
+or a single inferred host. When no host is resolved, the unattended path registers a
+Claude or Codex marketplace only when that CLI is on `PATH`, and writes all three
+receipt shims (`.cursor/hooks.json`, `.opencode/plugins/chaos-engine/index.js`,
+and `.agents/hooks.json`) via `wire_receipt_shims` unless a file is tracked in
+`--consumer` mode. Gemini, Grok, Copilot, Grok Bot, and OpenBot get neither. Both
+[Grok Bot](tools/grok-bot.md) and [OpenBot](tools/openbot.md) are instruction-only
+bots and write no receipt shim. Naming `grok` does not enable `--lean-grok-skills`.
 A client id is not an add-on.
 
 Inspect [install.ps1](../../install.ps1), [install.sh](../../install.sh), and
@@ -117,7 +118,7 @@ and cached plugin.
 
 Rollback and uninstall act only on receipt-owned ChaosEngine files. Mixed or
 unknown ownership fails closed instead of deleting unrelated project content.
-See [INSTALL.md — Uninstall / rollback](../install.md#uninstall-rollback-first-time-recovery)
+See [INSTALL.md — Uninstall / rollback](../install.md#uninstall--rollback-first-time-recovery)
 for the removed-vs-retained table and clean-reinstall steps.
 
 ## Use it
@@ -511,20 +512,21 @@ Repository policy requires companion functional documentation in
 `ShaftHQ/shafthq.github.io` through a separate documentation pull request,
 reviewed and delivered in the same delivery campaign as behavior changes.
 
-## Nine host launch path
+## Ten host launch path
 
-Claude, Codex, Grok, Copilot, OpenCode, Cursor, and Antigravity enter through
+Claude, Codex, Grok, Copilot, OpenCode, Cursor, and Antigravity (alias `agy`) enter through
 [hooks/launch.py](../../harness/hooks/launch.py). Gemini enters through
 [hooks/launch.js](../../harness/hooks/launch.js). Both launchers call
 [hooks/guard.py](../../harness/hooks/guard.py), which calls
 [hooks/kernel.py](../../harness/hooks/kernel.py) and
-[hooks/lifecycle.py](../../harness/hooks/lifecycle.py). Grok Bot does not launch a hook.
-It reads the [bot entry card](../../harness/references/bot-entry.md).
+[hooks/lifecycle.py](../../harness/hooks/lifecycle.py). Both [Grok Bot](tools/grok-bot.md)
+and [OpenBot](tools/openbot.md) are instruction-only bots: they do not launch a hook
+and read the [bot entry card](../../harness/references/bot-entry.md).
 
 ```mermaid
 flowchart LR
-    accTitle: Nine host launch path
-    accDescr: Eight hook hosts enter through launch.py or launch.js, then guard.py, kernel.py, and lifecycle.py. Grok Bot stays on the bot entry card.
+    accTitle: Ten host launch path
+    accDescr: Eight hook hosts enter through launch.py or launch.js, then guard.py, kernel.py, and lifecycle.py. Grok Bot and OpenBot stay instruction-only on the bot entry card.
     Claude[Claude] --> LaunchPy[hooks/launch.py]
     Codex[Codex] --> LaunchPy[hooks/launch.py]
     Grok[Grok] --> LaunchPy[hooks/launch.py]
@@ -538,6 +540,7 @@ flowchart LR
     Guard[hooks/guard.py] --> Kernel[hooks/kernel.py]
     Guard[hooks/guard.py] --> Lifecycle[hooks/lifecycle.py]
     GrokBot[Grok Bot] -.-> BotCard[bot entry card]
+    OpenBot[OpenBot] -.-> BotCard[bot entry card]
 ```
 
 ## Trust boundaries
@@ -607,7 +610,7 @@ They move here under
 
 
 - [Host Parity Matrix v0](../../harness/references/host-parity-matrix.md) — five-host outcome matrix and measured gaps.
-- [Eval / parity fixtures](../../harness/references/harness-learn.md#eval-parity-fixture-suite) — cross-host CE policy fixture suite + failure ratchet.
+- [Eval / parity fixtures](../../harness/references/harness-learn.md#eval--parity-fixture-suite) — cross-host CE policy fixture suite + failure ratchet.
 - [Harness eval suite](../../harness/references/harness-learn.md#harness-eval-suite) — capability + regression pass@k gate for harness PRs.
 
 - CE lessons 2026-11-02 (retired duplicate spec) — orchestrator/media/harness gates issue 7692–issue 7721. The surviving rules live under `rules/`.

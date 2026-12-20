@@ -148,6 +148,7 @@ BUNDLE_CAP = 9500
 # 2026-12-19 (PDCA R2 #1011/#1013): Measured census 20001871, 80817 slack after pruning verification (0 dead_modules).
 # 2026-12-19 (PDCA R3 #1012 partial): Measured census 20048800, 33888 slack after pruning verification (0 dead_modules).
 # 2026-12-19 (PDCA R4 #1014, #1017): Measured census 20052116, 96108 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB over prior cap, prior slack < 32768 B).
+# 2026-12-19 (PDCA R5 #1015, #1016): Measured census 20080335, 67889 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 SIZE_CAP = 15 * 1024 * 1024 + 4316 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1365,7 +1366,8 @@ def direct_session_env_reads(root: Path) -> list[str]:
     return flagged
 
 
-_MD_FENCE_RE = re.compile(r"^\s*(```|~~~)")
+_MD_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+_MD_FENCE_CLOSE_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*$")
 _MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*$")
 _MD_ANCHOR_TAG_RE = re.compile(r"""<a\b[^>]*\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.I)
 _MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
@@ -1373,24 +1375,37 @@ _MD_LINE_FRAG_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
 
 
 def _github_heading_slug(heading: str) -> str:
-    text = re.sub(r"\s+#+\s*$", "", heading.strip()).casefold()
-    text = re.sub(r"`([^`]*)`", r"\1", text)
-    out: list[str] = []
-    for ch in text:
-        if ch.isalnum() or ch in ("_", "-", " "):
-            out.append("-" if ch == " " else ch)
-    return "".join(out)
+    text = re.sub(r"\s+#+\s*$", "", heading.strip())
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text).lower()
+    return "".join(
+        "-" if ch.isspace() else ch
+        for ch in text
+        if ch.isalnum() or ch in ("_", "-") or ch.isspace()
+    )
+
+
+def _step_fence(line: str, fence: tuple[str, int] | None) -> tuple[bool, tuple[str, int] | None]:
+    """Track Markdown code fences by marker char and minimum closing length."""
+    if fence is None:
+        match = _MD_FENCE_RE.match(line)
+        if match:
+            token = match.group(1)
+            return True, (token[0], len(token))
+        return False, None
+    close = _MD_FENCE_CLOSE_RE.match(line)
+    if close and close.group(1)[0] == fence[0] and len(close.group(1)) >= fence[1]:
+        return True, None
+    return True, fence
 
 
 def _markdown_anchors_and_lines(path: Path) -> tuple[set[str], int]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
     lines = _read(path).splitlines()
-    in_fence = False
+    fence: tuple[str, int] | None = None
     for line in lines:
-        if _MD_FENCE_RE.match(line):
-            in_fence = not in_fence
-            continue
+        in_fence, fence = _step_fence(line, fence)
         if in_fence:
             continue
         for tag in _MD_ANCHOR_TAG_RE.findall(line):
@@ -1406,12 +1421,12 @@ def _markdown_anchors_and_lines(path: Path) -> tuple[set[str], int]:
 
 
 def markdown_fragment_failures(
-    root: Path, *, paths: tuple[Path, ...] | None = None
+    root: Path, *, paths: tuple[Path, ...] | None = None, include_untracked: bool = False
 ) -> list[str]:
     """Validate internal Markdown #anchor slugs and #L<n> line bounds offline (#871)."""
     root = Path(root)
     targets = list(paths) if paths is not None else [
-        root / rel for rel in _census_paths(root, include_untracked=True) if rel.endswith(".md") and (root / rel).is_file()
+        root / rel for rel in _census_paths(root, include_untracked=include_untracked) if rel.endswith(".md") and (root / rel).is_file()
     ]
     cache: dict[Path, tuple[set[str], int]] = {}
     failures: list[str] = []
@@ -1419,11 +1434,9 @@ def markdown_fragment_failures(
         if not source.is_file():
             continue
         rel = _relative(root, source)
-        in_fence = False
+        fence: tuple[str, int] | None = None
         for lineno, raw_line in enumerate(_read(source).splitlines(), 1):
-            if _MD_FENCE_RE.match(raw_line):
-                in_fence = not in_fence
-                continue
+            in_fence, fence = _step_fence(raw_line, fence)
             if in_fence:
                 continue
             cleaned_line = re.sub(r"`[^`]*`", "", raw_line)
@@ -1528,6 +1541,7 @@ def main(argv: list[str] | None = None) -> int:
         ("direct_session_env_reads", direct_session_env_reads),
         ("install_ps1_bom", install_ps1_bom_failures),
         ("gitignore_duplicates", gitignore_duplicate_failures),
+        ("markdown_fragment_failures", lambda r: markdown_fragment_failures(r, include_untracked=arguments.include_untracked)),
     ):
         for failure in check(root):
             exit_code = 1

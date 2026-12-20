@@ -41,7 +41,7 @@ class EvolvingPlaybookTest(unittest.TestCase):
         self.assertIn("harmful", text)
         self.assertIn("delta", text)
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
-        self.assertIn("harness-learn.md#evolving-playbook-helpful-harmful-deltas", permanent)
+        self.assertIn("harness-learn.md#evolving-playbook-helpful--harmful--deltas", permanent)
 
     def test_new_items_start_at_zero_counters(self):
         with _TD() as tmp:

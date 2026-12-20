@@ -68,7 +68,7 @@
       "effect": "Hookless bots pass a stop phrase to entry to drop companions.",
       "enforced_by": "code",
       "code_refs": [
-        "tool.py:646"
+        "harness/tool.py:486"
       ],
       "prose_refs": [
         "companions/style-card.md#L4"
@@ -90,10 +90,10 @@
       "effect": "Marks a named pull request out of scope for babysit.",
       "enforced_by": "code",
       "code_refs": [
-        "hooks/guard.py:207"
+        "harness/hooks/guard_parts/00.py:266"
       ],
       "prose_refs": [
-        "hooks/guard.py:201"
+        "harness/hooks/guard_parts/00.py:389"
       ],
       "opposite": "",
       "example": "out of scope",
@@ -109,10 +109,10 @@
       "effect": "Counts as out of scope from the owner, not inside a delegated brief.",
       "enforced_by": "code",
       "code_refs": [
-        "hooks/guard.py:209"
+        "harness/hooks/guard_parts/00.py:274"
       ],
       "prose_refs": [
-        "hooks/guard.py:209"
+        "harness/hooks/guard_parts/00.py:274"
       ],
       "opposite": "",
       "example": "do not merge",
@@ -546,7 +546,7 @@
       "effect": "Required record of the retrieve-first step.",
       "enforced_by": "code",
       "code_refs": [
-        "hooks/guard.py:1"
+        "harness/hooks/guard_parts/00.py:1"
       ],
       "prose_refs": [
         "skills/chaos-engine/SKILL.md#triage"
@@ -566,7 +566,7 @@
       "effect": "Marks an agentic pull request. Gates require a plan and a retrieve line.",
       "enforced_by": "code",
       "code_refs": [
-        "hooks/guard.py:661"
+        "harness/hooks/guard_parts/00.py:1270"
       ],
       "prose_refs": [
         "references/execution-workflows.md#L1"
@@ -654,7 +654,7 @@
       "effect": "Required after every final delivery.",
       "enforced_by": "code",
       "code_refs": [
-        "hooks/guard.py:187"
+        "harness/hooks/guard_parts/00.py:252"
       ],
       "prose_refs": [
         "skills/chaos-engine/SKILL.md#check-and-deliver"

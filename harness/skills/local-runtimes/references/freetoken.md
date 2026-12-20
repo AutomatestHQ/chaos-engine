@@ -5,7 +5,7 @@ Optional **local MoE / local-weights** companion from
 workflow owner; select the canonical workflow in
 [execution workflows](../../../references/execution-workflows.md) first. Follow
 the [loopback runtime contract](loopback-runtime-contract.md); peer ports are in
-the [transport-order table](../../../references/execution-workflows.md#transport-is-orthogonal).
+the [transport-order table](../../../references/workflows/01-part-1.md#transport-is-orthogonal).
 
 | Fact | Value |
 | --- | --- |

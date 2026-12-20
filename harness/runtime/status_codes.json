@@ -3,371 +3,371 @@
   "codes": [
     {
       "code": "CE_CANCELLED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Cancelled before finish.",
       "emitted_by": [
-        "hooks/kernel.py:1421"
+        "harness/hooks/kernel_parts/00.py:1712"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Retry or inspect hook log."
     },
     {
       "code": "CE_CONFIG_INVALID",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Invalid config file.",
       "emitted_by": [
         "docs/configuration.md:15"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Fix syntax in config.toml."
     },
     {
       "code": "CE_CONFIG_REPLACE_FROM_FILE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "replace forbidden in config.",
       "emitted_by": [
         "docs/configuration.md:5"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Pass --mode replace on CLI."
     },
     {
       "code": "CE_CONFIG_SECRET",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Secret key in config file.",
       "emitted_by": [
         "docs/configuration.md:5"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Move secret to environment."
     },
     {
       "code": "CE_CORE_MISSING",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Core overlay missing.",
       "emitted_by": [
-        "docs/install.md:1"
+        "installer/install_parts/01.py:609"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Rerun ChaosEngine installer."
     },
     {
       "code": "CE_DELETE_GUARD",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Unsafe delete blocked.",
       "emitted_by": [
-        "runtime/instruction_mode.py:1"
+        "harness/runtime/instruction_mode.py:341"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Inspect delete-check report."
     },
     {
       "code": "CE_DEPENDENCY_RECEIPT_MISSING",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Deps receipt missing.",
       "emitted_by": [
-        "install.py:9583"
+        "installer/install_parts/01.py:654"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Rerun ChaosEngine installer."
     },
     {
       "code": "CE_DIAGNOSTIC_UNAVAILABLE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Diagnostic data missing.",
       "emitted_by": [
-        "docs/configuration.md:1"
+        "installer/install_parts/08.py:834"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Rerun doctor with logs."
     },
     {
       "code": "CE_DUAL_GROK_HOOKS",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Duplicate Grok hooks.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/05.py:161"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run repair --component hooks."
     },
     {
       "code": "CE_GROK_INSPECT_FAILED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "grok inspect failed.",
       "emitted_by": [
-        "runtime/hosts.py:1"
+        "harness/runtime/hosts_parts/06.py:1139"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run grok inspect manually."
     },
     {
       "code": "CE_GROK_PROJECT_UNBOUND",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Grok project hooks unbound.",
       "emitted_by": [
-        "runtime/hosts.py:1"
+        "harness/runtime/hosts_parts/06.py:1187"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run repair --component hosts."
     },
     {
       "code": "CE_HOOKS_PROBE_FAILED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Hook runtime probe failed.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/04.py:1622"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run repair --component hooks."
     },
     {
       "code": "CE_HOSTS_RECEIPT_MISSING",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Hosts receipt missing.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/01.py:417"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run repair --component hosts."
     },
     {
       "code": "CE_HOST_ADAPTER_DRIFT",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Host adapter receipt drift.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/01.py:690"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run repair --component hosts."
     },
     {
       "code": "CE_IDENTITY_DEGRADED",
       "meaning": "Weak/missing host session id in degrade mode: session-bound gates skipped; stateless guards active.",
       "emitted_by": [
-        "hooks/kernel_parts/01.py:362"
+        "harness/hooks/kernel_parts/01.py:441"
       ],
       "fix_next": "Run `tool.py doctor` or configure the host adapter to emit a T0/T1 session id."
     },
     {
       "code": "CE_INVALID_RULESET",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Invalid hook ruleset.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/01.py:366"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Restore bundled kernel rules."
     },
     {
       "code": "CE_INVALID_TRANSITION",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Invalid lifecycle transition.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/01.py:482"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Inspect event order in log."
     },
     {
       "code": "CE_LIFECYCLE_STATE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Lifecycle state error.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/01.py:740"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run tool.py doctor."
     },
     {
       "code": "CE_LIVESEO_WRITEOUT",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "LiveSEO writeout marker.",
       "emitted_by": [
-        "addons/design-skills/scripts/liveseo_gates.py:1"
+        "addons/design-skills/scripts/liveseo_gates.py:52"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Check liveseo_gates output."
     },
     {
       "code": "CE_MANAGED_PYTHON_MISSING",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Managed Python missing.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/04.py:1620"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Rerun installer or repair."
     },
     {
       "code": "CE_MEMORY_ORIGIN_MAIN_DESYNC",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Primary HEAD != origin/main.",
       "emitted_by": [
-        "runtime/hosts.py:1"
+        "harness/runtime/hosts_parts/01.py:426"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Sync primary to origin/main."
     },
     {
       "code": "CE_MEMPALACE_UNINITIALIZED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "MemPalace uninitialized.",
       "emitted_by": [
-        "runtime/hosts.py:1"
+        "harness/runtime/hosts_parts/01.py:325"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run repair --component mempalace."
     },
     {
       "code": "CE_MODE_CONSUMER_CONFLICT",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "--consumer conflicts replace.",
       "emitted_by": [
-        "runtime/instruction_mode.py:1"
+        "harness/runtime/instruction_mode.py:364"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Use --mode merge or drop flag."
     },
     {
       "code": "CE_MODE_REPLACE_BACKUP",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Replace backup failed.",
       "emitted_by": [
-        "runtime/instruction_mode.py:1"
+        "harness/runtime/instruction_mode.py:402"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Check disk space and perms."
     },
     {
       "code": "CE_MODE_REPLACE_DIRTY",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Dirty file blocks replace.",
       "emitted_by": [
-        "runtime/instruction_mode.py:1"
+        "harness/runtime/instruction_mode.py:380"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Commit or pass --allow-dirty."
     },
     {
       "code": "CE_MODE_REPLACE_NEEDS_YES",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Non-TTY replace needs --yes.",
       "emitted_by": [
-        "runtime/instruction_mode.py:1"
+        "harness/runtime/instruction_mode.py:374"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Re-run with --yes."
     },
     {
       "code": "CE_MODE_REPLACE_SOURCE_TREE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Refused on source tree.",
       "emitted_by": [
-        "runtime/instruction_mode.py:1"
+        "harness/runtime/instruction_mode.py:367"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Pass --force-replace-source-tree."
     },
     {
       "code": "CE_MODE_REPLACE_UNSUPPORTED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Replace unsupported here.",
       "emitted_by": [
-        "bootstrap.py:1"
+        "installer/bootstrap_parts/05.py:498"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Upgrade bootstrap payload."
     },
     {
       "code": "CE_MODE_RESTORE_STAMP",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Bad restore backup stamp.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/08.py:786"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run install.py restore --list."
     },
     {
       "code": "CE_MODE_SCOPE_CONFLICT",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "--scope user conflicts replace.",
       "emitted_by": [
-        "runtime/instruction_mode.py:1"
+        "harness/runtime/instruction_mode.py:362"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Use --scope project."
     },
     {
       "code": "CE_OK",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Event passed guards.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/01.py:429"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "None."
     },
     {
       "code": "CE_OPENBOT_SKILL_MISSING",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "OpenBot skill pointer missing.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/04.py:802"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run repair --component hosts."
     },
     {
       "code": "CE_RETRIEVE_DEGRADED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Retrieve store degraded.",
       "emitted_by": [
-        "runtime/overlay_match.py:1"
+        "harness/runtime/overlay_match.py:537"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Check doctor retrieve-* row."
     },
     {
       "code": "CE_SCOPE_USER_UNSUPPORTED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "User scope unsupported.",
       "emitted_by": [
-        "bootstrap.py:1"
+        "installer/bootstrap_parts/05.py:505"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Upgrade bootstrap payload."
     },
     {
       "code": "CE_SCOPE_USER_WROTE_PROJECT",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "User scope touched project.",
       "emitted_by": [
-        "install.py:1"
+        "installer/install_parts/07.py:1748"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Run uninstall and file bug."
     },
     {
       "code": "CE_SESSION_MISSING_STOP",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Stop missing session id.",
       "emitted_by": [
-        "hooks/kernel.py:1658"
+        "harness/hooks/kernel_parts/00.py:1740"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Fix host session id wiring."
     },
     {
       "code": "CE_SESSION_REQUIRED",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Verified session required.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/00.py:1730"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Configure host session id."
     },
     {
       "code": "CE_SESSION_REQUIRED_FOR_GATE",
       "meaning": "Operation requires a verified session-bound receipt under weak host identity.",
       "emitted_by": [
-        "hooks/guard_parts/03.py:2165"
+        "harness/hooks/guard_parts/03.py:2781"
       ],
       "fix_next": "Run `tool.py doctor --host <host>`, `tool.py hooks disable --host <host>`, or add sentinel hooks.disabled.<host>."
     },
     {
       "code": "CE_STOP_COMPLETE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Stop passed all gates.",
       "emitted_by": [
-        "hooks/kernel.py:1658"
+        "harness/hooks/kernel_parts/00.py:1749"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "None."
     },
     {
       "code": "CE_STOP_INCOMPLETE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Stop gate incomplete.",
       "emitted_by": [
-        "hooks/kernel.py:1663"
+        "harness/hooks/kernel_parts/01.py:471"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Finish open gate items."
     },
     {
       "code": "CE_TERMINAL_REPLAY",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Replayed terminal event.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/01.py:388"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Start a new session."
     },
     {
       "code": "CE_TIMEOUT",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Hook timed out.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/00.py:1721"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Inspect slow hook or retry."
     },
     {
       "code": "CE_UNKNOWN_EVENT",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Unknown hook event name.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/01.py:404"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Update host adapter mapping."
     },
     {
       "code": "CE_UNKNOWN_PHASE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Unknown lifecycle phase.",
       "emitted_by": [
-        "hooks/kernel.py:1"
+        "harness/hooks/kernel_parts/01.py:377"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Restore bundled kernel rules."
     },
     {
       "code": "CE_USER_CODEX_OVERRIDE",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Codex AGENTS.override active.",
       "emitted_by": [
-        "runtime/user_layer.py:1"
+        "harness/runtime/user_layer.py:1343"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Review AGENTS.override.md."
     },
     {
       "code": "CE_WIPED_RUNTIME",
-      "meaning": "unknown \u2014 see read site",
+      "meaning": "Runtime tree wiped.",
       "emitted_by": [
-        "install.py:9583"
+        "installer/install_parts/01.py:643"
       ],
-      "fix_next": "unknown \u2014 see read site"
+      "fix_next": "Rerun ChaosEngine installer."
     }
   ]
 }

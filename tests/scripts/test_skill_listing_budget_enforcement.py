@@ -56,11 +56,11 @@ class SkillListingBudgetEnforcementTest(unittest.TestCase):
         self.assertIn("ceiling=30", findings[0])
         self.assertGreater(int(findings[0].split("count=", 1)[1].split(" ", 1)[0]), 30, )
 
-    def test_architecture_mermaid_includes_the_nine_host_launch_path(self):
+    def test_architecture_mermaid_includes_the_ten_host_launch_path(self):
         architecture = (ROOT / "docs/guides/architecture.md").read_text(encoding="utf-8")
         titles, errors = self.readme._parse_mermaid(architecture)
         self.assertEqual([], errors)
-        self.assertIn("Nine host launch path", titles)
+        self.assertIn("Ten host launch path", titles)
         for title in (
             "Prerequisite and dependency topology",
             "Skill topology",

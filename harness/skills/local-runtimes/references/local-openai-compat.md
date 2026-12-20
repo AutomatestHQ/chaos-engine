@@ -1,6 +1,6 @@
 # Local OpenAI-compat runtimes
 
-Peer ports for FreeToken, Colibri, OmniRoute, and local OpenAI-compat are the [transport-order table](../../../references/execution-workflows.md#transport-is-orthogonal).
+Peer ports for FreeToken, Colibri, OmniRoute, and local OpenAI-compat are the [transport-order table](../../../references/workflows/01-part-1.md#transport-is-orthogonal).
 
 Optional **bring-your-own** local OpenAI-compatible servers. Peer class to
 [FreeToken](freetoken.md): probe and dispatch against an already-running

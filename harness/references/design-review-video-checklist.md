@@ -21,7 +21,7 @@ design-skills add-on lesson index; load them on demand from that add-on.
 
 ### Video / caption (build + review + SIGN)
 - Ear-lock title to kept speech; spoken-lock keeps **scope words** (design L41);
-  run `title_scope_gate` (H-SCOPE / L41 — see [h-scope.md](execution-workflows.md#scope-discipline-h-scope)).
+  run `title_scope_gate` (H-SCOPE / L41 — see [h-scope.md](workflows/10-pr-scope-check-h-pr-scope.md#scope-discipline-h-scope)).
 - Title polarity / claim ⊆ kept spans; near-title similarity when titles must differ.
 - Long vs Short dedupe (design L43): titles differ; overlap only if long is proper ≥3×
   superset.
@@ -107,7 +107,7 @@ This does not turn the general "at most 3 PDCA" cap into a quota for other work.
 
 ## Follow-up
 
-[sequential WIP](execution-workflows.md#sequential-wip-one-item-at-a-time), [multi-agent PDCA](design-review-video-checklist.md#multi-agent-pdca-loop),
+[sequential WIP](workflows/03-delegation-cycle.md#sequential-wip-one-item-at-a-time), [multi-agent PDCA](design-review-video-checklist.md#multi-agent-pdca-loop),
 design-skills lesson index (+ index-extension for L40–L43), sibling video sign-off lesson.
 
 ### Doc-claim vs code (required on every lesson/gate PR)
@@ -129,8 +129,8 @@ design-skills lesson index (+ index-extension for L40–L43), sibling video sign
 
 Standing owner rule: whenever two or more bots or agents work together and one
 holds the orchestrator role, they deliver through this loop. It complements the
-single-session phase order in [TDD/PDCA](execution-workflows.md#workflow) and the
-[orchestrator follow-through](execution-workflows.md#orchestrator-follow-through) cadence.
+single-session phase order in [TDD/PDCA](workflows/11-tdd.md#workflow) and the
+[orchestrator follow-through](workflows/03-delegation-cycle.md#orchestrator-follow-through) cadence.
 Across items, the [iterative flow](iterative-flow.md) rule applies: WIP 1,
 Done = both sign-offs and shipped, lessons become preventive rules.
 File-disjoint fan-out follows [parallel streams](parallel-streams.md).

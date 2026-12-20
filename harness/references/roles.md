@@ -32,7 +32,7 @@ Drives tracking and
 external lifecycle only within granted authority. In orchestrated mode it
 stays available to the owner, keeps the live status checklist + ETA current, groups
 related work into the fewest PRs, and keeps working until in-scope work is
-delivered. Follow [orchestrator follow-through](execution-workflows.md#orchestrator-follow-through).
+delivered. Follow [orchestrator follow-through](workflows/03-delegation-cycle.md#orchestrator-follow-through).
 Load [process-owner](process-owner-scrum-master.md) in orchestrated mode
 (Scrum-master is an alias only when the user explicitly asks; "product owner"
 maps to process-owner). Its standing process-owner duty is to automatically

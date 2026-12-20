@@ -45,5 +45,5 @@ Terminal adversarial review is mandatory when a UI PR changes a test contract or
 - `CI coverage`: if PR CI skips the surface, write "PR CI green does not cover `<surface>`" and attach the local run.
 - `Post-merge deploy`: for manual deploy (`workflow_dispatch`), name the workflow and `gh workflow run <file> --ref <default>`.
 - `Org/repo rename`: trigger a full `gh workflow run` rather than `gh run rerun --failed` when coverage or deploy jobs already passed under the previous slug.
-- Consumer repos use a separate worktree ([task isolation](execution-workflows.md#task-isolation)).
+- Consumer repos use a separate worktree ([task isolation](workflows/04-worker-keep-alive-keep-alive.md#task-isolation)).
 - Run `design_qc.py` `mirrorgate`, `directivescan`, and `axebarrier` (`document.fonts.ready`, double-rAF, `data-theme`, contrast settlement before `AxeBuilder.analyze()`).

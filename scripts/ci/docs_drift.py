@@ -511,10 +511,14 @@ def _doc_files(root: Path) -> list[Path]:
 
 
 def _slug(text: str) -> str:
-    text = re.sub(r"`+", "", text.strip().lower())
+    text = re.sub(r"\s+#+\s*$", "", text.strip())
     text = re.sub(r"<[^>]+>", "", text)
-    text = re.sub(r"[^\w\s-]", "", text)
-    return re.sub(r"\s+", "-", text)
+    text = re.sub(r"`([^`]*)`", r"\1", text).lower()
+    return "".join(
+        "-" if ch.isspace() else ch
+        for ch in text
+        if ch.isalnum() or ch in ("_", "-") or ch.isspace()
+    )
 
 
 def _heading_slugs(text: str) -> set[str]:
@@ -598,6 +602,78 @@ def markdown_findings(root: Path) -> list[str]:
     return findings
 
 
+_HOST_DOC_TOKENS = {
+    "claude": ("claude", "claude code"),
+    "codex": ("codex",),
+    "copilot": ("copilot", "github copilot cli"),
+    "gemini": ("gemini", "gemini cli"),
+    "grok": ("grok", "grok cli"),
+    "opencode": ("opencode",),
+    "cursor": ("cursor",),
+    "antigravity": ("antigravity",),
+    "grok-bot": ("grok-bot", "grok bot"),
+    "openbot": ("openbot",),
+}
+
+
+def _host_token_present(token: str, folded_text: str) -> bool:
+    return re.search(rf"(?<![a-z0-9_-]){re.escape(token.casefold())}(?![a-z0-9_-])", folded_text) is not None
+
+
+def host_parity_doc_findings(root: Path) -> list[str]:
+    """Fail when any host ID from agent_harness_parity.json drops from core docs or budgets (#1016)."""
+    root = Path(root)
+    parity_path = root / "scripts" / "ci" / "agent_harness_parity.json"
+    if not parity_path.is_file():
+        return ["scripts/ci/agent_harness_parity.json missing"]
+    try:
+        parity = json.loads(parity_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        return [f"scripts/ci/agent_harness_parity.json unreadable: {exc}"]
+    hosts = list((parity.get("hosts") if isinstance(parity, dict) else None) or [])
+    if not hosts:
+        return ["scripts/ci/agent_harness_parity.json: hosts list is empty"]
+    findings: list[str] = []
+    for rel in ("docs/install.md", "docs/guides/architecture.md"):
+        doc = root / rel
+        if not doc.is_file():
+            findings.append(f"{rel} missing (expected all {len(hosts)} host ids)")
+            continue
+        folded = doc.read_text(encoding="utf-8", errors="replace").casefold()
+        for host in hosts:
+            if not _host_token_present(host, folded):
+                findings.append(f"{rel}: missing host id {host}")
+        if "antigravity" in hosts and not _host_token_present("agy", folded):
+            findings.append(f"{rel}: missing antigravity alias agy")
+    for rel in ("README.md", "llms.txt"):
+        doc = root / rel
+        if not doc.is_file():
+            findings.append(f"{rel} missing (expected all {len(hosts)} hosts)")
+            continue
+        folded = doc.read_text(encoding="utf-8", errors="replace").casefold()
+        for host in hosts:
+            tokens = _HOST_DOC_TOKENS.get(host, (host.casefold(), host.casefold().replace("-", " ")))
+            if not any(_host_token_present(tok, folded) for tok in tokens):
+                findings.append(f"{rel}: missing host {host}")
+    budget_path = root / "scripts" / "ci" / "agent_guidance_budget.json"
+    if not budget_path.is_file():
+        findings.append("scripts/ci/agent_guidance_budget.json missing")
+    else:
+        try:
+            budget = json.loads(budget_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            findings.append(f"scripts/ci/agent_guidance_budget.json unreadable: {exc}")
+        else:
+            globs = set(((budget.get("host_skill_metadata_globs") if isinstance(budget, dict) else None) or {}).keys())
+            mandated = set((((budget.get("mandated_chain") if isinstance(budget, dict) else None) or {}).get("hosts")) or [])
+            for host in hosts:
+                if host not in globs:
+                    findings.append(f"scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs missing {host}")
+                if host not in mandated:
+                    findings.append(f"scripts/ci/agent_guidance_budget.json: mandated_chain.hosts missing {host}")
+    return findings
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     flags = {item for item in args if item.startswith("--")}
@@ -610,7 +686,10 @@ def main(argv: list[str] | None = None) -> int:
             + markdown_findings(root)
             + link_findings(root)
             + mermaid_findings(root)
+            + host_parity_doc_findings(root)
         )
+    elif "--host-parity" in flags:
+        findings = host_parity_doc_findings(root)
     elif "--markdown" in flags:
         findings = markdown_findings(root)
     elif "--links" in flags:

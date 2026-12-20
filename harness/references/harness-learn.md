@@ -564,7 +564,7 @@ gate retrieve and playbook promotion.
 
 ### Related
 
-- Counters and Learning Session path: [evolving-playbook](harness-learn.md#evolving-playbook-helpful-harmful-deltas)
+- Counters and Learning Session path: [evolving-playbook](harness-learn.md#evolving-playbook-helpful--harmful--deltas)
 
 ## Workflow induction
 
@@ -609,7 +609,7 @@ written under `.chaos-engine-state/workflows/skills/` and do not edit shipped
 
 ### Related
 
-- Pair insights stay in [insight extract](harness-learn.md#insight-extraction-success-failure-pairs).
+- Pair insights stay in [insight extract](harness-learn.md#insight-extraction-success--failure-pairs).
 - Eval scoring: [harness eval suite](harness-learn.md#harness-eval-suite).
 
 ## External-signal reflection
@@ -904,7 +904,7 @@ Do **not** weaken a task to look green ([ethical-conduct](ethical-conduct.md)).
 
 ### Related
 
-- Hook policy fixtures: [eval-parity-fixtures](harness-learn.md#eval-parity-fixture-suite)
+- Hook policy fixtures: [eval-parity-fixtures](harness-learn.md#eval--parity-fixture-suite)
 - Script-first catalog: [zero-llm-catalog](zero-llm-catalog.md)
 
 ### Corpus that a clean checkout can grade

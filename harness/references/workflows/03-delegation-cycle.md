@@ -81,7 +81,7 @@ skip this file only for the `SOLO` one-change exception.
    identity. After every dispatch, update the live status checklist + ETA using the
    [process-owner status report format](../process-owner-scrum-master.md#status-report-format).
 8. Stay available for architecture and consult decisions; follow
-   [orchestrator follow-through](../execution-workflows.md#orchestrator-follow-through).
+   [orchestrator follow-through](03-delegation-cycle.md#orchestrator-follow-through).
 9. Review the actual diff and tests as [delegation](../execution-workflows.md#delegation) defines.
    Main thread owns synthesis and final verification. Collect the writer's
    bounded learning handoff, then destroy the finished writer and continue.
@@ -135,10 +135,10 @@ With a reviewer agent, deliver through the
 ### Delivery ledger
 
 For a multi-item ask, the orchestrator owns the
-[delivery ledger](../bot-entry.md#delivery-ledger): build and show it before
+[delivery ledger](03-delegation-cycle.md#delivery-ledger): build and show it before
 dispatching, pass `tool.py resume TASK` as each delegate's brief, and update
 item status at every inspection that sees a milestone. Enforce the
-[WIP limit](../bot-entry.md#delivery-ledger): do not dispatch the next item while
+[WIP limit](03-delegation-cycle.md#delivery-ledger): do not dispatch the next item while
 an earlier item's PR is unmerged, unless it is stacked on that PR.
 
 ### Consult and impediments

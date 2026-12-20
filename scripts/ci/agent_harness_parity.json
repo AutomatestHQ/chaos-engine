@@ -22,7 +22,7 @@
         "harness/hooks/launch.py"
       ],
       "copilot": [
-        "harness/hooks/launch.js"
+        "harness/hooks/launch.py"
       ],
       "gemini": [
         "harness/hooks/launch.js"
