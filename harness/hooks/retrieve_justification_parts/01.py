@@ -863,3 +863,19 @@ def file_read_block_reason(
         is_subagent=is_subagent,
         parent_session_id=parent_session_id,
     )
+
+
+def _scope_antigravity_env_session(sid: str) -> str:
+    """Scope raw ANTIGRAVITY_CONVERSATION_ID to match PreToolUse reflection.scope_session_id (#1037)."""
+    if not sid or ":agent:" in sid:
+        return sid
+    helper = Path(__file__).resolve().with_name("_prompt_and_ast.py")
+    try:
+        pa = _ce_load_module("_ce_prompt_and_ast_rj", helper)
+        parent = pa.antigravity_parent_session_id(sid)
+    except (OSError, ImportError, AttributeError):
+        return sid
+    if not parent or parent == sid:
+        return sid
+    digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:24]
+    return f"{parent}:agent:{digest}"

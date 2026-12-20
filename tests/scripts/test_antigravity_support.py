@@ -1069,6 +1069,52 @@ class AntigravitySupportTests(unittest.TestCase):
                     if expect == "deny":
                         self.assertIn("delegation ladder:", doc.get("reason", ""), doc)
 
+    def test_retrieve_justification_scopes_antigravity_subagent_and_inherits_parent(self) -> None:
+        rj = _load("ce_1037_rj", ROOT / "harness" / "hooks" / "retrieve_justification.py")
+        rf = _load("ce_1037_rf", ROOT / "harness" / "hooks" / "reflection.py")
+        rt = _load("ce_1037_rt", ROOT / "harness" / "runtime" / "retrieve.py")
+        with tempfile.TemporaryDirectory() as temporary:
+            def _mk_repo(name: str, fname: str) -> tuple[Path, dict]:
+                r = Path(temporary) / name
+                r.mkdir()
+                subprocess.run(["git", "init", "-q"], cwd=r, check=True)
+                (r / fname).write_text("x = 1\n", encoding="utf-8")
+                subprocess.run(["git", "add", fname], cwd=r, check=True)
+                subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "init"], cwd=r, check=True)
+                return r, {"file_path": str(r / fname)}
+
+            scoped = rf.scope_session_id("agy-root-1037", "agy-child-1037")
+            base_env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_") and k not in {"CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "CLAUDE_SESSION_ID", "CURSOR_CONVERSATION_ID", "GROK_SESSION_ID"}}
+            # B1: real runtime retrieve_parts/00.py:_record_store_outcome passes raw ANTIGRAVITY_CONVERSATION_ID.
+            repo, edit_in = _mk_repo("repo1", "app.py")
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-root-1037"}, clear=True):
+                self.assertEqual(scoped, rj._session_key(scoped))  # no double-scoping
+                rj._mark_session(repo, "stale-await-1037", owe=True)
+                rj._mark_session(repo, scoped, owe=True)
+                self.assertIsNotNone(rj.impact_edit_block_reason(project=repo, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit_in, is_subagent=True))
+                rt._record_store_outcome(repo, "graphify", "used", "q", "app.py", "")
+                self.assertIsNone(rj.impact_edit_block_reason(project=repo, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit_in, is_subagent=True))
+            # Parent retrieved=True satisfies unretrieved child row; both unretrieved stays denied.
+            repo2, edit2 = _mk_repo("repo2", "b.py")
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_CONVERSATION_ID": "agy-self-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-self-1037"}, clear=True):
+                self.assertEqual("agy-self-1037", rj._session_key(None))
+                rj._mark_session(repo2, "agy-root-1037", owe=True)
+                rj._mark_session(repo2, scoped, owe=True)
+                self.assertIsNotNone(rj.impact_edit_block_reason(project=repo2, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit2, is_subagent=True))
+                rj.record_store_outcome(repo2, "graphify", "used", "q", "b.py", session_id="agy-self-1037")
+                self.assertIsNotNone(rj.impact_edit_block_reason(project=repo2, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit2, is_subagent=True))
+                rj.record_store_outcome(repo2, "graphify", "used", "q", "b.py", session_id="agy-root-1037")
+                self.assertIsNone(rj.impact_edit_block_reason(project=repo2, event_name="PreToolUse", tool_name="Edit", session_id=scoped, tool_input=edit2, is_subagent=True))
+            # Metadata precedence & malformed/spoofed metadata fail closed without env fallback.
+            meta_ok = json.dumps({"conversationId": "agy-child-1037", "rootConversationId": "agy-meta-root"})
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_SOURCE_METADATA": meta_ok, "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-env-root"}, clear=True):
+                self.assertEqual(rf.scope_session_id("agy-meta-root", "agy-child-1037"), rj._session_key("agy-child-1037"))
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_SOURCE_METADATA": "{bad-json", "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-env-root"}, clear=True):
+                self.assertEqual("agy-child-1037", rj._session_key("agy-child-1037"))
+            meta_ctrl = json.dumps({"conversationId": "agy-child-1037", "rootConversationId": "agy-root\n1037"})
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_SOURCE_METADATA": meta_ctrl}, clear=True):
+                self.assertEqual("agy-child-1037", rj._session_key("agy-child-1037"))
+
 
 if __name__ == "__main__":
     unittest.main()

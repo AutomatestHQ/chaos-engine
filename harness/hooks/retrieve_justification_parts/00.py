@@ -779,11 +779,10 @@ def _session_key(session_id: str | None) -> str:
     """Hook session id, else host/harness session env var, else one anonymous key."""
     if not str(session_id or "").strip():
         for key in _SESSION_ENV_KEYS:
-            val = os.environ.get(key, "").strip()
-            if val:
+            if val := os.environ.get(key, "").strip():
                 session_id = val
                 break
-    text = str(session_id or "").strip()
+    text = _scope_antigravity_env_session(str(session_id or "").strip())
     if not text:
         return _ANONYMOUS_SESSION
     if len(text) > 128:
@@ -842,15 +841,16 @@ def _resolve_session_row(
     blank = session_id is None or not str(session_id).strip()
     if not blank:
         row = sessions.get(_session_key(session_id))
-        if isinstance(row, dict):
+        if isinstance(row, dict) and row.get("retrieved"):
             return row
-        for parent_sid in _parent_session_candidates(
-            session_id, is_subagent=is_subagent, parent_session_id=parent_session_id
-        ):
+        first_parent: dict | None = None
+        for parent_sid in _parent_session_candidates(session_id, is_subagent=is_subagent, parent_session_id=parent_session_id):
             parent_row = sessions.get(_session_key(parent_sid))
-            if isinstance(parent_row, dict):
+            if isinstance(parent_row, dict) and parent_row.get("retrieved"):
                 return parent_row
-        return None
+            if first_parent is None and isinstance(parent_row, dict):
+                first_parent = parent_row
+        return row if isinstance(row, dict) else first_parent
     now = time.time()
     best: dict | None = None
     best_updated = -1.0
