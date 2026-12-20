@@ -189,6 +189,7 @@ BUNDLE_CAP = 9500
 # 2026-12-20 (Wave 2 #1035/#1043-#1046/#1053-#1057/#1059/#1074/#1075/#1077-#1080/#1085/#1087/#1106): Measured census 20737166, 882 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +0 B L1, +0 listing).
 # 2026-12-20 (Wave 2 fence follow-up): Measured census 20725618, 12430 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; env option walk closes the remaining chdir bypass).
 # 2026-12-21 (Wave 2 merge of main): Measured census 20731901, 6147 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; compacted machine-read env registry).
+# 2026-12-21 (main-checkout fence flag order): Measured census 20732547, 5501 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; deny retargeted restore regardless of --git-dir order).
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

@@ -232,7 +232,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if cmds and (gw:=_git(cp))[1] and gw[0]:
   ins=tuple(x for x in raw_cmds if isinstance(x,str));scan="\n".join(_G["_inspected_commands"](ins,cp) if callable(_G.get("_inspected_commands")) else ins)
   if "git" in scan.casefold():
-   b,envt=cp,None
+   b,exported=cp,[]
    for sg in (x.strip().strip("(){} ") for x in _R["sp"].split(scan)):
     while (nx:=re.sub(r"^(?:then|do|else|elif|if|fi|done)\b\s*","",sg))!=sg:sg=nx
     if em:=_env_chdir(sg):
@@ -241,17 +241,20 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
     if cm:=re.match(r"^(?:(?:command|builtin)\s+)?(?:cd|pushd)\s+(?:(?:--|-P|-L|-e|-@)\s+)+(\"[^\"]+\"|'[^']+'|\S+)",sg):
      q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
     if cm:=_R["cd"].match(sg):q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
+    env_targets=list(exported)
     while sg:
-     am=re.match(r"^(?:export\s+)?(GIT_WORK_TREE|GIT_DIR)=(\"[^\"]+\"|'[^']+'|\S+)(?:\s+|$)(.*)$",sg)
+     am=re.match(r"^(export\s+)?(GIT_WORK_TREE|GIT_DIR)=(\"[^\"]+\"|'[^']+'|\S+)(?:\s+|$)(.*)$",sg)
      if not am:break
-     q=Path(am.group(2).strip("\"'"));q=q if q.is_absolute() else b/q;envt=q.parent if am.group(1)=="GIT_DIR" and q.name==".git" else q;sg=(am.group(3) or "").strip()
+     q=Path(am.group(3).strip("\"'"));q=q if q.is_absolute() else b/q;q=q.parent if am.group(2)=="GIT_DIR" and q.name==".git" else q;env_targets.append(q)
+     if am.group(1):exported.append(q)
+     sg=(am.group(4) or "").strip()
     if not sg:continue
     for gm in _R["dgt"].finditer(sg):
-     t,ts=(envt or b),[]
+     t,ts=b,list(env_targets)
      for fl,va in _R["gfl"].findall(sg):
       q=Path(va.strip("\"'"));q=q if q.is_absolute() else t/q;q=q.parent if fl.lower() in {"--git-dir","git_dir"} and q.name==".git" else q
-      if fl.lower() in {"core.worktree","git_dir","git_work_tree"}:ts.append(q)
-      else:t=q
+      ts.append(q)
+      if fl.lower() not in {"--git-dir","git_dir"}:t=q
      if any(not (gt:=_git(tc.resolve()))[1] and gt[0]==gw[0] for tc in (*ts,t)):return "CE-MAIN-CHECKOUT-DENY"
  if wr and any(_R["hb"].search(_sl(rp)) for rp in ps):
   for rp in ps:
