@@ -4,6 +4,8 @@ def _language_commands(lang: str, body: str) -> tuple[tuple[str, ...], str]:
         return _python_process_commands(body)
     if lang in _JS_LANGS:
         return _js_process_commands(body)
+    if lang in {"perl", "ruby"}:
+        return _script_process_commands(body)
     return (body,) if body.strip() else (), ""
 def _b64(blob: str, encoding: str) -> str | None:
     import base64

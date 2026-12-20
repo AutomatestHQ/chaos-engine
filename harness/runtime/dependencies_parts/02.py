@@ -1,9 +1,6 @@
 from __future__ import annotations
-
-
 class DependencyVerificationError(RuntimeError):
     """A failed account dependency verification that names every component."""
-
     def __init__(
         self,
         message: str,
@@ -20,8 +17,6 @@ class DependencyVerificationError(RuntimeError):
         if fix_next:
             self.fixNext = fix_next
             self.fix_next = fix_next
-
-
 def _index_document(state: str, command: list[str], **extra: object) -> dict[str, object]:
     document: dict[str, object] = {
         "schemaVersion": 1,
@@ -31,8 +26,6 @@ def _index_document(state: str, command: list[str], **extra: object) -> dict[str
     }
     document.update(extra)
     return document
-
-
 def _rerun_hint(command: object) -> str:
     if isinstance(command, list) and all(isinstance(part, str) for part in command):
         return (
@@ -40,8 +33,6 @@ def _rerun_hint(command: object) -> str:
             + shlex.join(command)
         )
     return "rerun the ChaosEngine installer; the mine resumes incrementally"
-
-
 def mempalace_index_status(project: Path, *, alive=None) -> dict[str, object] | None:
     """Classify the background initial mine for doctor: running/complete/failed/interrupted."""
     status_path, log_path = mempalace_index_paths(project)
@@ -79,8 +70,6 @@ def mempalace_index_status(project: Path, *, alive=None) -> dict[str, object] | 
         + (f": {detail}" if isinstance(detail, str) and detail else ""),
         "fixNext": _rerun_hint(command),
     }
-
-
 def start_background_mempalace_mine(
     command: list[str], project: Path, *, extra_environment: dict[str, str] | None = None,
     spawner=subprocess.Popen,
@@ -107,8 +96,6 @@ def start_background_mempalace_mine(
     _stderr_note(
         f"chaos-engine: MemPalace index running in the background; progress: {log_path}"
     )
-
-
 def run_mempalace_index(project: Path, command: list[str], *, runner=subprocess.run) -> int:
     """Detached runner body: mine incrementally, then record complete or failed."""
     _status_path, log_path = mempalace_index_paths(project)
@@ -127,16 +114,12 @@ def run_mempalace_index(project: Path, command: list[str], *, runner=subprocess.
         return 1
     _write_index_status(project, _index_document("complete", command))
     return 0
-
-
 def mempalace_index_entry(argv: list[str]) -> int:
     """``dependencies.py mempalace-index <project> -- <mine argv>``."""
     if len(argv) < 4 or argv[0] != MEMPALACE_INDEX_SUBCOMMAND or argv[2] != "--":
         print("usage: dependencies.py mempalace-index <project> -- <command>", file=sys.stderr)
         return 2
     return run_mempalace_index(Path(argv[1]), argv[3:])
-
-
 def detected_package_provider(system: str | None = None, *, which=shutil.which) -> str:
     selected = system or ("windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux")
     candidates = {
@@ -149,8 +132,6 @@ def detected_package_provider(system: str | None = None, *, which=shutil.which) 
         if which(command):
             return names.get(command, command)
     raise RuntimeError(f"no supported {selected} package provider was detected")
-
-
 def require_user_writable_npm_prefix(
     npm: str, project: Path, *, runner=subprocess.run
 ) -> Path:
@@ -169,8 +150,6 @@ def require_user_writable_npm_prefix(
     resolved = prefix.resolve()
     os.environ["NPM_CONFIG_PREFIX"] = str(resolved)
     return resolved
-
-
 def _run_account_command(
     command: list[str],
     project: Path,
@@ -243,8 +222,6 @@ def _run_account_command(
             stdout=str(result.stdout or ""),
         )
     return result
-
-
 def release_optional_store_blocks(
     local: dict[str, dict[str, object]], unhealthy: list[str]
 ) -> list[str]:
@@ -272,8 +249,6 @@ def release_optional_store_blocks(
         if isinstance(executable, str) and isinstance(python, str):
             write_optional_store_cmd_shim(executable, python)
     return [name for name in unhealthy if name not in advisory]
-
-
 def _module_launch_fallback(command: list[str]) -> list[str] | None:
     """Swap an unsigned uv ``.exe`` for ``.cmd`` or signed ``python -m``."""
     if not command:
@@ -288,25 +263,18 @@ def _module_launch_fallback(command: list[str]) -> list[str] | None:
         if prefix != command[: len(prefix)]:
             return [*prefix, *tail]
     return None
-
-
 def _bounded_failure_detail(detail: str, limit: int = 500) -> str:
     """Bound public error text; keep the tail so the real failure is not masked."""
     if len(detail) <= limit:
         return detail
     return detail[-limit:]
-
-
 class _AccountCommandError(RuntimeError):
     """Keep full process streams private while presenting a bounded error."""
-
     def __init__(self, message: str, *, stderr: str, stdout: str) -> None:
         super().__init__(message)
         self.stderr = stderr
         self.stdout = stdout
         self.full_output = f"{stderr}\n{stdout}"
-
-
 def account_host_probes(local: dict[str, dict[str, object]]) -> list[dict[str, str]]:
     """Probe facts for the provision decision. A Store stub and a miss stay in the list."""
     probes: list[dict[str, str]] = []
@@ -325,14 +293,10 @@ def account_host_probes(local: dict[str, dict[str, object]]) -> list[dict[str, s
             kind = executable_probe_kind(path)
         probes.append({"name": name, "path": path, "kind": str(kind)})
     return probes
-
-
 def launcher_name(command: str) -> str:
     """Last path segment, whether the host writes ``\\`` or ``/``."""
     normalized = str(command).replace("\\", "/")
     return normalized.rsplit("/", 1)[-1]
-
-
 def executable_probe_kind(path: str | None) -> str:
     """Classify one launcher path. A Store alias and a missing path are equally unusable.
 
@@ -348,8 +312,6 @@ def executable_probe_kind(path: str | None) -> str:
     if _macos_clt_python_stub(str(path)):
         return "clt-stub"
     return "real"
-
-
 def _macos_clt_python_stub(path: str) -> bool:
     """Apple's ``/usr/bin/python3`` shim that only offers the CLT installer."""
     if sys.platform != "darwin":
@@ -361,8 +323,6 @@ def _macos_clt_python_stub(path: str) -> bool:
     except OSError:
         return False
     return b"xcode-select" in text
-
-
 def clear_macos_quarantine(path: Path) -> None:
     """Best-effort ``xattr -d com.apple.quarantine``. Failure does not fail install."""
     if sys.platform != "darwin":
@@ -380,8 +340,6 @@ def clear_macos_quarantine(path: Path) -> None:
         )
     except (OSError, subprocess.SubprocessError):
         return
-
-
 _CORPUS_EMPTY_MARKERS = ("graph is empty", "extraction produced no nodes")
 _UNUSABLE_LAUNCH_MARKERS = (
     "microsoft store",
@@ -392,8 +350,6 @@ _UNUSABLE_LAUNCH_MARKERS = (
     "the system cannot find",
     "winerror 2",
 )
-
-
 def _probe_kind_for_launcher(
     command: list[str], probes: list[dict[str, str]] | None
 ) -> str | None:
@@ -420,8 +376,6 @@ def _probe_kind_for_launcher(
             if kind in {"real", "store-stub", "missing"}:
                 return str(kind)
     return None
-
-
 def decide_provision_child(
     *,
     command: list[str],
@@ -458,15 +412,10 @@ def decide_provision_child(
         return "continue", reason or f"executable probe is unusable for {name}"
     detail = reason or "no process output"
     return "fail", f"dependency command failed: {name}: {detail}"
-
-
-
 def run_until_stalled(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
     """Run without a wall-clock cap; stores.py stops it only when it stalls (#6377)."""
     module = _ce_load_module("chaos_engine_stores_watchdog", Path(__file__).with_name("stores.py"))
     return module.run_until_stalled(args, **kwargs)
-
-
 def _run_transient_mempalace_mine(
     command: list[str], project: Path, *, runner=subprocess.run,
     extra_environment: dict[str, str] | None = None,
@@ -502,13 +451,8 @@ def _run_transient_mempalace_mine(
                 raise
             time.sleep(delay)
     raise AssertionError("bounded MemPalace retry did not return or raise")
-
-
-
 GRAPHIFY_EMPTY_OUTPUT_FINGERPRINT = "graphify-empty-output-after-version"
 GRAPHIFY_ABSORBED_SUBCOMMANDS = frozenset({"extract", "install"})
-
-
 def is_graphify_empty_output(command: list[str], error: BaseException) -> bool:
     """#6166 classifier: graphify(.exe) extract/install exited non-zero with empty streams."""
     if not command:
@@ -520,8 +464,6 @@ def is_graphify_empty_output(command: list[str], error: BaseException) -> bool:
         and command[1] in GRAPHIFY_ABSORBED_SUBCOMMANDS
         and "no process output" in str(error)
     )
-
-
 def record_known_flake(fingerprint: str, *, environ=None) -> str:
     """Emit one fingerprint line (stderr + GitHub job summary) so babysitters skip full logs."""
     environ = os.environ if environ is None else environ
@@ -535,8 +477,6 @@ def record_known_flake(fingerprint: str, *, environ=None) -> str:
         except OSError:
             return line
     return line
-
-
 def _run_project_setup_command(
     command: list[str],
     project: Path,
@@ -616,10 +556,6 @@ def _run_project_setup_command(
                 raise retry_error
             record_known_flake(GRAPHIFY_EMPTY_OUTPUT_FINGERPRINT)
             return version
-
-
-
-
 def _run_account_mempalace_setup(
     project: Path,
     commands: dict[str, str],
@@ -671,8 +607,6 @@ def _run_account_mempalace_setup(
                     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
                 )
             mark_mempalace_project_setup(project)
-
-
 def _managed_npm_unusable(path: Path, runner, cwd: Path) -> str | None:
     """Probe the managed npm. A broken file must not fall through to system npm."""
     command = [str(path), "--version"]
@@ -699,8 +633,6 @@ def _managed_npm_unusable(path: Path, runner, cwd: Path) -> str | None:
             f"fix-next: repair the managed Node install at {path.parent}"
         )
     return None
-
-
 def _reprobe_managed_account_runtimes(
     project: Path,
     specification: dict[str, object],
@@ -822,21 +754,13 @@ def _reprobe_managed_account_runtimes(
         raise RuntimeError(
             "dependency prerequisite verification failed: " + ", ".join(missing)
         )
-
     return local, commands
-
 _WINDOWS_UV_BINARIES = ("uv.exe", "uvx.exe", "uvw.exe")
 _WINDOWS_UV_STALE_MARKER = ".ce-stale-"
-
-
 def _is_windows_system(system: str) -> bool:
     return system.strip().casefold() in {"windows", "nt", "win32"}
-
-
 def _uv_install_dir() -> Path:
     return _user_home() / ".local" / "bin"
-
-
 def _is_windows_file_in_use_error(error: BaseException) -> bool:
     """True when Windows blocked overwriting an executable held open by another process."""
     if getattr(error, "winerror", None) == 32:
@@ -857,8 +781,6 @@ def _is_windows_file_in_use_error(error: BaseException) -> bool:
             "os error 32",
         )
     )
-
-
 def _cleanup_stale_windows_uv_backups(install_dir: Path) -> None:
     """Best-effort cleanup of prior rename-aside backups once processes release them."""
     if not install_dir.is_dir():
@@ -870,8 +792,6 @@ def _cleanup_stale_windows_uv_backups(install_dir: Path) -> None:
                     candidate.unlink(missing_ok=True)
             except OSError:
                 pass
-
-
 def _restore_windows_uv_backups(renamed: list[tuple[Path, Path]]) -> bool:
     """Restore rename-aside backups; return False if any backup failed to restore."""
     restored_all = True
@@ -882,8 +802,6 @@ def _restore_windows_uv_backups(renamed: list[tuple[Path, Path]]) -> bool:
             except OSError:
                 restored_all = False
     return restored_all
-
-
 def _rename_aside_windows_uv_binaries(install_dir: Path) -> list[tuple[Path, Path]]:
     """Rename existing uv binaries aside so Windows uv-installer.ps1 can write fresh ones."""
     if not install_dir.is_dir():
@@ -906,8 +824,6 @@ def _rename_aside_windows_uv_binaries(install_dir: Path) -> list[tuple[Path, Pat
             return []
         renamed.append((source, backup))
     return renamed
-
-
 def _run_windows_uv_install_command(
     command: list[str],
     project: Path,
@@ -987,8 +903,6 @@ def _run_windows_uv_install_command(
             stderr=_redact_probe_text(getattr(active_error, "stderr", "")),
             stdout=_redact_probe_text(getattr(active_error, "stdout", "")),
         ) from active_error
-
-
 def _install_non_reused_account_prerequisites(
     project: Path,
     specification: dict[str, object],
@@ -1076,9 +990,6 @@ def _install_non_reused_account_prerequisites(
         opener=opener,
         which=which,
     )
-
-
-
 def _gh_system(system: str) -> str:
     folded = system.casefold()
     if folded == "linux":
@@ -1088,8 +999,6 @@ def _gh_system(system: str) -> str:
     if folded in {"win32", "windows"}:
         return "win32"
     raise ValueError(f"unsupported platform: {system}")
-
-
 def _gh_arch(machine: str) -> str:
     folded = machine.casefold()
     if folded in {"x86_64", "amd64", "x64"}:
@@ -1097,8 +1006,6 @@ def _gh_arch(machine: str) -> str:
     if folded in {"aarch64", "arm64"}:
         return "arm64"
     raise ValueError(f"unsupported architecture: {machine}")
-
-
 def gh_release_asset(version: str, system: str, machine: str) -> str:
     """Official cli/cli asset name for linux, darwin, or win32."""
     if not isinstance(version, str) or re.fullmatch(r"\d+(?:\.\d+)+", version) is None:
@@ -1112,21 +1019,15 @@ def gh_release_asset(version: str, system: str, machine: str) -> str:
     if arch != "amd64":
         raise ValueError(f"unsupported platform: {system}/{machine}")
     return f"gh_{version}_windows_amd64.zip"
-
-
 def gh_release_url(version: str, system: str, machine: str) -> str:
     asset = gh_release_asset(version, system, machine)
     return f"https://github.com/cli/cli/releases/download/v{version}/{asset}"
-
-
 def account_tool_bin() -> Path:
     """Bin directory uv tool shims already use (``UV_TOOL_BIN_DIR`` or ``~/.local/bin``)."""
     override = os.environ.get("UV_TOOL_BIN_DIR", "").strip()
     if override:
         return Path(override)
     return _user_home() / ".local" / "bin"
-
-
 def gh_account_plan(
     *,
     found: str | None,
@@ -1160,8 +1061,6 @@ def gh_account_plan(
         "commands": [[url, "--output", str(destination)]],
         "probe": probe,
     }
-
-
 def _gh_checksum(version: str, asset: str, *, opener) -> str:
     url = (
         f"https://github.com/cli/cli/releases/download/v{version}/"
@@ -1179,8 +1078,6 @@ def _gh_checksum(version: str, asset: str, *, opener) -> str:
         if parts[-1].lstrip("*") == asset and re.fullmatch(r"[0-9a-f]{64}", digest):
             return digest
     raise ValueError("GitHub CLI checksum manifest is missing the selected release")
-
-
 def install_gh_release(
     bin_dir: Path,
     *,
@@ -1221,8 +1118,6 @@ def install_gh_release(
     if not destination.is_file():
         raise ValueError("GitHub CLI archive is missing gh")
     return destination
-
-
 def provision_gh(
     bin_dir: Path,
     *,
@@ -1247,8 +1142,6 @@ def provision_gh(
         bin_dir, version=version, system=system, machine=machine, opener=opener
     )
     return plan
-
-
 def _ensure_account_prerequisites(
     project: Path,
     specification: dict[str, object],
@@ -1287,17 +1180,11 @@ def _ensure_account_prerequisites(
             provider=provider,
         )
     return local, commands
-
-
 _ADOPTED_SYSTEM_PYTHON: tuple[str, str | None, str] | None = None
-
-
 def _account_python_preference() -> str:
     """UV_PYTHON_PREFERENCE when it requests a system interpreter."""
     preference = os.environ.get("UV_PYTHON_PREFERENCE", "").strip().casefold()
     return preference if preference in {"system", "only-system"} else ""
-
-
 def _command_is_app_control_block(error: BaseException) -> bool:
     """True when uv reported Windows error 4551/1260 while inspecting a child."""
     return classify_probe_failure(
@@ -1305,13 +1192,9 @@ def _command_is_app_control_block(error: BaseException) -> bool:
         getattr(error, "stderr", None) or error,
         error=error,
     ) == "code-integrity-blocked"
-
-
 def _arm_empty_uv_python_install_dir() -> None:
     """Empty ``UV_PYTHON_INSTALL_DIR`` tells uv not to download a managed CPython."""
     os.environ["UV_PYTHON_INSTALL_DIR"] = ""
-
-
 def _bind_reused_system_python(
     actions: dict[str, dict[str, object]],
     commands: dict[str, str],
@@ -1330,8 +1213,6 @@ def _bind_reused_system_python(
         record["executable"] = path
         record["pythonSignatureStatus"] = status
     commands["python3"] = path
-
-
 def _system_python_before_uv_download(
     specification: dict[str, object], system: str
 ) -> tuple[str, str | None, str] | None:
@@ -1348,8 +1229,6 @@ def _system_python_before_uv_download(
     if not path:
         return None
     return path, status, chosen or "system"
-
-
 def _system_python_after_uv_block(
     specification: dict[str, object], system: str, error: BaseException
 ) -> tuple[str, str | None, str] | None:
@@ -1362,8 +1241,6 @@ def _system_python_after_uv_block(
     if not path:
         return None
     return path, status, chosen or "system"
-
-
 def _find_system_python_path() -> str | None:
     """First usable system interpreter path, independent of the uv tool root."""
     for candidate in (
@@ -1380,8 +1257,6 @@ def _find_system_python_path() -> str | None:
         if path.is_file():
             return str(path)
     return None
-
-
 def _resolve_account_python(
     specification: dict[str, object],
     *,
@@ -1481,8 +1356,6 @@ def _resolve_account_python(
             },
         )
     return None, None, "system"
-
-
 def _dependency_component_evidence(record: object) -> dict[str, object]:
     item = record if isinstance(record, dict) else {}
     status = item.get("status")
@@ -1505,8 +1378,6 @@ def _dependency_component_evidence(record: object) -> dict[str, object]:
         "stderrTail": item.get("stderrTail"),
         "argv": redacted_argv,
     }
-
-
 def _dependency_failure_message(
     unhealthy: list[str], components: dict[str, dict[str, object]]
 ) -> str:
@@ -1528,8 +1399,6 @@ def _dependency_failure_message(
             rendered += f" at {_redact_probe_text(executable)}"
         parts.append(rendered)
     return "dependency verification failed: " + ", ".join(parts)
-
-
 def install_account_dependencies(  # noqa: MC0001 - preflight then ordered account mutation.
     project: Path,
     specification: dict[str, object],
@@ -1580,7 +1449,6 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
     blocked = describe_blocked_dependencies(actions)
     if blocked:
         raise RuntimeError("dependency setup blocked: " + blocked)
-
     local, commands = _ensure_account_prerequisites(
         project,
         specification,
@@ -1593,7 +1461,6 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
         system=system,
         provider=provider,
     )
-
     tool_actions = {
         name: str(actions.get(name, {}).get("action"))
         for name in ("mempalace", "graphify", "memory", "context7")
@@ -1661,7 +1528,6 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
                 record["sacFallbackExhausted"] = True
                 record["code"] = "CE-OS-APP-CONTROL-BLOCKED"
                 record["fixNext"] = _optional_store_fix_next(name)
-
     gh_record = actions.get("gh")
     if isinstance(gh_record, dict) and gh_record.get("action") in {"installed", "upgraded", "repaired"}:
         gh_version = gh_record.get("resolvedVersion")
@@ -1684,7 +1550,6 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
         elif gh_plan.get("action") != "reused":
             commands["gh"] = str(gh_plan["destination"])
             _prepend_process_path([str(Path(commands["gh"]).parent)])
-
     local, commands = discover_account_commands(
         specification, preferred_commands=commands, which=which, runner=runner
     )
@@ -1751,7 +1616,6 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
         background_mine=background_mine,
         mine_spawner=mine_spawner,
     )
-
     final_components = select_account_receipt_components(project, actions, local)
     return write_account_receipt(
         project,
@@ -1761,8 +1625,6 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
         python_executable=python_executable,
         python_signature_status=python_signature_status,
     )
-
-
 def platform_key(*, system: str | None = None, machine: str | None = None) -> str:
     systems = {"windows": "windows", "linux": "linux", "darwin": "macos", "macos": "macos"}
     machines = {"x86_64": "x64", "amd64": "x64", "x64": "x64", "aarch64": "arm64", "arm64": "arm64"}
@@ -1772,8 +1634,6 @@ def platform_key(*, system: str | None = None, machine: str | None = None) -> st
     if system_name is None or machine_name is None or key not in SUPPORTED_PLATFORMS:
         raise ValueError(f"unsupported platform: {system or platform.system()}/{machine or platform.machine()}")
     return key
-
-
 def select_runtime_artifact(
     specification: dict[str, object], runtime: str, *, system: str | None = None,
     machine: str | None = None,
@@ -1788,8 +1648,6 @@ def select_runtime_artifact(
     if not isinstance(url, str) or not url.startswith("https://") or not isinstance(digest, str) or HEX_DIGEST.fullmatch(digest) is None:
         raise ValueError(f"runtime artifact is invalid: {runtime}")
     return dict(artifact)
-
-
 def _pinned_runtime_version(specification: dict[str, object], name: str) -> str | None:
     """Pinned runtime version for ``name``, when the specification ships one."""
     runtimes = specification.get("runtimes")
@@ -1798,8 +1656,6 @@ def _pinned_runtime_version(specification: dict[str, object], name: str) -> str 
     if isinstance(version, str) and version.strip():
         return version.strip()
     return None
-
-
 def _pinned_package_identity(package: object) -> tuple[str, str] | None:
     """Return (name, version) for a uv ``name==version`` or npm ``name@version`` pin."""
     if not isinstance(package, str) or not package or any(character.isspace() for character in package):
@@ -1815,8 +1671,6 @@ def _pinned_package_identity(package: object) -> tuple[str, str] | None:
     if not name or not version:
         return None
     return name, version
-
-
 def _schema3_tools_match(tools: dict[str, object]) -> bool:
     """Same tool set, commands, and extras. Package versions may move; names may not."""
     if set(tools) != set(SCHEMA3_TOOLS):
@@ -1839,8 +1693,6 @@ def _schema3_tools_match(tools: dict[str, object]) -> bool:
             if actual.get(key) != value:
                 return False
     return True
-
-
 def validate_runtime_specification(specification: dict[str, object]) -> None:
     if specification.get("schemaVersion") not in {2, 3}:
         raise ValueError("dependency specification schema is unsupported")
@@ -1880,17 +1732,11 @@ def validate_runtime_specification(specification: dict[str, object]) -> None:
                 specification, name, system=key.split("-")[0], machine=key.split("-")[1]
             )
     platform_key()
-
-
 def owned_node(root: Path) -> Path:
     return root / ("node/node.exe" if os.name == "nt" else "node/bin/node")
-
-
 def memory_javascript(root: Path, name: str) -> Path:
     suffix = "dist/cli/main.js" if name == "memory" else "dist/mcp/server.js"
     return root / f"npm/node_modules/@aictx/memory/{suffix}"
-
-
 def require_javascript_entrypoint(path: Path, relative: str) -> None:
     posix = relative.replace("\\", "/")
     name = Path(posix).name.casefold()
@@ -1905,8 +1751,6 @@ def require_javascript_entrypoint(path: Path, relative: str) -> None:
     shebang = head.split(b"\n", 1)[0]
     if head.startswith(b"#!") and b"node" not in shebang.lower():
         raise ValueError(f"dependency entrypoint is a POSIX shim: {relative}")
-
-
 def node_dispatch(generation: Path, script: Path) -> dict[str, object]:
     node = owned_node(generation)
     relative = script.relative_to(generation).as_posix()
@@ -1920,22 +1764,15 @@ def node_dispatch(generation: Path, script: Path) -> dict[str, object]:
         "scriptSha256": sha256(script),
         "scriptSize": script.stat().st_size,
     }
-
-
 def download_cache_root() -> Path:
     """Return the user-level, project-independent artifact cache keyed by sha256 (#6416)."""
     from runtime.user_paths import download_cache_dir
-
     return download_cache_dir()
-
-
 def download_cache_status() -> dict[str, object]:
     """Report the shared download cache size."""
     root = download_cache_root()
     entries = [path for path in root.glob("*") if path.is_file()] if root.is_dir() else []
     return {"root": str(root), "artifacts": len(entries), "bytes": sum(path.stat().st_size for path in entries)}
-
-
 def purge_download_cache() -> dict[str, object]:
     """Empty the shared download cache."""
     root = download_cache_root()
@@ -1945,16 +1782,12 @@ def purge_download_cache() -> dict[str, object]:
             path.unlink()
             removed += 1
     return {"root": str(root), "removed": removed}
-
-
 def _cached_artifact(expected: str, destination: Path) -> bool:
     entry = download_cache_root() / expected
     if not entry.is_file() or hashlib.sha256(entry.read_bytes()).hexdigest() != expected:
         return False
     shutil.copyfile(entry, destination)
     return True
-
-
 def _remember_artifact(expected: str, source: Path) -> None:
     root = download_cache_root()
     try:
@@ -1964,8 +1797,6 @@ def _remember_artifact(expected: str, source: Path) -> None:
         os.replace(partial, root / expected)
     except OSError:
         return  # the cache is an optimisation; a read-only home must not fail the install
-
-
 def _download_artifact(
     url: str, destination: Path, expected: str, opener=urllib.request.urlopen, *, reporter=None
 ) -> None:
@@ -2014,8 +1845,6 @@ def _download_artifact(
         destination.unlink(missing_ok=True)
         raise
     _remember_artifact(expected, destination)
-
-
 def _safe_archive_members(archive: Path) -> list[tuple[str, bytes, int]]:
     result: list[tuple[str, bytes, int]] = []
     total = 0
@@ -2052,8 +1881,6 @@ def _safe_archive_members(archive: Path) -> list[tuple[str, bytes, int]]:
                     raise ValueError("runtime archive entry is unreadable")
                 result.append((member.name, stream.read(), member.mode))
     return result
-
-
 def _extract_runtime_archive(archive: Path, destination: Path) -> None:
     members = _safe_archive_members(archive)
     if not members:

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Zero-LLM retrieve orchestrator: one store, bounded query, used|skipped|degraded (#5624)."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import math
@@ -14,7 +12,6 @@ import subprocess  # nosec B404 - optional advisory store CLIs only.
 import sys
 from pathlib import Path
 from typing import Any
-
 if "_ce_load_module" not in globals():
     try:
         from hooks._part_loader import (
@@ -31,8 +28,6 @@ if "_ce_load_module" not in globals():
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
         )
-
-
 STORES = ("memory", "mempalace", "graphify", "live")
 RETRIEVE_MODES = ("search", "impact")
 STATUS_USED = "used"
@@ -48,7 +43,6 @@ BACKEND_MISMATCH_FIX = (
     "a Graphify-only answer is not a fallback for an indexed MemPalace; "
     "rerun retrieve with `--recheck` after repair (#6212)"
 )
-
 _GRAPHIFY_HINT = re.compile(
     r"\b(call(s|er|ees?)?|depend|graph|import|edge|blast|affected|inherits?|symbol|class|function|module)\b|::",
     re.I,
@@ -59,34 +53,22 @@ _MEMPALACE_HINT = re.compile(
 )
 # Native memory answers only a gotcha question. It is not a justifying store (#7407).
 _MEMORY_HINT = re.compile(r"\b(gotcha|bitten|constraint|invariant|forbidden|rule)\b", re.I)
-
-
-
 _REAL_RUN = subprocess.run
-
-
 def _mindset():
     path = Path(__file__).resolve().with_name("harness_mindset.py")
     if not path.is_file():
         return None
     import importlib.util
-
     module = _ce_load_module("chaos_engine_harness_mindset_retrieve", path)
     return module
-
-
 def run_until_stalled(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
     """Run without a wall-clock cap; stores.py stops it only when it stalls (#6377)."""
     module = _ce_load_module("chaos_engine_stores_watchdog", Path(__file__).with_name("stores.py"))
     return module.run_until_stalled(args, **kwargs)
-
-
 def is_empty_result(body: str) -> bool:
     """True for a store's plain 'no results' answer (#6377)."""
     text = body.strip()
     return not text or text.casefold() in {"[]", "{}", "none"} or bool(_EMPTY_RESULT.match(text))
-
-
 def project_root(start: Path | None = None) -> Path:
     """Active checkout root; no commondir redirect (#258).
     Shared tool/store paths resolve their own main root."""
@@ -95,8 +77,6 @@ def project_root(start: Path | None = None) -> Path:
         if _has_overlay(candidate) or (candidate / ".git").exists():
             return candidate
     return here
-
-
 def route_intent(query: str) -> str:
     """graphify, mempalace, memory, or dual when structure and history both match."""
     structural = _GRAPHIFY_HINT.search(query) is not None
@@ -110,8 +90,6 @@ def route_intent(query: str) -> str:
     if _MEMORY_HINT.search(query):
         return "memory"
     return "graphify"
-
-
 def pick_store(query: str, store: str | None = None) -> str:
     if store:
         chosen = str(store).strip().casefold()
@@ -122,8 +100,6 @@ def pick_store(query: str, store: str | None = None) -> str:
     if intent == "dual":
         return "graphify"
     return intent
-
-
 # First match wins. A second backend runs only after a miss, never after an error.
 _IMPACT_RE = re.compile(r"\b(who\s+calls|callers?|calls|impact|breaks|depends|depend)\b", re.I)
 _EXPLAIN_RE = re.compile(r"\b(explain|orient|overview)\b", re.I)
@@ -148,8 +124,6 @@ _MISS_REASONS = frozenset(
 _CANDIDATE_ID = re.compile(r"^\s+id:\s*(\S+)\s*$", re.MULTILINE)
 _RRF_K = 60
 POLICY_ON_MISS = "two-store-on-miss"
-
-
 def _route(
     reason: str,
     store: str,
@@ -169,8 +143,6 @@ def _route(
     }
     route.update(extra)
     return route
-
-
 def question_rare_tokens(query: str) -> list[str]:
     """Rare tokens after punctuation is split off, so ``FooBar?`` still counts."""
     split = _corpus_split()
@@ -178,14 +150,10 @@ def question_rare_tokens(query: str) -> list[str]:
         return []
     cleaned = re.sub(r"[^\w./-]+", " ", query)
     return split.rare_tokens(cleaned)
-
-
 def implicit_clue(query: str, gold_text: str) -> bool:
     """True when no rare question token occurs in the gold item."""
     folded = gold_text.casefold()
     return not any(token.casefold() in folded for token in question_rare_tokens(query))
-
-
 def classify_scope(query: str) -> dict[str, Any]:
     """Deterministic scope table. No model call."""
     symbols = question_rare_tokens(query)
@@ -212,8 +180,6 @@ def classify_scope(query: str) -> dict[str, Any]:
     if _EXACT_RE.search(query):
         return _route("exact-string", "rg", "rg", symbols)
     return _route("symbol-query", "graphify", "query", symbols, "rg", "rg", budget=_token_budget()[0])
-
-
 def _top_graphify_candidate(text: str) -> str | None:
     found = _CANDIDATE_ID.findall(text or "")
     if found:
@@ -226,8 +192,6 @@ def _top_graphify_candidate(text: str) -> str | None:
             return stripped.split(":", 1)[1].strip() or None
         return stripped
     return None
-
-
 def _miss_receipt(store: str, query: str, reason: str) -> dict[str, Any]:
     return {
         "store": store,
@@ -238,16 +202,12 @@ def _miss_receipt(store: str, query: str, reason: str) -> dict[str, Any]:
         "excerpt": "",
         "bytes": 0,
     }
-
-
 def _is_miss(outcome: dict[str, Any]) -> bool:
     if outcome.get("status") == STATUS_DEGRADED:
         return False
     if str(outcome.get("reason") or "") in _MISS_REASONS:
         return True
     return outcome.get("status") == STATUS_USED and not outcome.get("hits")
-
-
 def _live_hit(project: Path, hit: dict[str, Any]) -> bool:
     raw = str(hit.get("path") or "").replace("\\", "/").strip()
     if not raw or raw.startswith("/") or raw.startswith("../") or "/../" in f"/{raw}":
@@ -258,8 +218,6 @@ def _live_hit(project: Path, hit: dict[str, Any]) -> bool:
     except ValueError:
         return False
     return path.is_file()
-
-
 def _tag_mode(hits: list[dict[str, Any]], mode: str) -> list[dict[str, Any]]:
     tagged: list[dict[str, Any]] = []
     for hit in hits:
@@ -267,8 +225,6 @@ def _tag_mode(hits: list[dict[str, Any]], mode: str) -> list[dict[str, Any]]:
         item["retrieval_mode"] = mode
         tagged.append(item)
     return tagged
-
-
 def _run_mempalace_hybrid(
     project: Path,
     query: str,
@@ -308,8 +264,6 @@ def _run_mempalace_hybrid(
     if semantic:
         return _tag_mode(semantic[:limit], "semantic")
     return _tag_mode(lexical[:limit], "lexical")
-
-
 def _mempalace_search(
     project: Path,
     query: str,
@@ -340,8 +294,6 @@ def _mempalace_search(
     if getattr(completed, "returncode", 1) != 0:
         raise RuntimeError((getattr(completed, "stderr", "") or "mempalace-search-failed").strip())
     return _parse_mempalace_output(project, getattr(completed, "stdout", "") or "", query)
-
-
 def reciprocal_rank_fusion(groups: list[list[dict[str, Any]]], *, k: int = _RRF_K) -> list[dict[str, Any]]:
     """Fuse ranked hit lists. Cap 8. Shared hits outrank a hit from one list."""
     totals: dict[tuple[str, int | None], float] = {}
@@ -373,8 +325,6 @@ def reciprocal_rank_fusion(groups: list[list[dict[str, Any]]], *, k: int = _RRF_
         hit["score"] = totals[key]
         fused.append(hit)
     return fused
-
-
 def _tag_hits(hits: list[dict[str, Any]], store: str, reason: str) -> list[dict[str, Any]]:
     tagged: list[dict[str, Any]] = []
     for hit in hits:
@@ -385,33 +335,22 @@ def _tag_hits(hits: list[dict[str, Any]], store: str, reason: str) -> list[dict[
             item["line"] = int(hit["line"])
         tagged.append(item)
     return tagged
-
-
 def _verify_hits(project: Path, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [hit for hit in hits if _live_hit(project, hit)]
-
-
 def _justification(project: Path):
     path = Path(__file__).resolve().parents[1] / "hooks" / "retrieve_justification.py"
     if not path.is_file():
         return None
     import importlib.util
-
     module = _ce_load_module("chaos_engine_retrieve_justification", path)
     return module
-
-
 _BACKEND_MISMATCH = re.compile(r"backend[-_ ]mismatch", re.IGNORECASE)
-
-
 def _is_backend_mismatch(*parts: str) -> bool:
     blob = " ".join(parts)
     if _BACKEND_MISMATCH.search(blob):
         return True
     folded = blob.casefold()
     return "chroma" in folded and "mismatch" in folded
-
-
 def _note_cited_usage(project: Path, mindset: Any, paths: list[str] | None = None) -> None:
     """Attach stored citations, including a basename match, onto the new usage row."""
     module = _justification(project)
@@ -426,8 +365,6 @@ def _note_cited_usage(project: Path, mindset: Any, paths: list[str] | None = Non
                 noted.append(path)
     for path in noted:
         mindset.note_path_read(project, path)
-
-
 def _record_store_outcome(
     project: Path,
     store: str,
@@ -447,8 +384,6 @@ def _record_store_outcome(
         if up is not None and hasattr(up, "resolve_env_session_id"):
             session_id = up.resolve_env_session_id() or None
     module.record_store_outcome(project, store, status, query, text, reason, session_id=session_id)
-
-
 def _citation_text(receipt: dict) -> str:
     """Paths extract_citations already parses. No new grammar."""
     parts: list[str] = []
@@ -463,8 +398,6 @@ def _citation_text(receipt: dict) -> str:
     if excerpt:
         parts.append(excerpt)
     return "\n".join(parts)
-
-
 def _commit_retrieve_receipt(root: Path, store: str, query: str, receipt: dict) -> None:
     status = str(receipt.get("status") or "")
     if status not in {STATUS_USED, STATUS_SKIPPED, STATUS_DEGRADED}:
@@ -477,8 +410,6 @@ def _commit_retrieve_receipt(root: Path, store: str, query: str, receipt: dict) 
         _citation_text(receipt),
         str(receipt.get("reason") or ""),
     )
-
-
 def _tool_py(project: Path) -> Path | None:
     for relative in (".chaos-engine/tool.py", "chaos-engine/tool.py", "harness/tool.py", "tool.py"):
         path = project / relative
@@ -494,7 +425,6 @@ def _tool_py(project: Path) -> Path | None:
             return candidate
     try:
         import runtime.user_layer as user_layer
-
         payload = user_layer.active_user_payload()
     except Exception:
         payload = None
@@ -508,8 +438,6 @@ def _tool_py(project: Path) -> Path | None:
         if candidate.is_file() and parent.parent.name == "payload":
             return candidate
     return None
-
-
 _HIT = re.compile(
     r"(?P<path>(?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]+)"
     r"(?::L?(?P<colon>\d+)|\s+L(?P<space>\d+))?"
@@ -518,20 +446,14 @@ _HIT_LIMIT = 8
 # MemPalace prints only a basename ("Source: CdpWorkers.java"); resolve unique ones to repo paths.
 _SOURCE_LINE = re.compile(r"^\s*Source:\s+(?P<name>(?:[\w.-]+/)*[\w.-]+\.[A-Za-z0-9]+)\s*$", re.MULTILINE)
 _EXCERPT_WITH_HITS = 800
-
-
 def _query_tokens(query: str) -> set[str]:
     return {token.casefold() for token in re.findall(r"[A-Za-z0-9_.-]{3,}", query or "")}
-
-
 def _hit_matches_query(path: str, tokens: set[str]) -> bool:
     if not tokens:
         return False
     lowered = path.casefold()
     parts = [part for part in re.split(r"[/_.-]+", lowered) if part]
     return any(token in parts or token in lowered for token in tokens)
-
-
 def _query_outside_workspace(project: Path, query: str) -> bool:
     """True when every absolute path in the query sits outside this checkout.
 
@@ -558,8 +480,6 @@ def _query_outside_workspace(project: Path, query: str) -> bool:
             return False
         saw_outside = True
     return saw_outside
-
-
 def _outside_workspace_receipt(project: Path, store: str, query: str) -> dict[str, Any] | None:
     """Explicit miss when the query is about paths this repo cannot cite (#6312)."""
     if not _query_outside_workspace(project, query):
@@ -570,8 +490,6 @@ def _outside_workspace_receipt(project: Path, store: str, query: str) -> dict[st
         "reason": "unrelated-in-repo",
         "query": query,
     }
-
-
 def _structured_hits(
     body: str, limit: int = _HIT_LIMIT, query: str = ""
 ) -> list[dict[str, object]]:
@@ -595,13 +513,9 @@ def _structured_hits(
     matched = [item for item in found if _hit_matches_query(str(item["path"]), tokens)]
     chosen = matched if matched else found
     return chosen[:limit]
-
-
 _GRAPHIFY_NODE = re.compile(
     r"^NODE (?P<label>.+?) \[src=(?P<path>[^\s\]]+) loc=(?:L?(?P<line>\d+))?", re.MULTILINE
 )
-
-
 def _graphify_hits(body: str, query: str = "") -> list[dict[str, object]]:
     """Graphify ``NODE`` lines in Graphify's order, each with its label; else path hits."""
     found: list[dict[str, object]] = []
@@ -618,11 +532,7 @@ def _graphify_hits(body: str, query: str = "") -> list[dict[str, object]]:
         if len(found) >= 200:
             break
     return found if found else _structured_hits(body, query=query)
-
-
 _LABELS_PER_FILE = 3
-
-
 def _collapse_hits_by_file(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One hit per path at its best-ranked position (#7179).
 
@@ -646,8 +556,6 @@ def _collapse_hits_by_file(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if len(hit.get("labels", ())) < 2:
             hit.pop("labels", None)
     return list(collapsed.values())
-
-
 def _graphify_texts(project: Path) -> dict[tuple[str, str], str]:
     stores = _load_stores()
     if stores is None or not hasattr(stores, "documentation_texts"):
@@ -656,8 +564,6 @@ def _graphify_texts(project: Path) -> dict[tuple[str, str], str]:
         return stores.documentation_texts(stores.resolve_graph_out(project))
     except OSError:
         return {}
-
-
 def _source_name_hits(project: Path, body: str, limit: int = _HIT_LIMIT) -> list[dict[str, object]]:
     """Repo paths for MemPalace ``Source:`` basenames that name exactly one tracked file."""
     names = list(dict.fromkeys(match.group("name") for match in _SOURCE_LINE.finditer(body)))
@@ -670,8 +576,6 @@ def _source_name_hits(project: Path, body: str, limit: int = _HIT_LIMIT) -> list
     except (OSError, subprocess.SubprocessError):
         return []
     return _resolve_source_candidates(project, body, listed, limit)
-
-
 def _mempalace_hits(project: Path, body: str, query: str) -> list[dict[str, object]]:
     """MemPalace names each hit's file on its ``Source:`` line; excerpt links are page text.
 
@@ -684,13 +588,9 @@ def _mempalace_hits(project: Path, body: str, query: str) -> list[dict[str, obje
         hit for hit in _structured_hits(body, query=query)
         if not str(hit["path"]).startswith(("../", "./"))
     ]
-
-
 _BUDGET_HINT = re.compile(
     r"raise the token budget \(CLI: --budget\)[^.]*\.?\s*"
 )
-
-
 def _bounded_excerpt(body: str, limit: int = 4096) -> str:
     """Return the store text the caller can use, capped so a receipt stays small."""
     body = _BUDGET_HINT.sub("", body)
@@ -698,9 +598,6 @@ def _bounded_excerpt(body: str, limit: int = 4096) -> str:
     if len(raw) <= limit:
         return body
     return raw[:limit].decode("utf-8", errors="ignore")
-
-
-
 def _load_stores():
     if globals().get("_STORES_MODULE") is not None:
         return globals()["_STORES_MODULE"]
@@ -712,8 +609,6 @@ def _load_stores():
         sys.dont_write_bytecode = previous
     globals()["_STORES_MODULE"] = module
     return module
-
-
 def _git_common_without_process(project: Path) -> Path | None:
     """Shared git dir from `.git` / `commondir` text. Never spawns git."""
     git_path = project / ".git"
@@ -735,8 +630,6 @@ def _git_common_without_process(project: Path) -> Path | None:
         return git_dir.resolve()
     except OSError:
         return None
-
-
 def _palace_for_gate(project: Path) -> Path | None:
     """Palace path for the corrupt-store gate, through the shared store resolver."""
     # Patched subprocess tests must not spawn git via the resolver.
@@ -749,8 +642,6 @@ def _palace_for_gate(project: Path) -> Path | None:
     if common is not None:
         return common / "chaos-engine" / "mempalace"
     return project / ".chaos-engine-state" / "mempalace"
-
-
 def _corrupt_mempalace_gate(project: Path) -> dict[str, str] | None:
     """quick_check the palace before search. Corrupt → quarantine, never partial hits (#7118)."""
     stores = _load_stores()
@@ -760,8 +651,6 @@ def _corrupt_mempalace_gate(project: Path) -> dict[str, str] | None:
     if palace is None:
         return None
     return stores.corrupt_palace_gate(palace)
-
-
 def _graphify_seeds(query: str) -> list[str]:
     """Caller questions must not pass a bare identifier seed Graphify cannot resolve."""
     split = _corpus_split()
@@ -771,8 +660,6 @@ def _graphify_seeds(query: str) -> list[str]:
     if split._CALLER.search(query):
         return [seed for seed in seeds if "/" in seed or "." in seed]
     return seeds
-
-
 def _skip_no_rare_before_store(store: str, query: str) -> bool:
     """Unpatched Graphify does not walk a query that has no rare token.
 
@@ -785,8 +672,6 @@ def _skip_no_rare_before_store(store: str, query: str) -> bool:
         return False
     words = query.split()
     return not (len(words) == 1 and words[0].casefold() in split.GENERIC_SEEDS)
-
-
 def _keep_store_path_or_skip_no_rare(store: str, query: str, outcome: dict[str, Any]) -> dict[str, Any]:
     """A query with no rare token keeps a store path that contains a query word.
 
@@ -818,8 +703,6 @@ def _keep_store_path_or_skip_no_rare(store: str, query: str, outcome: dict[str, 
         "excerpt": "",
         "bytes": 0,
     }
-
-
 def _split_hits(store: str, query: str, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Graphify uses the path predicate. MemPalace requires a rare token in the path or section."""
     split = _corpus_split()
@@ -830,8 +713,6 @@ def _split_hits(store: str, query: str, hits: list[dict[str, Any]]) -> list[dict
     if store == "graphify":
         return split.apply_path_predicate(query, hits)
     return hits
-
-
 def _store_hit_receipt(
     project: Path, store: str, query: str, completed: subprocess.CompletedProcess[str], origin_sync: bool
 ) -> dict[str, Any]:
@@ -897,8 +778,6 @@ def _store_hit_receipt(
     if origin_sync:
         receipt["originSync"] = "advisory"
     return receipt
-
-
 def _store_pointer_configured(project: Path, store: str) -> bool:
     """Fast in-process check whether an external store pointer exists."""
     if store == "memory":
@@ -925,11 +804,7 @@ def _store_pointer_configured(project: Path, store: str) -> bool:
         except Exception:
             return False
     return False
-
-
 _LEX_TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9._-]{1,40}")
-
-
 def _lex_tokens(text: str) -> list[str]:
     out: list[str] = []
     for raw in _LEX_TOKEN_RE.findall(str(text or "").casefold()):
@@ -940,23 +815,17 @@ def _lex_tokens(text: str) -> list[str]:
             if len(part) >= 2 and part != cleaned:
                 out.append(part)
     return out
-
-
 def _harness_base_for_index(project: Path) -> Path:
     for cand in (project / "harness", project / ".chaos-engine", Path(__file__).resolve().parents[1]):
         if (cand / "manifests" / "harness-index.json").is_file() or (cand / "harness-index.json").is_file():
             return cand
     return Path(__file__).resolve().parents[1]
-
-
 def _index_prefix(project: Path, base: Path) -> str:
     try:
         rel = base.resolve().relative_to(project.resolve()).as_posix()
         return "" if rel in {"", "."} else rel.rstrip("/") + "/"
     except ValueError:
         return ""
-
-
 def local_lexical_retrieve(project: Path, query: str, *, limit: int = 8) -> dict[str, Any] | None:
     """Sub-15ms stdlib BM25 fallback over harness-index.json, references, and wiki/*.md."""
     q_tokens = list(dict.fromkeys(_lex_tokens(query)))
@@ -967,7 +836,6 @@ def local_lexical_retrieve(project: Path, query: str, *, limit: int = 8) -> dict
     idx_path = base / "manifests" / "harness-index.json"
     if not idx_path.is_file():
         idx_path = base / "harness-index.json"
-
     docs: list[dict[str, Any]] = []
     if idx_path.is_file():
         try:
@@ -1008,7 +876,6 @@ def local_lexical_retrieve(project: Path, query: str, *, limit: int = 8) -> dict
                 "token_set": set(toks),
                 "snippet": f"{parent_skill}: {title}"[:180],
             })
-
     wiki_roots = [project / ".chaos-engine-user" / "wiki", project / "docs" / "business-kb"]
     for wiki_root in wiki_roots:
         if not wiki_root.is_dir():
@@ -1031,7 +898,6 @@ def local_lexical_retrieve(project: Path, query: str, *, limit: int = 8) -> dict
                 "token_set": set(toks),
                 "snippet": " ".join(body.split())[:180],
             })
-
     if not docs:
         return None
     n_docs = len(docs)
@@ -1083,8 +949,6 @@ def local_lexical_retrieve(project: Path, query: str, *, limit: int = 8) -> dict
         "excerpt": excerpt,
         "bytes": len(excerpt.encode("utf-8")),
     }
-
-
 def _run_store(
     project: Path,
     store: str,
@@ -1246,8 +1110,6 @@ def _run_store(
             print(f"retrieve: MemPalace backend mismatch; {fix_msg}", file=sys.stderr)
         return degraded
     return _store_hit_receipt(project, store, query, completed, origin_sync)
-
-
 def _recorded_mismatch(project: Path, store: str, recheck: bool) -> dict[str, Any] | None:
     """Return the recorded MemPalace mismatch without re-running the store (#6212)."""
     if store != "mempalace":
@@ -1267,18 +1129,13 @@ def _recorded_mismatch(project: Path, store: str, recheck: bool) -> dict[str, An
         "blocking": True,
         "fixNext": _rewrite_cli_rt(BACKEND_MISMATCH_FIX, project),
     }
-
-
 def _corpus_split():
     path = Path(__file__).resolve().with_name("corpus_split.py")
     if not path.is_file():
         return None
     import importlib.util
-
     module = _ce_load_module("chaos_engine_corpus_split_retrieve", path)
     return module
-
-
 def _user_paths_rt():
     try:
         up_path = Path(__file__).resolve().with_name("user_paths.py")
@@ -1286,14 +1143,11 @@ def _user_paths_rt():
             up_path = Path(__file__).resolve().parents[1] / "user_paths.py"
         if up_path.is_file():
             import importlib.util as _ilu
-
             mod = _ce_load_module("_ce_user_paths_rt", up_path)
             return mod
     except Exception:
         return None
     return None
-
-
 def _rewrite_cli_rt(text: str, project: Path | None = None) -> str:
     try:
         mod = _user_paths_rt()
@@ -1302,8 +1156,6 @@ def _rewrite_cli_rt(text: str, project: Path | None = None) -> str:
     except Exception:
         pass
     return text
-
-
 def graph_freshness_field(project: Path) -> dict[str, Any]:
     """Never answer from an outdated graph silently (#6409): report fresh, stale, worktree-drift or absent."""
     stores = _load_stores()
@@ -1329,8 +1181,6 @@ def graph_freshness_field(project: Path) -> dict[str, Any]:
         "detail": detail,
         "refresh": _rewrite_cli_rt("python3 .chaos-engine/tool.py stores refresh --if-stale", project),
     }
-
-
 def _graphify_direct(root: Path, cleaned: str, mode: str, chosen: str) -> dict[str, Any] | None:
     """Local Graphify outcome, or None when the direct read cannot answer."""
     if chosen != "graphify":
@@ -1344,8 +1194,6 @@ def _graphify_direct(root: Path, cleaned: str, mode: str, chosen: str) -> dict[s
         return split.direct_graphify_outcome(root, cleaned)
     except (OSError, sqlite3.Error, RuntimeError, ValueError):
         return None
-
-
 def _scope_for(project: Path, step: dict[str, Any]) -> dict[str, Any]:
     scope: dict[str, Any] = {
         "verb": step.get("verb"),
@@ -1366,8 +1214,6 @@ def _scope_for(project: Path, step: dict[str, Any]) -> dict[str, Any]:
         if wing:
             scope["wing"] = wing
     return scope
-
-
 def _run_rg(project: Path, query: str, reason: str) -> dict[str, Any]:
     matched = re.search(r'"([^"]+)"|\'([^\']+)\'', query)
     exact = matched is not None or bool(_EXACT_RE.search(query))
@@ -1446,13 +1292,9 @@ def _run_rg(project: Path, query: str, reason: str) -> dict[str, Any]:
         "excerpt": excerpt,
         "bytes": len(excerpt.encode("utf-8")),
     }
-
-
 _DOC_STOP = frozenset(
     {"how", "does", "the", "work", "what", "when", "where", "why", "did", "for", "and", "a", "an", "to", "of"}
 )
-
-
 def _omit_duplicate_path_lines(body: str, hits: list) -> str:
     """Drop excerpt lines whose path is already a hit, so the receipt is not a second copy."""
     paths = {str(hit.get("path") or "") for hit in hits if isinstance(hit, dict)}
@@ -1464,13 +1306,9 @@ def _omit_duplicate_path_lines(body: str, hits: list) -> str:
             continue
         kept.append(line)
     return "\n".join(kept)
-
-
 def _docs_hit_limit() -> int:
     """Doc result count follows the token-budget mode (4, 8, or 12)."""
     return _token_budget()[1]
-
-
 def _docs_answer(project: Path, query: str) -> dict[str, Any] | None:
     """Natural language can be answered from filed docs without a rare code token.
 
@@ -1515,8 +1353,6 @@ def _docs_answer(project: Path, query: str) -> dict[str, Any] | None:
         "excerpt": "",
         "bytes": 0,
     }
-
-
 def _mempalace_fts_receipt(project: Path, query: str, scope: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """Use the palace FTS index when it hits. A miss still launches the CLI."""
     if subprocess.run is not _REAL_RUN:
@@ -1543,8 +1379,6 @@ def _mempalace_fts_receipt(project: Path, query: str, scope: dict[str, Any] | No
         return None
     excerpt = _bounded_excerpt("\n".join(str(h.get("section") or h["path"]) for h in hits), _EXCERPT_WITH_HITS)
     return {"status": STATUS_USED, "reason": "hits", "hits": hits, "query": query, "excerpt": excerpt, "bytes": len(excerpt.encode("utf-8"))}
-
-
 def _git_text(project: Path, *args: str) -> str:
     completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
         ["git", "-c", "core.quotepath=false", *args],
@@ -1556,8 +1390,6 @@ def _git_text(project: Path, *args: str) -> str:
     if completed.returncode != 0:
         return ""
     return completed.stdout.strip()
-
-
 def _live_store_outcome(project: Path, query: str) -> dict[str, Any]:
     """Branch delta against main or master, plus a fixed-string grep of that delta."""
     base = ""
@@ -1605,8 +1437,6 @@ def _live_store_outcome(project: Path, query: str) -> dict[str, Any]:
             "branchDelta": names,
         },
     }
-
-
 def _execute_step(project: Path, query: str, step: dict[str, Any]) -> dict[str, Any]:
     store = str(step["store"])
     reason = str(step.get("reason") or "")
@@ -1630,8 +1460,6 @@ def _execute_step(project: Path, query: str, step: dict[str, Any]) -> dict[str, 
         outcome["hits"] = kept
         outcome["status"] = STATUS_USED
     return outcome
-
-
 def _step(route: dict[str, Any], which: str) -> dict[str, Any] | None:
     if which == "primary":
         return {
@@ -1660,8 +1488,6 @@ def _step(route: dict[str, Any], which: str) -> dict[str, Any] | None:
         "wing": route.get("wing") if route["fallback"] == "mempalace" else None,
         "room": route.get("room") if route["fallback"] == "mempalace" else None,
     }
-
-
 def _account(root: Path, store: str, query: str, receipt: dict[str, Any], account: bool) -> None:
     mindset = _mindset()
     if (
@@ -1683,8 +1509,6 @@ def _account(root: Path, store: str, query: str, receipt: dict[str, Any], accoun
         except (OSError, TypeError, ValueError):
             pass
     _commit_retrieve_receipt(root, store, query, receipt)
-
-
 def _retrieve_routed(
     cleaned: str, root: Path, *, dry_run: bool, recheck: bool, account: bool,
     wing: str | None = None, room: str | None = None,
@@ -1797,5 +1621,3 @@ def _retrieve_routed(
         receipt["freshness"] = graph_freshness_field(root)
     _account(root, str(receipt["store"]), cleaned, receipt, account)
     return receipt
-
-

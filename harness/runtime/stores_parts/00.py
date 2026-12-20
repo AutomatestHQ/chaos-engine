@@ -7,9 +7,7 @@ reuses those paths when they already hold a palace database or ``graph.json``.
 Refresh reuses one detached snapshot of the default-branch tip and does not
 reset a checkout. ``~/.mempalace`` is never read or migrated.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -24,7 +22,6 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator, TypeGuard
-
 if "_ce_load_module" not in globals():
     try:
         from hooks._part_loader import (
@@ -41,9 +38,6 @@ if "_ce_load_module" not in globals():
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
         )
-
-
-
 DEFAULT_PALACE_BACKEND = "hybrid"
 FALLBACK_PALACE_BACKEND = "sqlite_exact"
 PALACE_BACKEND = FALLBACK_PALACE_BACKEND
@@ -63,15 +57,11 @@ GRAPHIFY_GRAPH_COMMANDS = frozenset({
     "cluster-only",
 })
 Runner = Callable[[list[str], Path], object]
-
-
 def _git_executable() -> str:
     git = shutil.which("git")
     if git is None:
         raise RuntimeError("git is not on PATH")
     return git
-
-
 def _git(cwd: Path, *args: str) -> str:
     env = dict(os.environ)
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -100,8 +90,6 @@ def _git(cwd: Path, *args: str) -> str:
         detail = (completed.stderr or completed.stdout or "git failed").strip()
         raise RuntimeError(detail)
     return completed.stdout.strip()
-
-
 def _override(names: tuple[str, ...]) -> Path | None:
     for name in names:
         if name not in os.environ:
@@ -114,8 +102,6 @@ def _override(names: tuple[str, ...]) -> Path | None:
             raise RuntimeError(f"{name} must be absolute")
         return path.resolve()
     return None
-
-
 def _fast_git_common_dir(cwd: Path) -> Path | None:
     """Pure-Python fast path for resolving the git common directory.
 
@@ -162,8 +148,6 @@ def _fast_git_common_dir(cwd: Path) -> Path | None:
             elif (gdir / "HEAD").is_file():
                 return gdir
     return None
-
-
 def resolve_common_dir(cwd: Path) -> Path | None:
     """Return the shared git directory, or None when cwd is not a repository."""
     fast = _fast_git_common_dir(cwd)
@@ -179,8 +163,6 @@ def resolve_common_dir(cwd: Path) -> Path | None:
     if not common.is_absolute():
         common = (cwd / common).resolve()
     return common.resolve()
-
-
 def _main_worktree(cwd: Path, common: Path) -> Path:
     """Main worktree for ``common``; a separate git dir is not inside it (#7278)."""
     if common.name == ".git":
@@ -200,16 +182,12 @@ def _main_worktree(cwd: Path, common: Path) -> Path:
     except RuntimeError:
         top = ""
     return Path(top).resolve() if top else cwd.resolve()
-
-
 def resolve_primary_root(cwd: Path) -> Path:
     """Return the main worktree that owns shared store files."""
     common = resolve_common_dir(cwd)
     if common is None:
         return cwd.resolve()
     return _main_worktree(cwd, common)
-
-
 def _explicit_user_scope(cwd: Path) -> bool:
     """True when user scope is active (explicit env/config or active user-scope invocation)."""
     chosen = os.environ.get("CHAOS_ENGINE_SCOPE", "").strip().casefold()
@@ -223,7 +201,6 @@ def _explicit_user_scope(cwd: Path) -> bool:
         return True
     try:
         from runtime.install_config import resolve_config
-
         resolved = resolve_config(cwd)
     except (OSError, RuntimeError, ValueError, TypeError, ImportError):
         return False
@@ -233,12 +210,9 @@ def _explicit_user_scope(cwd: Path) -> bool:
         return True
     if scope in {"user", "both"} and os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip():
         from runtime.user_paths import data_dir
-
         if (data_dir() / "user-receipt.json").is_file():
             return True
     return False
-
-
 def _keeps_in_tree_stores(cwd: Path, primary: Path) -> bool:
     if (cwd / ".chaos-engine").is_dir() or (primary / ".chaos-engine").is_dir():
         return True
@@ -246,8 +220,6 @@ def _keeps_in_tree_stores(cwd: Path, primary: Path) -> bool:
     if common is not None and _store_populated("palace", common / "chaos-engine" / "mempalace"):
         return True
     return (cwd / "graphify-out").exists() or (primary / "graphify-out").exists()
-
-
 def user_scoped_project_state(cwd: Path) -> Path | None:
     """XDG ``projects/<hash>/`` only for an explicit user-scope install.
 
@@ -266,10 +238,7 @@ def user_scoped_project_state(cwd: Path) -> Path | None:
         return None
     digest = hashlib.sha256(os.path.normcase(str(primary)).encode()).hexdigest()[:12]
     from runtime.user_paths import data_dir
-
     return data_dir() / "projects" / digest
-
-
 def _local_palace(cwd: Path) -> Path:
     state = user_scoped_project_state(cwd)
     if state is not None:
@@ -278,28 +247,20 @@ def _local_palace(cwd: Path) -> Path:
     if common is not None:
         return common / "chaos-engine" / "mempalace"
     return cwd.resolve() / ".chaos-engine-state" / "mempalace"
-
-
 def resolve_palace(cwd: Path) -> Path:
     """Return the one sqlite_exact palace for this repository."""
     configured = _override(("CHAOS_ENGINE_MEMPALACE", "SHA" + "FT_MEMPALACE"))
     if configured is not None:
         return configured
     return _shared_or_local(cwd, _local_palace(cwd), "palace")
-
-
 def _env_palace_backend() -> str | None:
     chosen = os.environ.get("CHAOS_ENGINE_MEMPALACE_BACKEND", "").strip().lower()
     if chosen in _PALACE_CHOICES:
         return chosen
     return None
-
-
 def _chroma_ready(palace: Path) -> bool:
     database = palace / "chroma.sqlite3"
     return database.is_file() and not database.is_symlink()
-
-
 def resolve_palace_backend(cwd: Path) -> str:
     """``hybrid`` when pinned or a Chroma store exists, else ``sqlite_exact``."""
     chosen = _env_palace_backend()
@@ -308,8 +269,6 @@ def resolve_palace_backend(cwd: Path) -> str:
     if _chroma_ready(resolve_palace(cwd)):
         return DEFAULT_PALACE_BACKEND
     return FALLBACK_PALACE_BACKEND
-
-
 def mempalace_backend_flag(palace: Path) -> str:
     """CLI backend. Semantic modes ask MemPalace for chromadb."""
     chosen = _env_palace_backend()
@@ -318,12 +277,8 @@ def mempalace_backend_flag(palace: Path) -> str:
     if chosen in {"hybrid", "chromadb"}:
         return "chromadb"
     return FALLBACK_PALACE_BACKEND
-
-
 NESTED_REPOSITORY_PRUNE = frozenset({".git", "node_modules", ".chaos-engine", ".chaos-engine-state",
                                       ".chaos-engine-runtime", "graphify-out", ".memory", "target"})
-
-
 def nested_repository_roots(project: Path) -> list[str]:
     """Relative POSIX paths of Git repositories or worktrees below ``project``.
 
@@ -349,8 +304,6 @@ def nested_repository_roots(project: Path) -> list[str]:
             kept.append(name)
         directories[:] = kept
     return found
-
-
 def palace_candidates(cwd: Path) -> list[Path]:
     """Every location a palace for this project may live in (#state relocation)."""
     project = cwd.resolve()
@@ -362,13 +315,9 @@ def palace_candidates(cwd: Path) -> list[Path]:
     if in_tree not in candidates:
         candidates.append(in_tree)
     return candidates
-
-
 def legacy_palace(cwd: Path) -> Path:
     """Project-local palace written by older host MCP args. Do not delete it."""
     return cwd.resolve() / ".chaos-engine-state" / "mempalace"
-
-
 def palace_migration_hint(cwd: Path) -> str | None:
     """Hint when the legacy directory exists and is not the shared palace."""
     legacy = legacy_palace(cwd)
@@ -385,8 +334,6 @@ def palace_migration_hint(cwd: Path) -> str | None:
         f"{legacy} differs from the shared palace {canonical}; "
         "leave that data in place and point MCP at the shared palace"
     )
-
-
 def _local_graph_out(cwd: Path) -> Path:
     state = user_scoped_project_state(cwd)
     if state is not None:
@@ -395,27 +342,19 @@ def _local_graph_out(cwd: Path) -> Path:
     if common is not None:
         return _main_worktree(cwd, common) / "graphify-out"
     return cwd.resolve() / "graphify-out"
-
-
 def resolve_graph_out(cwd: Path) -> Path:
     """Return the one graphify-out directory for this repository."""
     configured = _override(("CHAOS_ENGINE_GRAPHIFY_OUT", "SHA" + "FT_GRAPHIFY_OUT"))
     if configured is not None:
         return configured
     return _shared_or_local(cwd, _local_graph_out(cwd), "graph")
-
-
 ACCOUNT_RECEIPT_NAME = ".chaos-engine-dependencies.json"
-
-
 def _origin_url(cwd: Path) -> str | None:
     try:
         raw = _git(cwd, "remote", "get-url", "origin")
     except RuntimeError:
         return None
     return raw.strip() or None
-
-
 def _registry_dir() -> Path:
     """User registry of populated stores, keyed by origin URL.
 
@@ -428,15 +367,10 @@ def _registry_dir() -> Path:
             raise RuntimeError("CHAOS_ENGINE_STORE_REGISTRY must be absolute")
         return path
     from runtime.user_paths import data_dir, legacy_data_dir, prefer_existing
-
     return prefer_existing(data_dir() / "store-registry", legacy_data_dir() / "store-registry").resolve()
-
-
 def _registry_path(origin: str) -> Path:
     digest = hashlib.sha256(origin.encode("utf-8")).hexdigest()[:16]
     return _registry_dir() / f"{digest}.json"
-
-
 def _read_record(origin: str) -> dict[str, Any]:
     path = _registry_path(origin)
     try:
@@ -444,23 +378,17 @@ def _read_record(origin: str) -> dict[str, Any]:
     except (OSError, json.JSONDecodeError):
         return {}
     return document if isinstance(document, dict) else {}
-
-
 def _write_record(origin: str, record: dict[str, Any]) -> None:
     path = _registry_path(origin)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     temporary.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     temporary.replace(path)
-
-
 def _store_populated(kind: str, path: Path) -> bool:
     names = ("sqlite_exact.sqlite3", "chroma.sqlite3") if kind == "palace" else ("graph.json",)
     return any(
         (candidate := path / name).is_file() and not candidate.is_symlink() for name in names
     )
-
-
 def _remember_receipt(cwd: Path, record: dict[str, Any], origin: str) -> None:
     source = cwd.resolve() / ACCOUNT_RECEIPT_NAME
     if source.is_symlink() or not source.is_file():
@@ -470,8 +398,6 @@ def _remember_receipt(cwd: Path, record: dict[str, Any], origin: str) -> None:
     shutil.copyfile(source, temporary)
     temporary.replace(destination)
     record["receipt"] = str(destination)
-
-
 def _remember(cwd: Path, origin: str, kind: str, location: Path) -> None:
     record = _read_record(origin)
     record["origin"] = origin
@@ -483,8 +409,6 @@ def _remember(cwd: Path, origin: str, kind: str, location: Path) -> None:
     record["roots"] = roots
     _remember_receipt(cwd, record, origin)
     _write_record(origin, record)
-
-
 def _registered_path(origin: str, kind: str) -> Path | None:
     raw = _read_record(origin).get(kind)
     if not isinstance(raw, str) or not raw:
@@ -493,8 +417,6 @@ def _registered_path(origin: str, kind: str) -> Path | None:
     if not _store_populated(kind, path):
         return None
     return path
-
-
 def _shared_or_local(cwd: Path, local: Path, kind: str) -> Path:
     """Prefer this checkout's populated store, else the one already mined for its origin."""
     origin = _origin_url(cwd)
@@ -511,8 +433,6 @@ def _shared_or_local(cwd: Path, local: Path, kind: str) -> Path:
     except OSError:
         return local
     return local
-
-
 def registered_roots(cwd: Path) -> list[Path]:
     """Checkout roots that share this origin, including ``cwd``."""
     roots: list[Path] = []
@@ -525,8 +445,6 @@ def registered_roots(cwd: Path) -> list[Path]:
     if current not in roots:
         roots.append(current)
     return roots
-
-
 def registered_account_receipt(cwd: Path) -> Path | None:
     """User-scoped account receipt copied from a checkout of this origin."""
     origin = _origin_url(cwd)
@@ -539,8 +457,6 @@ def registered_account_receipt(cwd: Path) -> Path | None:
     if path.is_symlink() or not path.is_file():
         return None
     return path
-
-
 def repository_relative(source: str, roots: list[Path]) -> str | None:
     """Repository-relative POSIX path for a drawer ``source_file`` under one of ``roots``."""
     text = str(source).strip()
@@ -558,8 +474,6 @@ def repository_relative(source: str, roots: list[Path]) -> str | None:
             continue
         return relative.as_posix()
     return None
-
-
 def equivalent_source_files(source: str, roots: list[Path]) -> list[str]:
     """Other ``source_file`` strings that name the same repository-relative file."""
     relative = repository_relative(source, roots)
@@ -576,8 +490,6 @@ def equivalent_source_files(source: str, roots: list[Path]) -> list[str]:
         if absolute != source and absolute not in values:
             values.append(absolute)
     return values
-
-
 def palace_records_source(cwd: Path, relative: str) -> bool:
     """True when the shared palace already has a drawer for this repository-relative file."""
     database = resolve_palace(cwd) / "sqlite_exact.sqlite3"
@@ -602,8 +514,6 @@ def palace_records_source(cwd: Path, relative: str) -> bool:
         isinstance(stored, str) and repository_relative(stored, roots) == wanted
         for (stored,) in rows
     )
-
-
 def inject_mempalace_arguments(arguments: list[str], palace: Path) -> list[str]:
     """Place ``--palace`` and ``--backend`` before the MemPalace subcommand.
 
@@ -623,16 +533,12 @@ def inject_mempalace_arguments(arguments: list[str], palace: Path) -> list[str]:
         mempalace_backend_flag(palace),
         *arguments,
     ]
-
-
 def store_smoke_commands() -> dict[str, list[str]]:
     """Smoke probes that must return a real hit, not only ``--help``."""
     return {
         "graphify": ["query", "chaos-engine"],
         "mempalace": ["search", "chaos-engine"],
     }
-
-
 def inject_graphify_arguments(arguments: list[str], graph_json: Path) -> list[str]:
     """Point graph-reading Graphify subcommands at the shared graph.json."""
     if not arguments or arguments[0] not in GRAPHIFY_GRAPH_COMMANDS:
@@ -640,11 +546,7 @@ def inject_graphify_arguments(arguments: list[str], graph_json: Path) -> list[st
     if "--graph" in arguments:
         return list(arguments)
     return [*arguments, "--graph", str(graph_json)]
-
-
 DEFAULT_BRANCH_FALLBACKS = ("main", "master")
-
-
 def _read_ref(common: Path, ref: str) -> str | None:
     """Resolve a ref path to a 40-char SHA, following symref hops up to 4."""
     current_ref = ref
@@ -678,8 +580,6 @@ def _read_ref(common: Path, ref: str) -> str | None:
                         return sha
         return None
     return None
-
-
 def default_branch_commit(cwd: Path) -> str:
     """Return the local default-branch tip. Does not fetch."""
     # Fast path: read git metadata files directly when no env overrides.
@@ -757,8 +657,6 @@ def default_branch_commit(cwd: Path) -> str:
     raise RuntimeError(
         "default-branch commit is not available locally. fix-next: git fetch"
     )
-
-
 def _marker_path(graph_out: Path) -> Path | None:
     generic = graph_out / GENERIC_MARKER
     if generic.is_file():
@@ -767,28 +665,21 @@ def _marker_path(graph_out: Path) -> Path | None:
     if legacy.is_file():
         return legacy
     return None
-
-
 def _read_marker(graph_out: Path) -> dict[str, object] | None:
     path = _marker_path(graph_out)
     if path is None:
         return None
     import json
-
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
     return payload if isinstance(payload, dict) else None
-
-
 def _manifest_digest(graph_out: Path) -> str | None:
     manifest = graph_out / "manifest.json"
     if not manifest.is_file():
         return None
     return hashlib.sha256(manifest.read_bytes()).hexdigest()
-
-
 _JOINT_RANK = {
     "fresh": 0,
     "default-fresh-worktree-drift": 1,
@@ -796,23 +687,17 @@ _JOINT_RANK = {
     "missing": 3,
     "degraded": 4,
 }
-
-
 def _hex_revision(value: object) -> str | None:
     if not isinstance(value, str) or len(value) != 40:
         return None
     if any(character not in "0123456789abcdef" for character in value):
         return None
     return value
-
-
 def _worktree_head(cwd: Path) -> str | None:
     try:
         return _hex_revision(_git(cwd, "rev-parse", "--verify", "--quiet", "HEAD"))
     except RuntimeError:
         return None
-
-
 def _graph_index_facts(cwd: Path) -> tuple[str | None, str]:
     graph_out = resolve_graph_out(cwd)
     if not (graph_out / "graph.json").is_file():
@@ -830,8 +715,6 @@ def _graph_index_facts(cwd: Path) -> tuple[str | None, str]:
     if indexed is None or expected != digest:
         return indexed, "missing"
     return indexed, "ok"
-
-
 def _palace_index_facts(cwd: Path) -> tuple[str | None, str]:
     palace = resolve_palace(cwd)
     recorded = palace_indexed_revision(palace)
@@ -840,8 +723,6 @@ def _palace_index_facts(cwd: Path) -> tuple[str | None, str]:
     if recorded is None:
         return None, "missing"
     return recorded, "ok"
-
-
 def _memory_index_facts(cwd: Path) -> tuple[str | None, str]:
     primary = resolve_primary_root(cwd)
     if not (primary / ".memory" / "config.json").is_file():
@@ -852,8 +733,6 @@ def _memory_index_facts(cwd: Path) -> tuple[str | None, str]:
     if recorded is None:
         return None, "missing"
     return recorded, "ok"
-
-
 def _component_joint(kind: str, indexed: str | None, tip: str, head: str) -> str:
     if kind == "unconfigured":
         return "unconfigured"
@@ -866,8 +745,6 @@ def _component_joint(kind: str, indexed: str | None, tip: str, head: str) -> str
     if head and head != indexed:
         return "default-fresh-worktree-drift"
     return "fresh"
-
-
 def _show_indexed(kind: str, indexed: str | None) -> str:
     if kind == "unconfigured":
         return "unconfigured"
@@ -876,16 +753,12 @@ def _show_indexed(kind: str, indexed: str | None) -> str:
     if kind == "degraded":
         return "degraded"
     return "missing"
-
-
 def _head_equals(kind: str, indexed: str | None, head: str) -> str:
     if kind == "unconfigured":
         return "n/a"
     if not indexed or not head:
         return "false"
     return "true" if indexed == head else "false"
-
-
 def store_consistency(cwd: Path) -> dict[str, object]:
     """Indexed revision, default tip, worktree HEAD, and one joint state (#534)."""
     git = is_git_work_tree(cwd)
@@ -917,8 +790,6 @@ def store_consistency(cwd: Path) -> dict[str, object]:
             "state": _component_joint(kind, indexed, tip, head),
         }
     return {"joint": joint, "tip": tip, "head": head, "note": note, **rows}
-
-
 def format_store_consistency(report: dict[str, object]) -> str:
     """One line. ``tool.py stores status`` prints this from ``graph_freshness``."""
     parts = [
@@ -935,8 +806,6 @@ def format_store_consistency(report: dict[str, object]) -> str:
     if report.get("note"):
         parts.append(str(report["note"]))
     return " ".join(parts)
-
-
 def _consistency_text(cwd: Path) -> str:
     try:
         if not is_git_work_tree(cwd):
@@ -944,8 +813,6 @@ def _consistency_text(cwd: Path) -> str:
         return format_store_consistency(store_consistency(cwd))
     except (OSError, RuntimeError):
         return ""
-
-
 def _worktree_has_symbol(cwd: Path, symbol: str) -> bool:
     if not symbol or not is_git_work_tree(cwd):
         return False
@@ -954,8 +821,6 @@ def _worktree_has_symbol(cwd: Path, symbol: str) -> bool:
     except RuntimeError:
         return False
     return True
-
-
 def graph_symbol_miss(cwd: Path, symbol: str) -> str:
     """A feature-only symbol is a default-branch index gap, not a worktree miss."""
     graph_file = resolve_graph_out(cwd) / "graph.json"
@@ -974,8 +839,6 @@ def graph_symbol_miss(cwd: Path, symbol: str) -> str:
             + text
         )
     return text
-
-
 def _is_non_repo_user_store_dir(cwd: Path) -> bool:
     """True when *cwd* is the user-scope ChaosEngine data/state dir rather than a repository (#934)."""
     if is_git_work_tree(cwd):
@@ -985,7 +848,6 @@ def _is_non_repo_user_store_dir(cwd: Path) -> bool:
     except OSError:
         return False
     from runtime.user_paths import data_dir, legacy_data_dir, legacy_state_dir, state_dir
-
     for base in (data_dir(), legacy_data_dir(), state_dir(), legacy_state_dir()):
         try:
             if resolved == base.resolve():
@@ -993,8 +855,6 @@ def _is_non_repo_user_store_dir(cwd: Path) -> bool:
         except OSError:
             continue
     return False
-
-
 def _child_git_repos(cwd: Path) -> list[Path]:
     """Direct child git repositories under a non-git parent workspace (#934)."""
     if is_git_work_tree(cwd):
@@ -1012,8 +872,6 @@ def _child_git_repos(cwd: Path) -> list[Path]:
         return children
     except OSError:
         return []
-
-
 def graph_freshness(cwd: Path) -> tuple[bool, str]:
     """Report whether the shared graph matches the local default-branch tip."""
     if _is_non_repo_user_store_dir(cwd):
@@ -1068,12 +926,9 @@ def graph_freshness(cwd: Path) -> tuple[bool, str]:
     if report:
         return True, report
     return True, str(graph_out)
-
-
 def write_marker(graph_out: Path, revision: str) -> Path:
     """Bind the shared cache to the revision that was indexed."""
     import json
-
     digest = _manifest_digest(graph_out)
     if digest is None:
         raise RuntimeError("Graphify manifest.json is absent; extract did not finish")
@@ -1094,14 +949,10 @@ def write_marker(graph_out: Path, revision: str) -> Path:
     )
     temporary.replace(marker)
     return marker
-
-
 # #7303/#7487: emitted for never-indexed non-git graphs; severity maps to warning.
 NON_GIT_GRAPHIFY_DETAIL = (
     "n/a - not a git repository; Graphify freshness binds to a git revision"
 )
-
-
 def is_git_work_tree(cwd: Path) -> bool:
     """False only when git positively says cwd is outside any work tree."""
     if _fast_git_common_dir(cwd) is not None:
@@ -1113,8 +964,6 @@ def is_git_work_tree(cwd: Path) -> bool:
     except OSError:
         return True
     return True
-
-
 _FINGERPRINT_SKIP = frozenset({
     ".git", ".chaos-engine-runtime", "graphify-out", "graphify-out.replacing",
     ".memory", "target", "node_modules", "__pycache__", ".chaos-engine-state",
@@ -1126,7 +975,6 @@ _FINGERPRINT_HOST_FILES = frozenset({
 _FINGERPRINT_NESTED_HOST_FILES = frozenset({
     "AGENTS.md", "AGENT.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md",
 })
-
 def _load_fingerprint_inventory_globs() -> tuple[str, ...]:
     inv_path = Path(__file__).resolve().parents[2] / "references" / "instruction-inventory.json"
     if not inv_path.is_file():
@@ -1145,7 +993,6 @@ def _load_fingerprint_inventory_globs() -> tuple[str, ...]:
                     if g and not g.startswith("."):
                         globs.append(g)
     return tuple(globs)
-
 def _is_managed_instruction_path(relative_posix: str, name: str, *, is_root: bool, inv_globs: tuple[str, ...]) -> bool:
     if name in _FINGERPRINT_NESTED_HOST_FILES:
         return True
@@ -1159,7 +1006,6 @@ def _is_managed_instruction_path(relative_posix: str, name: str, *, is_root: boo
             if rel_path.match(pattern):
                 return True
     return False
-
 def project_content_revision(cwd: Path) -> str:
     """40-hex blake2b of sorted relative paths + file bytes for a non-git tree. #7487/#736"""
     root = Path(cwd).resolve()
@@ -1199,15 +1045,11 @@ def project_content_revision(cwd: Path) -> str:
             digest.update(b"?")
         digest.update(b"\n")
     return digest.hexdigest()
-
-
 def store_revision(cwd: Path) -> str:
     """One revision for the marker and the next doctor: git tip, else content hash."""
     if is_git_work_tree(cwd):
         return default_branch_commit(cwd)
     return project_content_revision(cwd)
-
-
 def _has_commit(cwd: Path) -> bool:
     """True when HEAD resolves; unknown git state counts as having one."""
     try:
@@ -1221,8 +1063,6 @@ def _has_commit(cwd: Path) -> bool:
     except OSError:
         return True
     return True
-
-
 def _git_metadata_husk(cwd: Path) -> bool:
     """True when ``.git`` is a husk: missing objects/refs, or a born HEAD object is gone.
 
@@ -1276,8 +1116,6 @@ def _git_metadata_husk(cwd: Path) -> bool:
     if pack.is_dir() and any(pack.glob("*.pack")):
         return False
     return True
-
-
 def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
     """Doctor row for an existing shared graph. Missing caches stay the setup plan."""
     if _is_non_repo_user_store_dir(cwd):
@@ -1361,8 +1199,6 @@ def graphify_doctor_row(cwd: Path) -> dict[str, str] | None:
         "detail": message,
         "fixNext": f"{python_cli()} {install_cli} repair --project . --component graphify",
     }
-
-
 def _readable_tip_lag(message: str, graph_out: Path) -> bool:
     """
     True only when the graph parses and the sole gap is the branch tip.
@@ -1378,22 +1214,15 @@ def _readable_tip_lag(message: str, graph_out: Path) -> bool:
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
         return False
     return isinstance(parsed, (dict, list))
-
-
 def _user_home() -> Path:
     from runtime.user_paths import home_dir
-
     return home_dir()
-
-
 def home_palace_note() -> str:
     """Name a Chroma home palace without opening or migrating it."""
     chroma = _user_home() / ".mempalace" / "palace" / "chroma.sqlite3"
     if chroma.is_file():
         return "ignored-chroma"
     return ""
-
-
 def read_wing(root: Path) -> str | None:
     """Return the single wing declared in mempalace.yaml, when present."""
     path = root / "mempalace.yaml"
@@ -1414,19 +1243,11 @@ def read_wing(root: Path) -> str | None:
     if len(found) == 1:
         return found[0]
     return None
-
-
 class RefreshBusy(RuntimeError):
     """Another process holds the shared store refresh lock."""
-
-
 class SnapshotRefused(RuntimeError):
     """A store snapshot or restore was refused because the refresh lease is held (#7118)."""
-
-
 CORRUPT_PALACE_DETAIL = "corrupt → quarantine + rebuild"
-
-
 @contextmanager
 def refresh_lock(common_dir: Path) -> Iterator[None]:
     """Hold the repository store lock. A second refresh exits without building."""
@@ -1441,11 +1262,9 @@ def refresh_lock(common_dir: Path) -> Iterator[None]:
     try:
         if os.name == "nt":
             import msvcrt  # pylint: disable=import-outside-toplevel
-
             msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl  # pylint: disable=import-outside-toplevel
-
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as error:
         lock_file.close()
@@ -1459,12 +1278,9 @@ def refresh_lock(common_dir: Path) -> Iterator[None]:
         else:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
         lock_file.close()
-
-
 _QUICK_CHECK_CACHE: dict[str, tuple[int, int, int, int, str]] = {}
 _QUICK_CHECK_STAMP_FILE = ".quick-check-stamp.json"
 _SQLITE_HEADER_MAGIC = b"SQLite format 3\x00"
-
 def _sqlite_stat_signature(resolved: Path, wal: Path) -> tuple[int, int, int, int] | None:
     try:
         st = resolved.stat()
@@ -1480,7 +1296,6 @@ def _sqlite_stat_signature(resolved: Path, wal: Path) -> tuple[int, int, int, in
         except OSError:
             pass
     return (int(st.st_size), int(st.st_mtime_ns), wal_size, wal_mtime)
-
 def _read_quick_check_stamp(resolved: Path, sig: tuple[int, int, int, int]) -> str | None:
     key = str(resolved)
     mem = _QUICK_CHECK_CACHE.get(key)
@@ -1504,7 +1319,6 @@ def _read_quick_check_stamp(resolved: Path, sig: tuple[int, int, int, int]) -> s
         _QUICK_CHECK_CACHE[key] = (*sig, "ok")
         return "ok"
     return None
-
 def _write_quick_check_stamp(resolved: Path, sig: tuple[int, int, int, int]) -> None:
     key = str(resolved)
     _QUICK_CHECK_CACHE[key] = (*sig, "ok")
@@ -1519,14 +1333,12 @@ def _write_quick_check_stamp(resolved: Path, sig: tuple[int, int, int, int]) -> 
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 doc = {}
         import threading as _threading
-
         doc[resolved.name] = {"sig": list(sig), "result": "ok"}
         tmp = stamp_path.with_name(f"{_QUICK_CHECK_STAMP_FILE}.{os.getpid()}.{_threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(doc, sort_keys=True) + "\n", encoding="utf-8")
         tmp.replace(stamp_path)
     except OSError:
         pass
-
 def sqlite_quick_check(database: Path, *, bound: int = 1, max_seconds: float = 1.5) -> str:
     """Time-bounded, Ctrl+C-interruptible, stamp-cached ``PRAGMA quick_check`` (#7118)."""
     if not database.is_file():
@@ -1556,13 +1368,11 @@ def sqlite_quick_check(database: Path, *, bound: int = 1, max_seconds: float = 1
     budget = max(0.05, float(max_seconds))
     deadline = time.monotonic() + budget
     state = {"timed_out": False, "interrupted": None}
-
     def _on_step() -> int:
         if time.monotonic() > deadline:
             state["timed_out"] = True
             return 1
         return 0
-
     connection = None
     row = None
     try:
@@ -1604,8 +1414,6 @@ def sqlite_quick_check(database: Path, *, bound: int = 1, max_seconds: float = 1
         if post_sig == sig:
             _write_quick_check_stamp(resolved, sig)
     return verdict
-
-
 def quarantine_corrupt_palace(palace: Path) -> Path:
     """Move a torn sqlite_exact image out of the live palace (#7118)."""
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -1618,8 +1426,6 @@ def quarantine_corrupt_palace(palace: Path) -> Path:
         if source.is_file() and not source.is_symlink():
             source.rename(destination / source.name)
     return destination
-
-
 def corrupt_palace_gate(palace: Path) -> dict[str, str] | None:
     """Quarantine a palace whose bounded quick_check is not ok.
 
@@ -1643,8 +1449,6 @@ def corrupt_palace_gate(palace: Path) -> dict[str, str] | None:
         "quarantine": quarantine,
         "fixNext": f"{python_cli()} {_tool_cli_st(palace.parent)} stores refresh",
     }
-
-
 def _user_paths_st():
     try:
         up_path = Path(__file__).resolve().with_name("user_paths.py")
@@ -1652,28 +1456,21 @@ def _user_paths_st():
             up_path = Path(__file__).resolve().parents[1] / "user_paths.py"
         if up_path.is_file():
             import importlib.util as _ilu
-
             mod = _ce_load_module("_ce_user_paths_st", up_path)
             return mod
     except Exception:
         pass
     return None
-
-
 def _tool_cli_st(project: Path | None = None) -> str:
     mod = _user_paths_st()
     if mod is not None and hasattr(mod, "tool_cli_for_root"):
         return mod.tool_cli_for_root(project=project)
     return ".chaos-engine/tool.py"
-
-
 def _install_cli_st(project: Path | None = None) -> str:
     mod = _user_paths_st()
     if mod is not None and hasattr(mod, "install_cli_for_root"):
         return mod.install_cli_for_root(project=project)
     return ".chaos-engine/install.py"
-
-
 def _backup_sqlite(source: Path, destination: Path) -> str:
     """Crash-consistent copy via the SQLite backup API. A bare file copy is never a snapshot."""
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -1692,8 +1489,6 @@ def _backup_sqlite(source: Path, destination: Path) -> str:
         destination.unlink(missing_ok=True)
         raise RuntimeError(f"store snapshot failed quick_check: {status}")
     return status
-
-
 def snapshot_palace_database(cwd: Path, destination: Path) -> str:
     """Snapshot the shared palace, or refuse while a refresh/mine holds the lease.
 
@@ -1711,10 +1506,8 @@ def snapshot_palace_database(cwd: Path, destination: Path) -> str:
     source = palace / "sqlite_exact.sqlite3"
     if not source.is_file():
         raise RuntimeError("palace database is missing")
-
     def copy() -> str:
         return _backup_sqlite(source, destination)
-
     common = resolve_common_dir(cwd)
     if common is None:
         return copy()
@@ -1723,8 +1516,6 @@ def snapshot_palace_database(cwd: Path, destination: Path) -> str:
             return copy()
     except RefreshBusy as error:
         raise SnapshotRefused("store snapshot refused: refresh lease is held") from error
-
-
 def restore_palace_database(cwd: Path, snapshot: Path) -> str:
     """Restore a snapshot with the backup API, or refuse while the lease is held.
 
@@ -1734,7 +1525,6 @@ def restore_palace_database(cwd: Path, snapshot: Path) -> str:
     incoming = sqlite_quick_check(snapshot)
     if incoming != "ok":
         raise RuntimeError(f"{CORRUPT_PALACE_DETAIL}: snapshot {incoming}")
-
     def publish() -> str:
         palace = resolve_palace(cwd)
         palace.mkdir(parents=True, exist_ok=True)
@@ -1756,7 +1546,6 @@ def restore_palace_database(cwd: Path, snapshot: Path) -> str:
             quarantine_corrupt_palace(palace)
             raise RuntimeError(f"{CORRUPT_PALACE_DETAIL}: restored {status}")
         return status
-
     common = resolve_common_dir(cwd)
     if common is None:
         return publish()
@@ -1765,21 +1554,15 @@ def restore_palace_database(cwd: Path, snapshot: Path) -> str:
             return publish()
     except RefreshBusy as error:
         raise SnapshotRefused("store restore refused: refresh lease is held") from error
-
-
 STORE_COMMAND_WALL_SECONDS = 900
 DEFAULT_STORE_MAX_WALL_SECONDS = 7200
 DEFAULT_IF_STALE_MAX_WALL_SECONDS = 300
-
-
 def store_if_stale_wall_seconds() -> float | None:
     """Bounded wall-clock ceiling for ``stores refresh --if-stale`` (default 300s; 0/none = unbounded)."""
     return _parse_wall_budget_env(
         "CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS",
         float(DEFAULT_IF_STALE_MAX_WALL_SECONDS),
     )
-
-
 def _parse_wall_budget_env(name: str, default: float | None) -> float | None:
     raw = os.environ.get(name, "").strip()
     if not raw:
@@ -1793,23 +1576,14 @@ def _parse_wall_budget_env(name: str, default: float | None) -> float | None:
     if value <= 0 or value != value:
         return None
     return value
-
-
 def store_wall_seconds() -> float | None:
     """Idle-progress wall budget in seconds (0/none = unbounded while progress advances)."""
     return _parse_wall_budget_env("CHAOS_ENGINE_STORE_WALL_SECONDS", float(STORE_COMMAND_WALL_SECONDS))
-
-
 def store_max_wall_seconds() -> float | None:
     """Hard safety wall-clock ceiling in seconds (default 7200; 0/none = unbounded)."""
     return _parse_wall_budget_env("CHAOS_ENGINE_STORE_MAX_WALL_SECONDS", float(DEFAULT_STORE_MAX_WALL_SECONDS))
-
-
 from contextvars import ContextVar
-
 _ACTIVE_WALL_CAP: ContextVar[tuple[float | None, bool, float | None] | None] = ContextVar("_ACTIVE_WALL_CAP", default=None)
-
-
 def _run(
     runner: Runner,
     command: list[str],
@@ -1851,8 +1625,6 @@ def _run(
     result = runner(command, cwd)
     if isinstance(result, int) and result != 0:
         raise RuntimeError(f"command failed with exit {result}")
-
-
 def palace_drawer_count(palace: Path) -> int | None:
     """Documents in a sqlite_exact palace; None when absent or unreadable (#6377)."""
     database = palace / "sqlite_exact.sqlite3"
@@ -1867,17 +1639,11 @@ def palace_drawer_count(palace: Path) -> int | None:
     except sqlite3.Error:
         return None
     return int(row[0]) if row else 0
-
-
 def palace_marker_path(palace: Path) -> Path:
     """Source revision lives beside the palace so the palace directory stays healthy."""
     return palace.parent / PALACE_SOURCE_SIDECAR
-
-
 def palace_documentation_path(palace: Path) -> Path:
     return palace.parent / PALACE_DOCS_SIDECAR
-
-
 def _read_indexed_revision(path: Path) -> str | None:
     if not path.is_file():
         return None
@@ -1893,8 +1659,6 @@ def _read_indexed_revision(path: Path) -> str | None:
     if any(character not in "0123456789abcdef" for character in revision):
         return None
     return revision
-
-
 def palace_indexed_revision(palace: Path) -> str | None:
     """Revision recorded after a palace mine, or None when the stamp is absent.
 
@@ -1917,8 +1681,6 @@ def palace_indexed_revision(palace: Path) -> str | None:
     except OSError:
         return revision
     return revision
-
-
 def write_palace_marker(palace: Path, revision: str) -> Path:
     """Bind the shared palace to the revision that was mined. Sidecar, not inside."""
     palace.mkdir(parents=True, exist_ok=True)
@@ -1936,16 +1698,10 @@ def write_palace_marker(palace: Path, revision: str) -> Path:
     temporary.replace(marker)
     (palace / GENERIC_MARKER).unlink(missing_ok=True)
     return marker
-
-
 def memory_marker_path(common_or_state: Path) -> Path:
     return common_or_state / "chaos-engine" / "memory-sync-revision.json"
-
-
 def memory_indexed_revision(common_or_state: Path) -> str | None:
     return _read_indexed_revision(memory_marker_path(common_or_state))
-
-
 def write_memory_marker(common_or_state: Path, revision: str) -> Path:
     """Bind the shared memory sync state to the revision that was synced (#488)."""
     marker = memory_marker_path(common_or_state)
@@ -1961,8 +1717,6 @@ def write_memory_marker(common_or_state: Path, revision: str) -> Path:
     )
     temporary.replace(marker)
     return marker
-
-
 def _component_current(cwd: Path, component: str) -> bool:
     if component == "graphify":
         fresh, message = graph_freshness(cwd)
@@ -2000,8 +1754,6 @@ def _component_current(cwd: Path, component: str) -> bool:
         except RuntimeError:
             return False
     raise RuntimeError(f"unsupported store component: {component}")
-
-
 _DOC_SUFFIXES = {".md", ".mdx"}
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE_RE = re.compile(r"^\s*(```|~~~)")
@@ -2009,8 +1761,6 @@ _LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 _SKIP_DOC_PARTS = frozenset({".git", "node_modules", "target"})
 _SECTION_TEXT_LIMIT = 600
 _GRAPHIFY_IGNORE = ".graphifyignore"
-
-
 def _ignore_regex(pattern: str) -> re.Pattern[str]:
     """Translate one gitignore glob: ``**`` spans directories, ``*`` and ``?`` do not."""
     out: list[str] = []
@@ -2032,8 +1782,6 @@ def _ignore_regex(pattern: str) -> re.Pattern[str]:
             out.append(re.escape(pattern[index]))
             index += 1
     return re.compile("".join(out) + r"\Z")
-
-
 def graphify_ignore_rules(root: Path) -> list[tuple[bool, bool, bool, re.Pattern[str]]]:
     """Rules from ``root/.graphifyignore`` that the documentation pass honours.
 
@@ -2063,8 +1811,6 @@ def graphify_ignore_rules(root: Path) -> list[tuple[bool, bool, bool, re.Pattern
             continue
         rules.append((negated, directory_only, anchored, _ignore_regex(line.lstrip("/"))))
     return rules
-
-
 def graphify_ignored(relative: str, rules: list[tuple[bool, bool, bool, re.Pattern[str]]]) -> bool:
     """True when a repo-relative file path, or a directory above it, matches the rules (last wins)."""
     parts = relative.split("/")
@@ -2079,8 +1825,6 @@ def graphify_ignored(relative: str, rules: list[tuple[bool, bool, bool, re.Patte
                 ignored = not negated
                 break
     return ignored
-
-
 def _documentation_files(root: Path) -> list[Path]:
     files: list[Path] = []
     if not root.is_dir():
@@ -2096,20 +1840,14 @@ def _documentation_files(root: Path) -> list[Path]:
             continue
         files.append(path)
     return sorted(files)
-
-
 def _anchor(heading: str, seen: dict[str, int]) -> str:
     """GitHub-style heading anchor, suffixed ``-N`` when repeated on the page."""
     slug = re.sub(r"[^\w\- ]", "", heading.casefold()).strip().replace(" ", "-") or "section"
     count = seen.get(slug, 0)
     seen[slug] = count + 1
     return slug if count == 0 else f"{slug}-{count}"
-
-
 def _section_text(lines: list[str]) -> str:
     return " ".join(" ".join(lines).split())[:_SECTION_TEXT_LIMIT]
-
-
 def index_documentation(root: Path) -> dict:
     """File Markdown and MDX pages: headings, links, and one bounded text chunk per section.
 
@@ -2158,8 +1896,6 @@ def index_documentation(root: Path) -> dict:
             "sections": sections,
         })
     return {"pages": pages}
-
-
 def _documentation_labels(page: dict) -> tuple[str, str, list[tuple[str, str, str]]]:
     """Page label, page text, and (anchor, label, text) per section, as the graph files them."""
     label = str(page.get("path") or "")
@@ -2177,8 +1913,6 @@ def _documentation_labels(page: dict) -> tuple[str, str, list[tuple[str, str, st
         section_label = " › ".join([label, *trail]) if trail else label
         filed.append((str(section.get("anchor") or "section"), section_label, str(section.get("text") or "")))
     return label, page_text, filed
-
-
 def documentation_texts(graph_out: Path) -> dict[tuple[str, str], str]:
     """(path, label) -> stored text for every filed page and section node. Missing filing -> {}."""
     try:
@@ -2197,12 +1931,9 @@ def documentation_texts(graph_out: Path) -> dict[tuple[str, str], str]:
             joined = texts.get((path, section_label))
             texts[(path, section_label)] = f"{joined} {text}".strip() if joined else text
     return texts
-
-
 def _documentation_link_destination(page_path: str, link: str) -> tuple[str, str] | None:
     import posixpath
     from urllib.parse import unquote, urlsplit
-
     try:
         destination = urlsplit(link)
     except ValueError:
@@ -2218,8 +1949,6 @@ def _documentation_link_destination(page_path: str, link: str) -> tuple[str, str
         path = page_path
     # A decoded '#' in the path is a filename character, separate from the anchor.
     return path, unquote(destination.fragment)
-
-
 def _documentation_edge(source: str, target: str, kind: str) -> dict:
     return {
         "source": source,
@@ -2229,7 +1958,5 @@ def _documentation_edge(source: str, target: str, kind: str) -> dict:
         "confidence": "EXTRACTED",
         "source_file": source.removeprefix("docs:"),
     }
-
-
 def _is_documentation_id(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and value.startswith("docs:")

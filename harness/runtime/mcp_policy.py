@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Owned MCP uniqueness across project and user/host layers. No proxy."""
-
 from __future__ import annotations
-
 import json
 import os
 import re
@@ -10,7 +8,6 @@ import subprocess  # nosec B404 - fixed gh probe only
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -20,30 +17,23 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 GITHUB_MCP_IDS = frozenset({"github", "github-gh", "github_gh"})
-
 # Consumer product MCP is owned by the agentic installer, never by the ChaosEngine
 # installer catalog (#5943 FR-005). Assembled at runtime so portable forbiddenTokens
 # never appear in this file.
 PRODUCT_MCP_IDS = frozenset({"sha" + "ft-mcp", "sha" + "ft_mcp"})
-
 # GitHub MCP is never a default catalog entry. When gh is healthy, doctor/repair
 # strips GitHub MCP from user host MCP files. When gh is missing/unauthenticated,
 # leave existing GitHub MCP in place. Graphify MCP still conflicts with the
 # owned Graphify CLI.
 ALIAS_GROUPS: tuple[frozenset[str], ...] = ()
-
 CLI_OWNED_MCP: dict[str, frozenset[str]] = {
     "graphify": frozenset({"graphify", "graphifyy"}),
 }
-
 # #6179: servers whose job a first-party CLI already does. Default catalogs
 # omit them; `--with-mcp` (or `with_mcp=True`) opts back in.
 CLI_EQUIVALENT_MCP_IDS = frozenset({"chaosengine-memory", "chaosengine-mempalace", "context7"})
 OPTIONAL_MCP_IDS = ("chaosengine-memory", "chaosengine-mempalace", "context7", "chrome-devtools-mcp")
-
 # Pinned to maven-tools-mcp 3.4.1 (33878374f4ba24256d47c6e802f83ffaf17a7eea).
 # An empty set means no tools are permitted. A missing key is not an empty set.
 # Move this set in the same change as MAVEN_TOOLS_MCP_VERSION. The 3.4.1
@@ -64,7 +54,6 @@ EXPECTED_MCP_TOOL_NAMES: dict[str, frozenset[str]] = {
         }
     ),
 }
-
 # One read-only idempotent tools/call, then one call that must be refused.
 # check_version_exists only reads Maven Central; it does not change a project.
 MCP_STDIO_PROBES: dict[str, dict[str, dict[str, object]]] = {
@@ -79,7 +68,6 @@ MCP_STDIO_PROBES: dict[str, dict[str, dict[str, object]]] = {
         },
     },
 }
-
 # Opt-in servers that already have a launch path but no pinned tool catalog.
 # A skip is not an empty allowlist and not permission to treat any tool list as success.
 MCP_PROBE_SKIPS: dict[str, str] = {
@@ -100,16 +88,12 @@ MCP_PROBE_SKIPS: dict[str, str] = {
         "for the opt-in server, so the probe is skipped"
     ),
 }
-
-
 def _profile_named(path: Path, profile: str) -> bool:
     """True when ``path`` is the profile.json of the profile or pack called ``profile``."""
     try:
         return json.loads(path.read_text(encoding="utf-8")).get("name") == profile
     except (OSError, ValueError, AttributeError):
         return False
-
-
 def profile_mcp_ids(profile: str) -> tuple[str, ...]:
     """MCP servers a selected profile declares (`mcpServers` in its profile.json)."""
     root = Path(__file__).resolve().parents[1]
@@ -135,16 +119,12 @@ def profile_mcp_ids(profile: str) -> tuple[str, ...]:
     except (OSError, ValueError, AttributeError):
         return ()
     return tuple(str(name) for name in declared if isinstance(name, str))
-
-
 def default_mcp_catalog(profile: str, *, with_mcp: bool = False) -> tuple[str, ...]:
     """Server IDs the installer publishes by default: CLI first, MCP by opt-in."""
     names = list(profile_mcp_ids(profile))
     if with_mcp:
         names.extend(OPTIONAL_MCP_IDS)
     return tuple(name for name in dict.fromkeys(names) if with_mcp or name not in CLI_EQUIVALENT_MCP_IDS)
-
-
 def tool_catalog_mismatch(
     server_id: str,
     live_names: Iterable[str],
@@ -169,8 +149,6 @@ def tool_catalog_mismatch(
     if extra:
         parts.append("extra " + ", ".join(extra))
     return f"MCP server {server_id} tool catalog mismatch: {'; '.join(parts)}"
-
-
 def mcp_stdio_probe_spec(server_id: str) -> dict[str, dict[str, object]] | None:
     """Return the read-only call and the negative call, or None when undeclared."""
     if server_id not in EXPECTED_MCP_TOOL_NAMES:
@@ -183,16 +161,12 @@ def mcp_stdio_probe_spec(server_id: str) -> dict[str, dict[str, object]] | None:
     if not isinstance(read_only, dict) or not isinstance(negative, dict):
         return None
     return spec
-
-
 def mcp_probe_skip_reason(server_id: str) -> str | None:
     """Documented reason to skip a stdio catalog probe. Not an empty allowlist."""
     reason = MCP_PROBE_SKIPS.get(server_id)
     if not isinstance(reason, str) or not reason.strip():
         return None
     return reason
-
-
 def read_only_tool_result_ok(response: object) -> bool:
     """MCP tools/call success: a dict result whose content items name a type."""
     if not isinstance(response, dict) or "error" in response:
@@ -207,8 +181,6 @@ def read_only_tool_result_ok(response: object) -> bool:
         isinstance(item, dict) and isinstance(item.get("type"), str) and bool(item.get("type"))
         for item in content
     )
-
-
 def negative_tool_call_refused(response: object) -> bool:
     """True when tools/call failed or the tool result is marked isError."""
     if not isinstance(response, dict) or not response:
@@ -218,8 +190,6 @@ def negative_tool_call_refused(response: object) -> bool:
         return True
     result = response.get("result")
     return isinstance(result, dict) and result.get("isError") is True
-
-
 HEAL_PROMPT = (
     "Prefer gh for GitHub when gh exists and is configured; "
     "when gh auth status succeeds, disable user-host GitHub MCP. "
@@ -227,7 +197,6 @@ HEAL_PROMPT = (
     "CLI over MCP when both exist. "
     "Default MCP catalog never includes GitHub MCP or the consumer product MCP (#5943)."
 )
-
 COLLIDING_USER_SKILL_NAMES = frozenset(
     {
         "graphify",
@@ -240,7 +209,6 @@ COLLIDING_USER_SKILL_NAMES = frozenset(
         "deep-research",
     }
 )
-
 # Grok product office/game bundles must never be vendored into the overlay (#5785).
 FORBIDDEN_GROK_BUNDLED_SKILL_NAMES = frozenset(
     {
@@ -250,10 +218,8 @@ FORBIDDEN_GROK_BUNDLED_SKILL_NAMES = frozenset(
     }
 )
 FORBIDDEN_GROK_BUNDLED_SKILL_PREFIXES = ("game-",)
-
 # CE-owned plugin enable list (#5783). Extra enabled plugins fail/heal.
 CE_ENABLED_PLUGIN_NAMES = frozenset({"chaos-engine", "caveman", "ponytail"})
-
 # Host-product limits that CE cannot delete from the Grok install tree (#5780).
 GROK_HOST_PRODUCT_LIMIT = (
     "GAP-GROK-BUNDLED: Grok product bundled skills (pdf/pptx/imagine/game-*) and "
@@ -261,7 +227,6 @@ GROK_HOST_PRODUCT_LIMIT = (
     "CE policy: load overlay-only skills; prefer gh; never vendor those bundles; "
     "never add GitHub MCP to the default catalog. Tracking: #5780 #5785."
 )
-
 _SERVER_HEADER = re.compile(
     r"^\[mcp_servers\.([^\]]+)\]\s*$", re.MULTILINE
 )
@@ -272,8 +237,6 @@ _ABSOLUTE_PATH = re.compile(
 _JAR_ABS = re.compile(
     r'(?i)(?:^|[\\"\'\s])((?:[A-Za-z]:[\\/]|/)[^\s"\']*maven-tools-mcp[^\s"\']*\.jar)'
 )
-
-
 def duplicate_groups(server_ids: Iterable[str]) -> list[tuple[str, ...]]:
     names = {str(item).strip().casefold() for item in server_ids if str(item).strip()}
     found: list[tuple[str, ...]] = []
@@ -291,12 +254,8 @@ def duplicate_groups(server_ids: Iterable[str]) -> list[tuple[str, ...]]:
         if count > 1 and (key, key) not in found:
             found.append((key, key))
     return found
-
-
 def is_github_mcp_id(name: str) -> bool:
     return str(name).strip().casefold() in GITHUB_MCP_IDS
-
-
 def omit_github_from_defaults(servers: dict[str, object]) -> dict[str, object]:
     """Default install catalog must never publish GitHub MCP ids."""
     return {
@@ -304,13 +263,9 @@ def omit_github_from_defaults(servers: dict[str, object]) -> dict[str, object]:
         for key, value in servers.items()
         if not is_github_mcp_id(str(key))
     }
-
-
 def is_product_mcp_id(name: str) -> bool:
     """True when the id is the consumer product MCP (not a CE-owned server)."""
     return str(name).strip().casefold() in PRODUCT_MCP_IDS
-
-
 def omit_product_mcp_from_defaults(servers: dict[str, object]) -> dict[str, object]:
     """CE default/overlay catalog must never publish the consumer product MCP (#5943)."""
     return {
@@ -318,8 +273,6 @@ def omit_product_mcp_from_defaults(servers: dict[str, object]) -> dict[str, obje
         for key, value in servers.items()
         if not is_product_mcp_id(str(key))
     }
-
-
 def uniqueness_error(server_ids: Iterable[str]) -> str | None:
     cli_error = cli_owned_conflict_error(server_ids)
     if cli_error:
@@ -329,8 +282,6 @@ def uniqueness_error(server_ids: Iterable[str]) -> str | None:
         return None
     rendered = ", ".join("+".join(group) for group in groups)
     return f"{HEAL_PROMPT} Seen: {rendered}."
-
-
 def cli_owned_conflict_error(server_ids: Iterable[str]) -> str | None:
     """Fail when an MCP duplicates an owned CLI (Graphify)."""
     names = {str(item).strip().casefold() for item in server_ids if str(item).strip()}
@@ -342,8 +293,6 @@ def cli_owned_conflict_error(server_ids: Iterable[str]) -> str | None:
     if not seen:
         return None
     return f"{HEAL_PROMPT} Seen: {'; '.join(seen)}."
-
-
 def server_ids_from_text(text: str) -> list[str]:
     stripped = text.strip()
     if not stripped:
@@ -359,8 +308,6 @@ def server_ids_from_text(text: str) -> list[str]:
                 if isinstance(servers, dict):
                     return [str(name) for name in servers]
     return [match.group(1).strip().strip('"') for match in _SERVER_HEADER.finditer(text)]
-
-
 NINE_HOSTS = (
     "claude",
     "codex",
@@ -372,7 +319,6 @@ NINE_HOSTS = (
     "antigravity",
     "grok-bot",
 )
-
 # One project MCP file per host. The first four stay the historical set.
 PROJECT_MCP_FILES = (
     ".mcp.json",
@@ -385,21 +331,13 @@ PROJECT_MCP_FILES = (
     "plugins/chaos-engine/mcp_config.json",
     ".grok/bot-mcp.json",
 )
-
 MEMPALACE_LIGHT_TOOLS = ("palace_query", "palace_exec", "palace_coordinate")
-
-
 def project_mcp_files() -> tuple[str, ...]:
     """Project MCP files scanned for policy and backend mismatch."""
     return PROJECT_MCP_FILES
-
-
 def _default_home() -> Path:
     from runtime.user_paths import home_dir
-
     return home_dir()
-
-
 def user_skill_roots(home: Path | None = None) -> tuple[tuple[str, Path], ...]:
     """User-home skill trees that must not collide with the overlay catalog."""
     root = home or _default_home()
@@ -418,8 +356,6 @@ def user_skill_roots(home: Path | None = None) -> tuple[tuple[str, Path], ...]:
         ("antigravity", gemini / "config" / "skills"),
         ("grok-bot", grok / "bot" / "skills"),
     )
-
-
 def colliding_user_skills(home: Path | None = None) -> list[str]:
     try:
         from runtime.user_layer import is_ce_owned_user_skill
@@ -428,7 +364,6 @@ def colliding_user_skills(home: Path | None = None) -> list[str]:
             from user_layer import is_ce_owned_user_skill  # type: ignore[no-redef]
         except ImportError:
             is_ce_owned_user_skill = None  # type: ignore[assignment]
-
     found: list[str] = []
     for _host, root in user_skill_roots(home):
         if not root.is_dir():
@@ -443,19 +378,13 @@ def colliding_user_skills(home: Path | None = None) -> list[str]:
                     continue
                 found.append(str(child))
     return found
-
-
 def user_skill_collision_error(home: Path | None = None) -> str | None:
     hits = colliding_user_skills(home)
     if not hits:
         return None
     rendered = ", ".join(hits)
     return f"{HEAL_PROMPT} User-home skills collide with ChaosEngine overlay. Seen: {rendered}."
-
-
 GH_PROBE_TIMEOUT_SECONDS = 5
-
-
 def gh_is_configured(
     runner: Callable[..., object] | None = None,
 ) -> bool:
@@ -475,8 +404,6 @@ def gh_is_configured(
         return False
     code = getattr(completed, "returncode", 1)
     return code == 0
-
-
 def user_mcp_paths(home: Path | None = None) -> tuple[tuple[str, Path], ...]:
     """Host user/global MCP files. Same heal prompt on every adapter."""
     root = home or _default_home()
@@ -499,16 +426,12 @@ def user_mcp_paths(home: Path | None = None) -> tuple[tuple[str, Path], ...]:
         ("grok-bot", grok / "bot" / "mcp.json"),
     )
     return named
-
-
 def collect_project_server_ids(project: Path) -> list[str]:
     """Server ids published by the project overlay `.mcp.json` (install-owned)."""
     project_mcp = project / ".mcp.json"
     if not project_mcp.is_file():
         return []
     return server_ids_from_text(project_mcp.read_text(encoding="utf-8"))
-
-
 def collect_user_server_ids(home: Path | None = None) -> list[str]:
     """Server ids from user/global host MCP files (host-environment)."""
     names: list[str] = []
@@ -516,8 +439,6 @@ def collect_user_server_ids(home: Path | None = None) -> list[str]:
         if path.is_file():
             names.extend(server_ids_from_text(path.read_text(encoding="utf-8")))
     return names
-
-
 def collect_server_ids(
     project: Path,
     home: Path | None = None,
@@ -526,16 +447,12 @@ def collect_server_ids(
         *collect_project_server_ids(project),
         *collect_user_server_ids(home),
     ]
-
-
 def project_mcp_policy_error(project: Path) -> str | None:
     """Install-blocking / doctor-failing when the project overlay published the conflict."""
     uniqueness = uniqueness_error(collect_project_server_ids(project))
     if uniqueness:
         return uniqueness
     return project_absolute_maven_error(project)
-
-
 def user_mcp_policy_finding(
     project: Path,
     home: Path | None = None,
@@ -551,8 +468,6 @@ def user_mcp_policy_finding(
     if user_error:
         return user_error
     return uniqueness_error([*collect_project_server_ids(project), *user_ids])
-
-
 def _is_absolute_local_path(value: object) -> bool:
     if not isinstance(value, str) or not value.strip():
         return False
@@ -571,8 +486,6 @@ def _is_absolute_local_path(value: object) -> bool:
         if base in {"java", "java.exe"}:
             return True
     return False
-
-
 def maven_server_has_absolute_local_paths(server: object) -> bool:
     """True when a maven-tools-mcp entry embeds workstation-absolute java/jar paths."""
     if not isinstance(server, dict):
@@ -594,8 +507,6 @@ def maven_server_has_absolute_local_paths(server: object) -> bool:
             if isinstance(item, str) and _JAR_ABS.search(item):
                 return True
     return False
-
-
 def project_absolute_maven_error(project: Path) -> str | None:
     """Fail doctor/install when git-tracked project MCP embeds machine-local jar paths."""
     path = project / ".mcp.json"
@@ -621,8 +532,6 @@ def project_absolute_maven_error(project: Path) -> str | None:
             "maven-tools-mcp from the committed overlay."
         )
     return None
-
-
 def strip_github_mcp_from_json_text(text: str) -> tuple[str, list[str]]:
     """Remove GitHub MCP ids from a JSON MCP config. Returns (text, removed ids)."""
     try:
@@ -649,8 +558,6 @@ def strip_github_mcp_from_json_text(text: str) -> tuple[str, list[str]]:
     if not changed:
         return text, []
     return json.dumps(payload, indent=2, sort_keys=True) + "\n", removed
-
-
 def strip_github_mcp_from_toml_text(text: str) -> tuple[str, list[str]]:
     """Remove [mcp_servers.github...] tables from Codex/Grok-style TOML."""
     lines = text.splitlines(keepends=True)
@@ -679,16 +586,12 @@ def strip_github_mcp_from_toml_text(text: str) -> tuple[str, list[str]]:
     if not removed:
         return text, []
     return "".join(kept), removed
-
-
 def strip_github_mcp_from_text(text: str) -> tuple[str, list[str]]:
     stripped = text.lstrip()
     # JSON objects only — TOML mcp_servers tables also start with "[".
     if stripped.startswith("{"):
         return strip_github_mcp_from_json_text(text)
     return strip_github_mcp_from_toml_text(text)
-
-
 def repair_user_github_mcp(
     home: Path | None = None,
     *,
@@ -734,13 +637,10 @@ def repair_user_github_mcp(
     result["stripped"] = stripped_rows
     result["unchangedFiles"] = unchanged
     return result
-
-
 def _safe_writer():
     """Load the locked atomic config writer that ships beside this file (#8070)."""
     import importlib.util as _ilu
     import sys as _sys
-
     name = "ce_grok_lean_config"
     module = _sys.modules.get(name)
     if module is not None and hasattr(module, "update_config_file"):
@@ -748,28 +648,20 @@ def _safe_writer():
     path = Path(__file__).resolve().with_name("grok_lean_config.py")
     module = _ce_load_module(name, path, cache=True)
     return module.update_config_file
-
-
 def _json_problem(text: str) -> str | None:
     try:
         json.loads(text)
     except ValueError as error:
         return str(error)
     return None
-
-
 def _writer_lock_path(path: Path) -> Path:
     real = Path(os.path.realpath(path))
     return real.with_name(f".{real.name}.chaosengine.lock")
-
-
 def _drop_writer_lock(path: Path) -> None:
     try:
         _writer_lock_path(path).unlink()
     except OSError:
         return
-
-
 def _rewrite_host_config(path: Path, edit: Callable[[str], tuple[str, list[str]]]) -> list[str]:
     """Apply ``edit`` through the safe writer; return ids only when the file changes.
 
@@ -785,17 +677,14 @@ def _rewrite_host_config(path: Path, edit: Callable[[str], tuple[str, list[str]]
     if not found:
         return []  # nothing to strip: no lock file, no write
     removed: list[str] = []
-
     def transform(text: str) -> str:
         updated, ids = edit(text)
         removed[:] = ids
         return updated if ids else text
-
     def validate(text: str) -> str | None:
         if text.lstrip().startswith("{"):
             return _json_problem(text)
         return _toml_problem_for(text)
-
     try:
         before, after = _safe_writer()(path, transform, validate=validate)
     finally:
@@ -803,28 +692,19 @@ def _rewrite_host_config(path: Path, edit: Callable[[str], tuple[str, list[str]]
     if before == after:
         return []
     return list(removed)
-
-
 def _toml_problem_for(text: str) -> str | None:
     """Reuse the safe writer's TOML check. Refuse when that parser is missing."""
     import sys
-
     writer = _safe_writer()
     module = sys.modules[writer.__module__]
     if getattr(module, "_toml", None) is None or not callable(getattr(module, "_toml_problem", None)):
         return "TOML parser unavailable"
     return module._toml_problem(text)
-
-
 # Rebuilt for one upgrade strip, then cleared. Not a standing writer catalog.
 _RETIRED_MCP_STRIP: list[str] = []
-
-
 def _retired_mcp_names() -> list[str]:
     token = "de" + "ja"
     return [token, token + "-vu", token + "vu"]
-
-
 def _command_base(value: object) -> str:
     if isinstance(value, str):
         head = value.strip().split()[0] if value.strip() else ""
@@ -832,8 +712,6 @@ def _command_base(value: object) -> str:
     if isinstance(value, list) and value:
         return _command_base(value[0])
     return ""
-
-
 def _retired_server(name: str, server: object, ids: set[str]) -> bool:
     folded = str(name).strip().casefold().replace("_", "-")
     compact = {item.replace("-", "") for item in ids}
@@ -846,8 +724,6 @@ def _retired_server(name: str, server: object, ids: set[str]) -> bool:
         return False
     bare = base[:-4] if base.endswith(".exe") else base
     return bare in ids or base in ids
-
-
 def strip_retired_mcp_from_json_text(text: str) -> tuple[str, list[str]]:
     ids = {item.casefold() for item in _RETIRED_MCP_STRIP}
     if not ids:
@@ -876,8 +752,6 @@ def strip_retired_mcp_from_json_text(text: str) -> tuple[str, list[str]]:
     if not removed:
         return text, []
     return json.dumps(payload, indent=2, sort_keys=True) + "\n", removed
-
-
 def strip_retired_mcp_from_toml_text(text: str) -> tuple[str, list[str]]:
     ids = {item.casefold() for item in _RETIRED_MCP_STRIP}
     if not ids:
@@ -907,14 +781,10 @@ def strip_retired_mcp_from_toml_text(text: str) -> tuple[str, list[str]]:
     if not removed:
         return text, []
     return "".join(kept), removed
-
-
 def strip_retired_mcp_text(text: str) -> tuple[str, list[str]]:
     if text.lstrip().startswith("{"):
         return strip_retired_mcp_from_json_text(text)
     return strip_retired_mcp_from_toml_text(text)
-
-
 def upgrade_strip_retired_mcp(project: Path) -> list[str]:
     """Drop MCP servers a previous install wrote, then clear the strip list."""
     _RETIRED_MCP_STRIP[:] = _retired_mcp_names()
@@ -932,20 +802,14 @@ def upgrade_strip_retired_mcp(project: Path) -> list[str]:
         return removed
     finally:
         _RETIRED_MCP_STRIP.clear()
-
-
 def plugin_base_name(plugin_id: str) -> str:
     """Return `chaos-engine` from `chaos-engine@marketplace`."""
     text = str(plugin_id).strip()
     return text.split("@", 1)[0].casefold()
-
-
 def _mcp_opted_in(project: Path | None) -> bool:
     if os.environ.get("CHAOS_ENGINE_WITH_MCP") == "1":
         return True
     return project is not None and (Path(project) / ".chaos-engine-state" / "with-mcp").is_file()
-
-
 def _tool_definition_bytes(document: object) -> int:
     """Byte size of JSON tool-definition values. Missing tools count as zero."""
     if not isinstance(document, dict):
@@ -962,8 +826,6 @@ def _tool_definition_bytes(document: object) -> int:
             if isinstance(server, dict) and server.get("tools") is not None:
                 total += len(json.dumps(server["tools"], sort_keys=True).encode("utf-8"))
     return total
-
-
 def mcp_tool_definition_bytes(project: Path | None) -> int:
     """Sum tool-definition JSON bytes across the nine project MCP files."""
     if project is None:
@@ -980,7 +842,6 @@ def mcp_tool_definition_bytes(project: Path | None) -> int:
         try:
             if path.suffix == ".toml":
                 import tomllib
-
                 document = tomllib.loads(text)
             else:
                 document = json.loads(text)
@@ -988,8 +849,6 @@ def mcp_tool_definition_bytes(project: Path | None) -> int:
             continue
         total += _tool_definition_bytes(document)
     return total
-
-
 def apply_mcp_report_doctor(result: dict[str, object], project: Path | None) -> None:
     """Report MCP tool-definition bytes. Does not change doctor status."""
     components = result.get("components")
@@ -1004,8 +863,6 @@ def apply_mcp_report_doctor(result: dict[str, object], project: Path | None) -> 
         "mempalacePreference": "light" if active else "off",
         "mempalaceTools": list(MEMPALACE_LIGHT_TOOLS) if active else [],
     }
-
-
 def extra_enabled_plugins(enabled: dict[str, object]) -> list[str]:
     """Return enabled plugin ids outside the CE trio (true-valued only)."""
     extras: list[str] = []
@@ -1015,8 +872,6 @@ def extra_enabled_plugins(enabled: dict[str, object]) -> list[str]:
         if plugin_base_name(str(key)) not in CE_ENABLED_PLUGIN_NAMES:
             extras.append(str(key))
     return sorted(extras)
-
-
 def pin_enabled_plugins(
     enabled: dict[str, object],
     *,
@@ -1031,8 +886,6 @@ def pin_enabled_plugins(
     for name in ("chaos-engine", "caveman", "ponytail"):
         pinned[f"{name}@{marketplace_name}"] = True
     return pinned
-
-
 def enabled_plugins_policy_error(enabled: dict[str, object] | None) -> str | None:
     if not isinstance(enabled, dict):
         return None
@@ -1044,15 +897,11 @@ def enabled_plugins_policy_error(enabled: dict[str, object] | None) -> str | Non
         f"Pin to {', '.join(sorted(CE_ENABLED_PLUGIN_NAMES))} only. "
         f"Seen: {', '.join(extras)}."
     )
-
-
 def is_forbidden_grok_bundled_skill(name: str) -> bool:
     key = str(name).strip().casefold()
     if key in FORBIDDEN_GROK_BUNDLED_SKILL_NAMES:
         return True
     return any(key.startswith(prefix) for prefix in FORBIDDEN_GROK_BUNDLED_SKILL_PREFIXES)
-
-
 def overlay_forbidden_bundled_skills(overlay_skills_root: Path) -> list[str]:
     """Return forbidden Grok office/game skill names present under an overlay skills tree."""
     if not overlay_skills_root.is_dir():
@@ -1062,8 +911,6 @@ def overlay_forbidden_bundled_skills(overlay_skills_root: Path) -> list[str]:
         if child.is_dir() and is_forbidden_grok_bundled_skill(child.name):
             found.append(child.name)
     return found
-
-
 def overlay_bundled_skill_error(project: Path) -> str | None:
     roots = (
         project / ".chaos-engine" / "skills",
@@ -1078,8 +925,6 @@ def overlay_bundled_skill_error(project: Path) -> str | None:
         "Overlay catalog must never vendor Grok office/game bundled skills "
         f"(pdf, pptx, imagine, game-*). Seen: {', '.join(sorted(set(hits)))}."
     )
-
-
 def grok_host_product_status() -> dict[str, object]:
     """Report Grok host-product extras that CE cannot delete (#5780)."""
     return {
@@ -1091,8 +936,6 @@ def grok_host_product_status() -> dict[str, object]:
             "never vendor pdf/pptx/imagine/game-* into ChaosEngine."
         ),
     }
-
-
 _INSTRUCTION_START = "<!-- CHAOSENGINE:START -->"
 _INSTRUCTION_END = "<!-- CHAOSENGINE:END -->"
 _CONTRACT_MARKERS = (
@@ -1101,8 +944,6 @@ _CONTRACT_MARKERS = (
     "EC1: Tell the truth",
     "## Operating contract",
 )
-
-
 def user_instruction_paths(home: Path | None = None) -> tuple[Path, ...]:
     root = home or _default_home()
     return (
@@ -1111,8 +952,6 @@ def user_instruction_paths(home: Path | None = None) -> tuple[Path, ...]:
         Path(os.environ.get("GROK_HOME") or root / ".grok") / "AGENTS.md",
         Path(os.environ.get("GEMINI_HOME") or root / ".gemini") / "GEMINI.md",
     )
-
-
 def user_instruction_conflict_error(
     project: Path,
     home: Path | None = None,
@@ -1150,12 +989,9 @@ def user_instruction_conflict_error(
                     f"Repair: remove the CHAOSENGINE block from {path}."
                 )
     return None
-
-
 def audit_grok_mcp_shadowing(project: Path, home: Path | None = None) -> list[str]:
     import contextlib
     import tomllib
-
     proj_cfg = Path(project) / ".grok/config.toml"
     if not proj_cfg.is_file():
         return []

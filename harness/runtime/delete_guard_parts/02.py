@@ -8,13 +8,11 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
     pending_heredocs: list[_Heredoc] = []
     current = _SimpleCommand()
     at_command_start = True
-
     def flush() -> None:
         nonlocal current
         if current.words or current.heredocs or current.here_strings or current.cmd_subs:
             events.append(("cmd", current))
             current = _SimpleCommand()
-
     while pos < n:
         ch = text[pos]
         if ch in " \t":
@@ -90,7 +88,6 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
             pos += 1
             at_command_start = False
             continue
-
         redir_idx = _peek_fd_redir(text, pos)
         if redir_idx is not None:
             if text.startswith("<<<", redir_idx):
@@ -119,12 +116,10 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
             if pos < n and text[pos] not in "\n;&|()<>":
                 _, pos, _, _ = _read_shell_word(text, pos, current.cmd_subs)
             continue
-
         if at_command_start and text.startswith("[[", pos) and (pos + 2 == n or text[pos + 2] in " \t\n"):
             pos = _scan_bash_cond(text, pos, current.cmd_subs)
             at_command_start = False
             continue
-
         word, next_pos, had_quotes, quote_mask = _read_shell_word(text, pos, current.cmd_subs)
         if next_pos == pos:
             pos += 1
@@ -150,16 +145,11 @@ def _parse_shell(command: str) -> list[tuple[str, object]]:
         current.words.append(word)
         current.word_masks.append(quote_mask)
         at_command_start = False
-
     flush()
     return events
-
-
 def _segments(line: str) -> list[list[str]]:
     events = _parse_shell(line)
     return [payload.words for kind, payload in events if kind == "cmd" and isinstance(payload, _SimpleCommand) and payload.words]
-
-
 def _plan_cd(arguments: list[str], cwd: Path, cwd_computed: bool) -> tuple[str, Path, bool]:
     """Plan ``cd``/``pushd``. The kind is ``computed``, ``exists``, or ``missing``."""
     target = _cd_target(arguments)
@@ -172,8 +162,6 @@ def _plan_cd(arguments: list[str], cwd: Path, cwd_computed: bool) -> tuple[str, 
     if proposed.is_dir():
         return "exists", proposed, False
     return "missing", cwd, cwd_computed
-
-
 def _commit_cd(
     plan: tuple[str, Path, bool],
     separator: str,
@@ -194,8 +182,6 @@ def _commit_cd(
     if kind == "computed":
         return cwd, True
     return proposed, False
-
-
 def _stdin_passthrough(command: _SimpleCommand) -> bool:
     """True when ``cat`` or ``tee`` copies stdin to stdout unchanged.
 
@@ -213,8 +199,6 @@ def _stdin_passthrough(command: _SimpleCommand) -> bool:
     if any("$" in item or "`" in item for item in rest):
         return False
     return all(item in _CAT_STDIN_FLAGS for item in rest)
-
-
 def _cat_flag_changes_script(command: _SimpleCommand) -> bool:
     """True when ``cat`` carries a flag outside the stdin passthrough set.
 
@@ -225,8 +209,6 @@ def _cat_flag_changes_script(command: _SimpleCommand) -> bool:
     if head != "cat":
         return False
     return any(item.startswith("-") and item not in _CAT_STDIN_FLAGS for item in rest)
-
-
 def _mutating_cat_between(pipeline: list[_SimpleCommand]) -> bool:
     """True when a rewriting ``cat`` is any producer stage, including stage 0.
 
@@ -237,8 +219,6 @@ def _mutating_cat_between(pipeline: list[_SimpleCommand]) -> bool:
         if _cat_flag_changes_script(stage):
             return True
     return False
-
-
 def _pipeline_producer(pipeline: list[_SimpleCommand]) -> _SimpleCommand | None:
     """Last pipeline stage that is not a ``cat`` / ``tee`` passthrough."""
     for candidate in reversed(pipeline):
@@ -246,8 +226,6 @@ def _pipeline_producer(pipeline: list[_SimpleCommand]) -> _SimpleCommand | None:
             continue
         return candidate
     return None
-
-
 def _piped_stdin_bodies(
     pipeline: list[_SimpleCommand],
     command: _SimpleCommand,
@@ -307,8 +285,6 @@ def _piped_stdin_bodies(
     if not bodies:
         return None
     return bodies, False
-
-
 def _scan_heredoc_cmd_subs_tagged(body: str) -> list[tuple[str, str]]:
     """Like ``_scan_heredoc_cmd_subs`` but tags ``('backtick', inner)`` vs ``('dollar', inner)``."""
     subs: list[tuple[str, str]] = []
@@ -342,8 +318,6 @@ def _scan_heredoc_cmd_subs_tagged(body: str) -> list[tuple[str, str]]:
             continue
         index += 1
     return subs
-
-
 def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
     """Strip top-level heredoc bodies and return unquoted substitutions."""
     text = command.replace("\r\n", "\n")
@@ -411,14 +385,10 @@ def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
                 for _kind, sub in _scan_heredoc_cmd_subs_tagged(body):
                     unquoted_subs.append(sub)
     return "\n".join(kept_lines), unquoted_subs
-
-
 _SAFE_BUILD_DIRS = frozenset({"target", "build", "dist", "out", ".build", "_build"})
 _VAR_REF_RE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 _MKTEMP_DIR_RE = re.compile(r"^(?:\$\(|`)mktemp\b")
 _PWD_CMD_RE = re.compile(r"^(?:\$\(|`)(?:pwd(?:\s+-[PL])?|git\s+rev-parse\s+--show-toplevel)(?:\)|`)$")
-
-
 _FLAG_LITERAL_RE = re.compile(r"^(?:--[A-Za-z0-9][A-Za-z0-9-]*|-[A-Za-z0-9])$")
 _UNSAFE_FLAG_PRUNE_RE = re.compile(
     r"(?:\bnameref\b|\$\{!|\bshopt\s+-s\s+(?:nocasematch|expand_aliases)\b|\balias\b)",
@@ -437,14 +407,10 @@ _FALSY_ATOM_NONEMPTY_RE = re.compile(
 )
 _ARITH_MUTATE_RE = re.compile(r"""\b([A-Z_][A-Z0-9_]*)\s*(?:[+\-*/%&|^]?=|\+\+|--)|(?:\+\+|--)\s*([A-Z_][A-Z0-9_]*)\b""")
 _ARITH_SUB_RE = re.compile(r"""\$\(\((.*?)\)\)""", re.DOTALL)
-
-
 def _strip_outer_quotes(token: str) -> str:
     if len(token) >= 2 and token[0] == token[-1] and token[0] in {"'", '"'}:
         return token[1:-1]
     return token
-
-
 def _unquote_shell_word(token: str) -> str:
     out: list[str] = []
     i = 0
@@ -474,8 +440,6 @@ def _unquote_shell_word(token: str) -> str:
             out.append(ch)
             i += 1
     return "".join(out)
-
-
 def _flag_matches_cli_args(flag: str, cli_args: list[str]) -> bool:
     if flag.startswith("--"):
         return any(arg == flag or arg.startswith(flag + "=") for arg in cli_args)
@@ -486,8 +450,6 @@ def _flag_matches_cli_args(flag: str, cli_args: list[str]) -> bool:
             for arg in cli_args
         )
     return True
-
-
 def _lex_flag_tokens(text: str) -> list[tuple[str, str, int, int]] | None:
     """Minimal POSIX-like tokenizer for flag-branch reachability; returns None on ambiguity."""
     tokens: list[tuple[str, str, int, int]] = []
@@ -647,8 +609,6 @@ def _lex_flag_tokens(text: str) -> list[tuple[str, str, int, int]] | None:
     if pending_hd:
         return None
     return tokens
-
-
 def _cond_has_false_flag(cond_text: str, false_flags: dict[str, tuple[str, int]], if_start: int) -> bool:
     stripped_cond = cond_text.strip().rstrip(";").strip()
     if not stripped_cond:
@@ -678,8 +638,6 @@ def _cond_has_false_flag(cond_text: str, false_flags: dict[str, tuple[str, int]]
             if info is not None and info[0] in {'""', "''"} and if_start > info[1]:
                 return True
     return False
-
-
 def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> str:
     """Replace provably unreachable flag-gated ``if ...; then ...`` bodies with ``:`` (fail-closed)."""
     if not text or cli_args is None:
@@ -690,7 +648,6 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
     tokens = _lex_flag_tokens(text)
     if tokens is None:
         return text
-
     unmatched_arm_ranges: list[tuple[int, int]] = []
     brace_depth = 0
     at_start = True
@@ -789,10 +746,8 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
                 continue
         at_start = val in {"do", "then", "else", "elif"} if kind == "word" else False
         i += 1
-
     def _in_unmatched_arm(pos: int) -> bool:
         return any(a <= pos < b for a, b in unmatched_arm_ranges)
-
     init_info: dict[str, tuple[str, int]] = {}
     init_counts: dict[str, int] = {}
     disqualified: set[str] = set()
@@ -962,14 +917,12 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
                 disqualified.add(m_any.group(1))
         at_start = False
         i += 1
-
     false_flags = {
         var: info for var, info in init_info.items()
         if init_counts.get(var) == 1 and var not in disqualified
     }
     if not false_flags:
         return text
-
     replacements: list[tuple[int, int]] = []
     at_start = True
     i = 0
@@ -1027,7 +980,6 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
                 continue
         at_start = val in {"do", "then", "else", "elif"} if kind == "word" else False
         i += 1
-
     if not replacements:
         return text
     out: list[str] = []
@@ -1040,8 +992,6 @@ def _strip_unreachable_flag_branches(text: str, cli_args: list[str] | None) -> s
         cursor = end
     out.append(text[cursor:])
     return "".join(out)
-
-
 def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | None, str, list[str]]:
     index = 0
     while index < len(rest):
@@ -1073,17 +1023,11 @@ def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | Non
     cli_args = rest[index + 1 :]
     subcmd = next((arg for arg in cli_args if arg and not arg.startswith("-")), "")
     return path, subcmd, cli_args
-
-
 def _positional_shell_script_with_subcommand(rest: list[str], cwd: Path) -> tuple[Path | None, str]:
     path, subcmd, _ = _positional_shell_invocation(rest, cwd)
     return path, subcmd
-
-
 def _positional_shell_script(rest: list[str], cwd: Path) -> Path | None:
     return _positional_shell_script_with_subcommand(rest, cwd)[0]
-
-
 def _scope_shell_subcommand_body(text: str, subcmd: str) -> str | None:
     if not subcmd:
         return None
@@ -1115,8 +1059,6 @@ def _scope_shell_subcommand_body(text: str, subcmd: str) -> str | None:
         )
         return cleaned if cleaned.strip() else ""
     return None
-
-
 def _positional_shell_targets(
     pos_script: Path,
     subcmd: str,
@@ -1148,8 +1090,6 @@ def _positional_shell_targets(
         script_path=pos_script,
     )
     return sub_found
-
-
 def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
     try:
         if script_path.is_symlink() or not script_path.is_file():
@@ -1173,8 +1113,6 @@ def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
         return False
     diff_head = _git(top, "diff", "--quiet", "HEAD", "--", rel)
     return diff_head.returncode == 0
-
-
 def _is_safe_build_output_target(target: Path, cwd: Path) -> bool:
     try:
         rel = target.resolve().relative_to(cwd.resolve())
@@ -1192,8 +1130,6 @@ def _is_safe_build_output_target(target: Path, cwd: Path) -> bool:
         return False
     tracked = _git(top, "ls-files", "--", git_rel)
     return tracked.returncode == 0 and not tracked.stdout.strip()
-
-
 def _expand_script_vars(
     value: str,
     vars_map: dict[str, str],
@@ -1217,19 +1153,15 @@ def _expand_script_vars(
             base = base.parent
         return str(base.resolve())
     norm = re.sub(r"\$\(\s*pwd(?:\s+-[PL])?\s*\)|`pwd(?:\s+-[PL])?`", lambda _m: str(cwd), value)
-
     def _sub(match: re.Match[str]) -> str:
         name = match.group(1) or match.group(2)
         if name in vars_map:
             return vars_map[name]
         return match.group(0)
-
     expanded = _VAR_REF_RE.sub(_sub, norm)
     if UNSURE.search(expanded) or glob.has_magic(expanded):
         return None
     return expanded
-
-
 def _is_mktemp_var_operand(operand: str, mktemp_vars: set[str]) -> bool:
     m = re.fullmatch(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))(?:/(.*))?", operand)
     if not m:
@@ -1241,8 +1173,6 @@ def _is_mktemp_var_operand(operand: str, mktemp_vars: set[str]) -> bool:
     if ".." in sub.split("/") or UNSURE.search(sub):
         return False
     return True
-
-
 def _apply_clean_script_assignments(
     words: list[str],
     vars_map: dict[str, str],
@@ -1274,8 +1204,6 @@ def _apply_clean_script_assignments(
             vars_map.pop(name, None)
             mktemp_vars.discard(name)
     return True
-
-
 def _command_targets(
     command: str,
     cwd: Path,
@@ -1323,7 +1251,6 @@ def _command_targets(
         ):
             raise Unsure(f"unparsable delete: {error}") from error
         return found, cwd
-
     subshell_stack: list[
         tuple[Path, bool, str | None, tuple[str, Path, bool] | None, list[_SimpleCommand]]
     ] = []
@@ -1364,19 +1291,16 @@ def _command_targets(
             pipeline = []
         incoming_pipe = incoming in {"|", "|&"} and bool(pipeline)
         pipeline.append(cmd)
-
         # Inspect command substitutions $(...) / `...` in a subshell copy of cwd state.
         for sub_cmd in cmd.cmd_subs:
             sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
             found.extend(sub_found)
-
         # Unquoted heredoc bodies still expand $(...) and `...` in POSIX shells.
         for hd in cmd.heredocs:
             if not hd.quoted:
                 for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
                     sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
                     found.extend(sub_found)
-
         head, rest = _head(cmd.words)
         rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
         _refuse_computed_head(head, cmd.words, cwd=cwd, cwd_computed=cwd_computed)
@@ -1416,7 +1340,6 @@ def _command_targets(
         if head in {"cd", "pushd"}:
             pending_cd = _plan_cd(rest, cwd, cwd_computed)
             continue
-
         if _is_python(head):
             py_sources: list[str] = []
             c_code = _python_code_from_args(rest)
@@ -1439,7 +1362,6 @@ def _command_targets(
                 if py_entries:
                     found.extend(_expand_entries(py_entries, cwd))
             continue
-
         if head in _SCRIPT_DOT_COMMANDS:
             if any(_is_process_sub_word(word) for word in rest):
                 raise Unsure("shell process substitution")
@@ -1469,7 +1391,6 @@ def _command_targets(
                     sub_found, _ = _command_targets(script, cwd, cwd_computed=cwd_computed)
                     found.extend(sub_found)
             continue
-
         if head in SHELLS:
             c_script = _shell_c_script(rest)
             if c_script is not None:
@@ -1517,7 +1438,6 @@ def _command_targets(
                 if pos_script is not None:
                     found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=cli_args))
             continue
-
         if head.endswith(".sh") and not cwd_computed and not cmd.heredocs and not cmd.here_strings:
             raw_head = next((w for w in cmd.words if os.path.basename(w) == head), head)
             pos_script = _positional_shell_script([raw_head], cwd)
@@ -1525,7 +1445,6 @@ def _command_targets(
                 subcmd = next((arg for arg in rest if arg and not arg.startswith("-")), "")
                 found.extend(_positional_shell_targets(pos_script, subcmd, cwd, cwd_computed=cwd_computed, cli_args=rest))
                 continue
-
         if head == "git":
             seg_cwd, seg_computed = _git_effective_cwd(rest, cwd, cwd_computed)
             raw = _git_clean_targets(_drop_git_options(rest, rest_masks)) or []
@@ -1534,7 +1453,6 @@ def _command_targets(
                     raise Unsure("cd to a computed path before a delete")
                 found.extend(_expand_entries([(item, False, mask) for item, mask in raw], seg_cwd))
             continue
-
         if clean_tracked and head in {"rm", "unlink", "shred"}:
             filtered_words: list[str] = []
             filtered_masks: list[str] = []
@@ -1582,13 +1500,10 @@ def _command_targets(
                 if not _is_safe_build_output_target(p, cwd)
             )
             continue
-
         found.extend(
             _segment_targets(cmd.words, cwd, cwd_computed=cwd_computed, quote_masks=cmd.word_masks)
         )
     return found, cwd
-
-
 def _brace_expansion_is_active(raw: str, quote_mask: str | None) -> bool:
     """True when an unquoted ``{a,b}`` or ``{1..3}`` would expand in ``raw``.
 
@@ -1608,8 +1523,6 @@ def _brace_expansion_is_active(raw: str, quote_mask: str | None) -> bool:
         if _unquoted_brace_separator(body, flags):
             return True
     return False
-
-
 def _unquoted_brace_separator(body: str, flags: str) -> bool:
     index = 0
     limit = len(body)
@@ -1625,8 +1538,6 @@ def _unquoted_brace_separator(body: str, flags: str) -> bool:
             return True
         index += 1
     return False
-
-
 def _expand(raw: str, cwd: Path, quote_mask: str | None = None) -> list[Path]:
     if UNSURE.search(raw):
         raise Unsure(f"computed delete target: {raw}")
@@ -1637,8 +1548,6 @@ def _expand(raw: str, cwd: Path, quote_mask: str | None = None) -> list[Path]:
     if glob.has_magic(base):
         return [Path(item).resolve() for item in glob.glob(base, recursive=True)]
     return [Path(os.path.normpath(base))]
-
-
 def command_targets(command: str, cwd: Path | None = None) -> list[Path]:
     """Paths a command would delete; tree ops resolve symlink operands to their realpath."""
     entries, _ = _command_targets(command, (cwd or Path.cwd()).resolve())
@@ -1646,8 +1555,6 @@ def command_targets(command: str, cwd: Path | None = None) -> list[Path]:
     for path, follow in entries:
         resolved.append(_resolve_follow(path) if follow else path)
     return list(dict.fromkeys(resolved))
-
-
 def _git_subprocess_env() -> dict[str, str]:
     """Return os.environ without repo-redirecting GIT_* keys."""
     out: dict[str, str] = {}
@@ -1658,8 +1565,6 @@ def _git_subprocess_env() -> dict[str, str]:
             continue
         out[key] = value
     return out
-
-
 def _git(cwd: Path, *argv: str) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(  # nosec B603 B607 - fixed git argv.
@@ -1672,20 +1577,13 @@ def _git(cwd: Path, *argv: str) -> subprocess.CompletedProcess:
         )
     except OSError as exc:
         return subprocess.CompletedProcess(["git", "-C", str(cwd), *argv], 127, "", str(exc))
-
-
 def _existing(path: Path) -> Path:
     while not path.exists() and path != path.parent:
         path = path.parent
     return path if path.is_dir() else path.parent
-
-
 def _user_home() -> Path:
     from runtime.user_paths import home_dir
-
     return home_dir()
-
-
 def _patterns(project: Path | None) -> list[str]:
     patterns = list(DEFAULT_ALLOW)
     for root in {project, _user_home()} - {None}:
@@ -1693,8 +1591,6 @@ def _patterns(project: Path | None) -> list[str]:
         if allow.is_file():
             patterns += [line.strip() for line in allow.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
     return [os.path.expanduser(item) for item in patterns]
-
-
 def _pattern_regex(pattern: str) -> re.Pattern:
     """`**/` spans any directories, `*` stays inside one segment; a trailing `/**` also matches the dir."""
     out, index = "", 0
@@ -1712,13 +1608,9 @@ def _pattern_regex(pattern: str) -> re.Pattern:
         else:
             out, index = out + re.escape(pattern[index]), index + 1
     return re.compile(out + r"\Z")
-
-
 def allow_listed(path: Path, project: Path | None = None) -> bool:
     text = str(path).replace("\\", "/")
     return any(_pattern_regex(pattern.replace("\\", "/")).match(text) for pattern in _patterns(project))
-
-
 def _blob_bytes(top: Path, rev: str, relative: str) -> bytes | None:
     try:
         proc = subprocess.run(  # nosec B603 B607 - fixed git show of one rev
@@ -1733,8 +1625,6 @@ def _blob_bytes(top: Path, rev: str, relative: str) -> bytes | None:
     if proc.returncode != 0:
         return None
     return proc.stdout
-
-
 def _bytes_match_rev(path: Path, top: Path, rev: str) -> bool:
     try:
         relative = path.resolve().relative_to(top.resolve()).as_posix()
@@ -1743,8 +1633,6 @@ def _bytes_match_rev(path: Path, top: Path, rev: str) -> bool:
         return False
     blob = _blob_bytes(top, rev, relative)
     return blob is not None and blob == data
-
-
 def _remote_default_rev(top: Path) -> str | None:
     """Remote default from ``refs/remotes/origin/HEAD``. No hard-coded branch name."""
     proc = _git(top, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
@@ -1752,8 +1640,6 @@ def _remote_default_rev(top: Path) -> str | None:
         return None
     ref = proc.stdout.strip()
     return ref or None
-
-
 def _recreatable_untracked(path: Path, top: Path, rev: str | None) -> bool:
     revs = ["HEAD"]
     if rev and rev not in revs:
@@ -1762,8 +1648,6 @@ def _recreatable_untracked(path: Path, top: Path, rev: str | None) -> bool:
     if remote and remote not in revs:
         revs.append(remote)
     return any(_bytes_match_rev(path, top, item) for item in revs)
-
-
 def _primary_checkout_of(wt_path: Path) -> Path | None:
     proc = _git(wt_path, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
     if proc.returncode != 0:
@@ -1775,8 +1659,6 @@ def _primary_checkout_of(wt_path: Path) -> Path | None:
     if git_dir == common:
         return None
     return common.parent if common.name == ".git" else common
-
-
 def _safe_rel_within(root: Path, rel: str) -> Path | None:
     norm = rel.replace("\\", "/").strip()
     while norm.startswith("./"):
@@ -1800,8 +1682,6 @@ def _safe_rel_within(root: Path, rel: str) -> Path | None:
     if not os.path.normcase(str(cur_r)).startswith(os.path.normcase(str(root_r))):
         return None
     return cur
-
-
 def _load_adopted_sha_map(wt_path: Path) -> dict[str, str]:
     manifest = wt_path / STATE_DIR / "adopted-paths.json"
     if manifest.is_symlink() or not manifest.is_file():
@@ -1821,8 +1701,6 @@ def _load_adopted_sha_map(wt_path: Path) -> dict[str, str]:
                 norm = norm[2:]
             out[os.path.normcase(norm)] = v
     return out
-
-
 def _file_sha256_bytes(path: Path) -> str | None:
     try:
         h = hashlib.sha256()
@@ -1835,8 +1713,6 @@ def _file_sha256_bytes(path: Path) -> str | None:
         return h.hexdigest()
     except OSError:
         return None
-
-
 def _grok_unmodified_bytes(wt_path: Path, rel: str, primary: Path | None) -> bool:
     target = _safe_rel_within(wt_path, rel)
     if target is None or not target.is_file():
@@ -1855,7 +1731,6 @@ def _grok_unmodified_bytes(wt_path: Path, rel: str, primary: Path | None) -> boo
                 pass
     try:
         from runtime import grok_model_load
-
         if rel == ".grok/rules/companions.md":
             return actual == grok_model_load.COMPANIONS.encode("utf-8")
         ce_root = grok_model_load._canonical_root(wt_path)
@@ -1869,8 +1744,6 @@ def _grok_unmodified_bytes(wt_path: Path, rel: str, primary: Path | None) -> boo
     except Exception:
         pass
     return False
-
-
 _EPHEMERAL_BUILD_EXACT = frozenset({
     "custom.properties",
     "dependency-reduced-pom.xml",
@@ -1903,8 +1776,6 @@ _EPHEMERAL_BUILD_DIRS = frozenset({
     ".ruff_cache",
     "__pycache__",
 })
-
-
 def _is_ephemeral_build_artifact_rel(rel_clean: str) -> bool:
     """True for harmless untracked Maven/build/test artifacts inside merged temporary worktrees (#489)."""
     norm = rel_clean.strip("/")
@@ -1919,8 +1790,6 @@ def _is_ephemeral_build_artifact_rel(rel_clean: str) -> bool:
         if parts[idx] == "node_modules" and parts[idx + 1] == ".cache":
             return True
     return False
-
-
 def _is_ce_self_cleanup_entry(
     wt_path: Path,
     porcelain_line: str,
@@ -2019,8 +1888,6 @@ def _is_ce_self_cleanup_entry(
             return True, rel_clean
         return False, rel_clean
     return False, rel_clean
-
-
 def _remaining_non_ce_dirty(
     wt_path: Path,
     *,
@@ -2057,8 +1924,6 @@ def _remaining_non_ce_dirty(
         if not ok:
             remaining.append(display_rel)
     return remaining
-
-
 def _linked_worktree_merged_or_pushed(wt_path: Path) -> bool:
     remote_ref = _remote_default_branch_ref(wt_path)
     if remote_ref and _git(wt_path, "merge-base", "--is-ancestor", "HEAD", remote_ref).returncode == 0:
@@ -2068,12 +1933,8 @@ def _linked_worktree_merged_or_pushed(wt_path: Path) -> bool:
         if ahead in {"", "0"}:
             return True
     return False
-
-
 def _is_linked_worktree_root(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink() and (path / ".git").is_file() and _is_linked_worktree(path)
-
-
 _RECREATABLE_IGNORED_NAMES = frozenset({
     ".venv",
     "venv",
@@ -2083,8 +1944,6 @@ _RECREATABLE_IGNORED_NAMES = frozenset({
     ".ruff_cache",
     "node_modules",
 })
-
-
 def _contains_nested_git(path: Path) -> bool:
     if path.is_symlink():
         return True
@@ -2100,8 +1959,6 @@ def _contains_nested_git(path: Path) -> bool:
             if (Path(_root) / name).is_symlink():
                 return True
     return False
-
-
 def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[str]) -> bool:
     """True when every status line under *path* is gitignored (``!!``), has no tracked files, inside a cache root, with no nested ``.git``."""
     if not dirty_lines or not all(line.startswith("!! ") for line in dirty_lines):
@@ -2121,8 +1978,6 @@ def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[st
     if _contains_nested_git(path):
         return False
     return True
-
-
 def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:
     linked_top = _is_linked_worktree(top)
     if path != top and _is_linked_worktree_root(path):
@@ -2171,9 +2026,6 @@ def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:
         if _git(top, "stash", "list").stdout.strip():
             return "repo has stash entries"
     return ""
-
-
-
 def session_manifest_path(explicit: Path | None = None) -> Path | None:
     """Return the per-session created-paths manifest path, or None if unset."""
     if explicit is not None:
@@ -2182,17 +2034,12 @@ def session_manifest_path(explicit: Path | None = None) -> Path | None:
     if not raw:
         return None
     return Path(os.path.expanduser(raw))
-
-
 def _session_hmac_key_path(manifest: Path) -> Path:
     """Per-manifest HMAC key file outside any checkout (XDG config)."""
     digest = hashlib.sha256(str(manifest.resolve()).encode("utf-8")).hexdigest()[:24]
     from runtime.user_paths import config_dir, legacy_config_dir, prefer_existing
-
     root = prefer_existing(config_dir(), legacy_config_dir())
     return root / "session-manifest-hmac-keys" / f"{digest}.hmac-key"
-
-
 def _read_session_hmac_key(manifest: Path) -> bytes | None:
     """Return the per-session HMAC key, or None when unset (forge-closed on load)."""
     raw = os.environ.get(SESSION_MANIFEST_HMAC_ENV, "").strip()
@@ -2202,8 +2049,6 @@ def _read_session_hmac_key(manifest: Path) -> bytes | None:
     if store.is_file():
         return store.read_bytes()
     return None
-
-
 def _load_or_create_session_hmac_key(manifest: Path) -> bytes:
     """Return the per-session HMAC key; create one outside the tree when missing."""
     existing = _read_session_hmac_key(manifest)
@@ -2215,8 +2060,6 @@ def _load_or_create_session_hmac_key(manifest: Path) -> bytes:
     store.write_bytes(hmac_key)
     store.chmod(0o600)
     return hmac_key
-
-
 def _manifest_hmac_payload(
     roots: list[str],
     paths: list[str],
@@ -2236,8 +2079,6 @@ def _manifest_hmac_payload(
         + "\nproofs=" + "\0".join(sorted(proofs or []))
     )
     return body.encode("utf-8")
-
-
 def _sign_manifest(
     hmac_key: bytes,
     roots: list[str],
@@ -2260,8 +2101,6 @@ def _sign_manifest(
         ),
         hashlib.sha256,
     ).hexdigest()
-
-
 def _verify_manifest_hmac(
     hmac_key: bytes,
     roots: list[str],
@@ -2285,13 +2124,9 @@ def _verify_manifest_hmac(
         proofs=proofs,
     )
     return hmac.compare_digest(expected, supplied.strip().lower())
-
-
 def _session_seal_path(manifest: Path) -> Path:
     """Sibling write-once seal next to the session manifest."""
     return Path(str(manifest) + SESSION_MANIFEST_SEAL_SUFFIX)
-
-
 def _seal_inventory_digest(
     started_at: str,
     preexist_paths: list[str],
@@ -2305,8 +2140,6 @@ def _seal_inventory_digest(
         + "\0".join(sorted(preexist_inodes))
     )
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
-
-
 def _write_session_seal(
     manifest: Path,
     *,
@@ -2337,8 +2170,6 @@ def _write_session_seal(
     finally:
         os.close(fd)
     os.chmod(str(seal), 0o444)
-
-
 def _load_seal_dict(seal: Path) -> dict | None:
     try:
         raw = seal.read_text(encoding="utf-8")
@@ -2346,8 +2177,6 @@ def _load_seal_dict(seal: Path) -> dict | None:
     except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError):
         return None
     return data if isinstance(data, dict) else None
-
-
 def _session_seal_ok(
     manifest: Path,
     *,
@@ -2394,12 +2223,8 @@ def _session_seal_ok(
     if started_f < seal_floor:
         return False
     return True
-
-
 def _inode_token(st: os.stat_result) -> str:
     return f"{st.st_dev}:{st.st_ino}"
-
-
 def _birth_or_ctime_ns(st: os.stat_result) -> int:
     birth = getattr(st, "st_birthtime", None)
     if birth is not None:
@@ -2409,12 +2234,8 @@ def _birth_or_ctime_ns(st: os.stat_result) -> int:
             # Birthtime present but unusable; fall through to ctime.
             pass
     return int(getattr(st, "st_ctime_ns", int(st.st_ctime * 1_000_000_000)))
-
-
 def _proof_token(real: Path, st: os.stat_result) -> str:
     return f"{real}|{_inode_token(st)}|{_birth_or_ctime_ns(st)}"
-
-
 def _record_preexist_entry(
     entry: os.DirEntry,
     paths: set[str],
@@ -2432,8 +2253,6 @@ def _record_preexist_entry(
     st = entry.stat(follow_symlinks=False)
     paths.add(str(Path(os.path.realpath(entry.path))))
     inodes.add(_inode_token(st))
-
-
 def _walk_preexist_root(real_root: Path, paths: set[str], inodes: set[str], cap: int) -> None:
     """DFS walk one containment root into path/inode sets (capped)."""
     stack = [real_root]
@@ -2452,8 +2271,6 @@ def _walk_preexist_root(real_root: Path, paths: set[str], inodes: set[str], cap:
         except OSError:
             # Unreadable directory; skip remainder of this branch.
             continue
-
-
 def _snapshot_preexist(roots: list[Path]) -> tuple[list[str], list[str]]:
     """
     Inventory existing real paths + inodes under floors at session start.
@@ -2474,23 +2291,17 @@ def _snapshot_preexist(roots: list[Path]) -> tuple[list[str], list[str]]:
             continue
         _walk_preexist_root(real_root, paths, inodes, cap)
     return sorted(paths), sorted(inodes)
-
-
 def _load_manifest_dict(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
-
-
 def _realpath_root(path: Path) -> Path | None:
     try:
         return Path(os.path.realpath(path))
     except OSError:
         return None
-
-
 def _is_acceptable_containment_root(root: Path) -> bool:
     """Return False for ``/``, near-root dirs, ``$HOME``, and never-touch paths."""
     resolved = _realpath_root(root)
@@ -2509,8 +2320,6 @@ def _is_acceptable_containment_root(root: Path) -> bool:
     if never_touch(resolved):
         return False
     return True
-
-
 def _discover_git_toplevel(hint: Path | None = None) -> Path | None:
     """
     Real ``git rev-parse --show-toplevel`` from hint and process cwd only.
@@ -2543,8 +2352,6 @@ def _discover_git_toplevel(hint: Path | None = None) -> Path | None:
             continue
         return top
     return None
-
-
 def _scoped_session_floor(manifest: Path) -> Path | None:
     """
     Return the scoped temp dir for this manifest.
@@ -2566,8 +2373,6 @@ def _scoped_session_floor(manifest: Path) -> Path | None:
     if _is_acceptable_containment_root(parent):
         return parent
     return None
-
-
 def _floor_containment_roots(manifest: Path) -> list[Path]:
     """
     Independently derived max roots.
@@ -2586,14 +2391,10 @@ def _floor_containment_roots(manifest: Path) -> list[Path]:
     if cwd_top is not None and str(cwd_top) not in seen:
         floors.append(cwd_top)
     return floors
-
-
 def _root_under_floors(root: Path, floors: list[Path]) -> bool:
     if not floors:
         return False
     return any(_is_under_root(root, floor) for floor in floors)
-
-
 def _signed_roots_within_floors(root_strs: list[str], floors: list[Path]) -> bool:
     """False when any signed JSON root escapes the live floor (policy forge)."""
     if not root_strs:
@@ -2609,8 +2410,6 @@ def _signed_roots_within_floors(root_strs: list[str], floors: list[Path]) -> boo
         if not _root_under_floors(resolved, floors):
             return False
     return True
-
-
 def _resolve_containment_roots(
     *,
     manifest: Path,
@@ -2655,16 +2454,12 @@ def _resolve_containment_roots(
         seen.add(key)
         out.append(resolved)
     return out
-
-
 def _is_under_root(real: Path, root: Path) -> bool:
     try:
         real.relative_to(root)
         return True
     except ValueError:
         return False
-
-
 def _path_escape_or_symlink_reason(path: Path, roots: list[Path]) -> str:
     """
     Non-empty when path is a symlink, escapes containment, or cannot be resolved."""
@@ -2692,14 +2487,10 @@ def _path_escape_or_symlink_reason(path: Path, roots: list[Path]) -> str:
     if not any(_is_under_root(real, root) for root in roots):
         return "outside session containment"
     return ""
-
-
 def _str_list(raw) -> list[str] | None:
     if not isinstance(raw, list):
         return None
     return [item for item in raw if isinstance(item, str) and item.strip()]
-
-
 def _verified_manifest_fields(path: Path) -> tuple[list[str], list[str], list[str], list[str], list[str]] | None:
     """
     Return (roots, paths, preexist_paths, preexist_inodes, proofs) when HMAC+schema ok.
@@ -2743,8 +2534,6 @@ def _verified_manifest_fields(path: Path) -> tuple[list[str], list[str], list[st
     ):
         return None
     return root_strs, path_strs, preexist_paths, preexist_inodes, proofs
-
-
 def _proof_map(proofs: list[str]) -> dict[str, str]:
     out: dict[str, str] = {}
     for item in proofs:
@@ -2752,8 +2541,6 @@ def _proof_map(proofs: list[str]) -> dict[str, str]:
             continue
         out[item.split("|", 1)[0]] = item
     return out
-
-
 def _proven_session_paths(
     path_strs: list[str],
     roots: list[Path],
@@ -2779,8 +2566,6 @@ def _proven_session_paths(
             continue
         out.add(real_s)
     return out
-
-
 def load_session_created_paths(manifest: Path | None = None) -> set[str]:
     """
     Absolute realpath strings recorded as self-created by this session.
@@ -2808,8 +2593,6 @@ def load_session_created_paths(manifest: Path | None = None) -> set[str]:
         set(preexist_inodes),
         _proof_map(proofs),
     )
-
-
 def init_session_created_manifest(
     *,
     manifest: Path | None = None,
@@ -2901,8 +2684,6 @@ def init_session_created_manifest(
         preexist_inodes=preexist_inodes,
     )
     return path
-
-
 def _refuse_or_proof_new_path(
     candidate: Path,
     *,

@@ -1,43 +1,33 @@
 #!/usr/bin/env python3
 """Portable task-scoped reflection state in the existing session ledger."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import hmac
 import json
 import os
 import re
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 import secrets
 import shlex
 import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-
 def _ce_loader_mod():
     try:
         from hooks import _part_loader
@@ -55,13 +45,8 @@ def _ce_loader_mod():
                 sys.path.insert(0, _h)
             import _part_loader
             return _part_loader
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
-
 SCHEMA_VERSION = 1
 TRIGGERS = frozenset(
     {
@@ -104,8 +89,6 @@ _GITHUB_ISSUE_URL = _LazyPattern(r"https://github\.com/[^/]+/[^/]+/issues/[1-9]\
 # they are not a stuck fix loop. Repeated fingerprints and explicit triggers
 # still count for the whole window since the last receipt.
 RECENT_FAILURE_WINDOW_SECONDS = 1800
-
-
 def scope_session_id(session_id: str, agent_id: object = None) -> str:
     """Return root session identity or an isolated, non-reversible agent scope."""
     root = str(session_id or "").strip()
@@ -116,8 +99,6 @@ def scope_session_id(session_id: str, agent_id: object = None) -> str:
         return root
     digest = hashlib.sha256(agent.encode("utf-8")).hexdigest()[:24]
     return f"{root}:agent:{digest}"
-
-
 def ledger_location(session_id: str) -> tuple[Path, str]:
     """Resolve the external, session-hashed ledger path and its base-dir source."""
     key = hashlib.sha256(session_id.strip().encode("utf-8")).hexdigest()[:32]
@@ -143,13 +124,9 @@ def ledger_location(session_id: str) -> tuple[Path, str]:
             base = str(Path("/", "tmp"))
             source = "default:/tmp"
     return Path(base, "agent-session-ledger", f"{key}.json"), source
-
-
 def ledger_path(session_id: str) -> Path:
     """Resolve the same external, session-hashed ledger used by guard.py."""
     return ledger_location(session_id)[0]
-
-
 def append_entry(session_id: str, entry: dict) -> bool:
     if not isinstance(session_id, str) or not session_id.strip():
         return False
@@ -161,20 +138,14 @@ def append_entry(session_id: str, entry: dict) -> bool:
     except (OSError, TypeError, ValueError):
         return False
     return True
-
-
 def _token_path(session_id: str) -> Path:
     return ledger_path(session_id).with_suffix(".token")
-
-
 def _read_session_token(session_id: str) -> str | None:
     try:
         token = _token_path(session_id).read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError):
         return None
     return token if len(token) >= 24 else None
-
-
 def _ensure_session_token(session_id: str) -> str | None:
     if not isinstance(session_id, str) or not session_id.strip():
         return None
@@ -193,12 +164,8 @@ def _ensure_session_token(session_id: str) -> str | None:
     except OSError:
         return None
     return token
-
-
 def _session_hash(session_id: str) -> str:
     return hashlib.sha256(session_id.strip().encode("utf-8")).hexdigest()[:24]
-
-
 def _checkpoint_digest(active: list[dict]) -> str:
     bindings = [
         {
@@ -212,8 +179,6 @@ def _checkpoint_digest(active: list[dict]) -> str:
     return hashlib.sha256(
         json.dumps(bindings, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()[:24]
-
-
 def _receipt_hash(session_id: str, entry: dict) -> str | None:
     token = _read_session_token(session_id)
     if token is None:
@@ -224,8 +189,6 @@ def _receipt_hash(session_id: str, entry: dict) -> str | None:
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
-
-
 def _receipt_clears_active(session_id: str, entry: dict, active: list[dict]) -> bool:
     supplied_hash = entry.get("receiptHash")
     return bool(
@@ -234,8 +197,6 @@ def _receipt_clears_active(session_id: str, entry: dict, active: list[dict]) -> 
         and entry.get("sessionHash") == _session_hash(session_id)
         and entry.get("checkpointDigest") == _checkpoint_digest(active)
     )
-
-
 def entries(session_id: str) -> list[dict]:
     if not isinstance(session_id, str) or not session_id.strip():
         return []
@@ -261,8 +222,6 @@ def entries(session_id: str) -> list[dict]:
             while position < len(text) and text[position] in " \t,":
                 position += 1
     return found
-
-
 def record_session_start(
     session_id: str, observed_at: str | None = None, *, estimated: bool = False
 ) -> str | None:
@@ -281,24 +240,18 @@ def record_session_start(
         },
     )
     return token if recorded else None
-
-
 def _bounded_token(value: object, fallback: str = "unknown") -> str:
     raw = str(value or "").casefold()
     if _ABSOLUTE_PATH.search(raw) or _SECRET.search(raw):
         return "digest-" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
     rendered = re.sub(r"[^a-z0-9_.:-]+", "-", raw).strip("-")
     return rendered[:80] or fallback
-
-
 _MISSING_TOOL_LINE = _LazyPattern(
     r"(?i)(?:^|\s)(?P<tool>[A-Za-z0-9_.+-]{1,64}): (?:command not found|not found)\s*$"
 )
 _ENOENT_QUOTED = _LazyPattern(
     r"(?i)No such file or directory: ['\"](?P<tool>[^'\"]+)['\"]"
 )
-
-
 def _command_tool(command: str) -> str:
     raw = str(command or "").strip()
     if not raw:
@@ -314,8 +267,6 @@ def _command_tool(command: str) -> str:
         return "tool"
     base = parts[index].replace("\\", "/").rstrip("/").split("/")[-1]
     return base or "tool"
-
-
 def classify_env_unavailable(
     *,
     exit_code: object = None,
@@ -330,7 +281,6 @@ def classify_env_unavailable(
     named missing-tool line are env-unavailable.
     """
     import errno as _errno
-
     text = str(stderr or "").strip()
     errno_str = str(errno_name or "").strip().upper()
     mount_codes = {
@@ -373,13 +323,9 @@ def classify_env_unavailable(
         tool = named or _command_tool(str(command))
         return tool.split("/")[-1] or "tool"
     return None
-
-
 # A killed monitor is failureClass interrupted. A hook deny is hook-deny.
 # gh pr checks, a baseline origin/main test, and ce-watch are not fix attempts.
 _IGNORED_FIX_CLASSES = frozenset({"interrupted", "hook-deny", "diagnostic"})
-
-
 def _non_product_command(command: str) -> bool:
     """True when a non-zero exit is diagnostic, a killed monitor, or a hook deny."""
     text = str(command or "").casefold()
@@ -396,16 +342,12 @@ def _non_product_command(command: str) -> bool:
     ):
         return True
     return False
-
-
 def _command_label(command: str) -> str:
     """Ledger label. Absolute paths and secrets stay out of the session file."""
     text = re.sub(r"\s+", " ", str(command or "")).strip()
     text = _ABSOLUTE_PATH.sub(" path", text)
     text = _SECRET.sub("secret", text)
     return text[:240] or "command"
-
-
 def _counts_as_fix_attempt(item: dict) -> bool:
     if item.get("kind") != "task-failure" or item.get("attempted") is False:
         return False
@@ -414,8 +356,6 @@ def _counts_as_fix_attempt(item: dict) -> bool:
     if _non_product_command(str(item.get("command") or "")):
         return False
     return True
-
-
 def _counted_commands(active: list[dict]) -> list[str]:
     labels: list[str] = []
     for item in active:
@@ -425,20 +365,14 @@ def _counted_commands(active: list[dict]) -> list[str]:
         if label:
             labels.append(label)
     return labels
-
-
 def _counted_command_text(checkpoint: dict) -> str:
     labels = [str(item) for item in checkpoint.get("countedCommands") or [] if str(item).strip()]
     if not labels:
         return ""
     return " Counted commands: " + ", ".join(labels) + "."
-
-
 def attempted_failure_count(session_id: str) -> int:
     """Attempted task failures that still count toward third-fix and repeated-fingerprint."""
     return sum(1 for item in active_entries(session_id) if item.get("kind") == "task-failure")
-
-
 def unchecked_report(session_id: str) -> str:
     """Gate lines for env-unavailable tools. pre-done must list these and not treat them as pass."""
     lines = []
@@ -448,8 +382,6 @@ def unchecked_report(session_id: str) -> str:
         tool = str(item.get("missingTool") or "tool")
         lines.append(f"unchecked: {tool}")
     return "\n".join(lines)
-
-
 def env_unavailable_owner_note(session_id: str, tool: str) -> str:
     """After three misses of one tool, tell the owner instead of retrying."""
     count = sum(
@@ -465,8 +397,6 @@ def env_unavailable_owner_note(session_id: str, tool: str) -> str:
         f"Note to the owner: {tool} is unchecked: {tool} (env-unavailable). "
         "Do not retry this tool."
     )
-
-
 def record_failure(
     session_id: str,
     *,
@@ -531,8 +461,6 @@ def record_failure(
     if raw_command and attempted:
         entry["command"] = _command_label(raw_command)
     return entry if append_entry(session_id, entry) else None
-
-
 def _causal_integrity_mod():
     return _ce_load_module(
         "ce_causal_integrity",
@@ -540,8 +468,6 @@ def _causal_integrity_mod():
         cache=True,
         check_mtime=True,
     )
-
-
 FAULT_SIDES = (
     "prompt-or-skill",
     "hook-or-guard",
@@ -552,23 +478,15 @@ FAULT_SIDES = (
     "environment",
 )
 CLAUSE_STATUSES = frozenset({"supported", "contradicted", "unknown"})
-
-
 def derive_clause_verdict(assessments: object) -> bool | None:
     return _causal_integrity_mod().derive_clause_verdict(assessments)
-
-
 def _normalize_clause_assessments(raw: object) -> dict[str, str] | list[object]:
     return _causal_integrity_mod().normalize_clause_assessments(raw, _safe_text)
-
-
 def check_self_patch_integrity(
     diff_text: str,
     pre_existing_tests: object = (),
 ) -> dict[str, object]:
     return _causal_integrity_mod().check_self_patch_integrity(diff_text, pre_existing_tests)
-
-
 def mark_non_attempt(session_id: str, failure_id: str, reason: str) -> bool:
     if reason not in NON_ATTEMPT_REASONS:
         raise ValueError("reason is not a supported non-attempt enum value")
@@ -595,8 +513,6 @@ def mark_non_attempt(session_id: str, failure_id: str, reason: str) -> bool:
             "observedAt": datetime.now(UTC).isoformat(),
         },
     )
-
-
 def record_trigger(session_id: str, trigger: str, fingerprint: str = "manual") -> bool:
     if trigger not in TRIGGERS or trigger == "long-session-completion":
         raise ValueError("trigger is not an actionable checkpoint enum value")
@@ -610,8 +526,6 @@ def record_trigger(session_id: str, trigger: str, fingerprint: str = "manual") -
             "observedAt": datetime.now(UTC).isoformat(),
         },
     )
-
-
 def record_platform_outcome(
     session_id: str, *, target: str, platform: str, outcome: str
 ) -> bool:
@@ -649,8 +563,6 @@ def record_platform_outcome(
     ):
         record_trigger(session_id, "platform-disagreement", _bounded_token(target))
     return True
-
-
 def record_activity(session_id: str, activity: str) -> bool:
     return append_entry(
         session_id,
@@ -661,8 +573,6 @@ def record_activity(session_id: str, activity: str) -> bool:
             "observedAt": datetime.now(UTC).isoformat(),
         },
     )
-
-
 def record_plan_epoch(session_id: str, task: str = "", observed_at: str | None = None) -> bool:
     """Record a plan-boundary epoch so a new plan starts with clean failure/elapsed state."""
     return append_entry(
@@ -674,8 +584,6 @@ def record_plan_epoch(session_id: str, task: str = "", observed_at: str | None =
             "observedAt": observed_at or datetime.now(UTC).isoformat(),
         },
     )
-
-
 def active_entries(session_id: str) -> list[dict]:
     """Return attempted outcomes/triggers after the last valid bound receipt or plan epoch."""
     active: list[dict] = []
@@ -697,8 +605,6 @@ def active_entries(session_id: str) -> list[dict]:
                 if candidate.get("failureId") != item.get("failureId")
             ]
     return active
-
-
 def _receipt_commit_state(session_id: str) -> tuple[int, bool]:
     """Return (commit credit, whether a valid receipt has cleared a window)."""
     active: list[dict] = []
@@ -727,8 +633,6 @@ def _receipt_commit_state(session_id: str) -> tuple[int, bool]:
         elif kind == "task-activity" and item.get("activity") == "fix-commit" and credit:
             credit = 0
     return credit, saw
-
-
 def reflection_controller_drift(start: Path) -> str:
     """Report when the installed reflection controller and source copy differ."""
     project = None
@@ -756,8 +660,6 @@ def reflection_controller_drift(start: Path) -> str:
         "`chaos-engine/hooks/reflection.py` differ. Receipts must use the "
         "controller the gate executes."
     )
-
-
 def _git_text(project: Path, args: list[str]) -> tuple[int, str]:
     try:
         completed = subprocess.run(
@@ -769,8 +671,6 @@ def _git_text(project: Path, args: list[str]) -> tuple[int, str]:
     except (OSError, subprocess.TimeoutExpired):
         return 1, ""
     return completed.returncode, completed.stdout
-
-
 def _git_bytes(project: Path, args: list[str]) -> tuple[int, bytes]:
     try:
         completed = subprocess.run(
@@ -781,8 +681,6 @@ def _git_bytes(project: Path, args: list[str]) -> tuple[int, bytes]:
     except (OSError, subprocess.TimeoutExpired):
         return 1, b""
     return completed.returncode, completed.stdout
-
-
 def overlay_core_commit(project: Path) -> str:
     """Installed overlay coreCommit. Host receipt first, then the manifest pin."""
     root = Path(project)
@@ -801,14 +699,11 @@ def overlay_core_commit(project: Path) -> str:
     source = manifest.get("source") if isinstance(manifest, dict) else None
     pinned = source.get("commit") if isinstance(source, dict) else ""
     return str(pinned or "").strip()
-
-
 def _user_data_dir() -> Path:
     """Resolve user data directory matching ``runtime.user_paths.data_dir``."""
     up_path = Path(__file__).resolve().parents[1] / "runtime" / "user_paths.py"
     if up_path.is_file():
         import importlib.util
-
         try:
             mod = _ce_load_module("_ce_reflection_user_paths", up_path)
             data_fn = getattr(mod, "data_dir", None)
@@ -833,8 +728,6 @@ def _user_data_dir() -> Path:
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
     root = Path(os.path.expanduser(xdg)) if xdg else fallback_home / ".local" / "share"
     return root / "chaos-engine"
-
-
 def user_receipt_commit(receipt_path: Path | None = None) -> str:
     """Installed user-scope receipt commit SHA, or '' when absent."""
     target = receipt_path if receipt_path is not None else (_user_data_dir() / "user-receipt.json")
@@ -843,8 +736,6 @@ def user_receipt_commit(receipt_path: Path | None = None) -> str:
     except (OSError, UnicodeError, json.JSONDecodeError):
         return ""
     return str(doc.get("commit") or "").strip() if isinstance(doc, dict) else ""
-
-
 def _commit_drift_info(
     root: Path,
     origin: str,
@@ -880,8 +771,6 @@ def _commit_drift_info(
         "ancestor": True,
         "detail": f"{label} {commit} is {count} commits behind origin/main {origin}.",
     }
-
-
 def user_origin_drift_info(project: Path, *, receipt_path: Path | None = None) -> dict[str, object] | None:
     """Structured drift info when user-receipt commit is behind origin/main in harness checkout."""
     root = Path(project)
@@ -900,8 +789,6 @@ def user_origin_drift_info(project: Path, *, receipt_path: Path | None = None) -
         label="User-scope drift: installed user-receipt commit",
         remedy="re-run installer upgrade --scope user if history changed",
     )
-
-
 def overlay_origin_drift(project: Path) -> str:
     """Warn when installed overlay coreCommit or harness user-receipt commit is behind origin/main.
 
@@ -936,8 +823,6 @@ def overlay_origin_drift(project: Path) -> str:
     if user_info:
         warnings.append(str(user_info["detail"]))
     return "\n".join(warnings)
-
-
 def doctor_overlay_hook_files(project: Path) -> list[str]:
     """Doctor: hook files under .chaos-engine/hooks that differ from origin/main."""
     root = Path(project)
@@ -972,8 +857,6 @@ def doctor_overlay_hook_files(project: Path) -> list[str]:
         if show_code != 0 or blob != current:
             drifted.append(rel)
     return drifted
-
-
 def preferred_stop_text(project: Path) -> str:
     """Stop text from the merged source tree. The installed overlay copy is stale."""
     root = Path(project)
@@ -991,8 +874,6 @@ def preferred_stop_text(project: Path) -> str:
         if text:
             return text
     return ""
-
-
 def _recent(active: list[dict], now: datetime | None) -> list[dict]:
     current = (now or datetime.now(UTC)).astimezone(UTC)
     kept = []
@@ -1007,12 +888,9 @@ def _recent(active: list[dict], now: datetime | None) -> list[dict]:
         if (current - seen.astimezone(UTC)).total_seconds() <= RECENT_FAILURE_WINDOW_SECONDS:
             kept.append(item)
     return kept
-
-
 def _unchanged_turns_stall(same: bool) -> bool:
     """runtime/unchanged_turns.py. A disagreement must not replace the caller decision."""
     import importlib.util
-
     relative = "runtime/unchanged_turns.py"
     path = Path(__file__).resolve().parents[1] / relative
     module = _ce_load_module("ce_unchanged_turns", path)
@@ -1039,8 +917,6 @@ def _unchanged_turns_stall(same: bool) -> bool:
     except module.UnchangedTurnsError:
         return True
     return False
-
-
 def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | None:
     """Open a receipt on the third attempted failure, then allow one commit."""
     active = active_entries(session_id)
@@ -1094,8 +970,6 @@ def pending_checkpoint(session_id: str, now: datetime | None = None) -> dict | N
         "attemptCount": len(active),
         "sessionId": session_id,
     }
-
-
 def session_elapsed_seconds(
     session_id: str, now: datetime | None = None, *, plan_scoped: bool = False
 ) -> float | None:
@@ -1115,13 +989,9 @@ def session_elapsed_seconds(
         return max(0.0, (current.astimezone(UTC) - begun.astimezone(UTC)).total_seconds())
     except (KeyError, TypeError, ValueError):
         return None
-
-
 def plan_elapsed_seconds(session_id: str, now: datetime | None = None) -> float | None:
     """Elapsed seconds since the latest plan-epoch (or session-start if none)."""
     return session_elapsed_seconds(session_id, now, plan_scoped=True)
-
-
 def has_valid_terminal_receipt(session_id: str) -> bool:
     """One accepted long-session receipt covers the rest of the session.
 
@@ -1150,8 +1020,6 @@ def has_valid_terminal_receipt(session_id: str) -> bool:
                 if candidate.get("failureId") != item.get("failureId")
             ]
     return terminal
-
-
 def accept_terminal_reflection(session_id: str, *, durable_disposition: str = "nothing-durable") -> bool:
     """Record that this session's terminal reflection was accepted (#787)."""
     if has_valid_terminal_receipt(session_id):
@@ -1184,8 +1052,6 @@ def accept_terminal_reflection(session_id: str, *, durable_disposition: str = "n
     if not isinstance(entry["receiptHash"], str):
         return False
     return append_entry(session_id, entry)
-
-
 def _compact_controller_path(controller: object) -> str:
     raw = str(controller)
     try:
@@ -1195,8 +1061,6 @@ def _compact_controller_path(controller: object) -> str:
     if not rel.startswith("..") and len(rel) < len(raw):
         return rel
     return raw
-
-
 def _tool_controller_for(controller: object) -> object:
     cpath = Path(str(controller))
     if cpath.name == "tool.py":
@@ -1210,12 +1074,9 @@ def _tool_controller_for(controller: object) -> object:
         if cand.is_file() and not cand.is_symlink():
             return cand
     return controller
-
-
 def recovery_command(controller: object, session_id: str, checkpoint: dict) -> str:
     """Copy-pasteable receipt command for the pending checkpoint (#6978, #677, #836)."""
     import shlex
-
     cmd_ctrl = _tool_controller_for(controller)
     compact = _compact_controller_path(cmd_ctrl)
     sub = ["reflection", "receipt"] if Path(str(cmd_ctrl)).name == "tool.py" else ["receipt"]
@@ -1233,8 +1094,6 @@ def recovery_command(controller: object, session_id: str, checkpoint: dict) -> s
             "--outcome '<res>'",
         ]
     )
-
-
 def recovery_message(controller: object, session_id: str, checkpoint: dict) -> str:
     """Block text that leads with the compact command before host truncation (~240 chars)."""
     cmd = recovery_command(controller, session_id, checkpoint)
@@ -1248,8 +1107,6 @@ def recovery_message(controller: object, session_id: str, checkpoint: dict) -> s
         f"The gate executed `{controller}`. "
         f"Ledger: {path} ({env_src})."
     )
-
-
 def quick_receipt(arguments: argparse.Namespace, session_id: str) -> dict:
     """Build a receipt for the pending checkpoint from short flags."""
     checkpoint = pending_checkpoint(session_id)
@@ -1268,8 +1125,6 @@ def quick_receipt(arguments: argparse.Namespace, session_id: str) -> dict:
         "proofOutcome": arguments.outcome,
         "durableDisposition": arguments.disposition,
     }
-
-
 def _safe_text(name: str, value: object, *, allow_github_issue: bool = False) -> str:
     rendered = str(value or "").strip()
     if not _SAFE_TEXT.fullmatch(rendered):
@@ -1278,8 +1133,6 @@ def _safe_text(name: str, value: object, *, allow_github_issue: bool = False) ->
     if (not issue_url and _ABSOLUTE_PATH.search(rendered)) or _SECRET.search(rendered):
         raise ValueError(f"{name} contains forbidden path or credential-shaped text")
     return rendered
-
-
 def _validate_receipt_shape(receipt: dict) -> None:
     allowed_fields = {
         "schemaVersion", "taskId", "trigger", "failureFingerprints",
@@ -1293,8 +1146,6 @@ def _validate_receipt_shape(receipt: dict) -> None:
         raise ValueError("receipt contains unknown fields: " + ", ".join(sorted(unknown)))
     if receipt.get("schemaVersion") != SCHEMA_VERSION:
         raise ValueError(f"schemaVersion must be {SCHEMA_VERSION}")
-
-
 def _validate_receipt_context(session_id: str, receipt: dict) -> tuple[dict | None, str]:
     checkpoint = pending_checkpoint(session_id)
     trigger = str(receipt.get("trigger", ""))
@@ -1309,8 +1160,6 @@ def _validate_receipt_context(session_id: str, receipt: dict) -> tuple[dict | No
         if elapsed is None or elapsed <= 3600:
             raise ValueError("long-session-completion requires elapsed time over one hour")
     return checkpoint, trigger
-
-
 def _bridge_receipt_to_retro_ledger(
     session_id: str,
     entry: dict,
@@ -1364,8 +1213,6 @@ def _bridge_receipt_to_retro_ledger(
         )
     except Exception:
         return None
-
-
 def record_receipt(
     session_id: str,
     receipt: dict,
@@ -1467,9 +1314,6 @@ def record_receipt(
         raise OSError("could not append reflection receipt")
     _bridge_receipt_to_retro_ledger(session_id, entry, project=project)
     return entry
-
-
-
 def has_research_preflight(session_id: str) -> bool:
     """True when the session ledger already recorded research-preflight (#5583)."""
     if not isinstance(session_id, str) or not session_id.strip():
@@ -1487,8 +1331,6 @@ def has_research_preflight(session_id: str) -> bool:
         if isinstance(entry, dict) and entry.get("kind") == "research-preflight":
             return True
     return False
-
-
 def record_research_preflight(session_id: str, note: str = "research-receipt") -> bool:
     """Append a minimal research-preflight marker (zero-LLM; #5583)."""
     if not isinstance(session_id, str) or not session_id.strip():
@@ -1501,8 +1343,6 @@ def record_research_preflight(session_id: str, note: str = "research-receipt") -
             "schemaVersion": SCHEMA_VERSION,
         },
     )
-
-
 def _bind_option_values(argv: list[str], flags: tuple[str, ...]) -> list[str]:
     """Join ``--flag value`` when value looks like an option.
 
@@ -1524,8 +1364,6 @@ def _bind_option_values(argv: list[str], flags: tuple[str, ...]) -> list[str]:
         bound.append(item)
         index += 1
     return bound
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
@@ -1635,7 +1473,5 @@ def main(argv: list[str] | None = None) -> int:
     out.update(ledger_meta)
     print(json.dumps(out, separators=(",", ":"), sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

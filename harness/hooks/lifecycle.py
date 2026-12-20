@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Shared lifecycle context, dispatch, and protocol for every launcher."""
-
 from __future__ import annotations
-
 import contextlib
 import os
 import io
@@ -12,7 +10,6 @@ import sys
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
-
 def _ce_loader_mod():
     try:
         from hooks import _part_loader
@@ -30,26 +27,16 @@ def _ce_loader_mod():
                 sys.path.insert(0, _h)
             import _part_loader
             return _part_loader
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
-
 def _overlay_module(name: str) -> Path:
     """Prefer runtime/<name> at the tree root; fall back to a flat file."""
     tree = Path(__file__).resolve().parents[1]
     nested = tree / "runtime" / name
     return nested if nested.is_file() else tree / name
-
-
 def _repo_layout_module() -> Path:
     """Locator for runtime/repo_layout.py dual-layout helpers."""
     return _overlay_module("repo_layout.py")
-
-
-
 COMPANION_NAMES = ("caveman", "ponytail")
 ADVISORY_COMPANION_NAMES = ("icm-architect",)
 # Hard budget for SessionStart additionalContext (#5580).
@@ -89,8 +76,6 @@ TOKEN_BUDGET_MODES = {
         ),
     },
 }
-
-
 def _context_budget_info(
     environ: Mapping[str, str] | None = None,
     project: Path | None = None,
@@ -99,14 +84,11 @@ def _context_budget_info(
     if not path.is_file():
         return {"enabled": False, "window": None, "threshold": 256000, "source": "unknown", "line": ""}
     import importlib.util as _ilu
-
     try:
         module = _ce_load_module("ce_context_budget_lc", path)
         return module.detect_context_budget(project, environ=environ)
     except Exception:  # nosec B110 - lifecycle must stay resilient
         return {"enabled": False, "window": None, "threshold": 256000, "source": "unknown", "line": ""}
-
-
 def resolve_token_budget_mode(
     environ: Mapping[str, str] | None = None,
     project: Path | None = None,
@@ -123,16 +105,12 @@ def resolve_token_budget_mode(
     if _context_budget_info(env, project).get("enabled"):
         return "ultra-lean"
     return TOKEN_BUDGET_DEFAULT
-
-
 def token_budget_guidance(mode: str | None = None) -> str:
     """Return the compact guidance string for a mode (fixture + SessionStart)."""
     selected = mode or TOKEN_BUDGET_DEFAULT
     if selected not in TOKEN_BUDGET_MODES:
         selected = TOKEN_BUDGET_DEFAULT
     return str(TOKEN_BUDGET_MODES[selected]["guidance"])
-
-
 # Triage (blast radius) → default token budget when env unset (#5621).
 # Env CHAOS_ENGINE_TOKEN_BUDGET remains the owner override.
 TRIAGE_TO_TOKEN_BUDGET = {
@@ -141,9 +119,6 @@ TRIAGE_TO_TOKEN_BUDGET = {
     "module": "balanced",
     "public-contract": "deep",
 }
-
-
-
 def triage_token_budget(triage: str | None) -> str:
     """Map triage blast-radius label to the default token budget mode."""
     raw = str(triage or "").strip().casefold().replace("_", "-").replace(" ", "-")
@@ -157,8 +132,6 @@ def triage_token_budget(triage: str | None) -> str:
     }
     raw = aliases.get(raw, raw)
     return TRIAGE_TO_TOKEN_BUDGET.get(raw, TOKEN_BUDGET_DEFAULT)
-
-
 ULTRA_SELECTOR = (
     "ChaosEngine companion intensity: caveman=ultra; ponytail=ultra. "
     "Off only: stop caveman, stop ponytail, or normal mode."
@@ -208,16 +181,12 @@ _CLAUDE_DENY_EXIT = frozenset({
     "PermissionRequest",
 })
 HOOK_PROTOCOL_ERROR = "Lifecycle hook produced invalid JSON output."
-
-
 def _skill_relatives(name: str) -> tuple[str, ...]:
     return (
         f"vendor/{name}/skills/{name}/SKILL.md",
         f"plugins/{name}/skills/{name}/SKILL.md",
         f"{name}/skills/{name}/SKILL.md",
     )
-
-
 def _search_roots() -> list[Path]:
     here = Path(__file__).resolve().parent
     candidates = [here, *here.parents]
@@ -228,8 +197,6 @@ def _search_roots() -> list[Path]:
     if cwd is not None:
         candidates.extend((cwd, *cwd.parents))
     return list(dict.fromkeys(candidates))
-
-
 def _workspace_locator(path: Path) -> str:
     """Return a companion path resolvable from the active project root."""
     anchors = (
@@ -256,8 +223,6 @@ def _workspace_locator(path: Path) -> str:
             rel = rel[len("harness/"):]
         return rel
     return path.as_posix()
-
-
 SESSION_START_LEAN_MAX_BYTES = 600
 TOOL_OUTPUT_LOCATOR = "tool-output: ready; python3 .chaos-engine/tool.py output-search QUERY"
 COMPANION_CARDS = {
@@ -265,8 +230,6 @@ COMPANION_CARDS = {
     "ponytail": "companions/style-card.md",
     "radio_silence": "companions/style-card.md",
 }
-
-
 def _locate(relatives: tuple[str, ...]) -> str | None:
     for root in _search_roots():
         for relative in relatives:
@@ -274,8 +237,6 @@ def _locate(relatives: tuple[str, ...]) -> str | None:
             if path.is_file():
                 return _workspace_locator(path)
     return None
-
-
 def stopped_companion_names(text: str) -> frozenset[str]:
     """Ultra cards stay on until ``stop caveman``, ``stop ponytail``, ``stop radio silence``, ``verbose mode``, or ``normal mode``."""
     folded = str(text or "").casefold()
@@ -289,8 +250,6 @@ def stopped_companion_names(text: str) -> frozenset[str]:
     if "stop radio silence" in folded or "verbose mode" in folded:
         stopped.add("radio_silence")
     return frozenset(stopped)
-
-
 def _state_root() -> Path:
     """Resolve the workspace root so hooks run from `.agents/` never write inside `.agents/`."""
     env_proj = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
@@ -303,45 +262,32 @@ def _state_root() -> Path:
     if cwd.name == ".agents" and (cwd.parent / ".chaos-engine").is_dir():
         return cwd.parent
     return cwd
-
-
 _USER_PATHS_LC_MOD: object | None = None
-
-
 def _user_paths_lc():
     global _USER_PATHS_LC_MOD
     if _USER_PATHS_LC_MOD is not None:
         return _USER_PATHS_LC_MOD
     import importlib.util as _ilu
-
     path = _overlay_module("user_paths.py")
     if path.is_file():
         mod = _ce_load_module("ce_user_paths_lc", path)
         _USER_PATHS_LC_MOD = mod
         return mod
     return None
-
-
 def _workspace_state_lc(root: Path) -> Path:
     mod = _user_paths_lc()
     if mod is not None:
         return mod.workspace_state_dir(Path(root))
     return Path(root) / ".chaos-engine-state"
-
-
 def _rewrite_cli_lc(text: str, project: Path | None = None) -> str:
     mod = _user_paths_lc()
     target = Path(project) if project is not None else _state_root()
     if mod is not None and hasattr(mod, "rewrite_cli_paths"):
         return mod.rewrite_cli_paths(text, project=target)
     return text
-
-
 def _companion_opt_out_path(session_id: str) -> Path:
     safe = "".join(character for character in str(session_id) if character.isalnum() or character in "-_")[:80]
     return _workspace_state_lc(_state_root()) / "companion-opt-out" / (safe or "session")
-
-
 def record_companion_opt_out(session_id: str, text: str) -> frozenset[str]:
     """Remember a stop phrase for this session. A later SessionStart reads it."""
     stopped = stopped_companion_names(text)
@@ -353,8 +299,6 @@ def record_companion_opt_out(session_id: str, text: str) -> frozenset[str]:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(" ".join(sorted(current)) + "\n", encoding="utf-8")
     return frozenset(current)
-
-
 def read_stopped_companions(session_id: str) -> frozenset[str]:
     path = _companion_opt_out_path(session_id)
     try:
@@ -362,8 +306,6 @@ def read_stopped_companions(session_id: str) -> frozenset[str]:
     except OSError:
         return frozenset()
     return frozenset(part for part in text.split() if part in COMPANION_CARDS)
-
-
 _PILLARS_ABSENT = "no brain-map.md"
 ESSENTIAL_PILLARS_BLOCK = (
     "caveman=ultra(prose humans,fragments bot-to-bot); "
@@ -373,8 +315,6 @@ ESSENTIAL_PILLARS_BLOCK = (
     'MemPalace retrieve --store mempalace "<q>"; Memory memory query "<c>"\n'
     "skills/chaos-engine/SKILL.md, skills/brain-retrieval/SKILL.md"
 )
-
-
 def _essential_pillars_block(
     stopped: frozenset[str] = frozenset(),
     project: Path | None = None,
@@ -396,8 +336,6 @@ def _essential_pillars_block(
         + "skills/chaos-engine/SKILL.md, skills/brain-retrieval/SKILL.md",
         project,
     )
-
-
 def active_pillars(session_id: str = "") -> tuple[str, ...]:
     """Return active ChaosEngine pillars for this session, respecting companion opt-outs."""
     stopped = read_stopped_companions(session_id)
@@ -410,18 +348,13 @@ def active_pillars(session_id: str = "") -> tuple[str, ...]:
         pillars.append("radio-silence")
     pillars.extend(("graphify", "mempalace", "memory"))
     return tuple(pillars)
-
-
 def _entry_gate():
     import importlib.util
-
     path = Path(__file__).resolve().with_name("entry_gate.py")
     if not path.is_file():
         return None
     module = _ce_load_module("ce_entry_gate_lifecycle", path)
     return module
-
-
 def stamp_cards_loaded(session_id: str = "", project: Path | None = None) -> None:
     """CLI twin of `tool.py entry --full`: SessionStart re-injects the cards, so write the same load stamp."""
     installed = Path(__file__).resolve().parents[1]
@@ -458,8 +391,6 @@ def stamp_cards_loaded(session_id: str = "", project: Path | None = None) -> Non
     if not stamp_mod.has_stamp_gate(installed):
         return
     stamp_mod.write_entry_stamp(installed, " ".join(f"stop {name}" for name in sorted(stopped)))
-
-
 def _tool_output_store():
     cached = getattr(_tool_output_store, "module", None)
     if cached is not None:
@@ -468,12 +399,9 @@ def _tool_output_store():
     if not path.is_file():
         return None
     import importlib.util
-
     module = _ce_load_module("ce_tool_output_store_locator", path)
     _tool_output_store.module = module
     return module
-
-
 def _tool_output_locator(project: Path | None = None) -> str:
     """One stable line when the project store has a row. Absent store adds nothing."""
     with contextlib.suppress(Exception):
@@ -482,8 +410,6 @@ def _tool_output_locator(project: Path | None = None) -> str:
         if module is not None and module.has_row(target):
             return _rewrite_cli_lc(TOOL_OUTPUT_LOCATOR, project)
     return ""
-
-
 def _wake_pack_module():
     cached = getattr(_wake_pack_module, "module", None)
     if cached is not None:
@@ -492,12 +418,9 @@ def _wake_pack_module():
     if not path.is_file():
         return None
     import importlib.util
-
     module = _ce_load_module("ce_wake_pack_locator", path)
     _wake_pack_module.module = module
     return module
-
-
 def _env_memory_hints(max_bytes: int = 480) -> str:
     """Pre-task OS/shell/tools memory index hints (#205). Returns '' when absent or unmatched."""
     if max_bytes <= 0:
@@ -507,8 +430,6 @@ def _env_memory_hints(max_bytes: int = 480) -> str:
         if module is not None and hasattr(module, "env_memory_hints"):
             return str(module.env_memory_hints(_state_root(), max_bytes=max_bytes) or "")
     return ""
-
-
 def _identity_match() -> tuple[str, Path] | None:
     """Return the workspace locator and file for the first identity.md found."""
     for root in _search_roots():
@@ -520,15 +441,11 @@ def _identity_match() -> tuple[str, Path] | None:
             except OSError:
                 continue
     return None
-
-
 def _read_identity(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return None
-
-
 def _identity_principle_lines(text: str, *, compact: bool, ultra_lean: bool = False) -> str:
     """Truth and Principles bullets. Ultra-lean trims Principles to keep context smaller than deep."""
     cleaned = _HTML_COMMENT.sub("", text)
@@ -552,16 +469,10 @@ def _identity_principle_lines(text: str, *, compact: bool, ultra_lean: bool = Fa
     if compact or ultra_lean:
         rendered = _LINK_TARGET.sub(r"\1", rendered)
     return rendered
-
-
 def _identity_over_soft(rendered: str) -> bool:
     return len(rendered.encode("utf-8")) // 4 > _SESSION_START_SOFT_TOKENS
-
-
 def _identity_over_hard(rendered: str) -> bool:
     return len(rendered.encode("utf-8")) > SESSION_START_MAX_BYTES
-
-
 def _identity_context_block(
     base: str,
     suffix: str = "",
@@ -599,15 +510,12 @@ def _identity_context_block(
             continue
         return block
     return fallback
-
-
 def _pinned_release_fetcher():
     """Env pin or feed. None when the check should use the network fetcher."""
     feed = os.environ.get("CHAOS_ENGINE_RELEASE_FEED", "").strip()
     pinned = os.environ.get("CHAOS_ENGINE_RELEASE_VERSION", "").strip()
     if not feed and not pinned:
         return None
-
     def fetcher():
         if feed:
             payload = Path(feed).read_text(encoding="utf-8")
@@ -616,19 +524,13 @@ def _pinned_release_fetcher():
             except json.JSONDecodeError:
                 return payload.strip()
         return pinned
-
     return fetcher
-
-
 def _user_update_state_root(project: Path | None) -> Path:
     try:
         from runtime import user_paths
-
         return Path(user_paths.state_dir())
     except Exception:
         return _workspace_state_lc(project if project is not None else _state_root())
-
-
 def _note_session_start_update(
     session_id: str = "",
     hook_event: str = "",
@@ -680,8 +582,6 @@ def _note_session_start_update(
     if isinstance(status, str) and status.startswith("update confirmed:"):
         return "ChaosEngine " + status
     return ""
-
-
 def _note_payload_freshness(
     hook_event: str = "",
     project: Path | None = None,
@@ -705,8 +605,6 @@ def _note_payload_freshness(
     except Exception:
         return ""
     return ""
-
-
 def first_prompt_daily_update_line(
     project: Path | None = None,
     *,
@@ -716,8 +614,6 @@ def first_prompt_daily_update_line(
     if hook_event not in {"UserPromptSubmit", "PreInvocation", "SessionStart"}:
         return ""
     return _note_session_start_update(session_id="", hook_event=hook_event, project=project)
-
-
 def session_shaft_line(project: Path | None = None, *, trigger: str = "session-start") -> str:
     """Auto-check/provision SHAFT agentic tools on SessionStart/prompt #1; empty in non-SHAFT projects."""
     target_proj = project if project is not None else _state_root()
@@ -737,8 +633,6 @@ def session_shaft_line(project: Path | None = None, *, trigger: str = "session-s
                     return str(fmt(res, target_proj) or "")
             break
     return ""
-
-
 def _core_commit_drift_line() -> str:
     """One SessionStart line when the overlay pin and host receipt commits differ."""
     root = _state_root()
@@ -753,8 +647,6 @@ def _core_commit_drift_line() -> str:
     if not isinstance(pinned, str) or not isinstance(recorded, str) or pinned == recorded:
         return ""
     return f"coreCommit drift: manifest {pinned} receipt {recorded}"
-
-
 def _overlay_marker_lines(project: Path | None, max_bytes: int = 240) -> str:
     """Bounded cross-OS/cross-provider instruction marker lines from user overlay."""
     if project is None:
@@ -778,8 +670,6 @@ def _overlay_marker_lines(project: Path | None, max_bytes: int = 240) -> str:
         kept.append(line)
         used += size
     return "\n".join(kept)
-
-
 def _brain_map_card(project: Path | None) -> str:
     """Precomputed brain map plus a three-line cheat sheet. No subprocess."""
     root = project if project is not None else Path.cwd()
@@ -796,8 +686,6 @@ def _brain_map_card(project: Path | None) -> str:
         + "\nWhy: tool.py retrieve --store mempalace \"<question>\""
         + "\nRule: tool.py memory query \"<constraint>\""
     )
-
-
 def _launch_plan_pane(project: Path, session_id: str = "") -> None:
     """SessionStart and SubagentStart: zero-token plan watch pane. Never raises."""
     path = _overlay_module("plan_pane.py")
@@ -806,8 +694,6 @@ def _launch_plan_pane(project: Path, session_id: str = "") -> None:
     import importlib.util
     module = _ce_load_module("ce_plan_pane_launch", path)
     module.maybe_launch_watch_pane(project, session_id=str(session_id or "").strip())
-
-
 def session_start_context(
     token: str | None,
     activation: str,
@@ -1053,30 +939,20 @@ def session_start_context(
         counters_path = _overlay_module("learning_counters.py")
         if counters_path.is_file():
             import importlib.util as _ilu
-
             _mod = _ce_load_module("ce_learning_counters_ss", counters_path)
             _mod.record_session_start_bytes(len(rendered.encode("utf-8")))
     return rendered
-
-
 def _reject_json_constant(value: str):
     raise ValueError(f"non-standard JSON constant: {value}")
-
-
 def _strict_json_loads(rendered: str):
     return json.loads(rendered, parse_constant=_reject_json_constant)
-
-
 def _dedupe_module():
     import importlib.util
-
     path = Path(__file__).resolve().with_name("hook_dedupe.py")
     if not path.is_file():
         return None
     module = _ce_load_module("ce_hook_dedupe", path)
     return module
-
-
 def resolve_project_root(start: Path | str | None = None) -> Path:
     """Resolve the project root, walking up out of `.chaos-engine` or `.chaos-engine-state`."""
     if start is not None and str(start).strip():
@@ -1106,29 +982,19 @@ def resolve_project_root(start: Path | str | None = None) -> Path:
         ):
             return candidate
     return current
-
-
 def _event_project(event: dict) -> Path:
     raw = event.get("cwd")
     if isinstance(raw, str) and raw.strip():
         return resolve_project_root(raw)
     return resolve_project_root(Path.cwd())
-
-
 def _event_session(event: dict) -> str:
     value = event.get("session_id") or event.get("sessionId") or ""
     return value.strip() if isinstance(value, str) else ""
-
-
 def _event_tool_call(event: dict) -> str:
     value = event.get("tool_call_id") or event.get("tool_use_id") or event.get("toolUseId") or ""
     return value.strip() if isinstance(value, str) else ""
-
-
 def _user_hook_layer() -> bool:
     return os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user"
-
-
 def _deduped_tool_call(event: dict, event_name: str, host: str) -> bool:
     if event_name not in {"PreToolUse", "PostToolUse"}:
         return False
@@ -1142,8 +1008,6 @@ def _deduped_tool_call(event: dict, event_name: str, host: str) -> bool:
         _event_project(event), host=host, event_name=event_name,
         session_id=_event_session(event) or None, tool_call_id=call, content_digest="",
     ))
-
-
 def _deduped_start(event: dict, event_name: str, host: str, output: dict) -> bool:
     if event_name not in {"SessionStart", "SubagentStart", "UserPromptSubmit"}:
         return False
@@ -1156,13 +1020,9 @@ def _deduped_start(event: dict, event_name: str, host: str, output: dict) -> boo
         session_id=_event_session(event) or None, tool_call_id=None,
         content_digest=module.digest_of(output), layer=layer,
     ))
-
-
 def _write_json(output: dict, stream=None) -> None:
     target = sys.stdout if stream is None else stream
     target.write(json.dumps(output, separators=(",", ":"), allow_nan=False) + "\n")
-
-
 def _reason_text(payload: object) -> str:
     if not isinstance(payload, dict):
         return ""
@@ -1176,31 +1036,20 @@ def _reason_text(payload: object) -> str:
         if nested:
             return nested
     return ""
-
-
 _PRETOOL_FAIL_CLOSED = frozenset({"PreToolUse", "preToolUse", "BeforeTool"})
 _BLOCKED_FALLBACK = "Blocked by ChaosEngine."
-
-
 def _pretool_stdin_event() -> str:
     return os.environ.get("CHAOS_ENGINE_HOOK_EVENT", "").strip()
-
-
 def _emit_hook_output(output: dict, result: int, host: str) -> None:
     # Claude json.loads the whole stderr. Other exit-2 hosts need a plain reason.
     if result == 2 and host != "claude":
         print(_reason_text(output) or _BLOCKED_FALLBACK, file=sys.stderr)
     _write_json(output, sys.stderr if host == "claude" and result == 2 else sys.stdout)
-
-
 _CWD_UNAVAILABLE_REASON = (
     "repository working directory unavailable; restore the original mount or checkout, then retry"
 )
-
-
 def _is_mount_unavailable(error: BaseException) -> bool:
     import errno as _errno
-
     if isinstance(error, OSError) and error.errno in {
         getattr(_errno, "ENOTCONN", 107),
         getattr(_errno, "ESTALE", 116),
@@ -1208,19 +1057,14 @@ def _is_mount_unavailable(error: BaseException) -> bool:
         return True
     low = str(error or "").casefold()
     return "transport endpoint is not connected" in low or "stale file handle" in low
-
-
 def _format_cwd_unavailable_reason(error: BaseException | None = None) -> str:
     import errno as _errno
-
     if isinstance(error, OSError):
         code = _errno.errorcode.get(error.errno, f"errno {error.errno}") if error.errno else type(error).__name__
         filename = getattr(error, "filename", None)
         cwd_label = str(filename) if filename else "<unavailable>"
         return f"{_CWD_UNAVAILABLE_REASON} (cwd={cwd_label!r}, reason={code})"
     return _CWD_UNAVAILABLE_REASON
-
-
 def _protocol_failure_reason(event_name: str, error: BaseException) -> str:
     """Name a delete-guard or mount-disconnect failure before the callback returns JSON."""
     if _is_mount_unavailable(error):
@@ -1229,14 +1073,10 @@ def _protocol_failure_reason(event_name: str, error: BaseException) -> str:
         return ""
     detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
     return "Delete guard (#489): " + detail
-
-
 def _fail_closed_pretool(reason: str) -> int:
     host = os.environ.get("CHAOS_ENGINE_HOST", "").strip().lower()
     _emit_hook_output({"decision": "block", "reason": reason}, 2, host)
     return 2
-
-
 def _native_event_name(raw_event: Mapping[str, object]) -> str:
     """Host event name before canonical aliases. SubagentStart must survive."""
     for key in ("hook_event_name", "hookEventName"):
@@ -1244,14 +1084,11 @@ def _native_event_name(raw_event: Mapping[str, object]) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return ""
-
-
 def _call_adapt(adapt_output, output: dict, event_name: str, host: str, native_event: str):
     """Pass native_event only when the adapter accepts that keyword."""
     code = getattr(adapt_output, "__code__", None)
     if code is None:
         import inspect
-
         try:
             parameters = inspect.signature(adapt_output).parameters
         except (TypeError, ValueError):
@@ -1264,8 +1101,6 @@ def _call_adapt(adapt_output, output: dict, event_name: str, host: str, native_e
     if accepts_native:
         return adapt_output(output, event_name, host, native_event=native_event)
     return adapt_output(output, event_name, host)
-
-
 def run_hook_protocol(
     raw: str,
     callbacks: Mapping[str, Callable[[dict, str], int]],

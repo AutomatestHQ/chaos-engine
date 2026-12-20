@@ -39,9 +39,7 @@ State: ``$CHAOS_ENGINE_TASKS_DIR`` or ``~/.local/state/chaos-engine/tasks``,
 one ``TASK.jsonl`` per task, outside any worktree so it survives cleanup.
 Stdlib only.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -52,7 +50,6 @@ import subprocess  # nosec B404 - fixed git argv only.
 import sys
 import time
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -62,8 +59,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
 DEFAULT_BUDGET_MINUTES = 35
 BUDGET_WARN_MINUTES = 5
@@ -74,7 +69,6 @@ KIND_BUDGET_MINUTES = {
     "testrun": 90.0,
     "test_run": 90.0,
 }
-
 # Evidence that the task is a real test run (not a budget-bypass label).
 # Strip leading env assignments / cd && chains, then require a runner at argv[0].
 TEST_RUN_LEAD_RE = re.compile(
@@ -129,14 +123,10 @@ _CANON_TICKET_RE = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$")
 _LOCAL_TICKET_RE = re.compile(r"^#?(\d+)$")
 _BRANCH_TICKET_RE = re.compile(r"(?:^|[/\-_])(?:issue|gh|ticket|fix|feat)[/\-_](\d+)(?:$|[/\-_])", re.I)
 _GIT_REMOTE_REPO_RE = re.compile(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", re.I)
-
-
 def _norm_repo(r: str) -> str:
     s = str(r or "").strip().removesuffix(".git").strip("/")
     s = m.group(1) if (m := _GIT_REMOTE_REPO_RE.search(s)) else s
     return s if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", s) else ""
-
-
 def _read_git_meta(wd: str | Path | None) -> tuple[str, str, str]:
     if not wd: return "", "", ""
     cur, gd, repo_root = Path(wd).resolve(), None, None
@@ -172,15 +162,11 @@ def _read_git_meta(wd: str | Path | None) -> tuple[str, str, str]:
             except (OSError, json.JSONDecodeError, AttributeError): pass
             if wt: break
     return rp, br, wt
-
-
 def normalize_ticket_key(raw: str | None, repo: str = "") -> str:
     t = str(raw or "").strip()
     if not t or t.upper() == UNTRACKED_TICKET: return UNTRACKED_TICKET
     if (m := _CANON_TICKET_RE.match(t)) or (m := _ISSUE_URL_RE.search(t)): return f"{m.group(1)}#{m.group(2)}"
     return f"{nr}#{m.group(1)}" if ((m := _LOCAL_TICKET_RE.match(t)) and (nr := _norm_repo(repo))) else UNTRACKED_TICKET
-
-
 def resolve_ticket_key(*, explicit: str = "", task: str = "", branch: str = "", workdir: str | Path | None = None, repo: str = "") -> str:
     gr, gb, wt = _read_git_meta(workdir); er = _norm_repo(repo) or gr
     for c in (explicit, os.environ.get("CHAOS_ENGINE_TICKET", ""), wt):
@@ -189,8 +175,6 @@ def resolve_ticket_key(*, explicit: str = "", task: str = "", branch: str = "", 
         for r in reversed(entries(task)):
             if (tk := normalize_ticket_key(str(r.get("ticket_key") or ""), er)) != UNTRACKED_TICKET: return tk
     return f"{er}#{m.group(1)}" if ((m := _BRANCH_TICKET_RE.search(branch or gb)) and er) else UNTRACKED_TICKET
-
-
 def inherit_subagent_ticket(parent_id: str = "", *, session_id: str = "", workdir: str | Path | None = None, task: str = "", ticket: str = "", repo: str = "", state_dir: Path | None = None) -> str:
     p = (Path(state_dir) if state_dir is not None else tasks_root()) / "session-tickets.json"
     aio = _ce_load_module("_ce_task_ledger_atomic_io", Path(__file__).resolve().with_name("atomic_io.py"), cache=True)
@@ -218,8 +202,6 @@ def inherit_subagent_ticket(parent_id: str = "", *, session_id: str = "", workdi
                     aio.atomic_write_json(p, cur_tbl, indent=None, sort_keys=True)
         except OSError: pass
     return tk
-
-
 def tasks_root(project: Path | None = None) -> Path:
     override = os.environ.get("CHAOS_ENGINE_TASKS_DIR")
     if override:
@@ -235,7 +217,6 @@ def tasks_root(project: Path | None = None) -> Path:
                 return state / "tasks"
     try:
         from runtime.user_paths import home_dir
-
         home = home_dir(strict=True)
     except (ImportError, RuntimeError, OSError):
         home_raw = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
@@ -246,16 +227,12 @@ def tasks_root(project: Path | None = None) -> Path:
             return Path(state_dir) / "tasks" if state_dir else Path.cwd() / ".chaos-engine-state" / "tasks"
     base = os.environ.get("XDG_STATE_HOME") or str(home / ".local" / "state")
     return Path(base) / "chaos-engine" / "tasks"
-
-
 def _continuation_gate():
     """Load hooks/continuation_gate.py cleanly from source or installed layout."""
     name = "chaos_engine_continuation_gate"
     if (module := sys.modules.get(name)) is not None: return module
     path = Path(__file__).resolve().parents[1] / "hooks" / "continuation_gate.py"
     return _ce_load_module(name, path, cache=True) if path.is_file() else None
-
-
 def _resolve_workdir(name: str, given: str = "") -> Path:
     if given:
         return Path(os.path.abspath(os.path.expanduser(given)))
@@ -263,8 +240,6 @@ def _resolve_workdir(name: str, given: str = "") -> Path:
     if recorded:
         return Path(recorded)
     return Path.cwd()
-
-
 def _sync_scratchpad(name: str) -> None:
     """Atomically write TASK.scratch.md (<=60 lines) beside TASK.jsonl (#495 REQ-4)."""
     cg = _continuation_gate()
@@ -302,14 +277,10 @@ def _sync_scratchpad(name: str) -> None:
     try:
         cg.write_scratchpad_atomic(tasks_root(), name, goal=goal, current_item=current_item, decisions=decisions, files_touched=files_touched, last_check_tail=last_tail, next_action=next_action)
     except OSError: pass
-
-
 def ledger(name: str) -> Path:
     if not NAME_RE.match(name):
         raise ValueError(f"invalid task name: {name!r}")
     return tasks_root() / f"{name}.jsonl"
-
-
 def entries(name: str) -> list[dict]:
     path = ledger(name)
     if not path.is_file():
@@ -321,8 +292,6 @@ def entries(name: str) -> list[dict]:
         except json.JSONDecodeError:
             continue
     return rows
-
-
 def _resolve_env_session_id(explicit: str = "") -> str:
     text = str(explicit or "").strip()
     if text: return text
@@ -333,8 +302,6 @@ def _resolve_env_session_id(explicit: str = "") -> str:
                 return resolver(explicit)
         except (OSError, ImportError, AttributeError, RuntimeError, ValueError, TypeError): pass
     return next((v for k in ("CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID") if (v := os.environ.get(k, "").strip())), "")
-
-
 def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action: str = "",
            start: bool = False, now: float | None = None, spec: str = "", kind: str = "",
            workdir: str = "", head: str = "", prereqs: list[str] | None = None,
@@ -350,11 +317,7 @@ def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action:
     path = ledger(name); path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle: handle.write(json.dumps(row, separators=(",", ":")) + "\n")
     _sync_scratchpad(name); return row
-
-
 ITEM_STATUSES = ("todo", "in-progress", "pr", "merged", "blocked", "skipped", "done", "dropped")
-
-
 def record_item(
     name: str, item: str, *, group: str = "", status: str = "todo", note: str = "",
     now: float | None = None, files: list[str] | None = None, goal: str = "",
@@ -442,8 +405,6 @@ def record_item(
     path = ledger(name); path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle: handle.write(json.dumps(row, separators=(",", ":")) + "\n")
     _sync_scratchpad(name); return row
-
-
 def items(name: str) -> dict[str, dict]:
     """Latest row per delivery item, in first-recorded order."""
     latest: dict[str, dict] = {}
@@ -452,21 +413,15 @@ def items(name: str) -> dict[str, dict]:
             merged = {**latest.get(row["item"], {}), **row}
             latest[row["item"]] = merged
     return latest
-
-
 DOING_CAP = 1
 BRANCH_CAP = 1
 OPEN_PR_CAP = 1
 _DONE_STATUSES = frozenset({"merged", "done", "skipped"})
 _DOING_STATUSES = frozenset({"in-progress", "doing"})
 _OPEN_PR_STATUSES = frozenset({"pr", "review", "in-progress", "doing"})
-
-
 def _status_head(row: dict) -> str:
     raw = str(row.get("status") or row.get("column") or "")
     return raw.split(":", 1)[0].strip().casefold()
-
-
 def _ledger_rows(document: object) -> list:
     if isinstance(document, dict):
         rows = document.get("items")
@@ -476,8 +431,6 @@ def _ledger_rows(document: object) -> list:
     if isinstance(document, list):
         return document
     return []
-
-
 def ledger_wip(document: object) -> dict:
     """Read a delivery-ledger JSON object or item list and report WIP counts.
 
@@ -499,8 +452,6 @@ def ledger_wip(document: object) -> dict:
         if pr and status in _OPEN_PR_STATUSES:
             prs.add(pr)
     return {"items": doing, "branches": len(branches), "openPrs": len(prs)}
-
-
 def wip_gate(*, doing: int, branches: int, open_prs: int, waiver: str = "") -> dict:
     """Fail closed over the per-stream caps.
 
@@ -517,26 +468,18 @@ def wip_gate(*, doing: int, branches: int, open_prs: int, waiver: str = "") -> d
     if open_prs > OPEN_PR_CAP:
         reasons.append("wip-open-pr-cap")
     return {"ok": not reasons, "reasons": reasons, "waiverAccepted": bool(ignored) and False}
-
-
 def wip_from_ledger(document: object, *, waiver: str = "") -> dict:
     """Machine-checked WIP view plus the fail-closed gate."""
     counts = ledger_wip(document)
     return {**counts, **wip_gate(doing=counts["items"], branches=counts["branches"], open_prs=counts["openPrs"], waiver=waiver)}
-
-
 def _seconds(value: object) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
         return None
     return int(value)
-
-
 def _span(end: int | None, start: int | None) -> int | str:
     if end is None or start is None or end < start:
         return "unmeasured"
     return end - start
-
-
 def flow_times(item: object) -> dict:
     """Lead is finish minus create. Queue is start minus create. Blocked is recorded."""
     row = item if isinstance(item, dict) else {}
@@ -549,8 +492,6 @@ def flow_times(item: object) -> dict:
         "blockedTimeSeconds": blocked if blocked is not None else "unmeasured",
         "queueTimeSeconds": _span(started, created),
     }
-
-
 def defect_ratchet(document: object) -> dict:
     """A repeated defect type blocks the next item until a preventive check id exists."""
     rows = _ledger_rows(document)
@@ -578,8 +519,6 @@ def defect_ratchet(document: object) -> dict:
         "blocked": blocked,
         "reasons": [f"repeated-defect:{kind}" for kind in blocked],
     }
-
-
 def items_table(name: str) -> str:
     rows = items(name)
     if not rows:
@@ -589,8 +528,6 @@ def items_table(name: str) -> str:
         status = row["status"] + (f" ({row['note']})" if row.get("note") else "")
         lines.append(f"| {item} | {row.get('group', '')} | {status} |")
     return "\n".join(lines)
-
-
 def session_start(rows: list[dict]) -> float | None:
     """Latest `--start` row, or the first row after a gap longer than the host cap (a dead session)."""
     rows = [row for row in rows if "t" in row]
@@ -600,16 +537,11 @@ def session_start(rows: list[dict]) -> float | None:
         if row.get("start") or gap:
             return float(row["t"])
     return float(rows[0]["t"]) if rows else None
-
-
-
 def kind_budget_minutes(kind: str | None) -> float | None:
     """L80: return override minutes for a task kind, or None for default."""
     if not kind:
         return None
     return KIND_BUDGET_MINUTES.get(str(kind).strip().casefold())
-
-
 def test_run_cmd_matches(cmd: str | None) -> bool:
     """True when *cmd* is an argv-shaped test-runner at the command position.
 
@@ -622,8 +554,6 @@ def test_run_cmd_matches(cmd: str | None) -> bool:
     if not rest or TEST_RUN_REJECT_RE.match(rest):
         return False
     return TEST_RUN_CMD_RE.match(rest) is not None
-
-
 def test_run_proof_ok(
     *, task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
     ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
@@ -631,8 +561,6 @@ def test_run_proof_ok(
     """L80: 90-minute test-run budget requires a recorded test-runner command."""
     del ledger_has_test_cmd, test_run_proof, suite_id
     return bool(test_run_cmd_matches(task_cmd) or test_run_cmd_matches(command) or test_run_cmd_matches(cmd))
-
-
 def evaluate_test_run_kind(obs: dict | None) -> dict:
     """Fail-closed policy for kind=test-run budget claims."""
     if not isinstance(obs, dict): return {"ok": False, "hits": ["missing-input"], "error": "obs required"}
@@ -641,8 +569,6 @@ def evaluate_test_run_kind(obs: dict | None) -> dict:
     if not test_run_proof_ok(task_cmd=obs.get("task_cmd") or obs.get("command") or obs.get("cmd"), ledger_has_test_cmd=bool(obs.get("ledger_has_test_cmd")), test_run_proof=bool(obs.get("test_run_proof")), suite_id=obs.get("suite_id")):
         hits.append("test-run-missing-proof")
     return {"ok": not hits, "hits": hits, "error": None if not hits else "L80 test-run budget gate failed"}
-
-
 def resolve_budget_minutes(
     *, kind: str | None = None, minutes: float | None = None, explicit: bool = False,
     task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
@@ -657,8 +583,6 @@ def resolve_budget_minutes(
         proof = test_run_proof_ok(task_cmd=task_cmd, command=command, cmd=cmd, ledger_has_test_cmd=ledger_has_test_cmd, test_run_proof=test_run_proof, suite_id=suite_id)
         return float(DEFAULT_BUDGET_MINUTES) if (abuse or not proof) else float(override)
     return float(minutes) if minutes is not None else float(DEFAULT_BUDGET_MINUTES)
-
-
 def ledger_kind(name: str) -> str | None:
     """Most recent ``kind`` recorded on the task ledger, if any."""
     for row in reversed(entries(name)):
@@ -666,8 +590,6 @@ def ledger_kind(name: str) -> str | None:
         if kind:
             return str(kind)
     return None
-
-
 MIN_VIABLE_TOKEN_BUDGET = 24_000
 BLOCKER_KINDS = ("missing_file", "bad_credential", "silent_tool_failure", "flaky_env", "policy_block")
 def over_budget(name: str, minutes: float, now: float | None = None) -> tuple[bool, float]:
@@ -721,15 +643,11 @@ def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str
  if p.is_symlink()or p.parent.is_symlink():raise ValueError("symlink")
  pr=[ln for ln in(_load_sibling("atomic_io").read_regular_file(p,1048576).decode("utf-8","replace").splitlines()if p.is_file()else[])if ln.strip()]
  _load_sibling("session_token_usage")._w06(p,"\n".join([*pr[-199:],json.dumps(row,sort_keys=True)])+"\n");return row
-
-
 def _handoff():
     """Load the handoff writer by path so a spec-loaded ledger still finds it."""
     name = "chaos_engine_handoff_receipt"
     if (module := sys.modules.get(name)) is not None: return module
     return _ce_load_module(name, Path(__file__).resolve().parent / "handoff_receipt.py", cache=True)
-
-
 def _save_handoff(name: str) -> None:
     """Write the one handoff object from ledger fields. A newer file is left untouched."""
     module, merged = _handoff(), {}
@@ -738,14 +656,10 @@ def _save_handoff(name: str) -> None:
     payload = module.from_step(task=name, head=str(merged.get("head") or "unknown"), branch=str(merged.get("branch") or ""), pr=str(merged.get("pr") or ""), next_step=str(merged.get("next") or "unknown"))
     try: module.write(tasks_root(), name, payload)
     except module.NewerReceiptError: print(f"{name}: newer handoff left untouched", file=sys.stderr)
-
-
 def _handoff_brief(name: str) -> str:
     module = _handoff()
     receipt = module.read(tasks_root(), name)
     return module.resume_from_receipt(receipt).rstrip("\n") if receipt else ""
-
-
 def collapse_planned_stops(rows: list[dict]) -> list[dict]:
     """One row per planned stop. The same reason with no later step is one stop."""
     out: list[dict] = []
@@ -761,15 +675,11 @@ def collapse_planned_stops(rows: list[dict]) -> list[dict]:
             continue
         out.append(row)
     return out
-
-
 def _rewrite_ledger(name: str, rows: list[dict]) -> None:
     path = ledger(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows)
     path.write_text(text, encoding="utf-8")
-
-
 def resume_rows(name: str) -> list[dict]:
     """Rows resume shows. Duplicate planned-stop rows collapse to one."""
     rows = entries(name)
@@ -777,8 +687,6 @@ def resume_rows(name: str) -> list[dict]:
     if collapsed != rows:
         _rewrite_ledger(name, collapsed)
     return collapsed
-
-
 def _skipped_prereqs(rows: list[dict]) -> set[str]:
     """Prereq names already recorded as skipped. Resume must not re-add them."""
     found: set[str] = set()
@@ -796,8 +704,6 @@ def _skipped_prereqs(rows: list[dict]) -> set[str]:
         if row.get("step"):
             found.add(str(row["step"]).strip().casefold())
     return found
-
-
 def _pdca_item_diagnostics(name: str) -> list[str]:
     """Emit split / scope / last-Check lines for PDCA items (#495 REQ-2/REQ-3)."""
     cg = _continuation_gate()
@@ -827,8 +733,6 @@ def _pdca_item_diagnostics(name: str) -> list[str]:
             tail = " | ".join(str(x) for x in (lc.get("tail") or [])[-2:])
             diagnostics.append(f"check {item_id}: rc={rc}" + (f" ({tail})" if tail else ""))
     return diagnostics
-
-
 def brief(name: str) -> str | None:
     rows = resume_rows(name)
     receipt = _handoff_brief(name)
@@ -880,15 +784,10 @@ def brief(name: str) -> str | None:
     if len(lines) > 25:
         lines = lines[:25]
     return "\n".join(lines)
-
-
 # --- #8065 crash-safe helpers -------------------------------------------------
-
 def _under(path: str, root: str) -> bool:
     path, root = os.path.normpath(path), os.path.normpath(root)
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
-
-
 def _mount_fs_type(path: str, mounts_file: str = "/proc/mounts") -> str:
     """Filesystem type of the longest mount point containing *path* ('' when unknown)."""
     try:
@@ -904,8 +803,6 @@ def _mount_fs_type(path: str, mounts_file: str = "/proc/mounts") -> str:
         if _under(path, point) and len(point) > len(best):
             best, fs_type = point, parts[2]
     return fs_type
-
-
 def volatile_reason(path: str | os.PathLike, *, mounts_file: str = "/proc/mounts") -> tuple[str, bool]:
     """('', False) for a durable path; else (reason, refused). Refused = /tmp or /dev/shm."""
     resolved = os.path.realpath(os.path.expanduser(str(path)))
@@ -919,8 +816,6 @@ def volatile_reason(path: str | os.PathLike, *, mounts_file: str = "/proc/mounts
     if fs_type in VOLATILE_FS_TYPES:
         return f"{path} is on {fs_type}, which a restart wipes", False
     return "", False
-
-
 def git_head(workdir: str) -> str:
     """HEAD of *workdir* when it is a git checkout, else ''."""
     if not workdir or not Path(workdir).is_dir():
@@ -932,8 +827,6 @@ def git_head(workdir: str) -> str:
     except (OSError, subprocess.SubprocessError):
         return ""
     return out.stdout.strip() if out.returncode == 0 else ""
-
-
 def git_pushed_head(workdir: str) -> str:
     """The upstream commit of *workdir*'s branch (what was pushed), else ''."""
     try:
@@ -943,8 +836,6 @@ def git_pushed_head(workdir: str) -> str:
     except (OSError, subprocess.SubprocessError):
         return ""
     return out.stdout.strip() if out.returncode == 0 else ""
-
-
 def check_prereq(spec: str) -> tuple[bool, str]:
     """Re-check one environment prerequisite: swap, disk:GiB (free in work root), mem:GiB."""
     name, _, value = spec.partition(":")
@@ -962,7 +853,6 @@ def check_prereq(spec: str) -> tuple[bool, str]:
             return False, f"{spec}: needs a GiB number, for example {name}:2"
         if name == "disk":
             import shutil
-
             free = shutil.disk_usage(os.environ.get("CHAOS_ENGINE_PREREQ_DISK_PATH") or ".").free / 2**30
         else:
             free = 0.0
@@ -975,8 +865,6 @@ def check_prereq(spec: str) -> tuple[bool, str]:
         ok = free >= need
         return ok, f"{name}: {free:.1f} GiB free (need {need:g})" + ("" if ok else "; free some before resuming")
     return False, f"{spec}: unknown prerequisite (use swap, disk:GiB or mem:GiB)"
-
-
 def boot_time() -> float | None:
     """Host boot time (epoch seconds); `CHAOS_ENGINE_BOOT_TIME` overrides for fixtures."""
     override = os.environ.get(BOOT_TIME_ENV)
@@ -992,8 +880,6 @@ def boot_time() -> float | None:
     except OSError:
         return None
     return None
-
-
 def stop_cause(rows: list[dict], now: float | None = None) -> str:
     """One line on why the last session ended, for the resume brief and the owner report."""
     timed = [row for row in rows if "t" in row]
@@ -1014,22 +900,16 @@ def stop_cause(rows: list[dict], now: float | None = None) -> str:
     if current - last["t"] > HOST_CAP_MINUTES * 60:
         return f"cause: session ended without a planned stop (likely the host cap) after step {step!r} at {stamp}"
     return ""
-
-
 def last_field(rows: list[dict], key: str):
     for row in reversed(rows):
         if row.get(key):
             return row[key]
     return None
-
-
 def stale_days() -> float:
     try:
         return float(os.environ.get(STALE_DAYS_ENV) or DEFAULT_STALE_DAYS)
     except ValueError:
         return float(DEFAULT_STALE_DAYS)
-
-
 def unfinished(project: str | os.PathLike | None = None, now: float | None = None) -> list[dict]:
     """Unfinished tasks, newest first. With *project*, only tasks whose work root is inside or contains it."""
     current = now if now is not None else time.time()
@@ -1055,8 +935,6 @@ def unfinished(project: str | os.PathLike | None = None, now: float | None = Non
         })
     out.sort(key=lambda row: row["t"], reverse=True)
     return out
-
-
 def checkpoint_from_delivery(project: str | os.PathLike, step: str) -> dict | None:
     """Record a push or pr step on the newest unfinished task for this work root.
 
@@ -1079,8 +957,6 @@ def checkpoint_from_delivery(project: str | os.PathLike, step: str) -> dict | No
         head=git_head(current.get("workdir") or str(project)),
         next_action=nxt,
     )
-
-
 def unfinished_listing(project: str | os.PathLike | None = None, now: float | None = None) -> str:
     """The SessionStart / `tool.py entry` block: one line per unfinished task, newest first."""
     rows = unfinished(project, now)
@@ -1092,8 +968,6 @@ def unfinished_listing(project: str | os.PathLike | None = None, now: float | No
         tag = " [stale]" if row["stale"] else ""
         lines.append(f"- {row['task']}{tag} ({when}): Resume at: {row['next']}")
     return "\n".join(lines) + "\n"
-
-
 def unchecked_push(name: str, workdir: str = "") -> str:
     """'' when the work root's pushed HEAD matches a checkpoint; else a one-line finding."""
     rows = entries(name)
@@ -1108,20 +982,14 @@ def unchecked_push(name: str, workdir: str = "") -> str:
         return ""
     return (f"{name}: pushed {pushed[:12]} has no checkpoint; run "
             f"`tool.py checkpoint {name} STEP --head {pushed[:12]} --next \"...\"`")
-
-
 SPEC_REFUSAL = (
     "{task}: no spec; write one before coding (problem, evidence/root cause, retrieved prior art, "
     "plan steps, riskiest assumption + the test that proves it, files touched, out of scope) and pass "
     "`--spec PATH` once, or save it as {default}"
 )
-
-
 def spec_dir() -> Path:
     override = os.environ.get("CHAOS_ENGINE_SPEC_DIR")
     return Path(override) if override else tasks_root() / "specs"
-
-
 def find_spec(name: str, given: str = "") -> Path | None:
     """The task's spec: --spec, else the last recorded one, else spec-<task>.md in spec_dir()."""
     recorded = [row["spec"] for row in entries(name) if row.get("spec")] if ledger(name).is_file() else []
@@ -1129,8 +997,6 @@ def find_spec(name: str, given: str = "") -> Path | None:
         if candidate and Path(candidate).is_file() and Path(candidate).stat().st_size > 0:
             return Path(candidate).resolve()
     return None
-
-
 def has_items_for_workdir(project: str | os.PathLike) -> bool:
     """True when any open ledger for *project* already has decomposed items (#495 REQ-2)."""
     proj = os.path.realpath(str(project))
@@ -1149,8 +1015,6 @@ def has_items_for_workdir(project: str | os.PathLike) -> bool:
         if (_under(wd_real, proj) or _under(proj, wd_real)) and items(path.stem):
             return True
     return False
-
-
 def open_tasks() -> list[str]:
     root = tasks_root()
     if not root.is_dir():
@@ -1166,8 +1030,6 @@ def open_tasks() -> list[str]:
         if rows or items(path.stem):
             names.append(path.stem)
     return names
-
-
 def classify_surefire(log: str, exit_code: int, *, lost_device: bool = False) -> str:
     """One line: CLASSIFIED plus Surefire counts, or FAILED.
 
@@ -1189,8 +1051,6 @@ def classify_surefire(log: str, exit_code: int, *, lost_device: bool = False) ->
     if lost_device or exit_code != 0 or failures > 0 or errors > 0 or ids < skipped:
         return f"FAILED {counts}"
     return f"CLASSIFIED {counts}"
-
-
 def _all_item_files(name: str) -> list[str]:
     seen: list[str] = []
     for row in items(name).values():
@@ -1198,8 +1058,6 @@ def _all_item_files(name: str) -> list[str]:
             if path not in seen:
                 seen.append(path)
     return seen
-
-
 def _has_dirty_diff(workdir: Path) -> bool:
     if not workdir.is_dir():
         return False
@@ -1214,8 +1072,6 @@ def _has_dirty_diff(workdir: Path) -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
     return res.returncode == 0 and bool(res.stdout.strip())
-
-
 def check_ledger_command(name: str, workdir: str = "") -> int:
     """Hookless decompose-first & item status check (`tool.py check TASK`; #495 REQ-2 AC2)."""
     wd = _resolve_workdir(name, workdir)
@@ -1232,8 +1088,6 @@ def check_ledger_command(name: str, workdir: str = "") -> int:
         return 6
     print(brief(name) or f"{name}: ok")
     return 0
-
-
 def checkpoint_step(ns: argparse.Namespace) -> int:
     """Record a step; an in-flight (non-done) step needs a spec on disk first (exit 4)."""
     spec = find_spec(ns.task, ns.spec) if ns.step != DONE else None
@@ -1332,8 +1186,6 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
     if code == 3:
         planned_stop(ns.task, "budget")
     return code
-
-
 def planned_stop(name: str, reason: str, now: float | None = None) -> dict:
     """#8065 R4: mark a planned stop at a step boundary; start no new step after this.
 
@@ -1355,8 +1207,6 @@ def planned_stop(name: str, reason: str, now: float | None = None) -> dict:
         handle.write(json.dumps(row, separators=(",", ":")) + "\n")
     print(f"{name}: planned stop ({reason}) at step {step!r}; next {nxt}. Start no new step.", file=sys.stderr)
     return row
-
-
 def write_owner_finish_goal(
     project: Path | None = None,
     *,
@@ -1374,8 +1224,6 @@ def write_owner_finish_goal(
     payload = {"active": bool(active), "source": str(source or "/goal")}
     path.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 def owner_finish_goal_active(project: Path | None = None) -> bool:
     """True when the owner explicitly asked to finish a named delivery (#7424).
 
@@ -1393,12 +1241,9 @@ def owner_finish_goal_active(project: Path | None = None) -> bool:
     except (OSError, UnicodeError, json.JSONDecodeError):
         return False
     return isinstance(payload, dict) and payload.get("active") is True
-
-
 def _load_sibling(stem: str):
     """Load a runtime sibling by path so a spec-loaded ledger still finds it."""
     import importlib.util
-
     name = f"chaos_engine_{stem}"
     module = sys.modules.get(name)
     if module is not None:
@@ -1406,8 +1251,6 @@ def _load_sibling(stem: str):
     path = Path(__file__).resolve().parent / f"{stem}.py"
     module = _ce_load_module(name, path, cache=True)
     return module
-
-
 def next_implementation_step(instructions, criteria=None, nudge=""):
     """Delegate the next implementation step. Does not read owner-finish-goal.json.
 
@@ -1415,20 +1258,14 @@ def next_implementation_step(instructions, criteria=None, nudge=""):
     and does not choose an implementation step.
     """
     return _load_sibling("owner_stop").next_step(instructions, criteria, nudge=nudge)
-
-
 def evidence_pass(checkout, commit=""):
     """Delegate a pass check. A dirty checkout is not evidence about the commit."""
     return _load_sibling("clean_evidence").accept_pass(checkout, commit=commit)
-
-
 def _sync_plan_checkpoint(**kwargs) -> None:
     try:
         _load_sibling("plan_autoseed").sync_checkpoint_plan(**kwargs)
     except Exception:
         pass
-
-
 def session_gate(name: str, minutes: float, now: float | None = None) -> int:
     """Hard stop after the step is recorded: exit 3 past the budget, warn in its last minutes.
 
@@ -1448,8 +1285,6 @@ def session_gate(name: str, minutes: float, now: float | None = None) -> int:
     if elapsed >= minutes - BUDGET_WARN_MINUTES:
         print(f"{name}: {elapsed:.0f}/{minutes:.0f} min; finish this step, then stop", file=sys.stderr)
     return 0
-
-
 def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -1505,7 +1340,6 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                 return 6
             try:
                 import importlib
-
                 pm = sys.modules.get("plan_model") or sys.modules.get("runtime.plan_model")
                 if pm is None:
                     try:
@@ -1551,7 +1385,6 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                 for stream in (sys.stdout, sys.stderr):
                     print(hint, file=stream)
                 raise SystemExit(2)
-
         parser = _CheckpointParser(prog="tool.py checkpoint")
         parser.add_argument("task"); parser.add_argument("step", nargs="?")
         parser.add_argument("--branch", default=""); parser.add_argument("--pr", default="")
@@ -1656,7 +1489,5 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 2
-
-
 if __name__ == "__main__":
     sys.exit(main())

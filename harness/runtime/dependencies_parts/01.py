@@ -10,7 +10,6 @@ _APP_CONTROL_MARKERS = (
 )
 _REG_APP_CONTROL_PATH = r"SYSTEM\CurrentControlSet\Control\CI\Policy"
 _REG_APP_CONTROL_VALUE = "VerifiedAndReputablePolicyState"
-
 def _probe_stderr_tail(*values: object) -> str:
     text = "\n".join(
         rendered
@@ -18,8 +17,6 @@ def _probe_stderr_tail(*values: object) -> str:
         if value is not None and (rendered := _probe_text(value))
     )
     return _redact_probe_text(text)[-_PROBE_STDERR_LIMIT:].strip()
-
-
 def classify_probe_failure(
     exit_code: object,
     stderr: object,
@@ -43,8 +40,6 @@ def classify_probe_failure(
     if any(marker in blob for marker in _APP_CONTROL_MARKERS):
         return "code-integrity-blocked"
     return None
-
-
 def windows_app_control_enforced(*, platform_name: str | None = None, reg_reader=None) -> bool:
     """True when Smart App Control's VerifiedAndReputablePolicyState is 1.
 
@@ -61,11 +56,9 @@ def windows_app_control_enforced(*, platform_name: str | None = None, reg_reader
             import winreg
         except ImportError:
             return False
-
         def reader(path, value):
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
                 return winreg.QueryValueEx(key, value)[0]
-
     value = None
     try:
         try:
@@ -87,8 +80,6 @@ def windows_app_control_enforced(*, platform_name: str | None = None, reg_reader
         return int(value) == 1
     except (TypeError, ValueError):
         return str(value).strip().casefold() in {"1", "true", "enabled", "on"}
-
-
 def probe_account_dependency(
     name: str,
     executable_path: str,
@@ -120,7 +111,6 @@ def probe_account_dependency(
         "argv": [_redact_probe_text(part) for part in command],
         "executable": _redact_probe_text(executable_path),
     }
-
     def invoke():
         return runner(
             command,
@@ -130,7 +120,6 @@ def probe_account_dependency(
             timeout=timeout_seconds,
             env=environment,
         )
-
     def failure(
         detail: str,
         *,
@@ -168,7 +157,6 @@ def probe_account_dependency(
             name, executable_path, contract, failed,
             runner=runner, timeout=timeout_seconds, command_prefix=command_prefix,
         )
-
     retried = False
     try:
         result = invoke()
@@ -252,8 +240,6 @@ def probe_account_dependency(
         name, executable_path, contract, probed,
         runner=runner, timeout=timeout, command_prefix=command_prefix,
     )
-
-
 def _retry_unsigned_launcher(
     name: str,
     executable_path: str,
@@ -288,13 +274,10 @@ def _retry_unsigned_launcher(
     result["sacFallbackExhausted"] = True
     result["fixNext"] = _optional_store_fix_next(name)
     return result
-
-
 def _graphify_uv_tool_roots() -> list[Path]:
     """Candidate uv tool roots. Windows uv defaults to %APPDATA%\\uv\\tools."""
     roots: list[Path] = []
     seen: set[str] = set()
-
     def add(path: Path | None) -> None:
         if path is None:
             return
@@ -303,7 +286,6 @@ def _graphify_uv_tool_roots() -> list[Path]:
             return
         seen.add(key)
         roots.append(path)
-
     tool_dir = os.environ.get("UV_TOOL_DIR", "").strip()
     if tool_dir:
         add(Path(tool_dir))
@@ -317,8 +299,6 @@ def _graphify_uv_tool_roots() -> list[Path]:
     add(home / "AppData" / "Roaming" / "uv" / "tools")
     add(home / ".local" / "share" / "uv" / "tools")
     return roots
-
-
 def _graphifyy_venv_python(tool_root: Path) -> str | None:
     """Interpreter inside one ``graphifyy`` uv tool environment."""
     for relative in (Path("Scripts") / "python.exe", Path("bin") / "python"):
@@ -326,8 +306,6 @@ def _graphifyy_venv_python(tool_root: Path) -> str | None:
         if candidate.is_file():
             return str(candidate)
     return None
-
-
 def _graphifyy_root_containing(path: Path) -> Path | None:
     """``graphifyy`` directory that contains this launcher, if any."""
     parts = path.parts
@@ -335,8 +313,6 @@ def _graphifyy_root_containing(path: Path) -> Path | None:
         if part.casefold() == "graphifyy":
             return Path(*parts[: index + 1])
     return None
-
-
 def _graphify_sibling_python(path: Path) -> str | None:
     """Sibling interpreter only when the launcher sits inside ``graphifyy``."""
     names = {parent.name.casefold() for parent in path.parents}
@@ -348,8 +324,6 @@ def _graphify_sibling_python(path: Path) -> str | None:
         if candidate.is_file():
             return str(candidate)
     return None
-
-
 def _graphify_tool_python(executable_path: str) -> str | None:
     """Interpreter from a uv tool shim. ``--version`` does not import extras.
 
@@ -381,8 +355,6 @@ def _graphify_tool_python(executable_path: str) -> str | None:
         if found:
             return found
     return _graphify_sibling_python(path)
-
-
 def _signed_module_python(tool_name: str, executable_path: str) -> str | None:
     """Signed venv interpreter beside an unsigned uv console-script launcher."""
     parent = Path(executable_path).parent
@@ -394,8 +366,6 @@ def _signed_module_python(tool_name: str, executable_path: str) -> str | None:
     if tool_name == "graphify":
         return _graphify_tool_python(executable_path)
     return None
-
-
 def optional_store_cmd_path(executable_path: str) -> Path | None:
     """Sibling ``.cmd`` shim for an optional-store uv ``.exe``."""
     path = Path(executable_path)
@@ -405,8 +375,6 @@ def optional_store_cmd_path(executable_path: str) -> Path | None:
     if path.suffix.casefold() == ".exe":
         return path.with_suffix(".cmd")
     return path.parent / f"{path.stem}.cmd"
-
-
 def write_optional_store_cmd_shim(executable_path: str, python: str) -> str | None:
     """Write a ``.cmd`` shim that launches the store via signed ``python -m``.
 
@@ -424,8 +392,6 @@ def write_optional_store_cmd_shim(executable_path: str, python: str) -> str | No
     except OSError:
         return None
     return str(cmd)
-
-
 def _unsigned_launcher_prefixes(tool_name: str, executable_path: str) -> list[list[str]]:
     """``.cmd`` then ``python -m`` when SAC blocks an unsigned uv ``.exe``."""
     prefixes: list[list[str]] = []
@@ -438,16 +404,12 @@ def _unsigned_launcher_prefixes(tool_name: str, executable_path: str) -> list[li
     if python:
         prefixes.append([python, "-m", tool_name])
     return prefixes
-
-
 def _optional_store_fix_next(tool_name: str) -> str:
     flag = tool_name[:1].upper() + tool_name[1:]
     return (
         f"Windows: rerun with -Without{flag} (PowerShell) or --without-{tool_name} (bash), "
         "or use signed python.org Python."
     )
-
-
 def _cpython_version_token(executable: str, runner) -> str | None:
     """``major.minor.micro`` from one interpreter, or None when it cannot run."""
     try:
@@ -466,8 +428,6 @@ def _cpython_version_token(executable: str, runner) -> str | None:
     if re.fullmatch(r"\d+\.\d+\.\d+", text):
         return text
     return None
-
-
 def _which_on_path(which, name: str, search_path: str) -> str | None:
     """Call ``which`` with ``path=search_path``, keeping 1-arg test fakes working."""
     try:
@@ -475,8 +435,6 @@ def _which_on_path(which, name: str, search_path: str) -> str | None:
     except TypeError:
         found = which(name)
     return found if isinstance(found, str) and found else None
-
-
 def _locate_repair_command(project: Path, name: str, which, search_path: str) -> str | None:
     """Resolve an account CLI even when ``~/.local/bin`` is not on the runner PATH."""
     found = _which_on_path(which, name, search_path)
@@ -498,8 +456,6 @@ def _locate_repair_command(project: Path, name: str, which, search_path: str) ->
         if candidate.is_file():
             return str(candidate)
     return None
-
-
 def _repair_account_tool_extra_if_present(
     tool_name: str,
     project: Path,
@@ -575,8 +531,6 @@ def _repair_account_tool_extra_if_present(
     if checked.get("extraImport") is False:
         raise RuntimeError(f"dependency verification failed: {tool_name}")
     return "repaired"
-
-
 def repair_graphify_extra_if_present(
     project: Path,
     specification: dict[str, object],
@@ -588,8 +542,6 @@ def repair_graphify_extra_if_present(
     return _repair_account_tool_extra_if_present(
         "graphify", project, specification, runner=runner, which=which
     )
-
-
 def repair_mempalace_extra_if_present(
     project: Path,
     specification: dict[str, object],
@@ -601,8 +553,6 @@ def repair_mempalace_extra_if_present(
     return _repair_account_tool_extra_if_present(
         "mempalace", project, specification, runner=runner, which=which
     )
-
-
 def _mempalace_tool_python(executable_path: str) -> str | None:
     """Interpreter from a mempalace uv tool shim, if a local Python binary is identifiable."""
     path = Path(executable_path)
@@ -632,8 +582,6 @@ def _mempalace_tool_python(executable_path: str) -> str | None:
         if found:
             return found
     return None
-
-
 def _probe_mempalace_extra_import(
     executable_path: str, runner, environment: dict[str, str]
 ) -> bool | None:
@@ -659,8 +607,6 @@ def _probe_mempalace_extra_import(
     except (OSError, subprocess.SubprocessError):
         return None
     return getattr(result, "returncode", 0) == 0
-
-
 def _probe_graphify_extra_import(
     executable_path: str, runner, environment: dict[str, str]
 ) -> bool:
@@ -679,8 +625,6 @@ def _probe_graphify_extra_import(
     except (OSError, subprocess.SubprocessError):
         return False
     return getattr(result, "returncode", 1) == 0
-
-
 def _account_search_path() -> str:
     home = _user_home()
     node_bins = sorted(
@@ -743,8 +687,6 @@ def _account_search_path() -> str:
         candidates = [*brew_bins, *candidates]
     current = os.environ.get("PATH", "")
     return os.pathsep.join([*(str(path) for path in candidates), current])
-
-
 def _remember_unusable(
     notes: dict[str, tuple[str, str | None]], command: str, selected: str | None
 ) -> str | None:
@@ -758,8 +700,6 @@ def _remember_unusable(
         return None
     notes.pop(command, None)
     return selected
-
-
 def _stamp_unusable_probe(
     record: dict[str, object], notes: dict[str, tuple[str, str | None]]
 ) -> None:
@@ -774,8 +714,6 @@ def _stamp_unusable_probe(
     record["probeKind"] = kind
     if path:
         record["executable"] = path
-
-
 def _under_account_node_root(executable: Path) -> bool:
     resolved = executable.resolve()
     for root in account_runtime_roots("node"):
@@ -785,8 +723,6 @@ def _under_account_node_root(executable: Path) -> bool:
         except (OSError, ValueError):
             continue
     return False
-
-
 def _managed_node_launcher_pair(node_executable: str) -> tuple[Path, Path] | None:
     """npm and npx beside a Node that lives under the account Node root."""
     node_path = Path(node_executable)
@@ -795,8 +731,6 @@ def _managed_node_launcher_pair(node_executable: str) -> tuple[Path, Path] | Non
     npm_name, npx_name = ("npm.cmd", "npx.cmd") if os.name == "nt" else ("npm", "npx")
     parent = node_path.parent
     return parent / npm_name, parent / npx_name
-
-
 def _bind_managed_node_siblings(
     commands: dict[str, str], components: dict[str, dict[str, object]]
 ) -> None:
@@ -822,8 +756,6 @@ def _bind_managed_node_siblings(
     siblings["node"] = commands["node"]
     siblings["npm"] = commands["npm"]
     siblings["npx"] = commands["npx"]
-
-
 def _published_command_versions(
     components: dict[str, dict[str, object]],
 ) -> dict[str, str]:
@@ -839,8 +771,6 @@ def _published_command_versions(
                 if isinstance(command_name, str):
                     versions[command_name] = version
     return versions
-
-
 def discover_account_commands(
     specification: dict[str, object], *, preferred_commands: dict[str, str] | None = None,
     which=shutil.which, runner=subprocess.run
@@ -928,8 +858,6 @@ def discover_account_commands(
     _bind_managed_node_siblings(commands, components)
     publish_user_tool_paths(commands, _published_command_versions(components))
     return components, commands
-
-
 def _resolve_stable_version_or_error(
     name: str, contract: dict[str, object], *, opener=urllib.request.urlopen
 ) -> tuple[str | None, str | None]:
@@ -941,12 +869,8 @@ def _resolve_stable_version_or_error(
     if name == "java":
         version = _published_temurin_or_pinned(version, opener=opener)
     return version, None
-
-
 def _current_system() -> str:
     return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
-
-
 def _published_temurin_or_pinned(version: str, *, opener=urllib.request.urlopen) -> str:
     """Resolve to the pinned Temurin when the latest GA has no binary for this platform yet.
 
@@ -964,8 +888,6 @@ def _published_temurin_or_pinned(version: str, *, opener=urllib.request.urlopen)
         return pinned if error.code == 404 else version
     except (OSError, ValueError):
         return version
-
-
 def describe_blocked_dependencies(actions: dict[str, dict[str, object]]) -> str:
     """Name each blocked required dependency with its cause."""
     parts = []
@@ -976,8 +898,6 @@ def describe_blocked_dependencies(actions: dict[str, dict[str, object]]) -> str:
         error = record.get("lookupError")
         parts.append(f"{name} (stable-channel lookup failed: {error})" if error else name)
     return ", ".join(parts)
-
-
 def resolve_account_actions(
     specification: dict[str, object],
     local: dict[str, dict[str, object]],
@@ -1077,8 +997,6 @@ def resolve_account_actions(
             **({"lookupError": lookup_error} if lookup_error else {}),
         }
     return resolved
-
-
 def read_account_receipt(project: Path, *, path: Path | None = None) -> dict[str, object]:
     path = project.resolve() / ACCOUNT_RECEIPT_NAME if path is None else path
     try:
@@ -1101,8 +1019,6 @@ def read_account_receipt(project: Path, *, path: Path | None = None) -> dict[str
     ):
         raise ValueError("account dependency receipt schema is unsupported")
     return receipt
-
-
 def optional_account_dependency_enabled(project: Path, name: str) -> bool:
     """True only when the operator opted in. Missing bundle options stay off."""
     if name not in OPTIONAL_ACCOUNT_DEPENDENCIES:
@@ -1116,8 +1032,6 @@ def optional_account_dependency_enabled(project: Path, name: str) -> bool:
         return False
     enabled = document.get("enabled") if isinstance(document, dict) else None
     return isinstance(enabled, dict) and enabled.get(name) is True
-
-
 def select_account_receipt_components(
     project: Path,
     actions: dict[str, dict[str, object]],
@@ -1147,8 +1061,6 @@ def select_account_receipt_components(
             "probe": probe,
         }
     return selected
-
-
 def account_receipt_commands(
     components: dict[str, dict[str, object]], commands: dict[str, str]
 ) -> dict[str, str]:
@@ -1158,8 +1070,6 @@ def account_receipt_commands(
         if name not in components:
             published.pop(name, None)
     return published
-
-
 def write_account_receipt(
     project: Path,
     components: dict[str, dict[str, object]],
@@ -1192,19 +1102,14 @@ def write_account_receipt(
     scratch.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     scratch.replace(path)
     return receipt
-
-
 def mempalace_project_palace(project: Path) -> Path:
     """Return the shared sqlite_exact palace, or the project palace outside Git."""
     import runpy
-
     path = Path(__file__).resolve().with_name("stores.py")
     if path.is_file():
         namespace = runpy.run_path(str(path), run_name="_chaos_engine_stores_palace")
         return namespace["resolve_palace"](project)
     return project.resolve() / ".chaos-engine-state/mempalace"
-
-
 def _display_managed_path(path: Path, project: Path) -> str:
     """Format ``path`` as ``<project>/...`` or ``<home>/...`` for warnings."""
     abs_path = Path(os.path.abspath(path))
@@ -1220,8 +1125,6 @@ def _display_managed_path(path: Path, project: Path) -> str:
         return f"<home>/{rel.as_posix()}" if rel.parts else "<home>"
     except ValueError:
         return abs_path.name
-
-
 def _managed_palace_root(project: Path, palace_abs: Path) -> Path:
     """Return the deepest managed container root enclosing ``palace_abs``."""
     project_abs = Path(os.path.abspath(project))
@@ -1237,7 +1140,6 @@ def _managed_palace_root(project: Path, palace_abs: Path) -> Path:
         pass
     try:
         from runtime.user_paths import data_dir as _user_data_dir
-
         candidates.append(Path(os.path.abspath(_user_data_dir())))
     except Exception:
         pass
@@ -1248,8 +1150,6 @@ def _managed_palace_root(project: Path, palace_abs: Path) -> Path:
         except ValueError:
             continue
     return palace_abs
-
-
 def preflight_mempalace_palace_path(project: Path) -> Path:
     """Ensure ``palace`` and its ancestors can hold directories before invoking ``mempalace`` (#901/#902)."""
     project_abs = Path(os.path.abspath(project))
@@ -1301,8 +1201,6 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
             )
             break
     return palace
-
-
 def mempalace_project_cli(executable: str, action: str, project: Path) -> list[str]:
     """Pin init/mine to sqlite_exact at the exact project palace (#5854).
 
@@ -1327,8 +1225,6 @@ def mempalace_project_cli(executable: str, action: str, project: Path) -> list[s
     if action == "init":
         command.extend(["--yes", "--no-llm"])
     return command
-
-
 def mempalace_project_setup_action(command: list[str]) -> str | None:
     """Return init/mine when argv is a project-owned palace setup command."""
     if len(command) < 3:
@@ -1346,8 +1242,6 @@ def mempalace_project_setup_action(command: list[str]) -> str | None:
     if action in {"init", "mine"} and command[index + 1] == ".":
         return action
     return None
-
-
 def project_setup_plan(project: Path, commands: dict[str, str]) -> list[list[str]]:
     """Plan current-folder initialization without resetting existing project data."""
     project = project.resolve()
@@ -1370,7 +1264,6 @@ def project_setup_plan(project: Path, commands: dict[str, str]) -> list[list[str
         store_path = Path(__file__).resolve().with_name("stores.py")
         if store_path.is_file():
             import runpy
-
             namespace = runpy.run_path(str(store_path), run_name="_chaos_engine_stores_graph")
             graph_out = namespace["resolve_graph_out"](project)
         if not (graph_out / "graph.json").is_file():
@@ -1382,8 +1275,6 @@ def project_setup_plan(project: Path, commands: dict[str, str]) -> list[list[str
     if memory and not (project / ".memory/config.json").is_file():
         planned.append([memory, "init", "--no-view"])
     return planned
-
-
 def git_head_is_unborn(project: Path) -> bool:
     """True inside a Git work tree whose HEAD has no commit yet (``git init`` only)."""
     git = shutil.which("git")
@@ -1403,8 +1294,6 @@ def git_head_is_unborn(project: Path) -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
     return head.returncode != 0
-
-
 def memory_init_environment(project: Path) -> dict[str, str]:
     """Let ``memory init`` succeed in a repository with no commits (#6496).
 
@@ -1417,20 +1306,15 @@ def memory_init_environment(project: Path) -> dict[str, str]:
     if not git_head_is_unborn(project):
         return {}
     return {"GIT_DIR": os.devnull}
-
-
 def mempalace_project_setup_complete(project: Path) -> bool:
     """Return whether a valid configuration already has mined exact state (#6377)."""
     import runpy
-
     palace = mempalace_project_palace(project)
     path = Path(__file__).resolve().with_name("stores.py")
     if not path.is_file():
         return (palace / "sqlite_exact.sqlite3").is_file()
     namespace = runpy.run_path(str(path), run_name="_chaos_engine_stores_count")
     return bool(namespace["palace_drawer_count"](palace))
-
-
 def mempalace_project_configuration_exists(project: Path) -> bool:
     """Reject unsafe config entries and report a regular legacy configuration."""
     configuration = project.resolve() / "mempalace.yaml"
@@ -1441,8 +1325,6 @@ def mempalace_project_configuration_exists(project: Path) -> bool:
     if not configuration.is_file():
         raise ValueError("MemPalace project configuration is not a regular file")
     return True
-
-
 def mempalace_project_setup_environment(
     project: Path, command: list[str]
 ) -> dict[str, str]:
@@ -1455,8 +1337,6 @@ def mempalace_project_setup_environment(
         "MEMPALACE_BACKEND": "sqlite_exact",
         "MEMPALACE_BACKEND_EXPLICIT": "sqlite_exact",
     }
-
-
 def _close_sqlite(connection) -> None:
     """Checkpoint the WAL, then close. A checkpoint error must not skip close."""
     try:
@@ -1465,8 +1345,6 @@ def _close_sqlite(connection) -> None:
         pass
     finally:
         connection.close()
-
-
 def ensure_mempalace_exact_target(project: Path) -> Path:
     """Create sqlite_exact when CLI init/mine did not (#5854).
 
@@ -1552,13 +1430,9 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
             "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after schema creation"
         )
     return database
-
-
 def default_mempalace_palace() -> Path:
     """MemPalace default palace when CLI/env palace binding is ignored."""
     return _user_home() / ".mempalace" / "palace"
-
-
 def _project_palace_accepts_home_adopt(palace: Path) -> bool:
     if not palace.exists():
         return True
@@ -1569,8 +1443,6 @@ def _project_palace_accepts_home_adopt(palace: Path) -> bool:
         child.name in allowed or (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
         for child in palace.iterdir()
     )
-
-
 def adopt_mempalace_default_palace(project: Path) -> None:
     """Copy sqlite_exact files from ~/.mempalace/palace when the project target is vacant."""
     palace = mempalace_project_palace(project)
@@ -1591,8 +1463,6 @@ def adopt_mempalace_default_palace(project: Path) -> None:
         candidate = source / name
         if candidate.is_file() and not is_link_or_reparse(candidate):
             shutil.copy2(candidate, palace / name)
-
-
 def prepare_mempalace_project_target(project: Path) -> Path:
     """Adopt or create the exact palace so retrieval works before any mine."""
     preflight_mempalace_palace_path(project)
@@ -1605,8 +1475,6 @@ def prepare_mempalace_project_target(project: Path) -> Path:
             "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after target preparation"
         )
     return palace
-
-
 def apply_owned_mempalace_excludes(project: Path) -> bool:
     """Ensure every owned exclude is listed; append missing ones, keep user entries (#7465).
 
@@ -1650,9 +1518,6 @@ def apply_owned_mempalace_excludes(project: Path) -> bool:
     body_end = match.end()
     configuration.write_text(text[:body_end] + addition + text[body_end:], encoding="utf-8")
     return True
-
-
-
 def missing_owned_mempalace_excludes(project: Path) -> list[str]:
     """Owned patterns a configuration does not list (advisory for user configs)."""
     configuration = project.resolve() / "mempalace.yaml"
@@ -1664,14 +1529,9 @@ def missing_owned_mempalace_excludes(project: Path) -> list[str]:
         pattern for pattern in MEMPALACE_OWNED_EXCLUDES
         if not re.search(rf"(?m)^\s*-\s*['\"]?{re.escape(pattern)}['\"]?\s*$", text)
     ]
-
-
 def _stores_namespace(run_name: str = "_chaos_engine_stores_index") -> dict:
     import runpy
-
     return runpy.run_path(str(Path(__file__).resolve().with_name("stores.py")), run_name=run_name)
-
-
 def mempalace_embedder_version(executable: str | None) -> str:
     """MemPalace distribution version beside ``executable``; empty when unknown."""
     if not executable:
@@ -1684,8 +1544,6 @@ def mempalace_embedder_version(executable: str | None) -> str:
         for match in sorted(base.glob(pattern)):
             return match.name[len("mempalace-"):-len(".dist-info")]
     return ""
-
-
 def read_mempalace_index_meta(palace: Path) -> dict | None:
     """Recorded schema/embedder of the last completed mine; None for legacy markers."""
     try:
@@ -1697,8 +1555,6 @@ def read_mempalace_index_meta(palace: Path) -> dict | None:
     except ValueError:
         return None
     return meta if isinstance(meta, dict) else None
-
-
 def adopt_relocated_mempalace_palace(project: Path) -> Path | None:
     """Reuse a populated palace left at the other state location; copy, never move."""
     stores = _stores_namespace("_chaos_engine_stores_relocate")
@@ -1726,8 +1582,6 @@ def adopt_relocated_mempalace_palace(project: Path) -> Path | None:
         )
         return candidate
     return None
-
-
 def mempalace_mine_decision(project: Path, command: list[str] | None = None,
                             environ=None) -> tuple[str, str]:
     """Return (``full``|``incremental``, reason) for the next project mine."""
@@ -1753,8 +1607,6 @@ def mempalace_mine_decision(project: Path, command: list[str] | None = None,
         if embedder and meta.get("embedder") and meta["embedder"] != embedder:
             return "full", f"embedder changed ({meta['embedder']} -> {embedder})"
     return "incremental", f"reusing index with {count} drawers; only changed files are mined"
-
-
 def set_aside_mempalace_index(project: Path) -> Path | None:
     """Before a full mine, keep the old index and leftover entries beside the palace (never delete)."""
     palace = mempalace_project_palace(project)
@@ -1800,8 +1652,6 @@ def set_aside_mempalace_index(project: Path) -> Path | None:
         pass
     _remove_empty_mempalace_previous(palace.parent)
     return aside
-
-
 def _remove_empty_mempalace_previous(parent: Path) -> list[str]:
     """L84: delete empty mempalace.previous-* directories left by aborted repair."""
     removed: list[str] = []
@@ -1818,11 +1668,7 @@ def _remove_empty_mempalace_previous(parent: Path) -> list[str]:
             # Skip unreadable previous-* dirs; doctor will still flag leftovers.
             continue
     return removed
-
-
 _stderr_note = _stores_namespace("_chaos_engine_stores_stderr_note")["_stderr_note"]
-
-
 def apply_nested_repository_excludes(project: Path) -> list[str]:
     """Keep nested repositories/worktrees out of the mine (installer-owned config only)."""
     nested = _stores_namespace("_chaos_engine_stores_nested")["nested_repository_roots"](project)
@@ -1864,8 +1710,6 @@ def apply_nested_repository_excludes(project: Path) -> list[str]:
     if updated != text:
         configuration.write_text(updated, encoding="utf-8")
     return nested
-
-
 def mempalace_exclude_patterns(project: Path) -> list[str]:
     """Return the ``exclude_patterns`` list items of the project's mempalace.yaml."""
     try:
@@ -1877,8 +1721,6 @@ def mempalace_exclude_patterns(project: Path) -> list[str]:
         return []
     items = re.findall(r"(?m)^\s*-\s*['\"]?([^'\"#\n]+?)['\"]?\s*$", block.group(1))
     return [item for item in items if item]
-
-
 def _exclude_regex(pattern: str) -> re.Pattern[str]:
     """Translate a MemPalace glob (``**``, ``*``, ``?``) into an anchored regex."""
     out, index = [], 0
@@ -1894,8 +1736,6 @@ def _exclude_regex(pattern: str) -> re.Pattern[str]:
             out.append("[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char))
             index += 1
     return re.compile("".join(out) + r"\Z")
-
-
 def _foreign_repository_relative(project: Path, source: str) -> str | None:
     """Map another checkout's absolute ``source_file`` onto this one, or None."""
     namespace = _stores_namespace()
@@ -1905,8 +1745,6 @@ def _foreign_repository_relative(project: Path, source: str) -> str | None:
         return None
     relative = relative_fn(source, roots_fn(project))
     return relative if isinstance(relative, str) else None
-
-
 def _prunable_source(project: Path, source: str, patterns: list[re.Pattern[str]]) -> bool:
     """True when a drawer source under ``project`` is deleted or now excluded."""
     text = str(source).replace("\\", "/")
@@ -1930,8 +1768,6 @@ def _prunable_source(project: Path, source: str, patterns: list[re.Pattern[str]]
     if not Path(source).exists():
         return True
     return any(pattern.match(relative) for pattern in patterns)
-
-
 def prune_mempalace_drawers(project: Path) -> tuple[int, int]:
     """Drop drawers whose source is deleted or now excluded, without a reindex (#7314).
 
@@ -1977,8 +1813,6 @@ def prune_mempalace_drawers(project: Path) -> tuple[int, int]:
             return len(doomed), removed
         finally:
             _close_sqlite(connection)
-
-
 def _prune_before_incremental_mine(project: Path) -> None:
     """Best-effort prune so an incremental mine never keeps excluded drawers."""
     try:
@@ -1989,14 +1823,10 @@ def _prune_before_incremental_mine(project: Path) -> None:
     if drawers:
         _stderr_note(f"chaos-engine: MemPalace pruned {drawers} drawers from {sources} "
                      "deleted or excluded sources")
-
-
 def prune_after_install(project: Path) -> None:
     """#7316: prune on a reuse install too, once an index exists (never mid full mine)."""
     if mempalace_mine_decision(project)[0] == "incremental":
         _prune_before_incremental_mine(project)
-
-
 def prepare_mempalace_mine(project: Path, command: list[str]) -> tuple[str, str]:
     """Skip nested repos, pick full vs incremental, and log the mode and reason."""
     preflight_mempalace_palace_path(project)
@@ -2014,8 +1844,6 @@ def prepare_mempalace_mine(project: Path, command: list[str]) -> tuple[str, str]
         _stderr_note(f"chaos-engine: MemPalace skips {len(nested)} nested repositories: "
                      + ", ".join(nested))
     return mode, reason
-
-
 def mark_mempalace_project_setup(project: Path, embedder: str | None = None) -> None:
     """Mark only a successful sqlite_exact project setup as mined."""
     palace = prepare_mempalace_project_target(project)
@@ -2025,31 +1853,22 @@ def mark_mempalace_project_setup(project: Path, embedder: str | None = None) -> 
     meta = {"schema": MEMPALACE_INDEX_SCHEMA, "embedder": embedder}
     (palace.parent / MEMPALACE_INDEX_META_NAME).write_text(json.dumps(meta, sort_keys=True) + "\n",
                                                     encoding="utf-8")
-
-
 def mempalace_index_paths(project: Path) -> tuple[Path, Path]:
     """Return the background index status and log beside (never inside) the palace."""
     parent = mempalace_project_palace(project).parent
     return parent / MEMPALACE_INDEX_STATUS_NAME, parent / MEMPALACE_INDEX_LOG_NAME
-
-
 def mempalace_mine_mode(environ=None) -> str:
     """Return background (default) or the explicit foreground override."""
     value = (os.environ if environ is None else environ).get(MEMPALACE_MINE_MODE_ENV, "")
     return "foreground" if value.strip().casefold() == "foreground" else "background"
-
-
 def _process_alive(pid: int) -> bool:
     """Probe a pid using shared cross-OS proc_utils."""
     try:
         from runtime.proc_utils import pid_alive as _shared_pid_alive
     except ImportError:
         import proc_utils as _pu
-
         _shared_pid_alive = _pu.pid_alive
     return _shared_pid_alive(pid)
-
-
 def _write_index_status(project: Path, document: dict[str, object]) -> None:
     status_path, _log = mempalace_index_paths(project)
     status_path.parent.mkdir(parents=True, exist_ok=True)

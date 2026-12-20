@@ -140,8 +140,6 @@ def activate_detected_plugins(
             raise rollback_errors[0]
         raise
     return receipt
-
-
 def deactivate_created_plugins(
     project: Path,
     receipt: dict[str, object],
@@ -181,17 +179,12 @@ DIRECTORY_MARKER = ".chaos-engine-owned-directory"
 DIRECTORY_CLAIM_PREFIX = ".chaos-engine-directory-claim-"
 INSTALLED_TREE = ".chaos-engine"
 SOURCE_TREE = "chaos-engine"
-
-
 def guidance_tree(project: Path | None = None) -> str:
     """Generated host pointers always name the installed overlay."""
     return INSTALLED_TREE
-
-
 def _load_identity_md():
     import importlib.util as _ilu
     import sys as _sys
-
     path = Path(__file__).resolve().with_name("identity_md.py")
     if not path.is_file():
         return None
@@ -202,27 +195,20 @@ def _load_identity_md():
     finally:
         _sys.dont_write_bytecode = previous
     return mod
-
-
 def ensure_project_identity(project: Path) -> dict[str, object]:
     """Create `.chaos-engine/identity.md` from seed when missing (#5807)."""
     mod = _load_identity_md()
     if mod is None:
         return {"status": "skipped", "detail": "identity_md-missing"}
     return mod.ensure_identity_file(project, heal=True)
-
-
 def _canonical_router_skill() -> str:
     """Installed router path from runtime/rules_source.py."""
     import importlib.util as _ilu
-
     relative = "runtime/rules_source.py"
     path = Path(__file__).resolve().parents[1] / relative
     fallback = f"{INSTALLED_TREE}/skills/chaos-engine/SKILL.md"
     mod = _ce_load_module("ce_rules_source", path)
     return mod.router_skill_path()
-
-
 def instruction_block(tree: str = INSTALLED_TREE) -> str:
     """Primary-driver block. The generated set is references/rules-source.md."""
     tree = INSTALLED_TREE
@@ -240,8 +226,6 @@ def instruction_block(tree: str = INSTALLED_TREE) -> str:
         "Default MCP catalog never includes GitHub MCP. 2+ steps: materialize the plan; plan.sticky_checklist and plan.auto_pane default on.\n"
         f"{END}\n"
     )
-
-
 def detect_pack_commands(project: Path | None) -> dict[str, str]:
     """Build, test, lint, and single-test commands from a pack, else this tree."""
     if project is None:
@@ -276,14 +260,10 @@ def detect_pack_commands(project: Path | None) -> dict[str, str]:
             commands["single_test"] = f"{cli} -m pytest -q {single}"
         return commands
     return {}
-
-
 def _command_line(label: str, command: str | None) -> str:
     if not command:
         return f"- {label}: not detected"
     return f"- {label}: `{command}`"
-
-
 def agents_md_block(tree: str = INSTALLED_TREE, project: Path | None = None) -> str:
     """AGENTS.md marker: the canonical load, then Commands, Testing, Boundaries, More."""
     del tree
@@ -325,8 +305,6 @@ def agents_md_block(tree: str = INSTALLED_TREE, project: Path | None = None) -> 
     if len(body.splitlines()) > 60:
         raise ValueError("AGENTS.md marker block exceeds 60 lines")
     return body
-
-
 TESTING_RULE_PATHS = (
     ".github/instructions/testing.instructions.md",
     ".claude/rules/testing.md",
@@ -334,12 +312,8 @@ TESTING_RULE_PATHS = (
     ".grok/rules/testing.md",
     ".agents/rules/testing.md",
 )
-
-
 from collections import namedtuple
 ScopedRuleSpec = namedtuple("ScopedRuleSpec", ("slug", "description", "globs", "body"))
-
-
 TESTING_RULE_SPEC = ScopedRuleSpec(
     slug="testing",
     description="Path-scoped testing rules",
@@ -353,8 +327,6 @@ TESTING_RULE_SPEC = ScopedRuleSpec(
         "`.chaos-engine/references/test-design.md`.\n"
     ),
 )
-
-
 def render_scoped_rule(spec: ScopedRuleSpec, relative: str) -> str:
     """Render *spec* using the frontmatter syntax required by *relative*'s host."""
     q, scope = json.dumps, ",".join(spec.globs)
@@ -367,13 +339,9 @@ def render_scoped_rule(spec: ScopedRuleSpec, relative: str) -> str:
     else:
         front = f'---\ndescription: {q(spec.description)}\nglobs: {q(scope)}\nalwaysApply: false\n---\n\n'
     return front + spec.body
-
-
 def testing_rule_text(relative: str) -> str:
     """Host-native path scope plus the same short testing rules."""
     return render_scoped_rule(TESTING_RULE_SPEC, relative)
-
-
 def testing_rule_bytes(relative: str, before: bytes | None, *, keep_edits: bool = True) -> bytes:
     """Write the generated rule, or leave an owner-edited file untouched unless overwriting."""
     desired = testing_rule_text(relative).encode()
@@ -385,8 +353,6 @@ def testing_rule_bytes(relative: str, before: bytes | None, *, keep_edits: bool 
         return desired
     _note_merge_handoff(relative, "owner testing rule left untouched", testing_rule_text(relative))
     return before
-
-
 def copilot_instruction_block(tree: str = INSTALLED_TREE) -> str:
     """Thin single-load pointer to root `AGENTS.md` under `.github/` (<= 10 lines)."""
     del tree
@@ -395,8 +361,6 @@ def copilot_instruction_block(tree: str = INSTALLED_TREE) -> str:
         "See [AGENTS.md](../AGENTS.md) for the ChaosEngine contract, commands, and skills.\n"
         f"{END}\n"
     )
-
-
 def selected_profile_name(project: Path | None, tree: str) -> str | None:
     """Return the installed project pack name when exactly one ships an entrypoint."""
     if project is None:
@@ -420,8 +384,6 @@ def selected_profile_name(project: Path | None, tree: str) -> str | None:
             if isinstance(name, str) and (profile.parent / "entrypoint.md").is_file():
                 names.append(name)
     return names[0] if len(names) == 1 else None
-
-
 def skill_adapter_bytes(tree: str, *, profile: str | None = None) -> bytes:
     """Generated host skill pointer. Never embeds the router contract body."""
     tree = INSTALLED_TREE
@@ -446,8 +408,6 @@ def skill_adapter_bytes(tree: str, *, profile: str | None = None) -> bytes:
         "---\n\n"
         f"Follow the [canonical ChaosEngine]({canonical}).\n"
     ).encode()
-
-
 INSTRUCTION = instruction_block(".chaos-engine")
 GITIGNORE_START = "# CHAOSENGINE-RUNTIME:START"
 GITIGNORE_END = "# CHAOSENGINE-RUNTIME:END"
@@ -500,8 +460,6 @@ INSTRUCTION_ONLY_HOSTS = {
     },
 }
 from runtime.install_options import INSTRUCTION_ONLY_HOST_IDS
-
-
 def openbot_skill_contract_status(project: Path) -> dict[str, object]:
     """Verify OpenBot's instruction-only contract uses the canonical router skill."""
     root = Path(project)
@@ -567,8 +525,6 @@ def openbot_skill_contract_status(project: Path) -> dict[str, object]:
             "(instruction-only; explicit retrieve receipt; no hook enforcement)."
         ),
     }
-
-
 def classify_instruction_host(
     project: Path,
     *,
@@ -597,21 +553,15 @@ def classify_instruction_host(
     return None
 GITATTRIBUTES_START = "# CHAOSENGINE-EOL:START"
 GITATTRIBUTES_END = "# CHAOSENGINE-EOL:END"
-
-
 def engine_source_checkout(project: Path | None) -> bool:
     """True on the ChaosEngine source tree; consumer installs stay false."""
     if project is None:
         return False
     nested = Path(project) / "chaos-engine"
     return (nested / "runtime" / "hosts.py").is_file() or (nested / "hosts.py").is_file()
-
-
 def origin_overlay_gitignore_block() -> str:
     body = "\n".join(ORIGIN_OVERLAY_PATTERNS)
     return f"{ORIGIN_OVERLAY_START}\n{body}\n{ORIGIN_OVERLAY_END}\n"
-
-
 def normalize_marker_policy(text: str) -> str:
     interior = text
     if START in text and END in text:
@@ -623,13 +573,9 @@ def normalize_marker_policy(text: str) -> str:
     compact = compact.replace(".chaos-engine/", "\0")
     compact = compact.replace("chaos-engine/", ".chaos-engine/")
     return compact.replace("\0", ".chaos-engine/")
-
-
 EXTRA_POLICY_LOAD = re.compile(
     r"(?is)load\s+\[[^\]]*\]\([^)]*skills/chaos-engine/SKILL\.md\)"
 )
-
-
 def competing_policy_errors(project: Path) -> list[str]:
     bodies: dict[str, str] = {}
     errors: list[str] = []
@@ -685,37 +631,26 @@ def competing_policy_errors(project: Path) -> list[str]:
             "competing marker policy text: " + ", ".join(sorted(bodies))
         )
     return errors
-
-
 def interpreter(platform_name: str | None = None) -> tuple[str, list[str]]:
     platform_name = platform_name or os.name
     return ("py", ["-3"]) if platform_name == "nt" else ("python3", [])
-
-
 def plugin_cache_version(core_commit: str | None) -> str:
     """Return a cache-busting SemVer; stale activation is reinstalled, never ordered."""
     if core_commit and re.fullmatch(r"[0-9a-f]{40}", core_commit):
         return f"1.0.{int(core_commit[:8], 16)}"
     return "1.0.0"
-
-
 def _tools_host_platform() -> tuple[str, str, str]:
     system = "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
     machine = platform.machine().lower()
     architecture = "arm64" if machine in {"arm64", "aarch64"} else "x64"
     return system, architecture, f"{system}-{architecture}"
-
-
 def _load_dependencies_controller():
     dependencies_path = Path(__file__).resolve().with_name("dependencies.py")
     if not dependencies_path.is_file():
         return None
     import importlib.util
-
     module = _ce_load_module("chaos_engine_dependencies_managed_runtimes", dependencies_path)
     return module
-
-
 def _runtime_contract(
     specification: dict[str, object] | None, name: str
 ) -> dict[str, object] | None:
@@ -724,8 +659,6 @@ def _runtime_contract(
     runtimes = specification.get("runtimes")
     selected = runtimes.get(name) if isinstance(runtimes, dict) else None
     return selected if isinstance(selected, dict) else None
-
-
 def _validate_cache_path(path: Path, anchor: Path) -> None:
     path = path.absolute()
     anchor = anchor.absolute()
@@ -738,13 +671,9 @@ def _validate_cache_path(path: Path, anchor: Path) -> None:
         current = current / part
         if is_link_or_reparse(current):
             raise ValueError(f"managed tool cache path is linked: {current}")
-
-
 def _cache_anchor(root: Path | None) -> Path:
     selected = maven_tools_cache_root() if root is None else Path(root).absolute()
     return Path(selected.anchor)
-
-
 def _rename_no_replace(source: Path, target: Path) -> None:
     """Atomically rename a directory and fail if the target exists."""
     if os.name == "nt":
@@ -776,8 +705,6 @@ def _rename_no_replace(source: Path, target: Path) -> None:
     if result != 0:
         error_number = ctypes.get_errno()
         raise OSError(error_number, os.strerror(error_number), str(target))
-
-
 def _unlink_stable_cache_file(path: Path, expected: os.stat_result) -> None:
     current = os.stat(path, follow_symlinks=False)
     if (
@@ -787,8 +714,6 @@ def _unlink_stable_cache_file(path: Path, expected: os.stat_result) -> None:
     ):
         raise ValueError("managed tool cache changed before purge")
     path.unlink()
-
-
 def _rmdir_stable_cache_directory(path: Path, expected: os.stat_result) -> None:
     current = os.stat(path, follow_symlinks=False)
     if (
@@ -797,16 +722,12 @@ def _rmdir_stable_cache_directory(path: Path, expected: os.stat_result) -> None:
     ):
         raise ValueError("managed tool cache directory changed before purge")
     path.rmdir()
-
-
 def _path_is_under(path: Path, root: Path) -> bool:
     try:
         path.absolute().relative_to(root.absolute())
     except ValueError:
         return False
     return True
-
-
 def _discard_tree_nofollow(path: Path, cache_root: Path) -> None:
     """Remove a cache subtree without following links out of the cache root."""
     path = path.absolute()
@@ -831,8 +752,6 @@ def _discard_tree_nofollow(path: Path, cache_root: Path) -> None:
         else:
             child.unlink()
     path.rmdir()
-
-
 def portable_python_server(
     script_args: list[str], extra: dict[str, object] | None = None,
     managed_python: Path | None = None,
@@ -854,8 +773,6 @@ def portable_python_server(
     if extra:
         server.update(extra)
     return server
-
-
 def owned_servers(
     platform_name: str | None = None,
     maven_runtime: tuple[Path, Path] | None = None,
@@ -876,19 +793,13 @@ def owned_servers(
         servers, maven_runtime, maven_docker, managed_python, platform_name
     )
     return servers
-
-
 WITH_MCP_ENV = "CHAOS_ENGINE_WITH_MCP"
 WITH_MCP_MARKER = ".chaos-engine-state/with-mcp"
-
-
 def mcp_opt_in(project: Path | None) -> bool:
     """`install --with-mcp` (persisted marker) or the env opt-in (#6199)."""
     if os.environ.get(WITH_MCP_ENV) == "1":
         return True
     return project is not None and (Path(project) / WITH_MCP_MARKER).is_file()
-
-
 def write_mcp_opt_in(project: Path, enabled: bool) -> None:
     """Persist the MCP opt-in in untracked state so repair keeps the choice."""
     marker = Path(project) / WITH_MCP_MARKER
@@ -898,8 +809,6 @@ def write_mcp_opt_in(project: Path, enabled: bool) -> None:
         return
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("with-mcp\n", encoding="utf-8")
-
-
 def mempalace_mcp_arguments(project: Path | None, *, light: bool = False) -> list[str]:
     """Host MCP argv. ``tool.py`` injects ``--palace``; hosts must not.
 
@@ -909,11 +818,7 @@ def mempalace_mcp_arguments(project: Path | None, *, light: bool = False) -> lis
     if light:
         argv.extend(mempalace_mcp_light_preference(project) or ("--mcp", "light"))
     return argv
-
-
 MEMPALACE_LIGHT_TOOLS = ("palace_query", "palace_exec", "palace_coordinate")
-
-
 def mempalace_mcp_light_preference(project: Path | None) -> tuple[str, ...]:
     """Prefer MemPalace light (3 tools) when MCP is opted in.
 
@@ -923,8 +828,6 @@ def mempalace_mcp_light_preference(project: Path | None) -> tuple[str, ...]:
     if not mcp_opt_in(project):
         return ()
     return ("--mcp", "light")
-
-
 def windows_mcp_python_warning(
     project: Path | None = None,
     *,
@@ -959,22 +862,16 @@ def windows_mcp_python_warning(
         "reason": ",".join(reasons),
         "detail": "Windows MCP launcher uses py -3; it is missing or a Store stub",
     }
-
-
 def _host_home() -> Path:
     """Home from user_paths so the override stays in one module."""
     path = Path(__file__).resolve().parent / "user_paths.py"
     module = _ce_load_module("chaos_engine_hosts_user_paths", path)
     return module.home_dir()
-
-
 def antigravity_user_mcp_path(home: Path | None = None) -> Path:
     """User-level Antigravity MCP file. Not .mcp.json."""
     root = home or _host_home()
     gemini = Path(os.environ.get("GEMINI_HOME") or root / ".gemini")
     return gemini / "config" / "mcp_config.json"
-
-
 def antigravity_plugin_manifest(name: str = "chaos-engine") -> dict[str, str]:
     """Flat plugins/<name>/plugin.json body. Reject path segments."""
     chosen = str(name or "").strip()
@@ -984,8 +881,6 @@ def antigravity_plugin_manifest(name: str = "chaos-engine") -> dict[str, str]:
         "name": chosen,
         "description": "ChaosEngine host adapter",
     }
-
-
 def write_antigravity_plugin_bundle(
     project: Path,
     name: str = "chaos-engine",
@@ -1005,8 +900,6 @@ def write_antigravity_plugin_bundle(
             encoding="utf-8",
         )
     return path
-
-
 def _optional_servers(
     managed_python: Path | None,
     account_commands: dict[str, str] | None,
@@ -1056,8 +949,6 @@ def _optional_servers(
                 platform_name=platform_name,
             )
     return servers
-
-
 def managed_paths() -> tuple[str, ...]:
     return (
         ".agents/skills/chaos-engine/SKILL.md",
@@ -1121,16 +1012,10 @@ def managed_paths() -> tuple[str, ...]:
         ".gitignore",
         ".gitattributes",
     )
-
-
 LIVE_PERSISTENT_PATHS = frozenset({".memory/events.jsonl", "mempalace.yaml"})
-
-
 def receipt_owned_paths() -> tuple[str, ...]:
     """Return files ChaosEngine may replace or remove from a receipt."""
     return tuple(path for path in managed_paths() if path not in LIVE_PERSISTENT_PATHS)
-
-
 def validate_live_persistent_images(images: dict[str, bytes | None]) -> None:
     """Validate project data without making its bytes receipt-owned."""
     events = images[".memory/events.jsonl"]
@@ -1144,8 +1029,6 @@ def validate_live_persistent_images(images: dict[str, bytes | None]) -> None:
     config = images["mempalace.yaml"]
     if config is not None:
         validate_mempalace_config(config)
-
-
 def host_routes_cover(stored: object) -> bool:
     """True when stored routes match current routes or only omit newly added hosts."""
     current = host_routes()
@@ -1154,8 +1037,6 @@ def host_routes_cover(stored: object) -> bool:
     if not isinstance(stored, dict) or not stored or not isinstance(current, dict):
         return False
     return set(stored) <= set(current) and all(stored[key] == current[key] for key in stored)
-
-
 # Written on every install, including a machine with no named host CLI.
 # Any client that reads AGENTS.md or the agents skill shim discovers ChaosEngine.
 UNIVERSAL_ENTRY_PATHS = (
@@ -1174,8 +1055,6 @@ _LEGACY_SKILL_POINTER = re.compile(
     r"(?<!\.)chaos-engine/skills/chaos-engine/SKILL\.md",
     re.IGNORECASE,
 )
-
-
 def universal_entry_paths() -> tuple[str, ...]:
     """Files any AI client can open when no named host CLI is installed.
 
@@ -1184,12 +1063,8 @@ def universal_entry_paths() -> tuple[str, ...]:
     ``.chaos-engine/identity.md``.
     """
     return UNIVERSAL_ENTRY_PATHS
-
-
 # Gemini CLI discovers this path and warns when a second chaos-engine skill exists.
 LEGACY_GEMINI_HOST_ROUTE = ".gemini/skills/chaos-engine/SKILL.md"
-
-
 def host_routes() -> dict[str, str]:
     return {
         "codex": ".agents/skills/chaos-engine/SKILL.md",
@@ -1199,8 +1074,6 @@ def host_routes() -> dict[str, str]:
         "gemini": ".agents/skills/chaos-engine/SKILL.md",
         "copilot": ".github/skills/chaos-engine/SKILL.md",
     }
-
-
 def created_directories(project: Path, desired: dict[str, bytes | None] | None = None) -> list[str]:
     directories: set[Path] = set()
     for relative in (tuple(r for r, v in desired.items() if v is not None) if isinstance(desired, dict) else managed_paths()):
@@ -1213,8 +1086,6 @@ def created_directories(project: Path, desired: dict[str, bytes | None] | None =
         path.relative_to(project).as_posix()
         for path in sorted(directories, key=lambda item: (len(item.parts), item.as_posix()))
     ]
-
-
 def directories_for_paths(relatives: object) -> set[str]:
     directories: set[str] = set()
     if not isinstance(relatives, (list, tuple, set, frozenset)):
@@ -1227,16 +1098,10 @@ def directories_for_paths(relatives: object) -> set[str]:
             directories.add(current.as_posix())
             current = current.parent
     return directories
-
-
 def allowed_managed_directories() -> set[str]:
     return directories_for_paths(managed_paths())
-
-
 def sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
-
-
 def installed_host_token(project: Path) -> str | None:
     manifest = project / ".chaos-engine/manifest.json"
     raw = read_file(project, manifest)
@@ -1250,8 +1115,6 @@ def installed_host_token(project: Path) -> str | None:
     if not isinstance(token, str) or ANCHOR_TOKEN.fullmatch(token) is None:
         raise ValueError("ChaosEngine core host token is invalid")
     return token
-
-
 def _anchor_prefix_match(name: str) -> tuple[str, bool] | None:
     """Return ``(token, is_active)`` for legacy root or ``.chaos-engine-state`` host anchors."""
     for prefix, is_active in (
@@ -1263,8 +1126,6 @@ def _anchor_prefix_match(name: str) -> tuple[str, bool] | None:
         if name.startswith(prefix):
             return name[len(prefix) :], is_active
     return None
-
-
 def host_anchor_paths(project: Path, *, allow_unbound: bool = True) -> list[Path]:
     legacy = project / ANCHOR_NAME
     validate_path(project, legacy)
@@ -1304,8 +1165,6 @@ def host_anchor_paths(project: Path, *, allow_unbound: bool = True) -> list[Path
     if len(found) > 1:
         raise ValueError("ChaosEngine host anchor collision")
     return found
-
-
 def host_anchor_path(project: Path, *, create: bool = False) -> Path:
     found = host_anchor_paths(project)
     if found:
@@ -1330,23 +1189,17 @@ def host_anchor_path(project: Path, *, create: bool = False) -> Path:
         raise ValueError(f"ChaosEngine host anchor collision: {path}") from error
     os.close(descriptor)
     return path
-
-
 def host_anchor(project: Path, *, create: bool = False) -> bytes:
     path = host_anchor_path(project, create=create)
     match = _anchor_prefix_match(path.name)
     if match is not None:
         return bytes.fromhex(match[0])
     raise ValueError("ChaosEngine host anchor is invalid")
-
-
 def anchor_token(path: Path) -> str:
     match = _anchor_prefix_match(path.name)
     if match is not None and ANCHOR_TOKEN.fullmatch(match[0]):
         return match[0]
     raise ValueError("ChaosEngine host anchor is invalid")
-
-
 def move_anchor(project: Path, source: Path, prefix: str) -> Path:
     token = anchor_token(source)
     if source.parent.name == STATE_ANCHOR_DIR:
@@ -1361,21 +1214,13 @@ def move_anchor(project: Path, source: Path, prefix: str) -> Path:
     if read_file(project, destination) != b"":
         raise ValueError("ChaosEngine host anchor is invalid")
     return destination
-
-
 def authenticate(project: Path, purpose: str, payload: bytes) -> str:
     return hmac.new(host_anchor(project), purpose.encode() + b"\0" + payload, hashlib.sha256).hexdigest()
-
-
 def transaction_auth(project: Path, purpose: str, payload: bytes) -> bytes:
     return (f"chaos-engine-{purpose}-v1:" + authenticate(project, purpose, payload) + "\n").encode()
-
-
 def expected_claim_path(project: Path, base: Path, purpose: str, payload: bytes) -> Path:
     token = authenticate(project, purpose, payload)
     return base.with_name(f"{base.name}.{token}")
-
-
 def ensure_claim(project: Path, base: Path, purpose: str, payload: bytes) -> Path:
     claim = expected_claim_path(project, base, purpose, payload)
     validate_path(project, base)
@@ -1394,8 +1239,6 @@ def ensure_claim(project: Path, base: Path, purpose: str, payload: bytes) -> Pat
     )
     os.close(descriptor)
     return claim
-
-
 def validate_path(project: Path, path: Path) -> None:
     current = path
     while current != project:
@@ -1407,8 +1250,6 @@ def validate_path(project: Path, path: Path) -> None:
         current = parent
     if is_link_or_reparse(project):
         raise ValueError(f"ChaosEngine host path escapes the project: {path}")
-
-
 def read_file(project: Path, path: Path) -> bytes | None:
     validate_path(project, path)
     if not path.exists():
@@ -1426,24 +1267,16 @@ def read_file(project: Path, path: Path) -> bytes | None:
         ):
             raise ValueError(f"ChaosEngine host path changed during read: {path}")
         return stream.read()
-
-
 MERGE_HANDOFF_RELATIVE = ".chaos-engine-state/merge-handoff.md"
 _merge_handoffs: list[dict[str, str]] = []
-
-
 def consume_merge_handoffs() -> list[dict[str, str]]:
     items = list(_merge_handoffs)
     _merge_handoffs.clear()
     return items
-
-
 def _note_merge_handoff(relative: str, reason: str, desired: str) -> None:
     _merge_handoffs.append(
         {"path": relative, "reason": reason, "desired": desired}
     )
-
-
 def _normalized_owned_span(block: str, start: str, end: str) -> str | None:
     if block.count(start) != 1 or block.count(end) != 1:
         return None
@@ -1452,8 +1285,6 @@ def _normalized_owned_span(block: str, start: str, end: str) -> str | None:
     if finish < begin:
         return None
     return block[begin : finish + len(end)].replace("\r\n", "\n")
-
-
 def _is_current_or_recognized_legacy_owned_span(
     interior: str, start: str, end: str, desired_block: str
 ) -> bool:
@@ -1481,13 +1312,9 @@ def _is_current_or_recognized_legacy_owned_span(
     if start == GITATTRIBUTES_START and end == GITATTRIBUTES_END:
         return ".chaos-engine/** text eol=lf" in interior
     return False
-
-
 def _instruction_placement(placement: str | None) -> str:
     chosen = placement or os.environ.get("CHAOS_ENGINE_INSTRUCTIONS_PLACEMENT", "top")
     return chosen if chosen in {"top", "bottom"} else "top"
-
-
 def _split_instruction_preamble(text: str) -> tuple[str, str]:
     """BOM and a leading YAML front-matter block stay ahead of the CE block."""
     preamble = ""
@@ -1504,20 +1331,14 @@ def _split_instruction_preamble(text: str) -> tuple[str, str]:
             preamble += rest[:cut]
             rest = rest[cut:]
     return preamble, rest
-
-
 def _render_instruction_block(existing: str, instruction: str) -> str:
     block = instruction if instruction.endswith("\n") else instruction + "\n"
     if "\r\n" in existing:
         block = block.replace("\r\n", "\n").replace("\n", "\r\n")
     return block
-
-
 def _insert_instruction_top(existing: str, instruction: str) -> str:
     preamble, rest = _split_instruction_preamble(existing)
     return preamble + _render_instruction_block(existing, instruction) + rest
-
-
 def _owned_span_end(existing: str, instruction: str) -> tuple[int, int] | None:
     """Return the owned span bounds, or None when the file must be left alone."""
     begin = existing.index(START)
@@ -1533,5 +1354,3 @@ def _owned_span_end(existing: str, instruction: str) -> tuple[int, int] | None:
     if span_end < len(existing) and existing[span_end] == "\n":
         span_end += 1
     return begin, span_end
-
-

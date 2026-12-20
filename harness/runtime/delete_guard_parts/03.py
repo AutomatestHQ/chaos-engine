@@ -11,8 +11,6 @@ def _ensure_session_manifest_path(manifest: Path | None) -> Path:
     )
     os.environ[SESSION_CREATED_MANIFEST_ENV] = str(path)
     return Path(path)
-
-
 def _inventory_from_manifest(path: Path, data: dict) -> tuple[object, float, int, list[str], list[str]]:
     """Return started_at, started_f, started_ns, preexist_paths, preexist_inodes after seal check."""
     started_at = data.get("started_at")
@@ -40,8 +38,6 @@ def _inventory_from_manifest(path: Path, data: dict) -> tuple[object, float, int
     except (OverflowError, ValueError) as exc:
         raise PermissionError("session-manifest refused: bad started_at") from exc
     return started_at, started_f, started_ns, preexist_paths, preexist_inodes
-
-
 def _retain_prior_session_entries(
     path: Path, containment: list[Path]
 ) -> tuple[set[str], dict[str, str]]:
@@ -59,8 +55,6 @@ def _retain_prior_session_entries(
         accepted.add(str(real))
         proof_by_path[str(real)] = token
     return accepted, proof_by_path
-
-
 def _persist_session_manifest(
     path: Path,
     *,
@@ -101,8 +95,6 @@ def _persist_session_manifest(
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + chr(10), encoding="utf-8")
     path.chmod(0o600)
     return path
-
-
 def record_session_created_paths(
     paths: list,
     *,
@@ -151,10 +143,6 @@ def record_session_created_paths(
         preexist_path_set=preexist_path_set,
         preexist_inode_set=preexist_inode_set,
     )
-
-
-
-
 def session_created_allows(path: Path, *, manifest: Path | None = None) -> bool:
     """
     True when ``path`` is an exact HMAC-verified, contained, session-proven entry.
@@ -200,8 +188,6 @@ def session_created_allows(path: Path, *, manifest: Path | None = None) -> bool:
     if expected is None or expected != _proof_token(real_path, st):
         return False
     return True
-
-
 def restore_ce_managed_to_primary(
     paths: list,
     *,
@@ -253,8 +239,6 @@ def restore_ce_managed_to_primary(
         detail = (git.stderr or git.stdout or "checkout failed").strip().splitlines()
         return f"git checkout failed: {detail[-1] if detail else 'unknown'}", []
     return "", rels
-
-
 def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool:
     """
     Deprecated delete allowlist — always False.
@@ -263,8 +247,6 @@ def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool
     (git checkout), never deleted through delete-check.
     """
     return False
-
-
 def path_reason(path: Path, project: Path | None = None, rev: str | None = None) -> str:
     """
     Empty string when deleting ``path`` loses nothing; else the refusal reason.
@@ -294,21 +276,14 @@ def path_reason(path: Path, project: Path | None = None, rev: str | None = None)
             return ""
         return "outside git and not on the delete allow-list"
     return _git_reason(path, Path(top.stdout.strip()).resolve(), rev)
-
-
 def _ack_store() -> Path:
     from runtime.user_paths import legacy_state_dir, prefer_existing, state_dir
-
     return prefer_existing(state_dir(), legacy_state_dir()) / "delete-acks.json"
-
-
 def _log(entry: dict) -> None:
     log = _ack_store().with_name("delete-overrides.jsonl")
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({"at": int(time.time()), **entry}, sort_keys=True) + "\n")
-
-
 def _never_rules() -> tuple[list[str], list[str]]:
     names, patterns = list(NEVER_NAMES), list(NEVER_PATTERNS)
     extra = NEVER_FILE.expanduser()
@@ -318,24 +293,16 @@ def _never_rules() -> tuple[list[str], list[str]]:
             if item and not item.startswith("#"):
                 (patterns if ("/" in item or "\\" in item) else names).append(os.path.expanduser(item))
     return names, patterns
-
-
 def _yt_render(path: Path, part: str) -> bool:
     """An old ``*.rN.mp4`` render under yt/ but outside yt/meta/."""
     after = path.parts[path.parts.index(part) + 1 :]
     return bool(after) and "meta" not in after and YT_RENDER.fullmatch(path.name) is not None
-
-
 def set_youtube_video_verifier(fn: Callable[[str], bool] | None) -> None:
     """Tests inject a verifier; production uses oEmbed (+ cache)."""
     global _youtube_video_verifier
     _youtube_video_verifier = fn
-
-
 def _oembed_cache_path() -> Path:
     return _ack_store().with_name("yt-oembed-cache.json")
-
-
 def _load_oembed_cache() -> dict:
     store = _oembed_cache_path()
     try:
@@ -343,15 +310,11 @@ def _load_oembed_cache() -> dict:
     except ValueError:
         data = {}
     return data if isinstance(data, dict) else {}
-
-
 def _save_oembed_cache(cache: dict) -> None:
     store = _oembed_cache_path()
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_text(json.dumps(cache, sort_keys=True), encoding="utf-8")
     store.chmod(0o600)
-
-
 def _expected_oembed_authors() -> frozenset[str] | None:
     """Optional channel bind: non-empty CHAOS_YT_EXPECTED_AUTHORS → require oEmbed author_name match."""
     raw = os.environ.get(YT_EXPECTED_AUTHORS_ENV, "")
@@ -359,15 +322,11 @@ def _expected_oembed_authors() -> frozenset[str] | None:
         return None
     names = frozenset(part.strip() for part in raw.split(",") if part.strip())
     return names or None
-
-
 def _oembed_author_ok(author: str) -> bool:
     expected = _expected_oembed_authors()
     if expected is None:
         return bool(author)
     return author in expected
-
-
 def _parse_oembed_proof(body: bytes) -> tuple[bool, str]:
     """Positive proof: JSON with non-empty author_name (and optional expected-authors match)."""
     try:
@@ -383,8 +342,6 @@ def _parse_oembed_proof(body: bytes) -> tuple[bool, str]:
     if not author:
         return False, ""
     return _oembed_author_ok(author), author
-
-
 def _oembed_cache_hit_result(entry: object, now: float) -> bool | None:
     """Return cached bool on a valid hit; None = miss. Never raises on poison/malformation.
 
@@ -410,8 +367,6 @@ def _oembed_cache_hit_result(entry: object, now: float) -> bool | None:
     if not author:
         return False
     return _oembed_author_ok(author)
-
-
 def _default_youtube_video_exists(video_id: str) -> bool:
     """True only on oEmbed HTTP 200 + JSON author_name proof (optional expected-authors bind).
 
@@ -462,8 +417,6 @@ def _default_youtube_video_exists(video_id: str) -> bool:
     }
     _save_oembed_cache(cache)
     return ok
-
-
 def youtube_video_exists(video_id: str) -> bool:
     if _youtube_video_verifier is not None:
         try:
@@ -471,8 +424,6 @@ def youtube_video_exists(video_id: str) -> bool:
         except Exception:
             return False
     return _default_youtube_video_exists(video_id)
-
-
 def _file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -482,8 +433,6 @@ def _file_sha256(path: Path) -> str:
                 break
             digest.update(chunk)
     return digest.hexdigest()
-
-
 def _owner_only_file(path: Path) -> bool:
     try:
         info = os.stat(path)
@@ -494,8 +443,6 @@ def _owner_only_file(path: Path) -> bool:
     if info.st_uid != os.getuid():
         return False
     return (info.st_mode & 0o777) == 0o600
-
-
 def _symlink_in_path(path: Path) -> bool:
     """True if any existing component of path is a symlink (lstat)."""
     abs_path = Path(os.path.abspath(os.path.expanduser(path)))
@@ -510,12 +457,8 @@ def _symlink_in_path(path: Path) -> bool:
         except OSError:
             return False
     return False
-
-
 def _normalized_abs(path: Path | str) -> Path:
     return Path(os.path.normpath(os.path.abspath(os.path.expanduser(str(path)))))
-
-
 def _safe_listed_realpath(raw: str) -> str | None:
     """Normalize an allowlist path; reject '..', globs, dirs, escapes, and symlink components."""
     if glob.has_magic(raw) or raw.endswith(("/", os.sep)):
@@ -539,8 +482,6 @@ def _safe_listed_realpath(raw: str) -> str | None:
     if not after or "meta" in after:
         return None
     return str(real)
-
-
 def _yt_verified_path() -> Path | None:
     """Env override (owner-only 0600) or default config when present and owner-only."""
     override = os.environ.get(YT_VERIFIED_ENV, "").strip()
@@ -559,8 +500,6 @@ def _yt_verified_path() -> Path | None:
         return None
     _log({"yt_verified_source": "default", "path": str(default)})
     return default
-
-
 def _load_yt_verified() -> dict[str, dict[str, str]]:
     """realpath -> {video_id, sha256}. Globs, dirs, escapes, and bad proofs are skipped."""
     config = _yt_verified_path()
@@ -582,15 +521,11 @@ def _load_yt_verified() -> dict[str, dict[str, str]]:
             continue
         out[real] = {"video_id": video_id, "sha256": digest}
     return out
-
-
 def _yt_containment_ok(real: Path) -> bool:
     if "yt" not in real.parts:
         return False
     after = real.parts[real.parts.index("yt") + 1 :]
     return bool(after) and "meta" not in after
-
-
 def _yt_verified_uploaded(path: Path, part: str | None = None) -> bool:
     """#7525: allowlisted yt file with matching sha256 + oEmbed author proof; contained; re-checked live."""
     del part
@@ -621,8 +556,6 @@ def _yt_verified_uploaded(path: Path, part: str | None = None) -> bool:
     except OSError:
         return False
     return bool(youtube_video_exists(entry["video_id"]))
-
-
 def never_touch(path: Path) -> str:
     """Non-empty when no code may unlock deleting ``path`` (itself, inside, or directly containing a protected dir)."""
     names, patterns = _never_rules()
@@ -644,20 +577,12 @@ def never_touch(path: Path) -> str:
         if any((path / ".config").glob("google-chrome*")) or (path / ".config" / "chromium").exists():
             return "contains a browser profile"
     return ""
-
-
 def _paths_digest(paths: list[Path]) -> str:
     return hashlib.sha256("\n".join(sorted({str(path) for path in paths})).encode("utf-8")).hexdigest()
-
-
 def _code_digest(code: str) -> str:
     return hashlib.sha256(code.strip().upper().encode("utf-8")).hexdigest()
-
-
 def _iso_utc(ts: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
-
-
 def _load_all_codes() -> dict[str, dict[str, object]]:
     store = _ack_store()
     try:
@@ -675,8 +600,6 @@ def _load_all_codes() -> dict[str, dict[str, object]]:
         and float(value.get("expires", 0)) >= cutoff
         and "paths" in value
     }
-
-
 def _load_codes() -> dict:
     now = time.time()
     return {
@@ -684,15 +607,11 @@ def _load_codes() -> dict:
         for key, value in _load_all_codes().items()
         if not value.get("used") and float(value.get("expires", 0)) >= now
     }
-
-
 def _save_codes(codes: dict) -> None:
     store = _ack_store()
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_text(json.dumps(codes, sort_keys=True), encoding="utf-8")
     store.chmod(0o600)
-
-
 def request_code(paths: list[Path], ttl: float = CODE_TTL) -> str:
     """Mint a one-time code for exactly ``paths``; the bot shows it to the owner in chat."""
     if not paths:
@@ -712,8 +631,6 @@ def request_code(paths: list[Path], ttl: float = CODE_TTL) -> str:
     _save_codes(codes)
     _log({"issued": True, "paths": _paths_digest(paths)[:12], "count": len(set(paths))})
     return code
-
-
 def verify_code(code: str, paths: list[Path], *, consume: bool = True) -> str:
     """'' when ``code`` matches ``paths`` (and is spent when ``consume=True``); else why it was rejected."""
     if not code:
@@ -735,13 +652,9 @@ def verify_code(code: str, paths: list[Path], *, consume: bool = True) -> str:
         _save_codes(codes)
         _log({"used": True, "codeDigest": digest, "paths": [str(path) for path in paths]})
     return ""
-
-
 def consume_code(code: str, paths: list[Path]) -> str:
     """'' when ``code`` matches ``paths`` (then it is spent); else why it was rejected."""
     return verify_code(code, paths, consume=True)
-
-
 def _checkout_rev(command: str) -> str | None:
     """Rev named by ``git switch`` or ``git checkout``.
 
@@ -760,8 +673,6 @@ def _checkout_rev(command: str) -> str | None:
     if second and not second.startswith("-"):
         return second
     return first
-
-
 def _only_delete_segments(command: str, cwd: Path) -> bool:
     """True when every shell segment in ``command`` is a cd/pushd or a recognized delete segment."""
     if UNSURE.search(command):
@@ -827,8 +738,6 @@ def _only_delete_segments(command: str, cwd: Path) -> bool:
             return False
         has_delete = True
     return has_delete
-
-
 def _delete_check_cli_args(command: str) -> list[str] | None:
     """Return CLI arguments when ``command`` is a single tool.py delete-check / delete_guard.py invocation."""
     if "\n" in command.strip() or UNSURE.search(command):
@@ -856,18 +765,14 @@ def _delete_check_cli_args(command: str) -> list[str] | None:
     if script == "delete_guard.py":
         return tail
     return None
-
-
 def _is_gh_body_command(command: str) -> bool:
     """Linear-time check: is there an unquoted gh issue/pr create|comment|edit command?"""
-
     def _basename(token: str) -> str:
         name = token.split("/")[-1].split("\\")[-1]
         lower = name.lower()
         if lower.endswith(".exe"):
             lower = lower[:-4]
         return lower
-
     def _is_env_assignment(token: str) -> bool:
         if "=" not in token:
             return False
@@ -875,7 +780,6 @@ def _is_gh_body_command(command: str) -> bool:
         if not name or not (name[0].isalpha() or name[0] == "_"):
             return False
         return all(c.isalnum() or c == "_" for c in name[1:])
-
     def _segments(text: str):
         out = []
         cur = []
@@ -918,7 +822,6 @@ def _is_gh_body_command(command: str) -> bool:
                 i += 1
         out.append("".join(cur))
         return out
-
     def _tokenize(seg: str):
         tokens = []
         i = 0
@@ -961,7 +864,6 @@ def _is_gh_body_command(command: str) -> bool:
                 break
             tokens.append("".join(buf))
         return tokens
-
     stripped_command, _ = _strip_top_level_gh_heredocs(command)
     for seg in _segments(stripped_command):
         tokens = _tokenize(seg)
@@ -1024,8 +926,6 @@ def _is_gh_body_command(command: str) -> bool:
         if tokens[fp_idx + 1] in ("create", "comment", "edit", "close"):
             return True
     return False
-
-
 def _remote_default_branch_ref(repo: Path) -> str | None:
     remote = _remote_default_rev(repo)
     if remote:
@@ -1034,16 +934,12 @@ def _remote_default_branch_ref(repo: Path) -> str | None:
         if _git(repo, "rev-parse", "--verify", "--quiet", candidate).returncode == 0:
             return candidate
     return None
-
-
 def _worktree_locked(path: Path) -> bool:
     git_dir_proc = _git(path, "rev-parse", "--path-format=absolute", "--git-dir")
     if git_dir_proc.returncode != 0:
         return False
     git_dir = Path(git_dir_proc.stdout.strip())
     return (git_dir / "locked").is_file()
-
-
 def _is_ce_store_snapshot_worktree(wt_path: Path) -> bool:
     """True when *wt_path* is ChaosEngine's own detached ``<git-common-dir>/chaos-engine/store-snapshot``."""
     try:
@@ -1062,8 +958,6 @@ def _is_ce_store_snapshot_worktree(wt_path: Path) -> bool:
         return _git(wt_path, "symbolic-ref", "--quiet", "HEAD").returncode != 0
     except OSError:
         return False
-
-
 def _git_common_dir(path: Path) -> Path | None:
     proc = _git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if proc.returncode != 0 or not proc.stdout.strip():
@@ -1072,19 +966,13 @@ def _git_common_dir(path: Path) -> Path | None:
         return Path(proc.stdout.strip()).resolve()
     except OSError:
         return None
-
-
 _GH_CROSS_REPO_FLAGS = frozenset({"-R", "--repo", "-H", "--hostname"})
 _GH_DISALLOWED_MERGE_FLAGS = frozenset({"--auto", "--disable-auto", "--help", "-h"})
-
-
 _GH_PREFIX_OVERRIDES = (
     "-C", "--chdir", "GH_REPO=", "GH_HOST=", "GH_CONFIG_DIR=",
     "GH_TOKEN=", "GH_ENTERPRISE_TOKEN=", "GITHUB_TOKEN=",
     "GIT_DIR=", "GIT_WORK_TREE=", "GIT_COMMON_DIR=",
 )
-
-
 def _is_gh_pr_merge_no_auto(words: list[str]) -> tuple[bool, bool]:
     """Return ``(is_merge_without_auto, has_repo_override)`` for a direct ``gh ... pr merge``."""
     head, rest = _head(words)
@@ -1122,8 +1010,6 @@ def _is_gh_pr_merge_no_auto(words: list[str]) -> tuple[bool, bool]:
                 return False, True
         return True, False
     return False, False
-
-
 def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool = False) -> str:
     hit = never_touch(wt_path)
     if hit:
@@ -1176,8 +1062,6 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool
     if forced and not dirty:
         return f"refused `git worktree remove --force` on `{wt_path}`; omit `--force` after verifying clean and merged"
     return ""
-
-
 def _branch_squash_merged_ok(repo: Path, branch: str, remote_ref: str) -> bool:
     """True when *branch* tip is proven squash- or rebase-merged via ``git cherry`` or ``gh pr list`` (#934)."""
     tip_res = _git(repo, "rev-parse", "--verify", f"refs/heads/{branch}")
@@ -1231,8 +1115,6 @@ def _branch_squash_merged_ok(repo: Path, branch: str, remote_ref: str) -> bool:
         if str(pr.get("headRefOid") or "").strip() == local_tip:
             return True
     return False
-
-
 def _branch_force_delete_reason(repo: Path, branch: str) -> str:
     remote_ref = _remote_default_branch_ref(repo)
     if remote_ref is None:
@@ -1244,8 +1126,6 @@ def _branch_force_delete_reason(repo: Path, branch: str) -> str:
             return ""
         return f"refused `git branch -D {branch}`: unmerged commits (never use -D on unmerged commits)"
     return ""
-
-
 def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
     base_cwd = (cwd or Path.cwd()).resolve()
     try:
@@ -1304,8 +1184,6 @@ def _git_session_cleanup_reason(command: str, cwd: Path | None) -> str:
             if reason:
                 return reason
     return ""
-
-
 def leftover_session_worktrees(
     project: Path, session_worktrees: list[str] | tuple[str, ...] | None = None
 ) -> list[str]:
@@ -1327,8 +1205,6 @@ def leftover_session_worktrees(
         if resolved.exists() or resolved in registered:
             leftovers.append(str(raw))
     return leftovers
-
-
 def leftover_merged_branches(
     project: Path, session_branches: list[str] | tuple[str, ...] | None = None
 ) -> list[str]:
@@ -1340,8 +1216,6 @@ def leftover_merged_branches(
         if _git(project, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0:
             leftovers.append(branch)
     return leftovers
-
-
 def check(
     command: str | list[Path],
     cwd: Path | None = None,
@@ -1419,11 +1293,7 @@ def check(
         _COMMAND.reset(command_token)
         _CWD.reset(cwd_token)
         _SPAN.reset(span_token)
-
-
 TOOL_REPAIR_COMMAND = "python3 .chaos-engine/install.py repair --project ."
-
-
 def _overlay_dir(start: Path) -> Path | None:
     """The installed overlay at ``start`` or the nearest parent that has one."""
     current = start.resolve()
@@ -1432,8 +1302,6 @@ def _overlay_dir(start: Path) -> Path | None:
         if overlay.is_dir():
             return overlay
     return None
-
-
 def denial_with_tool_repair(reason: str, project: Path | None) -> str:
     """Point a tool.py denial at repair when that installed file is already gone (#7964)."""
     if not reason or "tool.py" not in reason or TOOL_REPAIR_COMMAND in reason:
@@ -1442,8 +1310,6 @@ def denial_with_tool_repair(reason: str, project: Path | None) -> str:
     if overlay is None or (overlay / "tool.py").is_file():
         return reason
     return f"{reason} .chaos-engine/tool.py is missing. Run `{TOOL_REPAIR_COMMAND}`."
-
-
 def block_reason(command: str, cwd: Path | None = None, project: Path | None = None) -> str:
     """Hook entry point: '' to allow, else a refusal message."""
     cli_args = _delete_check_cli_args(command)
@@ -1470,16 +1336,12 @@ def block_reason(command: str, cwd: Path | None = None, project: Path | None = N
             project or cwd,
         )
     return denial_with_tool_repair(check(command, cwd, project)[0], project or cwd)
-
-
 def _checkout_file(root: Path, relative: str) -> Path:
     """Prefer harness/<relative> on a source checkout, then the flat package root."""
     preferred = root / "harness" / relative
     if preferred.is_file():
         return preferred
     return root / relative
-
-
 def doctor_check(root: Path) -> tuple[str, str]:
     """`delete-guard` row: the hook calls this module and tool.py exposes delete-check."""
     hook = _checkout_file(root, "hooks/guard.py")
@@ -1498,8 +1360,6 @@ def doctor_check(root: Path) -> tuple[str, str]:
     if "delete-check" not in tool.read_text(encoding="utf-8"):
         return "fail", "tool.py delete-check missing"
     return "pass", ""
-
-
 def _workspaces(project: Path) -> list[Path]:
     listed = project / STATE_DIR / "backup-workspaces.txt"
     extra = os.environ.get("CHAOS_BACKUP_WORKSPACES", "")
@@ -1508,11 +1368,7 @@ def _workspaces(project: Path) -> list[Path]:
         paths += [Path(line.strip()).expanduser() for line in listed.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
     paths += [Path(item).expanduser() for item in extra.split(os.pathsep) if item]
     return [path for path in dict.fromkeys(paths) if path.is_dir()]
-
-
 CONSUMER_MARKER = ".chaos-engine-state/consumer-mode"
-
-
 def _is_chaos_engine_rel(rel: str) -> bool:
     """True for harness paths that should not trigger backup-remote alone."""
     normalized = rel.replace("\\", "/")
@@ -1529,8 +1385,6 @@ def _is_chaos_engine_rel(rel: str) -> bool:
         if normalized == prefix or normalized.startswith(prefix + "/"):
             return True
     return False
-
-
 def _only_chaos_engine_dirt(porcelain: str) -> bool:
     """True when every porcelain path is harness/CE state (uncommitted CE tree)."""
     lines = [line for line in porcelain.splitlines() if line.strip()]
@@ -1544,8 +1398,6 @@ def _only_chaos_engine_dirt(porcelain: str) -> bool:
         if not _is_chaos_engine_rel(rel):
             return False
     return True
-
-
 def _is_linked_worktree(path: Path) -> bool:
     result = _git(path, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
     if result.returncode != 0:
@@ -1554,8 +1406,6 @@ def _is_linked_worktree(path: Path) -> bool:
     if len(lines) != 2:
         return False
     return Path(lines[0]).resolve() != Path(lines[1]).resolve()
-
-
 def backup_remote_issue(path: Path) -> str:
     if _git(path, "rev-parse", "--show-toplevel").returncode != 0:
         return "not in git"
@@ -1587,8 +1437,6 @@ def backup_remote_issue(path: Path) -> str:
             return "uncommitted files"
         return "uncommitted files"
     return ""
-
-
 def backup_remote_status(project: Path) -> tuple[str, str]:
     """Advisory only: never fails doctor."""
     issues = []
@@ -1599,12 +1447,8 @@ def backup_remote_status(project: Path) -> tuple[str, str]:
     if not issues:
         return "pass", ""
     return "warn", "; ".join(issues[:3]) + (f" (+{len(issues) - 3})" if len(issues) > 3 else "") + "; push or back up"
-
-
 def _rm(paths: list[str]) -> str:
     return "rm -rf -- " + " ".join(shlex.quote(item) for item in paths)
-
-
 def main(arguments: list[str] | None = None) -> int:
     if arguments is None:
         arguments = sys.argv[1:]
@@ -1691,8 +1535,6 @@ def main(arguments: list[str] | None = None) -> int:
     print("delete-check: allowed")
     print("code required: no")
     return 0
-
-
 def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int):
     """User delete-check command. Shell syntax stays in this helper."""
     needs_shell = any(token in command for token in ("|", "&&", ";", ">", "<", "`"))
@@ -1700,7 +1542,5 @@ def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int):
         return subprocess.run(command, shell=True, cwd=cwd, check=False, timeout=timeout)  # nosec B602
     argv = shlex.split(command, posix=(os.name != "nt"))
     return subprocess.run(argv, shell=False, cwd=cwd, check=False, timeout=timeout)
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

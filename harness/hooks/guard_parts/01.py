@@ -2591,7 +2591,7 @@ _INDIRECTION_LIMIT = 4
 _SCRIPT_CAP = 256 * 1024
 _PY_LANGS = frozenset({"python", "python3", "py"})
 _JS_LANGS = frozenset({"node", "deno", "nodejs"})
-_SHELL_LANGS = frozenset({"bash", "sh", "zsh", "dash", "pwsh", "powershell"})
+_SHELL_LANGS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "ash", "mksh", "pwsh", "powershell"})
 _PY_ARGV = frozenset({"run", "call", "check_call", "check_output", "Popen"})
 _PY_STRING = frozenset({"system", "popen", "getoutput", "getstatusoutput"})
 _PY_VECTOR = frozenset({"execv", "execve", "execvp", "execvpe"})
@@ -2820,7 +2820,8 @@ def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
                 matched = _destructive_literals(literals, head_hint=head_hint)
             hidden = hidden or "; ".join(matched)
         elif command:
-            commands.append(command)
+            call_cwd = next((_literal_str(kw.value) for kw in node.keywords if kw.arg == "cwd"), None)
+            commands.append(f"cd {call_cwd} && {command}" if call_cwd else command)
     dest = next((_literal_str(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and n.args and getattr(n.func, "attr", getattr(n.func, "id", "")) == "chdir" and _literal_str(n.args[0])), "")
     if dest:
         commands = [f"cd {dest} && {c}" for c in commands]
@@ -2925,6 +2926,15 @@ def _js_call_slice(source: str, open_paren_end: int) -> str:
                 return source[open_paren_end:index]
         index += 1
     return source[open_paren_end:]
+def _script_process_commands(source: str) -> tuple[tuple[str, ...], str]:
+    commands = [m.group(1) for m in re.finditer(r"""(?:system|exec)\s*\(?\s*['"]([^'"]+)['"]""", source)]
+    dest = ""
+    chdir = re.search(r"""(?:Dir\.)?chdir\s*\(?\s*['"]([^'"]+)['"]""", source)
+    if chdir:
+        dest = chdir.group(1)
+    if dest:
+        commands = [f"cd {dest} && {c}" for c in commands]
+    return tuple(commands), ""
 def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
     commands: list[str] = []
     hidden = ""
@@ -2948,6 +2958,15 @@ def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
             hidden = hidden or "; ".join(matched)
         elif command:
             commands.append(command)
+    dest = ""
+    chdir = re.search(r"""process\.chdir\(\s*['"]([^'"]+)['"]""", source)
+    if chdir:
+        dest = chdir.group(1)
+    cwd_opt = re.search(r"""\bcwd\s*:\s*['"]([^'"]+)['"]""", source)
+    if cwd_opt:
+        dest = cwd_opt.group(1)
+    if dest:
+        commands = [f"cd {dest} && {c}" for c in commands]
     return tuple(commands), hidden
 def _python_test_module(arguments: list[str]) -> bool:
     """pytest, unittest, and nose files are fixtures, not commands to mine.
@@ -3224,6 +3243,14 @@ def _code_bodies(command: str, cwd: Path) -> list[tuple[str, str, str]]:
         return bodies
     head, arguments = command_head(parsed)
     lang = head.removesuffix(".exe")
+    if lang == "busybox" and arguments and arguments[0] in _SHELL_LANGS:
+        code = _flag_value(arguments[1:], ("-c", "--command"))
+        if code is not None:
+            return [*bodies, (arguments[0], code, "shell")]
+    if lang in {"perl", "ruby"}:
+        code = _flag_value(arguments, ("-e",))
+        if code is not None:
+            return [*bodies, (lang, code, "code")]
     if lang == "eval" and arguments:
         return [*bodies, (lang, " ".join(arguments), "shell")]
     if lang not in _PY_LANGS | _JS_LANGS | _SHELL_LANGS:
