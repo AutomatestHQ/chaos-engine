@@ -191,7 +191,7 @@ def _safe_resolve(path: Path) -> Path:
 def is_user_scoped_workspace(project: Path) -> bool:
     """True when mutable state for *project* should live outside the repo under user state."""
     resolved = _safe_resolve(project)
-    if (resolved / ".chaos-engine").is_dir() or (resolved / "harness" / "tool.py").is_file():
+    if (resolved / ".chaos-engine").is_dir():
         return False
     if (resolved / ".chaos-engine-state").is_dir():
         return False

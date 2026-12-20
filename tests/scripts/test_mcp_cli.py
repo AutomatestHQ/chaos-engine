@@ -357,3 +357,50 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://127.0.0.1:8787/mcp"], capture_output=True, text=True, check=False).returncode == 0
     assert len(json.loads(subprocess.check_output([sys.executable, str(ctl), "skills"], text=True))["skills"]) == 5
 
+
+def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path: Path, monkeypatch) -> None:
+    """User-scoped workspaces keep state out-of-tree even with harness/tool.py; legacy trust checks hold."""
+    # assert-justified: split clean user-scoped repo from pre-existing .chaos-engine-state legacy repo
+    sys.path.insert(0, str(ROOT / "harness"))
+    from runtime import mcp_cli_lease, user_paths
+
+    user_state = tmp_path / "user-state"
+    monkeypatch.setenv("CHAOS_ENGINE_HOOK_LAYER", "user")
+    monkeypatch.setenv("XDG_STATE_HOME", str(user_state))
+    # Clean user-scoped repo containing harness/tool.py must NOT pollute in-tree
+    clean_repo = tmp_path / "clean-repo"
+    (clean_repo / "harness").mkdir(parents=True)
+    (clean_repo / "harness" / "tool.py").write_text("# source checkout\n", encoding="utf-8")
+    assert user_paths.is_user_scoped_workspace(clean_repo) is True
+    sd = mcp_cli_lease.session_dir(clean_repo)
+    assert sd != clean_repo / ".chaos-engine-state" / "mcp-sessions"
+    assert sd.is_relative_to(user_state)
+    # Legacy trust checks: missing pid_start_token ignored, owned dead token reaped, symlink rejected
+    repo = tmp_path / "legacy-repo"
+    legacy_dir = repo / ".chaos-engine-state" / "mcp-sessions"
+    legacy_dir.mkdir(parents=True)
+    untrusted = legacy_dir / "untrusted.json"
+    untrusted.write_text(json.dumps({"pid": os.getpid(), "port": 1, "token": "t", "idle_timeout_sec": 10}), encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(untrusted, 0o600)
+    assert mcp_cli_lease._trusted_legacy_lease(untrusted) is None
+    assert untrusted.exists()
+    untrusted.unlink()
+    stale = legacy_dir / "old.json"
+    stale.write_text(json.dumps({"pid": 99999999, "pid_start_token": "proc:1", "port": 1, "token": "t", "idle_timeout_sec": 10}), encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(stale, 0o600)
+    assert mcp_cli_lease.lease_status(repo) == []
+    assert not stale.exists()
+    if hasattr(os, "symlink"):
+        outside = tmp_path / "outside"
+        (outside / "mcp-sessions").mkdir(parents=True)
+        sym_repo = tmp_path / "sym-repo"
+        sym_repo.mkdir()
+        (sym_repo / ".chaos-engine-state").symlink_to(outside)
+        assert mcp_cli_lease._legacy_session_dir(sym_repo) is None
+    # Project-scoped (.chaos-engine/ present) keeps in-tree state
+    (clean_repo / ".chaos-engine").mkdir()
+    assert user_paths.is_user_scoped_workspace(clean_repo) is False
+    assert mcp_cli_lease.session_dir(clean_repo) == clean_repo / ".chaos-engine-state" / "mcp-sessions"
+

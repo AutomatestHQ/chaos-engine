@@ -219,6 +219,16 @@ jobs:
             --stdout "${{ matrix.stdout || 'inherited' }}" \
             > installer-contract-cell.log 2>&1 < /dev/null
 
+      - name: Tail cell log on failure
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f installer-contract-cell.log ]; then
+            echo "::group::installer-contract-cell.log (tail -n 120)"
+            tail -n 120 installer-contract-cell.log
+            echo "::endgroup::"
+          fi
+
       - name: Upload cell log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -266,6 +276,18 @@ jobs:
           python scripts/ci/installer_contract_cell.py \
             --batch "$RUNNER_TEMP/macos-contract-batch.json" \
             --log-dir installer-contract-macos-logs < /dev/null
+
+      - name: Tail batched macOS logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          for log in installer-contract-macos-logs/*.log; do
+            if [ -f "$log" ]; then
+              echo "::group::$log (tail -n 120)"
+              tail -n 120 "$log"
+              echo "::endgroup::"
+            fi
+          done
 
       - name: Upload batched macOS cell logs
         if: always()

@@ -216,8 +216,19 @@ def invoke_cli_inproc(
     return rc, out_buf.getvalue(), err_buf.getvalue()
 
 
-def parse_junit_durations(xml_paths: list[Path]) -> dict[str, float]:
+def _resolve_classname_file(classname: str, root: Path) -> str:
+    """Resolve pytest JUnit classname (e.g. ``tests.scripts.test_foo.MyTest``) to real ``.py`` path."""
+    parts = [p for p in classname.split(".") if p]
+    for end in range(len(parts), 0, -1):
+        cand = Path(*parts[: end - 1], f"{parts[end - 1]}.py")
+        if (root / cand).is_file():
+            return cand.as_posix()
+    return "/".join(parts) + ".py" if parts else ""
+
+
+def parse_junit_durations(xml_paths: list[Path], *, root: Path | None = None) -> dict[str, float]:
     """Aggregate recorded per-file pytest durations (seconds) from JUnit XML reports for LPT sharding."""
+    repo_root = Path(root).resolve() if root is not None else Path(__file__).resolve().parents[2]
     totals: dict[str, float] = {}
     for xml_path in xml_paths:
         if not xml_path.is_file():
@@ -230,8 +241,8 @@ def parse_junit_durations(xml_paths: list[Path]) -> dict[str, float]:
             file_attr = (case.attrib.get("file") or "").replace("\\", "/").strip()
             if not file_attr:
                 classname = case.attrib.get("classname") or ""
-                if classname.startswith("tests."):
-                    file_attr = classname.replace(".", "/") + ".py"
+                if classname.startswith("tests.") or classname.startswith("harness."):
+                    file_attr = _resolve_classname_file(classname, repo_root)
             if not file_attr:
                 continue
             try:

@@ -21,7 +21,7 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from runtime import atomic_io, proc_utils
+from runtime import atomic_io, proc_utils, user_paths
 from runtime.mcp_cli_config import load_merged_servers, server_entry_scope, validate_server_entry
 from runtime.mcp_cli_transport import open_client
 
@@ -30,7 +30,57 @@ _ASCII_DIGITS = re.compile(r"^[0-9]+$")
 
 
 def session_dir(project: Path) -> Path:
-    return Path(project) / ".chaos-engine-state" / "mcp-sessions"
+    return user_paths.workspace_state_dir(Path(project)) / "mcp-sessions"
+
+
+def _same_dir(a: Path, b: Path) -> bool:
+    try:
+        return a.resolve() == b.resolve()
+    except OSError:
+        return a == b
+
+
+def _legacy_session_dir(project: Path) -> Path | None:
+    root = Path(project)
+    state_root = root / ".chaos-engine-state"
+    legacy = state_root / "mcp-sessions"
+    if state_root.is_symlink() or legacy.is_symlink() or not legacy.is_dir():
+        return None
+    try:
+        if not legacy.resolve().is_relative_to(root.resolve()):
+            return None
+    except OSError:
+        return None
+    return legacy
+
+
+def _trusted_legacy_lease(path: Path) -> dict | None:
+    if path.is_symlink():
+        return None
+    try:
+        st = path.lstat()
+    except OSError:
+        return None
+    if os.name != "nt" and (st.st_uid != os.getuid() or (st.st_mode & 0o022) != 0):
+        return None
+    data = _read_lease(path)
+    if not data or not str(data.get("pid_start_token") or "").strip():
+        return None
+    return data
+
+
+def _read_lease_with_fallback(project: Path, name: str) -> tuple[Path, dict | None]:
+    primary = lease_path(project, name)
+    data = _read_lease(primary)
+    if data is not None:
+        return primary, data
+    legacy_dir = _legacy_session_dir(project)
+    if legacy_dir is not None and not _same_dir(legacy_dir, primary.parent):
+        legacy = legacy_dir / primary.name
+        data = _trusted_legacy_lease(legacy)
+        if data is not None:
+            return legacy, data
+    return primary, None
 
 
 def lease_path(project: Path, name: str) -> Path:
@@ -326,12 +376,12 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
     project = Path(project)
     path = lease_path(project, name)
     lock_path = path.with_suffix(".spawn.lock")
-    lease = _read_lease(path)
+    active_path, lease = _read_lease_with_fallback(project, name)
     timeout = float(params.get("timeout") or entry.get("callTimeoutSec") or 30)
     startup = int(entry.get("startupTimeoutSec") or 20)
     if lease is not None:
         if not _lease_alive(lease):
-            path.unlink(missing_ok=True)
+            active_path.unlink(missing_ok=True)
             lease = None
         else:
             try:
@@ -343,7 +393,7 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
                     raise TimeoutError(f"lease call timed out for {name}: {method}") from exc
                 if not _is_connect_failure(exc) or _lease_alive(lease):
                     raise
-                path.unlink(missing_ok=True)
+                active_path.unlink(missing_ok=True)
             else:
                 if payload.get("ok"):
                     return payload.get("result")
@@ -402,35 +452,56 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
 
 
 def lease_status(project: Path) -> list[dict]:
-    folder = session_dir(project)
+    primary = session_dir(project)
+    legacy = _legacy_session_dir(project)
+    folders: list[tuple[Path, bool]] = [(primary, False)]
+    if legacy is not None and not _same_dir(legacy, primary):
+        folders.append((legacy, True))
     rows = []
-    if not folder.is_dir():
-        return rows
-    for path in sorted(folder.glob("*.json")):
-        lease = _read_lease(path)
-        if not lease:
+    seen: set[str] = set()
+    for folder, is_legacy in folders:
+        if not folder.is_dir():
             continue
-        if not _lease_alive(lease):
-            path.unlink(missing_ok=True)
-            continue
-        rows.append(
-            {
-                "server": path.stem,
-                "pid": lease.get("pid"),
-                "port": lease.get("port"),
-                "idle_timeout_sec": lease.get("idle_timeout_sec"),
-            }
-        )
+        for path in sorted(folder.glob("*.json")):
+            lease = _trusted_legacy_lease(path) if is_legacy else _read_lease(path)
+            if not lease:
+                continue
+            if not _lease_alive(lease):
+                path.unlink(missing_ok=True)
+                continue
+            if path.stem in seen:
+                continue
+            seen.add(path.stem)
+            rows.append(
+                {
+                    "server": path.stem,
+                    "pid": lease.get("pid"),
+                    "port": lease.get("port"),
+                    "idle_timeout_sec": lease.get("idle_timeout_sec"),
+                }
+            )
     return rows
 
 
 def stop_lease(project: Path, name: str) -> bool:
-    targets = list(session_dir(project).glob("*.json")) if name == "--all" else [lease_path(project, name)]
+    primary = session_dir(project)
+    legacy = _legacy_session_dir(project)
+    targets: list[tuple[Path, bool]] = []
+    if name == "--all":
+        targets.extend((p, False) for p in primary.glob("*.json"))
+        if legacy is not None and not _same_dir(legacy, primary):
+            targets.extend((p, True) for p in legacy.glob("*.json"))
+    else:
+        p = lease_path(project, name)
+        targets.append((p, False))
+        if legacy is not None and not _same_dir(legacy, primary):
+            targets.append((legacy / p.name, True))
     stopped = False
-    for path in targets:
-        lease = _read_lease(path)
+    for path, is_legacy in targets:
+        lease = _trusted_legacy_lease(path) if is_legacy else _read_lease(path)
         if not lease:
-            path.unlink(missing_ok=True)
+            if not is_legacy:
+                path.unlink(missing_ok=True)
             continue
         pid = lease.get("pid")
         if not _lease_alive(lease):

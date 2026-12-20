@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -63,6 +65,29 @@ def _invoke(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.Completed
 
 # A minute, then two. Covers a GitHub secondary limit and a Maven Central blip.
 _TRANSIENT_DELAYS_SECONDS = (60, 120)
+_RETRY_AFTER_RE = re.compile(r"retry-after\s*[:=]\s*([0-9]+)\b", re.IGNORECASE)
+
+
+def _retry_after_seconds(completed: subprocess.CompletedProcess[str]) -> int | None:
+    matches = _RETRY_AFTER_RE.findall(_output_text(completed))
+    if not matches:
+        return None
+    return max(1, min(180, int(matches[-1])))
+
+
+def _retry_delay_seconds(
+    completed: subprocess.CompletedProcess[str],
+    default_delay: int,
+    *,
+    jitter_max: int = 10,
+) -> int:
+    retry_after = _retry_after_seconds(completed)
+    if retry_after is not None:
+        return retry_after
+    low = _output_text(completed).casefold()
+    if any(m in low for m in ("http status: 429", "status 429", "too many requests")):
+        return default_delay + random.randint(0, max(0, jitter_max))
+    return default_delay
 
 
 def _output_text(completed: subprocess.CompletedProcess[str]) -> str:
@@ -112,7 +137,8 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
     completed = _invoke(argv, cwd=cwd, timeout=timeout)
     _emit(completed)
     if _rate_limited(completed) or _fetch_flake(completed):
-        for attempt, delay in enumerate(_TRANSIENT_DELAYS_SECONDS, start=1):
+        for attempt, base_delay in enumerate(_TRANSIENT_DELAYS_SECONDS, start=1):
+            delay = _retry_delay_seconds(completed, base_delay)
             time.sleep(delay)
             completed = _retry(argv, cwd=cwd, timeout=timeout, attempt=attempt, delay=delay)
             if not _rate_limited(completed) and not _fetch_flake(completed):
