@@ -6,10 +6,10 @@ import ipaddress
 import json
 import os
 import re
-import shutil
 import sys
 import urllib.parse
 from pathlib import Path
+from runtime import atomic_io
 
 DEFAULTS = {
     "mode": "stateless",
@@ -86,7 +86,7 @@ def chaos_control_live_preset() -> dict:
 def _local_node_tool_preset(binary: str, project_root: str = ".") -> dict:
     return {
         "transport": "stdio",
-        "command": shutil.which(binary) or binary,
+        "command": binary,
         "args": ["mcp", "--cwd", project_root],
         "mode": "stateful",
         "compact": True,
@@ -385,7 +385,7 @@ def bind_client_profile(project: Path, client_id: str, profile: str, *, server: 
     bindings[cid] = {"profile": prof, **({"server": server} if server else {})}
     data["clientBindings"] = bindings
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    atomic_io.atomic_write_json(path, data, indent=2, sort_keys=True)
     return path
 
 

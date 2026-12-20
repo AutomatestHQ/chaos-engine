@@ -139,3 +139,91 @@ def test_chaoshub_sync_worker_e2e_mock_server(tmp_path: Path, monkeypatch: pytes
     assert cs.load_cached_envelopes(tmp_path)["admin_budgets"]["daily_usd"] == 25.0
     assert cs.load_cached_envelopes(tmp_path)["envelopes"]["P90"] == 6.0
     assert os.name != "posix" or (stat.S_IMODE(cs._envelopes_path(tmp_path).stat().st_mode) & 0o077) == 0
+
+
+def test_r1_chaoshub_sync_security_and_lease_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hdrs = cs.sign_request_v3("sec", method="POST", path=cs.SYNC_PATH, body=b"{}", timestamp="1000", nonce="n1")
+    # Non-finite timestamp, CRLF smuggling, non-ASCII signature, nonce replay
+    for bad_ts in ("nan", "inf", "-inf"):
+        h = {**hdrs, "X-ChaosHub-Timestamp": bad_ts}
+        assert not cs.verify_request_v3("sec", h, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000)
+    assert not cs.verify_request_v3("sec", {**hdrs, "X-ChaosHub-Nonce": "n1\r\nx"}, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000)
+    assert not cs.verify_request_v3("sec", hdrs, method="POST", path=f"{cs.SYNC_PATH}\nx", body=b"{}", now=1000)
+    assert not cs.verify_request_v3("sec", {**hdrs, "X-ChaosHub-Signature": "héllo"}, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000)
+    seen: set[str] = set()
+    hook = lambda n: (n in seen) or (seen.add(n) is not None)
+    assert cs.verify_request_v3("sec", hdrs, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000, seen_nonce=hook)
+    assert not cs.verify_request_v3("sec", hdrs, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000, seen_nonce=hook)
+    ncache: dict[str, float] = {}
+    assert cs.verify_request_v3("sec", hdrs, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000, nonce_cache=ncache)
+    assert not cs.verify_request_v3("sec", hdrs, method="POST", path=cs.SYNC_PATH, body=b"{}", now=1000, nonce_cache=ncache)
+    # Stale worker must NOT delete fresh active lease with a different owner token
+    assert cs.acquire_lease(tmp_path, now=100.0, owner_token="tok-a")
+    assert cs.acquire_lease(tmp_path, now=250.0, owner_token="tok-b")
+    cs._release_lease(tmp_path, owner_token="tok-a")
+    assert not cs.acquire_lease(tmp_path, now=260.0, owner_token="tok-c")
+    cs._release_lease(tmp_path, owner_token="tok-b")
+    assert cs.acquire_lease(tmp_path, now=260.0, owner_token="tok-c")
+    cs._release_lease(tmp_path, owner_token="tok-c")
+    # Redirects disabled and oversized response rejected
+    tok = tmp_path / "t"; tok.write_text("k\n", encoding="utf-8"); os.chmod(tok, 0o600)
+    stu.record("sr", channel="cloud", prompt_tokens=10, completion_tokens=5, project=tmp_path)
+    mode = {"kind": "redirect"}
+    class _H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            if mode["kind"] == "redirect":
+                self.send_response(302); self.send_header("Location", "http://127.0.0.1:9/evil"); self.end_headers()
+            else:
+                rb = b"x" * (cs.MAX_RESPONSE_BYTES + 10)
+                self.send_response(200); self.send_header("Content-Length", str(len(rb))); self.end_headers(); self.wfile.write(rb)
+        def log_message(self, *a): pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv(cs.URL_ENV, f"http://127.0.0.1:{srv.server_port}"); monkeypatch.setenv(cs.ALLOW_LOOPBACK_ENV, "1")
+        r_redir = cs.run_sync_worker(tmp_path, token_file=tok, use_keyring=False)
+        mode["kind"] = "big"
+        r_big = cs.run_sync_worker(tmp_path, token_file=tok, use_keyring=False)
+    finally: srv.shutdown(); srv.server_close()
+    assert r_redir["ok"] is False and "redirect" in str(r_redir.get("error", "")).lower()
+    assert r_big == {"ok": False, "error": "response_too_large"}
+
+
+def test_r1_stu_dedupe_task_ledger_and_learn_traces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
+    monkeypatch.delenv("CHAOS_ENGINE_TICKET", raising=False)
+    # Dedupe must preserve prev model_tier & subscription
+    ev1 = stu.record("sd", channel="cloud", prompt_tokens=100, completion_tokens=50, model_id="claude-sonnet-4-5", subscription=True, dedupe_key="d1", project=tmp_path)["events"][0]
+    assert ev1["model_tier"] == "strong" and ev1["subscription"] is True and ev1["cost_usd"] == 0.0
+    ev2 = stu.record("sd", channel="cloud", prompt_tokens=200, completion_tokens=100, model_id="claude-opus-4", subscription=False, dedupe_key="d1", project=tmp_path)["events"][0]
+    assert ev2["model_tier"] == "strong" and ev2["subscription"] is True and ev2["cost_usd"] == 0.0 and ev2["promptTokens"] == 200
+    # task_ledger: bare "1" must not become repo#1, ticket.json found walking up to repo root
+    repo = tmp_path / "repo"; sub = repo / "a" / "b"; sub.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    (repo / ".git" / "config").write_text(f'[remote "origin"]\n\turl = git@github.com:{R}.git\n', encoding="utf-8")
+    (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    row_bare = tl.record_item("tb", "1", status="todo", workdir=str(sub))
+    assert "ticket_key" not in row_bare
+    (repo / ".chaos-engine-state").mkdir()
+    (repo / ".chaos-engine-state" / "ticket.json").write_text(json.dumps({"ticket_key": f"{R}#777"}), encoding="utf-8")
+    assert tl.resolve_ticket_key(workdir=sub) == f"{R}#777"
+    # learn_traces: COPILOT_HOME default aligned to .copilot, subagent offsets, Gemini .json skip when unchanged
+    monkeypatch.delenv("COPILOT_HOME", raising=False)
+    assert dict(lt.host_roots(tmp_path))["copilot"] == tmp_path / ".copilot" / "sessions"
+    cm, sd = tmp_path / "cs.jsonl", tmp_path / "cs/subagents"; sd.mkdir(parents=True)
+    cm.write_text(_cmsg("r1", "m1", "claude-sonnet-4", input_tokens=10, output_tokens=5) + "\n", encoding="utf-8")
+    sp = sd / "sub1.jsonl"
+    sp.write_text(_cmsg("rs1", "ms1", "claude-haiku-4", input_tokens=3, output_tokens=4) + "\n", encoding="utf-8")
+    sub_offs: dict[str, int] = {}
+    e1, off1 = lt.read_host_token_events(cm, "claude", session_id="s-inc", subagent_offsets=sub_offs)
+    assert len(e1) == 2
+    e2, off2 = lt.read_host_token_events(cm, "claude", session_id="s-inc", start_offset=off1, subagent_offsets=sub_offs)
+    assert e2 == [] and off2 == off1
+    with sp.open("a", encoding="utf-8") as fh: fh.write(_cmsg("rs2", "ms2", "claude-haiku-4", input_tokens=7, output_tokens=2) + "\n")
+    e3, _ = lt.read_host_token_events(cm, "claude", session_id="s-inc", start_offset=off2, subagent_offsets=sub_offs)
+    assert len(e3) == 1 and e3[0]["is_subagent"] is True and e3[0]["prompt_tokens"] == 7
+    gj = tmp_path / "gem.json"
+    gj.write_text(json.dumps({"name": "token.usage", "attributes": [{"key": "gen_ai.usage.input_tokens", "value": {"intValue": 50}}, {"key": "gen_ai.usage.output_tokens", "value": {"intValue": 10}}]}), encoding="utf-8")
+    ge1, _, go1 = lt.read_gemini_otlp(gj, session_id="g1")
+    ge2, _, go2 = lt.read_gemini_otlp(gj, session_id="g1", start_offset=go1)
+    assert len(ge1) == 1 and ge2 == [] and go2 == go1

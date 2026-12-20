@@ -138,14 +138,14 @@ def _norm_repo(r: str) -> str:
 
 def _read_git_meta(wd: str | Path | None) -> tuple[str, str, str]:
     if not wd: return "", "", ""
-    cur, gd = Path(wd).resolve(), None
+    cur, gd, repo_root = Path(wd).resolve(), None, None
     for c in (cur, *cur.parents):
         d = c / ".git"
-        if d.is_dir(): gd = d; break
+        if d.is_dir(): gd, repo_root = d, c; break
         if d.is_file():
             try: t = d.read_text(encoding="utf-8").strip()
             except OSError: break
-            if t.startswith("gitdir:"): gd = p if (p := Path(t.split(":", 1)[1].strip())).is_absolute() else (c / p).resolve()
+            if t.startswith("gitdir:"): gd, repo_root = (p if (p := Path(t.split(":", 1)[1].strip())).is_absolute() else (c / p).resolve()), c
             break
     if not gd: return "", "", ""
     try: cm = (p if (p := Path((gd / "commondir").read_text(encoding="utf-8").strip())).is_absolute() else (gd / p).resolve()) if (gd / "commondir").is_file() else gd
@@ -160,7 +160,12 @@ def _read_git_meta(wd: str | Path | None) -> tuple[str, str, str]:
             if s.startswith("["): ino = s.casefold() == '[remote "origin"]'
             elif ino and s.startswith("url") and "=" in s: rp = _norm_repo(s.split("=", 1)[1]); break
     except OSError: pass
-    for mf in (gd / "chaos-ticket", cur / ".chaos-engine-state" / "ticket.json"):
+    walk = [cur]
+    if repo_root is not None and repo_root != cur:
+        for anc in cur.parents:
+            walk.append(anc)
+            if anc == repo_root: break
+    for mf in (gd / "chaos-ticket", *(d / ".chaos-engine-state" / "ticket.json" for d in walk)):
         if mf.is_file():
             try: rm = mf.read_text(encoding="utf-8").strip(); wt = str(json.loads(rm).get("ticket_key") or "") if mf.suffix == ".json" else rm
             except (OSError, json.JSONDecodeError, AttributeError): pass
@@ -187,8 +192,14 @@ def resolve_ticket_key(*, explicit: str = "", task: str = "", branch: str = "", 
 
 def inherit_subagent_ticket(parent_id: str = "", *, session_id: str = "", workdir: str | Path | None = None, task: str = "", ticket: str = "", repo: str = "", state_dir: Path | None = None) -> str:
     p = (Path(state_dir) if state_dir is not None else tasks_root()) / "session-tickets.json"
-    try: tbl = {str(k): str(v) for k, v in json.loads(p.read_text(encoding="utf-8")).items() if isinstance(v, str)} if p.is_file() else {}
-    except (OSError, json.JSONDecodeError, AttributeError): tbl = {}
+    aio = _ce_load_module("_ce_task_ledger_atomic_io", Path(__file__).resolve().with_name("atomic_io.py"), cache=True)
+    def _read_tbl() -> dict[str, str]:
+        try:
+            raw = json.loads(aio.read_regular_file(p, limit=1_048_576).decode("utf-8")) if p.is_file() else {}
+            return {str(k): str(v) for k, v in raw.items() if isinstance(v, str)} if isinstance(raw, dict) else {}
+        except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+            return {}
+    tbl = _read_tbl()
     er = _norm_repo(repo) or _read_git_meta(workdir)[0]
     tk = normalize_ticket_key(ticket, er) if ticket else (normalize_ticket_key(tbl.get(parent_id, ""), er) if parent_id else UNTRACKED_TICKET)
     if tk == UNTRACKED_TICKET and parent_id and tasks_root().is_dir():
@@ -196,8 +207,12 @@ def inherit_subagent_ticket(parent_id: str = "", *, session_id: str = "", workdi
             if (hit := next((t for r in reversed(entries(lp.stem)) if str(r.get("session_id") or "") == parent_id and (t := normalize_ticket_key(str(r.get("ticket_key") or ""), er)) != UNTRACKED_TICKET), "")): tk = hit; break
     if tk == UNTRACKED_TICKET: tk = resolve_ticket_key(task=task, workdir=workdir, repo=er)
     if session_id and tk != UNTRACKED_TICKET and tbl.get(session_id) != tk:
-        tbl[session_id] = tk
-        try: p.parent.mkdir(parents=True, exist_ok=True); tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp"); tmp.write_text(json.dumps(tbl, sort_keys=True) + "\n", encoding="utf-8"); os.replace(tmp, p)
+        try:
+            with aio.file_lock(p):
+                tbl = _read_tbl()
+                if tbl.get(session_id) != tk:
+                    tbl[session_id] = tk
+                    aio.atomic_write_json(p, tbl, indent=None, sort_keys=True)
         except OSError: pass
     return tk
 
@@ -419,7 +434,8 @@ def record_item(
         row["failed_checks"] = failed_checks; row["same_fail_hash_count"] = same_fail_hash_count; row["last_fail_hash"] = last_fail_hash
     if scope_violations or touched is not None: row["scope_violations"] = scope_violations
     if (sid := _resolve_env_session_id(session_id)): row["session_id"] = sid
-    if (tk := resolve_ticket_key(explicit=ticket or item, task=name, workdir=wd)) != UNTRACKED_TICKET: row["ticket_key"] = tk
+    item_hint = item if ("#" in item or _CANON_TICKET_RE.match(item.strip()) or _ISSUE_URL_RE.search(item)) else ""
+    if (tk := resolve_ticket_key(explicit=ticket or item_hint, task=name, workdir=wd)) != UNTRACKED_TICKET: row["ticket_key"] = tk
     path = ledger(name); path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle: handle.write(json.dumps(row, separators=(",", ":")) + "\n")
     _sync_scratchpad(name); return row

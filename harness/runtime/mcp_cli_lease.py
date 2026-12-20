@@ -18,13 +18,16 @@ import os
 import re
 import secrets
 import socket
+import stat
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from runtime import atomic_io, proc_utils, user_paths
 from runtime.mcp_cli_config import (
+    _is_loopback_host,
     assert_tool_role_allowed,
     host_allowed,
     load_merged_servers,
@@ -36,6 +39,8 @@ from runtime.mcp_cli_transport import McpHttpAuthError, open_client
 
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
 BROKER_DEFAULT_TTL = 3600
+BROKER_TOOLS_CACHE_TTL = 60.0
+MAX_BROKER_THREADS = 32
 _ASCII_DIGITS = re.compile(r"^[0-9]+$")
 _SENSITIVE_ARG_RE = re.compile(r"(?i)(token|secret|password|authorization|api[_-]?key|cookie|credential)")
 _STRIP_ENV_RE = re.compile(r"(?i)(token|secret|password|api[_-]?key|authorization|cookie|credential)")
@@ -445,7 +450,10 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
                 try:
                     payload = _post(lease, {"method": method, "params": params}, timeout)
                 except urllib.error.HTTPError as exc:
-                    raise RuntimeError(_http_error_detail(exc, f"lease HTTP error {exc.code} for {name}")) from exc
+                    detail = _http_error_detail(exc, f"lease HTTP error {exc.code} for {name}")
+                    if exc.code in (401, 403):
+                        raise McpHttpAuthError(exc.code, str(entry.get("url") or name), detail) from exc
+                    raise RuntimeError(detail) from exc
                 except Exception as exc:  # noqa: BLE001 - retry only while server is finishing bind
                     if _is_timeout_error(exc):
                         raise TimeoutError(f"lease call timed out for {name}: {method}") from exc
@@ -574,9 +582,23 @@ def _broker_state_path(project: Path) -> Path:
 
 def _broker_sock_path() -> str:
     if os.name == "nt" or not hasattr(socket, "AF_UNIX"): return ""
-    base = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / f"chaos-mcp-{os.getuid() if hasattr(os, 'getuid') else 0}"  # nosec B108
-    base.mkdir(parents=True, exist_ok=True)
-    with contextlib.suppress(OSError): os.chmod(base, 0o700)
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    base = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / f"chaos-mcp-{uid}"  # nosec B108
+    try:
+        base.mkdir(mode=0o700, parents=True, exist_ok=False)
+        created = True
+    except FileExistsError:
+        created = False
+    if created:
+        with contextlib.suppress(OSError):
+            os.chmod(base, 0o700)
+    st = base.lstat()
+    if not stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode):
+        raise PermissionError(f"unsafe broker socket dir (not a real directory): {base}")
+    if os.name == "posix" and st.st_uid != uid:
+        raise PermissionError(f"unsafe broker socket dir owner: {base}")
+    if os.name == "posix" and (stat.S_IMODE(st.st_mode) & 0o077) != 0:
+        raise PermissionError(f"unsafe broker socket dir mode {oct(stat.S_IMODE(st.st_mode))}: {base}")
     return str(base / f"broker-{secrets.token_hex(6)}.sock")
 
 
@@ -585,44 +607,54 @@ def evaluate_broker_policy(entry: dict, server: str, tool: str, arguments: dict,
     digest = canonical_args_sha256(arguments)
     if denied_digests and (tool, digest) in denied_digests:
         raise PermissionError(f"sticky-denied tool call {tool} ({digest[:12]})")
-    ann: dict | None = None
-    if tools is not None:
-        sel = validate_tool_selectors(entry, tools)
-        by_name = {str(t.get("name") or ""): t for t in tools if isinstance(t, dict)}
-        if tool not in by_name: raise ValueError(f"unknown tool {tool!r} on {server}")
-        if sel["enableTools"] and tool not in sel["enableTools"]: raise PermissionError(f"tool {tool!r} not in enableTools")
-        if tool in sel["disableTools"]: raise PermissionError(f"tool {tool!r} disabled by disableTools")
-        ann = by_name[tool].get("annotations") if isinstance(by_name[tool].get("annotations"), dict) else {}
-        needs = tool in sel["requireApprovalForTools"] or (ann.get("destructiveHint") is True)
-    else:
-        req = entry.get("requireApprovalForTools") or ()
-        needs = tool in req or "@all" in req
+    if tools is None:
+        raise PermissionError(f"authoritative tools/list required for {server}")
+    sel = validate_tool_selectors(entry, tools)
+    by_name = {str(t.get("name") or ""): t for t in tools if isinstance(t, dict)}
+    if tool not in by_name: raise ValueError(f"unknown tool {tool!r} on {server}")
+    enable_configured = "enableTools" in entry and entry["enableTools"] is not None
+    if enable_configured and tool not in sel["enableTools"]: raise PermissionError(f"tool {tool!r} not in enableTools")
+    if tool in sel["disableTools"]: raise PermissionError(f"tool {tool!r} disabled by disableTools")
+    ann = by_name[tool].get("annotations") if isinstance(by_name[tool].get("annotations"), dict) else {}
     assert_tool_role_allowed(entry, tool, ann)
+    needs = tool in sel["requireApprovalForTools"] or (ann.get("destructiveHint") is True)
     if needs and not (approved_digests and (tool, digest) in approved_digests):
         return {"approval_required": True, **build_approval_envelope(server, tool, arguments)}
     return None
 
 
-def _recv_line(conn: socket.socket) -> bytes:
+def _recv_line(conn: socket.socket, timeout: float = 30.0) -> bytes:
+    deadline = time.monotonic() + max(0.05, float(timeout))
     chunks: list[bytes] = []
     total = 0
     while total < MAX_REQUEST_BYTES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("broker read timed out")
+        conn.settimeout(remaining)
         data = conn.recv(65536)
         if not data: break
         nl = data.find(b"\n")
         if nl >= 0:
-            chunks.append(data[:nl]); break
+            chunks.append(data[:nl]); total += nl; break
         chunks.append(data); total += len(data)
+    if total >= MAX_REQUEST_BYTES:
+        raise ValueError("broker message exceeds size limit")
     return b"".join(chunks)
 
 
 class McpBroker:
     """Turn-scoped secretless UNIX/loopback MCP capability broker (zero Node/NATS)."""
 
-    def __init__(self, project: Path, *, ttl: int = BROKER_DEFAULT_TTL, approved_digests: set[tuple[str, str]] | None = None, denied_digests: set[tuple[str, str]] | None = None, dispatch_fn=None) -> None:
+    def __init__(self, project: Path, *, ttl: int = BROKER_DEFAULT_TTL, approved_digests: set[tuple[str, str]] | None = None, denied_digests: set[tuple[str, str]] | None = None, dispatch_fn=None, list_tools_fn=None, tools_ttl: float = BROKER_TOOLS_CACHE_TTL) -> None:
         self.project, self.token, self.ttl = Path(project), secrets.token_hex(32), max(1, int(ttl))
         self.expires_at, self.approved_digests, self.denied_digests = time.monotonic() + self.ttl, set(approved_digests or ()), set(denied_digests or ())
-        self._dispatch_fn, self._stop, self._closed, self._sock_file = dispatch_fn, threading.Event(), False, _broker_sock_path()
+        self._dispatch_fn, self._list_tools_fn = dispatch_fn, list_tools_fn
+        self._tools_ttl = max(0.0, float(tools_ttl))
+        self._tools_cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+        self._tools_lock = threading.Lock()
+        self._conn_sem = threading.BoundedSemaphore(MAX_BROKER_THREADS)
+        self._stop, self._closed, self._sock_file = threading.Event(), False, _broker_sock_path()
         if self._sock_file:
             self._srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             self._srv.bind(self._sock_file)
@@ -641,12 +673,46 @@ class McpBroker:
         clean.update({"CHAOS_MCP_BROKER_SOCK": self.endpoint, "CHAOS_MCP_BROKER_TOKEN": self.token})
         return clean
 
+    def _fetch_authoritative_tools(self, server: str, entry: dict) -> list[dict]:
+        entry_fp = hashlib.sha256(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        ck = (server, entry_fp)
+        now = time.monotonic()
+        with self._tools_lock:
+            hit = self._tools_cache.get(ck)
+            if hit is not None and hit[0] > now:
+                return hit[1]
+        if self._list_tools_fn is not None:
+            raw = self._list_tools_fn(entry, server)
+        elif entry.get("mode") == "stateful":
+            raw = call_via_lease(self.project, server, entry, "tools/list", {})
+        else:
+            c = open_client(entry)
+            try: raw = c.list_tools()
+            finally: c.close()
+        if isinstance(raw, dict) and isinstance(raw.get("tools"), list):
+            items = raw["tools"]
+        elif isinstance(raw, list):
+            items = raw
+        else:
+            raise PermissionError(f"authoritative tools/list unavailable for {server}")
+        tools = [t for t in items if isinstance(t, dict)]
+        if self._tools_ttl > 0:
+            with self._tools_lock:
+                self._tools_cache[ck] = (time.monotonic() + self._tools_ttl, tools)
+        return tools
+
     def _serve(self) -> None:
         while not self._stop.is_set() and time.monotonic() < self.expires_at:
             try: conn, _ = self._srv.accept()
             except socket.timeout: continue
             except OSError: break
-            threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+            if not self._conn_sem.acquire(blocking=False):
+                with contextlib.suppress(OSError): conn.close()
+                continue
+            def _run_conn(c: socket.socket = conn) -> None:
+                try: self._handle(c)
+                finally: self._conn_sem.release()
+            threading.Thread(target=_run_conn, daemon=True).start()
         self._cleanup_files()
 
     def _send(self, conn: socket.socket, payload: dict) -> None:
@@ -654,13 +720,21 @@ class McpBroker:
 
     def _handle(self, conn: socket.socket) -> None:
         with conn:
-            conn.settimeout(30.0)
-            try: req = json.loads(_recv_line(conn).decode("utf-8"))
+            try: req = json.loads(_recv_line(conn, timeout=30.0).decode("utf-8"))
+            except TimeoutError:
+                with contextlib.suppress(OSError): self._send(conn, {"ok": False, "code": 408, "error": "broker request timed out"})
+                return
+            except ValueError:
+                with contextlib.suppress(OSError): self._send(conn, {"ok": False, "code": 413, "error": "broker request too large"})
+                return
             except (UnicodeDecodeError, json.JSONDecodeError):
-                self._send(conn, {"ok": False, "code": 400, "error": "invalid broker JSON"}); return
+                with contextlib.suppress(OSError): self._send(conn, {"ok": False, "code": 400, "error": "invalid broker JSON"})
+                return
             if not isinstance(req, dict):
                 self._send(conn, {"ok": False, "code": 400, "error": "broker request must be object"}); return
-            if time.monotonic() >= self.expires_at or not hmac.compare_digest(str(req.get("token") or ""), self.token):
+            supplied = str(req.get("token") or "").encode("utf-8", errors="surrogateescape")
+            expected = self.token.encode("utf-8")
+            if time.monotonic() >= self.expires_at or not hmac.compare_digest(supplied, expected):
                 self._send(conn, {"ok": False, "code": 403, "error": "invalid or expired broker token"}); return
             if req.get("method") == "shutdown":
                 self._send(conn, {"ok": True, "result": {"stopped": True}}); self._stop.set(); return
@@ -671,7 +745,8 @@ class McpBroker:
                 if entry is None: raise ValueError(f"missing server {server}")
                 errs = validate_server_entry(server, entry, scope=server_entry_scope(self.project, server))
                 if errs: raise ValueError("; ".join(errs))
-                gate = evaluate_broker_policy(entry, server, tool, arguments, tools=req.get("tools") if isinstance(req.get("tools"), list) else None, approved_digests=self.approved_digests, denied_digests=self.denied_digests)
+                auth_tools = self._fetch_authoritative_tools(server, entry)
+                gate = evaluate_broker_policy(entry, server, tool, arguments, tools=auth_tools, approved_digests=self.approved_digests, denied_digests=self.denied_digests)
                 if gate is not None:
                     self._send(conn, {"ok": False, "code": 403, "error": "approval required", "approval": gate}); return
                 if self._dispatch_fn is not None:
@@ -707,13 +782,16 @@ def broker_call(server: str, tool: str, arguments: dict | None = None, *, sock: 
     tok = token if token is not None else os.environ.get("CHAOS_MCP_BROKER_TOKEN", "")
     if not ep or not tok: raise PermissionError("CHAOS_MCP_BROKER_SOCK and CHAOS_MCP_BROKER_TOKEN required")
     if ep.startswith("tcp://"):
-        h, _, p = ep[6:].rpartition(":")
-        client = socket.create_connection((h or "127.0.0.1", int(p)), timeout=timeout)
+        parsed = urllib.parse.urlparse(ep)
+        host = (parsed.hostname or "").strip()
+        if not host or parsed.port is None or not _is_loopback_host(host):
+            raise PermissionError(f"non-loopback broker endpoint refused: {ep!r}")
+        client = socket.create_connection((host, parsed.port), timeout=timeout)
     else:
         client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); client.settimeout(timeout); client.connect(ep)
     with client:
         client.sendall((json.dumps({"token": tok, "method": method, "server": server, "tool": tool, "arguments": arguments or {}}, separators=(",", ":")) + "\n").encode("utf-8"))
-        resp = json.loads(_recv_line(client).decode("utf-8"))
+        resp = json.loads(_recv_line(client, timeout=timeout).decode("utf-8"))
     if resp.get("ok"): return resp.get("result")
     err = str(resp.get("error") or "broker call failed")
     if resp.get("code") == 403:

@@ -1,6 +1,6 @@
 """SQLite WAL single-TX journal, CAS fence, CQRS views & effect receipts (#1058)."""
 from __future__ import annotations
-import hashlib, json, random, sqlite3, time, uuid
+import contextlib, hashlib, json, random, sqlite3, time, uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,7 +55,7 @@ def open_journal(db_path: Path | str) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), isolation_level=None, timeout=5.0)
     conn.row_factory = sqlite3.Row
-    for p in ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=5000", "foreign_keys=ON"):
+    for p in ("busy_timeout=5000", "journal_mode=WAL", "synchronous=NORMAL", "foreign_keys=ON"):
         conn.execute(f"PRAGMA {p}")
     conn.executescript(SCHEMA_SQL)
     return conn
@@ -206,6 +206,6 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) != 2 or args[0] != "verify":
         print("usage: tool.py wal-journal verify <sqlite-path>", file=sys.stderr)
         return 2
-    with open_journal(args[1]) as conn:
+    with contextlib.closing(open_journal(args[1])) as conn:
         print(json.dumps(assert_nothing_lost(conn)))
     return 0

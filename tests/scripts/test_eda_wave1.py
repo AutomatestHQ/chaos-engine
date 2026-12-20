@@ -121,6 +121,54 @@ class EnvelopeContractsTest(unittest.TestCase):
             self.assertNotIn("Authorization", rows[0]["envelope"])
             with self.assertRaises(ec.EnvelopeContractError): ec.KeyedLanes(2, max_attempts=2, attempts_path=ap).submit("k2", "p", lambda: "x", quarantine_path=qp)
 
+    def test_r1_security_and_lane_regressions(self) -> None:
+        import math, os, stat
+        # Expanded credential key stripping & inline Bearer/Basic/URL userinfo redaction
+        dirty = {
+            "identity_token": "a", "token": "b", "secret": "c", "client_secret": "d",
+            "password": "e", "passwd": "f", "private_key": "g", "refresh_token": "h",
+            "id_token": "i", "session_token": "j", "set_cookie": "k",
+            "proxy_authorization": "l", "x_auth_token": "m",
+            "hdr": "Bearer secret.jwt.tok", "basic": "Basic dXNlcjpwYXNz",
+            "url": "https://user:pass@example.test/api", "ok": "keep",
+        }
+        cleaned = ec.strip_envelope_credentials(dirty)
+        self.assertEqual(set(cleaned), {"hdr", "basic", "url", "ok"})
+        self.assertNotIn("secret.jwt.tok", cleaned["hdr"])
+        self.assertNotIn("dXNlcjpwYXNz", cleaned["basic"])
+        self.assertNotIn("user:pass", cleaned["url"])
+        self.assertEqual(cleaned["ok"], "keep")
+        # Strict container origin & finite float matching
+        @dataclasses.dataclass
+        class _Typed:
+            items: list[int]
+            score: float
+        with self.assertRaises(ec.EnvelopeContractError): ec.read_tolerantly(_Typed, {"items": (1, 2), "score": 1.0})
+        with self.assertRaises(ec.EnvelopeContractError): ec.read_tolerantly(_Typed, {"items": [1, 2], "score": math.nan})
+        with self.assertRaises(ec.EnvelopeContractError): ec.read_tolerantly(_Typed, {"items": [1, 2], "score": math.inf})
+        self.assertEqual(ec.read_tolerantly(_Typed, {"items": [1, 2], "score": 0.5}).items, [1, 2])
+        # CLI invalid JSON exits 2
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err): rc = ec.main(["strip", "{bad"])
+        self.assertEqual(rc, 2)
+        # KeyedLanes: no cross-key starvation when key A queues behind max_in_flight=1, idle lock pruning, corrupt state recovery
+        with tempfile.TemporaryDirectory() as tmp:
+            ap = Path(tmp) / "corrupt.json"
+            ap.write_text("{corrupt", encoding="utf-8")
+            lanes = ec.KeyedLanes(1, max_attempts=2, attempts_path=ap)
+            a1_in, a1_rel, b_done = threading.Event(), threading.Event(), threading.Event()
+            t_a1 = threading.Thread(target=lambda: lanes.submit("A", "1", lambda: (a1_in.set(), a1_rel.wait(2.0))))
+            t_a2 = threading.Thread(target=lambda: lanes.submit("A", "2", lambda: None))
+            t_b1 = threading.Thread(target=lambda: lanes.submit("B", "1", b_done.set))
+            t_a1.start(); self.assertTrue(a1_in.wait(2.0))
+            t_a2.start(); t_b1.start()
+            a1_rel.set()
+            t_a1.join(2.0); t_a2.join(2.0); t_b1.join(2.0)
+            self.assertTrue(b_done.is_set())
+            self.assertEqual(lanes._locks, {})
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(ap.stat().st_mode) & 0o077, 0)
+
 class ContextRotEdaTest(unittest.TestCase):
     def test_num_ctx_cliff_pareto_routing_and_cli(self) -> None:
         self.assertTrue(context_rot.preflight_context_budget(input_chars=34_649, model_context_window=32_768, reserved_output_tokens=16_000)["ok"])
@@ -140,6 +188,33 @@ class ContextRotEdaTest(unittest.TestCase):
         with contextlib.redirect_stdout(buf): rc = context_rot.main(["preflight", "--chars", "35732", "--window", "32768", "--reserve-output", "16000"])
         self.assertEqual(rc, 2)
         self.assertFalse(json.loads(buf.getvalue())["ok"])
+
+    def test_r1_context_rot_and_wal_regressions(self) -> None:
+        import math
+        # Reject bool, NaN, inf, negative reasoning budget
+        for bad in (True, False, -1, 1.5, math.nan, math.inf):
+            with self.assertRaises(ValueError): context_rot.estimate_tokens(bad)  # type: ignore[arg-type]
+        for bad_tpc in (True, 0, -1, math.nan, math.inf):
+            with self.assertRaises(ValueError): context_rot.estimate_tokens("abc", tok_per_char=bad_tpc)  # type: ignore[arg-type]
+        for kw in ({"reasoning_budget_tokens": -1}, {"reasoning_budget_tokens": True}, {"model_context_window": False}):
+            with self.assertRaises(ValueError): context_rot.preflight_context_budget(input_chars=10, **kw)  # type: ignore[arg-type]
+        # Route fails closed on >4B even when VRAM > 4740, and on invalid VRAM <= 0 / > 4740
+        self.assertFalse(context_rot.route_capability_tier(task_shape="classification", model_params_b=9.0, local_vram_mib=8192)["allowedLocal"])
+        self.assertFalse(context_rot.route_capability_tier(task_shape="extraction", local_vram_mib=0)["allowedLocal"])
+        self.assertFalse(context_rot.route_capability_tier(task_shape="extraction", local_vram_mib=-1)["allowedLocal"])
+        self.assertFalse(context_rot.route_capability_tier(task_shape="extraction", local_vram_mib=True)["allowedLocal"])  # type: ignore[arg-type]
+        self.assertFalse(context_rot.route_capability_tier(task_shape="extraction", local_vram_mib=8192)["allowedLocal"])
+        # Pareto drops non-finite rows
+        cands = [{"id": "nan", "q": math.nan, "c": 1}, {"id": "inf", "q": math.inf, "c": 1}, {"id": "ok", "q": 5, "c": 2}]
+        self.assertEqual([x["id"] for x in context_rot.prune_pareto_dominated(cands, [("q", "max"), ("c", "min")])], ["ok"])
+        # WAL busy_timeout set before journal_mode=WAL & main() closes connection cleanly
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "m.sqlite3"
+            conn = wj.open_journal(db)
+            conn.close()
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf): self.assertEqual(wj.main(["verify", str(db)]), 0)
+            self.assertEqual(json.loads(buf.getvalue())["committed_aggregates"], 0)
 
 class ScriptedDoubleE2ETest(unittest.TestCase):
     def test_zero_key_scripted_flow_and_drift_failure(self) -> None:

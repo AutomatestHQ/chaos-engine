@@ -289,7 +289,7 @@ def host_roots(home: Path) -> list[tuple[str, Path]]:
         ("gemini", os_environ_home(home, "GEMINI_HOME", ".gemini") / "tmp"),
         ("gemini", os_environ_home(home, "GEMINI_HOME", ".gemini") / "sessions"),
         ("opencode", os_environ_home(home, "OPENCODE_HOME", ".local/share/opencode") / "sessions"),
-        ("copilot", os_environ_home(home, "COPILOT_HOME", ".config/github-copilot") / "sessions"),
+        ("copilot", os_environ_home(home, "COPILOT_HOME", ".copilot") / "sessions"),
         ("cursor", os_environ_home(home, "CURSOR_HOME", ".cursor") / "projects"),
         ("antigravity", os_environ_home(home, "ANTIGRAVITY_HOME", ".gemini/antigravity-cli") / "brain"),
     ]
@@ -363,12 +363,22 @@ def _otlp_attrs(items: object) -> dict[str, object]:
     return {str(it["key"]): (next((it["value"][k] for k in ("intValue", "doubleValue", "stringValue", "boolValue") if k in it["value"]), it["value"]) if isinstance(it.get("value"), dict) else it.get("value")) for it in (items if isinstance(items, list) else []) if isinstance(it, dict) and "key" in it}
 
 
+_SUBAGENT_OFFSETS: dict[tuple[str, str], int] = {}
+_MAX_SUBAGENT_OFFSETS = 4096
+
+
 def read_gemini_otlp(path: Path, *, session_id: str = "", start_offset: int = 0) -> tuple[list[dict[str, object]], int, int]:
     sid, evs, cmp_n = (session_id or session_id_for(path, "gemini")), [], 0
-    recs, new_off = iter_jsonl_with_offsets(path, start_offset)
-    if not recs and path.suffix.casefold() == ".json":
-        try: rt = path.read_text(encoding="utf-8", errors="replace"); p = json.loads(rt); recs, new_off = ([(0, rt, p)] if isinstance(p, dict) else []), path.stat().st_size
+    if path.suffix.casefold() == ".json":
+        try:
+            size = path.stat().st_size
+            if start_offset == size:
+                return [], 0, size
+            rt = path.read_text(encoding="utf-8", errors="replace"); p = json.loads(rt)
+            recs, new_off = ([(0, rt, p)] if isinstance(p, dict) else []), size
         except (OSError, json.JSONDecodeError): return [], 0, start_offset
+    else:
+        recs, new_off = iter_jsonl_with_offsets(path, start_offset)
     def _v(off: int, raw: str, n: dict[str, object]) -> None:
         nonlocal cmp_n
         a = _otlp_attrs(n.get("attributes")); en = str(n.get("name") or n.get("event.name") or n.get("type") or a.get("event.name") or "")
@@ -383,13 +393,24 @@ def read_gemini_otlp(path: Path, *, session_id: str = "", start_offset: int = 0)
     return evs, cmp_n, new_off
 
 
-def read_host_token_events(path: Path, host: str, *, session_id: str = "", start_offset: int = 0, include_subagents: bool = True) -> tuple[list[dict[str, object]], int]:
+def read_host_token_events(path: Path, host: str, *, session_id: str = "", start_offset: int = 0, include_subagents: bool = True, subagent_offsets: dict[str, int] | None = None) -> tuple[list[dict[str, object]], int]:
     h = host.strip().casefold(); sid = session_id or session_id_for(path, h)
     if h == "gemini": evs, _, off = read_gemini_otlp(path, session_id=sid, start_offset=start_offset); return evs, off
     if h == "claude":
         up: dict[object, dict[str, object]] = {}; off = _extract_claude_file(path, sid, start_offset, False, up)
         if include_subagents and (sd := path.parent / path.stem / "subagents").is_dir():
-            for sp in sorted(sd.glob("*.jsonl")): _extract_claude_file(sp, f"{sid}:{sp.stem}", 0, True, up)
+            for sp in sorted(sd.glob("*.jsonl")):
+                resolved = str(sp.resolve())
+                if subagent_offsets is not None:
+                    sub_start = int(subagent_offsets.get(resolved, 0))
+                    subagent_offsets[resolved] = _extract_claude_file(sp, f"{sid}:{sp.stem}", sub_start, True, up)
+                else:
+                    skey = (sid, resolved)
+                    sub_start = 0 if start_offset == 0 else _SUBAGENT_OFFSETS.get(skey, 0)
+                    new_sub_off = _extract_claude_file(sp, f"{sid}:{sp.stem}", sub_start, True, up)
+                    if skey not in _SUBAGENT_OFFSETS and len(_SUBAGENT_OFFSETS) >= _MAX_SUBAGENT_OFFSETS:
+                        _SUBAGENT_OFFSETS.pop(next(iter(_SUBAGENT_OFFSETS)))
+                    _SUBAGENT_OFFSETS[skey] = new_sub_off
         return list(up.values()), off
     recs, off = iter_jsonl_with_offsets(path, start_offset); evs = []
     for lo, raw, row in recs:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import http.client
 import json
@@ -44,7 +45,58 @@ PROTOCOL = "2024-11-05"
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 MAX_HEADER_LINE_BYTES = 8192
 MAX_HEADER_BYTES = 64 * 1024
+MAX_ERROR_BYTES = 65536
 _ASCII_DIGITS_RE = re.compile(rb"^[0-9]+$")
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+
+
+def _read_bounded(stream: Any, limit: int = MAX_FRAME_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    want = limit + 1
+    while total < want:
+        chunk = stream.read(min(65536, want - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    if total > limit:
+        raise RuntimeError(f"HTTP response exceeds {limit} byte limit")
+    return b"".join(chunks)
+
+
+def _pinned_http_request(method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float, pin: str) -> tuple[int, dict[str, str], bytes]:
+    if not SPKI_PIN_RE.fullmatch(pin):
+        raise RuntimeError("invalid spkiPin format (expected sha256/<44-char-base64>)")
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise RuntimeError("spkiPin requires an https:// URL")
+    ctx = ssl.create_default_context()
+    conn = http.client.HTTPSConnection(parsed.hostname, parsed.port or 443, timeout=timeout, context=ctx)
+    try:
+        conn.connect()
+        der = conn.sock.getpeercert(binary_form=True) if conn.sock is not None else None
+        if not der:
+            raise RuntimeError("missing peer TLS certificate for SPKI pin check")
+        actual = HttpMcpClient._cert_spki_pin(der)
+        if not secrets.compare_digest(actual, pin):
+            raise RuntimeError("SPKI pin mismatch")
+        target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+        conn.request(method, target, body=body, headers=headers)
+        response = conn.getresponse()
+        resp_headers = {k.lower(): v for k, v in response.getheaders()}
+        limit = MAX_ERROR_BYTES if response.status >= 400 else MAX_FRAME_BYTES
+        data = _read_bounded(response, limit)
+        return response.status, resp_headers, data
+    finally:
+        conn.close()
 
 
 class _McpClientBase:
@@ -302,37 +354,25 @@ class HttpMcpClient(_McpClientBase):
         return "sha256/" + base64.b64encode(digest).decode("ascii")
 
     def _pinned_post(self, payload: dict, timeout: float, pin: str) -> tuple[str, bytes]:
-        if not SPKI_PIN_RE.fullmatch(pin):
-            raise RuntimeError("invalid spkiPin format (expected sha256/<44-char-base64>)")
-        parsed = urllib.parse.urlparse(self.url)
-        if parsed.scheme != "https" or not parsed.hostname:
-            raise RuntimeError("spkiPin requires an https:// URL")
-        ctx = ssl.create_default_context()
-        conn = http.client.HTTPSConnection(parsed.hostname, parsed.port or 443, timeout=timeout, context=ctx)
-        try:
-            conn.connect()
-            der = conn.sock.getpeercert(binary_form=True) if conn.sock is not None else None
-            if not der:
-                raise RuntimeError("missing peer TLS certificate for SPKI pin check")
-            actual = self._cert_spki_pin(der)
-            if not secrets.compare_digest(actual, pin):
-                raise RuntimeError("SPKI pin mismatch")
-            target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
-            conn.request("POST", target, body=json.dumps(payload).encode("utf-8"), headers=self._headers())
-            response = conn.getresponse()
-            session = response.getheader("Mcp-Session-Id") or ""
-            content_type = response.getheader("Content-Type") or ""
-            body = response.read()
-            if response.status >= 400:
-                detail = body.decode("utf-8", "replace")
-                if response.status in (401, 403):
-                    raise McpHttpAuthError(response.status, self.url, detail)
-                raise RuntimeError(detail or f"HTTP {response.status}")
-            if session:
-                self.session_id = session
-            return content_type, body
-        finally:
-            conn.close()
+        status, resp_headers, body = _pinned_http_request(
+            "POST",
+            self.url,
+            self._headers(),
+            json.dumps(payload).encode("utf-8"),
+            timeout,
+            pin,
+        )
+        if 300 <= status < 400:
+            raise RuntimeError(f"redirect refused (HTTP {status})")
+        if status >= 400:
+            detail = body.decode("utf-8", "replace")
+            if status in (401, 403):
+                raise McpHttpAuthError(status, self.url, detail)
+            raise RuntimeError(detail or f"HTTP {status}")
+        session = resp_headers.get("mcp-session-id") or ""
+        if session:
+            self.session_id = session
+        return resp_headers.get("content-type") or "", body
 
     def _post(self, payload: dict, timeout: float) -> tuple[str, bytes]:
         pin = str(self.entry.get("spkiPin") or "").strip()
@@ -345,17 +385,25 @@ class HttpMcpClient(_McpClientBase):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
+            with _NO_REDIRECT_OPENER.open(request, timeout=timeout) as response:  # nosec B310
+                if 300 <= getattr(response, "status", 200) < 400:
+                    raise RuntimeError(f"redirect refused (HTTP {response.status})")
                 session = response.headers.get("Mcp-Session-Id") or ""
                 if session:
                     self.session_id = session
                 content_type = response.headers.get("Content-Type", "")
-                return content_type, response.read()
+                return content_type, _read_bounded(response, MAX_FRAME_BYTES)
         except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")
-            if error.code in (401, 403):
-                raise McpHttpAuthError(error.code, self.url, detail) from error
-            raise RuntimeError(detail or str(error)) from error
+            try:
+                if 300 <= error.code < 400:
+                    raise RuntimeError(f"redirect refused (HTTP {error.code})") from error
+                detail = _read_bounded(error, MAX_ERROR_BYTES).decode("utf-8", "replace")
+                if error.code in (401, 403):
+                    raise McpHttpAuthError(error.code, self.url, detail) from error
+                raise RuntimeError(detail or str(error)) from error
+            finally:
+                with contextlib.suppress(Exception):
+                    error.close()
 
     def _messages(self, content_type: str, body: bytes) -> list[dict]:
         text = body.decode("utf-8", "replace")
@@ -564,25 +612,52 @@ def discover_capabilities(entry: dict, *, timeout: float = 10.0) -> dict:
     base = f"{parsed.scheme}://{parsed.netloc}"
     headers = {"Accept": "application/json"}
     if isinstance(resolved.get("headers"), dict):
-        headers.update({str(k): str(v) for k, v in resolved["headers"].items()})
+        for k, v in resolved["headers"].items():
+            if str(k).strip().casefold() == "host":
+                check_request_host(str(v), resolved)
+            headers[str(k)] = str(v)
     if resolved.get("clientId"):
         headers["X-Client-Id"] = str(resolved["clientId"])
+    pin = str(resolved.get("spkiPin") or "").strip()
     last_err: Exception | None = None
     for path in WELL_KNOWN_PATHS:
         url = base + path
-        req = urllib.request.Request(url, headers=headers, method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
-                doc = json.loads(resp.read().decode("utf-8"))
-                out = normalize_capabilities_doc(doc)
-                out["source"] = path
-                return out
+            if pin:
+                status, _rh, raw = _pinned_http_request("GET", url, headers, None, timeout, pin)
+                if status in (401, 403):
+                    raise McpHttpAuthError(status, url, raw.decode("utf-8", "replace"))
+                if 300 <= status < 400:
+                    last_err = RuntimeError(f"redirect refused (HTTP {status})")
+                    continue
+                if status >= 400:
+                    last_err = RuntimeError(f"HTTP {status} for {url}")
+                    continue
+            else:
+                req = urllib.request.Request(url, headers=headers, method="GET")
+                with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:  # nosec B310
+                    status = getattr(resp, "status", 200)
+                    if 300 <= status < 400:
+                        last_err = RuntimeError(f"redirect refused (HTTP {status})")
+                        continue
+                    raw = _read_bounded(resp, MAX_FRAME_BYTES)
+            doc = json.loads(raw.decode("utf-8"))
+            out = normalize_capabilities_doc(doc)
+            out["source"] = path
+            return out
         except urllib.error.HTTPError as err:
-            detail = err.read().decode("utf-8", "replace")
-            if err.code in (401, 403):
-                raise McpHttpAuthError(err.code, url, detail) from err
-            last_err = err
-        except (OSError, ValueError) as err:
+            try:
+                if 300 <= err.code < 400:
+                    last_err = RuntimeError(f"redirect refused (HTTP {err.code})")
+                    continue
+                detail = _read_bounded(err, MAX_ERROR_BYTES).decode("utf-8", "replace")
+                if err.code in (401, 403):
+                    raise McpHttpAuthError(err.code, url, detail) from err
+                last_err = err
+            finally:
+                with contextlib.suppress(Exception):
+                    err.close()
+        except (OSError, ValueError, RuntimeError) as err:
             last_err = err
     raise RuntimeError(f"capability discovery failed for {base}: {last_err}")
 

@@ -1,7 +1,7 @@
 """Counterbalanced ABC-CBA bootstrap benchmark, Peak-RSS & ROG thermal/VRAM gate."""
 from __future__ import annotations
 
-import argparse, glob, itertools, json, math, os, re, shlex, shutil, statistics, subprocess, sys, time
+import argparse, glob, itertools, json, math, os, re, shlex, shutil, signal, statistics, subprocess, sys, time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -9,7 +9,7 @@ from typing import Any
 _res = __import__("resource") if os.name == "posix" else None
 ORDER_SALT, RESAMPLES, MIN_RUNS, DEFAULT_RUNS, DEFAULT_MAX_RUNS, DEFAULT_WARMUP = 3, 2000, 3, 7, 21, 1
 DEFAULT_MIN_GAIN_PCT, DEFAULT_MAX_MEM_GROWTH_PCT, NOISE_FLOOR = 3.0, 15.0, 0.005
-THERMAL_PAUSE_C, THERMAL_COOLDOWN_CEIL_C, THERMAL_ABORT_C, THERMAL_WAIT_S = 88.0, 90.0, 95.0, 15.0
+THERMAL_PAUSE_C, THERMAL_COOLDOWN_CEIL_C, THERMAL_ABORT_C, THERMAL_WAIT_S = 88.0, 88.0, 95.0, 15.0
 MAX_THERMAL_DRIFT_C, MAX_VRAM_MIB = 4.0, 4740.0
 EXIT_FASTER, EXIT_SLOWER, EXIT_ERROR, EXIT_INCONCLUSIVE = 0, 1, 2, 3
 SIDES = ("base", "cand", "control")
@@ -65,12 +65,69 @@ def _unquoted_meta(cmd: str) -> bool:
         i += 1
     return False
 
+def _split_nt(cmd: str) -> list[str]:
+    tokens: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    in_tok = False
+    i, n = 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if c == "\\" and quote != "'":
+            j = i
+            while j < n and cmd[j] == "\\":
+                j += 1
+            bs = j - i
+            if j < n and cmd[j] == '"':
+                buf.append("\\" * (bs // 2))
+                if bs % 2 == 1:
+                    buf.append('"')
+                    in_tok = True
+                    i = j + 1
+                    continue
+                i = j
+                continue
+            buf.append("\\" * bs)
+            in_tok = True
+            i = j
+            continue
+        if quote:
+            if c == quote:
+                quote = None
+            else:
+                buf.append(c)
+            i += 1
+            continue
+        if c in ('"', "'"):
+            quote = c
+            in_tok = True
+        elif c.isspace():
+            if in_tok:
+                tokens.append("".join(buf))
+                buf.clear()
+                in_tok = False
+        else:
+            buf.append(c)
+            in_tok = True
+        i += 1
+    if quote is not None:
+        raise ValueError("No closing quotation")
+    if in_tok:
+        tokens.append("".join(buf))
+    return tokens
+
+
+def split_command(cmd: str, *, posix: bool | None = None) -> list[str]:
+    use_posix = (os.name != "nt") if posix is None else posix
+    return shlex.split(cmd, posix=True) if use_posix else _split_nt(cmd)
+
+
 def validate_command(cmd: str) -> list[str]:
     if not isinstance(cmd, str) or not cmd.strip() or "\x00" in cmd: raise ValueError("command must be non-empty without NUL")
     if _unquoted_meta(cmd) or _DANGER.search(cmd): raise ValueError("command rejected by safety policy")
     ssg = _sib("_secret_sandbox_guard", "hooks/_secret_sandbox_guard.py")
     if ssg and (r := ssg.indirect_secret_read_reason("Bash", {}, (cmd,))): raise ValueError(r)
-    argv = shlex.split(cmd, posix=(os.name != "nt"))
+    argv = split_command(cmd)
     if not argv: raise ValueError("command parsed empty argv")
     return argv
 
@@ -78,39 +135,175 @@ def normalize_ru_maxrss_mib(raw: float, *, platform: str = sys.platform) -> floa
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(f := float(raw)) or f <= 0.0: return None
     return f / (1048576.0 if platform in ("darwin", "win32") else 1024.0)
 
-def _win_peak_rss_mib(handle: int) -> float | None:
-    if os.name != "nt": return None
+def _win_bind_api(ctypes_mod: Any, wintypes_mod: Any) -> tuple[Any, Any]:
+    k32 = ctypes_mod.windll.kernel32
+    psapi = getattr(ctypes_mod.windll, "psapi", k32)
+    k32.CreateJobObjectW.argtypes = [wintypes_mod.LPVOID, wintypes_mod.LPCWSTR]
+    k32.CreateJobObjectW.restype = wintypes_mod.HANDLE
+    k32.AssignProcessToJobObject.argtypes = [wintypes_mod.HANDLE, wintypes_mod.HANDLE]
+    k32.AssignProcessToJobObject.restype = wintypes_mod.BOOL
+    k32.QueryInformationJobObject.argtypes = [
+        wintypes_mod.HANDLE,
+        ctypes_mod.c_int,
+        wintypes_mod.LPVOID,
+        wintypes_mod.DWORD,
+        ctypes_mod.POINTER(wintypes_mod.DWORD),
+    ]
+    k32.QueryInformationJobObject.restype = wintypes_mod.BOOL
+    k32.CloseHandle.argtypes = [wintypes_mod.HANDLE]
+    k32.CloseHandle.restype = wintypes_mod.BOOL
+    mem_fn = getattr(psapi, "GetProcessMemoryInfo", None) or getattr(k32, "K32GetProcessMemoryInfo", None)
+    if mem_fn is not None:
+        mem_fn.argtypes = [wintypes_mod.HANDLE, wintypes_mod.LPVOID, wintypes_mod.DWORD]
+        mem_fn.restype = wintypes_mod.BOOL
+    return k32, mem_fn
+
+
+def _win_job_structs(ctypes_mod: Any, wintypes_mod: Any) -> tuple[type, type]:
+    u64, sz, dw, i64 = ctypes_mod.c_uint64, ctypes_mod.c_size_t, wintypes_mod.DWORD, ctypes_mod.c_int64
+    class _Io(ctypes_mod.Structure): _fields_ = [(n, u64) for n in "rwobcd"]
+    class _Bas(ctypes_mod.Structure): _fields_ = [("u", i64), ("j", i64), ("l", dw), ("mn", sz), ("mx", sz), ("al", dw), ("af", sz), ("pc", dw), ("sc", dw)]
+    class _Ext(ctypes_mod.Structure): _fields_ = [("b", _Bas), ("io", _Io), ("pm", sz), ("jm", sz), ("pp", sz), ("pj", sz)]
+    class _Pmc(ctypes_mod.Structure): _fields_ = [("cb", dw), ("pf", dw), ("pws", sz), ("ws", sz), ("qpp", sz), ("qp", sz), ("qnp", sz), ("qn", sz), ("pu", sz), ("ppu", sz)]
+    return _Ext, _Pmc
+
+
+def _win_attach_job(handle: int) -> int | None:
+    if os.name != "nt" or not handle:
+        return None
     import ctypes
     from ctypes import wintypes
-    u64, sz, dw, i64 = ctypes.c_uint64, ctypes.c_size_t, wintypes.DWORD, ctypes.c_int64
-    class _Io(ctypes.Structure): _fields_ = [(n, u64) for n in "rwobcd"]
-    class _Bas(ctypes.Structure): _fields_ = [("u", i64), ("j", i64), ("l", dw), ("mn", sz), ("mx", sz), ("al", dw), ("af", sz), ("pc", dw), ("sc", dw)]
-    class _Ext(ctypes.Structure): _fields_ = [("b", _Bas), ("io", _Io), ("pm", sz), ("jm", sz), ("pp", sz), ("pj", sz)]
-    class _Pmc(ctypes.Structure): _fields_ = [("cb", dw), ("pf", dw), ("pws", sz), ("ws", sz), ("qpp", sz), ("qp", sz), ("qnp", sz), ("qn", sz), ("pu", sz), ("ppu", sz)]
-    k32, h = ctypes.windll.kernel32, wintypes.HANDLE(handle)  # type: ignore[attr-defined]
-    if job := k32.CreateJobObjectW(None, None):
-        try:
-            k32.AssignProcessToJobObject(job, h); info = _Ext()
-            if k32.QueryInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info), None) and (p := normalize_ru_maxrss_mib(info.pj, platform="win32")): return p
-        finally: k32.CloseHandle(job)
-    pmc = _Pmc(); pmc.cb = ctypes.sizeof(pmc)
-    if getattr(ctypes.windll, "psapi", k32).GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):  # type: ignore[attr-defined]
-        return normalize_ru_maxrss_mib(pmc.pws, platform="win32")
+    k32, _ = _win_bind_api(ctypes, wintypes)
+    job = k32.CreateJobObjectW(None, None)
+    if not job:
+        return None
+    if not k32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(handle)):
+        k32.CloseHandle(wintypes.HANDLE(job))
+        return None
+    return int(job)
+
+
+def _win_close_handle(handle: int | None) -> None:
+    if os.name != "nt" or not handle:
+        return
+    import ctypes
+    from ctypes import wintypes
+    k32, _ = _win_bind_api(ctypes, wintypes)
+    k32.CloseHandle(wintypes.HANDLE(handle))
+
+
+def _win_peak_rss_mib(handle: int, *, job: int | None = None) -> float | None:
+    if os.name != "nt" or not handle:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    ext_cls, pmc_cls = _win_job_structs(ctypes, wintypes)
+    k32, mem_fn = _win_bind_api(ctypes, wintypes)
+    h = wintypes.HANDLE(handle)
+    owned_job = False
+    active_job = job
+    if active_job is None:
+        raw_job = k32.CreateJobObjectW(None, None)
+        if raw_job:
+            owned_job = True
+            if k32.AssignProcessToJobObject(wintypes.HANDLE(raw_job), h):
+                active_job = int(raw_job)
+            else:
+                k32.CloseHandle(wintypes.HANDLE(raw_job))
+                owned_job = False
+    try:
+        if active_job:
+            info = ext_cls()
+            if k32.QueryInformationJobObject(wintypes.HANDLE(active_job), 9, ctypes.byref(info), ctypes.sizeof(info), None):
+                if (p := normalize_ru_maxrss_mib(info.pj, platform="win32")) is not None:
+                    return p
+    finally:
+        if owned_job and active_job:
+            k32.CloseHandle(wintypes.HANDLE(active_job))
+    if mem_fn is not None:
+        pmc = pmc_cls()
+        pmc.cb = ctypes.sizeof(pmc)
+        if mem_fn(h, ctypes.byref(pmc), pmc.cb):
+            return normalize_ru_maxrss_mib(pmc.pws, platform="win32")
     return None
+
+
+def _kill_pg_posix(pid: int) -> int | None:
+    for sig, grace in ((signal.SIGTERM, 0.2), (signal.SIGKILL, 0.0)):
+        try:
+            os.killpg(pid, sig)
+        except ProcessLookupError:
+            return None
+        if grace > 0.0:
+            end = time.monotonic() + grace
+            while time.monotonic() < end:
+                try:
+                    done, st, _ = os.wait4(pid, os.WNOHANG)
+                    if done != 0:
+                        return os.waitstatus_to_exitcode(st)
+                except ChildProcessError:
+                    return None
+                time.sleep(0.01)
+    return None
+
 
 def _run_once(argv: Sequence[str], *, cwd: Path | None = None, timeout_s: float = 120.0) -> tuple[float, float | None, int]:
     t0 = time.perf_counter()
-    proc = subprocess.Popen(list(argv), cwd=str(cwd) if cwd else None, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False)
+    popen_kw: dict[str, Any] = {
+        "cwd": str(cwd) if cwd else None,
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "shell": False,
+    }
+    if os.name == "posix":
+        popen_kw["start_new_session"] = True
+    proc = subprocess.Popen(list(argv), **popen_kw)
     rss: float | None = None
     if os.name == "posix":
         try:
-            _, st, ru = os.wait4(proc.pid, 0)
-            proc.returncode, rss = os.waitstatus_to_exitcode(st), normalize_ru_maxrss_mib(ru.ru_maxrss)
+            deadline = time.monotonic() + max(0.0, timeout_s)
+            poll_s = 0.0005
+            while True:
+                pid, st, ru = os.wait4(proc.pid, os.WNOHANG)
+                if pid != 0:
+                    proc.returncode = os.waitstatus_to_exitcode(st)
+                    rss = normalize_ru_maxrss_mib(ru.ru_maxrss)
+                    break
+                rem = deadline - time.monotonic()
+                if rem <= 0.0:
+                    rc = _kill_pg_posix(proc.pid)
+                    if rc is not None:
+                        proc.returncode = rc
+                    else:
+                        try:
+                            _, st, ru = os.wait4(proc.pid, 0)
+                            proc.returncode = os.waitstatus_to_exitcode(st)
+                            rss = normalize_ru_maxrss_mib(ru.ru_maxrss)
+                        except ChildProcessError:
+                            if proc.returncode is None:
+                                proc.returncode = -signal.SIGKILL
+                    raise subprocess.TimeoutExpired(list(argv), timeout_s)
+                time.sleep(min(poll_s, rem))
+                poll_s = min(poll_s * 2.0, 0.01)
         except ChildProcessError:
             proc.wait(timeout=timeout_s)
-            if _res is not None: rss = normalize_ru_maxrss_mib(_res.getrusage(_res.RUSAGE_CHILDREN).ru_maxrss)
+            if _res is not None:
+                rss = normalize_ru_maxrss_mib(_res.getrusage(_res.RUSAGE_CHILDREN).ru_maxrss)
     else:
-        proc.wait(timeout=timeout_s); rss = _win_peak_rss_mib(int(getattr(proc, "_handle", 0)))
+        handle = int(getattr(proc, "_handle", 0))
+        # Tiny race between Popen() returning and job assignment; Popen does not expose a suspended thread handle.
+        job = _win_attach_job(handle)
+        try:
+            try:
+                proc.wait(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5.0)
+                raise
+            rss = _win_peak_rss_mib(handle, job=job)
+        finally:
+            _win_close_handle(job)
     return max(time.perf_counter() - t0, 1e-9), rss, int(proc.returncode or 0)
 
 def measure_spawn_overhead(argv: Sequence[str], *, samples: int = 3) -> float:

@@ -317,29 +317,147 @@ def _func_param_names(func_node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[
 
 
 _MAX_SOURCE_BYTES = 16 * 1024 * 1024
+_SCANNABLE_SUFFIXES = frozenset({".py", ".ts", ".mts", ".js", ".mjs"})
 
 
-def _extract_mcp_tool_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, bool] | None:
+def _read_source_file(path_or_source: str | Path, *, base_dir: str | Path | None = None) -> tuple[str, str]:
+    path = resolve_confined_path(base_dir, path_or_source) if base_dir is not None else Path(path_or_source)
+    path_str = str(path).replace("\\", "/")
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    before: os.stat_result | None = None
+    if nofollow == 0:
+        before = os.lstat(path)
+        is_junction = getattr(path, "is_junction", None)
+        if stat.S_ISLNK(before.st_mode) or (callable(is_junction) and is_junction()):
+            raise OSError(errno.ELOOP, "refusing symlink or junction", path_str)
+    flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(path), flags)
+    try:
+        opened = os.fstat(fd)
+        if before is not None and not os.path.samestat(before, opened):
+            raise OSError(errno.ELOOP, "path changed during open (TOCTOU)", path_str)
+        if not stat.S_ISREG(opened.st_mode):
+            raise ValueError(f"target is not a regular file: {path_str}")
+        chunks: list[bytes] = []
+        total = 0
+        limit = _MAX_SOURCE_BYTES + 1
+        while total < limit:
+            buf = os.read(fd, min(65536, limit - total))
+            if not buf:
+                break
+            chunks.append(buf)
+            total += len(buf)
+        if total > _MAX_SOURCE_BYTES:
+            raise ValueError(f"source file exceeds {_MAX_SOURCE_BYTES} bytes: {path_str}")
+        return path_str, b"".join(chunks).decode("utf-8")
+    finally:
+        os.close(fd)
+
+
+def _extract_mcp_tool_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[dict[str, bool], bool] | None:
+    found = False
+    ann: dict[str, bool] = {}
+    indeterminate = False
     for d in fn.decorator_list:
         t = d.func if isinstance(d, ast.Call) else d
         if not ((isinstance(t, ast.Attribute) and t.attr in {"tool", "register_tool"}) or (isinstance(t, ast.Name) and t.id in {"tool", "register_tool"})):
             continue
-        ann: dict[str, bool] = {}
+        found = True
         if isinstance(d, ast.Call):
             for kw in d.keywords:
-                if kw.arg in {"readOnlyHint", "destructiveHint"} and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
-                    ann[kw.arg] = kw.value.value
-                elif kw.arg == "annotations" and isinstance(kw.value, ast.Dict):
-                    ann.update({str(k.value): v.value for k, v in zip(kw.value.keys, kw.value.values) if isinstance(k, ast.Constant) and k.value in {"readOnlyHint", "destructiveHint"} and isinstance(v, ast.Constant) and isinstance(v.value, bool)})
-                elif kw.arg == "annotations" and isinstance(kw.value, ast.Call):
-                    ann.update({ak.arg: ak.value.value for ak in kw.value.keywords if ak.arg in {"readOnlyHint", "destructiveHint"} and isinstance(ak.value, ast.Constant) and isinstance(ak.value.value, bool)})
-        return ann
-    return None
+                if kw.arg is None:
+                    indeterminate = True
+                elif kw.arg in {"readOnlyHint", "destructiveHint"}:
+                    if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, bool):
+                        val = kw.value.value
+                        if kw.arg in ann and ann[kw.arg] != val:
+                            indeterminate = True
+                        ann[kw.arg] = val
+                    else:
+                        indeterminate = True
+                elif kw.arg == "annotations":
+                    if isinstance(kw.value, ast.Dict):
+                        for k, v in zip(kw.value.keys, kw.value.values):
+                            if k is None:
+                                indeterminate = True
+                            elif isinstance(k, ast.Constant) and k.value in {"readOnlyHint", "destructiveHint"}:
+                                if isinstance(v, ast.Constant) and isinstance(v.value, bool):
+                                    key = str(k.value)
+                                    if key in ann and ann[key] != v.value:
+                                        indeterminate = True
+                                    ann[key] = v.value
+                                else:
+                                    indeterminate = True
+                    elif isinstance(kw.value, ast.Call):
+                        for ak in kw.value.keywords:
+                            if ak.arg is None:
+                                indeterminate = True
+                            elif ak.arg in {"readOnlyHint", "destructiveHint"}:
+                                if isinstance(ak.value, ast.Constant) and isinstance(ak.value.value, bool):
+                                    if ak.arg in ann and ann[ak.arg] != ak.value.value:
+                                        indeterminate = True
+                                    ann[ak.arg] = ak.value.value
+                                else:
+                                    indeterminate = True
+                    else:
+                        indeterminate = True
+    return (ann, indeterminate) if found else None
+
+
+def _collect_str_bindings(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, list[ast.AST]]:
+    bindings: dict[str, list[ast.AST]] = {}
+    for sub in ast.walk(fn):
+        if isinstance(sub, ast.Assign):
+            for tgt in sub.targets:
+                if isinstance(tgt, ast.Name):
+                    bindings.setdefault(tgt.id, []).append(sub.value)
+        elif isinstance(sub, ast.AnnAssign) and isinstance(sub.target, ast.Name) and sub.value is not None:
+            bindings.setdefault(sub.target.id, []).append(sub.value)
+    return bindings
+
+
+def _sql_texts(node: ast.AST, bindings: dict[str, list[ast.AST]], seen: set[str] | None = None) -> tuple[list[str], bool]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value], False
+    if isinstance(node, ast.JoinedStr):
+        parts: list[str] = []
+        for val in node.values:
+            if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                parts.append(val.value)
+            else:
+                parts.append(" X ")
+        return ["".join(parts)], True
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
+        lt, ld = _sql_texts(node.left, bindings, seen)
+        if isinstance(node.op, ast.Add):
+            rt, rd = _sql_texts(node.right, bindings, seen)
+            return [a + b for a in (lt or [" X "]) for b in (rt or [" X "])], ld or rd or not lt or not rt
+        return lt, True
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+        base_t, _ = _sql_texts(node.func.value, bindings, seen)
+        return base_t, True
+    if isinstance(node, ast.Name):
+        visited = set() if seen is None else seen
+        if node.id in visited:
+            return [], True
+        rhs = bindings.get(node.id)
+        if not rhs:
+            return [], True
+        visited2 = visited | {node.id}
+        out: list[str] = []
+        dyn = False
+        for expr in rhs:
+            t, d = _sql_texts(expr, bindings, visited2)
+            out.extend(t)
+            dyn = dyn or d
+        return out, dyn
+    return [], True
 
 
 def _handler_mutations(fn: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call: Callable[[ast.Call], tuple[str | None, str]]) -> tuple[list[str], list[str]]:
     muts: set[str] = set()
     destr: set[str] = set()
+    bindings = _collect_str_bindings(fn)
     for s in ast.walk(fn):
         if not isinstance(s, ast.Call):
             continue
@@ -352,37 +470,191 @@ def _handler_mutations(fn: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call:
         elif nm in {"write_text", "write_bytes", "unlink", "rmdir", "mkdir", "touch"}:
             muts.add(nm)
             if nm in {"unlink", "rmdir"}: destr.add(nm)
-        elif ow in {None, "builtins"} and nm == "open":
-            mv = s.args[1].value if len(s.args) >= 2 and isinstance(s.args[1], ast.Constant) and isinstance(s.args[1].value, str) else next((kw.value.value for kw in s.keywords if kw.arg == "mode" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)), "")
-            if any(c in mv for c in "wax+"): muts.add(f"open({mv!r})")
-        elif nm in _HTTP_MUTATING_METHODS and ow in {"requests", "httpx", "client", "session", "aiohttp", "urllib", "http", None}:
+        elif nm == "open" and (ow in {None, "builtins", "io"} or isinstance(s.func, ast.Attribute)):
+            is_builtin_open = isinstance(s.func, ast.Name) or ow in {"builtins", "io"}
+            mode_node: ast.AST | None = next((kw.value for kw in s.keywords if kw.arg == "mode"), None)
+            if mode_node is None:
+                if is_builtin_open and len(s.args) >= 2:
+                    mode_node = s.args[1]
+                elif not is_builtin_open and len(s.args) >= 1:
+                    mode_node = s.args[0]
+            if mode_node is not None:
+                if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str):
+                    if any(c in mode_node.value for c in "wax+"):
+                        muts.add(f"open({mode_node.value!r})")
+                else:
+                    muts.add("open(dynamic)")
+        elif isinstance(s.func, ast.Attribute) and nm in _HTTP_MUTATING_METHODS:
             muts.add(f"{ow or 'http'}.{nm}")
             if nm == "delete": destr.add(f"{ow or 'http'}.{nm}")
-        elif nm in {"execute", "executemany", "executescript"} and s.args and isinstance(s.args[0], ast.Constant) and isinstance(s.args[0].value, str):
-            if _SQL_MUTATING_RE.search(s.args[0].value): muts.add("sql.write")
-            if _SQL_DESTRUCTIVE_RE.search(s.args[0].value): destr.add("sql.destructive")
+        elif nm in {"execute", "executemany", "executescript"} and s.args:
+            texts, is_dyn = _sql_texts(s.args[0], bindings)
+            matched_write = False
+            for q in texts:
+                if _SQL_MUTATING_RE.search(q):
+                    muts.add("sql.write"); matched_write = True
+                if _SQL_DESTRUCTIVE_RE.search(q):
+                    destr.add("sql.destructive")
+            if is_dyn and not matched_write and not any(q.lstrip().upper().startswith("SELECT ") for q in texts if q.strip()):
+                muts.add("sql.dynamic")
     return sorted(muts), sorted(destr)
 
 
+def _skip_ws_and_comments(text: str, pos: int) -> int:
+    n = len(text)
+    while pos < n:
+        ch = text[pos]
+        if ch.isspace():
+            pos += 1
+        elif ch == "/" and pos + 1 < n and text[pos + 1] == "/":
+            nl = text.find("\n", pos + 2)
+            pos = n if nl < 0 else nl + 1
+        elif ch == "/" and pos + 1 < n and text[pos + 1] == "*":
+            end_c = text.find("*/", pos + 2)
+            pos = n if end_c < 0 else end_c + 2
+        else:
+            break
+    return pos
+
+
 def _brace_slice(text: str, start: int) -> tuple[str, int]:
-    d = 0
-    for i in range(start, len(text)):
-        if text[i] == "{": d += 1
-        elif text[i] == "}":
-            d -= 1
-            if d == 0: return text[start : i + 1], i + 1
+    n = len(text)
+    if start < 0 or start >= n or text[start] != "{":
+        return "", start
+    i, depth = start, 0
+    tpl_stack: list[int] = []
+    in_quote: str | None = None
+    while i < n:
+        ch = text[i]
+        if in_quote is not None:
+            if ch == "\\":
+                i += 2; continue
+            if in_quote == "`" and ch == "$" and i + 1 < n and text[i + 1] == "{":
+                tpl_stack.append(depth); depth += 1; in_quote = None; i += 2; continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1; continue
+        if ch == "/" and i + 1 < n:
+            if text[i + 1] == "/":
+                nl = text.find("\n", i + 2)
+                i = n if nl < 0 else nl + 1; continue
+            if text[i + 1] == "*":
+                end_c = text.find("*/", i + 2)
+                i = n if end_c < 0 else end_c + 2; continue
+        if ch in {"'", '"', "`"}:
+            in_quote = ch; i += 1; continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if tpl_stack and depth == tpl_stack[-1]:
+                tpl_stack.pop(); in_quote = "`"
+            elif depth == 0:
+                return text[start : i + 1], i + 1
+        i += 1
     return "", start
 
 
-def scan_ts_tool_server(path_or_source: str | Path, *, source: str | None = None) -> list[Finding]:
+def _paren_or_arg_slice(text: str, start: int) -> str:
+    """Slice arrow-expression handler body until unmatched ')' or top-level ','."""
+    n = len(text)
+    i = start
+    p_depth = b_depth = k_depth = 0
+    in_quote: str | None = None
+    tpl_stack: list[int] = []
+    while i < n:
+        ch = text[i]
+        if in_quote is not None:
+            if ch == "\\":
+                i += 2; continue
+            if in_quote == "`" and ch == "$" and i + 1 < n and text[i + 1] == "{":
+                tpl_stack.append(b_depth); b_depth += 1; in_quote = None; i += 2; continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1; continue
+        if ch == "/" and i + 1 < n:
+            if text[i + 1] == "/":
+                nl = text.find("\n", i + 2); i = n if nl < 0 else nl + 1; continue
+            if text[i + 1] == "*":
+                end_c = text.find("*/", i + 2); i = n if end_c < 0 else end_c + 2; continue
+        if ch in {"'", '"', "`"}:
+            in_quote = ch; i += 1; continue
+        if ch == "(": p_depth += 1
+        elif ch == ")":
+            if p_depth == 0 and b_depth == 0 and k_depth == 0:
+                return text[start:i]
+            p_depth = max(0, p_depth - 1)
+        elif ch == "{": b_depth += 1
+        elif ch == "}":
+            b_depth = max(0, b_depth - 1)
+            if tpl_stack and b_depth == tpl_stack[-1]:
+                tpl_stack.pop(); in_quote = "`"
+        elif ch == "[": k_depth += 1
+        elif ch == "]": k_depth = max(0, k_depth - 1)
+        elif ch == "," and p_depth == 0 and b_depth == 0 and k_depth == 0:
+            return text[start:i]
+        i += 1
+    return text[start:]
+
+
+def _ts_handler_body(text: str, mend: int) -> str:
+    pos = _skip_ws_and_comments(text, mend)
+    if pos >= len(text) or text[pos] != ",":
+        return ""
+    pos = _skip_ws_and_comments(text, pos + 1)
+    if text.startswith("async", pos) and (pos + 5 >= len(text) or not (text[pos + 5].isalnum() or text[pos + 5] == "_")):
+        pos = _skip_ws_and_comments(text, pos + 5)
+    if text.startswith("function", pos) and (pos + 8 >= len(text) or not (text[pos + 8].isalnum() or text[pos + 8] == "_")):
+        tb = text.find("{", pos + 8)
+        return _brace_slice(text, tb)[0] if tb >= 0 else ""
+    if pos < len(text) and text[pos] == "(":
+        p_depth = 0
+        in_quote: str | None = None
+        i = pos
+        while i < len(text):
+            ch = text[i]
+            if in_quote is not None:
+                if ch == "\\": i += 2; continue
+                if ch == in_quote: in_quote = None
+            elif ch in {"'", '"', "`"}:
+                in_quote = ch
+            elif ch == "(": p_depth += 1
+            elif ch == ")":
+                p_depth -= 1
+                if p_depth == 0:
+                    pos = _skip_ws_and_comments(text, i + 1)
+                    break
+            i += 1
+    else:
+        while pos < len(text) and (text[pos].isalnum() or text[pos] in "_$"):
+            pos += 1
+        pos = _skip_ws_and_comments(text, pos)
+    if text.startswith("=>", pos):
+        pos = _skip_ws_and_comments(text, pos + 2)
+        if pos < len(text) and text[pos] == "{":
+            return _brace_slice(text, pos)[0]
+        return _paren_or_arg_slice(text, pos)
+    if pos < len(text) and text[pos] == "{":
+        return _brace_slice(text, pos)[0]
+    return ""
+
+
+def scan_ts_tool_server(
+    path_or_source: str | Path,
+    *,
+    source: str | None = None,
+    base_dir: str | Path | None = None,
+) -> list[Finding]:
     """Regex/brace CE-MCP-ANNOT-001 scanner for @modelcontextprotocol/server TS SDK v1/v2."""
-    ps = str(path_or_source).replace("\\", "/")
-    text = Path(path_or_source).read_text(encoding="utf-8") if source is None else source
+    if source is None:
+        ps, text = _read_source_file(path_or_source, base_dir=base_dir)
+    else:
+        ps = str(path_or_source).replace("\\", "/")
+        text = source
     lines, meta, out = text.splitlines(), RULE_META["CE-MCP-ANNOT-001"], []
     for m in _TS_TOOL_REG_RE.finditer(text):
         meta_blk, mend = _brace_slice(text, m.end() - 1)
-        tb = text.find("{", mend)
-        body = _brace_slice(text, tb)[0] if 0 <= tb < mend + 200 else ""
+        body = _ts_handler_body(text, mend)
         ro_m, ds_m = _TS_ANNOT_READONLY_RE.search(meta_blk), _TS_ANNOT_DESTRUCT_RE.search(meta_blk)
         ro, ds = (ro_m.group(1) == "true" if ro_m else None), (ds_m.group(1) == "true" if ds_m else None)
         ln = text.count("\n", 0, m.start()) + 1
@@ -394,10 +666,13 @@ def scan_ts_tool_server(path_or_source: str | Path, *, source: str | None = None
 
 
 def _check_annot_001(node: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call, add) -> None:
-    ann = _extract_mcp_tool_annotations(node)
-    if ann is None: return
+    parsed = _extract_mcp_tool_annotations(node)
+    if parsed is None: return
+    ann, indeterminate = parsed
     muts, destr = _handler_mutations(node, resolve_call)
-    if ann.get("readOnlyHint") is True and muts:
+    if indeterminate:
+        add("CE-MCP-ANNOT-001", node, f"MCP tool '{node.name}' has indeterminate safety annotations (fail-closed).")
+    elif ann.get("readOnlyHint") is True and muts:
         add("CE-MCP-ANNOT-001", node, f"MCP tool '{node.name}' readOnlyHint=True contradicts {', '.join(muts)}.")
     elif ann.get("destructiveHint") is not True and destr:
         add("CE-MCP-ANNOT-001", node, f"MCP tool '{node.name}' omits destructiveHint=True for {', '.join(destr)}.")
@@ -411,40 +686,7 @@ def scan_python_tool_server(
 ) -> list[Finding]:
     """Statically scan Python source for MCP / tool-server vulnerability classes."""
     if source is None:
-        if base_dir is not None:
-            path = resolve_confined_path(base_dir, path_or_source)
-        else:
-            path = Path(path_or_source)
-        path_str = str(path).replace("\\", "/")
-        nofollow = getattr(os, "O_NOFOLLOW", 0)
-        before: os.stat_result | None = None
-        if nofollow == 0:
-            before = os.lstat(path)
-            is_junction = getattr(path, "is_junction", None)
-            if stat.S_ISLNK(before.st_mode) or (callable(is_junction) and is_junction()):
-                raise OSError(errno.ELOOP, "refusing symlink or junction", path_str)
-        flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-        fd = os.open(str(path), flags)
-        try:
-            opened = os.fstat(fd)
-            if before is not None and not os.path.samestat(before, opened):
-                raise OSError(errno.ELOOP, "path changed during open (TOCTOU)", path_str)
-            if not stat.S_ISREG(opened.st_mode):
-                raise ValueError(f"target is not a regular file: {path_str}")
-            chunks: list[bytes] = []
-            total = 0
-            limit = _MAX_SOURCE_BYTES + 1
-            while total < limit:
-                buf = os.read(fd, min(65536, limit - total))
-                if not buf:
-                    break
-                chunks.append(buf)
-                total += len(buf)
-            if total > _MAX_SOURCE_BYTES:
-                raise ValueError(f"source file exceeds {_MAX_SOURCE_BYTES} bytes: {path_str}")
-            text = b"".join(chunks).decode("utf-8")
-        finally:
-            os.close(fd)
+        path_str, text = _read_source_file(path_or_source, base_dir=base_dir)
     else:
         path_str = str(path_or_source).replace("\\", "/")
         text = source
@@ -1072,8 +1314,8 @@ def _iter_python_files(targets: Sequence[str]) -> list[Path]:
         if not p.exists():
             raise FileNotFoundError(f"Target does not exist: {raw}")
         if p.is_dir():
-            files.extend(sorted(p.rglob("*.py")))
-        elif p.suffix in {".py", ".ts", ".mts", ".js", ".mjs"}:
+            files.extend(sorted(f for f in p.rglob("*") if f.is_file() and f.suffix in _SCANNABLE_SUFFIXES))
+        elif p.suffix in _SCANNABLE_SUFFIXES:
             files.append(p)
     return files
 

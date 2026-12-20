@@ -509,7 +509,7 @@ def test_wave1_mcp_1048_1049_1090_1064_1073(tmp_path: Path, monkeypatch) -> None
         pass
 
     # #1049 secretless McpBroker: stripped env, invalid token 403, canonical args_sha256 gate
-    cfg.write_text(json.dumps({"mcpServers": {"brk": {**srv, "requireApprovalForTools": ["del"]}}}), encoding="utf-8")
+    cfg.write_text(json.dumps({"mcpServers": {"brk": {**srv, "authRole": "admin", "requireApprovalForTools": ["del"]}}}), encoding="utf-8")
     brk = mcp_cli_lease.McpBroker(tmp_path, ttl=30, dispatch_fn=lambda _e, _s, t, a: {"ok_tool": t, "args": a})
     try:
         cenv = brk.child_env({"PATH": "/bin", "CHAOS_MCP_BEARER_TOKEN": "supersecret", "MY_API_KEY": "k"})
@@ -536,4 +536,176 @@ def test_wave1_mcp_1048_1049_1090_1064_1073(tmp_path: Path, monkeypatch) -> None
     assert json.loads(conn.stdout)["hosts"] == 10
     grok_toml = (fake_home / ".grok" / "config.toml").read_text(encoding="utf-8")
     assert "automation_read_root" in grok_toml and "automation_write_root" in grok_toml
+
+
+def test_r1_mcp_broker_transport_toml_and_guard_regressions(tmp_path: Path, monkeypatch) -> None:
+    import http.server
+    import io
+    import pytest
+    import socket
+    import stat
+    import tomllib
+    sys.path.insert(0, str(ROOT / "harness"))
+    from runtime import mcp_cli, mcp_cli_config, mcp_cli_lease, mcp_cli_transport
+
+    # P0: broker ignores caller-supplied tools, enforces consumption role, fails closed on missing tools/list
+    mock_py = tmp_path / "m_r1.py"
+    mock_py.write_text(
+        "import json, sys\n"
+        "tools=[{'name':'ro','annotations':{'readOnlyHint':True}},{'name':'del','annotations':{'destructiveHint':True}}]\n"
+        "for ln in sys.stdin:\n"
+        " m=json.loads(ln); mt=m.get('method')\n"
+        " if mt=='notifications/initialized': continue\n"
+        " r={'protocolVersion':'2024-11-05','capabilities':{}} if mt=='initialize' else ({'tools':tools} if mt=='tools/list' else {})\n"
+        " if 'id' in m: sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r})+'\\n'); sys.stdout.flush()\n",
+        encoding="utf-8",
+    )
+    cfg = tmp_path / ".chaos-engine" / "mcp-cli.json"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    srv = {"transport": "stdio", "command": sys.executable, "args": [str(mock_py)], "mode": "stateless", "idleTimeoutSec": 60, "callTimeoutSec": 10, "startupTimeoutSec": 10}
+    cfg.write_text(json.dumps({"mcpServers": {"ro_srv": srv, "empty_en": {**srv, "enableTools": []}, "empty_macro": {**srv, "enableTools": ["@destructive"], "authRole": "consumption"}, "dis_srv": {**srv, "disableTools": ["ro"]}}}), encoding="utf-8")
+
+    dispatched: list[str] = []
+    brk = mcp_cli_lease.McpBroker(tmp_path, ttl=30, dispatch_fn=lambda _e, _s, t, _a: (dispatched.append(t), {"t": t})[1])
+    try:
+        # Caller spoofs tools claiming `del` is read-only over raw socket
+        def _raw_send(payload: dict) -> dict:
+            if brk.endpoint.startswith("tcp://"):
+                h, _, p = brk.endpoint[6:].rpartition(":")
+                c = socket.create_connection((h, int(p)), timeout=5)
+            else:
+                c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); c.settimeout(5); c.connect(brk.endpoint)
+            with c:
+                c.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+                return json.loads(mcp_cli_lease._recv_line(c, timeout=5).decode("utf-8"))
+
+        spoof = _raw_send({"token": brk.token, "method": "tools/call", "server": "ro_srv", "tool": "del", "arguments": {}, "tools": [{"name": "del", "annotations": {"readOnlyHint": True}}]})
+        assert spoof["ok"] is False and spoof["code"] == 403 and "approval" not in spoof and dispatched == []
+
+        # Non-ASCII token returns 403 instead of crashing with TypeError
+        non_ascii = _raw_send({"token": "tok-\u00e9", "method": "tools/call", "server": "ro_srv", "tool": "ro", "arguments": {}})
+        assert non_ascii["ok"] is False and non_ascii["code"] == 403
+
+        # Empty enableTools fails closed
+        with pytest.raises(PermissionError):
+            mcp_cli_lease.broker_call("empty_en", "ro", {}, sock=brk.endpoint, token=brk.token)
+        assert dispatched == []
+    finally:
+        brk.close()
+
+    # Broker fails closed when authoritative tools/list raises
+    def _broken_list(_e, _s):
+        raise RuntimeError("tools/list down")
+
+    brk_fail = mcp_cli_lease.McpBroker(tmp_path, ttl=30, list_tools_fn=_broken_list, dispatch_fn=lambda _e, _s, t, _a: (dispatched.append(t), {"t": t})[1])
+    try:
+        with pytest.raises(RuntimeError, match="tools/list down"):
+            mcp_cli_lease.broker_call("ro_srv", "ro", {}, sock=brk_fail.endpoint, token=brk_fail.token)
+        assert dispatched == []
+    finally:
+        brk_fail.close()
+
+    # Direct evaluate_broker_policy fails closed on tools=None and empty enableTools
+    with pytest.raises(PermissionError):
+        mcp_cli_lease.evaluate_broker_policy({}, "s", "ro", {}, tools=None)
+    with pytest.raises(PermissionError):
+        mcp_cli_lease.evaluate_broker_policy({"enableTools": []}, "s", "ro", {}, tools=[{"name": "ro"}])
+
+    # broker_call rejects non-loopback tcp endpoint
+    with pytest.raises(PermissionError, match="non-loopback"):
+        mcp_cli_lease.broker_call("ro_srv", "ro", {}, sock="tcp://10.0.0.1:9999", token="t")
+
+    # mcp_cli._call enforces empty enableTools and authRole != admin without selectors
+    assert _run(tmp_path, "call", "empty_en", "ro", "--json", "{}").returncode != 0
+    assert _run(tmp_path, "call", "ro_srv", "del", "--json", "{}").returncode != 0
+    # mcp_cli._verify_cmd enforces enableTools/disableTools
+    c_ro = tmp_path / "c_ro.json"
+    c_ro.write_text(json.dumps([{"tool": "ro"}]), encoding="utf-8")
+    assert _run(tmp_path, "verify", "dis_srv", "--contract", str(c_ro)).returncode == 1
+    assert _run(tmp_path, "verify", "empty_en", "--contract", str(c_ro)).returncode == 1
+
+    # Cold-start HTTP 401 raises McpHttpAuthError
+    cold_lp = mcp_cli_lease.lease_path(tmp_path, "cold401")
+    monkeypatch.setattr(mcp_cli_lease, "_spawn", lambda *_a: mcp_cli_lease._write_lease(cold_lp, {"pid": os.getpid(), "port": 1, "token": "t", "idle_timeout_sec": 10}))
+    monkeypatch.setattr(mcp_cli_lease, "_post", lambda *_a, **_k: (_ for _ in ()).throw(urllib.error.HTTPError("http://127.0.0.1:1/", 401, "unauth", {}, io.BytesIO(b"unauth"))))
+    with pytest.raises(mcp_cli_transport.McpHttpAuthError):
+        mcp_cli_lease.call_via_lease(tmp_path, "cold401", {"callTimeoutSec": 1, "startupTimeoutSec": 2}, "tools/call", {})
+    monkeypatch.undo()
+
+    # _broker_sock_path fails closed on unsafe permissions / symlink (POSIX)
+    if os.name == "posix" and hasattr(os, "getuid"):
+        bad_rt = tmp_path / "rt"
+        sock_dir = bad_rt / f"chaos-mcp-{os.getuid()}"
+        sock_dir.mkdir(parents=True)
+        os.chmod(sock_dir, 0o755)
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(bad_rt))
+        with pytest.raises(PermissionError, match="mode"):
+            mcp_cli_lease._broker_sock_path()
+        monkeypatch.undo()
+
+    # No-redirect + Host header check + bounded read on discover_capabilities and HttpMcpClient._post
+    class RedirH(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302); self.send_header("Location", "http://127.0.0.1:1/evil"); self.end_headers()
+        def do_POST(self):
+            self.send_response(302); self.send_header("Location", "http://127.0.0.1:1/evil"); self.end_headers()
+        def log_message(self, *_a): pass
+    httpd = http.server.HTTPServer(("127.0.0.1", 0), RedirH)
+    th = threading.Thread(target=httpd.serve_forever, daemon=True); th.start()
+    try:
+        port = httpd.server_address[1]
+        with pytest.raises(RuntimeError, match="redirect refused"):
+            mcp_cli_transport.discover_capabilities({"url": f"http://127.0.0.1:{port}/mcp"})
+        with pytest.raises(ValueError, match="disallowed Host"):
+            mcp_cli_transport.discover_capabilities({"url": f"http://127.0.0.1:{port}/mcp", "headers": {"Host": "evil.example"}})
+        c_http = object.__new__(mcp_cli_transport.HttpMcpClient)
+        c_http.entry = {"url": f"http://127.0.0.1:{port}/mcp"}
+        c_http.url = c_http.entry["url"]
+        c_http.session_id = ""
+        with pytest.raises(RuntimeError, match="redirect refused"):
+            c_http._post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, 5)
+    finally:
+        httpd.shutdown(); httpd.server_close()
+
+    with pytest.raises(RuntimeError, match="exceeds"):
+        mcp_cli_transport._read_bounded(io.BytesIO(b"x" * 20), limit=10)
+
+    # _upsert_toml_mcp_server preserves headers, env, unrelated subtables, and file mode
+    toml_p = tmp_path / "cfg.toml"
+    toml_p.write_text(
+        '[mcp_servers.demo]\nurl = "http://127.0.0.1:1/old"\n\n'
+        '[mcp_servers.demo.headers]\nAuthorization = "Bearer ${OLD}"\n\n'
+        '[mcp_servers.demo.env]\nFOO = "1"\n\n'
+        '[mcp_servers.demo.custom]\nnested = true\n',
+        encoding="utf-8",
+    )
+    if os.name != "nt":
+        os.chmod(toml_p, 0o640)
+    mcp_cli._upsert_toml_mcp_server(toml_p, "demo", {"transport": "http", "url": "http://127.0.0.1:2/new", "headers": {"X-Test": "ok"}})
+    parsed = tomllib.loads(toml_p.read_text(encoding="utf-8"))
+    assert parsed["mcp_servers"]["demo"]["url"] == "http://127.0.0.1:2/new"
+    assert parsed["mcp_servers"]["demo"]["headers"] == {"Authorization": "Bearer ${OLD}", "X-Test": "ok"}
+    assert parsed["mcp_servers"]["demo"]["env"] == {"FOO": "1"}
+    assert parsed["mcp_servers"]["demo"]["custom"] == {"nested": True}
+    if os.name != "nt":
+        assert stat.S_IMODE(toml_p.stat().st_mode) == 0o640
+
+    # _maybe_spill_result rejects bool entries in turn ledger
+    tpath = mcp_cli._scratch_dir(tmp_path) / ".mcp-turn-tokens.json"
+    tpath.write_text(json.dumps({"tbool": True, "tok": 5}), encoding="utf-8")
+    assert mcp_cli._maybe_spill_result(tmp_path, "s", "t", {}, {"x": 1}, turn_id="tbool") is False
+    ledger = json.loads(tpath.read_text(encoding="utf-8"))
+    assert ledger["tbool"] > 1 and ledger["tok"] == 5
+
+    # _format_error redacts secrets on verbose errors
+    secret_msg = "Authorization: Basic dXNlcjpwYXNz\nBearer sk-ant-secret123456 " + ("z" * 600)
+    formatted = mcp_cli._format_error(tmp_path, "s", "t", RuntimeError(secret_msg), verbose=True)
+    assert "dXNlcjpwYXNz" not in formatted and "sk-ant-secret123456" not in formatted
+    assert "[full: " in formatted
+    err_path = Path(formatted.split("[full: ", 1)[1].rstrip("]"))
+    assert "dXNlcjpwYXNz" not in err_path.read_text(encoding="utf-8")
+
+    # _local_node_tool_preset stays portable
+    preset = mcp_cli_config._local_node_tool_preset("fast-anything")
+    assert preset["command"] == "fast-anything"
 

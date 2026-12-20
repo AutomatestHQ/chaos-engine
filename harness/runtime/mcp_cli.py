@@ -7,12 +7,14 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
-from runtime import agui_stream, atomic_io, mcp_policy
+from runtime import agui_stream, atomic_io, ce_ui, mcp_policy
 from runtime import preset_probe
 from runtime.mcp_cli_config import (
     BUILTIN_PRESETS,
@@ -40,6 +42,8 @@ TOTAL_TOOL_TOKEN_THRESHOLD = 10_000
 FAILURE_MESSAGE_TRUNCATION_LENGTH = 500
 _ANNOT_KEYS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 _SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_HEADER_SECRET_RE = re.compile(r"(?im)\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-ce-mcp-token)\s*:\s*[^\r\n]+")
+_TOML_BARE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 def _project(explicit: str | None) -> Path:
@@ -98,8 +102,13 @@ def _record_auth_blocker(project: Path, server: str, err: Exception) -> None:
     except Exception: pass
 
 
+def _redact_error_text(project: Path, text: str) -> str:
+    cleaned = _HEADER_SECRET_RE.sub(lambda m: f"{m.group(1)}: <redacted>", text)
+    return ce_ui.redact(cleaned, root=project)
+
+
 def _format_error(project: Path, server: str, tool: str, err: Exception, *, verbose: bool = False) -> str:
-    msg = str(err)
+    msg = _redact_error_text(project, str(err))
     if len(msg) <= FAILURE_MESSAGE_TRUNCATION_LENGTH: return msg
     if verbose:
         out = _scratch_dir(project) / f"mcp-err-{_SAFE_RE.sub('_', server)}-{_SAFE_RE.sub('_', tool)}-{hashlib.sha256(msg.encode()).hexdigest()[:12]}.json"
@@ -109,21 +118,25 @@ def _format_error(project: Path, server: str, tool: str, err: Exception, *, verb
 
 
 def _maybe_spill_result(project: Path, server: str, tool: str, entry: dict, result, *, max_inline_tokens: int | None = None, turn_id: str = "") -> bool:
-    single_lim = int(max_inline_tokens or entry.get("maxInlineTokens") or INDIVIDUAL_TOOL_TOKEN_THRESHOLD)
-    total_lim = int(entry.get("maxTotalInlineTokens") or TOTAL_TOOL_TOKEN_THRESHOLD)
+    raw_single = max_inline_tokens if max_inline_tokens is not None else entry.get("maxInlineTokens")
+    single_lim = raw_single if (isinstance(raw_single, int) and not isinstance(raw_single, bool) and raw_single > 0) else INDIVIDUAL_TOOL_TOKEN_THRESHOLD
+    raw_total = entry.get("maxTotalInlineTokens")
+    total_lim = raw_total if (isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total > 0) else TOTAL_TOOL_TOKEN_THRESHOLD
     raw = json.dumps(result, sort_keys=True, ensure_ascii=False).encode("utf-8")
     est = (len(raw) + 3) // 4
     tkey = (turn_id or os.environ.get("CHAOS_TURN_ID") or "default").strip()
     tpath = _scratch_dir(project) / ".mcp-turn-tokens.json"
-    ledger = {}
-    if tpath.is_file():
-        try:
-            loaded = json.loads(tpath.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict): ledger = {str(k): int(v) for k, v in loaded.items() if isinstance(v, int)}
-        except (OSError, ValueError): pass
-    new_total = ledger.get(tkey, 0) + est
-    ledger[tkey] = new_total
-    _write_0600_json(tpath, ledger)
+    with atomic_io.file_lock(tpath):
+        ledger = {}
+        if tpath.is_file():
+            try:
+                loaded = json.loads(tpath.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    ledger = {str(k): v for k, v in loaded.items() if isinstance(v, int) and not isinstance(v, bool)}
+            except (OSError, ValueError): pass
+        new_total = ledger.get(tkey, 0) + est
+        ledger[tkey] = new_total
+        _write_0600_json(tpath, ledger)
     if est <= single_lim and new_total <= total_lim: return False
     spath = _scratch_dir(project) / f"mcp-{_SAFE_RE.sub('_', server)}-{_SAFE_RE.sub('_', tool)}-{hashlib.sha256(raw).hexdigest()[:12]}.json"
     _write_0600_json(spath, result)
@@ -180,13 +193,16 @@ def _describe_cmd(project: Path, name: str, tool_name: str, *, include_output: b
 
 def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float | None, *, max_inline_tokens: int | None = None, turn_id: str = "") -> int:
     entry = _entry(project, name)
-    if any(entry.get(k) for k in ("enableTools", "disableTools", "requireApprovalForTools")):
+    role = str(entry.get("authRole") or "consumption").strip().casefold()
+    enable_configured = "enableTools" in entry and entry["enableTools"] is not None
+    if role != "admin" or enable_configured or any(entry.get(k) is not None for k in ("disableTools", "requireApprovalForTools")):
         tools = _list_tools(project, name, entry)
         sel = validate_tool_selectors(entry, tools)
-        if sel["enableTools"] and tool not in sel["enableTools"]: raise ValueError(f"tool {tool!r} not enabled")
+        if enable_configured and tool not in sel["enableTools"]: raise ValueError(f"tool {tool!r} not enabled")
         if tool in sel["disableTools"]: raise ValueError(f"tool {tool!r} disabled")
         if tool in sel["requireApprovalForTools"]: raise PermissionError(f"tool {tool!r} requires approval")
-        assert_tool_role_allowed(entry, tool, next((t.get("annotations") for t in tools if t.get("name") == tool), None))
+        ann = next((t.get("annotations") for t in tools if t.get("name") == tool), None)
+        assert_tool_role_allowed(entry, tool, ann if isinstance(ann, dict) else None)
     else:
         assert_tool_role_allowed(entry, tool)
     res = _invoke_tool(project, name, entry, tool, arguments, timeout)
@@ -202,12 +218,24 @@ def _verify_cmd(project: Path, name: str, contract_path: Path, *, allow_unannota
     was_live = any(r["server"] == name for r in lease_status(project))
     results, ok_all = [], True
     try:
-        tools = {str(t.get("name") or ""): t for t in _list_tools(project, name, entry)}
+        tools_list = _list_tools(project, name, entry)
+        sel = validate_tool_selectors(entry, tools_list)
+        enable_configured = "enableTools" in entry and entry["enableTools"] is not None
+        tools = {str(t.get("name") or ""): t for t in tools_list}
         for chk in checks:
             tn, args = str(chk.get("tool") or ""), chk.get("arguments") if isinstance(chk.get("arguments"), dict) else {}
             tm = tools.get(tn)
             ann = tm.get("annotations") if tm and isinstance(tm.get("annotations"), dict) else {}
-            err = "unknown tool" if tm is None else ("refused destructiveHint=true" if ann.get("destructiveHint") is True else ("refused non-readOnlyHint tool" if ann.get("readOnlyHint") is not True and not allow_unannotated else ""))
+            err = ""
+            if tm is None: err = "unknown tool"
+            elif enable_configured and tn not in sel["enableTools"]: err = f"refused tool {tn!r} not in enableTools"
+            elif tn in sel["disableTools"]: err = f"refused tool {tn!r} disabled by disableTools"
+            elif tn in sel["requireApprovalForTools"]: err = f"refused tool {tn!r} requires approval"
+            elif ann.get("destructiveHint") is True: err = "refused destructiveHint=true"
+            elif ann.get("readOnlyHint") is not True and not allow_unannotated: err = "refused non-readOnlyHint tool"
+            else:
+                try: assert_tool_role_allowed(entry, tn, ann)
+                except PermissionError as exc: err = str(exc)
             if err:
                 results.append({"tool": tn, "ok": False, "error": err}); ok_all = False; continue
             res = _invoke_tool(project, name, entry, tn, args)
@@ -233,24 +261,77 @@ def _verify_cmd(project: Path, name: str, contract_path: Path, *, allow_unannota
     return 0 if ok_all else 1
 
 
+def _toml_key(k: str) -> str:
+    return k if _TOML_BARE_KEY_RE.fullmatch(k) else json.dumps(k)
+
+
+def _atomic_write_text_preserve_mode(path: Path, text: str) -> None:
+    if path.is_symlink():
+        raise OSError(f"refusing symlink target: {path}")
+    mode = stat.S_IMODE(path.lstat().st_mode) if path.exists() else 0o600
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    created = False
+    try:
+        fd = os.open(str(tmp), flags, mode)
+        created = True
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n", closefd=False) as fh:
+                fh.write(text); fh.flush(); os.fsync(fh.fileno())
+            if os.name == "posix" and hasattr(os, "fchmod"):
+                os.fchmod(fd, mode)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+        tmp = None
+    finally:
+        if created and tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
 def _upsert_toml_mcp_server(path: Path, name: str, entry: dict, *, read_root: str = "", write_root: str = "") -> None:
+    if path.is_symlink():
+        raise OSError(f"refusing symlink target: {path}")
     existing = path.read_text(encoding="utf-8") if path.is_file() else ""
-    if existing.strip(): tomllib.loads(existing)
-    hdr, out, skip = f"[mcp_servers.{name}]", [], False
+    parsed = tomllib.loads(existing) if existing.strip() else {}
+    old_servers = parsed.get("mcp_servers") if isinstance(parsed.get("mcp_servers"), dict) else {}
+    old_srv = old_servers.get(name) if isinstance(old_servers.get(name), dict) else {}
+    merged_headers: dict[str, str] = {}
+    if isinstance(old_srv.get("headers"), dict):
+        merged_headers.update({str(k): str(v) for k, v in old_srv["headers"].items()})
+    if isinstance(entry.get("headers"), dict):
+        merged_headers.update({str(k): str(v) for k, v in entry["headers"].items()})
+    merged_env: dict[str, str] = {}
+    if isinstance(old_srv.get("env"), dict):
+        merged_env.update({str(k): str(v) for k, v in old_srv["env"].items()})
+    if isinstance(entry.get("env"), dict):
+        merged_env.update({str(k): str(v) for k, v in entry["env"].items()})
+    tkey = _toml_key(name)
+    hdr = f"[mcp_servers.{tkey}]"
+    drop_hdrs = {hdr, f"[mcp_servers.{tkey}.headers]", f"[mcp_servers.{tkey}.env]"}
+    if tkey == name:
+        drop_hdrs.update({f'[mcp_servers."{name}"]', f'[mcp_servers."{name}".headers]', f'[mcp_servers."{name}".env]'})
+    out: list[str] = []
+    skip = False
     for line in existing.splitlines():
         s = line.strip()
-        if s == hdr: skip = True; continue
-        if skip and s.startswith("[") and s.endswith("]"): skip = False
+        if s.startswith("[") and s.endswith("]"):
+            skip = s in drop_hdrs
+            if skip: continue
         if not skip: out.append(line)
     blk = [hdr, f'url = {json.dumps(entry["url"])}'] if entry.get("transport") == "http" else [hdr, f'command = {json.dumps(entry["command"])}', f'args = [{", ".join(json.dumps(str(a)) for a in (entry.get("args") or ()))}]']
     if read_root: blk.append(f"automation_read_root = {json.dumps(read_root)}")
     if write_root: blk.append(f"automation_write_root = {json.dumps(write_root)}")
+    if merged_headers:
+        blk.extend(["", f"[mcp_servers.{tkey}.headers]"])
+        blk.extend(f"{_toml_key(k)} = {json.dumps(v)}" for k, v in sorted(merged_headers.items()))
+    if merged_env:
+        blk.extend(["", f"[mcp_servers.{tkey}.env]"])
+        blk.extend(f"{_toml_key(k)} = {json.dumps(v)}" for k, v in sorted(merged_env.items()))
     txt = ("\n".join(out).rstrip() + "\n\n" if out else "") + "\n".join(blk) + "\n"
     tomllib.loads(txt)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try: tmp.write_text(txt, encoding="utf-8"); os.replace(tmp, path)
-    finally: tmp.unlink(missing_ok=True)
+    _atomic_write_text_preserve_mode(path, txt)
 
 
 def _connect_preset(preset_name: str, *, target_home: Path, explicit_home: bool = False, read_root: str = "", write_root: str = "") -> int:
@@ -438,14 +519,33 @@ def main(argv: list[str] | None = None) -> int:
                 stop_broker(project)
                 return 0
             lease_py = Path(__file__).resolve().parent / "mcp_cli_lease.py"
-            subprocess.Popen(  # nosec B603
+            popen_kwargs: dict = {
+                "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+            }
+            if os.name == "nt":
+                popen_kwargs["creationflags"] = (
+                    getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    | getattr(subprocess, "DETACHED_PROCESS", 0)
+                )
+            else:
+                popen_kwargs["start_new_session"] = True
+            proc = subprocess.Popen(  # nosec B603
                 [sys.executable, str(lease_py), "--serve-broker", "--project", str(project), str(int(args.ttl))],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=(os.name != "nt"),
+                **popen_kwargs,
             )
-            print(json.dumps({"started": True, "ttl": int(args.ttl)}, sort_keys=True))
+            deadline = time.monotonic() + 5.0
+            info = None
+            while time.monotonic() < deadline:
+                info = broker_status(project)
+                if info is not None or proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+            if info is None:
+                print(json.dumps({"started": False, "error": "broker failed to start"}, sort_keys=True), file=sys.stderr)
+                return 1
+            print(json.dumps({"started": True, "ttl": int(args.ttl), **info}, sort_keys=True))
             return 0
         if args.verb == "add":
             return _add(args)

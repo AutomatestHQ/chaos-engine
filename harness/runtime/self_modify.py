@@ -20,6 +20,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -413,41 +414,109 @@ def _write_json_0600(path: Path, payload: object) -> None:
 
 def _sha256_b(data: bytes) -> str: return hashlib.sha256(data).hexdigest()
 
+_SYMLINK_MODE_RE = re.compile(r"^(?:new file mode|deleted file mode|old mode|new mode)\s+120000(?:\s|$)")
+_INDEX_SYMLINK_RE = re.compile(r"^index\s+[0-9a-fA-F]+\.\.[0-9a-fA-F]+\s+120000(?:\s|$)")
+_WIN_DRIVE_RE = re.compile(r"^[A-Za-z]:")
+
+
+def _safe_rel_path(base: Path, rel: str, *, label: str = "target") -> Path:
+    if not rel or "\x00" in rel or rel.startswith("/") or _WIN_DRIVE_RE.match(rel):
+        raise ValueError(f"unsafe {label} path: {rel!r}")
+    base_res = base.resolve()
+    cur = base
+    for part in rel.split("/"):
+        if not part or part in (".", ".."):
+            raise ValueError(f"unsafe {label} path: {rel!r}")
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"refusing symlink {label}: {rel}")
+    resolved = cur.resolve()
+    if not resolved.is_relative_to(base_res) or resolved == base_res:
+        raise ValueError(f"{label} path escapes root: {rel}")
+    return cur
+
+
 def _patch_paths(patch_text: str, root: Path) -> list[str]:
+    if "\x00" in patch_text:
+        raise ValueError("unsafe patch: contains NUL byte")
+    protected_cf = tuple(p.casefold() for p in PROTECTED_ETHICS_TEXTS)
     out: list[str] = []
-    for ln in patch_text.splitlines():
-        if not ln.startswith(("+++ ", "--- ")): continue
+    for raw_ln in patch_text.split("\n"):
+        ln = raw_ln[:-1] if raw_ln.endswith("\r") else raw_ln
+        if ln.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
+            raise ValueError(f"unsafe patch header: {ln!r}")
+        if _SYMLINK_MODE_RE.match(ln) or _INDEX_SYMLINK_RE.match(ln):
+            raise ValueError(f"unsafe symlink mode in patch: {ln!r}")
+        if ln.startswith("diff --git "):
+            if '"' in ln or "\\" in ln:
+                raise ValueError(f"unsafe quoted git diff header: {ln!r}")
+            continue
+        if not ln.startswith(("+++ ", "--- ")):
+            continue
         raw = ln[4:].split("\t", 1)[0].strip()
-        if raw == "/dev/null": continue
-        norm = (raw[2:] if raw.startswith(("a/", "b/")) else raw).replace("\\", "/")
-        if not norm or norm.startswith("/") or ".." in norm.split("/") or norm.startswith(".git/"): raise ValueError(f"unsafe patch path: {raw!r}")
-        if any(norm.endswith(p) for p in PROTECTED_ETHICS_TEXTS): raise ValueError("self-modify cannot patch protected ethics text")
-        if root.resolve() not in (root / norm).resolve().parents: raise ValueError(f"patch path escapes repo: {raw!r}")
-        if norm not in out: out.append(norm)
-    if not out: raise ValueError("patch contains no target files")
+        if raw == "/dev/null":
+            continue
+        if '"' in raw or "\\" in raw:
+            raise ValueError(f"unsafe quoted or escaped patch path: {raw!r}")
+        norm = raw[2:] if raw.startswith(("a/", "b/")) else raw
+        folded = norm.casefold()
+        parts = norm.split("/")
+        parts_cf = folded.split("/")
+        if (
+            not norm
+            or norm.startswith("/")
+            or _WIN_DRIVE_RE.match(norm)
+            or any(not part or part in (".", "..") for part in parts)
+            or ".git" in parts_cf
+        ):
+            raise ValueError(f"unsafe patch path: {raw!r}")
+        if any(folded.endswith(p) for p in protected_cf):
+            raise ValueError("self-modify cannot patch protected ethics text")
+        _safe_rel_path(root, norm, label="patch target")
+        if norm not in out:
+            out.append(norm)
+    if not out:
+        raise ValueError("patch contains no target files")
     return out
 
+
 def _snap(root: Path, rel: str) -> dict[str, Any]:
-    p = root / rel
-    if p.is_symlink(): raise ValueError(f"refusing symlink target: {rel}")
-    if not p.is_file(): return {"existed": False, "sha256": None, "mode": None, "b64": None}
+    p = _safe_rel_path(root, rel, label="target")
+    if not p.is_file():
+        return {"existed": False, "sha256": None, "mode": None, "b64": None}
     raw = p.read_bytes()
     return {"existed": True, "sha256": _sha256_b(raw), "mode": p.stat().st_mode & 0o777, "b64": base64.b64encode(raw).decode("ascii")}
 
+
 def _write_bytes_atomic(path: Path, data: bytes, mode: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.ce-tmp")
-    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), mode if mode is not None else 0o644)
+    fd, tmp_str = tempfile.mkstemp(dir=str(path.parent), prefix=".ce-tmp-")
+    tmp = Path(tmp_str)
+    target_mode = mode if mode is not None else 0o644
     try:
-        with os.fdopen(fd, "wb", closefd=False) as fh: fh.write(data); fh.flush(); os.fsync(fh.fileno())
-    finally: os.close(fd)
-    try: os.replace(tmp, path)
-    except BaseException: tmp.unlink(missing_ok=True); raise
-    if os.name == "posix" and mode is not None: os.chmod(path, mode)
+        try:
+            with os.fdopen(fd, "wb", closefd=False) as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+                if os.name == "posix" and hasattr(os, "fchmod"):
+                    os.fchmod(fh.fileno(), target_mode)
+        finally:
+            os.close(fd)
+        if os.name == "posix" and not hasattr(os, "fchmod"):
+            os.chmod(tmp, target_mode)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
 
 _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?")
 _TOK_RE = re.compile(r"(?:sk-|gh[oprsu]_|github_pat_|xox[abp]-)[A-Za-z0-9_\-]{8,}")
-_ASN_RE = re.compile(r"(?i)\b([A-Za-z0-9_.-]*(?:api_?key|access_?key|secret|token|password|client_?secret|credential|bearer)[A-Za-z0-9_.-]*)\s*([:=])\s*['\"]?([A-Za-z0-9._~+/=-]{8,})['\"]?")
+_ASN_RE = re.compile(
+    r"(?i)\b(?:([A-Za-z0-9_.-]*(?:api_?key|access_?key|secret|token|password|client_?secret|credential|bearer)[A-Za-z0-9_.-]*\s*[:=]\s*)['\"]?[A-Za-z0-9._~+/=-]{8,}['\"]?"
+    r"|((?:authorization\s*[:=]\s*)?bearer\s+|bearer\s*[:=]\s*)['\"]?[A-Za-z0-9._~+/=-]+['\"]?)"
+)
 _ENT_RE = re.compile(r"\b[A-Za-z0-9+/=_-]{20,}\b")
 _HEX_RE = re.compile(r"^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32,64})$")
 
@@ -459,7 +528,7 @@ def _ent(s: str) -> float:
 
 def scrub_witness_text(text: str) -> str:
     """Redact JWTs, tokens, credential assignments, and high-entropy secrets."""
-    out = _ASN_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]", _TOK_RE.sub("[REDACTED]", _JWT_RE.sub("[REDACTED]", str(text or ""))))
+    out = _ASN_RE.sub(lambda m: f"{m.group(1) or m.group(2)}[REDACTED]", _TOK_RE.sub("[REDACTED]", _JWT_RE.sub("[REDACTED]", str(text or ""))))
     return _ENT_RE.sub(lambda m: "[REDACTED]" if not _HEX_RE.fullmatch(v := m.group(0)) and re.search(r"\d", v) and re.search(r"[A-Za-z]", v) and _ent(v) >= 3.5 else v, out)
 
 def _norm_out(text: str, rx: str | None) -> str:
@@ -543,6 +612,13 @@ def _rm_wt(root: Path, *wts: Path) -> None:
     for wt in reversed(wts): _git(root, "worktree", "remove", "--force", str(wt), check=False)
     _git(root, "worktree", "prune", check=False)
 
+def _split_cmd(cmd: str) -> list[str]:
+    bg = _load_sib("bench_gate")
+    if bg and hasattr(bg, "split_command"):
+        return list(bg.split_command(cmd))
+    return shlex.split(cmd, posix=(os.name != "nt"))
+
+
 def run_worktree_trial(
     session_id: str, patch_text: str, *, project: Path | None = None, base_ref: str = "HEAD",
     witness_cmd: str | None = None, output_files: list[str] | None = None, ignore_line_regex: str | None = None,
@@ -563,53 +639,82 @@ def run_worktree_trial(
             post = {rel: _snap(cand_wt, rel)["sha256"] for rel in touched}
             witness = None
             if witness_cmd:
-                av = shlex.split(witness_cmd, posix=(os.name != "nt"))
+                av = _split_cmd(witness_cmd)
                 witness = compare_witnesses(_run_wcmd(av, base_wt, out_files), _run_wcmd(av, cand_wt, out_files), control=_run_wcmd(av, base_wt, out_files), ignore_line_regex=ignore_line_regex, witness_path=sdir / "witness.json")
-            mutants = run_mutant_probe(cand_wt, mutant_file, shlex.split(check_cmd, posix=(os.name != "nt")), func_name=mutant_func) if (mutant_file and check_cmd) else None
-            sess = {"session_id": session_id, "base_ref": base_ref, "touched": touched, "pre_sha256": pre, "post_sha256": post, "witness": witness, "mutants": mutants}
+            mutants = run_mutant_probe(cand_wt, mutant_file, _split_cmd(check_cmd), func_name=mutant_func) if (mutant_file and check_cmd) else None
+            sess = {"session_id": session_id, "base_ref": base_ref, "patch_sha256": _sha256_b(pb), "touched": touched, "pre_sha256": pre, "post_sha256": post, "witness": witness, "mutants": mutants}
             _write_json_0600(sdir / "session.json", sess); return sess
         finally: _rm_wt(root, *made)
 
 def _restore_all(root: Path, files: dict[str, dict[str, Any]], order: list[str]) -> None:
     for rel in order:
-        ent, dest = files[rel], root / rel
-        if ent["existed"]: _write_bytes_atomic(dest, base64.b64decode(ent["b64"]), ent["mode"])
-        else: dest.unlink(missing_ok=True)
+        ent = files[rel]
+        dest = _safe_rel_path(root, rel, label="target")
+        if ent["existed"]:
+            _write_bytes_atomic(dest, base64.b64decode(ent["b64"]), ent["mode"])
+        else:
+            dest.unlink(missing_ok=True)
 
 def apply_patch(
     session_id: str, patch_text: str, *, project: Path | None = None,
     bench_result: dict[str, Any] | None = None, witness_result: dict[str, Any] | None = None,
     mutant_result: dict[str, Any] | None = None, require_gates: bool = True,
 ) -> dict[str, Any]:
-    """Byte-sealed apply verifying gates, pre-image SHA-256, and 0600 rollback journal."""
+    """Byte-sealed apply verifying gates, patch/pre/post SHA-256, and 0600 rollback journal."""
     if require_gates:
         if not isinstance(bench_result, dict) or bench_result.get("verdict") != "FASTER": raise ValueError("apply blocked: benchmark verdict is not FASTER")
         if not isinstance(witness_result, dict) or witness_result.get("equivalent") is not True: raise ValueError("apply blocked: witness equivalence did not pass")
         if not isinstance(mutant_result, dict) or mutant_result.get("ok") is not True: raise ValueError("apply blocked: ORACLE_INSENSITIVE mutant probe")
-    root = project_root(project); touched = _patch_paths(patch_text, root)
+    root = project_root(project)
+    touched = _patch_paths(patch_text, root)
+    pb = patch_text.encode("utf-8")
+    patch_sha = _sha256_b(pb)
     with _session_lock(root):
         sdir = _session_dir(root, session_id); sp = sdir / "session.json"
         if not sp.is_file(): raise ValueError(f"unknown bench session: {session_id}")
-        sess = json.loads(sp.read_text(encoding="utf-8")); pre_map = sess.get("pre_sha256") or {}; entries: dict[str, dict[str, Any]] = {}
+        sess = json.loads(sp.read_text(encoding="utf-8"))
+        expected_patch = sess.get("patch_sha256")
+        if not isinstance(expected_patch, str) or not expected_patch or expected_patch != patch_sha:
+            raise ValueError("patch SHA-256 mismatch with trial session")
+        pre_map = sess.get("pre_sha256")
+        post_map = sess.get("post_sha256")
+        if not isinstance(pre_map, dict) or set(touched) != set(pre_map.keys()):
+            raise ValueError("session pre_sha256 map mismatch")
+        if not isinstance(post_map, dict) or set(touched) != set(post_map.keys()):
+            raise ValueError("session post_sha256 map mismatch")
+        entries: dict[str, dict[str, Any]] = {}
         for rel in touched:
             sn = _snap(root, rel)
-            if rel not in pre_map or sn["sha256"] != pre_map[rel]: raise ValueError(f"pre-image SHA-256 drift detected on {rel}")
+            if sn["sha256"] != pre_map[rel]:
+                raise ValueError(f"pre-image SHA-256 drift detected on {rel}")
             entries[rel] = sn
         stage = sdir / "apply_wt"; post_b: dict[str, bytes | None] = {}
         try:
             _git(root, "worktree", "add", "--detach", str(stage), str(sess.get("base_ref", "HEAD")))
-            _git(stage, "apply", data=patch_text.encode("utf-8"))
-            post_b = {rel: (stage / rel).read_bytes() if (stage / rel).is_file() else None for rel in touched}
-        finally: _rm_wt(root, stage)
-        for rel, data in post_b.items(): entries[rel]["post_sha256"] = _sha256_b(data) if data is not None else None
+            _git(stage, "apply", data=pb)
+            for rel in touched:
+                sp_file = _safe_rel_path(stage, rel, label="staged target")
+                post_b[rel] = sp_file.read_bytes() if sp_file.is_file() else None
+        finally:
+            _rm_wt(root, stage)
+        for rel, data in post_b.items():
+            actual_post = _sha256_b(data) if data is not None else None
+            if actual_post != post_map[rel]:
+                raise ValueError(f"post-image SHA-256 mismatch on {rel}")
+            entries[rel]["post_sha256"] = actual_post
         _write_json_0600(sdir / "journal.json", {"session_id": session_id, "undone": False, "files": entries})
         written: list[str] = []
         try:
             for rel, data in post_b.items():
-                if data is None: (root / rel).unlink(missing_ok=True)
-                else: _write_bytes_atomic(root / rel, data, entries[rel]["mode"])
+                dest = _safe_rel_path(root, rel, label="target")
+                if data is None:
+                    dest.unlink(missing_ok=True)
+                else:
+                    _write_bytes_atomic(dest, data, entries[rel]["mode"])
                 written.append(rel)
-        except BaseException: _restore_all(root, entries, list(reversed(written))); raise
+        except BaseException:
+            _restore_all(root, entries, list(reversed(written)))
+            raise
         return {"applied": True, "session_id": session_id, "files": touched, "journal": str(sdir / "journal.json")}
 
 def undo_patch(session_id: str, *, project: Path | None = None) -> dict[str, Any]:

@@ -15,6 +15,11 @@ import sys
 import time
 from pathlib import Path
 
+try:
+    from runtime import atomic_io
+except ImportError:
+    import atomic_io  # type: ignore[no-redef]
+
 SCHEMA_VERSION = 2
 CACHE_WRITE_5M_MULT = 1.25
 CACHE_WRITE_1H_MULT = 2.0
@@ -114,10 +119,7 @@ def _load(session_id: str, project: Path | None = None) -> dict[str, object]:
 def _write(ledger: dict[str, object], project: Path | None = None) -> Path:
     session_id = str(ledger["sessionId"])
     path = _ledger_path(session_id, project)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    atomic_io.atomic_write_json(path, ledger, indent=2, sort_keys=True)
     return path
 
 
@@ -156,22 +158,26 @@ def record(session_id: str, *, channel: str, prompt_tokens: int, completion_toke
     tier = classify_model_tier(model_id, model_tier)
     ckw = dict(channel=channel, model_tier=tier, input_usd_per_m=input_usd_per_m, output_usd_per_m=output_usd_per_m, subscription=subscription)
     cu, su = compute_event_cost(**{k: cnt[k] for k in _TC[2:]}, prompt_tokens=cnt["promptTokens"], completion_tokens=cnt["completionTokens"], **ckw)
-    ledger = _load(session_id, project); events = ledger.get("events")
-    if not isinstance(events, list): raise TypeError("ledger events must be a list")
-    ev: dict[str, object] = {"channel": channel, "runtimeClass": runtime_class, **cnt, "ticket_key": str(ticket_key or "UNTRACKED").strip() or "UNTRACKED", "model_tier": tier, "cost_usd": cu, "shadow_cost_usd": su, "is_subagent": bool(is_subagent)}
+    ev: dict[str, object] = {"channel": channel, "runtimeClass": runtime_class, **cnt, "ticket_key": str(ticket_key or "UNTRACKED").strip() or "UNTRACKED", "model_tier": tier, "subscription": bool(subscription), "cost_usd": cu, "shadow_cost_usd": su, "is_subagent": bool(is_subagent)}
     if record_model_id_enabled() and model_id: ev["model_id"] = str(model_id).strip()[:96]
     if dedupe_key: ev["dedupe_key"] = str(dedupe_key)[:128]
-    changed, prev = True, next((i for i in events if dedupe_key and isinstance(i, dict) and i.get("dedupe_key") == ev["dedupe_key"]), None)
-    if prev is not None:
-        m = {**prev, **{k: max(int(prev.get(k) or 0), cnt[k]) for k in _TC}}
-        m["cost_usd"], m["shadow_cost_usd"] = compute_event_cost(**{k: int(m[k]) for k in _TC[2:]}, prompt_tokens=int(m["promptTokens"]), completion_tokens=int(m["completionTokens"]), **ckw)
-        changed = any(m.get(k) != prev.get(k) for k in (*_TC, "cost_usd", "shadow_cost_usd"))
-        prev.update(m)
-        if changed: ledger["rev"] = int(ledger.get("rev") or 0) + 1; prev["rev"] = ledger["rev"]
-    else:
-        ledger["rev"] = int(ledger.get("rev") or 0) + 1; ev["rev"] = ledger["rev"]; events.append(ev)
-    ledger["totals"] = _recompute_totals(events)
-    ledger["path"] = str(_write(ledger, project) if changed else _ledger_path(session_id, project))
+    lpath = _ledger_path(session_id, project)
+    with atomic_io.file_lock(lpath):
+        ledger = _load(session_id, project); events = ledger.get("events")
+        if not isinstance(events, list): raise TypeError("ledger events must be a list")
+        changed, prev = True, next((i for i in events if dedupe_key and isinstance(i, dict) and i.get("dedupe_key") == ev["dedupe_key"]), None)
+        if prev is not None:
+            m = {**prev, **{k: max(int(prev.get(k) or 0), cnt[k]) for k in _TC}}
+            prev_sub = bool(prev["subscription"]) if "subscription" in prev else (prev.get("cost_usd") == 0.0 and isinstance(prev.get("shadow_cost_usd"), (int, float)) and prev["shadow_cost_usd"] > 0)
+            prev_ckw = dict(channel=str(prev.get("channel") or channel), model_tier=str(prev.get("model_tier") or tier), input_usd_per_m=input_usd_per_m, output_usd_per_m=output_usd_per_m, subscription=prev_sub)
+            m["cost_usd"], m["shadow_cost_usd"] = compute_event_cost(**{k: int(m[k]) for k in _TC[2:]}, prompt_tokens=int(m["promptTokens"]), completion_tokens=int(m["completionTokens"]), **prev_ckw)
+            changed = any(m.get(k) != prev.get(k) for k in (*_TC, "cost_usd", "shadow_cost_usd"))
+            prev.update(m)
+            if changed: ledger["rev"] = int(ledger.get("rev") or 0) + 1; prev["rev"] = ledger["rev"]
+        else:
+            ledger["rev"] = int(ledger.get("rev") or 0) + 1; ev["rev"] = ledger["rev"]; events.append(ev)
+        ledger["totals"] = _recompute_totals(events)
+        ledger["path"] = str(_write(ledger, project) if changed else lpath)
     if changed and os.environ.get("CHAOSHUB_URL", "").strip():
         try:
             try: import runtime.chaoshub_sync as _cs
@@ -196,9 +202,11 @@ def unsynced_ledgers(project: Path | None = None, *, limit: int = 500) -> list[d
 
 
 def mark_synced(session_id: str, synced_rev: int, *, project: Path | None = None) -> dict[str, object]:
-    ledger = _load(session_id, project)
-    ledger["synced_rev"] = max(int(ledger.get("synced_rev") or 0), min(int(synced_rev), int(ledger.get("rev") or 0)))
-    _write(ledger, project); return ledger
+    with atomic_io.file_lock(_ledger_path(session_id, project)):
+        ledger = _load(session_id, project)
+        ledger["synced_rev"] = max(int(ledger.get("synced_rev") or 0), min(int(synced_rev), int(ledger.get("rev") or 0)))
+        _write(ledger, project)
+    return ledger
 
 
 def estimate_cost_usd(

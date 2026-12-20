@@ -64,6 +64,7 @@ def test_turn_coordinator_1051_and_preset_probe_1091(tmp_path: Path) -> None:
     fin = tc.suspend_leaf({"interrupt_id": "i1", "server_id": "s", "tool_name": "rm", "args_sha256": "abc"}, now=100, unattended=False)
     assert fin is not None and fin["outcome"]["type"] == "interrupt" and len(fin["outcome"]["interrupts"]) == 1
     assert tc.resume_interrupt("scope", "th", "i1", decision="deny", now=101) == "denied"
+    assert tc.state["status"] != "paused"
     assert tc.resume_interrupt("scope", "th", "i1", decision="approve", now=101) == "idempotent"
     assert tc.is_tool_denied("rm", "abc") is True
 
@@ -72,7 +73,10 @@ def test_turn_coordinator_1051_and_preset_probe_1091(tmp_path: Path) -> None:
     assert tc2.resume_interrupt("scope", "th", "i2", decision="approve", now=50) == "expired"
     assert tc2.state["status"] == "cancelled"
 
-    stolen = ag.steal_paused_turn(st_path, "exec-new", pid_alive_fn=lambda _p: False)
+    p_path = tmp_path / "paused.json"
+    tc3 = ag.TurnCoordinator(p_path, "exec-3", active_leaves=1)
+    tc3.suspend_leaf({"interrupt_id": "i3", "server_id": "s", "tool_name": "x", "args_sha256": "d3"}, now=100, unattended=False)
+    stolen = ag.steal_paused_turn(p_path, "exec-new", pid_alive_fn=lambda _p: False)
     assert stolen["generation"] == 2 and stolen["active_executor_id"] == "exec-new"
     assert ag.normalize_cache_tokens({"input_tokens": 100, "cache_read_tokens": 40, "cache_write_tokens": 10}, "INPUT_IS_TOTAL")["uncached_input"] == 50
     assert ag.normalize_cache_tokens({"input_tokens": 50, "cache_read_tokens": 40, "cache_write_tokens": 10}, "INPUT_IS_UNCACHED")["total_input"] == 100
@@ -84,3 +88,56 @@ def test_turn_coordinator_1051_and_preset_probe_1091(tmp_path: Path) -> None:
     bad = preset_probe.validate_preset_in_subprocess({"engine": "cpu", "threads": -5}, fallback=fb, persist_path=persist)
     assert bad["ok"] is False and bad["preserved_fallback"] is True and bad["active"] == fb
     assert json.loads(persist.read_text(encoding="utf-8")) == fb
+
+
+def test_r1_agui_and_preset_probe_regressions(tmp_path: Path) -> None:
+    import threading
+
+    # Reject NaN/Infinity JSON and negative RFC 6902 array index
+    with pytest.raises(ValueError):
+        ag.serialize_event({"type": "CUSTOM", "value": float("nan")})
+    reader = ag.IncrementalNdjsonReader(max_line_bytes=128)
+    with pytest.raises(ValueError):
+        reader.feed(b'{"type":"CUSTOM","value":NaN}\n')
+    with pytest.raises(ValueError, match="exceeds"):
+        reader.feed(b"a" * 200)
+    reader_mc = ag.IncrementalNdjsonReader(max_line_bytes=128)
+    assert reader_mc.feed(b'{"type":"CUS') == []
+    assert reader_mc.feed(b'TOM","value":"ok"}\n') == [{"type": "CUSTOM", "value": "ok"}]
+    with pytest.raises(ValueError, match="index"):
+        ag.apply_json_patch({"arr": [1, 2]}, [{"op": "replace", "path": "/arr/-1", "value": 9}])
+
+    # project_task_events validates encryptedValueType
+    with pytest.raises(ValueError, match="encryptedValueType"):
+        ag.project_task_events([{"type": "REASONING_ENCRYPTED_VALUE", "encryptedValue": "x", "encryptedValueType": "evil.raw"}], thread_id="t", run_id="r")
+
+    # suspend_leaf refuses conflicting interrupt_id on same coalesce key
+    tc = ag.TurnCoordinator(tmp_path / "dup.json", "e1", active_leaves=2)
+    tc.suspend_leaf({"interrupt_id": "id-a", "server_id": "s", "tool_name": "rm", "args_sha256": "h"}, now=100, unattended=False)
+    with pytest.raises(ValueError, match="conflicting interrupt_id"):
+        tc.suspend_leaf({"interrupt_id": "id-b", "server_id": "s", "tool_name": "rm", "args_sha256": "h"}, now=100, unattended=False)
+    assert tc.state["active_runnable_leaves"] == 1
+
+    # steal_paused_turn CAS allows only one concurrent stealer
+    race_path = tmp_path / "race.json"
+    tcr = ag.TurnCoordinator(race_path, "e0", active_leaves=1)
+    tcr.suspend_leaf({"interrupt_id": "ir", "server_id": "s", "tool_name": "x", "args_sha256": "h"}, now=100, unattended=False)
+    barrier = threading.Barrier(2)
+    wins, losses = [], []
+
+    def _steal(name: str) -> None:
+        barrier.wait()
+        try:
+            wins.append(ag.steal_paused_turn(race_path, name, pid_alive_fn=lambda _p: False, expected_generation=1))
+        except RuntimeError as exc:
+            losses.append(str(exc))
+
+    th1 = threading.Thread(target=_steal, args=("w1",))
+    th2 = threading.Thread(target=_steal, args=("w2",))
+    th1.start(); th2.start(); th1.join(); th2.join()
+    assert len(wins) == 1 and len(losses) == 1 and wins[0]["generation"] == 2
+
+    # preset_probe rejects non-allowlisted probe_fn_ref and preserves fallback
+    fb = {"engine": "cpu", "threads": 2}
+    res = preset_probe.validate_preset_in_subprocess(fb, fallback=fb, probe_fn_ref="os:system")
+    assert res["ok"] is False and res["preserved_fallback"] is True and res["active"] == fb and "disallowed" in res["error"]
