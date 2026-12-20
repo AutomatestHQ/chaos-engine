@@ -31,7 +31,7 @@ _RS={
 "asr":(r"^\s*(?:assert\b|expect\s*\(|assertThat\s*\(|self\.assert\w+\s*\()",8),"ofl":(r"--(?:sut-origin|base-url)[= ]+[\"']?(https?://[^\s\"';&|]+)",2),
 "tos":(r"sk-ant-oa[\w-]*|chatgpt\.com/backend-api/|wham/usage|claude-code-20250219",2),
 "sdl":(r"\b(?:rm|rmdir|unlink|mv|remove-item|del|ri|shutil\.rmtree|git\s+clean)\b[^\n;&|]{0,200}(?:\.chaos-engine(?:-state)?|\.git/worktrees)(?:/|\s|[\"']|$)",2),
-"dgt":(r"\bgit\s+((?:(?:--no-pager|--literal-pathspecs|-c\s+"+_QP+r"|(?:--(?:work-tree|git-dir)(?:=|\s+)|-C\s+)"+_QP+r")\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout(?:\s+\S+)?\s+(?:--\s+)?\.|restore\s+(?![^\n;&|]*--staged(?:\s|$))(?:\S+\s+)*\.)",2),
+"dgt":(r"\bgit\s+((?:(?:--no-pager|--literal-pathspecs|-c\s+"+_QP+r"|(?:--(?:work-tree|git-dir)(?:=|\s+)|-C\s+)"+_QP+r")\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout(?:\s+\S+)?\s+(?:--\s+)?\.|restore\s+(?!(?![^\n;&|]*--worktree)[^\n;&|]*--staged(?:\s|$))(?:\S+\s+)*\.)",2),
 "gfl":(r'(-C|(?i:--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE))(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',0),"cd":(r"""^(?:(?:command|builtin)\s+)?(?:(?:cd|pushd)\s+|(?:(?:os|process|Dir)\.)?chdir\s*\(?\s*)("[^"]+"|'[^']+'|\S+)""",2),
 "gev":(r"^(?:export\s+)?(GIT_WORK_TREE|GIT_DIR)=(\S+)",0),
 "hb":(r"(?:^|/)(?:deploy|helm|migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
@@ -207,7 +207,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
    b,envt=cp,None
    for sg in (x.strip().strip("(){} ") for x in _R["sp"].split(scan)):
     while (nx:=re.sub(r"^(?:then|do|else|elif|if|fi|done)\b\s*","",sg))!=sg:sg=nx
-    if em:=re.match(r"^(?:command\s+)?env\s+(?:--chdir(?:=|\s+)|-C\s+)(\"[^\"]+\"|'[^']+'|\S+)(?:\s+(.*))?$",sg):
+    if em:=re.match(r"^(?:command\s+)?(?:\S*/)?env\s+(?:--chdir(?:=|\s+)|-C\s*)(\"[^\"]+\"|'[^']+'|\S+)(?:\s+(.*))?$",sg):
      q=Path(em.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();sg=(em.group(2) or "").strip()
      if not sg:continue
     if cm:=re.match(r"^(?:(?:command|builtin)\s+)?(?:cd|pushd)\s+(?:(?:--|-P|-L|-e|-@)\s+)+(\"[^\"]+\"|'[^']+'|\S+)",sg):
