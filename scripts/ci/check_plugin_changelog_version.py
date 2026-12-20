@@ -9,6 +9,7 @@ version in COMPATIBILITY.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -46,7 +47,7 @@ def defects(root: Path) -> list[str]:
         if not any(line == heading or line.startswith(heading + " ") for line in lines):
             problems.append(f"{CHANGELOG} has no '{heading}' entry for the harness version in VERSION")
     compatibility = _plugin_file(root, 'COMPATIBILITY.md')
-    if not compatibility.is_file() or version not in compatibility.read_text(encoding="utf-8"):
+    if not compatibility.is_file() or not re.search(rf"(?<![0-9]){re.escape(version)}(?![0-9]|\.\d)", compatibility.read_text(encoding="utf-8")):
         problems.append(f"{COMPATIBILITY} does not name the harness version {version}")
     return problems
 
