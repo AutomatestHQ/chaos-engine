@@ -198,6 +198,11 @@ class AntigravitySupportTests(unittest.TestCase):
                         copied.mkdir(exist_ok=True)
                         for child in part_dir.glob("*.py"):
                             (copied / child.name).write_bytes(child.read_bytes())
+                    if name == "guard.py" and (src.parent / "guard_policies").is_dir():
+                        copied = dest.parent / "guard_policies"
+                        copied.mkdir(exist_ok=True)
+                        for child in (src.parent / "guard_policies").glob("*.py"):
+                            (copied / child.name).write_bytes(child.read_bytes())
             for name in ("stores.py", "user_paths.py", "delete_guard.py", "gate_fail_closed.py", "session_token_usage.py", "significance.py", "tool_output_store.py"):
                 src = runtime_root(ROOT) / name
                 if src.is_file():
@@ -208,6 +213,11 @@ class AntigravitySupportTests(unittest.TestCase):
                         copied = dest.parent / part_dir.name
                         copied.mkdir(exist_ok=True)
                         for child in part_dir.glob("*.py"):
+                            (copied / child.name).write_bytes(child.read_bytes())
+                    if name == "guard.py" and (src.parent / "guard_policies").is_dir():
+                        copied = dest.parent / "guard_policies"
+                        copied.mkdir(exist_ok=True)
+                        for child in (src.parent / "guard_policies").glob("*.py"):
                             (copied / child.name).write_bytes(child.read_bytes())
             for name in ("large_read_deny.py", "ethics_check.py", "operation_boundary.py"):
                 src = rules_root(ROOT) / name
