@@ -51,7 +51,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `hooks.disable_requires_owner_code` | opt-in | `false` |  | `CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE` | Require owner confirmation code before `hooks disable` runs. | [owner](../../harness/runtime/install_options.py#L962) |
 | `CE_ALLOW_BOX_LOCAL_AGENCY` | opt-in | `unset` |  | `CE_ALLOW_BOX_LOCAL_AGENCY` | Set to 1 to allow the local-agency box path. | [owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24) |
 | `CE_HOOKS_DISABLED` | opt-out | `unset` |  | `CE_HOOKS_DISABLED` | Disable ChaosEngine hook execution across Python and Node launchers when set to a truthy value. | [owner](../../harness/hooks/launch.py#L966) |
-| `CE_HOOK_DAEMON` | opt-in | `unset` |  | `CE_HOOK_DAEMON` | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L1) |
+| `CE_HOOK_DAEMON` | opt-in | `unset` |  | `CE_HOOK_DAEMON` | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L516) |
 | `CHAOS_ALLOW_MAIN_PUSH` | opt-in | `unset` |  | `CHAOS_ALLOW_MAIN_PUSH` | Allows a direct push to main or master while secret scanning still runs. | [owner](../../harness/runtime/secret_guard.py#L988) |
 | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | opt-in | `0` |  | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | Allow installing an older ChaosEngine version over a newer installed version. | [owner](../../installer/bootstrap_parts/05.py#L750) |
 | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | opt-out | `unset` |  | `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | Set to 1 to skip the eval-parity check. | [owner](../../harness/runtime/silent_verify.py#L130) |
@@ -195,9 +195,9 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `CE_ALLOW_BOX_LOCAL_AGENCY` | user | str | `unset` |  | opt-in | Set to 1 to allow the local-agency box path. | [owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24) |
 | `CE_HOOKS_DISABLED` | user | bool | `unset` | 1\|true\|yes\|on | opt-out | Disable ChaosEngine hook execution across Python and Node launchers when set to a truthy value. | [owner](../../harness/hooks/launch.py#L966) |
-| `CE_HOOK_DAEMON` | user | str | `unset` | 1 | opt-in | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L1) |
-| `CE_HOOK_DAEMON_SOCK` | user | str | `unset` |  | value | Unix socket path for the hook worker. Defaults to the session socket. | [owner](../../harness/hooks/hook_daemon.py#L515) |
-| `CE_HOOK_SESSION` | user | str | `unset` |  | value | Session id used to name the hook worker socket. | [owner](../../harness/hooks/hook_daemon.py#L514) |
+| `CE_HOOK_DAEMON` | user | str | `unset` | 1 | opt-in | Set to 1 to answer hook payloads from the session worker. | [owner](../../harness/hooks/hook_daemon.py#L516) |
+| `CE_HOOK_DAEMON_SOCK` | user | str | `unset` |  | value | Unix socket path for the hook worker. Defaults to the session socket. | [owner](../../harness/hooks/hook_daemon.py#L519) |
+| `CE_HOOK_SESSION` | user | str | `unset` |  | value | Session id used to name the hook worker socket. | [owner](../../harness/hooks/hook_daemon.py#L518) |
 | `CE_HOOK_TRACE` | user | str | `unset` |  | value | Write hook dispatch trace lines to the named file path. | [owner](../../harness/hooks/launch.py#L1010) |
 | `CE_OPENCODE_GUARD_TIMEOUT_MS` | user | str | `unset` |  | value | Timeout in milliseconds for the OpenCode guard subprocess. | [owner](../../harness/runtime/hook_surfaces.py#L211) |
 | `CE_OPENCODE_PYTHON` | user | str | `unset` |  | value | Explicit Python executable for the OpenCode guard plugin. | [owner](../../harness/runtime/hook_surfaces.py#L217) |

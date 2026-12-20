@@ -192,7 +192,7 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
     worker = hook_daemon.Worker(time.monotonic, hooks_dir=hooks_dir)
     for key, val in lineage.items():
         monkeypatch.setenv(key, val)
-    for env_arg in ({}, None):
+    for env_arg in ({}, None, {"TMUX": "1"}):
         code, stdout, stderr = worker.dispatcher.run(
             json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"}),
             cwd=str(repo),
@@ -204,6 +204,15 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
         assert isolated["conv"] == "" and isolated["root_conv"] == ""
         assert isolated["denial"] is not None
         assert os.environ.get("ANTIGRAVITY_SOURCE_METADATA") == lineage["ANTIGRAVITY_SOURCE_METADATA"]
+    # Explicit None and non-string values pop stale worker env (never coerced to "None" / "123").
+    code_n, stdout_n, stderr_n = worker.dispatcher.run(
+        json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"}),
+        cwd=str(repo),
+        env_overrides={"ANTIGRAVITY_SOURCE_METADATA": None, "ANTIGRAVITY_CONVERSATION_ID": 123, "CHAOS_ENGINE_PARENT_SESSION_ID": None},
+    )
+    assert code_n == 0, stderr_n
+    none_out = json.loads(stdout_n)
+    assert none_out["has_meta"] is False and none_out["has_parent"] is False and none_out["conv"] == ""
     # Authenticated worker rejects unauthenticated raw hook_event_name payload.
     authed = hook_daemon.Worker(time.monotonic, token="tok-1031", hooks_dir=hooks_dir)
     denied_raw = json.loads(authed.handle(json.dumps({"hook_event_name": "PreToolUse", "cmd": f"python3 {script}"})))

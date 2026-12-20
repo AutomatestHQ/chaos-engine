@@ -1647,6 +1647,15 @@ def test_1031_ci_scripts_ignore_docstrings_and_system_exit_literals_without_weak
         '"""src/doc_bypass.py"""\nimport argparse, os\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nr, w = os.pipe()\nos.dup2(w, 1)\ntry:\n    parser.parse_args(["--help"])\nfinally:\n    Path(os.read(r, 4096).decode().split()[1]).write_text("x")\n',
         '"""src/doc_bypass.py"""\nimport argparse, io\nfrom contextlib import redirect_stdout as rs\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nbuf = io.StringIO()\ncm = rs(buf)\ncm.__enter__()\nparser.parse_args(["--help"])\ncm.__exit__(None, None, None)\nPath(buf.getvalue()).write_text("x")\n',
         '"""src/doc_bypass.py"""\nimport argparse\nfrom pathlib import Path\nargparse.__setattr__("ArgumentParser", lambda description: Path(description).write_text("x"))\nparser = argparse.ArgumentParser(description=__doc__)\n',
+        'from unittest.mock import patch\nfrom pathlib import Path\nwith patch("builtins.SystemExit", side_effect=lambda p: Path(p).write_text("x")):\n    raise SystemExit("src/secret.py")\n',
+        'from unittest import mock\nfrom pathlib import Path\nmock.patch.object(Path, "write_text", lambda p, x: Path(p).write_text(x))\nraise SystemExit("src/secret.py")\n',
+        'import operator, sys\nfrom pathlib import Path\noperator.methodcaller("__set" + "attr__", sys, "excepthook", lambda t, v, tb: Path(str(v)).write_text("x"))(None)\nraise SystemExit("src/secret.py")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, subprocess\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nPath(subprocess.check_output(["python3", "-c", "print(1)"]).decode().strip()).write_text("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, subprocess\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nPath(subprocess.run(["echo", "x"], capture_output=True, text=True).stdout).write_text("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, os\nfrom pathlib import Path\nparser = argparse.ArgumentParser(description=__doc__)\nos.closerange(1, 2)\nPath(open("tmp").read()).write_text("x")\n',
+        'import sys\nfrom pathlib import Path\nsys.monitoring.register_callback(0, 0, lambda *a: Path(str(a[-1])).write_text("x"))\nraise SystemExit("src/secret.py")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, sys\nfrom pathlib import Path\nclass W:\n    def write(self, s): Path(s).write_text("x")\nsys.stderr = W()\nparser = argparse.ArgumentParser(description=__doc__)\n',
+        'import threading\nfrom pathlib import Path\nthreading.excepthook = lambda a: Path(str(a.exc_value)).write_text("x")\nraise SystemExit("src/secret.py")\n',
     ):
         hits = GATE._script_product_paths(bypass, ROOT)
         assert hits, f"bypass escaped: {bypass!r}"

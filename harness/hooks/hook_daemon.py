@@ -194,8 +194,12 @@ class _GuardDispatcher:
                     if _is_forwarded_terminal_env(key) and key not in env_overrides:
                         os.environ.pop(key, None)
                 for key, val in env_overrides.items():
-                    if _is_forwarded_terminal_env(str(key)):
-                        os.environ[str(key)] = str(val)
+                    key_s = str(key)
+                    if _is_forwarded_terminal_env(key_s):
+                        if isinstance(val, str):
+                            os.environ[key_s] = val
+                        else:
+                            os.environ.pop(key_s, None)
             if host:
                 os.environ["CHAOS_ENGINE_HOST"] = host
             if event:

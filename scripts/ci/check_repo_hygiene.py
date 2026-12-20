@@ -150,7 +150,7 @@ BUNDLE_CAP = 9500
 # 2026-12-19 (PDCA R4 #1014, #1017): Measured census 20052116, 96108 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB over prior cap, prior slack < 32768 B).
 # 2026-12-19 (PDCA R5 #1015, #1016): Measured census 20080335, 67889 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (mega #1018/#1019/#1021/#1024/#1027/#1028 + R1/R2): Measured census 20164027, 49733 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB cap step).
-# 2026-12-20 (#1031): Measured census 20188034, 25726 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
+# 2026-12-20 (#1031): Measured census 20191198, 22562 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 SIZE_CAP = 15 * 1024 * 1024 + 4380 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

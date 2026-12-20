@@ -101,9 +101,9 @@ Full text: [settings](../reference/settings.md).
 | --- | --- | --- | --- | --- | --- |
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|user|opt-in|`unset`|Set to 1 to allow t…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24)|
 |`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngine…|[owner](../../harness/hooks/launch.py#L966)|
-|`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answer…|[owner](../../harness/hooks/hook_daemon.py#L1)|
-|`CE_HOOK_DAEMON_SOCK`|user|value|`unset`|Unix socket path fo…|[owner](../../harness/hooks/hook_daemon.py#L515)|
-|`CE_HOOK_SESSION`|user|value|`unset`|Session id used to…|[owner](../../harness/hooks/hook_daemon.py#L514)|
+|`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answer…|[owner](../../harness/hooks/hook_daemon.py#L516)|
+|`CE_HOOK_DAEMON_SOCK`|user|value|`unset`|Unix socket path fo…|[owner](../../harness/hooks/hook_daemon.py#L519)|
+|`CE_HOOK_SESSION`|user|value|`unset`|Session id used to…|[owner](../../harness/hooks/hook_daemon.py#L518)|
 |`CE_HOOK_TRACE`|user|value|`unset`|Write hook dispatch…|[owner](../../harness/hooks/launch.py#L1010)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|user|value|`unset`|Timeout in millisec…|[owner](../../harness/runtime/hook_surfaces.py#L211)|
 |`CE_OPENCODE_PYTHON`|user|value|`unset`|Explicit Python exe…|[owner](../../harness/runtime/hook_surfaces.py#L217)|
