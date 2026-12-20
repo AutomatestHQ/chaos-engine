@@ -2247,6 +2247,84 @@
         "scripts/ci/installer_contract_cell.py:407"
       ],
       "since": "1.20261219"
+    },
+    {
+      "name": "CHAOS_CONTEXT_REMAINING_CHARS",
+      "class": "internal",
+      "type": "int",
+      "default": "unset",
+      "values": "> 0",
+      "optin": "value",
+      "effect": "Remaining context budget in chars capping mcp describe output to 80% of remaining space.",
+      "read_at": [
+        "harness/runtime/mcp_cli.py:175"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_ENGINE_TICKET",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "owner/repo#N or #N",
+      "optin": "value",
+      "effect": "Explicit ticket key override for task ledger and FinOps ticket binding.",
+      "read_at": [
+        "harness/runtime/task_ledger.py:180"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_MCP_BROKER_SOCK",
+      "class": "internal",
+      "type": "str",
+      "default": "unset",
+      "values": "unix path or tcp://host:port",
+      "optin": "value",
+      "effect": "Socket endpoint for authenticated MCP CLI broker calls.",
+      "read_at": [
+        "harness/runtime/mcp_cli_lease.py:706"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_MCP_BROKER_TOKEN",
+      "class": "internal",
+      "type": "str",
+      "default": "unset",
+      "values": "",
+      "optin": "value",
+      "effect": "Bearer token for authenticated MCP CLI broker calls.",
+      "read_at": [
+        "harness/runtime/mcp_cli_lease.py:707"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_TURN_ID",
+      "class": "internal",
+      "type": "str",
+      "default": "default",
+      "values": "",
+      "optin": "value",
+      "effect": "Turn identifier keying cumulative inline MCP tool token spill tracking.",
+      "read_at": [
+        "harness/runtime/mcp_cli.py:116"
+      ],
+      "since": "1.20261220"
+    },
+    {
+      "name": "CHAOS_UNATTENDED",
+      "class": "user",
+      "type": "bool",
+      "default": "0",
+      "values": "0|1",
+      "optin": "opt-in",
+      "effect": "When 1, expire AG-UI HITL approval prompts immediately instead of waiting interactive_ttl.",
+      "read_at": [
+        "harness/runtime/agui_stream.py:253"
+      ],
+      "since": "1.20261220"
     }
   ]
 }
