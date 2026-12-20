@@ -676,7 +676,7 @@ def _ts_skip_return_type(text: str, pos: int, *, for_arrow: bool) -> int:
         elif ch == "]": k_d = max(0, k_d - 1); expect_type = False
         elif ch == "<": a_d += 1; expect_type = True
         elif ch == ">" and a_d > 0 and not (i > 0 and text[i - 1] == "="): a_d -= 1; expect_type = False
-        elif ch in {"|", "&", ","}: expect_type = True
+        elif ch in {"|", "&", ",", "?", ":"}: expect_type = True
         elif ch.isalnum() or ch in "_$":
             j = i
             while j < n and (text[j].isalnum() or text[j] in "_$"):

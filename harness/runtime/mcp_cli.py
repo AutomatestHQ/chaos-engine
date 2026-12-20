@@ -314,7 +314,9 @@ def _upsert_toml_mcp_server(path: Path, name: str, entry: dict, *, read_root: st
     skip = False
     for line in existing.splitlines():
         s = line.strip()
-        if s.startswith("[") and not s.startswith("[["):
+        if s.startswith("[["):
+            skip = False
+        elif s.startswith("["):
             try:
                 hdr_doc = tomllib.loads(s + "\n")
             except tomllib.TOMLDecodeError:

@@ -458,8 +458,15 @@ def _patch_paths(patch_text: str, root: Path) -> list[str]:
         raise ValueError("unsafe patch: contains NUL byte")
     protected_cf = tuple(p.casefold() for p in PROTECTED_ETHICS_TEXTS)
     out: list[str] = []
-    diff_paths: set[str] = set()
     cur_diff: tuple[str, str] | None = None
+    section_paths: set[str] = set()
+    saw_minus = saw_plus = False
+
+    def _finish_section() -> None:
+        if cur_diff is not None and (not (saw_minus and saw_plus) or not set(cur_diff) <= section_paths):
+            missing_s = sorted(set(cur_diff) - section_paths)
+            raise ValueError(f"patch section missing content hunks: {missing_s or list(cur_diff)!r}")
+
     for raw_ln in patch_text.split("\n"):
         ln = raw_ln[:-1] if raw_ln.endswith("\r") else raw_ln
         if ln == "GIT binary patch" or ln.startswith(("GIT binary patch ", "Binary files ")):
@@ -469,6 +476,7 @@ def _patch_paths(patch_text: str, root: Path) -> list[str]:
         if _SYMLINK_MODE_RE.match(ln) or _INDEX_SYMLINK_RE.match(ln):
             raise ValueError(f"unsafe symlink mode in patch: {ln!r}")
         if ln.startswith("diff --git "):
+            _finish_section()
             if '"' in ln or "\\" in ln:
                 raise ValueError(f"unsafe quoted git diff header: {ln!r}")
             rest = ln[len("diff --git "):]
@@ -479,12 +487,17 @@ def _patch_paths(patch_text: str, root: Path) -> list[str]:
             a_norm, b_norm = a_raw[2:], parts[1]
             _check_patch_norm(a_norm, a_raw, root, protected_cf)
             _check_patch_norm(b_norm, b_raw, root, protected_cf)
-            diff_paths.update((a_norm, b_norm))
             cur_diff = (a_norm, b_norm)
+            section_paths = set()
+            saw_minus = saw_plus = False
             continue
         if not ln.startswith(("+++ ", "--- ")):
             continue
         is_plus = ln.startswith("+++ ")
+        if is_plus:
+            saw_plus = True
+        else:
+            saw_minus = True
         raw = ln[4:].split("\t", 1)[0].strip()
         if raw == "/dev/null":
             continue
@@ -497,13 +510,12 @@ def _patch_paths(patch_text: str, root: Path) -> list[str]:
         _check_patch_norm(norm, raw, root, protected_cf)
         if cur_diff is not None and norm != cur_diff[1 if is_plus else 0]:
             raise ValueError(f"patch path {raw!r} mismatches diff --git header")
+        section_paths.add(norm)
         if norm not in out:
             out.append(norm)
+    _finish_section()
     if not out:
         raise ValueError("patch contains no target files")
-    missing = diff_paths.difference(out)
-    if missing:
-        raise ValueError(f"patch header paths missing content hunks: {sorted(missing)!r}")
     return out
 
 
