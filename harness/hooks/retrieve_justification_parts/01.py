@@ -869,6 +869,11 @@ def _scope_antigravity_env_session(sid: str) -> str:
     """Scope raw ANTIGRAVITY_CONVERSATION_ID to match PreToolUse reflection.scope_session_id (#1037)."""
     if not sid or ":agent:" in sid:
         return sid
+    if not any(
+        os.environ.get(k)
+        for k in ("ANTIGRAVITY_SOURCE_METADATA", "ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_ROOT_CONVERSATION_ID")
+    ):
+        return sid
     helper = Path(__file__).resolve().with_name("_prompt_and_ast.py")
     try:
         pa = _ce_load_module("_ce_prompt_and_ast_rj", helper)

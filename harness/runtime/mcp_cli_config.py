@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 DEFAULTS = {
@@ -14,7 +15,7 @@ DEFAULTS = {
     "callTimeoutSec": 30,
     "startupTimeoutSec": 20,
 }
-SECRET_RE = re.compile(r"(Bearer\s+\S+|sk-[A-Za-z0-9]|xoxb-|ghp_)")
+SECRET_RE = re.compile(r"(Bearer\s+(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:[\"',\s}]|$))\S+|sk-[A-Za-z0-9]|xoxb-|ghp_)")
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PROXY_MARKERS = ("proxy", "host-invoke", "host_invoke", "ft launch")
 
@@ -32,7 +33,52 @@ def playwright_preset() -> dict:
     }
 
 
-BUILTIN_PRESETS = {"playwright": playwright_preset}
+def chaos_control_preset() -> dict:
+    http_url = os.environ.get("CHAOS_CONTROL_HTTP_URL", "").strip()
+    if http_url:
+        return {
+            "transport": "http",
+            "url": http_url,
+            "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"},
+            "mode": "stateful",
+            "loopbackOnly": True,
+            "idleTimeoutSec": 300,
+            "callTimeoutSec": 60,
+            "startupTimeoutSec": 30,
+        }
+    return {
+        "transport": "stdio",
+        "command": "python3",
+        "args": ["-m", "chaos_control.mcp_server"],
+        "mode": "stateful",
+        "loopbackOnly": True,
+        "idleTimeoutSec": 300,
+        "callTimeoutSec": 60,
+        "startupTimeoutSec": 30,
+    }
+
+
+def shaft_mcp_preset() -> dict:
+    return {
+        "transport": "stdio",
+        "command": "shaft-mcp",
+        "args": [],
+        "env": {"SHAFT_MCP_TOOLSETS": "gateway"},
+        "mode": "stateful",
+        "loopbackOnly": True,
+        "idleTimeoutSec": 300,
+        "callTimeoutSec": 60,
+        "startupTimeoutSec": 30,
+    }
+
+
+BUILTIN_PRESETS = {
+    "playwright": playwright_preset,
+    "chaos-control": chaos_control_preset,
+    "shaft-mcp": shaft_mcp_preset,
+}
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_NON_LOOPBACK_FLAGS = frozenset({"--http", "--host", "--bind"})
 
 
 def _read_json(path: Path) -> dict:
@@ -132,8 +178,47 @@ def _proxy_errors(entry: dict) -> list[str]:
     return []
 
 
+def _loopback_and_bearer_errors(name: str, entry: dict, *, scope: str) -> list[str]:
+    errs: list[str] = []
+    guarded = entry.get("loopbackOnly") is True or str(name).casefold() in {"chaos-control", "shaft-mcp"}
+    if not guarded:
+        return errs
+    args = [str(a) for a in (entry.get("args") or [])]
+    for idx, tok in enumerate(args):
+        flag, eq, val = tok.partition("=")
+        if flag in _NON_LOOPBACK_FLAGS:
+            raw_target = val if eq else (args[idx + 1] if idx + 1 < len(args) else "")
+            if raw_target and not raw_target.startswith("-"):
+                parsed = urllib.parse.urlparse(raw_target if "://" in raw_target else f"http://{raw_target}")
+                host = (parsed.hostname or "").strip().casefold()
+                if parsed.scheme == "http" and host not in _LOOPBACK_HOSTS:
+                    errs.append(f"non-loopback HTTP bind refused without TLS/SPKI: {raw_target}")
+                elif parsed.scheme == "https" and host not in _LOOPBACK_HOSTS and not str(entry.get("spkiPin") or "").strip():
+                    errs.append(f"non-loopback HTTPS bind requires spkiPin: {raw_target}")
+    if str(entry.get("transport") or ("http" if entry.get("url") else "stdio")) in {"http", "https"}:
+        url = str(entry.get("url") or "").strip()
+        parsed = urllib.parse.urlparse(url)
+        host = (parsed.hostname or "").strip().casefold()
+        if parsed.scheme not in {"http", "https"} or not host:
+            errs.append(f"invalid HTTP MCP URL: {url or 'unset'}")
+        elif parsed.scheme == "http" and host not in _LOOPBACK_HOSTS:
+            errs.append(f"non-loopback HTTP endpoint refused without TLS/SPKI: {url}")
+        elif parsed.scheme == "https" and host not in _LOOPBACK_HOSTS and not str(entry.get("spkiPin") or "").strip():
+            errs.append(f"non-loopback HTTPS endpoint requires spkiPin: {url}")
+        headers = entry.get("headers") if isinstance(entry.get("headers"), dict) else {}
+        auth = next((str(v).strip() for k, v in headers.items() if str(k).casefold() == "authorization"), "")
+        if not auth.startswith("Bearer "):
+            errs.append("HTTP chaos-control/shaft-mcp endpoint requires Authorization: Bearer header")
+        else:
+            tok = auth[7:].strip()
+            if not ENV_RE.fullmatch(tok) and (scope == "project" or len(tok) < 16):
+                errs.append("Bearer token must be ${ENV} or >= 16 chars (user scope only)")
+    return errs
+
+
 def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
     errors = _proxy_errors(entry)
+    errors.extend(_loopback_and_bearer_errors(name, entry, scope=scope))
     try:
         from runtime import mcp_policy as policy
     except ImportError:

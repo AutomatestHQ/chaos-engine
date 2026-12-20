@@ -4,6 +4,7 @@
     "design-skills",
     "course-studio",
     "artcraft-suite",
+    "chaos-control",
     "shaft-engine-users",
     "shaft-core-developers",
     "job-search",
@@ -1193,6 +1194,20 @@
       "effect": "Playwright MCP package version. Default 0.0.28.",
       "read_at": [
         "harness/runtime/mcp_cli_config.py:23"
+      ],
+      "since": "unknown"
+    },
+    {
+      "name": "CHAOS_CONTROL_HTTP_URL",
+      "class": "user",
+      "type": "str",
+      "default": "unset",
+      "values": "",
+      "optin": "value",
+      "effect": "Optional loopback HTTP (or SPKI-pinned HTTPS) ChaosControl MCP URL overriding stdio default.",
+      "read_at": [
+        "addons/chaos-control/scripts/chaos_ctl.py:25",
+        "harness/runtime/mcp_cli_config.py:37"
       ],
       "since": "unknown"
     },

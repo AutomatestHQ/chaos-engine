@@ -71,6 +71,12 @@ RULE_META: dict[str, dict[str, str]] = {
         "severity": "error",
         "title": "Dynamic eval/exec/compile invocation",
     },
+    "CE-MCP-LEASE-001": {
+        "cwe": "CWE-287",
+        "asvs": "v5.0.0-V8.2",
+        "severity": "error",
+        "title": "Non-loopback HTTP bind or unleased chaos-control/shaft mutation call",
+    },
 }
 
 _SUBPROCESS_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
@@ -447,6 +453,33 @@ def scan_python_tool_server(
                 node,
                 "Route registered via add_url_rule(); verify authentication middleware is enforced.",
             )
+        # CE-MCP-LEASE-001: non-loopback chaos-control/shaft --http bind literal in args/calls
+        if name in {"run", "Popen", "call", "check_call", "check_output", "add_argument"}:
+            lits = [
+                elt.value
+                for arg in node.args
+                for elt in (arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg])
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+            ]
+            for idx, tok in enumerate(lits):
+                flag, eq, val = tok.partition("=")
+                if flag in {"--http", "--host", "--bind"}:
+                    target = val if eq else (lits[idx + 1] if idx + 1 < len(lits) else "")
+                    if any(target.startswith(h) or f"://{h}" in target for h in ("0.0.0.0", "::")):
+                        add(
+                            "CE-MCP-LEASE-001",
+                            node,
+                            f"Non-loopback MCP bind {target!r} without TLS/SPKI violates loopback-default lease policy.",
+                        )
+        # CE-MCP-LEASE-001: unleased mutating shaft.call_tool / chaos-control dispatch
+        if name in {"call_tool", "dispatch"} and owner in {"shaft", "chaos_control"}:
+            has_lease = any(kw.arg in {"lease", "approval_lease", "lease_id"} for kw in node.keywords)
+            if not has_lease:
+                add(
+                    "CE-MCP-LEASE-001",
+                    node,
+                    f"{owner}.{name}() called without explicit approval lease argument.",
+                )
 
         # CE-MCP-PATH-001: unconfined file operations inside a function
         if func_ctx is not None:

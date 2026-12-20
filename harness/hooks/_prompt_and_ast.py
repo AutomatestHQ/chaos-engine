@@ -285,6 +285,7 @@ _READONLY_CI_SCRIPTS = frozenset({
 _FLAG_CHECK_CI_SCRIPTS = frozenset({
     ("scripts", "ci", "build_bootstrap.py"),
     ("scripts", "ci", "sync_ce_ui.py"),
+    ("scripts", "docs", "gen_reference.py"),
     ("harness", "runtime", "harness_map.py"),
     ("harness", "runtime", "harness_index.py"),
 })
@@ -296,7 +297,8 @@ _SAFE_READONLY_FLAGS = frozenset({
     "--check", "--all", "--json", "--quiet", "-q", "--verbose", "-v",
     "--help", "-h", "--schedule-core", "--single-agent",
     "--include-untracked", "--host-parity", "--markdown", "--links",
-    "--mermaid", "--render",
+    "--mermaid", "--render", "--skill-doc", "--verify-no-stranded-tests",
+    "--total",
 })
 
 
@@ -343,8 +345,11 @@ def antigravity_parent_session_id(session_id: str = "", event: dict | None = Non
         if ev_conv and isinstance(event.get("tool"), dict):
             return ""
 
-    raw_meta = os.environ.get("ANTIGRAVITY_SOURCE_METADATA", "").strip()
-    if raw_meta:
+    raw_meta_env = os.environ.get("ANTIGRAVITY_SOURCE_METADATA")
+    if raw_meta_env is not None and raw_meta_env != "":
+        raw_meta = raw_meta_env.strip()
+        if not raw_meta:
+            return ""
         try:
             meta = json.loads(raw_meta)
         except (ValueError, TypeError):
@@ -381,6 +386,22 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
             # Reject argparse prefix abbreviations such as --wr/--wri/--writ and unknown flags.
             return False
     arg_set = set(args)
+    if rel == ("scripts", "ci", "overlay_pre_push.py"):
+        return arg_set == {"--skill-doc"}
+    if rel == ("scripts", "ci", "run_test_shard.py"):
+        if "--verify-no-stranded-tests" not in arg_set or "--shard" in arg_set:
+            return False
+        for i, tok in enumerate(args):
+            if tok == "--verify-no-stranded-tests":
+                continue
+            if tok == "--total" and i + 1 < len(args) and args[i + 1].isdigit():
+                continue
+            if tok.isdigit() and i > 0 and args[i - 1] == "--total":
+                continue
+            if tok.startswith("--total=") and tok.split("=", 1)[1].isdigit():
+                continue
+            return False
+        return True
     if rel in _READONLY_CI_SCRIPTS or rel in _NO_WRITE_CI_SCRIPTS:
         return True
     if rel in _FLAG_CHECK_CI_SCRIPTS:

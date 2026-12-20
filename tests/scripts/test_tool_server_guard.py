@@ -267,6 +267,23 @@ class TestRuntimePrimitives(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     guard.resolve_confined_path(root, "escape_link")
 
+    def test_wp19_lease_and_non_loopback_bind_rule(self) -> None:
+        bad = (
+            'import subprocess\n'
+            'subprocess.run(["python3", "-m", "chaos_control.mcp_server", "--http", "0.0.0.0:8787"])\n'
+            'shaft.call_tool("tap", {"x": 1})\n'
+        )
+        findings = guard.scan_python_tool_server("bad_mcp.py", source=bad)
+        lease_hits = [f for f in findings if f.rule_id == "CE-MCP-LEASE-001"]
+        self.assertEqual(2, len(lease_hits), lease_hits)
+        good = (
+            'import subprocess\n'
+            'subprocess.run(["python3", "-m", "chaos_control.mcp_server", "--http", "127.0.0.1:8787"])\n'
+            'shaft.call_tool("tap", {"x": 1}, lease=active_lease)\n'
+        )
+        good_hits = [f for f in guard.scan_python_tool_server("good_mcp.py", source=good) if f.rule_id == "CE-MCP-LEASE-001"]
+        self.assertEqual([], good_hits)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -118,6 +118,15 @@ Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upst
 - **pstack** (`blast-radius`) — MIT, Copyright (c) pstack contributors (`https://github.com/pstack-dev/pstack`).
 - **mattpocock/skills** (`GLOSSARY.md` slices) — MIT, Copyright (c) Matt Pocock (`https://github.com/mattpocock/skills`).
 - **andrej-karpathy-skills** (surgical scope) — MIT, Copyright (c) Multica AI / Andrej Karpathy (`https://github.com/multica-ai/andrej-karpathy-skills`).
+
+## ChaosControl & SHAFT Live-Session Patterns (Ideas Only)
+
+Clean-room architectural references studied for `addons/chaos-control/` and `mcp_cli` presets (zero upstream code copied, zero AGPL dependencies):
+- **playwright-mcp** (accessibility-tree browser session patterns) — Apache-2.0 (`https://github.com/microsoft/playwright-mcp`).
+- **chrome-devtools-mcp** (loopback DevToolsActivePort attach patterns) — Apache-2.0 (`https://github.com/ChromeDevTools/chrome-devtools-mcp`).
+- **Windows-MCP** (Windows UIA desktop grounding concepts) — MIT (`https://github.com/CursorTouch/Windows-MCP`).
+- **Microsoft UFO²** (desktop OS-agent readiness & focus patterns) — MIT (`https://github.com/microsoft/UFO`).
+- **OculiX 4.0** (visual grounding & HiDPI normalization concepts) — MIT/BSD-3-Clause clean-room reference via `AutomatestHQ/shaft`.
 - **jensai-skills** (8-state UI check) — MIT, Copyright (c) Jens (`https://github.com/NulightJens/jensai-skills`).
 
 ## Anthropic skill-creator (ideas only, Apache-2.0)

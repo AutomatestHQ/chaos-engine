@@ -13,6 +13,7 @@ from typing import Any
 from runtime.mcp_cli_config import expand_env_vars, resolve_command
 
 PROTOCOL = "2024-11-05"
+MAX_FRAME_BYTES = 16 * 1024 * 1024
 
 
 class _McpClientBase:
@@ -45,6 +46,8 @@ class StdioMcpClient(_McpClientBase):
         )
         self._queue: queue.Queue[bytes] = queue.Queue()
         self._id = 0
+        self._io_lock = threading.Lock()
+        self._reader_error = ""
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
         timeout = int(entry.get("startupTimeoutSec") or 20)
@@ -59,24 +62,58 @@ class StdioMcpClient(_McpClientBase):
         )
         self.notify("notifications/initialized", {})
 
+    def _read_exact(self, stdout, length: int) -> bytes | None:
+        chunks: list[bytes] = []
+        remaining = length
+        while remaining > 0:
+            chunk = stdout.read(remaining)
+            if not chunk:
+                return None
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
     def _read_loop(self) -> None:
         stdout = self.proc.stdout
         assert stdout is not None
-        while True:
-            line = stdout.readline()
-            if not line:
-                self._queue.put(b"")
-                return
-            if line.lower().startswith(b"content-length:"):
-                length = int(line.split(b":", 1)[1].strip() or b"0")
-                while True:
-                    header = stdout.readline()
-                    if header in (b"\r\n", b"\n", b""):
-                        break
-                self._queue.put(stdout.read(length))
-                continue
-            if line.strip():
-                self._queue.put(line)
+        try:
+            while True:
+                line = stdout.readline()
+                if not line:
+                    return
+                if line.lower().startswith(b"content-length:"):
+                    raw_len = line.split(b":", 1)[1].strip()
+                    try:
+                        length = int(raw_len)
+                    except ValueError:
+                        self._reader_error = f"invalid Content-Length header: {raw_len!r}"
+                        return
+                    if length < 0 or length > MAX_FRAME_BYTES:
+                        self._reader_error = f"Content-Length out of bounds: {length}"
+                        return
+                    while True:
+                        header = stdout.readline()
+                        if header in (b"\r\n", b"\n"):
+                            break
+                        if not header:
+                            self._reader_error = "truncated MCP headers"
+                            return
+                    frame = self._read_exact(stdout, length)
+                    if frame is None:
+                        self._reader_error = f"truncated MCP frame (expected {length} bytes)"
+                        return
+                    if length:
+                        self._queue.put(frame)
+                    continue
+                if line.strip():
+                    if len(line) > MAX_FRAME_BYTES:
+                        self._reader_error = f"line frame exceeds {MAX_FRAME_BYTES} bytes"
+                        return
+                    self._queue.put(line)
+        except Exception as exc:  # noqa: BLE001 - propagate crash to waiting request()
+            self._reader_error = f"mcp reader failed: {exc}"
+        finally:
+            self._queue.put(b"")
 
     def _send(self, payload: dict) -> None:
         stdin = self.proc.stdin
@@ -85,32 +122,38 @@ class StdioMcpClient(_McpClientBase):
         stdin.flush()
 
     def notify(self, method: str, params: dict) -> None:
-        self._send({"jsonrpc": "2.0", "method": method, "params": params})
+        with self._io_lock:
+            self._send({"jsonrpc": "2.0", "method": method, "params": params})
 
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
-        self._id += 1
-        ident = self._id
-        self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params or {}})
         import time
 
-        deadline = time.monotonic() + float(timeout)
-        while time.monotonic() < deadline:
-            remaining = max(0.05, deadline - time.monotonic())
-            try:
-                raw = self._queue.get(timeout=min(0.2, remaining))
-            except queue.Empty:
-                if self.proc.poll() is not None:
-                    raise RuntimeError(f"mcp server exited during {method}")
-                continue
-            if raw == b"":
-                raise RuntimeError(f"mcp server closed during {method}")
-            message = json.loads(raw.decode("utf-8"))
-            if message.get("id") != ident:
-                continue
-            if "error" in message:
-                raise RuntimeError(json.dumps(message["error"]))
-            return message.get("result")
-        raise TimeoutError(method)
+        with self._io_lock:
+            if self._reader_error:
+                raise RuntimeError(self._reader_error)
+            self._id += 1
+            ident = self._id
+            self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params or {}})
+            deadline = time.monotonic() + float(timeout)
+            while time.monotonic() < deadline:
+                remaining = max(0.05, deadline - time.monotonic())
+                try:
+                    raw = self._queue.get(timeout=min(0.2, remaining))
+                except queue.Empty:
+                    if self._reader_error:
+                        raise RuntimeError(self._reader_error)
+                    if self.proc.poll() is not None:
+                        raise RuntimeError(f"mcp server exited during {method}")
+                    continue
+                if raw == b"":
+                    raise RuntimeError(self._reader_error or f"mcp server closed during {method}")
+                message = json.loads(raw.decode("utf-8"))
+                if message.get("id") != ident:
+                    continue
+                if "error" in message:
+                    raise RuntimeError(json.dumps(message["error"]))
+                return message.get("result")
+            raise TimeoutError(method)
 
     def close(self) -> None:
         if self.proc.poll() is None:
@@ -127,6 +170,7 @@ class HttpMcpClient(_McpClientBase):
         self.entry = expand_env_vars(entry)
         self.url = str(self.entry["url"])
         self.session_id = ""
+        self._io_lock = threading.Lock()
         timeout = int(self.entry.get("startupTimeoutSec") or 20)
         self.request(
             "initialize",
@@ -182,13 +226,15 @@ class HttpMcpClient(_McpClientBase):
         return parsed if isinstance(parsed, list) else [parsed]
 
     def notify(self, method: str, params: dict) -> None:
-        self._post({"jsonrpc": "2.0", "method": method, "params": params}, self.entry.get("callTimeoutSec") or 30)
+        with self._io_lock:
+            self._post({"jsonrpc": "2.0", "method": method, "params": params}, self.entry.get("callTimeoutSec") or 30)
 
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
-        content_type, body = self._post(
-            {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
-            timeout,
-        )
+        with self._io_lock:
+            content_type, body = self._post(
+                {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
+                timeout,
+            )
         for message in self._messages(content_type, body):
             if "error" in message:
                 raise RuntimeError(json.dumps(message["error"]))

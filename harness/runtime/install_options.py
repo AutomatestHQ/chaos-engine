@@ -40,6 +40,7 @@ ADDON_IDS = (
     "design-skills",
     "course-studio",
     "artcraft-suite",
+    "chaos-control",
     "job-search",
     "owned-channel-comms",
     "secure-by-design",
