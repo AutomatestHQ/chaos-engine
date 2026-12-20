@@ -1114,6 +1114,33 @@ class AntigravitySupportTests(unittest.TestCase):
             meta_ctrl = json.dumps({"conversationId": "agy-child-1037", "rootConversationId": "agy-root\n1037"})
             with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_SOURCE_METADATA": meta_ctrl}, clear=True):
                 self.assertEqual("agy-child-1037", rj._session_key("agy-child-1037"))
+            # #1041 follow-ups: whitespace-only metadata fails closed; fast-exit skips module load;
+            # _mark_awaiting_receipt + record_store_outcome scope cleanly; readonly CI allowlist covers 3 scripts.
+            pa = _load("ce_1041_pa", ROOT / "harness" / "hooks" / "_prompt_and_ast.py")
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_SOURCE_METADATA": "   ", "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-env-root"}, clear=True):
+                self.assertEqual("", pa.antigravity_parent_session_id("agy-child-1037"))
+                self.assertEqual("agy-child-1037", rj._session_key("agy-child-1037"))
+            with unittest.mock.patch.dict(os.environ, base_env, clear=True), unittest.mock.patch.object(rj, "_ce_load_module", side_effect=AssertionError("should fast-exit")):
+                self.assertEqual("plain-sid", rj._scope_antigravity_env_session("plain-sid"))
+            repo3, _ = _mk_repo("repo3", "c.py")
+            with unittest.mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_CONVERSATION_ID": "agy-child-1037", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-root-1037"}, clear=True):
+                rj._mark_awaiting_receipt(repo3, "agy-child-1037")
+                self.assertEqual(scoped, rj._load_payload(repo3)["awaitingReceipt"])
+                rj.record_store_outcome(repo3, "graphify", "used", "q", "c.py", session_id="agy-child-1037")
+                self.assertTrue(rj._load_payload(repo3)["sessions"][scoped]["retrieved"])
+            self.assertTrue(pa.is_readonly_ci_script_call(ROOT / "scripts/docs/gen_reference.py", ["--check"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/docs/gen_reference.py", [], ROOT))
+            self.assertTrue(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["--skill-doc"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["--skill-doc", "--skill-doc"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["", "--skill-doc"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/overlay_pre_push.py", ["--check"], ROOT))
+            self.assertTrue(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total", "6", "--verify-no-stranded-tests"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--shard", "1", "--total", "6", "--verify-no-stranded-tests"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=abc", "--verify-no-stranded-tests"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=0", "--verify-no-stranded-tests"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=6", "--total=6", "--verify-no-stranded-tests"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=9999", "--verify-no-stranded-tests"], ROOT))
+            self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=" + "9" * 5000, "--verify-no-stranded-tests"], ROOT))
 
 
 if __name__ == "__main__":

@@ -120,6 +120,15 @@ Original ChaosEngine code/prose inspired by MIT-licensed ideas (zero copied upst
 - **andrej-karpathy-skills** (surgical scope) — MIT, Copyright (c) Multica AI / Andrej Karpathy (`https://github.com/multica-ai/andrej-karpathy-skills`).
 - **jensai-skills** (8-state UI check) — MIT, Copyright (c) Jens (`https://github.com/NulightJens/jensai-skills`).
 
+## ChaosControl & SHAFT Live-Session Patterns (Ideas Only)
+
+Clean-room architectural references studied for `addons/chaos-control/` and `mcp_cli` presets (zero upstream code copied, zero AGPL dependencies):
+- **playwright-mcp** (accessibility-tree browser session patterns) — Apache-2.0 (`https://github.com/microsoft/playwright-mcp`).
+- **chrome-devtools-mcp** (loopback DevToolsActivePort attach patterns) — Apache-2.0 (`https://github.com/ChromeDevTools/chrome-devtools-mcp`).
+- **Windows-MCP** (Windows UIA desktop grounding concepts) — MIT (`https://github.com/CursorTouch/Windows-MCP`).
+- **Microsoft UFO²** (desktop OS-agent readiness & focus patterns) — MIT (`https://github.com/microsoft/UFO`).
+- **OculiX 4.0** (visual grounding & HiDPI normalization concepts) — MIT/BSD-3-Clause clean-room reference via `AutomatestHQ/shaft` (`https://github.com/AutomatestHQ/shaft`).
+
 ## Anthropic skill-creator (ideas only, Apache-2.0)
 
 - **anthropics/skills `skills/skill-creator`** (frontmatter angle-bracket/compatibility checks, near-miss trigger/holdout evals, non-discriminating paired assertion diagnostics; ideas only, zero code/templates/prose copied; pinned commit `c82f95bc9d46711013adb11f692bcd915f559ce0`, studied 2026-12-18) — Apache-2.0 (`skills/skill-creator/LICENSE.txt`), Copyright 2026 Anthropic, PBC. (`https://github.com/anthropics/skills`).

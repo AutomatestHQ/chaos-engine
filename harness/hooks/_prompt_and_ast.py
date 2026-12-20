@@ -285,6 +285,7 @@ _READONLY_CI_SCRIPTS = frozenset({
 _FLAG_CHECK_CI_SCRIPTS = frozenset({
     ("scripts", "ci", "build_bootstrap.py"),
     ("scripts", "ci", "sync_ce_ui.py"),
+    ("scripts", "docs", "gen_reference.py"),
     ("harness", "runtime", "harness_map.py"),
     ("harness", "runtime", "harness_index.py"),
 })
@@ -343,8 +344,12 @@ def antigravity_parent_session_id(session_id: str = "", event: dict | None = Non
         if ev_conv and isinstance(event.get("tool"), dict):
             return ""
 
-    raw_meta = os.environ.get("ANTIGRAVITY_SOURCE_METADATA", "").strip()
-    if raw_meta:
+    raw_meta_env = os.environ.get("ANTIGRAVITY_SOURCE_METADATA")
+    # Explicit "" acts as an unset override in callers/tests; whitespace-only fails closed.
+    if raw_meta_env is not None and raw_meta_env != "":
+        raw_meta = raw_meta_env.strip()
+        if not raw_meta:
+            return ""
         try:
             meta = json.loads(raw_meta)
         except (ValueError, TypeError):
@@ -375,6 +380,34 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
     except (ValueError, OSError):
         return False
     args = [str(a).strip() for a in trailing_args if str(a).strip()]
+    if rel == ("scripts", "ci", "overlay_pre_push.py"):
+        return [str(a) for a in trailing_args] == ["--skill-doc"]
+    if rel == ("scripts", "ci", "run_test_shard.py"):
+        seen_verify = False
+        seen_total = False
+        idx = 0
+        while idx < len(args):
+            tok = args[idx]
+            if tok == "--verify-no-stranded-tests" and not seen_verify:
+                seen_verify = True
+                idx += 1
+                continue
+            if tok == "--total" and not seen_total and idx + 1 < len(args):
+                val = args[idx + 1]
+                if not re.fullmatch(r"[1-9][0-9]?", val) or int(val) > 64:
+                    return False
+                seen_total = True
+                idx += 2
+                continue
+            if tok.startswith("--total=") and not seen_total:
+                val = tok.split("=", 1)[1]
+                if not re.fullmatch(r"[1-9][0-9]?", val) or int(val) > 64:
+                    return False
+                seen_total = True
+                idx += 1
+                continue
+            return False
+        return seen_verify
     for arg in args:
         flag = arg.split("=", 1)[0]
         if flag.startswith("-") and flag not in _SAFE_READONLY_FLAGS:

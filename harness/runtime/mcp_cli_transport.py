@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import http.client
 import json
 import queue
+import re
+import secrets
+import ssl
 import subprocess
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
-from runtime.mcp_cli_config import expand_env_vars, resolve_command
+from runtime.mcp_cli_config import SPKI_PIN_RE, expand_env_vars, resolve_command
 
 PROTOCOL = "2024-11-05"
+MAX_FRAME_BYTES = 16 * 1024 * 1024
+MAX_HEADER_LINE_BYTES = 8192
+MAX_HEADER_BYTES = 64 * 1024
+_ASCII_DIGITS_RE = re.compile(rb"^[0-9]+$")
 
 
 class _McpClientBase:
@@ -45,6 +56,8 @@ class StdioMcpClient(_McpClientBase):
         )
         self._queue: queue.Queue[bytes] = queue.Queue()
         self._id = 0
+        self._io_lock = threading.Lock()
+        self._reader_error = ""
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
         timeout = int(entry.get("startupTimeoutSec") or 20)
@@ -59,24 +72,84 @@ class StdioMcpClient(_McpClientBase):
         )
         self.notify("notifications/initialized", {})
 
+    def _read_exact(self, stdout, length: int) -> bytes | None:
+        chunks: list[bytes] = []
+        remaining = length
+        while remaining > 0:
+            chunk = stdout.read(remaining)
+            if not chunk:
+                return None
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks)
+
     def _read_loop(self) -> None:
         stdout = self.proc.stdout
         assert stdout is not None
-        while True:
-            line = stdout.readline()
-            if not line:
-                self._queue.put(b"")
-                return
-            if line.lower().startswith(b"content-length:"):
-                length = int(line.split(b":", 1)[1].strip() or b"0")
+        try:
+            while True:
+                line = stdout.readline(MAX_FRAME_BYTES + 1)
+                if not line:
+                    return
+                if len(line) > MAX_FRAME_BYTES:
+                    self._reader_error = f"line frame exceeds {MAX_FRAME_BYTES} bytes"
+                    return
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                if stripped[:1] in (b"{", b"["):
+                    self._queue.put(line)
+                    continue
+                if len(line) > MAX_HEADER_LINE_BYTES:
+                    self._reader_error = "MCP header line exceeds limit"
+                    return
+                header_bytes = len(line)
+                content_length: int | None = None
+                cur_line = line
                 while True:
-                    header = stdout.readline()
-                    if header in (b"\r\n", b"\n", b""):
+                    if cur_line in (b"\r\n", b"\n"):
                         break
-                self._queue.put(stdout.read(length))
-                continue
-            if line.strip():
-                self._queue.put(line)
+                    if not cur_line or len(cur_line) > MAX_HEADER_LINE_BYTES:
+                        self._reader_error = "truncated or oversized MCP header line"
+                        return
+                    if b":" not in cur_line:
+                        self._reader_error = f"malformed MCP header: {cur_line[:64]!r}"
+                        return
+                    hname, hval = cur_line.split(b":", 1)
+                    if hname.strip().lower() == b"content-length":
+                        raw_len = hval.strip()
+                        if content_length is not None:
+                            self._reader_error = "duplicate Content-Length header"
+                            return
+                        if not _ASCII_DIGITS_RE.fullmatch(raw_len):
+                            self._reader_error = f"invalid Content-Length header: {raw_len!r}"
+                            return
+                        digits = raw_len.lstrip(b"0") or b"0"
+                        if len(digits) > 10:
+                            self._reader_error = f"Content-Length out of bounds: {raw_len!r}"
+                            return
+                        content_length = int(digits)
+                        if content_length < 0 or content_length > MAX_FRAME_BYTES:
+                            self._reader_error = f"Content-Length out of bounds: {content_length}"
+                            return
+                    cur_line = stdout.readline(MAX_HEADER_LINE_BYTES + 1)
+                    header_bytes += len(cur_line)
+                    if header_bytes > MAX_HEADER_BYTES:
+                        self._reader_error = "MCP headers exceed limit"
+                        return
+                if content_length is None:
+                    self._reader_error = "missing Content-Length header"
+                    return
+                frame = self._read_exact(stdout, content_length)
+                if frame is None:
+                    self._reader_error = f"truncated MCP frame (expected {content_length} bytes)"
+                    return
+                if content_length:
+                    self._queue.put(frame)
+        except Exception as exc:  # noqa: BLE001 - propagate crash to waiting request()
+            self._reader_error = f"mcp reader failed: {exc}"
+        finally:
+            self._queue.put(b"")
 
     def _send(self, payload: dict) -> None:
         stdin = self.proc.stdin
@@ -85,32 +158,38 @@ class StdioMcpClient(_McpClientBase):
         stdin.flush()
 
     def notify(self, method: str, params: dict) -> None:
-        self._send({"jsonrpc": "2.0", "method": method, "params": params})
+        with self._io_lock:
+            self._send({"jsonrpc": "2.0", "method": method, "params": params})
 
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
-        self._id += 1
-        ident = self._id
-        self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params or {}})
         import time
 
-        deadline = time.monotonic() + float(timeout)
-        while time.monotonic() < deadline:
-            remaining = max(0.05, deadline - time.monotonic())
-            try:
-                raw = self._queue.get(timeout=min(0.2, remaining))
-            except queue.Empty:
-                if self.proc.poll() is not None:
-                    raise RuntimeError(f"mcp server exited during {method}")
-                continue
-            if raw == b"":
-                raise RuntimeError(f"mcp server closed during {method}")
-            message = json.loads(raw.decode("utf-8"))
-            if message.get("id") != ident:
-                continue
-            if "error" in message:
-                raise RuntimeError(json.dumps(message["error"]))
-            return message.get("result")
-        raise TimeoutError(method)
+        with self._io_lock:
+            if self._reader_error:
+                raise RuntimeError(self._reader_error)
+            self._id += 1
+            ident = self._id
+            self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params or {}})
+            deadline = time.monotonic() + float(timeout)
+            while time.monotonic() < deadline:
+                remaining = max(0.05, deadline - time.monotonic())
+                try:
+                    raw = self._queue.get(timeout=min(0.2, remaining))
+                except queue.Empty:
+                    if self._reader_error:
+                        raise RuntimeError(self._reader_error)
+                    if self.proc.poll() is not None:
+                        raise RuntimeError(f"mcp server exited during {method}")
+                    continue
+                if raw == b"":
+                    raise RuntimeError(self._reader_error or f"mcp server closed during {method}")
+                message = json.loads(raw.decode("utf-8"))
+                if message.get("id") != ident:
+                    continue
+                if "error" in message:
+                    raise RuntimeError(json.dumps(message["error"]))
+                return message.get("result")
+            raise TimeoutError(method)
 
     def close(self) -> None:
         if self.proc.poll() is None:
@@ -127,6 +206,7 @@ class HttpMcpClient(_McpClientBase):
         self.entry = expand_env_vars(entry)
         self.url = str(self.entry["url"])
         self.session_id = ""
+        self._io_lock = threading.Lock()
         timeout = int(self.entry.get("startupTimeoutSec") or 20)
         self.request(
             "initialize",
@@ -148,7 +228,88 @@ class HttpMcpClient(_McpClientBase):
             headers["Mcp-Session-Id"] = self.session_id
         return headers
 
+    @staticmethod
+    def _cert_spki_pin(der_cert: bytes) -> str:
+        """Compute RFC 7469 SHA-256 SPKI pin from DER X.509 certificate (stdlib ASN.1 walk)."""
+
+        def _tlv(buf: bytes, pos: int) -> tuple[int, int, int, int]:
+            if pos + 2 > len(buf):
+                raise ValueError("truncated DER header")
+            tag = buf[pos]
+            length = buf[pos + 1]
+            hdr = 2
+            if length == 0x80:
+                raise ValueError("indefinite-length DER not allowed")
+            if length & 0x80:
+                n = length & 0x7F
+                if pos + 2 + n > len(buf):
+                    raise ValueError("truncated DER length")
+                length = int.from_bytes(buf[pos + 2 : pos + 2 + n], "big")
+                hdr = 2 + n
+            end = pos + hdr + length
+            if end > len(buf):
+                raise ValueError("truncated DER element")
+            return tag, pos, pos + hdr, end
+
+        cert_tag, _, cert_body, cert_end = _tlv(der_cert, 0)
+        if cert_tag != 0x30 or cert_end != len(der_cert):
+            raise ValueError("invalid X.509 certificate envelope")
+        tbs_tag, _, tbs_body, tbs_end = _tlv(der_cert, cert_body)
+        if tbs_tag != 0x30 or tbs_end > cert_end:
+            raise ValueError("invalid X.509 tbsCertificate")
+        cur = tbs_body
+        if cur >= tbs_end:
+            raise ValueError("truncated X.509 tbsCertificate")
+        tag, _, _, nxt = _tlv(der_cert, cur)
+        if tag == 0xA0:  # optional explicit [0] version
+            cur = nxt
+        for _ in range(5):  # serial, sigAlg, issuer, validity, subject
+            if cur >= tbs_end:
+                raise ValueError("truncated X.509 tbsCertificate field")
+            _, _, _, cur = _tlv(der_cert, cur)
+        if cur >= tbs_end:
+            raise ValueError("missing X.509 subjectPublicKeyInfo")
+        spki_tag, spki_start, _, spki_end = _tlv(der_cert, cur)
+        if spki_tag != 0x30 or spki_end > tbs_end:
+            raise ValueError("invalid X.509 subjectPublicKeyInfo")
+        digest = hashlib.sha256(der_cert[spki_start:spki_end]).digest()
+        return "sha256/" + base64.b64encode(digest).decode("ascii")
+
+    def _pinned_post(self, payload: dict, timeout: float, pin: str) -> tuple[str, bytes]:
+        if not SPKI_PIN_RE.fullmatch(pin):
+            raise RuntimeError("invalid spkiPin format (expected sha256/<44-char-base64>)")
+        parsed = urllib.parse.urlparse(self.url)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise RuntimeError("spkiPin requires an https:// URL")
+        ctx = ssl.create_default_context()
+        conn = http.client.HTTPSConnection(parsed.hostname, parsed.port or 443, timeout=timeout, context=ctx)
+        try:
+            conn.connect()
+            der = conn.sock.getpeercert(binary_form=True) if conn.sock is not None else None
+            if not der:
+                raise RuntimeError("missing peer TLS certificate for SPKI pin check")
+            actual = self._cert_spki_pin(der)
+            if not secrets.compare_digest(actual, pin):
+                raise RuntimeError("SPKI pin mismatch")
+            target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+            conn.request("POST", target, body=json.dumps(payload).encode("utf-8"), headers=self._headers())
+            response = conn.getresponse()
+            session = response.getheader("Mcp-Session-Id") or ""
+            content_type = response.getheader("Content-Type") or ""
+            body = response.read()
+            if response.status >= 400:
+                detail = body.decode("utf-8", "replace")
+                raise RuntimeError(detail or f"HTTP {response.status}")
+            if session:
+                self.session_id = session
+            return content_type, body
+        finally:
+            conn.close()
+
     def _post(self, payload: dict, timeout: float) -> tuple[str, bytes]:
+        pin = str(self.entry.get("spkiPin") or "").strip()
+        if pin:
+            return self._pinned_post(payload, timeout, pin)
         request = urllib.request.Request(
             self.url,
             data=json.dumps(payload).encode("utf-8"),
@@ -182,13 +343,15 @@ class HttpMcpClient(_McpClientBase):
         return parsed if isinstance(parsed, list) else [parsed]
 
     def notify(self, method: str, params: dict) -> None:
-        self._post({"jsonrpc": "2.0", "method": method, "params": params}, self.entry.get("callTimeoutSec") or 30)
+        with self._io_lock:
+            self._post({"jsonrpc": "2.0", "method": method, "params": params}, self.entry.get("callTimeoutSec") or 30)
 
     def request(self, method: str, params: dict | None, timeout: float) -> Any:
-        content_type, body = self._post(
-            {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
-            timeout,
-        )
+        with self._io_lock:
+            content_type, body = self._post(
+                {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
+                timeout,
+            )
         for message in self._messages(content_type, body):
             if "error" in message:
                 raise RuntimeError(json.dumps(message["error"]))
