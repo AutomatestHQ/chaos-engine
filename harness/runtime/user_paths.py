@@ -193,6 +193,8 @@ def is_user_scoped_workspace(project: Path) -> bool:
     resolved = _safe_resolve(project)
     if (resolved / ".chaos-engine").is_dir():
         return False
+    if (resolved / ".chaos-engine-state").is_dir():
+        return False
     if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
         return True
     if os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip():
