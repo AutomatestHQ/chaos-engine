@@ -130,7 +130,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|user|opt-in|`unset`|Set to 1, with the…|[owner](../../harness/runtime/draft_skill_pr.py#L39)|
 |`CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL`|user|opt-in|`0`|When 1, true, yes,…|[owner](../../harness/runtime/plan_gate.py#L25)|
 |`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy val…|[owner](../../harness/hooks/guard_parts/02.py#L1987)|
-|`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Override delivery e…|[owner](../../harness/hooks/delegation_gate.py#L1660)|
+|`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Override delivery e…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L449)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|user|value|``|Root directory of a…|[owner](../../harness/runtime/chaosbrain_heal.py#L755)|
 |`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/00.py#L1371)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|user|opt-in|`unset`|Set to 1 to treat t…|[owner](../../harness/hooks/launch.js#L246)|
@@ -157,7 +157,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ORG_HUB`|user|opt-out|`unset`|Set to off to disab…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L49)|
 |`CHAOS_ENGINE_OVERWRITE_EDITS`|user|opt-in|`0`|Overwrite user edit…|[owner](../../installer/bootstrap_parts/05.py#L781)|
 |`CHAOS_ENGINE_OWNER_FINISH_GOAL`|user|value|`unset`|Goal string unlocki…|[owner](../../harness/runtime/task_ledger.py#L112)|
-|`CHAOS_ENGINE_PLAN_TASK`|user|value|`session`|Delegation plan tas…|[owner](../../harness/hooks/delegation_gate.py#L3481)|
+|`CHAOS_ENGINE_PLAN_TASK`|user|value|`session`|Delegation plan tas…|[owner](../../harness/hooks/delegation_gate_parts/03.py#L128)|
 |`CHAOS_ENGINE_PLATFORM`|user|value|`unset`|Overrides process.p…|[owner](../../harness/hooks/launch.js#L244)|
 |`CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION`|user|value|`unset`|Playwright MCP pack…|[owner](../../harness/runtime/mcp_cli_config.py#L28)|
 |`CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS`|user|value|`30`|Timeout in seconds…|[owner](../../harness/runtime/dependencies_parts/00.py#L87)|
@@ -165,13 +165,13 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_QUIET`|user|value|`unset`|Set to 1 to reduce…|[owner](../../installer/bootstrap_parts/00.py#L229)|
 |`CHAOS_ENGINE_RELEASE_FEED`|user|value|`unset`|Override URL for up…|[owner](../../harness/hooks/lifecycle.py#L606)|
 |`CHAOS_ENGINE_RELEASE_VERSION`|user|value|`unset`|Pin target release…|[owner](../../harness/hooks/lifecycle.py#L607)|
-|`CHAOS_ENGINE_REVIEW_CAP_LIFT`|user|opt-in|`unset`|Owner lift of the t…|[owner](../../harness/hooks/delegation_gate.py#L107)|
+|`CHAOS_ENGINE_REVIEW_CAP_LIFT`|user|opt-in|`unset`|Owner lift of the t…|[owner](../../harness/hooks/delegation_gate_parts/00.py#L107)|
 |`CHAOS_ENGINE_SHAFT_AUTO_TOOLS`|user|value|`unset`|When 1, allow autom…|[owner](../../harness/packs/shaft/sync.py#L1243)|
 |`CHAOS_ENGINE_SHAFT_FORCE`|user|opt-in|`unset`|When 1, bypass the…|[owner](../../harness/packs/shaft/provision.py#L196)|
 |`CHAOS_ENGINE_SIGNIFICANCE_CAPTURE`|user|opt-in|`unset`|Set to 1 to capture…|[owner](../../harness/runtime/significance.py#L243)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|user|opt-out|`unset`|Set to 1 to skip fi…|[owner](../../harness/hooks/entry_gate.py#L346)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|user|opt-out|`unset`|Set to 1 to skip un…|[owner](../../harness/hooks/lifecycle.py#L647)|
-|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to skip th…|[owner](../../harness/hooks/delegation_gate.py#L3347)|
+|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to skip th…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L1005)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|user|value|`256000`|Threshold below whi…|[owner](../../harness/runtime/context_budget.py#L61)|
 |`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|user|value|`7200`|Upper wall-clock sa…|[owner](../../harness/runtime/stores_parts/00.py#L1805)|
 |`CHAOS_ENGINE_STORE_WALL_SECONDS`|user|value|`900`|Base wall-clock bud…|[owner](../../harness/runtime/stores_parts/00.py#L1800)|
@@ -276,7 +276,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1748)|
 |`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1740)|
 |`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1730)|
-|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L2781)|
+|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L2047)|
 |`CE_STOP_COMPLETE`|Stop passed all gates.|[owner](../../harness/hooks/kernel_parts/00.py#L1749)|
 |`CE_STOP_INCOMPLETE`|Stop gate incomplete.|[owner](../../harness/hooks/kernel_parts/01.py#L471)|
 |`CE_TERMINAL_REPLAY`|Replayed terminal event.|[owner](../../harness/hooks/kernel_parts/01.py#L388)|

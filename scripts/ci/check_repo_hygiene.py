@@ -180,6 +180,7 @@ BUNDLE_CAP = 9500
 # 2026-12-20 (#1012/#1033/WP-02): Measured census 20055994, 157766 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (#1037): Measured census 20061772, 151988 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (PDCA k3 CI velocity & state hygiene): Measured census 20134332, 79428 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
+# 2026-12-20 (Wave 0 #1105/#1070/#1092/#1107/#1106/#1038): Measured census 20196346, 17414 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 SIZE_CAP = 15 * 1024 * 1024 + 4380 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -745,6 +746,10 @@ def quarantine_audit(root: Path) -> tuple[int, list[str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if "--shrink" in raw_argv:
+        import hygiene_shrink
+        return int(hygiene_shrink.main([a for a in raw_argv if a != "--shrink"]))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=None)
     parser.add_argument(
@@ -757,7 +762,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="also census untracked files (default: tracked only)",
     )
-    arguments = parser.parse_args(argv)
+    arguments = parser.parse_args(raw_argv)
     if arguments.schedule_core:
         paths = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
         print("true" if schedule_heavy_jobs(paths) else "false")
