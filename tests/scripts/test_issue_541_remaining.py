@@ -20,13 +20,11 @@ GUARD = hooks_root(ROOT) / "guard.py"
 NODE = ("tests/scripts/test_chaos_engine_bootstrap.py::ChaosEngineBootstrapTest::" "test_public_default_path_installs_healthy_hosts_and_local_tools")
 TEST_NAME = "test_public_default_path_installs_healthy_hosts_and_local_tools"
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def _stamp_entry(root: Path, session_id: str) -> None:
     gate = getattr(_stamp_entry, "mod", None)
@@ -34,7 +32,6 @@ def _stamp_entry(root: Path, session_id: str) -> None:
         gate = load(hooks_root(ROOT) / "entry_gate.py", "ce_entry_stamp_541")
         _stamp_entry.mod = gate
     gate.mark_entrypoint_acked(session_id, root=root)
-
 
 class Remaining541Test(unittest.TestCase):
     @classmethod
@@ -218,7 +215,6 @@ class Remaining541Test(unittest.TestCase):
             written = self.worktree.materialize(primary, session)
             self.assertEqual((session / relative).read_bytes(), payload)
             self.assertTrue(written)
-
 
 if __name__ == "__main__":
     unittest.main()

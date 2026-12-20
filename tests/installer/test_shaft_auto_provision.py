@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parents[2]
 OLD = "10.4.20261108"
 NEW = "10.4.20261112"
 
-
 def _load(name: str, relative: str):
     path = ROOT / relative
     spec = importlib.util.spec_from_file_location(name, path)
@@ -36,14 +35,12 @@ def _load(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _modules():
     boot = _load("bootstrap", "installer/bootstrap.py")
     detect = _load("ce_shaft_detect", "harness/packs/shaft/detect.py")
     sync = _load("ce_shaft_sync", "harness/packs/shaft/sync.py")
     prov = _load("ce_shaft_provision", "harness/packs/shaft/provision.py")
     return boot, detect, sync, prov
-
 
 def _pom(version: str, artifact: str = "SHAFT_ENGINE", group: str = "io.github.shafthq") -> str:
     return "\n".join(
@@ -61,10 +58,8 @@ def _pom(version: str, artifact: str = "SHAFT_ENGINE", group: str = "io.github.s
         ]
     )
 
-
 def _skill_bytes(name: str, version: str = "1") -> bytes:
     return f"---\nname: {name}\ndescription: test skill v{version}\n---\n# {name} v{version}\n".encode("utf-8")
-
 
 class _DeltaFixtureServer:
     """HTTP fixture server supporting ETag / 304 Not Modified and commit-pinned trees."""
@@ -200,7 +195,6 @@ class _DeltaFixtureServer:
             self.httpd.shutdown()
             self.httpd.server_close()
 
-
 def _healthy_fake_runner_factory(env: dict[str, str], detect_mod):
     calls: list[list[str]] = []
 
@@ -235,7 +229,6 @@ def _healthy_fake_runner_factory(env: dict[str, str], detect_mod):
         return subprocess.CompletedProcess(argv, 0, json.dumps({"status": "ok"}), "")
 
     return calls, runner
-
 
 def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(tmp_path):
     _boot, detect, _sync, _prov = _modules()
@@ -305,7 +298,6 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
     fp_b = detect.project_fingerprint(toml_proj, info=info_toml, environ={"CHAOS_ENGINE_SHAFT_SKILLS_VERSION": OLD})
     assert fp_a["digest"] != fp_b["digest"]
     assert detect.is_auto_tools_disabled({"CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "false"}) is True
-
 
 def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
     boot, detect, _sync, prov = _modules()
@@ -400,7 +392,6 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
     finally:
         server.close()
 
-
 def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
     boot, detect, sync, prov = _modules()
     commit = "3" * 40
@@ -457,7 +448,6 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
     finally:
         server.close()
 
-
 def test_offline_degradation_and_recovery(tmp_path):
     boot, detect, _sync, prov = _modules()
     home = tmp_path / "home"
@@ -506,7 +496,6 @@ def test_offline_degradation_and_recovery(tmp_path):
         assert len(calls) == 1
     finally:
         server.close()
-
 
 def test_concurrency_lock_double_checked_once(tmp_path):
     boot, detect, _sync, prov = _modules()
@@ -579,7 +568,6 @@ def test_concurrency_lock_double_checked_once(tmp_path):
     finally:
         server.close()
 
-
 def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
     _boot, detect, sync, prov = _modules()
 
@@ -629,7 +617,6 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
     spath.write_text('{"status": "provisioned"}\n', encoding="utf-8")
     assert prov.clear_project_sentinel(protected, scope="project") is True
     assert not spath.exists()
-
 
 def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
     boot, detect, _sync, _prov = _modules()
@@ -706,7 +693,6 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
                 assert len(calls) == 1
     finally:
         server.close()
-
 
 def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     boot, detect, _sync, _prov = _modules()
@@ -913,7 +899,6 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     finally:
         server.close()
 
-
 def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_path):
     """Regression: git-backed source on SHAFT_ENGINE checkout must seal shaft-core-developers with zero drift."""
     install_mod = _load("ce_install_shaft_dev", "installer/install.py")
@@ -995,7 +980,6 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
             install_mod.main()
         assert "ownership drift" not in doc_out.getvalue()
         assert "CHAOS_ENGINE_JSON" not in os.environ or os.environ["CHAOS_ENGINE_JSON"] == ""
-
 
 def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Path, monkeypatch) -> None:
     """Detect 3-arg Gradle SHAFT dep, scrub PSModulePath on Windows runner, and emit clean session line."""

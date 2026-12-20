@@ -1,6 +1,5 @@
 ## ci status economy continued
 
-
 - Before blaming your PR for a red check, check the same check on the default
   branch: a red that is also on main is drift, not your change.
 - Wait only on your own queue's PRs; another stream's open PR is not a blocker.

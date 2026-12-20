@@ -9,10 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 
 def _load():
     path = runtime_root(ROOT) / "learning_session.py"
@@ -22,7 +20,6 @@ def _load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class LearnContractTests(unittest.TestCase):
     def test_finalize_writes_completion_and_rejects_a_bad_disposition(self) -> None:
@@ -50,7 +47,6 @@ class LearnContractTests(unittest.TestCase):
             self.assertIs(False, stored["draftPrs"])
             self.assertEqual("no-durable", receipt["disposition"])
             self.assertTrue(receipt.get("digest"))
-
 
 if __name__ == "__main__":
     unittest.main()

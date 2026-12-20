@@ -15,7 +15,6 @@ import tool
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def test_brain_and_status_print_off_without_a_socket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     calls: list[str] = []
 
@@ -34,7 +33,6 @@ def test_brain_and_status_print_off_without_a_socket(tmp_path: Path, monkeypatch
     assert tool.main() == 0
     assert capsys.readouterr().out == "off\n"
     assert calls == []
-
 
 def test_pr_watch_passes_parser_argv_and_help_skips_network(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     pr_watch = importlib.import_module("runtime.pr_watch")
@@ -62,7 +60,6 @@ def test_pr_watch_passes_parser_argv_and_help_skips_network(monkeypatch: pytest.
     assert caught.value.code == 0
     assert "--until" in capsys.readouterr().out
 
-
 def test_delegation_report_prints_receipt_fields(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     record = tmp_path / "run.json"
     record.write_text(json.dumps({"wall_time": 1998, "requests": 113, "prompt_tokens": 174260, "generated_tokens": 12772, "generation_tok_s": [14, 15, 16], "max_context": 52000, "outcome": "budget-stop", }), encoding="utf-8", )
@@ -73,7 +70,6 @@ def test_delegation_report_prints_receipt_fields(tmp_path: Path, monkeypatch: py
         assert label in text
     assert "median tok/s: 15" in text
     assert "outcome: budget-stop" in text
-
 
 def test_harness_tool_py_stays_at_or_under_1700_lines() -> None:
     path = ROOT / "harness" / "tool.py"

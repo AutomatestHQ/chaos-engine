@@ -13,7 +13,6 @@ sys.path.insert(0, str(ROOT / "harness" / "hooks"))
 import _secret_sandbox_guard as ssg  # noqa: E402
 from runtime import self_modify  # noqa: E402
 
-
 def test_indirect_secret_read_and_sandbox_downgrade_guards() -> None:
     assert ssg.indirect_secret_read_reason("bash", {}, ("cat .env",))
     assert ssg.indirect_secret_read_reason("bash", {}, ("grep KEY .env.production",))
@@ -39,7 +38,6 @@ def test_indirect_secret_read_and_sandbox_downgrade_guards() -> None:
     assert ssg.sandbox_downgrade_reason(".claude/settings.json", {"content": good_push}) == ""
     assert ssg.sandbox_downgrade_reason(".grok/config.toml", {"content": "auto_allow_bash = true\n"})
     assert ssg.sandbox_downgrade_reason(r".grok\config.toml", {"patch": "+auto_allow_bash = true\n"})
-
 
 def test_stratified_split_and_holdout_overfit_rollback(tmp_path: Path) -> None:
     tasks = [{"id": f"t{i}", "set": "regression", "area": "hooks"} for i in range(10)]

@@ -10,7 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 PROTOCOL = ROOT / "PROTOCOL.md"
 
-
 def caps_from_protocol(text: str | None = None) -> dict[str, int]:
     body = text if text is not None else PROTOCOL.read_text(encoding="utf-8")
     timeout = re.search(r"timeout\s+(\d+)", body)
@@ -24,7 +23,6 @@ def caps_from_protocol(text: str | None = None) -> dict[str, int]:
         "background_wait_timeout": int(background.group(1)),
     }
 
-
 def command_line(caps: dict[str, int]) -> str:
     return (
         f"timeout {caps['timeout']} grok -p 'build me a calculator' "
@@ -33,10 +31,8 @@ def command_line(caps: dict[str, int]) -> str:
         f"--background-wait-timeout {caps['background_wait_timeout']}"
     )
 
-
 def isolated_home(arm: str) -> Path:
     return Path.home() / ".cache" / "vague-task-ab" / arm
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -54,7 +50,6 @@ def main() -> None:
         print(f"background-wait-timeout: {caps['background_wait_timeout']}")
         return
     raise SystemExit("live arm start is out of scope; pass --dry-run")
-
 
 if __name__ == "__main__":
     main()

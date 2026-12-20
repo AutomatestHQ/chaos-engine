@@ -25,14 +25,12 @@ if (ROOT / "harness").is_dir() and str(ROOT / "harness") not in sys.path:
 import design_qc  # noqa: E402
 from runtime.repo_layout import brand_root  # noqa: E402
 
-
 def _words(count: int, swap: str | None = None) -> str:
     tokens = [f"w{i}" for i in range(count)]
     tokens[7] = "Acme"
     if swap is not None:
         tokens[7] = swap
     return " ".join(tokens)
-
 
 def _ready(tmp: Path, script: str, transcript: str) -> list[str]:
     script_path = tmp / "script.txt"
@@ -43,10 +41,8 @@ def _ready(tmp: Path, script: str, transcript: str) -> list[str]:
     tokens.write_text(" ".join(["ok"] * 40), encoding="utf-8")
     return [sys.executable, str(QC), "tts", str(script_path), str(transcript_path), "--tokens", str(tokens), "--language-id", "en", "--max-wer", "0.05", ]
 
-
 def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(argv, check=False, capture_output=True, text=True)
-
 
 def test_protected_name_fails_and_plain_wer_passes(tmp_path: Path) -> None:
     script = _words(40)
@@ -59,7 +55,6 @@ def test_protected_name_fails_and_plain_wer_passes(tmp_path: Path) -> None:
     assert gated.returncode != 0
     assert "Acme" in gated.stdout and "Akme" in gated.stdout
 
-
 def test_forbidden_variant_fails_even_when_term_is_present(tmp_path: Path) -> None:
     script = _words(40) + " extra"
     transcript = _words(40) + " Akme"
@@ -69,7 +64,6 @@ def test_forbidden_variant_fails_even_when_term_is_present(tmp_path: Path) -> No
     assert result.returncode != 0
     assert "Akme" in result.stdout
 
-
 def test_fold_does_not_hide_a_protected_variant(tmp_path: Path) -> None:
     script = _words(40)
     heard = _words(40, "Akme")
@@ -78,7 +72,6 @@ def test_fold_does_not_hide_a_protected_variant(tmp_path: Path) -> None:
     result = _run(_ready(tmp_path, script, heard) + ["--fold", "akme=acme", "--protected", str(terms)])
     assert result.returncode != 0
     assert "Acme" in result.stdout and "Akme" in result.stdout
-
 
 def test_asr_provenance(tmp_path: Path) -> None:
     script = _words(40)
@@ -98,7 +91,6 @@ def test_asr_provenance(tmp_path: Path) -> None:
     assert missing.returncode != 0
     assert "provenance" in missing.stdout
 
-
 def test_help_lists_flags_and_schemas_reject_unknown_keys(tmp_path: Path) -> None:
     help_text = _run([sys.executable, str(QC), "tts", "--help"])
     assert help_text.returncode == 0
@@ -113,12 +105,10 @@ def test_help_lists_flags_and_schemas_reject_unknown_keys(tmp_path: Path) -> Non
     with pytest.raises(ValueError, match="unknown"):
         design_qc.load_asr_meta(str(meta))
 
-
 def test_voice_over_doc_states_16k_rule() -> None:
     text = (ROOT / "addons" / "design-skills" / "references" / "voice-over-tts.md").read_text(encoding="utf-8")
     assert "16 kHz" in text
     assert "float32" in text
-
 
 def test_brand_pack_hashes_and_sync() -> None:
     manifest = json.loads((PACK / "MANIFEST.json").read_text(encoding="utf-8"))
@@ -131,7 +121,6 @@ def test_brand_pack_hashes_and_sync() -> None:
     total = sum(path.stat().st_size for path in PACK.iterdir() if path.is_file())
     assert total < 100 * 1024
 
-
 def test_no_stale_assets_brand_in_design_skills() -> None:
     root = ROOT / "addons" / "design-skills"
     hits = []
@@ -141,7 +130,6 @@ def test_no_stale_assets_brand_in_design_skills() -> None:
             if "assets/brand" in text:
                 hits.append(str(path))
     assert hits == []
-
 
 def test_brand_root_prefers_existing_pack(tmp_path: Path) -> None:
     assert brand_root(ROOT) == PACK
@@ -153,7 +141,6 @@ def test_brand_root_prefers_existing_pack(tmp_path: Path) -> None:
     assert brand_root(overlay) == shipped
     with pytest.raises(FileNotFoundError):
         brand_root(tmp_path / "empty")
-
 
 def test_doctor_hash_mismatch(tmp_path: Path) -> None:
     pack = tmp_path / "brand"
@@ -169,7 +156,6 @@ def test_doctor_hash_mismatch(tmp_path: Path) -> None:
     doctor = _run([sys.executable, str(QC), "doctor"])
     payload = json.loads(doctor.stdout)
     assert payload["brand_pack"] == "pass"
-
 
 def test_launch_video_records_manifest_step() -> None:
     text = (ROOT / "addons" / "design-skills" / "references" / "launch-video.md").read_text(encoding="utf-8")

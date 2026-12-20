@@ -26,7 +26,6 @@ from runtime.repo_layout import vendor_root,  hooks_root, installer_entry, refer
 from tests.scripts.ce_installed_fixture import (READ_EVENTS, SOURCE, build_installed_project, load_module, load_unregistered, parity_hosts)
 from tests.support.io_helpers import _TD, _mk, _rt, _wt  # noqa: E402
 
-
 reflection = load_unregistered("ce_hook_reflection", hooks_root(ROOT) / "reflection.py")
 HOOK = hooks_root(ROOT) / "guard.py"
 SOURCE_HOOK = hooks_root(ROOT) / "guard.py"
@@ -43,12 +42,10 @@ _REFLECTION_LABELS = "what happened: recorded\nwhy it happened: recorded\ncontin
 _PERM_403_STDERR = "GraphQL: Resource not accessible by integration (EnablePullRequestAutoMerge)\nHTTP 403\n"
 _LEARN_PROMPT = "Run a Learning Session."
 
-
 def _out(c): return c.stdout + c.stderr
 def _env(t: str) -> dict[str, str]: return {**os.environ, "TMPDIR": t, "TEMP": t}
 def _host_env(host: str, t: str, **extra) -> dict[str, str]: return {**_env(t), "CHAOS_ENGINE_HOST": host, **extra}
 def _iso_env(t: str, **extra) -> dict[str, str]: return {**isolated_session_environment(), "TMPDIR": t, "TEMP": t, "TMP": t, **extra}
-
 
 def _ev(name: str, *, session: str | None = None, cwd=None, tool: str | None = None, cmd: str | None = None, resp=None, **extra):
     payload: dict[str, object] = {"hook_event_name": name, **extra}
@@ -64,26 +61,20 @@ def _ev(name: str, *, session: str | None = None, cwd=None, tool: str | None = N
         payload["tool_response"] = resp
     return payload
 
-
 def _post(cmd: str, session: str, *, cwd=None, tool: str = "Bash", resp=None, **extra):
     return _ev("PostToolUse", session=session, cwd=cwd, tool=tool, cmd=cmd, resp=resp, **extra)
-
 
 def _pre(cmd: str, session: str | None = None, *, cwd=None, tool: str = "Bash", **extra):
     return _ev("PreToolUse", session=session, cwd=cwd, tool=tool, cmd=cmd, **extra)
 
-
 def _stop(session: str, *, cwd=None, active: bool = False, **extra):
     return _ev("Stop", session=session, cwd=cwd, stop_hook_active=active, **extra)
-
 
 def _prompt(text: str, session: str, *, cwd=None):
     return _ev("UserPromptSubmit", session=session, cwd=cwd, prompt=text)
 
-
 def _load_learning_session():
     return load_unregistered("ce_hook_learning_session", runtime_root(ROOT) / "learning_session.py")
-
 
 def _drift_setup(temporary: str) -> tuple[Path, Path]:
     root = Path(temporary)
@@ -93,7 +84,6 @@ def _drift_setup(temporary: str) -> tuple[Path, Path]:
     _wt(installed / "reflection.py", "same\n")
     _wt(source / "reflection.py", "same\n")
     return root, source
-
 
 def _plant_guard(node: str, root: Path):
     appear = (
@@ -106,7 +96,6 @@ def _plant_guard(node: str, root: Path):
     )
     return subprocess.Popen([node, "-e", appear])  # nosec B603
 
-
 def unwrap_context(payload: dict) -> str:
     """Accept the top-level shape and hookSpecificOutput. Do not drop the text."""
     if "additionalContext" in payload:
@@ -116,9 +105,7 @@ def unwrap_context(payload: dict) -> str:
         return str(specific["additionalContext"])
     raise AssertionError(f"no additionalContext in {payload!r}")
 
-
 import functools
-
 
 @functools.lru_cache(maxsize=4)
 def _cached_git_common_dir(root: Path) -> str:
@@ -126,7 +113,6 @@ def _cached_git_common_dir(root: Path) -> str:
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
         cwd=root, capture_output=True, text=True, check=False,
     ).stdout.strip()
-
 
 def isolated_session_environment() -> dict[str, str]:
     """#6239: a SessionStart subprocess never mutates this checkout.
@@ -141,7 +127,6 @@ def isolated_session_environment() -> dict[str, str]:
     if common:
         protected.append(str(Path(common).parent))
     return {**os.environ, "CHAOS_ENGINE_PROTECTED_CHECKOUTS": os.pathsep.join(protected), "CHAOS_ENGINE_STORE_REFRESH": "0", }
-
 
 class ChaosEngineHookTest(unittest.TestCase):
     def _exec_hook(self, path: Path, event: dict[str, object], env=None):
@@ -1234,7 +1219,6 @@ process.stderr.write(result.stderr || '');
             self.assertEqual("block", payload.get("decision"))
             self.assertTrue(str(payload.get("reason", "")).casefold().startswith("learning session:"))
 
-
 class LinkedWorktreeStashGuardTest(unittest.TestCase):
     """#6223: the portable guard enforces R8 -- no mutating git stash on a shared .git."""
 
@@ -1294,7 +1278,6 @@ class LinkedWorktreeStashGuardTest(unittest.TestCase):
         self.assertIn("git stash", card)
         self.assertIn("git worktree add", card)
 
-
 class TokenEconomyWave2HookParityTest(unittest.TestCase):
     """#6173 parity rows: every host runs the same portable gate and locators."""
 
@@ -1310,7 +1293,6 @@ class TokenEconomyWave2HookParityTest(unittest.TestCase):
         with open(os.devnull, "w", encoding="utf-8") as sink:
             result = unittest.TextTestRunner(stream=sink, verbosity=0).run(unittest.defaultTestLoader.loadTestsFromTestCase(GuardReachabilityTest))
         self.assertTrue(result.wasSuccessful(), result.failures + result.errors)
-
 
 class RetrieveGateScopeTest(unittest.TestCase):
     @classmethod
@@ -1348,7 +1330,6 @@ class RetrieveGateScopeTest(unittest.TestCase):
         command = f"cat {path}"
         reason = self.gate.file_read_block_reason(project=self.project, event_name="PreToolUse", tool_name="Bash", tool_input={"command": command}, commands=(command,), session_id="index")
         self.assertIsNone(reason)
-
 
 if __name__ == "__main__":
     unittest.main()

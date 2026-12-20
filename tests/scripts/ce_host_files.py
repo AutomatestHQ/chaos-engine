@@ -16,7 +16,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import packs_root, runtime_root  # noqa: E402
 
-
 @lru_cache(maxsize=1)
 def _rendered() -> dict[str, bytes]:
     name = "ce_host_files_hosts"
@@ -30,7 +29,6 @@ def _rendered() -> dict[str, bytes]:
     rendered = hosts.desired_content(before, maven_runtime=None, project=ROOT)
     return {relative: content for relative, content in rendered.items() if isinstance(content, bytes)}
 
-
 def host_file_path(relative: str) -> Path:
     """Checkout path when it exists; otherwise a rendered copy under a cache dir."""
     path = ROOT / relative
@@ -41,7 +39,6 @@ def host_file_path(relative: str) -> Path:
     cache.write_bytes(host_file_bytes(relative))
     return cache
 
-
 def host_file_bytes(relative: str) -> bytes:
     path = ROOT / relative
     if path.is_file():
@@ -51,10 +48,8 @@ def host_file_bytes(relative: str) -> bytes:
         raise FileNotFoundError(f"{relative} is neither in the checkout nor rendered by hosts.py")
     return rendered[relative]
 
-
 def host_file_text(relative: str) -> str:
     return host_file_bytes(relative).decode("utf-8")
-
 
 def installed_overlay_text(relative: str) -> str:
     """`.chaos-engine/<relative>` when installed; else the source it is copied from."""
@@ -63,7 +58,6 @@ def installed_overlay_text(relative: str) -> str:
     if Path(relative).parts[:1] == ("packs",) and not source.is_file():
         source = _source_pack_path(Path(*Path(relative).parts[1:]))
     return (installed if installed.is_file() else source).read_text(encoding="utf-8")
-
 
 def _source_pack_path(relative: Path) -> Path:
     """`.chaos-engine/packs/<name>/x` maps to the `<dir>/ce-pack/x` it installs from."""
@@ -74,7 +68,6 @@ def _source_pack_path(relative: Path) -> Path:
         if json.loads(profile.read_text(encoding="utf-8")).get("name") == name:
             return profile.parent.joinpath(*rest)
     return packs_root(ROOT) / relative
-
 
 def host_link_targets(relative: str) -> list[Path]:
     """Markdown link targets of a host file, resolved from where it is installed.

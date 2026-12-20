@@ -12,7 +12,6 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import installer_entry, references_root, runtime_root  # noqa: E402
 
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -20,7 +19,6 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 class EvolvingPlaybookTest(unittest.TestCase):
     @classmethod
@@ -149,7 +147,6 @@ class EvolvingPlaybookTest(unittest.TestCase):
             _base, local = bootstrap.read_installed_file_index(project)
             self.assertIn("runtime/hosts.py", local)
             self.assertNotIn("runtime/entry-stamp", local)
-
 
 if __name__ == "__main__":
     unittest.main()

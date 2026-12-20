@@ -20,7 +20,6 @@ SKIP_DIRS = {
     ".memory",
 }
 
-
 def _rank(project: Path, path: Path) -> tuple[int, str]:
     relative = path.relative_to(project).as_posix()
     if path.name == "pom.xml":
@@ -30,7 +29,6 @@ def _rank(project: Path, path: Path) -> tuple[int, str]:
     else:
         group = 2
     return group, relative
-
 
 def source_bundle(project: Path, limit: int = 120_000) -> str:
     project = Path(project)

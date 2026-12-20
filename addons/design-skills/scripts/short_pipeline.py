@@ -27,7 +27,6 @@ WCAG_V07_MIN_RATIO = 7.0
 HOOK_PROBES_S = (0.8, 1.5, 1.7)
 MAX_BROLL_CLIP_S = 3.0
 
-
 def _hex_to_rgb(color: str) -> tuple[float, float, float]:
     h = color.strip().lstrip("#")
     if len(h) == 3:
@@ -36,18 +35,15 @@ def _hex_to_rgb(color: str) -> tuple[float, float, float]:
         raise ValueError(f"invalid hex color: {color!r}")
     return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))  # type: ignore[return-value]
 
-
 def _relative_luminance(rgb: tuple[float, float, float]) -> float:
     lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
     return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-
 
 def wcag_contrast(fg_hex: str, bg_rgb: tuple[float, float, float]) -> float:
     l1 = _relative_luminance(_hex_to_rgb(fg_hex))
     l2 = _relative_luminance(bg_rgb)
     hi, lo = max(l1, l2), min(l1, l2)
     return (hi + 0.05) / (lo + 0.05)
-
 
 def autotune_caption_scrim(
     *,
@@ -67,7 +63,6 @@ def autotune_caption_scrim(
     comp = scrim_rgb
     return {"alpha": 1.0, "contrast_ratio": round(wcag_contrast(text_hex, comp), 2), "passes": False}
 
-
 def verify_hook_continuity(cues: list[dict[str, Any]], *, safe_y_min: int = SAFE_ZONE_Y_MIN, safe_y_max: int = SAFE_ZONE_Y_MAX) -> list[str]:
     """Verify hook/caption chrome visibility inside 1080x1920 safe zone at 0.8s, 1.5s, 1.7s."""
     errors: list[str] = []
@@ -80,7 +75,6 @@ def verify_hook_continuity(cues: list[dict[str, Any]], *, safe_y_min: int = SAFE
         if not active:
             errors.append(f"hook-continuity-gap at t={probe_t}s inside y=[{safe_y_min},{safe_y_max}]")
     return errors
-
 
 def validate_broll_manifest(manifest: dict[str, Any]) -> list[str]:
     """Enforce <= 3.0s fair-use clip duration cap, visual transform, and commercial/fair-use license ledger."""
@@ -95,7 +89,6 @@ def validate_broll_manifest(manifest: dict[str, Any]) -> list[str]:
         if not str(clip.get("license") or "").strip():
             errors.append(f"clip {idx}: missing license ledger entry")
     return errors
-
 
 def prevalidate_short_plan(
     *,
@@ -126,7 +119,6 @@ def prevalidate_short_plan(
         "safe_zone": {"width": 1080, "height": 1920, "y_min": SAFE_ZONE_Y_MIN, "y_max": SAFE_ZONE_Y_MAX},
     }
 
-
 def _audit_storyboard(spec: dict[str, Any]) -> list[str]:
     import importlib.util
 
@@ -147,15 +139,12 @@ def _audit_storyboard(spec: dict[str, Any]) -> list[str]:
         raise
     return mod.audit_short_storyboard_spec(spec)
 
-
-
 DRIVE_API_BASE = "https://www.googleapis.com"
 OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
 RESUMABLE_CHUNK_BYTES = 16 * 1024 * 1024
 MIN_CALLOUT_DWELL_S = 2.4
-
 
 def parse_drive_id(url_or_id: str) -> str:
     s = (url_or_id or "").strip()
@@ -166,7 +155,6 @@ def parse_drive_id(url_or_id: str) -> str:
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,}", s):
         return s
     raise ValueError(f"Could not extract Google Drive ID from: {url_or_id!r}")
-
 
 def find_bundled_client_secret(explicit_path: str = "", search_roots: list[Path] | None = None) -> Path | None:
     candidates: list[Path] = [Path(explicit_path).expanduser()] if explicit_path else []
@@ -180,7 +168,6 @@ def find_bundled_client_secret(explicit_path: str = "", search_roots: list[Path]
     ])
     return next((c for c in candidates if c.is_file()), None)
 
-
 def oauth_preflight_diagnostics(project_id: str) -> str:
     if not project_id:
         return ""
@@ -190,7 +177,6 @@ def oauth_preflight_diagnostics(project_id: str) -> str:
         f"  Enable Google Drive API: "
         f"https://console.cloud.google.com/apis/library/drive.googleapis.com?project={project_id}"
     )
-
 
 def interactive_oauth_login(
     client_secret_json: Path,
@@ -257,7 +243,6 @@ def interactive_oauth_login(
     save_to.write_text(json.dumps(saved, indent=2), encoding="utf-8")
     os.chmod(save_to, 0o600)
     return {"saved": saved, "access_token": tok.get("access_token", ""), "diagnostics": diag}
-
 
 class DriveFolderClient:
     """Pure-stdlib Google Drive REST v3 Cloud-to-Temp-to-Cloud folder lifecycle manager."""
@@ -361,7 +346,6 @@ class DriveFolderClient:
             shutil.rmtree(workdir, ignore_errors=True)
         return {"uploaded": uploaded, "folderRename": renamed, "cleanedTemp": cleanup}
 
-
 def build_audio_only_stem_args(src_media: Path, dst_m4a: Path, duration_s: float = 55.0) -> list[str]:
     """Build FFmpeg args with mandatory -vn so embedded .mp4 cover-art video streams never bloat .m4a BGM stems."""
     fade_out = max(0.5, duration_s - 1.8)
@@ -370,7 +354,6 @@ def build_audio_only_stem_args(src_media: Path, dst_m4a: Path, duration_s: float
         "-af", f"afade=t=in:st=0:d=0.08,afade=t=out:st={fade_out:.2f}:d=1.8,loudnorm=I=-16:TP=-1.5:LRA=9",
         "-c:a", "aac", "-b:a", "256k", "-ar", "48000", str(dst_m4a),
     ]
-
 
 def audit_studio_master_v7_guards(
     *,
@@ -397,7 +380,6 @@ def audit_studio_master_v7_guards(
             errors.append(f"sprite {idx}: rough 2-frame ping-pong loop forbidden; use one-shot >=3-frame micro-acting sequence")
     return errors
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--brand-kit", type=Path, required=False, default=None)
@@ -420,7 +402,6 @@ def main(argv: list[str] | None = None) -> int:
     res = prevalidate_short_plan(brand_kit=bk, cues=cues, broll_manifest=broll, fps=a.fps)
     print(json.dumps(res, indent=2))
     return 2 if res["status"] == "FAIL" else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

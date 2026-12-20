@@ -26,7 +26,6 @@ import runtime.retrieve as rt  # noqa: E402
 import runtime.retro_distill as rd  # noqa: E402
 import runtime.stores as st  # noqa: E402
 
-
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(cwd), *args],
@@ -34,7 +33,6 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         check=True,
     )
-
 
 def _init_repo(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
@@ -45,7 +43,6 @@ def _init_repo(path: Path) -> Path:
     _git(path, "add", "README.md")
     _git(path, "commit", "-m", "init")
     return path
-
 
 class TestSpecs960To966(unittest.TestCase):
     def test_index_and_required_references_exist(self) -> None:
@@ -76,7 +73,6 @@ class TestSpecs960To966(unittest.TestCase):
         prov = (ROOT / "addons/artcraft-suite/references/ai-asset-provenance.md").read_text(encoding="utf-8")
         self.assertIn("PROVENANCE.md", prov)
         self.assertIn("image-to-image", prov)
-
 
 class TestRetroDistill968(unittest.TestCase):
     def test_dedupe_scrub_and_pillar_routing(self) -> None:
@@ -307,7 +303,6 @@ class TestRetroDistill968(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(sym_proc.returncode, 2)
-
 
 class TestHooksAndStores969(unittest.TestCase):
     def test_help_invocation_and_regex_literals_not_flagged(self) -> None:
@@ -692,7 +687,6 @@ class TestHooksAndStores969(unittest.TestCase):
                 cell_mod._FACTOR_ENV.clear()
                 cell_mod._FACTOR_ENV.update(prev_env)
 
-
 class Mega862And870To872Tests(unittest.TestCase):
     def test_862_tool_leading_project_flag_valid_and_invalid(self) -> None:
         from tests.scripts.ce_installed_fixture import load_module as _load_m
@@ -793,7 +787,6 @@ class Mega862And870To872Tests(unittest.TestCase):
             (fx / "source.md").write_text("[ok](target.md#real-heading)\n[bad-anchor](target.md#nope)\n[bad-line](target.md#L99)\n", encoding="utf-8")
             errs = hyg.markdown_fragment_failures(fx, paths=(fx / "source.md",))
             self.assertEqual(2, len(errs), errs)
-
 
 if __name__ == "__main__":
     unittest.main()

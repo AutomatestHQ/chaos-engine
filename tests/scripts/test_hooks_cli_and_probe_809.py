@@ -19,7 +19,6 @@ from harness.runtime import identity_audit, user_layer
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL_PY = REPO_ROOT / "harness" / "tool.py"
 
-
 def _isolated_env(tmp_path: Path, **extra: str) -> tuple[dict[str, str], Path, Path, Path]:
     home = tmp_path / "home"
     data = tmp_path / "data"
@@ -36,7 +35,6 @@ def _isolated_env(tmp_path: Path, **extra: str) -> tuple[dict[str, str], Path, P
         **extra,
     }
     return env, home, data, state
-
 
 def test_default_install_writes_no_cursor_or_grok_hooks_and_none_writes_zero_hooks(
     tmp_path: Path, monkeypatch,
@@ -75,7 +73,6 @@ def test_default_install_writes_no_cursor_or_grok_hooks_and_none_writes_zero_hoo
     assert not (home2 / ".cursor" / "hooks.json").exists()
     assert not (home2 / ".codex" / "hooks.json").exists()
 
-
 def test_probe_refuses_blocking_launcher_and_leaves_files_untouched(tmp_path: Path) -> None:
     home = tmp_path / "home"
     bad_payload = tmp_path / "bad_payload"
@@ -89,7 +86,6 @@ def test_probe_refuses_blocking_launcher_and_leaves_files_untouched(tmp_path: Pa
     assert probe["failedHost"] == "cursor"
     assert probe["failedShape"] == "a_echo_with_id"
     assert not (home / ".cursor" / "hooks.json").exists()
-
 
 def test_upgrade_from_c8b8938_keeps_foreign_hooks_and_strips_unselected(
     tmp_path: Path, monkeypatch,
@@ -128,7 +124,6 @@ def test_upgrade_from_c8b8938_keeps_foreign_hooks_and_strips_unselected(
     assert not any("launch.py" in c for c in cmds)
     receipt = json.loads((data / "user-receipt.json").read_text(encoding="utf-8"))
     assert "cursor" in receipt["removedHooks"]
-
 
 def test_doctor_identity_four_states_and_incident_repro(tmp_path: Path, monkeypatch) -> None:
     home = tmp_path / "home"
@@ -177,7 +172,6 @@ def test_doctor_identity_four_states_and_incident_repro(tmp_path: Path, monkeypa
     assert doc_fail["components"]["identity:cursor"]["identityState"] == "recovery-required"
     assert doc_fail["status"] == "recovery-required"
 
-
 def test_hooks_cli_status_disable_enable_and_promote(tmp_path: Path) -> None:
     env, home, data, state = _isolated_env(tmp_path)
     proj = tmp_path / "proj"
@@ -223,7 +217,6 @@ def test_hooks_cli_status_disable_enable_and_promote(tmp_path: Path) -> None:
     dis_closed = subprocess.run([py314, str(TOOL_PY), "hooks", "disable", "--host", "cursor", "--code", "abcd"], env=no_secret_env, capture_output=True, text=True)
     assert dis_closed.returncode == 2
     assert not (data / "hooks.disabled.cursor").exists()
-
 
 def test_940_heal_user_scope_hookscli_exclusion_recovery_and_handoff(tmp_path: Path) -> None:
     """#940: Antigravity hook path, HooksCLI exclusion, T3->T0 heal, heal_user_scope, and handoff prompt."""
@@ -296,7 +289,6 @@ def test_940_heal_user_scope_hookscli_exclusion_recovery_and_handoff(tmp_path: P
         )
         assert "CLAUDE.md" in heal_prompt.stdout
 
-
 def _load_bootstrap():
     spec = importlib.util.spec_from_file_location("ce_boot_943", REPO_ROOT / "installer" / "bootstrap.py")
     assert spec is not None and spec.loader is not None
@@ -304,7 +296,6 @@ def _load_bootstrap():
     sys.modules["ce_boot_943"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 @pytest.mark.parametrize(
     "name,row,expected_non_actionable",
@@ -355,7 +346,6 @@ def test_943_actionability_predicate_parity_and_report_invariant(
         assert "needs attention)" in report
         assert f"{name} " in report or "Needs attention:" in report
         assert "Fix:" in report or "Needs attention:" in report
-
 
 def test_943_pre_probe_vs_post_probe_identity_telemetry_and_handoff(tmp_path: Path) -> None:
     """#943: pre-probe weak telemetry is superseded by hooksProbe.probedAt; post-probe stays visible."""

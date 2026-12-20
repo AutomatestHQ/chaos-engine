@@ -17,7 +17,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
     sys.path.insert(0, str(_HARNESS))
 from runtime.repo_layout import installer_entry, runtime_root, tool_entry  # noqa: E402
 
-
 def _repo_path(relative: str) -> Path:
     if relative == "tool.py":
         return tool_entry(ROOT)
@@ -26,7 +25,6 @@ def _repo_path(relative: str) -> Path:
     if relative.startswith("runtime/"):
         return runtime_root(ROOT) / relative.removeprefix("runtime/")
     return ROOT / relative
-
 
 def _load(name: str, relative: str):
     path = _repo_path(relative)
@@ -38,11 +36,9 @@ def _load(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _git(cwd: Path, *args: str) -> str:
     completed = subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=cwd, check=True, capture_output=True, text=True)
     return completed.stdout.strip()
-
 
 class _TimeoutPolicy:
     HEAL_PROMPT = "heal"
@@ -58,7 +54,6 @@ class _TimeoutPolicy:
 
     def user_skill_collision_error(self) -> None:
         return None
-
 
 class RetrieveFixes257258Test(unittest.TestCase):
     @classmethod
@@ -358,7 +353,6 @@ Unrelated line.
             with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(empty_data)}, clear=False):
                 os.environ.pop("CHAOS_ENGINE_USER_PAYLOAD", None)
                 self.assertIsNone(self.retrieve._tool_py(isolated))
-
 
 if __name__ == "__main__":
     unittest.main()

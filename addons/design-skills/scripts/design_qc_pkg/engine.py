@@ -31,10 +31,8 @@ PASS, FAIL, USAGE, SKIPPED = 0, 1, 2, 4
 FLAG = "flag"  # advisory: status=flag, exit 0 (never a hard fail)
 STATUS = {PASS: "pass", FAIL: "fail", USAGE: "error", SKIPPED: "skipped"}
 
-
 class Skip(Exception):
     """A required external tool is unavailable."""
-
 
 def report(check: str, code: int | str, **details: object) -> int:
     if code == FLAG or code == "flag":
@@ -43,17 +41,14 @@ def report(check: str, code: int | str, **details: object) -> int:
     print(json.dumps({"check": check, "status": STATUS[code], **details}, sort_keys=True))
     return code
 
-
 def need(tool: str) -> str:
     found = shutil.which(tool)
     if not found:
         raise Skip(f"{tool} not found on PATH")
     return found
 
-
 def run(command: list[str], timeout: float | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout)  # nosec B603 - list argv, no shell.
-
 
 def ffprobe(path: str) -> dict:
     result = run([need("ffprobe"), "-v", "error", "-print_format", "json", "-show_streams", "-show_format", path])
@@ -61,13 +56,11 @@ def ffprobe(path: str) -> dict:
         raise ValueError(f"ffprobe failed: {result.stderr.strip()}")
     return json.loads(result.stdout)
 
-
 def video_stream(probe: dict) -> dict:
     for stream in probe.get("streams", []):
         if stream.get("codec_type") == "video":
             return stream
     raise ValueError("no video stream")
-
 
 def decode_raw(path: str, output_args: list[str]) -> bytes:
     """Decode a media file to raw bytes on stdout (pcm or rawvideo)."""
@@ -77,14 +70,12 @@ def decode_raw(path: str, output_args: list[str]) -> bytes:
         raise ValueError(f"ffmpeg decode failed: {result.stderr.decode(errors='replace').strip()[-400:]}")
     return result.stdout
 
-
 def ffmpeg_filter_log(path: str, filters: str, audio: bool = False) -> str:
     flag = "-af" if audio else "-vf"
     result = run([need("ffmpeg"), "-hide_banner", "-nostats", "-i", path, flag, filters, "-f", "null", "-"])
     if result.returncode != 0:
         raise ValueError(f"ffmpeg failed: {result.stderr.strip()[-400:]}")
     return result.stderr
-
 
 # ---------------------------------------------------------------- color
 def hex_rgb(value: str) -> tuple[float, float, float]:
@@ -95,18 +86,15 @@ def hex_rgb(value: str) -> tuple[float, float, float]:
         raise ValueError(f"not a hex color: {value}")
     return tuple(int(text[i:i + 2], 16) / 255 for i in (0, 2, 4))  # type: ignore[return-value]
 
-
 def luminance(rgb: tuple[float, float, float]) -> float:
     def channel(c: float) -> float:
         return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
     r, g, b = (channel(c) for c in rgb)
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
-
 def contrast_ratio(a: str, b: str) -> float:
     la, lb = sorted((luminance(hex_rgb(a)), luminance(hex_rgb(b))), reverse=True)
     return (la + 0.05) / (lb + 0.05)
-
 
 def lab(value: str) -> tuple[float, float, float]:
     """Convert an sRGB hex colour to CIE L*a*b* (D65)."""
@@ -121,7 +109,6 @@ def lab(value: str) -> tuple[float, float, float]:
     fx, fy, fz = (t ** (1 / 3) if t > 216 / 24389 else (24389 / 27 * t + 16) / 116 for t in xyz)
     return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
 
-
 def cmd_skin(args: argparse.Namespace) -> int:
     """Skin patches sampled from two sources (a:b hex) differ by at most --max Lab points (CIE76)."""
     results, failed = [], False
@@ -132,7 +119,6 @@ def cmd_skin(args: argparse.Namespace) -> int:
         failed |= not ok
         results.append({"pair": pair, "delta_e": delta, "ok": ok})
     return report("skin", FAIL if failed else PASS, max=args.max, results=results)
-
 
 def cmd_contrast(args: argparse.Namespace) -> int:
     """Pairs as fg:bg[:kind] where kind is text (4.5), large (3) or ui (3)."""
@@ -154,10 +140,8 @@ def cmd_contrast(args: argparse.Namespace) -> int:
         results.append({"pair": pair, "ratio": ratio, "min": minimum.get(kind, 4.5), "ok": ok})
     return report("contrast", FAIL if failed else PASS, results=results)
 
-
 # ---------------------------------------------------------------- captions
 TIME = re.compile(r"(\d+):(\d\d):(\d\d)[,.](\d{3})")
-
 
 def seconds(stamp: str) -> float:
     match = TIME.search(stamp)
@@ -165,7 +149,6 @@ def seconds(stamp: str) -> float:
         raise ValueError(f"bad timestamp: {stamp}")
     h, m, s, ms = (int(x) for x in match.groups())
     return h * 3600 + m * 60 + s + ms / 1000
-
 
 def parse_cues(text: str) -> list[dict]:
     cues = []
@@ -178,7 +161,6 @@ def parse_cues(text: str) -> list[dict]:
         body = [re.sub(r"<[^>]+>", "", line) for line in lines[timing + 1:]]
         cues.append({"start": seconds(start), "end": seconds(end.strip().split(" ")[0]), "lines": body})
     return cues
-
 
 def cmd_captions(args: argparse.Namespace) -> int:
     cues = parse_cues(Path(args.file).read_text(encoding="utf-8"))
@@ -212,11 +194,9 @@ def cmd_captions(args: argparse.Namespace) -> int:
             problems.append(f"script coverage {coverage:.2%}")
     return report("captions", FAIL if problems else PASS, cues=len(cues), problems=problems)
 
-
 # ---------------------------------------------------------------- words
 def words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9']+", text.lower())
-
 
 def word_error_rate(reference: list[str], hypothesis: list[str]) -> float:
     if not reference:
@@ -229,7 +209,6 @@ def word_error_rate(reference: list[str], hypothesis: list[str]) -> float:
         previous = current
     return previous[-1] / len(reference)
 
-
 def parse_folds(items: list[str]) -> list[tuple[str, str]]:
     """`heard=meant` pairs: known ASR mishearings of the same spoken word."""
     pairs = []
@@ -239,7 +218,6 @@ def parse_folds(items: list[str]) -> list[tuple[str, str]]:
             raise ValueError(f"fold must be heard=meant: {item}")
         pairs.append((heard.strip().lower(), meant.strip().lower()))
     return pairs
-
 
 def char_error_rate(reference: str, hypothesis: str) -> float:
     """Arabic-friendly CER (Levenshtein over characters, spaces kept)."""
@@ -259,13 +237,10 @@ def char_error_rate(reference: str, hypothesis: str) -> float:
         prev = cur
     return prev[-1] / len(ref)
 
-
 def tokenizer_unk_rate(tokens: list[str], *, unk_token: str = "<unk>") -> float:
     if not tokens:
         return 0.0
     return sum(1 for t in tokens if t == unk_token or t.lower() == "unk") / len(tokens)
-
-
 
 # Common English sentence-starters / greetings — not proper nouns (L96 / Designer L4).
 _SENTENCE_START_DENYLIST = frozenset(
@@ -290,7 +265,6 @@ _SENTENCE_START_DENYLIST = frozenset(
         "let", "lets", "ok", "okay",
     }
 )
-
 
 def extract_proper_nouns(script: str) -> list[str]:
     """
@@ -331,7 +305,6 @@ def extract_proper_nouns(script: str) -> list[str]:
         out.append(noun)
     return out
 
-
 def proper_noun_misses(script: str, transcript: str, nouns: list[str]) -> list[str]:
     """Return proper nouns from *nouns* present in script but missing in transcript."""
     missing: list[str] = []
@@ -345,13 +318,11 @@ def proper_noun_misses(script: str, transcript: str, nouns: list[str]) -> list[s
             missing.append(n)
     return missing
 
-
 def fold(text: str, folds: list[tuple[str, str]]) -> str:
     folded = text.lower()
     for heard, meant in folds:
         folded = re.sub(r"\b" + re.escape(heard) + r"\b", meant, folded)
     return folded
-
 
 PROTECTED_TERM_KEYS = frozenset({"term", "forbidden_variants"})
 ASR_META_KEYS = frozenset({
@@ -366,12 +337,10 @@ BRAND_PACK_FILES = (
     "palette.json",
 )
 
-
 def _object_keys(payload: object, label: str) -> dict:
     if not isinstance(payload, dict):
         raise ValueError(f"{label}: expected a JSON object")
     return payload
-
 
 def load_protected_terms(path: str) -> list[dict]:
     """terms.json: a list of {term, forbidden_variants}. Unknown keys fail closed."""
@@ -394,7 +363,6 @@ def load_protected_terms(path: str) -> list[dict]:
         terms.append({"term": term, "forbidden_variants": variants})
     return terms
 
-
 def load_asr_meta(path: str) -> dict:
     """asr.json provenance. Unknown keys fail closed. Not proof the audio was decoded that way."""
     row = _object_keys(json.loads(Path(path).read_text(encoding="utf-8")), "asr meta")
@@ -405,7 +373,6 @@ def load_asr_meta(path: str) -> dict:
             + (f"; unknown {sorted(extra)}" if extra else "")
         )
     return row
-
 
 def asr_meta_problems(meta: dict) -> list[str]:
     """16 kHz mono is the expected ASR input. Self-reported; a provenance gate, not proof."""
@@ -420,10 +387,8 @@ def asr_meta_problems(meta: dict) -> list[str]:
         problems.append(f"asr channels {channels} != 1 (mono required; provenance, not proof)")
     return problems
 
-
 def _raw_words(text: str) -> list[tuple[str, int]]:
     return [(match.group(0), match.start()) for match in re.finditer(r"[A-Za-z0-9']+", text)]
-
 
 def protected_term_problems(script: str, transcript: str, terms: list[dict]) -> list[str]:
     """Exact protected names before fold substitutions. A fold must not hide a variant.
@@ -455,13 +420,11 @@ def protected_term_problems(script: str, transcript: str, terms: list[dict]) -> 
                 problems.append(f"protected {term} forbidden {variant}")
     return problems
 
-
 def brand_pack_dir() -> Path:
     """Pack next to this add-on. The facade execs this file as design_qc.py."""
     here = Path(__file__).resolve()
     addon = here.parents[2] if here.name == "engine.py" else here.parent.parent
     return addon / "brand"
-
 
 def brand_pack_status(pack: Path | None = None) -> str:
     """pass, missing, or hash-mismatch against MANIFEST.json."""
@@ -485,7 +448,6 @@ def brand_pack_status(pack: Path | None = None) -> str:
         if not name or not expect or not target.is_file() or sha256(target) != expect:
             return "hash-mismatch"
     return "pass"
-
 
 def cmd_tts(args: argparse.Namespace) -> int:
     """Gate on WER/CER + L93/L96 ASR intelligibility (speaker alone is not enough)."""
@@ -569,10 +531,8 @@ def cmd_tts(args: argparse.Namespace) -> int:
         asr_meta=bool(asr_path) or require_asr,
     )
 
-
 # ---------------------------------------------------------------- narration text
 STOP = frozenset("a an the and or to of in it is for with on so its that this".split())
-
 
 def load_lines(path: str, spoken: bool = False) -> dict[str, str]:
     """Script lines as id -> text from {"lines": [...]}, a mapping, or plain text (one line per id).
@@ -595,7 +555,6 @@ def load_lines(path: str, spoken: bool = False) -> dict[str, str]:
         return str(value)
     return {str(key): text(value) for key, value in data.items()}
 
-
 def compare_line(reference: list[str], hypothesis: list[str]) -> tuple[list[str], list[str]]:
     """Dropped content words, and repeats the script does not contain."""
     joined = "".join(hypothesis)
@@ -606,7 +565,6 @@ def compare_line(reference: list[str], hypothesis: list[str]) -> tuple[list[str]
     scripted = {a for a, b in zip(reference, reference[1:]) if a == b}
     repeated = [b for a, b in zip(hypothesis, hypothesis[1:]) if a == b and a not in STOP and a not in scripted]
     return dropped, repeated
-
 
 def cmd_vowords(args: argparse.Namespace) -> int:
     """Per-line transcript versus the one source string of that line."""
@@ -622,7 +580,6 @@ def cmd_vowords(args: argparse.Namespace) -> int:
         lines.append({"id": line_id, "dropped": dropped, "repeated": repeated})
     return report("vowords", FAIL if failed else PASS, lines=lines)
 
-
 CLI_SYNTAX = {
     "flag": r"(?<![\w-])--?[A-Za-z][\w-]*",
     "backtick": r"`",
@@ -632,7 +589,6 @@ CLI_SYNTAX = {
 }
 SPACED_LETTERS = re.compile(r"\b[A-Z]\b(?:[ \t]+[A-Z]\b)+")
 VOWELS = "aeiouyɑɐɒæɔəɘɚɛɜɝɞɨɪʊʉʌʏøœɤɯᵻː"
-
 
 def phoneme_repeats(text: str, ipa: str) -> list[str]:
     """Word joins where an open final syllable meets the same vowel (after an optional glide)."""
@@ -647,7 +603,6 @@ def phoneme_repeats(text: str, ipa: str) -> list[str]:
             pairs.append(f"{names[index]} {names[index + 1]}")
     return pairs
 
-
 def lint_line(line_id: str, text: str, ipa: str | None, allow: set[str]) -> list[str]:
     hits = [f"{line_id}: cli {kind} in spoken text" for kind, pattern in CLI_SYNTAX.items() if re.search(pattern, text)]
     hits += [f"{line_id}: spaced letters '{m.group(0)}' (write {m.group(0).replace(' ', '-')})"
@@ -658,7 +613,6 @@ def lint_line(line_id: str, text: str, ipa: str | None, allow: set[str]) -> list
         hits += [f"{line_id}: phoneme repeat '{pair}'" for pair in phoneme_repeats(text, ipa) if pair not in allow]
     return hits
 
-
 def cmd_ttslint(args: argparse.Namespace) -> int:
     """Narration written for the ear: no literal CLI syntax, no merged repeats."""
     lines = load_lines(args.script, spoken=True)
@@ -666,7 +620,6 @@ def cmd_ttslint(args: argparse.Namespace) -> int:
     allow = {item.lower() for item in args.allow}
     hits = [hit for line_id, text in lines.items() for hit in lint_line(line_id, text, phonemes.get(line_id), allow)]
     return report("ttslint", FAIL if hits else PASS, lines=len(lines), hits=hits)
-
 
 def cmd_holds(args: argparse.Namespace) -> int:
     """On-screen text needs words/3 seconds plus 0.5 s of hold time."""
@@ -679,7 +632,6 @@ def cmd_holds(args: argparse.Namespace) -> int:
         if hold + 1e-6 < needed:
             problems.append(f"{scene.get('id', '?')}: hold {hold:.2f}s < {needed:.2f}s")
     return report("holds", FAIL if problems else PASS, problems=problems)
-
 
 # ---------------------------------------------------------------- brief / manifest
 def cmd_brief(args: argparse.Namespace) -> int:
@@ -701,14 +653,12 @@ def cmd_brief(args: argparse.Namespace) -> int:
         problems.append(f"total {total:.1f}s not within 5% of {target}s")
     return report("brief", FAIL if problems else PASS, scenes=len(scenes), total=total, problems=problems)
 
-
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
 
 def cmd_manifest(args: argparse.Namespace) -> int:
     path = Path(args.manifest)
@@ -727,7 +677,6 @@ def cmd_manifest(args: argparse.Namespace) -> int:
             problems.append(f"{name}: no sha256")
     return report("manifest", FAIL if problems else PASS, assets=len(data.get("assets", [])), problems=problems)
 
-
 # ---------------------------------------------------------------- lint
 UNSLOP = {
     "gradient-text": r"background-clip\s*:\s*text",
@@ -741,7 +690,6 @@ EASING = {
     "inline-cubic-bezier": r"cubic-bezier\(",
 }
 LINT_SUFFIXES = {".css", ".scss", ".html", ".htm", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".mdx"}
-
 
 # Tailwind default spacing scale, in px (0.25rem = 4px). [Npx] on this set is not arbitrary.
 TAILWIND_SPACING_PX = frozenset({
@@ -759,13 +707,11 @@ _NAMED_RGB = {
     "red": (255, 0, 0), "blue": (0, 0, 255), "green": (0, 128, 0), "orange": (255, 165, 0), "purple": (128, 0, 128),
 }
 
-
 def lint_files(root: str) -> list[Path]:
     base = Path(root)
     if base.is_file():
         return [base]
     return [p for p in base.rglob("*") if p.suffix in LINT_SUFFIXES and p.is_file()]
-
 
 def lint(check: str, root: str, rules: dict[str, str], allow: list[str]) -> int:
     files = lint_files(root)
@@ -779,10 +725,8 @@ def lint(check: str, root: str, rules: dict[str, str], allow: list[str]) -> int:
                     hits.append(f"{file}:{number} {rule}")
     return report(check, FAIL if hits else PASS, files=len(files), hits=hits)
 
-
 def _blank_allowed(text: str) -> str:
     return "\n".join("" if "design-qc: allow" in line else line for line in text.splitlines())
-
 
 def _parse_color(token: str) -> tuple[int, int, int] | None:
     hex_match = re.search(r"#([0-9a-fA-F]{3,8})\b", token)
@@ -806,7 +750,6 @@ def _parse_color(token: str) -> tuple[int, int, int] | None:
     if named:
         return _NAMED_RGB[named.group(1).lower()]
     return None
-
 
 def _shadow_is_coloured_glow(value: str) -> bool:
     parts: list[str] = []
@@ -838,7 +781,6 @@ def _shadow_is_coloured_glow(value: str) -> bool:
             return True
     return False
 
-
 def _hue_degrees(rgb: tuple[int, int, int]) -> float | None:
     red, green, blue = (channel / 255 for channel in rgb)
     high, low = max(red, green, blue), min(red, green, blue)
@@ -851,7 +793,6 @@ def _hue_degrees(rgb: tuple[int, int, int]) -> float | None:
     else:
         hue = (red - green) / (high - low) + 4
     return hue * 60
-
 
 def _colors_in(text: str) -> list[tuple[int, int, int]]:
     found: list[tuple[int, int, int]] = []
@@ -867,11 +808,9 @@ def _colors_in(text: str) -> list[tuple[int, int, int]]:
         found.append(_NAMED_RGB[match.group(1).lower()])
     return found
 
-
 def _hue_distance(left: float, right: float) -> float:
     delta = abs(left - right) % 360
     return min(delta, 360 - delta)
-
 
 def _line_has_hue_wash(line: str) -> bool:
     for match in re.finditer(r"(?:linear|radial|conic)-gradient\(", line, re.IGNORECASE):
@@ -890,7 +829,6 @@ def _line_has_hue_wash(line: str) -> bool:
                     return True
     return False
 
-
 def _is_pictograph(char: str) -> bool:
     code = ord(char)
     return (
@@ -899,7 +837,6 @@ def _is_pictograph(char: str) -> bool:
         or 0x2600 <= code <= 0x27BF
         or 0x1F1E6 <= code <= 0x1F1FF
     )
-
 
 def _hover_transform_over_one(line: str) -> bool:
     for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", line):
@@ -910,7 +847,6 @@ def _hover_transform_over_one(line: str) -> bool:
             if float(scale.group(1)) > 1:
                 return True
     return False
-
 
 def extra_unslop(path: Path, raw: str, allow: list[str]) -> list[str]:
     """Named slop hits beyond the original line patterns. An allow comment drops that line."""
@@ -943,7 +879,6 @@ def extra_unslop(path: Path, raw: str, allow: list[str]) -> list[str]:
             add(line, "ui-emoji")
     return hits
 
-
 def cmd_unslop(args: argparse.Namespace) -> int:
     files = lint_files(args.path)
     hits: list[str] = []
@@ -957,7 +892,6 @@ def cmd_unslop(args: argparse.Namespace) -> int:
                     hits.append(f"{file}:{number} {rule}")
         hits.extend(extra_unslop(file, raw, args.allow))
     return report("unslop", FAIL if hits else PASS, files=len(files), hits=hits)
-
 
 _RTL_DECLARE = re.compile(
     r"dir\s*=\s*['\"]rtl['\"]|\[dir\s*=\s*rtl\]|lang\s*=\s*['\"]ar['\"]",
@@ -980,13 +914,11 @@ _EASTERN_DIGIT = re.compile(r"[\u0660-\u0669\u06F0-\u06F9]")
 _SIGNED_OR_PERCENT = re.compile(r"[+\-]\d|(?:\d|[\u0660-\u0669\u06F0-\u06F9])\s*[%٪]")
 _HTML_ROOT = re.compile(r"<html\b([^>]*)>", re.IGNORECASE)
 
-
 def _blank_regions(text: str, pattern: re.Pattern[str]) -> str:
     def repl(match: re.Match[str]) -> str:
         return "".join("\n" if char == "\n" else " " for char in match.group(0))
 
     return pattern.sub(repl, text)
-
 
 def _rtl_prose(text: str) -> str:
     """Drop isolates, code, and tags. Newlines stay so line numbers still match."""
@@ -994,7 +926,6 @@ def _rtl_prose(text: str) -> str:
     masked = _blank_regions(masked, re.compile(r"[\u2066\u2067\u2068][^\u2069]*\u2069"))
     masked = _blank_regions(masked, re.compile(r"<(script|style|code|pre)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL))
     return re.sub(r"<[^>]+>", " ", masked)
-
 
 def rtl_hits(path: Path, raw: str, allow: list[str]) -> list[str]:
     text = _blank_allowed(raw)
@@ -1028,7 +959,6 @@ def rtl_hits(path: Path, raw: str, allow: list[str]) -> list[str]:
             add(number, "unisolated-sign")
     return hits
 
-
 def cmd_rtlcss(args: argparse.Namespace) -> int:
     files = lint_files(args.path)
     hits: list[str] = []
@@ -1037,10 +967,8 @@ def cmd_rtlcss(args: argparse.Namespace) -> int:
         hits.extend(rtl_hits(file, raw, args.allow))
     return report("rtlcss", FAIL if hits else PASS, files=len(files), hits=hits)
 
-
 def cmd_easing(args: argparse.Namespace) -> int:
     return lint("easing", args.path, EASING, args.allow)
-
 
 # ---------------------------------------------------------------- media
 def cmd_loudness(args: argparse.Namespace) -> int:
@@ -1064,7 +992,6 @@ def cmd_loudness(args: argparse.Namespace) -> int:
     if args.max_lra is not None and lra > args.max_lra:
         problems.append(f"LRA {lra} LU above {args.max_lra}")
     return report("loudness", FAIL if problems else PASS, integrated=integrated, lra=lra, true_peak=peak, problems=problems)
-
 
 def parse_trace_headers_nclx(t: str) -> dict[str, int]:
     """Parse AVC VUI color flags from `ffmpeg -bsf:v trace_headers`."""
@@ -1134,7 +1061,6 @@ def cmd_colortags(args: argparse.Namespace) -> int:
         problems = compare_container_vs_bitstream(stream, trace)
     return report("colortags", FAIL if problems else PASS, problems=problems, **({"bitstream_vui": trace, "color_only": True} if getattr(args, "color_only", False) else {}))
 
-
 def level_violations(log: str, limit: int = 5) -> list[dict]:
     """First frames outside BT.709 legal luma 16-235, with their timestamps."""
     found = []
@@ -1151,7 +1077,6 @@ def level_violations(log: str, limit: int = 5) -> list[dict]:
                 break
     return found
 
-
 def cmd_levels(args: argparse.Namespace) -> int:
     log = ffmpeg_filter_log(args.file, "signalstats,metadata=mode=print")
     lows = [float(x) for x in re.findall(r"YMIN=([\d.]+)", log)]
@@ -1167,16 +1092,13 @@ def cmd_levels(args: argparse.Namespace) -> int:
     return report("levels", FAIL if problems else PASS, ymin=ymin, ymax=ymax, problems=problems,
                   violations=level_violations(log) if problems else [])
 
-
 def ratio(text: str) -> float:
     num, _, den = str(text).partition("/")
     return float(num) / float(den or 1) if float(den or 1) else 0.0
 
-
 PRESETS = {
     "1080p": (1920, 1080), "2160p": (3840, 2160), "vertical": (1080, 1920), "vertical-2160": (2160, 3840),
 }
-
 
 def cmd_delivery(args: argparse.Namespace) -> int:
     probe = ffprobe(args.file)
@@ -1204,7 +1126,6 @@ def cmd_delivery(args: argparse.Namespace) -> int:
         problems.append(f"audio sample rate {audio[0].get('sample_rate')}")
     return report("delivery", FAIL if problems else PASS, fps=round(fps, 3), problems=problems)
 
-
 def cmd_blackfreeze(args: argparse.Namespace) -> int:
     log = ffmpeg_filter_log(args.file, f"blackdetect=d={args.min}:pix_th=0.10,freezedetect=n=-60dB:d={args.min}")
     blacks = re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", log)
@@ -1217,7 +1138,6 @@ def cmd_blackfreeze(args: argparse.Namespace) -> int:
     problems += [f"freeze at {s}s" for s in freezes if free(float(s))]
     return report("blackfreeze", FAIL if problems else PASS, problems=problems)
 
-
 def runs(flags: list[bool]) -> list[tuple[int, int]]:
     """Half-open index ranges where flags are true."""
     found, start = [], None
@@ -1228,7 +1148,6 @@ def runs(flags: list[bool]) -> list[tuple[int, int]]:
             found.append((start, index))
             start = None
     return found
-
 
 def static_spans(frames: list[bytes], fps: float, thresh: float, max_s: float,
                  allow: list[tuple[float, float]]) -> tuple[list[dict], float]:
@@ -1244,7 +1163,6 @@ def static_spans(frames: list[bytes], fps: float, thresh: float, max_s: float,
         anchor = end
     return spans, round(longest, 2)
 
-
 def cmd_static(args: argparse.Namespace) -> int:
     """Visually static stretches: no 32x18 grid cell changes against the window start (a sub-pixel push-in is not static)."""
     grid = "scale='if(gt(iw,ih),32,18)':'if(gt(iw,ih),18,32)':flags=area,format=gray"
@@ -1256,8 +1174,6 @@ def cmd_static(args: argparse.Namespace) -> int:
     allow = [tuple(float(x) for x in span.split("-")) for span in args.allow]
     spans, longest = static_spans(frames, args.fps, args.thresh, args.max, allow)  # type: ignore[arg-type]
     return report("static", FAIL if spans else PASS, spans=spans, longest_static_s=longest, max_s=args.max)
-
-
 
 def cmd_renderfresh(args: argparse.Namespace) -> int:
     """L46: fix-round mp4 must change sha256 vs prior; REUSE_MP4 fails the gate."""
@@ -1298,9 +1214,7 @@ def cmd_renderfresh(args: argparse.Namespace) -> int:
         note="mp4 sha256 differs from prior round",
     )
 
-
 HOP_S, SPEECH_DBFS = 0.02, -45.0
-
 
 def mask_overlaps(placed: list[tuple[int, list[bool]]], hop: float) -> list[dict]:
     """Time ranges where two or more placed speech masks are active."""
@@ -1314,7 +1228,6 @@ def mask_overlaps(placed: list[tuple[int, list[bool]]], hop: float) -> list[dict
     flags = [counts.get(i, 0) >= 2 for i in range(max(counts) + 1)]
     return [{"start": round(a * hop, 2), "end": round(b * hop, 2)} for a, b in runs(flags)]
 
-
 def speech_mask(path: str) -> list[bool]:
     """20 ms frames whose RMS is above -45 dBFS."""
     samples = array("h")
@@ -1325,8 +1238,6 @@ def speech_mask(path: str) -> list[bool]:
         power = sum(x * x for x in samples[i:i + hop]) / hop
         mask.append(10 * math.log10(power / 32768 ** 2 + 1e-12) > SPEECH_DBFS)
     return mask
-
-
 
 def _speech_end_s(path: str, explicit: float | None) -> float | None:
     if explicit is not None:
@@ -1339,7 +1250,6 @@ def _speech_end_s(path: str, explicit: float | None) -> float | None:
         if active:
             last = (index + 1) * HOP_S
     return last
-
 
 def cmd_frozentail(args: argparse.Namespace) -> int:
     """L47: frame-diff last N s and any span after speech ends; static = FAIL."""
@@ -1387,7 +1297,6 @@ def cmd_frozentail(args: argparse.Namespace) -> int:
         hits=hits,
         note="trim to speech end plus a short natural tail when frozen",
     )
-
 
 def cmd_motionstill(args: argparse.Namespace) -> int:
     """Still-span + end-hold gate (a2e motion_check idea; own implementation).
@@ -1441,13 +1350,11 @@ def cmd_motionstill(args: argparse.Namespace) -> int:
         note="max still <=3s; end-hold required; no idle float to game the meter",
     )
 
-
 def _wardrobe_spec_hits(spec: dict) -> list[str]:
     """Missing required wardrobe spec keys."""
     required = ("garment", "sleeve", "buttons_closed", "colour")
     missing = [key for key in required if key not in spec]
     return [f"spec-missing:{','.join(missing)}"] if missing else []
-
 
 def _wardrobe_button_hits(index: int, row: dict, spec: dict) -> list[str]:
     """Aggregate and per-button wardrobe hits for one sample."""
@@ -1486,7 +1393,6 @@ def _wardrobe_button_hits(index: int, row: dict, spec: dict) -> list[str]:
                     )
     return hits
 
-
 def _wardrobe_observation_hits(
     observations: list,
     spec: dict,
@@ -1509,11 +1415,8 @@ def _wardrobe_observation_hits(
             hits.append(f"sample[{index}]:sleeve-drift:{row.get('sleeve')}")
     return hits
 
-
-
 _REAL_REF_KINDS = frozenset({"real_photo", "yt_frame", "real_audio"})
 _BANNED_REF_KINDS = frozenset({"ai_still", "ai_speech", "prior_generation", "ai"})
-
 
 def _likenessvoice_ref_hits(axis: str, refs: list) -> list[str]:
     """Require real-source provenance on every likeness/voice ref (L60)."""
@@ -1541,7 +1444,6 @@ def _likenessvoice_ref_hits(axis: str, refs: list) -> list[str]:
             hits.append(f"{label}-missing-source")
     return hits
 
-
 def _likenessvoice_axis_hits(axis: str, block: object) -> list[str]:
     """FAIL closed on missing/doubt/fail for one likeness or voice axis."""
     hits: list[str] = []
@@ -1563,7 +1465,6 @@ def _likenessvoice_axis_hits(axis: str, block: object) -> list[str]:
         hits.append(f"{axis}-bad-verdict:{verdict}")
     return hits
 
-
 def _likenessvoice_obs_hits(obs: dict) -> list[str]:
     """Independent + blind + dual-axis hits for digital-human acceptance."""
     hits: list[str] = []
@@ -1578,7 +1479,6 @@ def _likenessvoice_obs_hits(obs: dict) -> list[str]:
     hits.extend(_likenessvoice_axis_hits("likeness", obs.get("likeness")))
     hits.extend(_likenessvoice_axis_hits("voice", obs.get("voice")))
     return hits
-
 
 def cmd_likenessvoice(args: argparse.Namespace) -> int:
     """L56: blind likeness + voice vs real refs; fresh independent reviewer."""
@@ -1617,9 +1517,6 @@ def cmd_likenessvoice(args: argparse.Namespace) -> int:
         note="fresh independent reviewer; blind likeness+voice; any doubt=FAIL",
     )
 
-
-
-
 def _ytprecheck_load(obs_path: object) -> tuple[dict | None, list[str], str | None]:
     """Load ytprecheck observations; return (raw, hits, error)."""
     if not obs_path:
@@ -1635,7 +1532,6 @@ def _ytprecheck_load(obs_path: object) -> tuple[dict | None, list[str], str | No
         return None, ["bad-observations"], "observations must be an object"
     return raw, [], None
 
-
 def _ytprecheck_matches_list(search: dict) -> tuple[list, list[str]]:
     """Normalize matches list; return (matches, hits)."""
     matches = search.get("matches")
@@ -1644,7 +1540,6 @@ def _ytprecheck_matches_list(search: dict) -> tuple[list, list[str]]:
     if not isinstance(matches, list):
         return [], ["bad-matches"]
     return matches, []
-
 
 def _ytprecheck_allow_hits(raw: dict, matches: list) -> list[str]:
     """Hits for allow_replace vs existing Studio matches."""
@@ -1664,7 +1559,6 @@ def _ytprecheck_allow_hits(raw: dict, matches: list) -> list[str]:
         return [f"allow-yt-id-not-in-matches:{allow_id}"]
     return []
 
-
 def _ytprecheck_match_hits(raw: dict) -> tuple[list[str], int]:
     """Score Studio search matches / allow_replace."""
     hits: list[str] = []
@@ -1675,7 +1569,6 @@ def _ytprecheck_match_hits(raw: dict) -> tuple[list[str], int]:
     hits.extend(match_hits)
     hits.extend(_ytprecheck_allow_hits(raw, matches))
     return hits, len(matches)
-
 
 def cmd_ytprecheck(args: argparse.Namespace) -> int:
     """L57: Studio search before upload; existing matches fail closed."""
@@ -1691,11 +1584,9 @@ def cmd_ytprecheck(args: argparse.Namespace) -> int:
         note="search Studio before upload; dups fail closed",
     )
 
-
 def _ytid_row_needs_id(unit: dict) -> bool:
     status = str(unit.get("status") or unit.get("state") or "").strip().lower()
     return status in {"scheduled", "uploaded", "public", "live", "published"}
-
 
 def cmd_ytidbackfill(args: argparse.Namespace) -> int:
     """L58: scheduled/uploaded rows must carry a non-empty yt_id."""
@@ -1725,7 +1616,6 @@ def cmd_ytidbackfill(args: argparse.Namespace) -> int:
         checked=checked,
         note="backfill yt_id after every schedule; no stale nulls",
     )
-
 
 def cmd_retainmp4(args: argparse.Namespace) -> int:
     """L59: keep final mp4 until public URL proof exists."""
@@ -1767,17 +1657,13 @@ def cmd_retainmp4(args: argparse.Namespace) -> int:
         note="keep final mp4 until public URL proof",
     )
 
-
-
 def _norm_title(value: object) -> str:
     return " ".join(str(value or "").casefold().split())
-
 
 def _window_of(unit: dict) -> tuple[str, str]:
     start = str(unit.get("start") or unit.get("window_start") or unit.get("src_start") or "")
     end = str(unit.get("end") or unit.get("window_end") or unit.get("src_end") or "")
     return start.strip(), end.strip()
-
 
 def cmd_scheduledup(args: argparse.Namespace) -> int:
     """L61: title+window dup vs live inventory before rebuild/schedule."""
@@ -1836,7 +1722,6 @@ def cmd_scheduledup(args: argparse.Namespace) -> int:
         "scheduledup", PASS, hits=[], matches=matches,
         note="dup vs live inventory before rebuild/schedule",
     )
-
 
 def cmd_wardrobe(args: argparse.Namespace) -> int:
     """L48: wardrobe gate — ref first, collar crop, button counts, 0.5 s samples."""
@@ -1899,7 +1784,6 @@ def cmd_wardrobe(args: argparse.Namespace) -> int:
         note="ref first; collar crop; count buttons; sample every 0.5s",
     )
 
-
 def cmd_rendermeta(args: argparse.Namespace) -> int:
     """L50: meta.render_rev / sha must match the current render bytes."""
     target = Path(args.file)
@@ -1941,11 +1825,9 @@ def cmd_rendermeta(args: argparse.Namespace) -> int:
         note="regenerate meta on every render; bind rev+sha to file bytes",
     )
 
-
 _G6_BLOCKED_TOKENS = frozenset({
     "blocked", "block", "fail", "failed", "yes", "y", "1", "true",
 })
-
 
 def _extendfeas_g6_value(unit: dict) -> object:
     """Return the first present G6 / price-block field on a unit row."""
@@ -1954,13 +1836,11 @@ def _extendfeas_g6_value(unit: dict) -> object:
             return unit.get(key)
     return None
 
-
 def _extendfeas_dup_value(unit: dict) -> object:
     """Return dup_multiple or legacy dup on a unit row."""
     if unit.get("dup_multiple") is not None:
         return unit.get("dup_multiple")
     return unit.get("dup")
-
 
 def _extendfeas_row_hits(unit: dict, min_dup: float) -> tuple[list[str], object, object]:
     """Score one inventory unit; return (hits, dup, g6)."""
@@ -1978,7 +1858,6 @@ def _extendfeas_row_hits(unit: dict, min_dup: float) -> tuple[list[str], object,
         if blocked:
             row_hits.append("g6-blocked")
     return row_hits, dup, g6
-
 
 def cmd_extendfeas(args: argparse.Namespace) -> int:
     """
@@ -2011,12 +1890,10 @@ def cmd_extendfeas(args: argparse.Namespace) -> int:
         note="feasibility before slot; dup>=3x; G6 clear",
     )
 
-
 def vo_entries(edl: dict) -> list[dict]:
     audio = edl.get("audio", [])
     flagged = [item for item in audio if item.get("vo")]
     return sorted(flagged or [item for item in audio if not item.get("duck")], key=lambda item: float(item["at"]))
-
 
 def entry_duration(item: dict, base: Path, edl_only: bool) -> float:
     if "dur" in item:
@@ -2024,7 +1901,6 @@ def entry_duration(item: dict, base: Path, edl_only: bool) -> float:
     if edl_only:
         raise ValueError(f"{item.get('src')}: --edl-only needs dur on every VO entry")
     return float(ffprobe(str(base / item["src"]))["format"]["duration"])
-
 
 def cmd_vooverlap(args: argparse.Namespace) -> int:
     """Narration lines never overlap: edit-list gap plus per-line speech masks."""
@@ -2045,7 +1921,6 @@ def cmd_vooverlap(args: argparse.Namespace) -> int:
     return report("vooverlap", FAIL if failed else PASS, lines=len(lines), gap=args.gap, edl_overlaps=edl_overlaps,
                   audio_overlaps=audio_overlaps, audio_checked=not args.edl_only)
 
-
 def cmd_idle(args: argparse.Namespace) -> int:
     """Run ASR and full QC only on a quiet machine: 1-minute load per CPU at or below the limit."""
     if not hasattr(os, "getloadavg"):
@@ -2059,14 +1934,12 @@ def cmd_idle(args: argparse.Namespace) -> int:
             return report("idle", FAIL, load_per_cpu=load, max_load=args.max_load)
         time.sleep(min(5.0, max(deadline - time.monotonic(), 0.0)))
 
-
 def cmd_silence(args: argparse.Namespace) -> int:
     log = ffmpeg_filter_log(args.file, f"silencedetect=n={args.noise}dB:d={args.max}", audio=True)
     starts = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", log)]
     allowed = [tuple(float(x) for x in span.split("-")) for span in args.allow]
     problems = [f"silence at {s:.2f}s" for s in starts if not any(lo - 0.05 <= s <= hi for lo, hi in allowed)]
     return report("silence", FAIL if problems else PASS, problems=problems)
-
 
 def cmd_ssim(args: argparse.Namespace) -> int:
     result = run([need("ffmpeg"), "-hide_banner", "-nostats", "-i", args.file, "-i", args.reference,
@@ -2077,13 +1950,11 @@ def cmd_ssim(args: argparse.Namespace) -> int:
     score = float(match.group(1))
     return report("ssim", PASS if score >= args.min else FAIL, ssim=score, min=args.min)
 
-
 def has_libvmaf() -> bool:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return False
     return "libvmaf" in run([ffmpeg, "-hide_banner", "-filters"]).stdout
-
 
 def cmd_vmaf(args: argparse.Namespace) -> int:
     if not has_libvmaf():
@@ -2095,7 +1966,6 @@ def cmd_vmaf(args: argparse.Namespace) -> int:
         raise ValueError("vmaf failed")
     score = float(match.group(1))
     return report("vmaf", PASS if score >= args.min else FAIL, vmaf=score, min=args.min)
-
 
 def cmd_flash(args: argparse.Namespace) -> int:
     """Approximate WCAG 2.3.1: count large average-luma swings per second."""
@@ -2111,7 +1981,6 @@ def cmd_flash(args: argparse.Namespace) -> int:
         worst = max(worst, sum(1 for t in events[i:] if t < start + 1.0) // 2)
     return report("flash", FAIL if worst > 3 else PASS, max_flashes_per_second=worst)
 
-
 def cmd_noisefloor(args: argparse.Namespace) -> int:
     def floor(path: str) -> float:
         log = ffmpeg_filter_log(path, "astats=metadata=0:reset=0", audio=True)
@@ -2122,7 +1991,6 @@ def cmd_noisefloor(args: argparse.Namespace) -> int:
     before, after = floor(args.before), floor(args.after)
     gain = round(before - after, 2)
     return report("noisefloor", PASS if gain >= args.min_gain else FAIL, before=before, after=after, gain_db=gain)
-
 
 def gap_mask(lines: list[dict], total: float, margin: float, allow: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """Spans of the timeline that are neither narration (+margin) nor allowed (fades, deliberate sounds)."""
@@ -2135,7 +2003,6 @@ def gap_mask(lines: list[dict], total: float, margin: float, allow: list[tuple[f
     if cursor < total:
         spans.append((cursor, total))
     return [(a, b) for a, b in spans if b - a > 0]
-
 
 def cmd_gapfloor(args: argparse.Namespace) -> int:
     """Noise floor (RMS dBFS) of a mix in the gaps between narration lines (#6706): a bed or hum shows here."""
@@ -2160,7 +2027,6 @@ def cmd_gapfloor(args: argparse.Namespace) -> int:
     return report("gapfloor", status, gap_seconds=seconds, floor_dbfs=floor, max_dbfs=args.max,
                   spans=len(spans))
 
-
 def cmd_image(args: argparse.Namespace) -> int:
     stream = video_stream(ffprobe(args.file))
     problems = []
@@ -2174,24 +2040,18 @@ def cmd_image(args: argparse.Namespace) -> int:
         problems.append("svg has no <title>")
     return report("image", FAIL if problems else PASS, problems=problems)
 
-
-
 # ---------------------------------------------------------------- layout
 def _right(b: dict) -> float:
     return float(b["x"]) + float(b["w"])
 
-
 def _bottom(b: dict) -> float:
     return float(b["y"]) + float(b["h"])
-
 
 def _baseline(b: dict) -> float:
     return float(b.get("baseline", _bottom(b)))
 
-
 def _spread(values: list[float]) -> float:
     return max(values) - min(values) if values else 0.0
-
 
 def _check_baselines(data: dict, box, tol: float) -> list[str]:
     out = []
@@ -2200,7 +2060,6 @@ def _check_baselines(data: dict, box, tol: float) -> list[str]:
         if spread > tol:
             out.append(f"baselines {','.join(row)}: spread {spread:.1f}px")
     return out
-
 
 def _check_mixed(data: dict, box, tol: float) -> list[str]:
     out = []
@@ -2212,7 +2071,6 @@ def _check_mixed(data: dict, box, tol: float) -> list[str]:
             out.append(f"mixed-script {','.join(ids)}: baseline offset {spread:.1f}px > {limit:g}px")
     return out
 
-
 def _check_brackets(data: dict, box, tol: float) -> list[str]:
     out = []
     for bracket in data.get("brackets", []):
@@ -2221,7 +2079,6 @@ def _check_brackets(data: dict, box, tol: float) -> list[str]:
         if abs(float(b["x"]) - first) > tol or abs(_right(b) - last) > tol:
             out.append(f"{bracket['id']}: spans {b['x']}-{_right(b):.1f}, steps {first:.1f}-{last:.1f}")
     return out
-
 
 def _check_gutters(data: dict, box, tol: float) -> list[str]:
     out = []
@@ -2233,7 +2090,6 @@ def _check_gutters(data: dict, box, tol: float) -> list[str]:
             out.append(f"gutters {','.join(group['ids'])}: {[round(g, 1) for g in gaps]}")
     return out
 
-
 def _check_clearance(data: dict, box, clearance: float) -> list[str]:
     out = []
     for pair in data.get("clearance", []):
@@ -2244,13 +2100,11 @@ def _check_clearance(data: dict, box, clearance: float) -> list[str]:
             out.append(f"{pair['text']} in {pair['box']}: clearance {least:.1f}px")
     return out
 
-
 def _centre_offset(inner: dict, outer: dict, axis: str) -> float:
     if axis == "x":
         return (float(inner["x"]) + float(inner["w"]) / 2) - (float(outer["x"]) + float(outer["w"]) / 2)
     ink = float(inner["h"]) - float(inner.get("descender", 0))
     return (float(inner["y"]) + ink / 2) - (float(outer["y"]) + float(outer["h"]) / 2)
-
 
 def _check_centre(data: dict, box, tol: float) -> list[str]:
     out = []
@@ -2260,7 +2114,6 @@ def _check_centre(data: dict, box, tol: float) -> list[str]:
         if abs(offset) > tol:
             out.append(f"{item['id']}: off-centre {offset:+.1f}px on {axis}")
     return out
-
 
 def layout_problems(data: dict, tol: float, clearance: float) -> list[str]:
     """Measured alignment checks on element boxes {id: {x, y, w, h[, baseline, descender]}}."""
@@ -2273,13 +2126,11 @@ def layout_problems(data: dict, tol: float, clearance: float) -> list[str]:
     return (_check_baselines(data, box, tol) + _check_mixed(data, box, tol) + _check_brackets(data, box, tol)
             + _check_gutters(data, box, tol) + _check_clearance(data, box, clearance) + _check_centre(data, box, tol))
 
-
 def cmd_layout(args: argparse.Namespace) -> int:
     """Shared baselines, bracket spans, equal gutters, inner clearance, optical centring (safe zones: safezones)."""
     data = json.loads(Path(args.boxes).read_text(encoding="utf-8"))
     problems = layout_problems(data, args.tol, args.clearance)
     return report("layout", FAIL if problems else PASS, elements=len(data.get("elements", [])), problems=problems)
-
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     tools = ["ffmpeg", "ffprobe", "node", "npx", "vhs", "ttyd", "manim", "whisper-cli", "tesseract", "pwsh",
@@ -2292,25 +2143,21 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                   brand_pack=pack,
                   note="media checks skip without ffmpeg/ffprobe; optional tools unlock their cards")
 
-
 # ---------------------------------------------------------------- round-3 picture and capture gates
 def video_rate(path: str) -> float:
     num, _, den = video_stream(ffprobe(path)).get("r_frame_rate", "30/1").partition("/")
     return float(num) / float(den or 1)
-
 
 def frame_std(frame: bytes) -> float:
     count = len(frame)
     mean = sum(frame) / count
     return math.sqrt(max(sum(value * value for value in frame) / count - mean * mean, 0.0))
 
-
 def flat_runs(stds: list[float], fps: float, edge: float, limit: float) -> list[dict]:
     """Runs of solid frames (luma std below `limit`) outside the first and last `edge` seconds."""
     head, tail = round(edge * fps), len(stds) - round(edge * fps)
     flags = [head <= i < tail and std < limit for i, std in enumerate(stds)]
     return [{"start": round(a / fps, 2), "frames": b - a} for a, b in runs(flags)]
-
 
 def cmd_flatframes(args: argparse.Namespace) -> int:
     """Solid frames at cuts: a fade-to-void dip or an empty card before its first element."""
@@ -2322,7 +2169,6 @@ def cmd_flatframes(args: argparse.Namespace) -> int:
     found = flat_runs(stds, fps, args.edge, args.std)
     return report("flatframes", FAIL if found else PASS, runs=found, frames=len(stds), edge_s=args.edge)
 
-
 def segment_seconds(segment: dict) -> float:
     if "hold" in segment:
         return float(segment["hold"])
@@ -2330,10 +2176,8 @@ def segment_seconds(segment: dict) -> float:
         return (float(segment["src"][1]) - float(segment["src"][0])) / float(segment.get("speed", 1.0))
     return 0.0
 
-
 def hold_limit(segment: dict, plain: float, stepped: float) -> float:
     return stepped if len(segment.get("marks", [])) >= 2 or segment.get("scroll") else plain
-
 
 def cmd_contenthold(args: argparse.Namespace) -> int:
     """EDL holds: plain holds up to --plain s, holds with 2+ stepping marks or a scroll up to --stepped s."""
@@ -2351,7 +2195,6 @@ def cmd_contenthold(args: argparse.Namespace) -> int:
         clip_start += float(clip.get("dur", now))
     return report("contenthold", FAIL if over else PASS, holds=count, over_limit=over)
 
-
 def screen_text(claim: dict, base: Path, video: str | None) -> str:
     if "screen" in claim:
         return str(claim["screen"])
@@ -2367,7 +2210,6 @@ def screen_text(claim: dict, base: Path, video: str | None) -> str:
     finally:
         frame.unlink(missing_ok=True)
 
-
 def check_claim(claim: dict, screen: str) -> dict:
     lines = [line.strip() for line in screen.splitlines()]
 
@@ -2378,14 +2220,12 @@ def check_claim(claim: dict, screen: str) -> dict:
     return {"id": claim.get("id", "?"), "t": claim.get("t"), "ok": not missing and not unexpected,
             "missing": missing, "unexpected": unexpected}
 
-
 def cmd_claims(args: argparse.Namespace) -> int:
     """Screen state at each narration claim word: required and forbidden patterns."""
     path = Path(args.claims)
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = [check_claim(c, screen_text(c, path.parent, args.video)) for c in data.get("claims", [])]
     return report("claims", FAIL if any(not r["ok"] for r in rows) else PASS, claims=rows)
-
 
 def edge_hits(rows: list, strip: int, delta: int, min_pixels: int) -> list[str]:
     """Sides whose outer `strip` columns hold more than `min_pixels` text-bright pixels."""
@@ -2397,7 +2237,6 @@ def edge_hits(rows: list, strip: int, delta: int, min_pixels: int) -> list[str]:
         if sum(1 for row in rows for v in row[cut] if v > bright) > min_pixels:
             sides.append(side)
     return sides
-
 
 def cmd_edgeclip(args: argparse.Namespace) -> int:
     """Vertical cuts: text touching the frame edge means a cropped, not reflowed, line."""
@@ -2415,9 +2254,7 @@ def cmd_edgeclip(args: argparse.Namespace) -> int:
                     for side in edge_hits(rows, args.strip, args.delta, args.min_pixels)]
     return report("edgeclip", FAIL if clipped else PASS, clipped=clipped[:20], clipped_frames=len(clipped))
 
-
 CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z@`])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b.")
-
 
 class StaleScreen:
     """Minimal terminal model: finds rows rewritten from their start with shorter text and no erase."""
@@ -2516,14 +2353,12 @@ class StaleScreen:
             self.control(char)
         self.end()
 
-
 def stale_rewrites(events: list[tuple[float, str]], width: int, height: int = 24) -> list[dict]:
     screen = StaleScreen(width, height)
     for t, data in events:
         screen.t = t
         screen.feed(data)
     return screen.hits
-
 
 def cmd_staletext(args: argparse.Namespace) -> int:
     """Replay an asciicast v2 capture and report stale tails left by shorter rewrites without erase."""
@@ -2533,16 +2368,13 @@ def cmd_staletext(args: argparse.Namespace) -> int:
     hits = stale_rewrites(events, int(header.get("width", 80)), int(header.get("height", 24)))
     return report("staletext", FAIL if hits else PASS, events=len(events), hits=hits[:50], count=len(hits))
 
-
 PS_PARSE = ("$e=$null;$t=$null;"
             "[void][System.Management.Automation.Language.Parser]::ParseInput($env:CMD,[ref]$t,[ref]$e);"
             "$e | ForEach-Object { $_.Message }")
 
-
 def ps_commands(text: str) -> list[str]:
     blocks = re.split(r"\n\s*\n", text.replace("\r\n", "\n"))
     return [re.sub(r"(?m)^PS> ?", "", block).rstrip() for block in blocks if block.strip()]
-
 
 def ps_row(command: str, pwsh: str | None) -> dict:
     errors = []
@@ -2553,7 +2385,6 @@ def ps_row(command: str, pwsh: str | None) -> dict:
     return {"command": command.replace("\n", " / ")[:200], "parse_errors": errors,
             "backslash_continuation": bool(re.search(r"\\\s*$", command, re.MULTILINE))}
 
-
 def cmd_psparse(args: argparse.Namespace) -> int:
     """PowerShell on screen parses with pwsh and never ends a line with a bash backslash."""
     pwsh = None if args.static else need("pwsh")
@@ -2561,11 +2392,9 @@ def cmd_psparse(args: argparse.Namespace) -> int:
     failed = not rows or any(r["parse_errors"] or r["backslash_continuation"] for r in rows)
     return report("psparse", FAIL if failed else PASS, commands=rows, parsed=bool(pwsh))
 
-
 # ---------------------------------------------------------------- explainer arc and description
 BEATS = ("hook", "problem", "solution", "proof", "cta")
 BANDS = {"exec": (60.0, 120.0), "technical": (180.0, 300.0), "social": (15.0, 60.0)}
-
 
 def placed_scenes(scenes: list[dict]) -> list[tuple[dict, float, float]]:
     placed, now = [], 0.0
@@ -2575,7 +2404,6 @@ def placed_scenes(scenes: list[dict]) -> list[tuple[dict, float, float]]:
         placed.append((scene, start, now))
     return placed
 
-
 def beat_order_problems(beats: list) -> list[str]:
     problems = [f"missing beat: {beat}" for beat in BEATS if beat not in beats]
     core = [b for b in beats[:-1] if b != "cta"] + beats[-1:]
@@ -2584,13 +2412,11 @@ def beat_order_problems(beats: list) -> list[str]:
         problems.append("order: beats must run hook, problem, solution, proof, cta")
     return problems
 
-
 def hook_problems(placed: list[tuple[dict, float, float]], hook_s: float) -> list[str]:
     if not placed or placed[0][0].get("beat") != "hook" or placed[0][1] > 0:
         return ["hook: the first scene must be the hook, starting at 0 s"]
     hook_end = max(end for scene, _, end in placed if scene.get("beat") == "hook")
     return [f"hook ends at {hook_end:.1f}s > {hook_s:.1f}s"] if hook_end > hook_s + 1e-6 else []
-
 
 def cta_problems(placed: list[tuple[dict, float, float]], total: float) -> list[str]:
     if not placed or placed[-1][0].get("beat") != "cta":
@@ -2598,14 +2424,12 @@ def cta_problems(placed: list[tuple[dict, float, float]], total: float) -> list[
     start = placed[-1][1]
     return [f"cta starts at {start:.1f}s, before 80% of {total:.1f}s"] if start < 0.8 * total else []
 
-
 def proof_problems(scenes: list[dict]) -> list[str]:
     def evidenced(scene: dict) -> bool:
         claims = scene.get("claims", [])
         return bool(claims) and all(c.get("evidence") for c in claims)
     return [f"proof {s.get('id', '?')}: needs claims with evidence" for s in scenes
             if s.get("beat") == "proof" and not evidenced(s)]
-
 
 def arc_problems(scenes: list[dict], band: tuple[float, float], audience: str, hook_s: float) -> list[str]:
     placed = placed_scenes(scenes)
@@ -2616,7 +2440,6 @@ def arc_problems(scenes: list[dict], band: tuple[float, float], audience: str, h
         problems.append(f"duration {total:.1f}s outside {audience} band {band[0]:.0f}-{band[1]:.0f}s")
     return problems
 
-
 def cmd_arc(args: argparse.Namespace) -> int:
     """Explainer arc: hook in the first seconds, problem, solution, evidenced proof, closing CTA, length band."""
     data = json.loads(Path(args.storyboard).read_text(encoding="utf-8"))
@@ -2625,7 +2448,6 @@ def cmd_arc(args: argparse.Namespace) -> int:
     band = (args.min if args.min is not None else low, args.max if args.max is not None else high)
     problems = arc_problems(data.get("scenes", []), band, audience, args.hook)
     return report("arc", FAIL if problems else PASS, audience=audience, band=list(band), problems=problems)
-
 
 def description_gap(scene: dict, minimum: float) -> dict | None:
     shown = [w for w in words(scene.get("onScreenText", "")) if w not in STOP and len(w) > 1]
@@ -2636,13 +2458,11 @@ def description_gap(scene: dict, minimum: float) -> dict | None:
     coverage = round(1 - len(missing) / len(shown), 2)
     return {"id": scene.get("id", "?"), "coverage": coverage, "missing": missing} if coverage < minimum else None
 
-
 def cmd_describe(args: argparse.Namespace) -> int:
     """WCAG 2.2 1.2.5: on-screen text is spoken in the scene's narration or described."""
     data = json.loads(Path(args.storyboard).read_text(encoding="utf-8"))
     failed = [gap for scene in data.get("scenes", []) if (gap := description_gap(scene, args.min))]
     return report("describe", FAIL if failed else PASS, scenes=failed, min=args.min)
-
 
 # ---------------------------------------------------------------- pauses, reveals, freshness
 def line_words(value: object) -> list[dict]:
@@ -2650,7 +2470,6 @@ def line_words(value: object) -> list[dict]:
     if not isinstance(words_, list):
         raise ValueError("each line needs a list of {word, start, end}")
     return words_
-
 
 def cmd_vopauses(args: argparse.Namespace) -> int:
     """Intra-line pauses from per-line ASR word timings (a misread acronym leaves a gap)."""
@@ -2666,12 +2485,10 @@ def cmd_vopauses(args: argparse.Namespace) -> int:
                                "at": round(float(left["end"]), 3), "gap": gap})
     return report("vopauses", FAIL if pauses else PASS, lines=len(data), pauses=pauses)
 
-
 def _timing_number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
-
 
 def word_timing_reasons(data: object) -> list[str]:
     if not isinstance(data, dict) or not isinstance(data.get("lines"), list) or not data["lines"]:
@@ -2703,7 +2520,6 @@ def word_timing_reasons(data: object) -> list[str]:
             reasons.append("no-picture")
     return reasons
 
-
 def cmd_wordtiming(args: argparse.Namespace) -> int:
     """Each narration line has text, word timings (end > start), and a picture cue."""
     raw = Path(args.timings).read_text(encoding="utf-8")
@@ -2715,15 +2531,12 @@ def cmd_wordtiming(args: argparse.Namespace) -> int:
         return report("wordtiming", FAIL, reason=reasons[0], reasons=reasons)
     return report("wordtiming", PASS, lines=len(data["lines"]))
 
-
 _SCRATCH_TAKE = "*.scratch.*"
-
 
 def addon_whisper_bin() -> Path | None:
     """whisper.cpp only when this add-on contains the file. Not PATH, not another ASR."""
     candidate = Path(__file__).resolve().parent.parent / "bin" / "whisper-cli"
     return candidate if candidate.is_file() else None
-
 
 def _spoken_words(line: dict) -> list[str]:
     words = line.get("words")
@@ -2735,7 +2548,6 @@ def _spoken_words(line: dict) -> list[str]:
         if isinstance(text, str) and text.strip():
             spoken.append(text.strip())
     return spoken
-
 
 def word_cue_reasons(data: object, whisper: Path | None) -> list[str]:
     """Overflow, take, scratch name, and cue word. The timing file is the evidence.
@@ -2768,7 +2580,6 @@ def word_cue_reasons(data: object, whisper: Path | None) -> list[str]:
             reasons.append("cue-without-word")
     return reasons
 
-
 def cmd_wordcue(args: argparse.Namespace) -> int:
     """Shipped cues need a real take, no scratch name, a fitting line, and a spoken word."""
     raw = Path(args.timings).read_text(encoding="utf-8")
@@ -2780,20 +2591,17 @@ def cmd_wordcue(args: argparse.Namespace) -> int:
         return report("wordcue", FAIL, reason=reasons[0], reasons=reasons)
     return report("wordcue", PASS, lines=len(data["lines"]))
 
-
 _PACE_WPS_MAX = 3.5
 _WPM_BAND = (140, 160)
 _SYNC_SECONDS = 0.150
 _SYNC_FRAMES = 3
 _ASPECTS = ("16:9", "9:16")
 
-
 def _review_lines(data: object) -> list | None:
     if not isinstance(data, dict):
         return None
     lines = data.get("lines")
     return lines if isinstance(lines, list) else None
-
 
 def _word_start(line: dict, label: str) -> float | None:
     target = label.strip()
@@ -2807,7 +2615,6 @@ def _word_start(line: dict, label: str) -> float | None:
         if isinstance(text, str) and text.strip() == target:
             return _timing_number(item.get("start"))
     return None
-
 
 def _word_key(line: dict) -> tuple | None:
     words = line.get("words")
@@ -2824,20 +2631,17 @@ def _word_key(line: dict) -> tuple | None:
         rows.append((text, start, end))
     return tuple(rows)
 
-
 def _line_clock(line: dict) -> tuple | None:
     key = _word_key(line)
     if key is None:
         return None
     return (key, line.get("cue_at"), line.get("take"))
 
-
 def within_cue_tolerance(delta: float, fps: float) -> bool:
     """True when the cue is within 150 ms or within 3 frames, whichever is wider."""
     if fps <= 0:
         return False
     return delta <= _SYNC_SECONDS + 1e-9 or delta <= (_SYNC_FRAMES / fps) + 1e-9
-
 
 def _line_pace(line: object) -> tuple[float, float] | None:
     if not isinstance(line, dict):
@@ -2861,7 +2665,6 @@ def _line_pace(line: object) -> tuple[float, float] | None:
         return None
     wps = len(starts) / span
     return wps, wps * 60
-
 
 def narration_pace_report(data: object) -> dict:
     """Words/s per line (cap 3.5) and wpm against 140–160. Missing timings fail closed."""
@@ -2893,7 +2696,6 @@ def narration_pace_report(data: object) -> dict:
             result["reasons"].append("pace-band")
     return result
 
-
 def cue_sync_reasons(data: object) -> list[str]:
     """Picture cue_at against the named word. Pass within 3 frames or 150 ms."""
     if not isinstance(data, dict):
@@ -2915,7 +2717,6 @@ def cue_sync_reasons(data: object) -> list[str]:
         elif not within_cue_tolerance(abs(cue_at - start), fps):
             reasons.append("cue-sync")
     return reasons
-
 
 def retake_reasons(before: object, after: object, index: object, fps: object) -> list[str]:
     """One replaced line re-times its cue. Every other line's take and clock stay put."""
@@ -2946,7 +2747,6 @@ def retake_reasons(before: object, after: object, index: object, fps: object) ->
         reasons.append("retake-stale-cue")
     return reasons
 
-
 def _cue_names(line: dict) -> list[str] | None:
     cues = line.get("cues")
     if not isinstance(cues, list) or not cues:
@@ -2964,7 +2764,6 @@ def _cue_names(line: dict) -> list[str] | None:
         names.append(raw.strip())
     return names
 
-
 def orphaned_cue_reasons(data: object) -> list[str]:
     """A cue whose word is no longer spoken is unresolved and fails review."""
     lines = _review_lines(data)
@@ -2980,7 +2779,6 @@ def orphaned_cue_reasons(data: object) -> list[str]:
         if names is None or any(name not in spoken for name in names):
             reasons.append("orphaned-cue")
     return reasons
-
 
 def format_layout_reasons(data: object) -> list[str]:
     """16:9 and 9:16 are each laid out. Crop, overflow, or overlap fails that format."""
@@ -2999,7 +2797,6 @@ def format_layout_reasons(data: object) -> list[str]:
             reasons.append(f"overflow-{name}")
     return reasons
 
-
 def _unit_box(box: object) -> bool:
     if not isinstance(box, dict):
         return False
@@ -3007,7 +2804,6 @@ def _unit_box(box: object) -> bool:
     if None in (x, y, width, height):
         return False
     return width > 0 and height > 0 and x >= 0 and y >= 0 and x + width <= 1 and y + height <= 1
-
 
 def hero_anchor_reasons(data: object) -> list[str]:
     """Hero box sits inside both frames, or the brief waives a piece with no hero."""
@@ -3020,7 +2816,6 @@ def hero_anchor_reasons(data: object) -> list[str]:
     if not isinstance(hero, dict):
         return ["hero-anchor"]
     return ["hero-anchor" for name in _ASPECTS if not _unit_box(hero.get(name))]
-
 
 def score_payoff_report(data: object) -> dict:
     """Payoff window on the score stem. Voice must be louder than the score hit."""
@@ -3041,7 +2836,6 @@ def score_payoff_report(data: object) -> dict:
     if start is None or end is None or score is None or vo is None or not end > start or not vo > score:
         result["reasons"].append("score-payoff")
     return result
-
 
 def word_review_reasons(data: object) -> dict:
     """Pace, sync, orphan cues, both layouts, hero, score payoff, and an optional retake."""
@@ -3069,7 +2863,6 @@ def word_review_reasons(data: object) -> dict:
         "vo_db": payoff["vo_db"],
     }
 
-
 def cmd_wordreview(args: argparse.Namespace) -> int:
     """Measured word-timed review. Prints wpm. Missing evidence fails closed."""
     raw = Path(args.timings).read_text(encoding="utf-8")
@@ -3091,9 +2884,7 @@ def cmd_wordreview(args: argparse.Namespace) -> int:
     count = len(data["lines"]) if isinstance(data, dict) and isinstance(data.get("lines"), list) else 0
     return report("wordreview", PASS, lines=count, **details)
 
-
 AT_RE = re.compile(r"^\s*([A-Za-z_]\w*|-?\d+(?:\.\d+)?)((?:\s*[+-]\s*\d+(?:\.\d+)?)*)\s*$")
-
 
 def resolve_at(expression: str, beats: dict) -> float:
     """`beat+offset+offset` (or a number) to scene seconds; unknown beat raises KeyError."""
@@ -3103,7 +2894,6 @@ def resolve_at(expression: str, beats: dict) -> float:
     base, offsets = match.groups()
     value = float(beats[base]) if re.match(r"[A-Za-z_]", base) else float(base)
     return value + sum(float(term.replace(" ", "")) for term in re.findall(r"[+-]\s*\d+(?:\.\d+)?", offsets))
-
 
 def cmd_revealhold(args: argparse.Namespace) -> int:
     """The last element revealed in a scene holds long enough before the cut."""
@@ -3128,10 +2918,8 @@ def cmd_revealhold(args: argparse.Namespace) -> int:
                              "problem": f"last reveal holds {hold:.2f}s < {args.min:.2f}s"})
     return report("revealhold", FAIL if problems else PASS, scenes=scenes, problems=problems)
 
-
 def expand(patterns: list[str]) -> list[Path]:
     return sorted({Path(found) for pattern in patterns for found in glob.glob(pattern, recursive=True)})
-
 
 def cmd_fresh(args: argparse.Namespace) -> int:
     """Generated targets are newer than every generator and source (a build never ships stale inputs)."""
@@ -3144,21 +2932,17 @@ def cmd_fresh(args: argparse.Namespace) -> int:
     return report("fresh", FAIL if problems else PASS, sources=len(sources), targets=len(targets), stale=stale,
                   problems=problems)
 
-
 # ---------------------------------------------------------------- review verification
 SEVERITIES = ("blocker", "major", "moderate", "minor")
 VERDICTS = ("true", "false", "unverified")
-
 
 def ledger_findings(ledger: dict) -> list[dict]:
     return [{"round": item.get("round"), "output": item.get("output", "?"), **finding}
             for item in ledger.get("rounds", []) for finding in item.get("findings", [])]
 
-
 def open_finding(finding: dict) -> bool:
     gating = finding.get("severity") in SEVERITIES[:3] and finding.get("verdict") == "true"
     return gating and not (finding.get("status") == "fixed" and finding.get("fix_evidence"))
-
 
 def ledger_markdown(findings: list[dict]) -> str:
     lines = ["# Review log", "", "Every finding was checked with a tool before any change; only verified ones were fixed.",
@@ -3171,7 +2955,6 @@ def ledger_markdown(findings: list[dict]) -> str:
                  item.get("claim", ""), item.get("verdict", ""), evidence)
         lines.append("| " + " | ".join(str(cell).replace("|", "/") for cell in cells) + " |")
     return "\n".join(lines) + "\n"
-
 
 def cmd_findings(args: argparse.Namespace) -> int:
     """Review gate: every finding verified with evidence; none open at moderate or worse; rounds capped."""
@@ -3210,13 +2993,11 @@ def cmd_findings(args: argparse.Namespace) -> int:
     return report("findings", FAIL if failed else PASS, next=step, rounds=counts, findings=len(findings),
                   open=still_open, false_rate=false_rate, problems=problems)
 
-
 def parse_time(stamp: str) -> float:
     total = 0.0
     for part in str(stamp).split(":"):
         total = total * 60 + float(part)
     return total
-
 
 def cmd_frames(args: argparse.Namespace) -> int:
     """Frames at t-span, t, t+span for each finding timestamp in one sheet (plus an optional spectrum)."""
@@ -3254,14 +3035,12 @@ def cmd_frames(args: argparse.Namespace) -> int:
         details["spectrum"] = args.spectrum
     return report("frames", PASS, **details)
 
-
 def file_digest(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
-
 
 def step_key(step: dict) -> str:
     args = [str(a) for a in step.get("args", [])]
@@ -3271,7 +3050,6 @@ def step_key(step: dict) -> str:
         if path.is_file():
             digest.update(f"{name}\0{file_digest(path)}".encode())
     return digest.hexdigest()
-
 
 # ---------------------------------------------------------------- photo frames: sharpness, eyes, reflections, leak
 def parse_ppm(data: bytes, offset: int = 0) -> tuple[int, int, bytes, int]:
@@ -3294,15 +3072,12 @@ def parse_ppm(data: bytes, offset: int = 0) -> tuple[int, int, bytes, int]:
     pos += 1
     return width, height, data[pos:pos + width * height * 3], pos + width * height * 3
 
-
 FRAME_TIMEOUT_S = 600  # bounded decode for the photo-frame checks
 MAX_FRAMES = 2000  # framescore sampling cap (memory: every frame is held as rgb24)
-
 
 def local_path(path: str) -> str:
     """An absolute local path, so a name like "-y" or "concat:a|b" never reaches ffmpeg as an option or protocol."""
     return os.path.abspath(path)
-
 
 def ppm_frames(command: list[str]) -> list[tuple[int, int, bytes]]:
     result = subprocess.run(command + ["-f", "image2pipe", "-vcodec", "ppm", "-"],  # nosec B603 - list argv.
@@ -3315,11 +3090,9 @@ def ppm_frames(command: list[str]) -> list[tuple[int, int, bytes]]:
         frames.append((width, height, rgb))
     return frames
 
-
 def read_image(path: str) -> tuple[int, int, bytes]:
     """Any image ffmpeg can read, as (width, height, rgb24 bytes)."""
     return ppm_frames([need("ffmpeg"), "-v", "error", "-nostdin", "-i", local_path(path), "-frames:v", "1"])[0]
-
 
 def box_arg(text: str | None) -> tuple[int, int, int, int] | None:
     if not text:
@@ -3329,14 +3102,12 @@ def box_arg(text: str | None) -> tuple[int, int, int, int] | None:
         raise ValueError(f"box needs x,y,w,h: {text}")
     return values[0], values[1], values[2], values[3]
 
-
 def clip_box(box: tuple[int, int, int, int], width: int, height: int) -> tuple[int, int, int, int]:
     x0, y0 = max(0, box[0]), max(0, box[1])
     x1, y1 = min(width, box[0] + box[2]), min(height, box[1] + box[3])
     if x1 - x0 < 3 or y1 - y0 < 3:
         raise ValueError(f"box {box} is outside the {width}x{height} image")
     return x0, y0, x1 - x0, y1 - y0
-
 
 def sharpness(width: int, height: int, rgb: bytes, box: tuple[int, int, int, int]) -> float:
     """Variance of the 4-neighbour Laplacian of luma inside box (higher is sharper)."""
@@ -3355,12 +3126,10 @@ def sharpness(width: int, height: int, rgb: bytes, box: tuple[int, int, int, int
     mean = total / count
     return square / count - mean * mean
 
-
 def lens_band(box: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
     """Glasses band of a face box: a little wider than the face, brow to mid-nose."""
     x, y, w, h = box
     return x - w // 10, y - h // 10, w + w // 5, h * 7 // 10
-
 
 def reflection_pixels(width: int, height: int, rgb: bytes, box: tuple[int, int, int, int]) -> int:
     """Cyan/green ring-light highlight pixels: hue 85-212 deg, saturation > 0.16, value > 0.55."""
@@ -3383,7 +3152,6 @@ def reflection_pixels(width: int, height: int, rgb: bytes, box: tuple[int, int, 
             count += 84.7 < hue < 211.8
     return count
 
-
 def opencv():
     """(cv2, numpy) when opencv-python is installed, else None: face and eye scoring degrade."""
     try:
@@ -3392,7 +3160,6 @@ def opencv():
     except ImportError:
         return None
     return (cv2, numpy) if hasattr(cv2, "CascadeClassifier") else None
-
 
 def face_and_eyes(width: int, height: int, rgb: bytes, cv) -> tuple[tuple[int, int, int, int] | None, bool | None]:
     cv2, numpy = cv
@@ -3407,7 +3174,6 @@ def face_and_eyes(width: int, height: int, rgb: bytes, cv) -> tuple[tuple[int, i
         gray[y:y + h // 2, x:x + w], 1.05, 5, minSize=(max(4, w // 10),) * 2)
     return (x, y, w, h), len(eyes) >= 2
 
-
 def score_frame(width: int, height: int, rgb: bytes, face: tuple | None, cv) -> dict:
     eyes = None
     if cv is not None and face is None:
@@ -3417,7 +3183,6 @@ def score_frame(width: int, height: int, rgb: bytes, face: tuple | None, cv) -> 
     box = face or (0, 0, width, height)
     return {"face": list(box), "sharpness": round(sharpness(width, height, rgb, box), 1), "eyes_open": eyes,
             "reflections": reflection_pixels(width, height, rgb, lens_band(box))}
-
 
 def cmd_framescore(args: argparse.Namespace) -> int:
     if args.fps <= 0 or args.width <= 0 or args.end <= args.start or args.start < 0:
@@ -3443,7 +3208,6 @@ def cmd_framescore(args: argparse.Namespace) -> int:
                   eyes="scored" if cv else "unscored (install opencv-python for face and eye detection)",
                   note="white lens highlights escape the colour test: inspect an eye close-up of the pick")
 
-
 def cmd_reflections(args: argparse.Namespace) -> int:
     width, height, rgb = read_image(args.image)
     face, eyes, cv = box_arg(args.face_box), None, None
@@ -3467,7 +3231,6 @@ def cmd_reflections(args: argparse.Namespace) -> int:
                   band=list(band), eyes_open=eyes, closeup=args.closeup,
                   note="white lens highlights escape the colour test: look at the close-up")
 
-
 def fresh_frame(args: argparse.Namespace, directory: str) -> tuple[int, int, bytes]:
     ffmpeg = need("ffmpeg")
     if args.grid:
@@ -3489,7 +3252,6 @@ def fresh_frame(args: argparse.Namespace, directory: str) -> tuple[int, int, byt
         raise ValueError(f"--crop-cmd failed: {result.stderr.strip()[-400:]}")
     return read_image(cropped)
 
-
 def crop_argv(template: str, source: str, target: str) -> list[str]:
     """The build's crop step as a fixed argv: shlex-split, no shell, {in} and {out} as whole arguments only."""
     import shlex
@@ -3504,7 +3266,6 @@ def crop_argv(template: str, source: str, target: str) -> list[str]:
     if program is None:
         raise ValueError(f"--crop-cmd program not found: {parts[0]}")
     return [program, *(source if p == "{in}" else target if p == "{out}" else p for p in parts[1:])]
-
 
 def leak_diff(rendered: tuple[int, int, bytes], reference: tuple[int, int, bytes], offset: tuple[int, int],
               region: tuple[int, int, int, int], tol: int) -> tuple[int, int]:
@@ -3524,7 +3285,6 @@ def leak_diff(rendered: tuple[int, int, bytes], reference: tuple[int, int, bytes
             over += d > tol
     return worst, over
 
-
 def cmd_leak(args: argparse.Namespace) -> int:
     import tempfile
     rendered = read_image(args.rendered)
@@ -3535,7 +3295,6 @@ def cmd_leak(args: argparse.Namespace) -> int:
     worst, over = leak_diff(rendered, reference, offset, region, args.tol)
     return report("leak", FAIL if over > args.max_pixels else PASS, max_diff=worst, pixels_over_tol=over,
                   tol=args.tol, region=list(region), offset=list(offset), reference_size=list(reference[:2]))
-
 
 def cmd_all(args: argparse.Namespace) -> int:
     plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
@@ -3560,7 +3319,6 @@ def cmd_all(args: argparse.Namespace) -> int:
             worst = SKIPPED
     return report("all", worst, steps=len(plan.get("checks", [])), cached=cached)
 
-
 def craft_qc(name: str = "craft_qc"):
     """Load a sibling check module (craft: motion, copy, layout, rhythm; surface: tokens, a11y, decks, OG)."""
     spec = importlib.util.spec_from_file_location(f"design_{name}", Path(__file__).with_name(f"{name}.py"))
@@ -3577,9 +3335,7 @@ def craft_qc(name: str = "craft_qc"):
         raise
     return module
 
-
 ODD_SPACES = re.compile("[\u00a0\u2000-\u200b\u202f\u205f\u3000\ufeff]")
-
 
 def cmd_codeparse(args: argparse.Namespace) -> int:
     """Code extracted from a render or export: no odd-space indents, and it parses."""
@@ -3602,7 +3358,6 @@ def cmd_codeparse(args: argparse.Namespace) -> int:
         return report("code-parse", FAIL, lang=args.lang, error=str(error).splitlines()[0][:200])
     return report("code-parse", PASS, lang=args.lang)
 
-
 def _load_sibling_script(stem: str):
     base = Path(__file__).resolve().parent
     path = base / f"{stem}.py"
@@ -3624,20 +3379,17 @@ def _load_sibling_script(stem: str):
         raise
     return mod
 
-
 def cmd_c2pa(args: argparse.Namespace) -> int:
     mod = _load_sibling_script("c2pa_provenance")
     doc = json.loads(Path(args.manifest).read_text(encoding="utf-8")) if args.manifest else {}
     res = mod.inspect_c2pa_and_tos(Path(args.asset), manifest=doc)
     return report("c2pa", FAIL if res["status"] == "FAIL" else PASS, **{k: v for k, v in res.items() if k != "status"})
 
-
 def cmd_portraitqa(args: argparse.Namespace) -> int:
     mod = _load_sibling_script("portrait_rig")
     doc = json.loads(Path(args.timeline).read_text(encoding="utf-8"))
     res = mod.qa_sync_and_closure(doc.get("dbs", []), doc.get("frames", []), strict=bool(args.strict))
     return report("portraitqa", FAIL if res["status"] == "FAIL" else PASS, **{k: v for k, v in res.items() if k != "status"})
-
 
 def cmd_shortprecheck(args: argparse.Namespace) -> int:
     mod = _load_sibling_script("short_pipeline")
@@ -3646,7 +3398,6 @@ def cmd_shortprecheck(args: argparse.Namespace) -> int:
     broll = json.loads(Path(args.broll).read_text(encoding="utf-8")) if args.broll else None
     res = mod.prevalidate_short_plan(brand_kit=bk, cues=cues, broll_manifest=broll, fps=int(args.fps))
     return report("shortprecheck", FAIL if res["status"] == "FAIL" else PASS, **{k: v for k, v in res.items() if k != "status"})
-
 
 def _load_pkg_mod(stem: str):
     if __package__:
@@ -3657,19 +3408,16 @@ def _load_pkg_mod(stem: str):
         sys.path.insert(0, pkg_dir)
     return importlib.import_module(stem)
 
-
 def cmd_palette(args: argparse.Namespace) -> int:
     mod = _load_pkg_mod("oklab_palette")
     data = json.loads(Path(args.spec).read_text(encoding="utf-8"))
     res = mod.check_palette(data, max_delta=float(args.max_delta))
     return report("palette", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
 
-
 def cmd_motion_html(args: argparse.Namespace) -> int:
     mod = _load_pkg_mod("motion_seek_lint")
     res = mod.lint_motion_paths(args.files)
     return report("motion-html", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
-
 
 def cmd_sprite(args: argparse.Namespace) -> int:
     mod = _load_pkg_mod("sprite_qc")
@@ -3679,13 +3427,11 @@ def cmd_sprite(args: argparse.Namespace) -> int:
         raise Skip(str(exc)) from exc
     return report("sprite", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
 
-
 def cmd_dubgate(args: argparse.Namespace) -> int:
     mod = _load_sibling_script("dub_and_caption")
     wins = json.loads(Path(args.windows).read_text(encoding="utf-8"))
     res = mod.post_trim_speech_gate(wins, denylist=tuple(args.deny), source_title=args.source_title, edited_title=args.edited_title)
     return report("dubgate", FAIL if res["status"] == "FAIL" else PASS, **{k: v for k, v in res.items() if k != "status"})
-
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -4017,7 +3763,6 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--max-jitter-x", type=float, default=None)
     return root
 
-
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     flag_map = {"--check-palette": "palette", "--check-motion-html": "motion-html", "--check-sprite": "sprite"}
@@ -4032,7 +3777,6 @@ def main(argv: list[str] | None = None) -> int:
         return report(args.command, SKIPPED, reason=str(skip))
     except (OSError, ValueError, KeyError, json.JSONDecodeError, subprocess.TimeoutExpired) as error:
         return report(args.command, USAGE, error=str(error))
-
 
 if __name__ == "__main__":
     sys.exit(main())

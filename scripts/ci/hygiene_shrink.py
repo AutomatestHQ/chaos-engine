@@ -53,7 +53,6 @@ def assertion_count(src: str) -> int: return sum(1 for n in ast.walk(ast.parse(s
 def test_defs(src: str) -> set[str]:
     return {n.name for n in ast.walk(ast.parse(src)) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")}
 
-
 def _is_pure(n: ast.AST | None) -> bool:
     if n is None or isinstance(n, ast.Constant): return True
     if isinstance(n, (ast.Tuple, ast.List, ast.Set)): return all(_is_pure(e) for e in n.elts)
@@ -79,7 +78,6 @@ def _ref_counts(tree: ast.AST) -> tuple[Counter[str], Counter[str]]:
         stk.extend(ast.iter_child_nodes(cur))
     return ids, strs
 
-
 def _priv_name(s: ast.stmt) -> str | None:
     if isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef)):
         n = "" if s.decorator_list else s.name
@@ -90,7 +88,6 @@ def _priv_name(s: ast.stmt) -> str | None:
     else:
         return None
     return n if n.startswith("_") and not n.startswith("__") and n != "_" else None
-
 
 def _harvest_file(rel: str, text: str, tree: ast.Module, gtok: dict[str, set[str]], reexp: set[str], hbp: set[str], ctr: list[int]) -> list[Candidate]:
     lines, out = text.splitlines(keepends=True), []
@@ -216,7 +213,6 @@ def _harvest_file(rel: str, text: str, tree: ast.Module, gtok: dict[str, set[str
             add("whitespace", _blen(text) - _blen(nt), 1, len(lines), nt, "redundant whitespace")
     return out
 
-
 def _dedupe(cands: list[Candidate]) -> list[Candidate]:
     dels = {c.path for c in cands if c.action == "delete_file"}
     spans: dict[str, list[tuple[int, int]]] = {}
@@ -231,7 +227,6 @@ def _dedupe(cands: list[Candidate]) -> list[Candidate]:
             used.append((c.start, c.end))
         out.append(c)
     return out
-
 
 def harvest_candidates(root: Path) -> list[Candidate]:
     root, ctr, cands = Path(root), [0], []
@@ -272,13 +267,11 @@ def harvest_candidates(root: Path) -> list[Candidate]:
         cands.extend(_harvest_file(rel, txt, tree, gtok, reexp, hbp, ctr))
     return _dedupe(cands)
 
-
 def _render(orig: str, edits: list[Candidate]) -> str:
     lines = orig.splitlines(keepends=True)
     for e in sorted(edits, key=lambda c: (c.start, c.end), reverse=True):
         lines[e.start - 1 : e.end] = e.replacement.splitlines(keepends=True) if e.replacement else []
     return "".join(lines)
-
 
 def validate_edits(root: Path, cands: list[Candidate]) -> tuple[list[Candidate], list[dict[str, object]]]:
     by_f: dict[str, list[Candidate]] = {}
@@ -306,7 +299,6 @@ def validate_edits(root: Path, cands: list[Candidate]) -> tuple[list[Candidate],
             valid.append(c)
     return _dedupe(valid), rej
 
-
 def _materialize(root: Path, cands: list[Candidate]) -> dict[str, str | None]:
     by_f: dict[str, list[Candidate]] = {}
     out: dict[str, str | None] = {}
@@ -323,7 +315,6 @@ def _materialize(root: Path, cands: list[Candidate]) -> dict[str, str | None]:
                 out[rel] = nt
     return out
 
-
 def _diff_map(root: Path, changes: dict[str, str | None]) -> tuple[str, int]:
     diffs, saved = [], 0
     for rel, nt in sorted(changes.items()):
@@ -335,7 +326,6 @@ def _diff_map(root: Path, changes: dict[str, str | None]) -> tuple[str, int]:
             diffs.extend(difflib.unified_diff(ot.splitlines(keepends=True), nt.splitlines(keepends=True), f"a/{rel}", f"b/{rel}"))
             saved += _blen(ot) - _blen(nt)
     return "".join(diffs), saved
-
 
 def _safe_target(target: Path, rel: str) -> Path:
     rp = Path(rel)
@@ -350,7 +340,6 @@ def _safe_target(target: Path, rel: str) -> Path:
     if not cur.resolve().is_relative_to(base):
         raise ValueError(f"path escapes root: {rel}")
     return cur
-
 
 def _write_map(target: Path, mapping: dict[str, str | None]) -> None:
     for rel, content in mapping.items():
@@ -382,7 +371,6 @@ def delta_shrink(cands: list[Candidate], test_fn, *, max_runs: int = 40, initial
     bisect(cands)
     return acc, rej, runs
 
-
 def _report(root: Path, mode: str, applied: bool, ok: bool | None, before: int, saved: int, runs: int, rnds: int, acc: list[dict[str, object]], rej: list[dict[str, object]]) -> dict[str, object]:
     bk: dict[str, dict[str, int]] = {}
     for x in acc:
@@ -391,19 +379,16 @@ def _report(root: Path, mode: str, applied: bool, ok: bool | None, before: int, 
         s["bytes"] += int(x.get("bytes_saved", 0))
     return {"root": str(root), "mode": mode, "applied": applied, "baseline_ok": ok, "bytes_before": before, "bytes_after": before - saved, "bytes_saved": saved, "size_cap": crh.SIZE_CAP, "size_cap_slack_before": crh.SIZE_CAP - before, "new_size_cap_slack": crh.SIZE_CAP - (before - saved), "deleted_assertions": 0, "runs": runs, "rounds": rnds, "by_kind": dict(sorted(bk.items())), "accepted_cuts": acc, "rejected_cuts": rej}
 
-
 def _git_env() -> dict[str, str]:
     env = os.environ.copy()
     for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         env.pop(k, None)
     return env
 
-
 def _split_cmd(cmd: str) -> list[str]:
     if os.name != "nt":
         return shlex.split(cmd, posix=True)
     return [t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'" else t for t in shlex.split(cmd, posix=False)]
-
 
 def run_shrink(root: Path, *, dry_run: bool = False, apply: bool = False, max_runs: int = 40, rounds: int = 4, check_cmd: str | None = None, report_path: Path | None = None, patch_path: Path | None = None) -> tuple[int, dict[str, object]]:
     root = Path(root).resolve()
@@ -488,7 +473,6 @@ def run_shrink(root: Path, *, dry_run: bool = False, apply: bool = False, max_ru
             fh.write(patch)
     return code, rep
 
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     for flag, kw in (("--root", {"type": Path, "default": Path.cwd()}), ("--dry-run", {"action": "store_true"}), ("--apply", {"action": "store_true"}), ("--max-runs", {"type": int, "default": 40}), ("--rounds", {"type": int, "default": 4}), ("--check-cmd", {"default": None}), ("--report", {"type": Path, "default": None}), ("--patch", {"type": Path, "default": None})):
@@ -497,7 +481,6 @@ def main(argv: list[str] | None = None) -> int:
     code, r = run_shrink(a.root, dry_run=a.dry_run, apply=a.apply, max_runs=a.max_runs, rounds=a.rounds, check_cmd=a.check_cmd, report_path=a.report, patch_path=a.patch)
     print(f"mode={r['mode']} bytes_before={r['bytes_before']} bytes_after={r['bytes_after']} bytes_saved={r['bytes_saved']} new_size_cap_slack={r['new_size_cap_slack']} accepted={len(r['accepted_cuts'])} rejected={len(r['rejected_cuts'])} deleted_assertions={r['deleted_assertions']} runs={r['runs']}")
     return code
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

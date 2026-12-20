@@ -18,7 +18,6 @@ from runtime.common import (  # noqa: E402
     valid_branch,
 )
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -26,7 +25,6 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def test_installer_hosts_and_dependencies_reexport_common():
     import importlib
@@ -47,7 +45,6 @@ def test_installer_hosts_and_dependencies_reexport_common():
     assert bootstrap.valid_branch is common.valid_branch
     assert bootstrap.python_floor_message is common.python_floor_message
 
-
 def test_valid_branch_and_floor_message_keep_their_rules():
     assert valid_branch("main")
     assert not valid_branch("HEAD")
@@ -56,12 +53,10 @@ def test_valid_branch_and_floor_message_keep_their_rules():
     assert "3.14" in message
     assert "3.13.0" in message
 
-
 def test_file_sha256_hashes_the_bytes(tmp_path: Path):
     target = tmp_path / "note.txt"
     target.write_bytes(b"abc")
     assert file_sha256(target) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-
 
 def test_palace_allows_a_project_local_knowledge_graph(tmp_path: Path):
     hosts = _load("ce_hosts_kg", runtime_root(ROOT) / "hosts.py")

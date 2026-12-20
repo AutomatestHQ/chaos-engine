@@ -11,10 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 
 def load_hosts():
     path = runtime_root(ROOT) / "hosts.py"
@@ -25,15 +23,12 @@ def load_hosts():
     spec.loader.exec_module(module)
     return module
 
-
 HOSTS = load_hosts()
 VERSION = "3.9.12"
 PLATFORM = "linux-x64"
 
-
 def _specification(digest: str) -> dict:
     return {"runtimes": {"maven": {"version": VERSION, "minimumVersion": "3.9.0", "artifacts": {PLATFORM: {"url": "https://example.invalid/maven.tgz", "sha256": digest, }}, }}}
-
 
 class _Response(io.BytesIO):
     def __enter__(self):
@@ -41,7 +36,6 @@ class _Response(io.BytesIO):
 
     def __exit__(self, *_args):
         self.close()
-
 
 def _jdk(root: Path) -> Path:
     home = root / "jdk"
@@ -51,13 +45,11 @@ def _jdk(root: Path) -> Path:
     java.chmod(0o755)
     return home
 
-
 def _extract(_archive, transaction: Path) -> None:
     binary = transaction / "bin" / "mvn"
     binary.parent.mkdir(parents=True)
     binary.write_text("#!/bin/sh\necho 'Apache Maven 3.9.12'\n", encoding="utf-8")
     binary.chmod(0o755)
-
 
 class ManagedMavenRebuild177Tests(unittest.TestCase):
     def test_invalid_managed_directory_is_rebuilt(self):
@@ -132,7 +124,6 @@ class ManagedMavenRebuild177Tests(unittest.TestCase):
             self.assertTrue(destination.is_symlink())
             self.assertEqual(b"keep", (target / "keep").read_bytes())
 
-
 class SurefireRootCauseStop664Tests(unittest.TestCase):
     def test_consecutive_identical_token_stops_with_exit_5(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -182,7 +173,6 @@ class SurefireRootCauseStop664Tests(unittest.TestCase):
                 HOSTS.terminate_process_tree(9876)
                 mock_run.assert_called_once()
                 self.assertEqual(["taskkill", "/PID", "9876", "/T", "/F"], mock_run.call_args.args[0])
-
 
 if __name__ == "__main__":
     unittest.main()

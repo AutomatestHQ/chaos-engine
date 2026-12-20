@@ -25,10 +25,8 @@ ADDED = b"new only\n"
 REMOVED = b"old only\n"
 RETIRED_BYTES = b"retired shim\n"
 
-
 def _sha(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
-
 
 @contextmanager
 def _dry_run_env():
@@ -47,10 +45,8 @@ def _dry_run_env():
             else:
                 os.environ[key] = value
 
-
 def _source_payload() -> dict[str, bytes]:
     return {"skills/chaos-engine/SKILL.md": SOURCE_SKILL, "README.md": SOURCE_README, "add-me.txt": ADDED, }
-
 
 def _installed_project(project: Path) -> None:
     core = project / ".chaos-engine"
@@ -64,10 +60,8 @@ def _installed_project(project: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(RETIRED_BYTES)
 
-
 def _hosts_module():
     return SimpleNamespace(read_receipt=lambda project: ({"after": {RETIRED: RETIRED_BYTES}}, b""), retired_receipt_paths=lambda previous_after: (RETIRED,), )
-
 
 class BootstrapDryRunManifestTests(unittest.TestCase):
     def _run(self, module, project: Path, *, hosts_module=None):
@@ -155,7 +149,6 @@ class BootstrapDryRunManifestTests(unittest.TestCase):
             self.assertEqual("manifest-missing", result["status"])
             self.assertIn("file plan was not produced", result["summary"].lower())
             self.assertNotIn("unchanged", result["summary"].lower())
-
 
 if __name__ == "__main__":
     unittest.main()

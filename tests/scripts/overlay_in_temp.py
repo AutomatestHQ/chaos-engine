@@ -19,7 +19,6 @@ if str(_ROOT) not in sys.path:
 from runtime.repo_layout import installer_entry  # noqa: E402
 from tests.support.fast_harness import LazyOverlayProxy, atomic_file_lock, shared_overlay_root  # noqa: E402
 
-
 def load_installer(source: Path):
     path = installer_entry(source, "install.py")
     spec = importlib.util.spec_from_file_location("ce_overlay_temp_install", path)
@@ -28,7 +27,6 @@ def load_installer(source: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def materialize_overlay(origin: Path, *, copy_pom: bool = False, destination: Path | None = None) -> Path:
     source = origin
@@ -50,7 +48,6 @@ def materialize_overlay(origin: Path, *, copy_pom: bool = False, destination: Pa
     )
     return temporary
 
-
 def ensure_overlay(root: Path, *, destination: Path | None = None) -> Path:
     """Return a generated overlay tree. Never mutates origin."""
     source = root
@@ -62,9 +59,7 @@ def ensure_overlay(root: Path, *, destination: Path | None = None) -> Path:
             return root
     return materialize_overlay(source, copy_pom=False, destination=destination)
 
-
 _session_overlay: Path | None = None
-
 
 def session_overlay(origin: Path) -> Path:
     """Reuse one temp overlay per process (or file-locked across xdist workers) for tests; never writes into origin."""
@@ -94,11 +89,9 @@ def session_overlay(origin: Path) -> Path:
         atexit.register(cleanup_overlay, _session_overlay)
     return _session_overlay
 
-
 def lazy_session_overlay(origin: Path) -> LazyOverlayProxy:
     """Return a zero-import-cost proxy that materializes session_overlay(origin) on first use."""
     return LazyOverlayProxy(lambda: session_overlay(origin))
-
 
 def cleanup_overlay(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)

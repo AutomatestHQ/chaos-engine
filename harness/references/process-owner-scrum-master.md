@@ -135,7 +135,6 @@ secrets. Retune x after every cycle from the latest evidence, not from a fixed
 timer chosen at dispatch. While a live watch lease exists, that watch is the
 follow-up; see [one status channel](#one-status-channel).
 
-
 ### Unattended default
 
 Unless the owner chose interactive or moderate attendance at plan time, work

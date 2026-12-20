@@ -19,7 +19,6 @@ REFERENCES = SKILL / "references"
 TODAY = date(2026, 11, 24)
 BANNED = ("ShaftHQ", "SHAFT_ENGINE")
 
-
 def _frontmatter(text: str) -> dict[str, str]:
     lines = text.splitlines()
     assert lines[0] == "---"
@@ -31,17 +30,14 @@ def _frontmatter(text: str) -> dict[str, str]:
         found[key.strip()] = value.strip()
     return found
 
-
 def _scope(marks: str = "in", *, extra: dict | None = None) -> dict:
     scope = {name: marks for name in sdlc_flows.ISO_25010}
     if extra:
         scope.update(extra)
     return scope
 
-
 def _sarif(results, version="2.1.0"):
     return {"version": version, "runs": [{"results": results}]}
-
 
 def _finding(uri, level="error", rule="R1", message="boom"):
     row = {"ruleId": rule, "message": {"text": message}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": uri}}}, ], }
@@ -49,16 +45,13 @@ def _finding(uri, level="error", rule="R1", message="boom"):
         row["level"] = level
     return row
 
-
 def _diff(body: str) -> str:
     return ("diff --git a/tests/test_pay.py b/tests/test_pay.py\n" "--- a/tests/test_pay.py\n" "+++ b/tests/test_pay.py\n" "@@ -0,0 +1,4 @@\n" + body)
-
 
 def _quarantine(**overrides):
     record = {"owner": "qa", "ticket": "T-1", "cause": "timing-async", "expires": TODAY.isoformat(), }
     record.update(overrides)
     return record
-
 
 def test_skill_contract_size_description_and_banned_tokens():
     skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
@@ -90,7 +83,6 @@ def test_skill_contract_size_description_and_banned_tokens():
     joined = "\n".join(blobs)
     for token in BANNED:
         assert token not in joined
-
 
 def test_analysis_reference_keeps_the_design_rules():
     text = (REFERENCES / "test-analysis-design.md").read_text(encoding="utf-8")
@@ -125,7 +117,6 @@ def test_analysis_reference_keeps_the_design_rules():
         "insufficient-bva-depth",
     ):
         assert phrase in text
-
 
 def test_evidence_reference_names_the_tool_matrix_and_sarif_slice():
     text = (REFERENCES / "test-evidence-static.md").read_text(encoding="utf-8")
@@ -170,7 +161,6 @@ def test_evidence_reference_names_the_tool_matrix_and_sarif_slice():
     assert "static-analysis-gate.md" in text
     assert "complexity-gate.md" in text
 
-
 def test_report_reference_names_formats_trace_and_flake_causes():
     text = (REFERENCES / "test-report-flake.md").read_text(encoding="utf-8")
     for phrase in (
@@ -197,7 +187,6 @@ def test_report_reference_names_formats_trace_and_flake_causes():
         "150",
     ):
         assert phrase in text
-
 
 def test_negative_check_requires_a_boundary_value_or_invalid_partition():
     criteria = [{"id": "FR-1", "text": "The amount is accepted", "input_bearing": True}]
@@ -226,7 +215,6 @@ def test_negative_check_requires_a_boundary_value_or_invalid_partition():
     plain = [{"id": "FR-2", "text": "The page has a title"}]
     assert sdlc_flows.negative_check_gate(plain, [])["ok"] is True
 
-
 def test_completion_trace_rejects_header_and_separator_rows():
     words = "requirement check result\n"
     header = "| Requirement | Check | Result |\n"
@@ -242,13 +230,11 @@ def test_completion_trace_rejects_header_and_separator_rows():
     mixed = sdlc_flows.iso_29119_template("completion", words + "| FR-1 | --- | passed |\n", )
     assert mixed["ok"] is False
 
-
 def test_three_column_trace_stays_requirement_check_result():
     matrix = sdlc_flows.traceability_matrix([{"id": "FR-1"}], [{"id": "check-1", "criterion_id": "FR-1", "result": "passed"}], )
     assert matrix.splitlines()[0] == "| Requirement | Check | Result |"
     assert "Technique" not in matrix
     assert "| FR-1 | check-1 | passed |" in matrix
-
 
 def test_full_trace_requires_six_cells_and_renders_the_header():
     empty = sdlc_flows.traceability_matrix_full([])
@@ -274,7 +260,6 @@ def test_full_trace_requires_six_cells_and_renders_the_header():
     assert junk["ok"] is False
     assert junk["missing"] == [0]
 
-
 @pytest.mark.parametrize(
     ("level", "check", "ok"),
     [
@@ -298,7 +283,6 @@ def test_bva_depth_partitions(level, check, ok):
     result = sdlc_flows.bva_depth_gate(level, check)
     assert result["ok"] is ok
     assert result["reasons"] == ([] if ok else ["insufficient-bva-depth"])
-
 
 def test_mutation_target_exists_under_root_and_survivors_block(tmp_path: Path):
     source = tmp_path / "runtime" / "pay.py"
@@ -327,7 +311,6 @@ def test_mutation_target_exists_under_root_and_survivors_block(tmp_path: Path):
     assert flee["ok"] is False
     assert "missing-mutation-target" in flee["reasons"]
 
-
 def test_coverage_floors_and_ratchet_boundaries():
     assert sdlc_flows.coverage_gate(80, 70, 70)["ok"] is True
     assert sdlc_flows.coverage_gate(80.0, 70.0, 70.0)["reasons"] == []
@@ -345,7 +328,6 @@ def test_coverage_floors_and_ratchet_boundaries():
     assert both["reasons"] == ["patch-coverage", "coverage-ratchet"]
     missing = sdlc_flows.coverage_gate(None, None, None)
     assert missing["reasons"] == ["patch-coverage", "coverage-ratchet"]
-
 
 def test_quality_scope_names_missing_characteristics():
     software = sdlc_flows.quality_scope_gate(_scope("in"))
@@ -369,7 +351,6 @@ def test_quality_scope_names_missing_characteristics():
     assert sdlc_flows.quality_scope_gate(ai, subject="ai")["ok"] is True
     assert sdlc_flows.quality_scope_gate(_scope("in"), subject="software")["ok"] is True
     assert sdlc_flows.quality_scope_gate(None)["missing"] == list(sdlc_flows.ISO_25010)
-
 
 def test_sarif_blocks_error_warning_and_omitted_on_changed_paths():
     changed = ["runtime/sdlc_flows.py"]
@@ -404,7 +385,6 @@ def test_sarif_blocks_error_warning_and_omitted_on_changed_paths():
     assert capped["blocked"] == 21
     assert sdlc_flows.sarif_gate("not-a-document", changed)["reasons"] == ["sarif-version"]
 
-
 def test_flake_quarantine_stable_failure_cannot_be_waived():
     stable = sdlc_flows.flake_quarantine_gate(["fail", "fail", "fail"], _quarantine(), today=TODAY)
     assert stable["ok"] is False
@@ -423,7 +403,6 @@ def test_flake_quarantine_stable_failure_cannot_be_waived():
     mixed = sdlc_flows.flake_quarantine_gate(["pass", "fail", "pass"], None, today=TODAY)
     assert mixed["ok"] is False
     assert mixed["flake"] is True
-
 
 @pytest.mark.parametrize(
     ("overrides", "ok"),
@@ -455,7 +434,6 @@ def test_flake_quarantine_window_and_causes(overrides, ok):
     else:
         assert result["reasons"] == ["flake-quarantine"]
 
-
 def test_flake_gate_uses_the_same_three_run_window_as_rerun_flake():
     judged = sdlc_flows.rerun_flake(["fail", "fail", "fail", "pass"])
     assert judged["flake"] is False
@@ -464,7 +442,6 @@ def test_flake_gate_uses_the_same_three_run_window_as_rerun_flake():
     disagree = sdlc_flows.flake_quarantine_gate(["FAIL", "fail", "fail"], today=TODAY)
     assert disagree["flake"] is True
     assert disagree["reasons"] == ["flake-quarantine"]
-
 
 def test_assertion_signal_blocks_new_files_and_warns_on_edits():
     healthy = _diff("+def test_amount():\n+    assert 1 == 1\n")
@@ -481,7 +458,6 @@ def test_assertion_signal_blocks_new_files_and_warns_on_edits():
     added = ("diff --git a/tests/test_pay.py b/tests/test_pay.py\n" "--- a/tests/test_pay.py\n" "+++ b/tests/test_pay.py\n" "@@ -1,2 +1,3 @@\n" " def test_amount():\n" "+    assert value == 1\n" "     return value\n")
     assert sdlc_flows.assertion_signal_gate(added, is_new_file=False)["status"] == "pass"
     assert sdlc_flows.assertion_signal_gate("")["status"] == "pass"
-
 
 @pytest.mark.parametrize(
     "body",
@@ -501,7 +477,6 @@ def test_assertion_tokens_across_stacks(body):
     assert result["status"] == "pass"
     assert result["reasons"] == []
 
-
 @pytest.mark.parametrize(
     "body",
     [
@@ -517,7 +492,6 @@ def test_assertion_tokens_across_stacks(body):
 def test_f5_comments_and_strings_do_not_count_as_assertions(body):
     result = sdlc_flows.assertion_signal_gate(_diff(body))
     assert result == {"ok": False, "status": "block", "reasons": ["assertion-free"]}
-
 
 @pytest.mark.parametrize(
     "body",
@@ -535,7 +509,6 @@ def test_f5_real_assertions_still_pass(body):
     result = sdlc_flows.assertion_signal_gate(_diff(body))
     assert result == {"ok": True, "status": "pass", "reasons": []}
 
-
 @pytest.mark.parametrize(
     ("body", "ok", "status", "reasons"),
     [
@@ -550,7 +523,6 @@ def test_f5_real_assertions_still_pass(body):
 def test_f9_templates_and_midline_comments(body, ok, status, reasons):
     assert sdlc_flows.assertion_signal_gate(_diff(body)) == {"ok": ok, "status": status, "reasons": reasons, }
 
-
 def _load_module(name: str, relative: str):
     import importlib.util
 
@@ -560,7 +532,6 @@ def _load_module(name: str, relative: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def test_router_names_unit_db_web_api_and_ignores_other_prompts():
     router = _load_module("ce_test_router_565", "harness/hooks/test_router.py")
@@ -573,7 +544,6 @@ def test_router_names_unit_db_web_api_and_ignores_other_prompts():
     assert "test-engineering/references/api-integration-testing.md" in web_api
     assert router.route_testing_skills("refactor the parser and rename helpers") == ""
     assert "sys.exit(2)" not in (ROOT / "harness/hooks/test_router.py").read_text(encoding="utf-8")
-
 
 def test_router_hook_returns_zero_and_empty_text_for_non_testing(capsys):
     import json
@@ -588,7 +558,6 @@ def test_router_hook_returns_zero_and_empty_text_for_non_testing(capsys):
     assert router.hook_main(json.dumps({"hook_event_name": "PreToolUse", "prompt": "unit test"})) == 0
     assert capsys.readouterr().out == ""
 
-
 def test_kernel_prompt_hook_point_calls_router_and_does_not_exit_2():
     text = (ROOT / "harness/hooks/kernel_parts/00.py").read_text(encoding="utf-8")
     assert "_testing_prompt_hook_point" in text
@@ -596,7 +565,6 @@ def test_kernel_prompt_hook_point_calls_router_and_does_not_exit_2():
     assert "sys.exit(2)" not in text[text.rfind("_testing_prompt_hook_point") :]
     code = [line.strip() for line in text.splitlines() if line.strip()]
     assert code[-1] != "_testing_prompt_hook_point()"
-
 
 def test_quality_gate_flags_sleep_assert_and_pii_only_on_tests():
     gate = _load_module("ce_quality_gate_565", "harness/rules/quality_gate_tests.py")
@@ -620,7 +588,6 @@ def test_quality_gate_flags_sleep_assert_and_pii_only_on_tests():
     untouched = gate.evaluate_content("src/pay.py", sleep + prod, None)
     assert untouched["hits"] == []
     assert untouched["ok"] is True
-
 
 def test_recorder_parses_ctrf_junit_and_stdout(tmp_path: Path, monkeypatch):
     import json
@@ -678,7 +645,6 @@ def test_recorder_parses_ctrf_junit_and_stdout(tmp_path: Path, monkeypatch):
     assert "stale-test-evidence" not in pre_done_review.mechanical_problems(fresh)
     stale = pre_done_review.mechanical_problems({"task": "qa-565", "fingerprint": "fp-2", "proof_required": False})
     assert "stale-test-evidence" in stale
-
 
 def test_tool_test_report_prints_the_summary(tmp_path: Path, monkeypatch):
     import subprocess

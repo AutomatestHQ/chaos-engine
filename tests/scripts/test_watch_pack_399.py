@@ -16,16 +16,13 @@ PY = sys.executable
 # 1x1 PNG. The pack copies it; reviews must not inline full-resolution frames.
 _PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01" b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDAT\x08\xd7c\xf8\xcf" b"\xc0\x00\x00\x00\x03\x00\x01\x00\x05\xfe\xd4\xef\x00\x00\x00\x00IEND" b"\xaeB`\x82")
 
-
 def _env_without_extract_bins() -> dict[str, str]:
     env = os.environ.copy()
     env["PATH"] = ""
     return env
 
-
 def _run(args: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run([PY, str(SCRIPT), *args], check=False, capture_output=True, text=True, env=env if env is not None else _env_without_extract_bins(), )
-
 
 def _ensure_fixture_frames() -> None:
     FIXTURE.mkdir(parents=True, exist_ok=True)
@@ -33,7 +30,6 @@ def _ensure_fixture_frames() -> None:
         path = FIXTURE / name
         if not path.is_file():
             path.write_bytes(_PNG)
-
 
 def test_injected_pack_when_binaries_absent(tmp_path: Path) -> None:
     _ensure_fixture_frames()
@@ -55,7 +51,6 @@ def test_injected_pack_when_binaries_absent(tmp_path: Path) -> None:
     assert "transcript.json" in art
     assert "env-unavailable" in art
 
-
 def test_empty_transcript_is_recorded(tmp_path: Path) -> None:
     _ensure_fixture_frames()
     out = tmp_path / "pack"
@@ -66,7 +61,6 @@ def test_empty_transcript_is_recorded(tmp_path: Path) -> None:
     art = (out / "ARTIFACTS.md").read_text(encoding="utf-8")
     assert "transcript.json" in art
     assert "contact-sheet.md" in art
-
 
 def test_cite_title_at_tile_or_cue(tmp_path: Path) -> None:
     _ensure_fixture_frames()
@@ -102,7 +96,6 @@ def test_cite_title_at_tile_or_cue(tmp_path: Path) -> None:
     assert on_screen.returncode == 1
     assert any(item.startswith("uncited-claim:") for item in json.loads(on_screen.stdout)["problems"])
 
-
 def test_thirty_inlined_full_frames_fail(tmp_path: Path) -> None:
     frames = "\n".join(f"![frame {i}](data:image/png;base64,AAAA{i})" for i in range(30))
     report = tmp_path / "report.md"
@@ -129,7 +122,6 @@ def test_thirty_inlined_full_frames_fail(tmp_path: Path) -> None:
     one.write_text("See the sheet.\n\n![sheet](contact-sheet.md)\n", encoding="utf-8")
     one_proc = _run(["lint-report", "--report", str(one)])
     assert one_proc.returncode == 0, one_proc.stdout
-
 
 def test_video_without_frames_is_env_unavailable_not_a_crash() -> None:
     proc = _run(["build", "--out", "/tmp/unused-watch-pack", "--video", "clip.mp4"])

@@ -16,10 +16,8 @@ from runtime import harness_index  # noqa: E402
 AD = ROOT / "addons" / "artcraft-suite"
 SCRIPT = AD / "scripts" / "video_restore_relight.py"
 
-
 def _run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(SCRIPT), *args], text=True, capture_output=True, check=check)
-
 
 class VideoRestoreRelightTests(unittest.TestCase):
     def test_spdx_firewall_allows_commercial_safe_and_denies_nc_gpl(self) -> None:
@@ -90,7 +88,6 @@ class VideoRestoreRelightTests(unittest.TestCase):
         for upstream in ("lightcraft", "filmcraft", "effectcraft", "photocraft"):
             self.assertFalse((AD / "skills" / upstream).exists())
         self.assertEqual([], harness_index.verify_skill_entrypoints_and_links(ROOT))
-
 
 if __name__ == "__main__":
     unittest.main()

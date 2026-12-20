@@ -10,13 +10,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-
 SOURCE = Path(__file__).resolve().parents[2]
 INSTALL = installer_entry(SOURCE, "install.py")
 DEPENDENCIES = runtime_root(SOURCE) / "dependencies.py"
 TEST_COMMIT = "1" * 40
 OTHER_COMMIT = "2" * 40
-
 
 class MissingCoreRecoveryTest(unittest.TestCase):
     @classmethod
@@ -215,7 +213,6 @@ class MissingCoreRecoveryTest(unittest.TestCase):
         self.assertIn("install", lowered)
         self.assertIn("quarantine", lowered)
         self.assertIn("dependencies.json", lowered)
-
 
 if __name__ == "__main__":
     unittest.main()

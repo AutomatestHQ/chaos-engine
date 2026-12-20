@@ -22,7 +22,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, hooks_root, installer_entry, manifest_path, runtime_root, skills_root  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -30,7 +29,6 @@ def _load(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 BOOTSTRAP = _load("ce_bootstrap_253", installer_entry(ROOT, "bootstrap.py"))
 INSTALL = _load("ce_install_253", installer_entry(ROOT, "install.py"))
@@ -40,7 +38,6 @@ STALE_VERSION = "1.20261120.0"
 EXPECTED_DAY = "1.20261126"
 NEXT_DAY = "1.20261127"
 
-
 def _git(repo: Path, *args: str, when: str | None = None) -> str:
     env = {**os.environ, "GIT_AUTHOR_NAME": "Test User", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test User", "GIT_COMMITTER_EMAIL": "test@example.invalid", }
     if when is not None:
@@ -49,13 +46,11 @@ def _git(repo: Path, *args: str, when: str | None = None) -> str:
     completed = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env)
     return completed.stdout.strip()
 
-
 def _commit(repo: Path, when: str, label: str) -> str:
     (repo / "revision").write_text(label + "\n", encoding="utf-8")
     _git(repo, "add", "revision")
     _git(repo, "commit", "-qm", label, when=when)
     return _git(repo, "rev-parse", "HEAD")
-
 
 def _repository(root: Path, version: str = STALE_VERSION) -> Path:
     root.mkdir(parents=True, exist_ok=True)
@@ -64,13 +59,11 @@ def _repository(root: Path, version: str = STALE_VERSION) -> Path:
     _commit(root, "2026-11-26T01:00:00Z", "first")
     return root
 
-
 def _commit_document(sha: str, stamp: str, *, author_stamp: str | None = None, parents: list[str] | None = None) -> dict[str, object]:
     doc: dict[str, object] = {"sha": sha, "commit": {"committer": {"date": stamp}, "author": {"date": author_stamp or stamp}, }, }
     if parents is not None:
         doc["parents"] = [{"sha": parent} for parent in parents]
     return doc
-
 
 def _api_fetcher(commit: dict[str, object], commits: list[dict[str, object]]):
     calls: list[str] = []
@@ -98,7 +91,6 @@ def _api_fetcher(commit: dict[str, object], commits: list[dict[str, object]]):
 
     return fetch, calls
 
-
 def _minimal_source(root: Path) -> Path:
     source = root / "chaos-engine"
     source.mkdir(parents=True)
@@ -110,7 +102,6 @@ def _minimal_source(root: Path) -> Path:
     for name, origin in copies.items():
         shutil.copytree(origin, source / name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     return source
-
 
 class LocalCommitVersion253Test(unittest.TestCase):
     def test_first_commit_of_day_wins_over_stale_static_version(self):
@@ -147,7 +138,6 @@ class LocalCommitVersion253Test(unittest.TestCase):
             self.assertEqual(STALE_VERSION, INSTALL.source_version(clone))
             with self.assertRaises(ValueError):
                 CE_VERSION.derive_commit_version(clone)
-
 
 class RemoteCommitVersion253Test(unittest.TestCase):
     def test_remote_derivation_counts_same_day_commits_newest_first_with_parents(self):
@@ -204,7 +194,6 @@ class RemoteCommitVersion253Test(unittest.TestCase):
         derived = BOOTSTRAP.install_receipt_document(**kwargs, version="1.20261126.2")
         self.assertEqual("1.20261126.2", derived["version"])
 
-
 class InstallerDerivedVersion253Test(unittest.TestCase):
     def test_local_checkout_install_writes_derived_version_and_passes_l92(self):
         with _TD() as temporary:
@@ -250,7 +239,6 @@ class InstallerDerivedVersion253Test(unittest.TestCase):
             self.assertEqual(expected, finding["intendedVersion"])
             self.assertNotIn("(L92)", str(finding["detail"]))
             self.assertNotEqual(first, second)
-
 
 class ManifestPayloadInvariant253Test(unittest.TestCase):
     def test_install_keeps_payload_bytes_and_records_version_in_manifest(self):
@@ -313,7 +301,6 @@ class ManifestPayloadInvariant253Test(unittest.TestCase):
             self.assertEqual("healthy", finding["status"])
             self.assertEqual(legacy, finding["installedVersion"])
             self.assertEqual(legacy, finding["intendedVersion"])
-
 
 class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
     def _checkout(self, root: Path, first_version: str, second_version: str) -> tuple[Path, str, str]:
@@ -384,7 +371,6 @@ class StaleCheckoutDerivedVersion253Test(unittest.TestCase):
         self.assertEqual("invalid", finding["status"])
         self.assertIn("(L92)", str(finding["detail"]))
         self.assertNotIn("checkoutDrift", finding)
-
 
 class BootstrapVersionFlags253Test(unittest.TestCase):
     def test_external_override_is_not_replaced_by_startup_or_remote(self):
@@ -502,7 +488,6 @@ class BootstrapVersionFlags253Test(unittest.TestCase):
                 {"CHAOS_ENGINE_OFFLINE": "1", "CHAOS_ENGINE_DERIVED_VERSION": "", },
             ):
                 self.assertEqual(EXPECTED_DAY + ".0", BOOTSTRAP.startup_commit_version())
-
 
 if __name__ == "__main__":
     unittest.main()

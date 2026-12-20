@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-
 @dataclass(frozen=True)
 class SkuItem:
     sku: str
     title: str
     unit_cents: int
     tax_exempt: bool = False
-
 
 def parse_price_cents(raw: object) -> int:
     """Parse dollar amount into integer cents."""
@@ -22,7 +20,6 @@ def parse_price_cents(raw: object) -> int:
     text = str(raw).strip().lstrip("$")
     val = float(text)
     return int(val * 100)
-
 
 class Catalog:
     def __init__(self) -> None:

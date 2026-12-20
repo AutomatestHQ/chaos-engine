@@ -15,7 +15,6 @@ _VAGUE_RE = re.compile(r"(?i)\b(?:TBD|TODO|FIXME|as discussed earlier|from our c
 _STOP = frozenset({"a", "an", "and", "are", "be", "can", "do", "does", "for", "how", "in", "is", "it", "of", "on", "or", "should", "the", "to", "what", "when", "where", "which", "who", "why", "will", "with"})
 _loc = lambda t: t.rsplit("}", 1)[-1]
 
-
 def _zip_safety(zf: zipfile.ZipFile) -> list[str]:
     errs, total = [], 0
     seen_names: set[str] = set()
@@ -35,14 +34,12 @@ def _zip_safety(zf: zipfile.ZipFile) -> list[str]:
         errs.append("archive exceeds 64 MiB uncompressed")
     return errs
 
-
 def _safe_read_member(zf: zipfile.ZipFile, name: str, max_bytes: int = 8 << 20) -> bytes:
     with zf.open(name, "r") as fh:
         data = fh.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise ValueError(f"member exceeds {max_bytes} bytes: {name}")
     return data
-
 
 def _check_rels(zf: zipfile.ZipFile, names: set[str], r_pfx: str, p_pfx: str) -> list[str]:
     errs, rmap = [], {}
@@ -82,14 +79,12 @@ def _check_rels(zf: zipfile.ZipFile, names: set[str], r_pfx: str, p_pfx: str) ->
                     errs.append(f"{pn}: dangling r:id/embed/link {rid!r}")
     return errs
 
-
 def check_bbox_overlaps(boxes: list[dict[str, Any]]) -> list[str]:
     return [
         f"page {a.get('page')}: overlap {a.get('label', i)} vs {b.get('label', j)}"
         for i, a in enumerate(boxes) for j, b in enumerate(boxes[i + 1 :], i + 1)
         if a.get("page") == b.get("page") and max(float(a["x0"]), float(b["x0"])) < min(float(a["x1"]), float(b["x1"])) and max(float(a["y0"]), float(b["y0"])) < min(float(a["y1"]), float(b["y1"]))
     ]
-
 
 def check_artifact(path: Path) -> dict[str, Any]:
     p, ext, math_txt = Path(path), Path(path).suffix.lower(), []
@@ -142,7 +137,6 @@ def check_artifact(path: Path) -> dict[str, Any]:
         return {"ok": False, "path": str(p), "kind": ext[1:], "errors": [f"invalid artifact: {exc}"], "math_text": math_txt}
     return {"ok": not errs, "path": str(p), "kind": ext[1:], "errors": errs, "math_text": math_txt}
 
-
 def audit_blind_reader_spec(spec_text: str, questions: list[str], *, endpoint: str | None = None, model: str = "local") -> dict[str, Any]:
     errs = []
     if not spec_text.strip():
@@ -171,7 +165,6 @@ def audit_blind_reader_spec(spec_text: str, questions: list[str], *, endpoint: s
         if not reply or not reply.upper().startswith("PASS") or any(w in reply.upper() for w in ("MISSING", "UNSTATED", "FAIL")):
             errs.append(f"blind-reader gap: {reply[:200] or 'empty response'}")
     return {"ok": not errs, "errors": errs, "uncovered_questions": uncov}
-
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
@@ -202,7 +195,6 @@ def main(argv: list[str] | None = None) -> int:
     if ns.json or not ok:
         print(json.dumps(res if len(res) > 1 else res[0]))
     return 0 if ok else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

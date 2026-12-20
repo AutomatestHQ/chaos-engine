@@ -13,7 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, skills_root  # noqa: E402
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity", "grok-bot", "openbot")
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -22,7 +21,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class SkillListingBudgetEnforcementTest(unittest.TestCase):
     @classmethod
@@ -88,7 +86,6 @@ class SkillListingBudgetEnforcementTest(unittest.TestCase):
     def test_l1_skill_cards_stay_within_the_byte_cap(self):
         self.assertLessEqual((skills_root(ROOT) / "ci-cd/SKILL.md").stat().st_size, 3200)
         self.assertLessEqual((skills_root(ROOT) / "self-improve/SKILL.md").stat().st_size, 3200)
-
 
 if __name__ == "__main__":
     unittest.main()

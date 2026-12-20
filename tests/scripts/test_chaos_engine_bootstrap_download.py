@@ -33,7 +33,6 @@ from tests.scripts.test_chaos_engine_bootstrap import (
     runtime_root,
 )
 
-
 class GitHubAuthAndRateLimitTest(unittest.TestCase):
     """#6235: reuse an existing GitHub login and make the rate-limit error actionable."""
 
@@ -163,7 +162,6 @@ class GitHubAuthAndRateLimitTest(unittest.TestCase):
             module._read_json_url("https://example.invalid/latest.json", opener=opener)
         self.assertEqual(["Bearer user", None], seen)
 
-
 class InstallSummaryMatchesDoctorTest(unittest.TestCase):
     """#6493: the summary said 15/15 healthy while doctor reported 18/19."""
 
@@ -220,7 +218,6 @@ class InstallSummaryMatchesDoctorTest(unittest.TestCase):
         self.assertEqual(5, len(document["components"]))
         self.assertIs(fallback, missing)
 
-
     def test_verify_gate_runs_doctor_from_the_installed_core(self):
         """#6499: the gate checks the same component set as install.py doctor."""
         module = load()
@@ -239,14 +236,11 @@ class InstallSummaryMatchesDoctorTest(unittest.TestCase):
         downloaded.doctor_with_dependencies.assert_called_once_with(Path(temporary), verify_clients=False)
         self.assertEqual({"components": {"core": {}}}, fallback)
 
-
 def _http_504(url: str) -> urllib.error.HTTPError:
     return urllib.error.HTTPError(url, 504, "Gateway Timeout", {}, None)
 
-
 def _request_url(request) -> str:
     return str(request.full_url if hasattr(request, "full_url") else request)
-
 
 def _gzip_tarball(members: dict[str, bytes]) -> bytes:
     import tarfile
@@ -258,7 +252,6 @@ def _gzip_tarball(members: dict[str, bytes]) -> bytes:
             info.size = len(payload)
             archive.addfile(info, io.BytesIO(payload))
     return buffer.getvalue()
-
 
 class InstallerPhase0DownloadTest(unittest.TestCase):
     """#7771: accurate download failures, and no hard fail when a core is already installed."""
@@ -594,7 +587,6 @@ class InstallerPhase0DownloadTest(unittest.TestCase):
                     self.assertIn("HTTP 504", result["cause"])
                     self.assertIn("unable to download", result["cause"])
 
-
 class LiftConsumerProject7907Test(unittest.TestCase):
     def test_project_path_stays_in_the_given_directory(self):
         module = load()
@@ -616,7 +608,6 @@ class LiftConsumerProject7907Test(unittest.TestCase):
             consumer = root / "plain-consumer"
             consumer.mkdir()
             self.assertEqual(consumer.resolve(), module.lift_consumer_project(consumer))
-
 
 class Issue657BootstrapOrderAndUxTests(unittest.TestCase):
     def test_plugins_in_auto_repair_and_one_shot_runs_heal_before_repair(self):
@@ -691,9 +682,6 @@ class Issue657BootstrapOrderAndUxTests(unittest.TestCase):
         detail = res["components"]["plugins"]["detail"]
         self.assertIn("repair --component plugins", detail)
         self.assertNotIn("repair --project . --component plugins", detail)
-
-
-
 
 if __name__ == "__main__":
     unittest.main()

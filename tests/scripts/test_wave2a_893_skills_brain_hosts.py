@@ -24,7 +24,6 @@ from rules import self_modify  # noqa: E402
 from rules.operation_boundary_pkg import policy  # noqa: E402
 from runtime import chaosbrain_heal, hook_surfaces, hosts, skill_brain_index, skill_overrides, skill_sync, user_layer  # noqa: E402
 
-
 def _init_project(root: Path) -> Path:
     """Create a realistic minimal ChaosEngine project tree with 4 brain pillars + skills."""
     ce = root / ".chaos-engine"
@@ -72,7 +71,6 @@ def _init_project(root: Path) -> Path:
     conn.commit()
     conn.close()
     return root
-
 
 def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: Path) -> None:
     proj = _init_project(tmp_path)
@@ -144,7 +142,6 @@ def test_skill_brain_index_mempalace_graphify_and_sub50ms_warm_cache(tmp_path: P
     reindexed = skill_brain_index.ensure_skills_indexed(proj)
     assert reindexed["cached"] is False
     assert reindexed["cache_key"] != cold["cache_key"]
-
 
 def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     proj = tmp_path / "repo"
@@ -247,7 +244,6 @@ def test_chaosskills_immutability_guard_and_installer_integrity(tmp_path: Path, 
     inst.uninstall(proj)
     assert not (proj / ".chaos-engine").exists()
 
-
 def test_skill_overrides_core_invariant_guard_and_drift(tmp_path: Path) -> None:
     proj = _init_project(tmp_path)
     saved = skill_overrides.save_skill_override(
@@ -292,7 +288,6 @@ def test_skill_overrides_core_invariant_guard_and_drift(tmp_path: Path) -> None:
     loaded = skill_overrides.load_skill_override(proj, "testing-probe")
     assert loaded is not None and loaded["drifted"] is True
 
-
 def test_chaosbrain_heal_and_entry_gate_wire_skill_index(tmp_path: Path) -> None:
     proj = _init_project(tmp_path)
     res = entry_gate.ensure_first_prompt_chaosbrain(proj)
@@ -303,7 +298,6 @@ def test_chaosbrain_heal_and_entry_gate_wire_skill_index(tmp_path: Path) -> None
     # Second call hits warm cache cleanly
     res2 = chaosbrain_heal.probe_and_heal_pillars(proj)
     assert res2["cached"] is True
-
 
 def test_skill_sync_ce_skill_01_to_07_and_gemini_consolidated_and_codex(tmp_path: Path) -> None:
     repo = tmp_path / "ce-repo"
@@ -376,7 +370,6 @@ def test_skill_sync_ce_skill_01_to_07_and_gemini_consolidated_and_codex(tmp_path
     rc_c, _ = skill_sync.run_skill_sync(root=repo, export_to=out_codex, host="codex")
     assert rc_c == 0
     assert (out_codex / "skills" / "run-norm-skill" / "agents" / "openai.yaml").is_file()
-
 
 def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(hook_surfaces.PROVIDER_SPECS_2026) == 8
@@ -452,7 +445,6 @@ def test_8_provider_2026_specs_and_hook_limits(tmp_path: Path, monkeypatch: pyte
     )
     assert (home / ".opencode" / "skills" / "chaos-engine" / "SKILL.md").is_file()
     assert (data / "user-install-manifest.json").is_file()
-
 
 def test_skill_frontmatter_hardening_and_paired_assertions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from scripts.ci import validate_skills

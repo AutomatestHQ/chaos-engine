@@ -31,7 +31,6 @@ HOST_CONTEXTS = {
     "antigravity": ["docs/guides/overview.md"],
 }
 
-
 def _reached(path: str) -> str:
     parts = Path(path).parts
     if parts and parts[0] == "skills":
@@ -40,7 +39,6 @@ def _reached(path: str) -> str:
         return references_root(ROOT).joinpath(*parts[1:]).relative_to(ROOT).as_posix()
     return path
 
-
 def _text(path: str) -> str:
     parts = Path(path).parts
     if parts and parts[0] == "skills":
@@ -48,7 +46,6 @@ def _text(path: str) -> str:
     if parts and parts[0] == "references":
         return (references_root(ROOT).joinpath(*parts[1:])).read_text(encoding="utf-8")
     return (ROOT / path).read_text(encoding="utf-8")
-
 
 class TechnicalPresentationsParityTest(unittest.TestCase):
     def test_every_host_reaches_the_skill_and_every_card(self) -> None:
@@ -107,7 +104,6 @@ class TechnicalPresentationsParityTest(unittest.TestCase):
                 text = _text(path)
                 self.assertNotRegex(text, r"#[0-9A-Fa-f]{6}\b")
                 self.assertNotIn("automatest", text.casefold())
-
 
 if __name__ == "__main__":
     unittest.main()

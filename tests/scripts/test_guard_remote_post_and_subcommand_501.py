@@ -24,7 +24,6 @@ sys.modules["guard"] = _guard_mod
 _spec.loader.exec_module(_guard_mod)
 guard = _guard_mod
 
-
 class TestGhRemotePostPolish(unittest.TestCase):
     """#501 / #508: gh issue create with --body should pass when no subshell."""
 
@@ -52,7 +51,6 @@ class TestGhRemotePostPolish(unittest.TestCase):
                 self.assertTrue(guard.mutation_command(cmd))
                 reason = _dg.block_reason(cmd, repo, repo)
                 self.assertNotEqual(reason, "")
-
 
 class TestBashSubcommandScoping(unittest.TestCase):
     """Ensure subcommand bodies are scoped — mutating sibling functions must not leak."""
@@ -82,7 +80,6 @@ class TestBashSubcommandScoping(unittest.TestCase):
             combined_cleanup = " ".join(inspected_cleanup)
             reason_cleanup = guard.delete_guard_reason(inspected_cleanup, tmppath)
             self.assertNotEqual(reason_cleanup, "")
-
 
 if __name__ == "__main__":
     unittest.main()

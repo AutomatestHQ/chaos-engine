@@ -20,7 +20,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -47,7 +46,6 @@ DOC_URLS = (
 ISSUE_97 = (("non-maven", "fresh"), ("non-maven", "upgrade"), ("maven-not-shaft", "fresh"), ("maven-not-shaft", "upgrade"))
 MUST_RUN = (("windows-latest", "upgrade", "consumer-shaft"), ("windows-latest", "fresh", "empty"), ("windows-latest", "fresh", "shaft-dev"), ("ubuntu-latest", "upgrade", "shaft-dev"))
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -56,25 +54,20 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 def _installer():
     return _load("chaos_engine_installer_contract_949397", installer_root(ROOT) / "install.py")
-
 
 def _stores():
     return _load("chaos_engine_stores_contract_949397", runtime_root(ROOT) / "stores.py")
 
-
 def _dependencies():
     return _load("chaos_engine_dependencies_contract_949397", runtime_root(ROOT) / "dependencies.py")
-
 
 def _doctor(blocked: tuple[str, ...] = ()) -> dict:
     components = {key: {"status": "healthy"} for key in ("hosts", "policy-overlay", "graphify", "mempalace")}
     for name in blocked:
         components[name] = {"status": "recovery-required"}
     return {"status": "recovery-required" if blocked else "healthy", "hosts": {"status": "recovery-required" if "hosts" in blocked else "healthy"}, "components": components, }
-
 
 class EmitContractTest(unittest.TestCase):
     def test_verify_needs_repair_is_one_line_and_not_ok(self):
@@ -96,7 +89,6 @@ class EmitContractTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual("needs-repair\n", stdout.getvalue())
         self.assertNotIn("verify: ok", stdout.getvalue())
-
 
 class UpgradeRebindTest(unittest.TestCase):
     def _upgrade(self, installer, project: Path, **patches):
@@ -209,7 +201,6 @@ class UpgradeRebindTest(unittest.TestCase):
             )
         self.assertEqual(["hosts", "graphify"], [call.args[1] for call in repair_mock.call_args_list])
         self.assertEqual("installed", result.get("status"))
-
 
 class EscalatingDoctorContractTest(unittest.TestCase):
     """Escalating doctor rows fail install, upgrade, and verify closed."""
@@ -373,7 +364,6 @@ class EscalatingDoctorContractTest(unittest.TestCase):
         ):
             return installer._run_guided_upgrade(args)
 
-
 class VersionPinTest(unittest.TestCase):
     def test_overlay_version_uses_source_pin_and_keeps_commit(self):
         installer = _installer()
@@ -420,7 +410,6 @@ class VersionPinTest(unittest.TestCase):
             (project / "VERSION").write_text("9.9.9\n", encoding="utf-8")
             finding = installer._ce_version_after_upgrade_finding(project, overlay)
         self.assertIsNone(finding)
-
 
 class FreshnessContractTest(unittest.TestCase):
     def test_graphify_refresh_stamp_matches_the_post_write_fingerprint(self):
@@ -494,7 +483,6 @@ class FreshnessContractTest(unittest.TestCase):
         self.assertNotIn("--help", commands["graphify"])
         self.assertNotIn("--help", commands["mempalace"])
 
-
 class ManagedNpmTest(unittest.TestCase):
     def test_broken_managed_npm_cmd_names_that_path(self):
         dependencies = _dependencies()
@@ -538,7 +526,6 @@ class ManagedNpmTest(unittest.TestCase):
         self.assertIn("fix-next", message)
         self.assertNotIn("Program Files", message)
 
-
 class StdinAndTimeoutTest(unittest.TestCase):
     def test_account_command_closes_stdin(self):
         dependencies = _dependencies()
@@ -571,7 +558,6 @@ class StdinAndTimeoutTest(unittest.TestCase):
                 stores._run(subprocess.run, ["graphify", "extract", "."], Path(temporary))
         self.assertIs(subprocess.DEVNULL, seen.get("stdin"))
         self.assertGreater(float(seen.get("wall_clock_seconds") or 0), 0)
-
 
 class WorkflowContractTest(unittest.TestCase):
     def test_matrix_matches_the_sixteen_job_table(self):
@@ -864,7 +850,6 @@ print(payload["tag_name"])
         self.assertIn("v3.3.1", completed.stdout)
         self.assertIn("using tag v3.3.1", completed.stderr)
 
-
 class SkillContractTest(unittest.TestCase):
     def test_ci_skill_names_the_checked_action_docs(self):
         text = _rt(CI_SKILL)
@@ -941,7 +926,6 @@ class SkillContractTest(unittest.TestCase):
             self.assertIn(stale_sha, harness_msg)
             self.assertIn(origin_sha, harness_msg)
             self.assertEqual("", consumer_msg)
-
 
 class TestIssue737FastStoreRepair(unittest.TestCase):
     def test_repair_graphify_uses_fast_store_refresh_when_runtime_healthy_and_falls_back_when_unhealthy(self):
@@ -1024,7 +1008,6 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
         wf = _rt(WORKFLOW)
         self.assertIn("tail -n 120 installer-contract-cell.log", wf)
         self.assertIn('tail -n 120 "$log"', wf)
-
 
 if __name__ == "__main__":
     unittest.main()

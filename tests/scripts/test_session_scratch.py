@@ -17,19 +17,16 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 
-
 def load_scratch():
     spec = importlib.util.spec_from_file_location("session_scratch_under_test", hooks_root(ROOT) / "session_scratch.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def isolated_env(temporary: str) -> dict[str, str]:
     protected = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
     protected.append(str(ROOT))
     return {**os.environ, "TMPDIR": temporary, "TEMP": temporary, "TMP": temporary, "CHAOS_ENGINE_PROTECTED_CHECKOUTS": os.pathsep.join(protected), "CHAOS_ENGINE_STORE_REFRESH": "0", }
-
 
 class SessionScratchTest(unittest.TestCase):
     def test_root_and_subagent_share_one_folder(self):
@@ -369,7 +366,6 @@ class SessionScratchTest(unittest.TestCase):
             short = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": "SessionEnd", "session_id": "retro-short", "cwd": str(project / "short"), }), capture_output=True, text=True, check=False, env=env)
             self.assertNotIn("Session retrospective", short.stdout)
 
-
 class TerminalNoteAcceptanceTest(unittest.TestCase):
     def test_valid_close_with_cited_issue_url(self):
         scratch = load_scratch()
@@ -425,7 +421,6 @@ class TerminalNoteAcceptanceTest(unittest.TestCase):
                     f"- {prefix} draft-772\n"
                 )
                 self.assertTrue(scratch.note_has_valid_close(msg))
-
 
 if __name__ == "__main__":
     unittest.main()

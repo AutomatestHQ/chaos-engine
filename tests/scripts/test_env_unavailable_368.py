@@ -12,20 +12,17 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 REFLECTION_PATH = hooks_root(ROOT) / "reflection.py"
 PRE_DONE_PATH = runtime_root(ROOT) / "pre_done_review.py"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class EnvUnavailable368(unittest.TestCase):
     def setUp(self) -> None:
@@ -215,7 +212,6 @@ class EnvUnavailable368(unittest.TestCase):
             )
             self.assertEqual(0, proc.returncode, (host, ev, proc.stderr))
             self.assertEqual({}, json.loads(proc.stdout.strip() or "{}"))
-
 
 if __name__ == "__main__":
     unittest.main()

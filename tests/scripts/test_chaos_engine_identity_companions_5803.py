@@ -17,14 +17,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 class IdentityMdTests(unittest.TestCase):
     def test_seed_and_truth_protection(self):
@@ -63,7 +61,6 @@ class IdentityMdTests(unittest.TestCase):
             text = life.session_start_context(None, "active")
             self.assertIn("identity.md", text.casefold())
 
-
 class CompanionPolicyTests(unittest.TestCase):
     def test_skill_requires_companions_on_implement(self):
         hooks = (references_root(ROOT) / "lifecycle-hooks.md").read_text(encoding="utf-8")
@@ -83,10 +80,8 @@ class CompanionPolicyTests(unittest.TestCase):
         self.assertIn("Caveman", body)
         self.assertIn("Ponytail", body)
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class CompanionHealTests(unittest.TestCase):
     def test_rematerialize_companions_from_vendor(self):

@@ -26,7 +26,6 @@ included here.
 
 The skill body in that pin is verbatim upstream. `hooks/ponytail-config.js` carries a ChaosEngine project-mode overlay, documented in [vendor/ponytail/INVENTORY.md](harness/vendor/ponytail/INVENTORY.md). The other hook bodies are verbatim upstream.
 
-
 ## ICM Architect
 
 - License: MIT
@@ -44,7 +43,6 @@ Skill, references, and templates in that pin are verbatim upstream, nested under
 - Copyright / credit: Eoghan Henn / rebelytics
 - Upstream: https://github.com/rebelytics/one-skill-to-rule-them-all
 - Local adaptation: [skills/self-improve](harness/skills/self-improve) (lean CE-native rewrite; see UPSTREAM.md and references/research-adopt-reject.md)
-
 
 ## Test-driven development adaptation
 

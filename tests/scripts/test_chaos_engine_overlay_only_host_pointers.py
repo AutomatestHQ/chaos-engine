@@ -7,11 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-
 
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
@@ -20,7 +18,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class OverlayOnlyHostPointerTests(unittest.TestCase):
     @classmethod
@@ -82,7 +79,6 @@ class OverlayOnlyHostPointerTests(unittest.TestCase):
             self.assertNotIn("skills/../chaos-engine", copilot)
             self.assertIn("../../../.chaos-engine/skills/chaos-engine/SKILL.md", adapter)
             self.assertIn("packs/shaft/entrypoint.md", adapter)
-
 
 if __name__ == "__main__":
     unittest.main()

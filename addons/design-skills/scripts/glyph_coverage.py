@@ -16,7 +16,6 @@ from pathlib import Path
 
 NOTE = "cmap coverage does not prove shaping or bidi order"
 
-
 def _non_latin(text: str) -> bool:
     for char in text:
         code = ord(char)
@@ -28,10 +27,8 @@ def _non_latin(text: str) -> bool:
         return True
     return False
 
-
 def _emit(status: str, **details: object) -> None:
     print(json.dumps({"status": status, "note": NOTE, **details}, sort_keys=True))
-
 
 def cmap_of(font: Path) -> set[int] | None:
     """Return cmap codepoints, or None when the check cannot run."""
@@ -56,7 +53,6 @@ def cmap_of(font: Path) -> set[int] | None:
         return None
     return {int(code) for code in table}
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--font", required=True)
@@ -74,7 +70,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     _emit("pass", reason="cmap covers the string")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

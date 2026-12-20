@@ -21,7 +21,6 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402 - self-locating under python3 -I (#7197)
 from tests.scripts.test_chaos_engine_install_wrappers import (has_implicit_string_concat, source_segment_for_function)
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import install_doc, installer_root, runtime_root  # noqa: E402
 from tests.scripts.ce_installed_fixture import load_module, load_unregistered  # noqa: E402
@@ -34,7 +33,6 @@ _SH_REPO = "ShaftHQ/SHAFT_ENGINE"
 _BS_URL = "https://example.invalid/bootstrap.py"
 _SKILL_REL = "skills/chaos-engine/SKILL.md"
 _HEALTHY = {"status": "healthy"}
-
 
 def _proj(t): return Path(t) / "project"
 def _iwd_rv(i, p): i.install_with_dependencies.return_value = p / ".chaos-engine"
@@ -84,10 +82,8 @@ def _run_main_with_opener(module, argv, opener, *, stdout, stderr):
             mock.patch.object(module.sys, "stderr", stderr):
         return module.main()
 
-
 def load():
     return load_unregistered("chaos_engine_bootstrap", BOOTSTRAP)
-
 
 def git_blob_sha1_bytes(content: bytes) -> str:
     digest = hashlib.sha1()
@@ -95,11 +91,9 @@ def git_blob_sha1_bytes(content: bytes) -> str:
     digest.update(content)
     return digest.hexdigest()
 
-
 def blob_tree_entry(path: str, content: bytes, *, mode: str = "100644") -> dict:
     """GitHub-style tree blob with oid so download_source can verify content."""
     return {"path": path, "mode": mode, "type": "blob", "size": len(content), "sha": git_blob_sha1_bytes(content), }
-
 
 # Fixture cache: CI run 41452086871 showed each Download source at 80–139s
 # because the acceptance opener rebuilt this tree on every blob URL (~666
@@ -109,12 +103,10 @@ _SOURCE_PAYLOAD_CACHE: dict[str, dict[str, bytes]] = {}
 # and never rebind the name — avoids the "unused global" false positive on assign.
 _PACK_PAYLOAD_CACHE: dict[str, dict[str, bytes]] = {}
 
-
 def clear_fixture_caches() -> None:
     """Test helper: drop cached source/pack payloads between isolation cases."""
     _SOURCE_PAYLOAD_CACHE.clear()
     _PACK_PAYLOAD_CACHE.clear()
-
 
 # Local install trees and host overlays are not the published source. Including
 # them pushes the fixture past MAX_SOURCE_BYTES on a dirty worktree.
@@ -142,7 +134,6 @@ _SOURCE_PAYLOAD_SKIP_ROOTS = frozenset(
     }
 )
 
-
 def _tracked_rel_paths(root: Path) -> list[str] | None:
     env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
     try:
@@ -153,7 +144,6 @@ def _tracked_rel_paths(root: Path) -> list[str] | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     return [item.decode("utf-8", "surrogateescape").replace("\\", "/") for item in listed.stdout.split(b"\0") if item]
-
 
 def copy_tracked_source(root: Path, dest: Path, *, skip: tuple[str, ...] = ("entities.json",)) -> Path:
     """Copy only git-tracked source files into ``dest`` (avoids untracked state)."""
@@ -180,7 +170,6 @@ def copy_tracked_source(root: Path, dest: Path, *, skip: tuple[str, ...] = ("ent
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, target)
     return dest
-
 
 def source_payload(marker: str) -> dict[str, bytes]:
     cached = _SOURCE_PAYLOAD_CACHE.get(marker)
@@ -212,7 +201,6 @@ def source_payload(marker: str) -> dict[str, bytes]:
     _SOURCE_PAYLOAD_CACHE[marker] = payload
     return payload
 
-
 def pack_payload() -> dict[str, bytes]:
     """Project pack files the bootstrap downloads beside the core (CE-10)."""
     cached = _PACK_PAYLOAD_CACHE.get("")
@@ -222,14 +210,12 @@ def pack_payload() -> dict[str, bytes]:
     _PACK_PAYLOAD_CACHE[""] = payload
     return payload
 
-
 class Response(io.BytesIO):
     def __enter__(self):
         return self
 
     def __exit__(self, *_args):
         self.close()
-
 
 class ChaosEngineBootstrapTest(unittest.TestCase):
     def test_python_below_floor_exits_with_clear_message(self):
@@ -938,7 +924,6 @@ class ChaosEngineBootstrapTest(unittest.TestCase):
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_bootstrap_is_reachable_and_runs_in_three_os_ci.
 
-
 def test_committed_bootstrap_matches_part_bytes_448() -> None:
     from runtime.repo_layout import installer_entry
 
@@ -949,7 +934,6 @@ def test_committed_bootstrap_matches_part_bytes_448() -> None:
     assert (installer_entry(ROOT, "bootstrap.py")).read_bytes() == before and before == builder.bundle_bytes()
     assert builder.MARKER.encode("utf-8") in before
     assert subprocess.check_output(["git", "ls-files", "*.pyc"], cwd=ROOT, text=True) == ""
-
 
 def test_generator_rejects_a_hand_edit_448(tmp_path: Path, monkeypatch) -> None:
     builder = load_unregistered("issue_448_build_bootstrap_edit", ROOT / "scripts" / "ci" / "build_bootstrap.py")
@@ -964,7 +948,6 @@ def test_generator_rejects_a_hand_edit_448(tmp_path: Path, monkeypatch) -> None:
     assert written == builder.bundle_bytes() and b"print(1)\n" in written and builder.MARKER.encode("utf-8") in written
     target.write_bytes(written + b"# edited\n")
     assert builder.main(["--check"]) == 1 and target.read_bytes() == written + b"# edited\n"
-
 
 def test_stop_hook_daemon_skips_protected_and_reused_pids_818(tmp_path: Path) -> None:
     import signal
@@ -1036,7 +1019,6 @@ def test_stop_hook_daemon_skips_protected_and_reused_pids_818(tmp_path: Path) ->
     for call_args in fallback_kill_spy.call_args_list:
         assert call_args.args[0] != good_pid
 
-
 def test_sigterm_live_reporter_writes_trace_and_cleans_snapshots_818(tmp_path: Path) -> None:
     if os.name == "nt":
         return
@@ -1092,7 +1074,6 @@ def test_sigterm_live_reporter_writes_trace_and_cleans_snapshots_818(tmp_path: P
     sh_text = _rt(ROOT / "install.sh")
     assert '"$status" -eq 143' in sh_text and '"$status" -eq 137' in sh_text and '"$status" -eq 130' in sh_text
     assert 'result.get("status") != "interrupted"' in sh_text
-
 
 if __name__ == "__main__":
     unittest.main()

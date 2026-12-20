@@ -28,7 +28,6 @@ def enforce_hard_ban_non_downgrade(findings: list[dict], active_hard_bans: set[s
 def format_delta_rereview_context(changed_files_or_frames: list[str], fixed_issue_ids: list[str]) -> dict:
  return {"changed_files_or_frames": list(changed_files_or_frames), "fixed_issue_ids": list(fixed_issue_ids), "rule": "inspect changed regions hardest; do not re-report verified-fixed items"}
 
-
 def payload_hash(texts: list[str], colours: list[str]) -> str:
     raw = json.dumps(
         {"required_hex": colours, "required_texts": texts},
@@ -38,17 +37,14 @@ def payload_hash(texts: list[str], colours: list[str]) -> str:
     ).encode()
     return hashlib.sha256(raw).hexdigest()
 
-
 def _nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
-
 
 def _norm_hex(value: str) -> str:
     text = value.strip().lower()
     if not text.startswith("#"):
         text = "#" + text
     return text
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -104,7 +100,6 @@ def main(argv: list[str] | None = None) -> int:
         **extra,
     }, ensure_ascii=False, sort_keys=True))
     return 1 if problems else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

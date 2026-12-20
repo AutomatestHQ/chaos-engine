@@ -17,7 +17,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
 
-
 def _load_install():
     spec = importlib.util.spec_from_file_location("ce_install_241", installer_entry(ROOT, "install.py"))
     module = importlib.util.module_from_spec(spec)
@@ -26,14 +25,11 @@ def _load_install():
     spec.loader.exec_module(module)
     return module
 
-
 INSTALL = _load_install()
-
 
 def _git(repo: Path, *args: str) -> str:
     completed = subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.com", "-c", "user.name=Test User", *args, ], check=True, capture_output=True, text=True)
     return completed.stdout.strip()
-
 
 def _init_harness_repo(root: Path, version: str) -> str:
     root.mkdir(parents=True, exist_ok=True)
@@ -47,7 +43,6 @@ def _init_harness_repo(root: Path, version: str) -> str:
     _git(root, "commit", "-q", "-m", f"release {version}")
     return _git(root, "rev-parse", "HEAD")
 
-
 def _write_overlay(project: Path, version: str, commit: str | None) -> Path:
     overlay = project / ".chaos-engine"
     overlay.mkdir(parents=True, exist_ok=True)
@@ -56,7 +51,6 @@ def _write_overlay(project: Path, version: str, commit: str | None) -> Path:
         manifest = {"source": {"commit": commit, "kind": "local"}}
         (overlay / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return overlay
-
 
 class _AccountDependencyController:
     def __init__(self, delegate):
@@ -69,7 +63,6 @@ class _AccountDependencyController:
         receipt = {"schemaVersion": 2, "scope": "user", "components": {}, "commands": {"memory-mcp": sys.executable, "mempalace-mcp": sys.executable, "node": sys.executable, "python3": sys.executable, }, }
         (Path(project) / ".chaos-engine-dependencies.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         return receipt
-
 
 class InstallerL92CheckoutDrift241Test(unittest.TestCase):
     def test_stale_harness_checkout_with_fetched_newer_commit_is_healthy_advisory(self):
@@ -209,7 +202,6 @@ class InstallerL92CheckoutDrift241Test(unittest.TestCase):
         self.assertEqual("invalid", finding["status"])
         self.assertIn("(L92)", str(finding["detail"]))
 
-
 class RollbackPluginReconciliation241Test(unittest.TestCase):
     def _setup_upgraded_account_project(self, project: Path) -> bytes:
         real_dep_loader = INSTALL.load_dependency_controller
@@ -322,7 +314,6 @@ class RollbackPluginReconciliation241Test(unittest.TestCase):
 
                     self.assertEqual((project / ".chaos-engine").resolve(), restored.resolve())
                     self.assertEqual("1" * 40, INSTALL.status(project)["commit"])
-
 
 if __name__ == "__main__":
     unittest.main()

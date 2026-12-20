@@ -13,7 +13,6 @@ sys.path.insert(0, str(runtime_root(ROOT)))
 import handoff_receipt  # noqa: E402
 import task_ledger  # noqa: E402
 
-
 def test_resume_from_receipt_alone(tmp_path: Path):
     receipt = handoff_receipt.build(
         task="gate",
@@ -41,7 +40,6 @@ def test_resume_from_receipt_alone(tmp_path: Path):
     assert "totals" not in stored
     assert "promptTokens" not in path.read_text(encoding="utf-8")
 
-
 def test_partial_coverage_and_unknowns_stay_unknown(tmp_path: Path):
     receipt = handoff_receipt.build(
         task="gate",
@@ -56,7 +54,6 @@ def test_partial_coverage_and_unknowns_stay_unknown(tmp_path: Path):
     text = handoff_receipt.resume_from_receipt(handoff_receipt.read(tmp_path, "gate"))
     assert "verification: unknown" in text
     assert handoff_receipt.read(tmp_path, "gate")["unknowns"][0]["label"] == "e2e"
-
 
 def test_planted_secret_in_command_argument_is_not_stored(tmp_path: Path):
     receipt = handoff_receipt.build(
@@ -73,7 +70,6 @@ def test_planted_secret_in_command_argument_is_not_stored(tmp_path: Path):
     assert "sk-plantedsecret99" not in text
     assert "arguments" not in text
 
-
 def test_resume_cli_prints_receipt_without_ledger(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
     handoff_receipt.write(tmp_path, "t1", handoff_receipt.from_step(task="t1", head="cafebabe1234", next_step="ship the gate"), )
@@ -83,7 +79,6 @@ def test_resume_cli_prints_receipt_without_ledger(tmp_path: Path, monkeypatch, c
     assert "ship the gate" in out
     assert "verification: unknown" in out
     assert out.count("outcome:") == 1
-
 
 def test_checkpoint_resume_prints_recorded_sha(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
@@ -104,7 +99,6 @@ def test_checkpoint_resume_prints_recorded_sha(tmp_path: Path, monkeypatch, caps
     stored = json.loads((tmp_path / "tasks" / "t1.handoff.json").read_text(encoding="utf-8"))
     assert stored["usageRef"] == ""
     assert "localPromptTokens" not in stored
-
 
 def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
     import os
@@ -137,7 +131,6 @@ def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
     if os.name == "posix":
         assert out.parent in fsynced and tmp_path in fsynced
 
-
 def test_handoff_delivery_and_placeholder_evidence_976():
     import pytest
 
@@ -167,7 +160,6 @@ def test_handoff_delivery_and_placeholder_evidence_976():
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "TBD"}]}) == "unknown"
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": 123}]}) == "unknown"
     assert handoff_receipt.verification_status({"coverage": "complete", "unknowns": [], "verified": [{"howObtained": "measured", "exit": 0, "evidence": "pytest 9 passed"}]}) == "passed"
-
 
 def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monkeypatch):
     import errno, os, threading, pytest, atomic_io, honesty

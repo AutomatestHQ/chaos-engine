@@ -122,7 +122,6 @@ Name the issue without those words beside the number. The safe example is: issue
 
 An unsafe example puts one of those words immediately before the number, including inside a denial. Keep that example as this prose. Do not write the word next to the number.
 
-
 ## Session close
 
 After the delivery commit is on `origin/main`:

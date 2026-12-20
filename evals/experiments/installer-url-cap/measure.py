@@ -15,7 +15,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -27,7 +26,6 @@ PROBE_START = 4096
 PROBE_END = 16384
 PROBE_STEP = 256
 
-
 def load_bootstrap():
     spec = importlib.util.spec_from_file_location("ce_bootstrap_url_cap", installer_entry(ROOT, "bootstrap.py"))
     if spec is None or spec.loader is None:
@@ -36,10 +34,8 @@ def load_bootstrap():
     spec.loader.exec_module(module)
     return module
 
-
 def probe_lengths() -> list[int]:
     return list(range(PROBE_START, PROBE_END + 1, PROBE_STEP))
-
 
 def issues_new_url(encoded_length: int) -> str:
     base = (
@@ -49,7 +45,6 @@ def issues_new_url(encoded_length: int) -> str:
     if encoded_length < len(base):
         raise ValueError(f"{encoded_length} is shorter than the base URL ({len(base)})")
     return base + ("a" * (encoded_length - len(base)))
-
 
 def probe_status(url: str, timeout: float = 30.0) -> int:
     """GET with curl. Redirects are not followed. Nothing is submitted.
@@ -85,7 +80,6 @@ def probe_status(url: str, timeout: float = 30.0) -> int:
         return int(text)
     raise RuntimeError((completed.stderr or "curl produced no status").strip())
 
-
 def choose_cap(failure_lengths: list[int], current: int = CURRENT_CAP) -> dict[str, object]:
     """80% of the lowest failing length. Keep ``current`` when it is still under that."""
     if not failure_lengths:
@@ -114,7 +108,6 @@ def choose_cap(failure_lengths: list[int], current: int = CURRENT_CAP) -> dict[s
         "reason": f"lowered to 80% of the lowest boundary ({boundary})",
     }
 
-
 def _fields(snippet: str) -> dict[str, str]:
     return {
         "error_code": "CE-INSTALL-FAILED",
@@ -140,7 +133,6 @@ def _fields(snippet: str) -> dict[str, str]:
         "additional": "synthetic failure payload for the URL ratio; no secrets",
     }
 
-
 def payload_ratios(bootstrap) -> list[dict[str, object]]:
     rows = []
     for label, size in (("short", 200), ("trace-4k", 4096), ("trace-50k", 50_000)):
@@ -162,7 +154,6 @@ def payload_ratios(bootstrap) -> list[dict[str, object]]:
         )
     return rows
 
-
 def length_rejected(status: int, control: int) -> bool:
     """A longer URL failed because of length, not because every URL fails the same way."""
     if status in {414, 431}:
@@ -170,7 +161,6 @@ def length_rejected(status: int, control: int) -> bool:
     if status == control:
         return False
     return status >= 400
-
 
 def probe_anonymous() -> dict[str, object]:
     control_url = issues_new_url(PROBE_START)
@@ -268,7 +258,6 @@ def probe_anonymous() -> dict[str, object]:
         "exactBoundary": exact,
     }
 
-
 def write_results(document: dict[str, object]) -> None:
     (HERE / "results.json").write_text(
         json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -310,7 +299,6 @@ def write_results(document: dict[str, object]) -> None:
     ]
     (HERE / "RESULTS.md").write_text("\n".join(lines), encoding="utf-8")
 
-
 def main() -> int:
     bootstrap = load_bootstrap()
     anonymous = probe_anonymous()
@@ -332,7 +320,6 @@ def main() -> int:
     write_results(document)
     print(json.dumps({"chosen": decision["chosen"], "boundary": decision["boundary"]}, sort_keys=True))
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

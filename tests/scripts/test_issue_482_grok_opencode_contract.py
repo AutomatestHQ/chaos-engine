@@ -43,7 +43,6 @@ _SKILLS_ROOT = skills_root(ROOT)
 _DISPATCH_PATH = _SKILLS_ROOT / "local-agency/scripts/dispatch.py"
 _DELEGATE_PATH = _SKILLS_ROOT / "local-agency/scripts/delegate.py"
 
-
 def _load_dispatch() -> importlib.util.ModuleType:
     spec = importlib.util.spec_from_file_location("ce_dispatch_482", _DISPATCH_PATH)
     if spec is None or spec.loader is None:
@@ -53,7 +52,6 @@ def _load_dispatch() -> importlib.util.ModuleType:
     spec.loader.exec_module(mod)
     return mod
 
-
 def _load_delegate() -> importlib.util.ModuleType:
     spec = importlib.util.spec_from_file_location("ce_delegate_482", _DELEGATE_PATH)
     if spec is None or spec.loader is None:
@@ -62,7 +60,6 @@ def _load_delegate() -> importlib.util.ModuleType:
     sys.modules["ce_delegate_482"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 # REQ-1 detect_writers (READY / ABSENT / UNHEALTHY mocked without failing doctor)
 
@@ -97,7 +94,6 @@ class TestDetectWriters(unittest.TestCase):
                 with patch.object(dispatch, "resolve_local", return_value={"state": "ABSENT"}):
                     result = dispatch.detect_writers(cloud_model="anthropic/claude-sonnet")
         self.assertTrue(result["cloud_available"])
-
 
 # REQ-2 opencode_config includes tool_call: True + conservative limits
 
@@ -152,7 +148,6 @@ class TestOpencodeConfigLimits(unittest.TestCase):
         with self.assertRaises(ValueError):
             dispatch.write_ephemeral_config(chosen, directory=Path.home() / ".config" / "opencode")
 
-
 # REQ-3 cloud_opencode_argv + zero model ID in report.json
 
 class TestCloudOpencodeArgv(unittest.TestCase):
@@ -196,7 +191,6 @@ class TestCloudOpencodeArgv(unittest.TestCase):
         self.assertNotIn("model", cleaned)
         self.assertNotIn("provider_id", cleaned)
 
-
 # REQ-4 worktree creation + .ce-brief.md inside worktree + original repo clean
 
 class TestWorktreeHandoff(unittest.TestCase):
@@ -230,7 +224,6 @@ class TestWorktreeHandoff(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo_root), "worktree", "prune"], capture_output=True, text=True, timeout=10)
             status_after = subprocess.run(["git", "-C", str(repo_root), "status", "--porcelain"], capture_output=True, text=True)
             self.assertEqual(status_after.stdout.strip(), "")
-
 
 # REQ-5 & REQ-7 stub-agent runs covering all 6 outcomes
 
@@ -316,7 +309,6 @@ class TestRunDelegateOutcomes(unittest.TestCase):
         # Verify report.json was written
         self.assertTrue((report_dir / "report.json").exists())
 
-
 # REQ-6 review gate: apply_reviewed_diff fails closed without receipt
 
 class TestReviewGate(unittest.TestCase):
@@ -358,7 +350,6 @@ class TestReviewGate(unittest.TestCase):
             result = delegate.apply_reviewed_diff(repo_root, report_dir)
             self.assertTrue(result["applied"])
 
-
 # REQ-8 fallback state machine
 
 class TestFallbackLadder(unittest.TestCase):
@@ -390,7 +381,6 @@ class TestFallbackLadder(unittest.TestCase):
         delegate = _load_delegate()
         action = delegate.next_fallback_action(writer_mode="cloud", exit_code=1, error_class="rate-limit", cloud_attempts=0)
         self.assertEqual(action["action"], "retry_cloud")
-
 
 # REQ-9 error classification (#480)
 
@@ -425,7 +415,6 @@ class TestErrorClassification(unittest.TestCase):
         self.assertEqual(result["error_class"], "auth")
         self.assertFalse(result["retry"])
 
-
 # REQ-10 build_gemini_headless_invocation
 
 class TestGeminiInvocation(unittest.TestCase):
@@ -451,7 +440,6 @@ class TestGeminiInvocation(unittest.TestCase):
         self.assertIn("gemini-pro", argv)
         self.assertIn("--yolo", argv)
         self.assertEqual(env["GEMINI_CLI_TRUST_WORKSPACE"], "1")
-
 
 # REQ-11 mini repo E2E: failing test + stub fix + review + apply + pass
 
@@ -482,7 +470,6 @@ class TestMiniRepoE2E(unittest.TestCase):
             # The stub fixes the file in the worktree, but acceptance runs on repo_root
             # so it will fail. Let's check that changed_files is non-empty and PASS happened.
             self.assertIn(report["result"], ["PASS", "TEST_FAIL"])
-
 
 # REQ-12 / REQ-6 Teaching surface + config safety + live skip
 
@@ -561,7 +548,6 @@ class TestGrokTeachingSurfaceAndLiveSkip(unittest.TestCase):
             self.assertIn("exit_code", report)
             self.assertIn("result", report)
 
-
 class TestDispatchBackwardsCompat(unittest.TestCase):
     def test_opencode_argv_preserves_defaults(self):
         dispatch = _load_dispatch()
@@ -578,7 +564,6 @@ class TestDispatchBackwardsCompat(unittest.TestCase):
         cfg = dispatch.opencode_config(chosen)
         ctx = cfg["provider"]["local"]["models"]["qwen-coder"]["limit"]["context"]
         self.assertEqual(ctx, 60000)
-
 
 # Issue 517 / 524 – pre-dispatch brief check for small-context writers
 
@@ -685,7 +670,6 @@ class TestBriefCheck(unittest.TestCase):
         finally:
             os.unlink(brief_path)
 
-
     def test_small_context_brief_requires_files_and_verify(self):
         dispatch = _load_dispatch()
         result = dispatch.validate_small_context_brief("do the work", 65536)
@@ -737,7 +721,6 @@ class TestBriefCheck(unittest.TestCase):
         argv = source.split("def cmd_argv", 1)[1].split("\ndef ", 1)[0]
         self.assertIn("validate_small_context_brief(", argv)
         self.assertIn("_resolve_brief_file(", argv)
-
 
 if __name__ == "__main__":
     unittest.main()

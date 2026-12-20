@@ -29,7 +29,6 @@ python3 skills/local-agency/scripts/dispatch.py argv --prompt 'smoke' --workdir 
 `~/.config/opencode/opencode.json`. `argv` includes `--pure` and `--variant`
 (default `high`; `medium` or lower only with `--mechanical`).
 
-
 ## CE project pointers (#6070)
 
 `dispatch.py config` / `argv` preflight the worktree (`--project` or `--workdir`, else cwd)
@@ -132,7 +131,6 @@ Until Grok Bot exposes `machineId` on Task → executor Shell/Read/AwaitShell:
 
 See issue #6051 (platform + harness) and living lesson under OmniRoute references.
 
-
 ## Cost and savings reporting
 
 After a delivery that used local loopback inference, the process-owner final
@@ -156,7 +154,6 @@ python3 session_token_usage.py record \
 
 Do not invent rates or FX. Cite the rate source and FX date in the report.
 Local channel actual cost is $0 unless a paid local host was used.
-
 
 ## Locked work-machine stack (adopter default)
 

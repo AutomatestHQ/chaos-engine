@@ -19,14 +19,12 @@ from runtime.repo_layout import install_doc, installer_entry  # noqa: E402, inst
 INSTALL_PATH = installer_entry(ROOT, "install.py")
 INSTALL_MD = install_doc(ROOT)
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class WaveAHealthTruthTests(unittest.TestCase):
     @classmethod
@@ -98,7 +96,6 @@ class WaveAHealthTruthTests(unittest.TestCase):
         fix = self.install.component_fix_next("plugins", {"status": "recovery-required", "taskImpact": "required"}, )
         self.assertIsNotNone(fix)
         self.assertIn("repair --project . --component plugins", fix)
-
 
 if __name__ == "__main__":
     unittest.main()

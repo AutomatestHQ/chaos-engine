@@ -11,7 +11,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -21,7 +20,6 @@ INSTALL = installer_entry(ROOT, "install.py")
 DEPENDENCIES = runtime_root(ROOT) / "dependencies.py"
 TOOL = tool_entry(ROOT)
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -30,11 +28,9 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 # These suites pin the opted-in MCP rendering; the default (CLI-only)
 # catalog is covered by test_mcp_opt_in_6199 (#6199).
 _WITH_MCP = None
-
 
 def setUpModule():
     global _WITH_MCP
@@ -44,11 +40,9 @@ def setUpModule():
     _WITH_MCP = _mock.patch.dict(_os.environ, {"CHAOS_ENGINE_WITH_MCP": "1"})
     _WITH_MCP.start()
 
-
 def tearDownModule():
     if _WITH_MCP is not None:
         _WITH_MCP.stop()
-
 
 class InstallerSelfHeal5630Test(unittest.TestCase):
     def test_codex_orphan_context7_heals_and_keeps_foreign_mcp(self):
@@ -229,7 +223,6 @@ class InstallerSelfHeal5630Test(unittest.TestCase):
             self.assertTrue(moved)
             self.assertFalse(bak.exists())
             self.assertTrue((palace / ".chaos-engine-quarantine" / "sqlite_exact.sqlite3.bak").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

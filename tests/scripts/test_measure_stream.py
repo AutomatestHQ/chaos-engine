@@ -33,7 +33,6 @@ def _planted_secret() -> str:
     # Split so the source file is not itself a secret-assignment hit.
     return "api_" + "key = " + "Abcdefgh" + "12345678"
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root, hooks_root, references_root, runtime_root  # noqa: E402
 
@@ -44,9 +43,7 @@ def _module_text(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 TASKS = ROOT / "evals" / "live-tasks"
-
 
 def _source_bundle():
     path = evals_experiments_root(ROOT) / "harness-uplift-55" / "bundle.py"
@@ -58,7 +55,6 @@ def _source_bundle():
     return module.source_bundle
 MATRIX = ROOT / "evals" / "conformance-matrix.json"
 PARITY = ROOT / "scripts" / "ci" / "agent_harness_parity.json"
-
 
 class LiveTaskTests(unittest.TestCase):
     def test_three_tasks_validate_and_prove(self):
@@ -179,7 +175,6 @@ class LiveTaskTests(unittest.TestCase):
         finally:
             shutil.rmtree(planted)
 
-
 class MatrixTests(unittest.TestCase):
     def test_dated_row_for_every_parity_host_and_skipped_is_not_pass(self):
         document = json.loads(MATRIX.read_text(encoding="utf-8"))
@@ -198,7 +193,6 @@ class MatrixTests(unittest.TestCase):
         fake = json.loads(json.dumps(document))
         fake["hosts"][0]["results"][0]["status"] = "pass"
         self.assertTrue(live_task.validate_conformance_matrix(fake, hosts))
-
 
 class StateBundleTests(unittest.TestCase):
     def _index(self, project: Path, items: list[dict]) -> None:
@@ -267,7 +261,6 @@ class StateBundleTests(unittest.TestCase):
             self.assertFalse(secret_out.exists())
             self.assertEqual(1, state_bundle.main(["export", "--out", str(secret_out), "--project", str(project)]))
 
-
 class TraceAndEvaluatorTests(unittest.TestCase):
     def test_trace_default_off_redacts_and_fails_open(self):
         trace_recorder.reset_advisory()
@@ -321,7 +314,6 @@ class TraceAndEvaluatorTests(unittest.TestCase):
         self.assertEqual("unmeasured", summary["status"])
         with self.assertRaises(ValueError):
             code_evaluators.tool_called({"not": "a list"}, "bash")
-
 
 class DelegateErrorReplayTests(unittest.TestCase):
     def test_report_and_width(self):
@@ -387,7 +379,6 @@ class DelegateErrorReplayTests(unittest.TestCase):
             self.assertFalse(missing["ok"])
             self.assertFalse(touched.exists())
 
-
 class UpliftAndLspTests(unittest.TestCase):
     def test_install_trees_do_not_consume_the_cap(self):
         with _TD() as tmp:
@@ -417,7 +408,6 @@ class UpliftAndLspTests(unittest.TestCase):
         self.assertIn("CHAOS_ENGINE_TRACE", registry)
         self.assertNotIn("CHAOS_ENGINE_LSP", registry)
         self.assertFalse(trace_recorder.enabled({}))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,6 @@ import os
 import shutil
 from pathlib import Path
 
-
 def posix_bash() -> str:
     override = os.environ.get("CHAOS_ENGINE_BASH")
     if override:

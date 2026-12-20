@@ -12,12 +12,10 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
-
 
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -27,7 +25,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class InstructionDoctorTests(unittest.TestCase):
     def test_doctor_text_and_json_name_each_conflict(self):
@@ -80,7 +77,6 @@ class InstructionDoctorTests(unittest.TestCase):
             self.assertIn("path", item)
             self.assertIn("rule", item)
             self.assertIn("fix", item)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,19 +16,16 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 REFLECTION_PATH = hooks_root(ROOT) / "reflection.py"
-
 
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class TestReflectionGateReadonly504(unittest.TestCase):
     def setUp(self) -> None:
@@ -218,13 +215,11 @@ class TestReflectionGateReadonly504(unittest.TestCase):
         failures = mod.pre_commit_identity_failures(name="Developer", email="dev@example.com", remote_url="", )
         self.assertEqual(failures, [])
 
-
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     completed = subprocess.run(["git", "-C", str(repo), *args], check=False, capture_output=True, text=True, )
     if check and completed.returncode != 0:
         raise AssertionError(completed.stderr or completed.stdout)
     return completed
-
 
 def _init_repo(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
@@ -232,7 +227,6 @@ def _init_repo(path: Path) -> None:
     _git(path, "config", "user.email", "issue544@example.com")
     _git(path, "config", "user.name", "Issue 544")
     _git(path, "config", "commit.gpgsign", "false")
-
 
 def _make_writable(path: Path) -> None:
     if not path.exists():
@@ -243,7 +237,6 @@ def _make_writable(path: Path) -> None:
         for name in dirs + files:
             item = current / name
             item.chmod(item.stat().st_mode | stat.S_IWRITE)
-
 
 class TestIssue544Closeout(TestReflectionGateReadonly504):
     """Issue 544 close-out loop. Temporary directories only."""
@@ -569,7 +562,6 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
         )
         for cmd in blocked:
             self.assertFalse(intake._architect_diagnostic_command(cmd), cmd)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -18,7 +17,6 @@ from runtime.repo_layout import runtime_root  # noqa: E402
 
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 SIGNED = r"C:\Python314\python.exe"
-
 
 def load_controller():
     spec = importlib.util.spec_from_file_location("ce_issue_624_dependencies", CONTROLLER)
@@ -28,14 +26,11 @@ def load_controller():
     spec.loader.exec_module(module)
     return module
 
-
 def _actions():
     return {"uv": {"action": "reused"}, "python": {"action": "installed", "resolvedVersion": "3.14.10"}, "node": {"action": "reused"}, "java": {"action": "reused"}, }
 
-
 def _specification():
     return {"runtimes": {}, "dependencies": {"python": {"minimumVersion": "3.14.0"}}}
-
 
 class UvSystemPythonTest(unittest.TestCase):
     def setUp(self):
@@ -141,7 +136,6 @@ class UvSystemPythonTest(unittest.TestCase):
                 mock.patch.object(module, "plan_downloadable_python", return_value=("installed", [["uv", "python", "install", "3.14.10", "--no-progress"]], ), ):
             with self.assertRaises(module._AccountCommandError):
                 self._install(module, runner=runner)
-
 
 if __name__ == "__main__":
     unittest.main()

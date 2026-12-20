@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-
 def _names(row: object) -> list[str]:
     if not isinstance(row, dict):
         return []
@@ -18,12 +17,10 @@ def _names(row: object) -> list[str]:
         return []
     return [item for item in tests if isinstance(item, str) and item]
 
-
 def _matches(recorded: str, test_name: str) -> bool:
     if recorded == test_name:
         return True
     return recorded.endswith("::" + test_name) or recorded.endswith("/" + test_name)
-
 
 def classify(root: Path, test_name: str) -> str:
     """``known-red`` when ``origin/main`` lists ``test_name``. Otherwise ``unclassified``."""

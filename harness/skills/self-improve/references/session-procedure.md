@@ -43,7 +43,6 @@ SessionStart injects compact locators + identity body (fallback to path line und
 
 Local smoke: assert `chaos-engine/skills/self-improve/SKILL.md` exists and `learning.py queue --track harness` exits non-zero without creating `queue.json`.
 
-
 ## Retrospective
 
 Write the learning retrospective only after the merge SHA exists and after subagents and monitors have exited. A non-required check must not start the note and must not be the only reason the note waits.

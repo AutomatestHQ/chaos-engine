@@ -36,7 +36,6 @@ sys.path.insert(0, str(_script_dir))
 from budget import (analyze_memory_budget, build_local_endpoint_config, validate_no_literal_cloud_keys)
 from verify import (evaluate_benchmark, run_tool_call_smoke, run_verify, validate_benchmark_receipt)
 
-
 # Fixtures / helpers
 
 _MIXED_DIMM_HARDWARE: dict[str, Any] = {
@@ -49,7 +48,6 @@ _MIXED_DIMM_HARDWARE: dict[str, Any] = {
         {"size_bytes": 8 * (1024 ** 3)},      # 8 GiB DIMM
     ],
 }
-
 
 class _MockHandler(http.server.BaseHTTPRequestHandler):
     """Minimal HTTP handler that serves JSON responses."""
@@ -117,11 +115,9 @@ class _MockHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):  # noqa: A002
         pass  # suppress logging
 
-
 class _ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-
 
 def start_mock_server(handler: type[_MockHandler] | None = None) -> tuple[str, socketserver.TCPServer, threading.Thread]:
     """Start a mock HTTP server on 127.0.0.1 with an ephemeral port.
@@ -137,11 +133,9 @@ def start_mock_server(handler: type[_MockHandler] | None = None) -> tuple[str, s
     t.start()
     return base_url, server, t
 
-
 def stop_mock_server(server: socketserver.TCPServer) -> None:
     server.shutdown()
     server.server_close()
-
 
 # AC-2: Budget analysis with mixed DIMMs
 
@@ -198,7 +192,6 @@ class TestAC2BudgetAnalysis(unittest.TestCase):
             assert any("WARNING" in w for w in data.get("warnings", []))
         finally:
             hw_path.unlink(missing_ok=True)
-
 
 # AC-3: Benchmark receipt validation + verify pipeline
 
@@ -263,7 +256,6 @@ class TestAC3BenchmarkReceipt(unittest.TestCase):
             if receipt_path.exists():
                 receipt_path.unlink()
 
-
 # AC-4: Tool-call smoke without tool_calls -> FAIL
 
 class TestAC4NoToolCall(unittest.TestCase):
@@ -300,7 +292,6 @@ class TestAC4NoToolCall(unittest.TestCase):
             if receipt_path.exists():
                 receipt_path.unlink()
 
-
 # AC-6: Local endpoint config validation
 
 class TestAC6LocalEndpointConfig(unittest.TestCase):
@@ -335,13 +326,10 @@ class TestAC6LocalEndpointConfig(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_no_literal_cloud_keys(config)
 
-
 if __name__ == "__main__":
     unittest.main()
 
-
 # AC-1: absent local runtime
-
 
 def _load_07_module():
     """Load install_parts/07.py as a standalone module by injecting its concat-provided names."""
@@ -400,7 +388,6 @@ def _load_07_module():
     spec.loader.exec_module(mod)
     return mod
 
-
 class TestAC1AbsentLocalRuntime(unittest.TestCase):
     """AC-1: when no local-runtime-service.json exists, attach_local_runtime_doctor leaves result unchanged."""
 
@@ -437,7 +424,6 @@ class TestAC1AbsentLocalRuntime(unittest.TestCase):
             # ABSENT state means no chosen; chosen may be None
             self.assertIsNone(result.get("chosen"))
 
-
 # AC-5: stopped supervised service fixture
 
 class TestAC5StoppedService(unittest.TestCase):
@@ -471,7 +457,6 @@ class TestAC5StoppedService(unittest.TestCase):
             report = self.install.format_health_report({"localRuntime": lr}, release_root=Path("/tmp"))
             self.assertIn("UNHEALTHY", report)
             self.assertIn("/var/log/llama-server.log", report)
-
 
 # AC-7: every install/download/build/start/service section has approval marker
 
@@ -526,7 +511,6 @@ class TestAC7OwnerApprovalMarker(unittest.TestCase):
         """REQ-1: the global owner-approval statement is present."""
         self.assertIn("Owner approval required", self.content)
         self.assertIn("probe-only", self.content)
-
 
 class LocalRuntimeKV495Test(unittest.TestCase):
     """Consolidated #495 REQ-6 Local Runtime KV Cache docs & read-only /props probe."""

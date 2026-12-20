@@ -59,13 +59,11 @@ def _release_files(root: Path) -> tuple[tuple[Path, Path], ...]:
         (plugin / "COMPATIBILITY.md", Path("COMPATIBILITY.md")),
     )
 
-
 RELEASE_FILES = (
     (Path("LICENSE"), Path("LICENSE")),
     (Path("agent-plugins/chaos-engine/CHANGELOG.md"), Path("CHANGELOG.md")),
     (Path("agent-plugins/chaos-engine/COMPATIBILITY.md"), Path("COMPATIBILITY.md")),
 )
-
 
 def git_executable() -> str:
     """Find Git before the fixed repository inventory command."""
@@ -74,14 +72,12 @@ def git_executable() -> str:
         raise RuntimeError("Git is required to assemble the portable plugin")
     return executable
 
-
 def engine_version(root: Path) -> str:
     """Return the harness VERSION, which is the plugin version."""
     path = root / "VERSION"
     if not path.is_file():
         return ""
     return path.read_text(encoding="utf-8").strip()
-
 
 def require_contained(root: Path, candidate: Path, label: str) -> Path:
     """Resolve one source path and reject a link that leaves its root."""
@@ -91,7 +87,6 @@ def require_contained(root: Path, candidate: Path, label: str) -> Path:
     except (OSError, ValueError) as error:
         raise ValueError(f"{label} must stay inside canonical skill sources: {candidate}") from error
     return resolved
-
 
 def include_source(relative: Path) -> bool:
     """Portable payload only. Same omit idea as bootstrap.omitted_source_relative."""
@@ -108,7 +103,6 @@ def include_source(relative: Path) -> bool:
         return False
     return relative.suffix in PORTABLE_SOURCE_SUFFIXES or relative.name in BARE_NAMES
 
-
 def tracked_source_files(repository_root: Path) -> set[Path]:
     """Return the reviewed files permitted to enter the package."""
     result = subprocess.run(
@@ -123,7 +117,6 @@ def tracked_source_files(repository_root: Path) -> set[Path]:
         if path
     }
 
-
 def _tracked_release_relative(repository_root: Path, relative: Path) -> Path:
     """Manifest path, or harness/<manifest> when the root copy is absent."""
     if (repository_root / relative).is_file():
@@ -132,7 +125,6 @@ def _tracked_release_relative(repository_root: Path, relative: Path) -> Path:
     if (repository_root / harness_relative).is_file():
         return harness_relative
     return relative
-
 
 def tracked_release_file(repository_root: Path, relative: Path) -> Path:
     """Return a tracked regular file without following repository links."""
@@ -156,7 +148,6 @@ def tracked_release_file(repository_root: Path, relative: Path) -> Path:
     if tracked.returncode:
         raise ValueError(f"release file must be tracked: {tracked_relative.as_posix()}")
     return source
-
 
 def declared_runtime_sources(repository_root: Path) -> list[Path]:
     """tool.py plus the portable runtimeFiles list. A bad manifest names itself."""
@@ -182,7 +173,6 @@ def declared_runtime_sources(repository_root: Path) -> list[Path]:
         sources.append(relative)
     return sources
 
-
 def required_runtime(repository_root: Path) -> list[Path]:
     """Resolve every required runtime file or name the one that is absent."""
     ready: list[Path] = []
@@ -193,16 +183,13 @@ def required_runtime(repository_root: Path) -> list[Path]:
         ready.append(tracked_release_file(repository_root, relative))
     return ready
 
-
 def output_overlaps_sources(repository_root: Path, package_root: Path) -> bool:
     package = package_root.resolve()
     root = repository_root.resolve()
     return package == root or root in package.parents or package in root.parents
 
-
 def _json(payload: dict) -> str:
     return json.dumps(payload, indent=2, sort_keys=True) + "\n"
-
 
 def write_manifests(package_root: Path, version: str) -> None:
     """Write discovery manifests. Bytes are stable across builds."""
@@ -308,7 +295,6 @@ def write_manifests(package_root: Path, version: str) -> None:
         encoding="utf-8",
     )
 
-
 def copy_portable_tree(repository_root: Path, package_root: Path, allowed: set[Path]) -> None:
     """Copy tracked portable sources. Untracked files and symlinks stay out."""
     files = sorted(
@@ -332,12 +318,10 @@ def copy_portable_tree(repository_root: Path, package_root: Path, allowed: set[P
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
 
-
 def copy_release_files(repository_root: Path, package_root: Path) -> None:
     for relative, target in _release_files(repository_root):
         rel = relative if not relative.is_absolute() else relative.relative_to(repository_root)
         shutil.copyfile(tracked_release_file(repository_root, rel), package_root / target)
-
 
 def build_runtime(repository_root: Path, package_root: Path) -> None:
     """Build a deterministic stdlib zipapp from the required runtime files."""
@@ -357,7 +341,6 @@ def build_runtime(repository_root: Path, package_root: Path) -> None:
             entry.external_attr = 0o100644 << 16
             entry.compress_type = zipfile.ZIP_STORED
             archive.writestr(entry, content)
-
 
 def assemble(repository_root: Path, package_root: Path, version: str | None = None) -> None:
     """Create one new portable package. Refuses to overwrite or leave the repo."""
@@ -386,7 +369,6 @@ def assemble(repository_root: Path, package_root: Path, version: str | None = No
     copy_release_files(repository_root, package_root)
     build_runtime(repository_root, package_root)
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new package output directory")
@@ -395,7 +377,6 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     assemble(arguments.repository_root, arguments.output, arguments.version)
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

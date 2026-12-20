@@ -7,13 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 HEAL = runtime_root(ROOT) / "official_self_heal.py"
 HOSTS = runtime_root(ROOT) / "hosts.py"
-
 
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -22,7 +20,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class MemoryStoreDataIsNotHealedByReinstall6234Test(unittest.TestCase):
     """#6234: a schema-invalid Memory store stays unhealthy; reinstalling the CLI cannot fix data."""
@@ -79,7 +76,6 @@ class MemoryStoreDataIsNotHealedByReinstall6234Test(unittest.TestCase):
                 self.assertEqual("recovery-required", memory["status"])
                 self.assertIn("memory check --json", memory["fixNext"])
                 self.assertEqual("recovery-required", result["status"])
-
 
 class OfficialSelfHeal5811Test(unittest.TestCase):
     def test_inventory_covers_bundle_and_companions(self):
@@ -194,7 +190,6 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
             self.assertEqual(0, called["repair"])
             self.assertEqual({"caveman", "ponytail", "memory", "mempalace", "graphify"}, set(summary["skipped"]), )
             self.assertEqual("optional", result["components"]["companion-caveman"]["taskImpact"])
-
 
 if __name__ == "__main__":
     unittest.main()

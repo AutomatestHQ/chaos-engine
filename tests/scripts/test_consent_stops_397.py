@@ -9,7 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "evals") not in sys.path:
     sys.path.insert(0, str(ROOT / "evals"))
@@ -19,13 +18,11 @@ GUARD_PATH = hooks_root(ROOT) / "guard.py"
 CONSENT_PATH = rules_root(ROOT) / "consent_stops.py"
 CONDUCT_PATH = references_root(ROOT) / "ethical-conduct.md"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ConsentStops397(unittest.TestCase):
     def setUp(self) -> None:
@@ -371,7 +368,6 @@ class ConsentStops397(unittest.TestCase):
         self.assertEqual(6, baseline_tps)
         self.assertEqual(6, candidate_tps)
         self.assertEqual({"fp-1", "fp-2", "fp-3", "fp-4"}, {d["id"] for d in report["diff"]})
-
 
 if __name__ == "__main__":
     unittest.main()

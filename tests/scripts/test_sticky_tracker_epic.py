@@ -18,16 +18,13 @@ import plan_cli  # noqa: E402
 import plan_pane  # noqa: E402
 import plan_render  # noqa: E402
 
-
 def _env(**extra: str) -> dict[str, str]:
     base = {"TERM": "xterm", "CHAOS_ENGINE_STICKY_CHECKLIST": "1", "CHAOS_ENGINE_PLAN_AUTO_PANE": "1", }
     base.update(extra)
     return base
 
-
 def _plan() -> dict:
     return {"explanation": "Ship pane", "steps": [{"id": "a", "title": "open", "status": "done"}, {"id": "b", "title": "watch", "status": "in_progress", "activeText": "watching"}, ], }
-
 
 def test_watch_latest_owns_sentinel_then_clears(tmp_path, monkeypatch):
     seen: dict = {}
@@ -42,13 +39,11 @@ def test_watch_latest_owns_sentinel_then_clears(tmp_path, monkeypatch):
     assert seen["pid"] == os.getpid()
     assert not plan_pane.sentinel_path(tmp_path).exists()
 
-
 def test_clear_skips_foreign_pid(tmp_path):
     path = plan_pane.sentinel_path(tmp_path)
     plan_pane._atomic(path, {"key": "k", "pid": 1, "project": str(tmp_path)})
     assert plan_pane.clear_watch_sentinel(tmp_path) is False
     assert json.loads(path.read_text(encoding="utf-8"))["pid"] == 1
-
 
 def test_native_and_desktop_backends(tmp_path, monkeypatch):
     calls: list[list[str]] = []
@@ -80,7 +75,6 @@ def test_native_and_desktop_backends(tmp_path, monkeypatch):
     assert plan_pane.maybe_launch_watch_pane(tmp_path / "dwin", env=_env(DISPLAY=":1", CHAOS_ENGINE_PLAN_PANE_MODE="window")) == "launched"
     assert calls[0][0] == "gnome-terminal"
 
-
 def test_pane_mode_split_window_off_and_ide(tmp_path, monkeypatch):
     popped: list[list[str]] = []
     monkeypatch.setattr(plan_pane.shutil, "which", lambda name: "/usr/bin/gnome-terminal" if name == "gnome-terminal" else None)
@@ -104,14 +98,12 @@ def test_pane_mode_split_window_off_and_ide(tmp_path, monkeypatch):
     headless = plan_pane.maybe_launch_watch_pane(tmp_path / "head", env=_env())
     assert headless == "no-multiplexer"
 
-
 def test_launch_lock_blocks_second_spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(plan_pane.shutil, "which", lambda name: "/usr/bin/tmux" if name == "tmux" else None)
     monkeypatch.setattr(plan_pane.subprocess, "run", lambda argv, **_k: None)
     env = _env(TMUX="1", TMUX_PANE="%1")
     assert plan_pane.maybe_launch_watch_pane(tmp_path, env=env) == "launched"
     assert plan_pane.maybe_launch_watch_pane(tmp_path, env=env) == "already-running"
-
 
 def test_render_tui_box_progress_elapsed_ascii_clamp():
     plan = _plan()
@@ -127,7 +119,6 @@ def test_render_tui_box_progress_elapsed_ascii_clamp():
     assert "#" in ascii_frame
     assert all(len(line) <= 24 for line in ascii_frame.splitlines())
 
-
 def test_pane_mode_catalog_and_cli(tmp_path, monkeypatch):
     row = install_options.BY_KEY["plan.pane_mode"]
     assert row.default == "auto"
@@ -140,7 +131,6 @@ def test_pane_mode_catalog_and_cli(tmp_path, monkeypatch):
     assert plan_cli.main(["pane", "status"]) == 0
     assert plan_cli.main(["pane", "open"]) == 0
     assert plan_cli.main(["pane", "close"]) == 0
-
 
 def test_render_tui_rich_ansi_and_no_color(monkeypatch):
     import io
@@ -200,7 +190,6 @@ def test_render_tui_rich_ansi_and_no_color(monkeypatch):
     assert "cleanly" in plain
     assert all(len(line) <= 68 for line in plain_lines)
 
-
 def test_pane_geometry_68x24_and_native_widths(tmp_path, monkeypatch):
     popped: list[list[str]] = []
     ran: list[list[str]] = []
@@ -221,7 +210,6 @@ def test_pane_geometry_68x24_and_native_widths(tmp_path, monkeypatch):
     monkeypatch.setattr(plan_pane.shutil, "which", lambda name: f"C:/bin/{name}.exe" if name == "wt" else None)
     assert plan_pane.maybe_launch_watch_pane(tmp_path / "wt", env=_env(WT_SESSION="1")) == "launched"
     assert "-H" in popped[0] and popped[0][popped[0].index("-s") + 1] == "0.28"
-
 
 def test_watch_task_uses_caps_for_on_tty_and_fast_mtime_sleep(tmp_path, monkeypatch):
     import io
@@ -268,7 +256,6 @@ def test_watch_task_uses_caps_for_on_tty_and_fast_mtime_sleep(tmp_path, monkeypa
     plan_cli._sleep_watch(2.0, current="tty-job", latest=False, is_tty=True, sleep=plan_cli.time.sleep)
     assert slept == [0.5]
 
-
 def test_four_edge_splits_resize_move_and_shell_init(tmp_path, monkeypatch):
     ran: list[list[str]] = []
     monkeypatch.setattr(plan_pane.shutil, "which", lambda n: f"/usr/bin/{n}" if n in {"tmux", "zellij", "kitty", "wezterm"} else None)
@@ -283,7 +270,6 @@ def test_four_edge_splits_resize_move_and_shell_init(tmp_path, monkeypatch):
     assert plan_pane.move_watch_pane(tmp_path, "cycle", env=env) == "moved:right"
     for h in ("agy", "claude", "codex", "grok", "gemini", "opencode"):
         assert f"{h}()" in plan_pane.shell_init_script("zsh") and f"function {h}" in plan_pane.shell_init_script("pwsh")
-
 
 def test_multitab_session_isolation_across_terminals_and_todo_mirroring(tmp_path, monkeypatch):
     import importlib.util
@@ -361,7 +347,6 @@ def test_multitab_session_isolation_across_terminals_and_todo_mirroring(tmp_path
         assert [s["title"] for s in plan_model.load(t2_bound)["steps"]] == ["Tab2 step A", "Tab2 step B", "Tab2 step C"]
         assert plan_autoseed.resolve_active_plan(proj, session_id=f"tab1-sid-{idx}") == t1_task
         assert plan_autoseed.resolve_active_plan(proj, session_id=f"tab2-sid-{idx}") == t2_bound
-
 
 def test_cross_os_terminal_keys_sentinels_and_spawning_matrix(tmp_path, monkeypatch):
     import importlib.util
@@ -462,7 +447,6 @@ def test_cross_os_terminal_keys_sentinels_and_spawning_matrix(tmp_path, monkeypa
     assert plan_pane._discover_live_tty_key() == f"conhwnd:{0x1A2B3C}"
     assert plan_pane.cli_open_or_pane(["open"], "usage\n", lambda *_a, **_k: 0) == 0
     assert popped and popped[0][:5] == ["cmd", "/d", "/c", "start", "ChaosEngine Plan"]
-
 
 def test_adversarial_headless_hook_concurrency_pid_recycling_and_shim_quoting(tmp_path, monkeypatch):
     import importlib.util
@@ -579,7 +563,6 @@ def test_adversarial_headless_hook_concurrency_pid_recycling_and_shim_quoting(tm
     esc_apple = plan_pane._apple_escape('bad"quote\\slash\r\ninject')
     assert "\n" not in esc_apple and "\r" not in esc_apple and '\"' in esc_apple
 
-
 def test_838_uuidv7_prefix_and_empty_sid_win_slug_isolation(tmp_path: Path, monkeypatch) -> None:
     from runtime import plan_model, plan_sticky
 
@@ -610,7 +593,6 @@ def test_838_uuidv7_prefix_and_empty_sid_win_slug_isolation(tmp_path: Path, monk
     assert win1.startswith("win-") and win2.startswith("win-") and win1 != win2
     assert plan_sticky.session_plan_slug("", terminal_key="") == "session"
     assert plan_sticky.normalize_project_root(tmp_path / "does-not-exist").endswith("/does-not-exist")
-
 
 def test_838_dead_pid_reap_headless_and_legacy_checklist_protection(tmp_path: Path, monkeypatch) -> None:
     from runtime import plan_model
@@ -648,7 +630,6 @@ def test_838_dead_pid_reap_headless_and_legacy_checklist_protection(tmp_path: Pa
     assert not tpath_a.exists()
     assert not spath_a.exists()
 
-
 def test_838_pane_run_nonzero_and_resolved_memoization(tmp_path: Path, monkeypatch) -> None:
     calls: list[list[str]] = []
 
@@ -672,7 +653,6 @@ def test_838_pane_run_nonzero_and_resolved_memoization(tmp_path: Path, monkeypat
     monkeypatch.setattr(plan_pane, "_resolved", counted_resolved)
     res = plan_pane.maybe_launch_watch_pane(tmp_path, env={"PATH": "", "TERM": "xterm-256color"})
     assert res in {"headless", "no-multiplexer"} and rcount <= 1
-
 
 def test_838_ephemeral_cli_bind_survives_exit_and_resolved_identity_parses_tier(tmp_path: Path, monkeypatch) -> None:
     import subprocess as sp

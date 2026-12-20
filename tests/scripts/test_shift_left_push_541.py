@@ -27,17 +27,14 @@ def overlay_pre_push_failures(root, paths=None):
     return ["stub denied"]
 """
 
-
 def load_guard():
     spec = importlib.util.spec_from_file_location("ce_guard_shift_left_541", GUARD)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def init_repo(path: Path) -> None:
     subprocess.run(["git", "init"], cwd=path, check=True, capture_output=True)
-
 
 class ShiftLeftPush541Test(unittest.TestCase):
     @classmethod
@@ -156,7 +153,6 @@ class ShiftLeftPush541Test(unittest.TestCase):
             reason = self.guard._overlay_one_push(prefix, work_tree, ["origin", "HEAD"])
             self.assertNotIn("ce-version-bump", reason)
 
-
 def _offline_run_steps(workflow: str) -> list[str]:
     """``run:`` step names in job offline-checks before Harness eval suite."""
     lines = workflow.splitlines()
@@ -185,13 +181,11 @@ def _offline_run_steps(workflow: str) -> list[str]:
         names.append(current)
     return names
 
-
 def load_overlay():
     spec = importlib.util.spec_from_file_location("ce_overlay_shift_left_541", ROOT / "scripts" / "ci" / "overlay_pre_push.py", )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ShiftLeftOffline541Test(unittest.TestCase):
     @classmethod

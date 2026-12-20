@@ -9,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "addons" / "design-skills" / "scripts"
 
-
 def _load(name: str):
     path = SCRIPTS / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)
@@ -18,11 +17,9 @@ def _load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def test_design_qc_main_stays_on_the_facade() -> None:
     module = _load("design_qc")
     assert callable(module.main)
-
 
 def test_packages_hold_the_bodies() -> None:
     for name in ("design_qc", "craft_qc"):

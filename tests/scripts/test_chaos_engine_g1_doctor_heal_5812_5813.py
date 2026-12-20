@@ -9,7 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -21,7 +20,6 @@ ensure_import_path(ROOT)
 INSTALL = installer_entry(ROOT, "install.py")
 HEAL = runtime_root(ROOT) / "official_self_heal.py"
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -29,7 +27,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class DoctorOverallSoftStatusG1Test(unittest.TestCase):
     def test_compatible_legacy_does_not_escalate_overall(self):
@@ -76,7 +73,6 @@ class DoctorOverallSoftStatusG1Test(unittest.TestCase):
         self.assertTrue(module.component_escalates_overall({"status": "recovery-required", "taskImpact": "advisory"}))
         self.assertFalse(module.component_escalates_overall({"status": "absent", "taskImpact": "optional"}))
         self.assertFalse(module.component_escalates_overall({"status": "invalid", "taskImpact": "optional"}))
-
 
 class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
     def test_doctor_heals_mcps_skills_via_repair(self):
@@ -186,7 +182,6 @@ class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
             summary = module.apply_doctor_official_self_heal(result, project, rematerialize=fake_rematerialize, repair=fake_repair, bundle={"memory": False, "mempalace": False, "graphify": False, "caveman": False, "ponytail": False, }, )
             self.assertEqual([], repaired)
             self.assertNotIn("context7", summary.get("healed", []))
-
 
 if __name__ == "__main__":
     unittest.main()

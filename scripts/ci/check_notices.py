@@ -31,7 +31,6 @@ COPYRIGHT_LINE = re.compile(
     re.IGNORECASE,
 )
 
-
 @dataclass(frozen=True)
 class InventoryRow:
     """One inventory table row."""
@@ -46,18 +45,14 @@ class InventoryRow:
         """True when this row must have a notice."""
         return bool(USE_MARK.search(self.use) or LICENCE_MARK.search(self.licence))
 
-
 class InventoryParseError(ValueError):
     """The inventory markdown table could not be read."""
-
 
 def _cells(line: str) -> list[str]:
     return [part.strip() for part in line.strip().strip("|").split("|")]
 
-
 def _is_separator(cells: list[str]) -> bool:
     return all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
-
 
 def parse_inventory(text: str) -> list[InventoryRow]:
     """Return inventory rows. Raise when the table is missing or malformed."""
@@ -102,7 +97,6 @@ def parse_inventory(text: str) -> list[InventoryRow]:
         raise InventoryParseError(f"{INVENTORY}: no Upstream/Commit/Licence/Use/Cards table")
     return rows
 
-
 def _sections(text: str) -> list[str]:
     sections: list[str] = []
     current: list[str] = []
@@ -116,12 +110,10 @@ def _sections(text: str) -> list[str]:
         sections.append("\n".join(current))
     return sections
 
-
 def _section_has_notice(section: str, url: str) -> bool:
     if url not in section:
         return False
     return any(COPYRIGHT_LINE.match(line) for line in section.splitlines())
-
 
 def notice_gaps(root: Path) -> list[str]:
     """Return ledger defects. Raise InventoryParseError on a bad table."""
@@ -145,7 +137,6 @@ def notice_gaps(root: Path) -> list[str]:
         )
     return gaps
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").strip().splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
@@ -161,7 +152,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print("notice ledger: marked inventory rows have URL and copyright holder")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

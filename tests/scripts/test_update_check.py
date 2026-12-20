@@ -23,12 +23,10 @@ def _module_text(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, references_root  # noqa: E402
 
 from runtime.update_check import session_start_update_check  # noqa: E402
-
 
 class UpdateCheckTests(unittest.TestCase):
     def test_same_version_is_up_to_date_and_does_not_change_the_file(self):
@@ -244,7 +242,6 @@ class UpdateCheckTests(unittest.TestCase):
         path = directory / "VERSION"
         path.write_text(text + "\n", encoding="utf-8")
         return path
-
 
 if __name__ == "__main__":
     unittest.main()

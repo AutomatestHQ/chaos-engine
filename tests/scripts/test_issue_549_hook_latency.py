@@ -9,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "hook_latency.py"
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("hook_latency_549", SCRIPT)
     if spec is None or spec.loader is None:
@@ -18,16 +17,13 @@ def _load():
     spec.loader.exec_module(module)
     return module
 
-
 latency = _load()
-
 
 def _head_sample() -> dict[str, dict[str, float]]:
     head = {"p50": 1.0, "p95": 1.0}
     sample = {name: dict(head) for name in latency.LINUX_BUDGETS}
     sample["pre_bash"] = {"p50": 138.6, "p95": 169.0}
     return sample
-
 
 def test_old_bash_p50_exits_nonzero_and_head_sample_passes():
     assert latency.OLD_LOADER_BASH_P50_MS == 232.8
@@ -38,7 +34,6 @@ def test_old_bash_p50_exits_nonzero_and_head_sample_passes():
     assert latency.compare_exit(old, "linux", None) == 1
     assert latency.compare_exit(_head_sample(), "linux", None) == 0
     assert latency.self_check() == 0
-
 
 def test_linux_failures_scales_multiplicatively_with_floor_ms():
     u, b, m = "pre_unmatched", "pre_bash", lambda p, q=1.0: {"p50": p, "p95": q}
@@ -60,7 +55,6 @@ def test_linux_failures_scales_multiplicatively_with_floor_ms():
     assert latency.compare_exit({"pre_bash": {"p50": 1.0, "p95": float("nan")}}, "windows", {"windows": {"pre_bash": {"p50": 100.0, "p95": 100.0}}}) == 1
     assert latency.compare_exit({"pre_bash": {"p50": 1.0, "p95": 10.0}}, "windows", {"windows": {"pre_bash": {"p50": 100.0, "p95": float("inf")}}}) == 1
 
-
 def test_recorded_windows_or_macos_p95_over_20_percent_exits_nonzero():
     recorded = {"pre_bash": {"p50": 100.0, "p95": 100.0}}
     baselines = {"windows": recorded, "macos": dict(recorded)}
@@ -72,7 +66,6 @@ def test_recorded_windows_or_macos_p95_over_20_percent_exits_nonzero():
     assert latency.compare_exit(over, "windows", {"windows": None}) == 0
     assert latency.compare_exit(over, "macos", {}) == 0
 
-
 def test_other_os_failures_follow_the_recorded_file(tmp_path: Path, monkeypatch):
     path = tmp_path / "hook_latency_baselines.json"
     path.write_text(json.dumps({"macos": {"stop": {"p95": 50.0}}}) + "\n", encoding="utf-8", )
@@ -82,7 +75,6 @@ def test_other_os_failures_follow_the_recorded_file(tmp_path: Path, monkeypatch)
     assert latency.other_os_failures({"stop": {"p95": 60.0}}) == []
     monkeypatch.setattr(latency, "_os_key", lambda: "windows")
     assert latency.other_os_failures({"stop": {"p95": 999.0}}) == []
-
 
 def test_first_success_records_baseline_without_failing(tmp_path: Path, monkeypatch):
     path = tmp_path / "hook_latency_baselines.json"
@@ -98,7 +90,6 @@ def test_first_success_records_baseline_without_failing(tmp_path: Path, monkeypa
     assert latency.record_first_baseline({"pre_bash": {"p50": 1.0, "p95": 1.0}}, "windows") is False
     assert json.loads(path.read_text(encoding="utf-8"))["windows"]["pre_bash"]["p95"] == 90.0
     assert latency.record_first_baseline(report, "linux") is False
-
 
 # assert-justified: removed test_hook_timing_record_increments_persists_and_reads_back because dead harness/runtime/hook_timing.py was deleted in issue #1010
 def test_bench_env_isolates_home_xdg_and_foreign_host_vars(tmp_path: Path, monkeypatch):
@@ -148,7 +139,6 @@ def test_bench_env_isolates_home_xdg_and_foreign_host_vars(tmp_path: Path, monke
         "ANTIGRAVITY_CONVERSATION_ID",
     ):
         assert key not in env
-
 
 def test_bench_stop_ignores_host_tasks_and_plans(tmp_path: Path, monkeypatch):
     import os

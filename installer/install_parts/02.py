@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 def _ce_win_fs():
     here = Path(__file__).resolve()
     harness = None
@@ -15,9 +14,7 @@ def _ce_win_fs():
 
     return win_fs
 
-
 SKILLS_INTEGRITY_MANIFEST_REL = "manifests/skills-integrity.sha256"
-
 
 def _chaosskills_sealed_files(tree: Path) -> list[Path]:
     """Return non-symlink immutable ChaosSkills/Identity files under `tree`."""
@@ -35,7 +32,6 @@ def _chaosskills_sealed_files(tree: Path) -> list[Path]:
             files.append(extra)
     return files
 
-
 def _set_chaosskills_readonly(tree: Path, *, readonly: bool) -> None:
     """Toggle OS read-only permissions on ChaosSkills/Identity files without locking dirs."""
     import stat
@@ -52,7 +48,6 @@ def _set_chaosskills_readonly(tree: Path, *, readonly: bool) -> None:
                     os.chmod(path, mode | 0o200)
         except OSError:
             continue
-
 
 def _emit_skills_integrity_manifest(tree: Path) -> Path | None:
     """Write `.chaos-engine/manifests/skills-integrity.sha256` inside atomic install/upgrade."""
@@ -88,14 +83,12 @@ def _emit_skills_integrity_manifest(tree: Path) -> Path | None:
             tmp.unlink(missing_ok=True)
     return out
 
-
 def _ce_safe_rmtree(path, ignore_errors: bool = False) -> None:
     _set_chaosskills_readonly(Path(path), readonly=False)
     try:
         _ce_win_fs().safe_rmtree(Path(path))
     except Exception:
         shutil.rmtree(path, ignore_errors=ignore_errors)
-
 
 def _stop_hook_daemon(
     project: Path | None = None,
@@ -188,11 +181,9 @@ def _stop_hook_daemon(
         # Fail closed when proc_utils cannot be loaded: never kill an unverified PID (#818).
         continue
 
-
 def link_overlay_runtime(target: Path, link_path: Path) -> str:
     """Symlink, NTFS junction, or file copy. Returns the kind that landed."""
     return _ce_win_fs().safe_link(Path(target), Path(link_path))
-
 
 def _restore_account_mempalace_from_journal(project: Path, pending: dict[str, object]) -> None:
     """Undo only candidate-created palace files after an interrupted upgrade.
@@ -219,7 +210,6 @@ def _restore_account_mempalace_from_journal(project: Path, pending: dict[str, ob
             "after": {"exists": current[0], "files": current[1]},
         },
     )
-
 
 def _account_upgrade_host_receipt_is_durable(
     project: Path, controller, pending: dict[str, object]
@@ -268,7 +258,6 @@ def _account_upgrade_host_receipt_is_durable(
     except ValueError:
         return False
     return actual_state.get("before") == expected_state["before"]  # type: ignore[index]
-
 
 def recover_account_rollback_journal(project: Path) -> None:
     """Idempotently finish or reverse a crash between account and host publication."""
@@ -326,7 +315,6 @@ def recover_account_rollback_journal(project: Path) -> None:
     _restore_account_mempalace_from_journal(project, pending)
     remove_account_rollback_journal(project)
 
-
 def write_cross_rollback_journal(
     project: Path,
     desired_commit: str,
@@ -383,14 +371,12 @@ def write_cross_rollback_journal(
         os.fsync(stream.fileno())
     return journal
 
-
 def _images_for_decode(controller, project: Path, images: object) -> object:
     """Hydrate blob refs when this controller can. An older hosts module stored inline base64."""
     hydrate = getattr(controller, "_hydrate_image_map", None)
     if not callable(hydrate):
         return images
     return hydrate(project, images)
-
 
 def validate_prior_host_receipt(
     project: Path, controller, raw: bytes, desired_commit: str
@@ -417,7 +403,6 @@ def validate_prior_host_receipt(
         _images_for_decode(controller, project, receipt.get("after")), nullable=True
     )
     return receipt
-
 
 def read_cross_rollback_journal(project: Path) -> dict[str, str | bytes] | None:
     transaction = project / CROSS_ROLLBACK_JOURNAL_NAME
@@ -493,7 +478,6 @@ def read_cross_rollback_journal(project: Path) -> dict[str, str | bytes] | None:
         result["priorHostReceipt"] = decoded
     return result
 
-
 def _antivirus_file_lock(error: BaseException) -> bool:
     if not isinstance(error, OSError):
         return False
@@ -509,7 +493,6 @@ def _antivirus_file_lock(error: BaseException) -> bool:
             "antivirus",
         )
     )
-
 
 def replace_sharing(source: Path, destination: Path) -> None:
     """Retry an antivirus share lock, then replace. Other OSErrors propagate."""
@@ -531,7 +514,6 @@ def replace_sharing(source: Path, destination: Path) -> None:
             print(corners.antivirus_exclusion_hint(), file=sys.stderr)
         raise
 
-
 def publish_staged_tree(stage: Path, target: Path, displaced: Path) -> None:
     previous = target.exists()
     if previous:
@@ -543,7 +525,6 @@ def publish_staged_tree(stage: Path, target: Path, displaced: Path) -> None:
         if previous and displaced.exists() and not target.exists():
             replace_sharing(displaced, target)
         raise
-
 
 def archive_install(source: Path, archive: Path) -> None:
     require_absent(archive, "uninstall recovery archive")
@@ -577,7 +558,6 @@ def archive_install(source: Path, archive: Path) -> None:
     finally:
         temporary.unlink(missing_ok=True)
 
-
 def restore_archive(archive: Path, target: Path) -> None:
     require_absent(target, "uninstall restore target")
     stage = Path(tempfile.mkdtemp(prefix=f"{INSTALL_DIRECTORY}-restore-", dir=target.parent))
@@ -589,7 +569,6 @@ def restore_archive(archive: Path, target: Path) -> None:
     finally:
         if stage.exists():
             _ce_safe_rmtree(stage)
-
 
 def _recover_transaction(  # noqa: MC0001 - one auditable recovery state machine.
     project: Path,
@@ -698,12 +677,10 @@ def _recover_transaction(  # noqa: MC0001 - one auditable recovery state machine
         raise ValueError("transaction journal operation is unsupported")
     journal.unlink()
 
-
 def recover_transaction(project: Path) -> None:
     project = project.resolve()
     with project_lock(project):
         _recover_transaction(project)
-
 
 def sync_repository_overlay_from_source(project: Path, commit: str | None = None) -> None:
     """After core publish, heal `.chaos-engine` from local SOURCE on origin checkouts.
@@ -742,10 +719,6 @@ def sync_repository_overlay_from_source(project: Path, commit: str | None = None
         # Install-time sync is best-effort; doctor heal-once is the backstop.
         pass
 
-
-
-
-
 def _prepare_install_inputs(
     project: Path,
     source: Path,
@@ -774,13 +747,11 @@ def _prepare_install_inputs(
         raise ValueError(f"source contains the reserved manifest path: {MANIFEST_NAME}")
     return project, source, desired_source
 
-
 def _distribution_in_catalog(source: Path, distribution: str) -> bool:
     try:
         return distribution in distribution_catalog(source)
     except ValueError:
         return False
-
 
 def _require_compatible_distribution(
     current_distribution: object, distribution: str, source: Path
@@ -805,14 +776,12 @@ def _require_compatible_distribution(
         "installed ChaosEngine distribution differs; uninstall before changing it"
     )
 
-
 def _source_hook(source: Path, name: str) -> Path | None:
     for relative in (Path("harness") / "hooks" / name, Path("hooks") / name):
         candidate = source / relative
         if candidate.is_file() and not candidate.is_symlink():
             return candidate
     return None
-
 
 def ensure_cached_part_loader(target: Path, source: Path) -> list[str]:
     """Copy the cached part loader when an overlay still compiles part text (#551)."""
@@ -864,7 +833,6 @@ def ensure_cached_part_loader(target: Path, source: Path) -> list[str]:
     temporary.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     temporary.replace(manifest_path)
     return copied
-
 
 def _upgrade_same_commit_in_place(
     project: Path,
@@ -936,7 +904,6 @@ def _upgrade_same_commit_in_place(
     _emit_skills_integrity_manifest(target)
     _set_chaosskills_readonly(target, readonly=True)
     return target
-
 
 def install(  # noqa: MC0001 - publication and compensation form one transaction.
     project: Path,
@@ -1047,7 +1014,6 @@ def install(  # noqa: MC0001 - publication and compensation form one transaction
     _set_chaosskills_readonly(target, readonly=True)
     return target
 
-
 def status(project: Path) -> dict[str, str]:
     project = project.resolve()
     with project_lock(project):
@@ -1063,7 +1029,6 @@ def status(project: Path) -> dict[str, str]:
         if last_install is not None:
             result["lastInstall"] = last_install
         return result
-
 
 def read_install_rollback(project: Path, installed_commit: str) -> dict[str, str] | None:
     """Return the last failed install's rollback record when it matches the installed core.
@@ -1092,14 +1057,12 @@ def read_install_rollback(project: Path, installed_commit: str) -> dict[str, str
         return None
     return {"status": "rolled-back", "requestedCommit": requested, "restoredCommit": restored}
 
-
 def clear_install_rollback(project: Path) -> None:
     """Drop a stale rollback record once a later install completes."""
     path = Path(project) / INSTALL_ROLLBACK_RELATIVE
     with contextlib.suppress(OSError):
         if not is_link_or_reparse(path) and path.is_file():
             path.unlink()
-
 
 def _restore_captured_host_snapshot(project: Path, controller, saved: object) -> None:
     """Put a pre-upgrade host image back during compensation.
@@ -1132,7 +1095,6 @@ def _restore_captured_host_snapshot(project: Path, controller, saved: object) ->
     reject_link_or_reparse(path)
     path.write_bytes(raw)
 
-
 def _prior_host_receipt_image(path: Path) -> dict[str, object] | None:
     """Read the live host receipt before quarantine unlinks it (#6126).
 
@@ -1157,7 +1119,6 @@ def _prior_host_receipt_image(path: Path) -> dict[str, object] | None:
         image["receipt"] = receipt
     return image
 
-
 def account_rollback_has_exact_prior_host_receipt(project: Path) -> bool:
     """True when account rollback can read an exact prior host receipt."""
     project = project.resolve()
@@ -1178,7 +1139,6 @@ def account_rollback_has_exact_prior_host_receipt(project: Path) -> bool:
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return False
     return isinstance(raw, bytes)
-
 
 def note_inexact_rollback_compensation(
     errors: list[BaseException],
@@ -1201,7 +1161,6 @@ def note_inexact_rollback_compensation(
             reporter.trace("kept installed core; rollback has no exact prior receipt")
         return
     errors.append(cleanup_error)
-
 
 def _reconcile_rollback_client_plugins(
     project: Path, host_controller: object
@@ -1246,7 +1205,6 @@ def _reconcile_rollback_client_plugins(
     except Exception:  # nosec B110 - best-effort rollback plugin reconciliation
         return False
     return True
-
 
 def rollback(  # noqa: MC0001 - cross-resource rollback is one journaled state machine.
     project: Path, _locked: bool = False, provisioner=None
@@ -1601,7 +1559,6 @@ def rollback(  # noqa: MC0001 - cross-resource rollback is one journaled state m
     _set_chaosskills_readonly(target, readonly=True)
     return target
 
-
 def preserve_owned_edits(project: Path) -> list[str]:
     """Copy owned files whose bytes differ from the manifest into kept-edits.
 
@@ -1638,7 +1595,6 @@ def preserve_owned_edits(project: Path) -> list[str]:
         shutil.copy2(path, destination)
         kept.append(rel)
     return kept
-
 
 def verify_payload_report(project: Path) -> dict[str, object]:
     """Name every drifted payload path. Does not import project code."""
@@ -1696,7 +1652,6 @@ def verify_payload_report(project: Path) -> dict[str, object]:
     names = sorted(set(drifted))
     return {"status": "ok" if not names else "drift", "drifted": names}
 
-
 def restore_kept_edits(project: Path, stamp: str) -> dict[str, object]:
     if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z", stamp or ""):
         raise ValueError("edit stamp is invalid")
@@ -1721,10 +1676,8 @@ def restore_kept_edits(project: Path, stamp: str) -> dict[str, object]:
     _set_chaosskills_readonly(target, readonly=True)
     return {"status": "restored", "stamp": stamp, "files": copied}
 
-
 PRE_INSTALL_RECEIPT = ".chaos-engine-state/pre-install-bytes.json"
 _RETAINED_STATE_PREFIXES = (".chaos-engine-state/mempalace/",)
-
 
 def _planned_project_paths(project: Path) -> list[Path]:
     """Return project paths from the scoped install plan (never walks unrelated user trees)."""
@@ -1747,7 +1700,6 @@ def _planned_project_paths(project: Path) -> list[Path]:
         from runtime.hosts import managed_paths
 
         return [project / rel for rel in (*managed_paths(), ".chaos-engine", ".chaos-engine-hosts.json", ".chaos-engine-dependencies.json", ".chaos-engine-runtime.lock", ".chaos-engine-install.lock")]
-
 
 def _install_directories(project: Path) -> set[str]:
     """Relative planned directories that exist now, excluding git's private tree."""
@@ -1772,7 +1724,6 @@ def _install_directories(project: Path) -> set[str]:
             parent = parent.parent
     return directories
 
-
 def _install_snapshot(project: Path) -> dict[str, bytes]:
     """Bytes of planned project files before an interactive install (scoped, never whole-tree)."""
     snapshot: dict[str, bytes] = {}
@@ -1791,7 +1742,6 @@ def _install_snapshot(project: Path) -> dict[str, bytes]:
                 continue
             snapshot[relative] = path.read_bytes()
     return snapshot
-
 
 def _write_pre_install_receipt(
     project: Path, before: dict[str, bytes], before_dirs: set[str] | None = None
@@ -1813,7 +1763,6 @@ def _write_pre_install_receipt(
     receipt.parent.mkdir(parents=True, exist_ok=True)
     receipt.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-
 def _settle_user_overlay(project: Path) -> None:
     """Create a missing user overlay skeleton and run best-effort org-hub sync."""
     import runtime.user_overlay as user_overlay
@@ -1826,12 +1775,10 @@ def _settle_user_overlay(project: Path) -> None:
     except Exception:  # noqa: BLE001 - best-effort sync never blocks install/upgrade
         pass
 
-
 def _overlay_restore_skip(project: Path, relative: object) -> bool:
     import runtime.user_overlay as user_overlay
 
     return user_overlay.is_overlay_relative(project, str(relative))
-
 
 def _restore_pre_install_bytes(project: Path) -> None:
     """Undo only the files this installer created or rewrote, then drop the receipt."""
@@ -1876,7 +1823,6 @@ def _restore_pre_install_bytes(project: Path) -> None:
                     candidate.rmdir()
     with contextlib.suppress(OSError):
         receipt.unlink()
-
 
 def uninstall(
     project: Path,
@@ -1945,7 +1891,6 @@ def uninstall(
             _restore_pre_install_bytes(project)
         _uninstall_store_schedule(project)
 
-
 def preflight_uninstall(project: Path, *, allow_content_edits: bool = False) -> None:
     project = project.resolve()
     target = project / INSTALL_DIRECTORY
@@ -1961,11 +1906,9 @@ def preflight_uninstall(project: Path, *, allow_content_edits: bool = False) -> 
     require_absent(project / UNINSTALL_CURRENT_NAME, "uninstall current-tree path")
     require_absent(project / UNINSTALL_OLD_BACKUP_NAME, "uninstall old-backup path")
 
-
 def load_installed_controller(installed_root: Path, name: str):
     path = runtime_module(installed_root, f"{name}.py")
     return types.SimpleNamespace(**runpy.run_path(str(path)))
-
 
 def load_source_controller(name: str):
     """Load a sibling runtime module from this source tree, not an installed overlay."""

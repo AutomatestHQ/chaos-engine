@@ -6,7 +6,6 @@ from typing import Mapping, Sequence
 
 from pkg.catalog import Catalog
 
-
 def tier_discount_bps(subtotal_cents: int) -> int:
     if subtotal_cents >= 50000:
         return 1500
@@ -15,7 +14,6 @@ def tier_discount_bps(subtotal_cents: int) -> int:
     if subtotal_cents >= 10000:
         return 500
     return 0
-
 
 def stack_discount_cents(
     gross_cents: int,
@@ -30,7 +28,6 @@ def stack_discount_cents(
     first = (gross_cents * tier_bps) // 10000
     second = ((gross_cents - first) * coupon_bps) // 10000
     return first + second
-
 
 def price_order(
     catalog: Catalog,

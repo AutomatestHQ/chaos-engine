@@ -20,7 +20,6 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import ensure_import_path, installer_entry, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 
-
 def _load(name: str, path: Path):
     import importlib.util
     import sys
@@ -31,10 +30,8 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 HOSTS = _load("instruction_mode_hosts", runtime_root(ROOT) / "hosts.py")
 MODE = _load("instruction_mode_runtime", runtime_root(ROOT) / "instruction_mode.py")
-
 
 class InventoryDriftTests(unittest.TestCase):
     def test_inventory_and_conflict_ids_stay_in_the_reference_files(self):
@@ -48,10 +45,8 @@ class InventoryDriftTests(unittest.TestCase):
         for required in ("IC-01", "IC-02", "IC-03", "IC-04", "IC-05", "IC-06", "IC-07", "IC-10"):
             self.assertIn(required, ids)
 
-
 def _git(project: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.email=Mohab.MohieElDeen@outlook.com", "-c", "user.name=Mohab Mohie", "-C", str(project), *args, ], check=True, capture_output=True, text=True, )
-
 
 class PlacementTests(unittest.TestCase):
     def test_block_is_first_and_a_second_merge_is_identical(self):
@@ -79,7 +74,6 @@ class PlacementTests(unittest.TestCase):
         merged = HOSTS.merge_instruction(b"Keep\n", HOSTS.instruction_block(), relative="AGENTS.md", placement="bottom", )
         self.assertLess(merged.index(b"Keep"), merged.index(HOSTS.START.encode()))
 
-
 class ConflictTests(unittest.TestCase):
     def test_rules_flag_a_seed_and_ignore_fences(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -98,7 +92,6 @@ class ConflictTests(unittest.TestCase):
             self.assertNotIn("IC-06", {item["id"] for item in MODE.conflicts(project)})
             (project / "AGENTS.md").write_text(HOSTS.instruction_block() + "Another file is the primary harness.\n", encoding="utf-8", )
             self.assertIn("IC-06", {item["id"] for item in MODE.conflicts(project)})
-
 
 class ReplaceTests(unittest.TestCase):
     def _repo(self) -> Path:
@@ -180,7 +173,6 @@ class ReplaceTests(unittest.TestCase):
                 MODE.begin_replace(project, yes=True, dry_run=False, consumer=False, scope="project", allow_dirty=False, force_source=False, include_local=False)
             self.assertEqual("CE_MODE_REPLACE_SOURCE_TREE", raised.exception.code)
 
-
 class CliTests(unittest.TestCase):
     def test_install_py_refuses_unconfirmed_replace(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -205,7 +197,6 @@ class CliTests(unittest.TestCase):
             help_text = subprocess.run([sys.executable, str(installer_entry(ROOT, "install.py")), "install", "--help"], capture_output=True, text=True, check=False, ).stdout
             self.assertIn("--mode", help_text)
             self.assertIn("--scope", help_text)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -187,7 +187,6 @@ _EMAIL = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
 _BENIGN_EMAIL = re.compile(r"@(?:example\.(?:com|org|net)|localhost)\b", re.IGNORECASE)
 _SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 
-
 def _named_test_file(name: str) -> bool:
     """True when ``name`` is an executable test source, not a helper."""
     if name in _EXCLUDED_BASENAMES:
@@ -199,7 +198,6 @@ def _named_test_file(name: str) -> bool:
     if name.endswith("_test.go") or name.endswith("_spec.rb") or name.endswith("Tests.cs"):
         return True
     return name.endswith(_JS_TEST_SUFFIXES)
-
 
 def is_test_path(path: str) -> bool:
     """True for executable test sources.
@@ -233,7 +231,6 @@ def is_test_path(path: str) -> bool:
         return False
     return any(part in _DIR_MARKERS for part in folded[:-1])
 
-
 def evaluate_content(path: str, new_text: str, old_text: str | None = None) -> dict:
     """Score ``new_text``. With ``old_text``, only added lines can fire.
 
@@ -259,7 +256,6 @@ def evaluate_content(path: str, new_text: str, old_text: str | None = None) -> d
         old_text is None or old_text == "",
     ))
     return _report(path, hits)
-
 
 def evaluate_edit(
     path: str,
@@ -289,11 +285,9 @@ def evaluate_edit(
         return evaluate_content(path, new_string, None)
     return evaluate_content(path, new_string, old_string)
 
-
 def evaluate_patch(text: str) -> dict:
     """Score a Codex or OpenCode ``apply_patch`` body, or a unified diff."""
     return evaluate_git_diff("" if text is None else str(text))
-
 
 def evaluate_git_diff(diff_text: str) -> dict:
     """Score added lines of test files in a unified diff or an apply-patch body."""
@@ -322,7 +316,6 @@ def evaluate_git_diff(diff_text: str) -> dict:
             hits.append(hit)
     return _report(first, hits)
 
-
 def evaluate(payload: object) -> dict:
     """Bridge-shaped entry. A diff string, a content dict, or an edit dict."""
     if isinstance(payload, str):
@@ -348,11 +341,9 @@ def evaluate(payload: object) -> dict:
         return evaluate_content(path, str(new_text), None if old is None else str(old))
     return {"ok": True, "path": "", "hits": []}
 
-
 def _report(path: str, hits: list[dict]) -> dict:
     ordered = sorted(hits, key=lambda hit: (hit.get("line", 0), _CODE_ORDER.get(hit.get("code", ""), 9)))
     return {"ok": not ordered, "path": path, "hits": ordered}
-
 
 def _hit(code: str, line: int, detail: str, path: str = "") -> dict:
     text = " ".join(str(detail).strip().split())
@@ -362,7 +353,6 @@ def _hit(code: str, line: int, detail: str, path: str = "") -> dict:
     if path:
         item["path"] = path
     return item
-
 
 def _added_lines(old_text: str | None, new_text: str) -> list[tuple[int, str]]:
     new_lines = new_text.splitlines()
@@ -391,14 +381,12 @@ def _added_lines(old_text: str | None, new_text: str) -> list[tuple[int, str]]:
             new_lineno += 1
     return added
 
-
 def _has_token(lines_by_no: dict[int, str], number: int, tokens: tuple[str, ...]) -> bool:
     for line_no in (number, number - 1):
         text = lines_by_no.get(line_no, "")
         if any(token in text for token in tokens):
             return True
     return False
-
 
 def _absolute_xpath(line: str) -> bool:
     """Absolute XPath only: a quoted ``/html/body`` or an XPath locator with ``/html``."""
@@ -415,15 +403,12 @@ def _absolute_xpath(line: str) -> bool:
     )
     return any(re.search(pattern, line) for pattern in patterns)
 
-
 def _comment_line(line: str) -> bool:
     stripped = line.strip()
     return stripped.startswith("#") or stripped.startswith("//") or stripped.startswith("/*")
 
-
 def _e2e_path(path: str) -> bool:
     return "e2e" in str(path or "").replace("\\", "/").casefold()
-
 
 def _prod_or_pii(line: str) -> bool:
     for match in _URL.finditer(line):
@@ -436,14 +421,11 @@ def _prod_or_pii(line: str) -> bool:
             return True
     return False
 
-
 def _strip_tautology(text: str) -> str:
     return _TAUTOLOGY.sub(" ", text)
 
-
 def _real_assert(text: str) -> bool:
     return _ANY_ASSERT.search(_mask_counted_source(_strip_tautology(text))) is not None
-
 
 def _tq_missing_asserts(
     path: str,
@@ -481,7 +463,6 @@ def _tq_missing_asserts(
             hits.append(_hit("TQ-ASSERT", 1, _TQ_ASSERT_MSG, path))
     return hits
 
-
 def _pattern_hits(path: str, lines_by_no: dict[int, str], added: Iterable[tuple[int, str]]) -> list[dict]:
     hits: list[dict] = []
     for number, line in added:
@@ -512,14 +493,12 @@ def _pattern_hits(path: str, lines_by_no: dict[int, str], added: Iterable[tuple[
             hits.append(_hit("deep-css", number, line, path))
     return hits
 
-
 def _deep_css(line: str) -> bool:
     for match in _STRING.finditer(line):
         body = match.group("body")
         if len(_CHILD.findall(body)) >= 6 or body.count(":nth-child") >= 6:
             return True
     return False
-
 
 def _swallow_hits(path: str, new_text: str, lines_by_no: dict[int, str], added: set[int]) -> list[dict]:
     if not str(path).endswith(".py"):
@@ -544,7 +523,6 @@ def _swallow_hits(path: str, new_text: str, lines_by_no: dict[int, str], added: 
             continue
         hits.append(_hit("silent-swallow", pass_line, lines_by_no.get(pass_line, "pass"), path))
     return hits
-
 
 def _swallow_lines(path: str, lines_by_no: dict[int, str], added: set[int]) -> list[dict]:
     hits: list[dict] = []
@@ -574,7 +552,6 @@ def _swallow_lines(path: str, lines_by_no: dict[int, str], added: set[int]) -> l
         hits.append(_hit("silent-swallow", nxt, lines_by_no[nxt], path))
     return hits
 
-
 def _pass_is_only_body(lines_by_no: dict[int, str], pass_line: int) -> bool:
     pass_indent = len(lines_by_no[pass_line]) - len(lines_by_no[pass_line].lstrip(" "))
     nxt = pass_line + 1
@@ -590,7 +567,6 @@ def _pass_is_only_body(lines_by_no: dict[int, str], pass_line: int) -> bool:
         return False
     return True
 
-
 def _is_floor_division(prefix: str, after: str) -> bool:
     """True when ``//`` sits between two Python operands, not a comment."""
     before = prefix.rstrip()
@@ -600,7 +576,6 @@ def _is_floor_division(prefix: str, after: str) -> bool:
     if _COMMENT_KEYWORD.match(token) or _PROSE_WORDS.search(token):
         return False
     return _FLOOR_AFTER.match(token) is not None
-
 
 def _opens_line_comment(text: str, index: int) -> bool:
     """True when ``//`` starts a comment. URLs and floor division do not."""
@@ -618,7 +593,6 @@ def _opens_line_comment(text: str, index: int) -> bool:
     ):
         return False
     return True
-
 
 def _mask_counted_source(text: str) -> str:
     """Blank ``#``, ``//``, and ``/* */`` comments. Quoted markers stay."""
@@ -683,7 +657,6 @@ def _mask_counted_source(text: str) -> str:
         index += 1
     return "".join(out)
 
-
 def _assert_expression(rest: str) -> str:
     """Expression after ``assert``, without a trailing message or comment."""
     depth = 0
@@ -699,7 +672,6 @@ def _assert_expression(rest: str) -> str:
             break
         out.append(char)
     return "".join(out).strip()
-
 
 def _unwrap_assert_parens(expr: str) -> str:
     """Drop outer parentheses so ``assert (True)`` and ``assert ((flag))`` classify."""
@@ -722,7 +694,6 @@ def _unwrap_assert_parens(expr: str) -> str:
             break
         text = text[1:-1].strip()
     return text
-
 
 def _normalize_trivial_assert(expr: str) -> str:
     """Rewrite ``not (atom)`` to ``not atom`` so the trivial-assert check sees it.
@@ -747,7 +718,6 @@ def _normalize_trivial_assert(expr: str) -> str:
         return f"not {operand}"
     return text
 
-
 def _bare_assert_strength(line: str) -> tuple[int, int]:
     """Strong and weak counts for bare ``assert`` statements on one line.
 
@@ -764,7 +734,6 @@ def _bare_assert_strength(line: str) -> tuple[int, int]:
         else:
             strong += 1
     return strong, weak
-
 
 def _first_call_arg(rest: str) -> str:
     """Extract the first top-level argument inside ``assertTrue(<arg>, ...)``."""
@@ -828,14 +797,12 @@ def _counts(text: str) -> tuple[int, int, int]:
         weak += bare_weak
     return strong, weak, strong + weak
 
-
 def _weakened(old_text: str, new_text: str) -> bool:
     old_strong, old_weak, old_total = _counts(old_text)
     new_strong, new_weak, new_total = _counts(new_text)
     if old_total == 0 and old_strong == 0:
         return False
     return new_total < old_total or (new_strong < old_strong and new_weak > old_weak)
-
 
 def _assertion_hits(
     path: str,
@@ -869,13 +836,11 @@ def _assertion_hits(
             ))
     return hits
 
-
 def _change_has_token(lines_by_no: dict[int, str], added: list[tuple[int, str]], token: str | tuple[str, ...]) -> bool:
     if not added:
         return False
     tokens = (token,) if isinstance(token, str) else token
     return any(_has_token(lines_by_no, number, tokens) for number, _line in added)
-
 
 def _weakening_line(added: list[tuple[int, str]], lines_by_no: dict[int, str]) -> int:
     for number, line in added:
@@ -884,7 +849,6 @@ def _weakening_line(added: list[tuple[int, str]], lines_by_no: dict[int, str]) -
     if added:
         return added[0][0]
     return next(iter(lines_by_no), 1)
-
 
 def _missing_test_functions(
     path: str,
@@ -900,7 +864,6 @@ def _missing_test_functions(
         if tree is not None:
             return _missing_python_tests(path, tree, lines_by_no, added_numbers)
     return _missing_regex_tests(path, lines_by_no, added_numbers)
-
 
 def _missing_python_tests(
     path: str,
@@ -930,10 +893,8 @@ def _missing_python_tests(
         ))
     return hits
 
-
 def _java_like(path: str) -> bool:
     return path.endswith((".java", ".kt", ".kts"))
-
 
 def _annotation_start(lines_by_no: dict[int, str], number: int) -> int:
     """First annotation in the run that ends at ``number``."""
@@ -941,7 +902,6 @@ def _annotation_start(lines_by_no: dict[int, str], number: int) -> int:
     while start > 1 and re.match(r"^\s*@", lines_by_no.get(start - 1, "")):
         start -= 1
     return start
-
 
 def _java_method_chunk(
     lines_by_no: dict[int, str],
@@ -992,7 +952,6 @@ def _java_method_chunk(
         if later - start > 120:
             break
     return chunk, signature
-
 
 def _missing_regex_tests(
     path: str,
@@ -1050,7 +1009,6 @@ def _missing_regex_tests(
         ))
     return hits
 
-
 def _swallow_added(path: str, item: dict) -> list[dict]:
     if not item["added_numbers"]:
         return []
@@ -1085,7 +1043,6 @@ def _swallow_added(path: str, item: dict) -> list[dict]:
             hits.append(_hit("silent-swallow", pass_line, detail, path))
     return hits
 
-
 def _contiguous_groups(added: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
     groups: list[list[tuple[int, str]]] = []
     current: list[tuple[int, str]] = []
@@ -1100,7 +1057,6 @@ def _contiguous_groups(added: list[tuple[int, str]]) -> list[list[tuple[int, str
     if current:
         groups.append(current)
     return groups
-
 
 def _diff_assertion_hits(path: str, item: dict) -> list[dict]:
     hits: list[dict] = []
@@ -1120,16 +1076,13 @@ def _diff_assertion_hits(path: str, item: dict) -> list[dict]:
     hits.extend(_missing_regex_tests(path, item["lines"], set(added_numbers)))
     return hits
 
-
 def _contiguous_from_one(added: list[tuple[int, str]]) -> bool:
     if not added:
         return False
     return [number for number, _line in added] == list(range(1, len(added) + 1))
 
-
 def _looks_like_diff(text: str) -> bool:
     return text.lstrip().startswith(("diff --git", "--- ", "*** Begin Patch", "*** Update File:", "*** Add File:")) or "\ndiff --git " in text
-
 
 def _coerce_diff(text: str) -> str:
     if "diff --git " in text or text.lstrip().startswith("--- "):
@@ -1137,7 +1090,6 @@ def _coerce_diff(text: str) -> str:
     if "*** " not in text:
         return text
     return _from_apply_patch(text)
-
 
 def _from_apply_patch(text: str) -> str:
     blocks: list[str] = []
@@ -1189,7 +1141,6 @@ def _from_apply_patch(text: str) -> str:
     flush()
     return "\n".join(blocks)
 
-
 def _diff_path(header: str) -> str:
     part = header[4:].strip() if header.startswith(("+++", "---")) else header.strip()
     part = part.split("\t", 1)[0].strip()
@@ -1200,7 +1151,6 @@ def _diff_path(header: str) -> str:
     if part.startswith(("a/", "b/")):
         part = part[2:]
     return part
-
 
 def _iter_diff_files(diff_text: str):
     current: dict | None = None
@@ -1272,7 +1222,6 @@ def _iter_diff_files(diff_text: str):
     if current and (current["path"] or current["old_path"]):
         yield current
 
-
 _DOC_SUFFIXES = (".md", ".mdx", ".rst", ".txt")
 _SNAPSHOT_SUFFIXES = (".snap", ".snapshot", ".golden")
 _SNAPSHOT_DIRS = ("/snapshots/", "/__snapshots__/", "/golden/")
@@ -1328,24 +1277,19 @@ _CEILING_VALUE_KEY_RE = re.compile(
     re.IGNORECASE,
 )
 
-
 def _is_ci_config(path: str) -> bool:
     return bool(_CI_WORKFLOW_RE.search(path.replace("\\", "/")))
-
 
 def _is_snapshot_path(path: str) -> bool:
     norm = "/" + path.replace("\\", "/").casefold()
     return norm.endswith(_SNAPSHOT_SUFFIXES) or any(marker in norm for marker in _SNAPSHOT_DIRS)
 
-
 def _is_doc_path(path: str) -> bool:
     return path.replace("\\", "/").casefold().endswith(_DOC_SUFFIXES)
-
 
 def _is_value_config_path(path: str) -> bool:
     norm = path.replace("\\", "/")
     return is_test_path(norm) or _is_ci_config(norm) or bool(_CONFIG_VALUE_RE.search(norm))
-
 
 def _has_gate_waiver(lines_by_no: dict[int, str], lineno: int) -> bool:
     for candidate in (lineno, lineno - 1):
@@ -1357,7 +1301,6 @@ def _has_gate_waiver(lines_by_no: dict[int, str], lineno: int) -> bool:
                 return True
     return False
 
-
 def _ci_post_publish(path: str, item: dict, lineno: int) -> bool:
     del path
     publish_line: int | None = None
@@ -1366,7 +1309,6 @@ def _ci_post_publish(path: str, item: dict, lineno: int) -> bool:
             publish_line = line_no
             break
     return publish_line is not None and lineno > publish_line
-
 
 def _extract_keyed_numbers(lines: Iterable[str], pattern: re.Pattern[str]) -> dict[str, list[float]]:
     found: dict[str, list[float]] = {}
@@ -1381,7 +1323,6 @@ def _extract_keyed_numbers(lines: Iterable[str], pattern: re.Pattern[str]) -> di
                 continue
             found.setdefault(key, []).append(value)
     return found
-
 
 def score_gate_relaxation(
     diff_text: str,

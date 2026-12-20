@@ -17,10 +17,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -30,7 +28,6 @@ def load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class OpenCodeToolResponseTests(unittest.TestCase):
     @classmethod
@@ -102,7 +99,6 @@ class OpenCodeToolResponseTests(unittest.TestCase):
         response = recorded["tool_response"]
         self.assertIsInstance(response, dict)
         self.assertIn("AKIAIOSFODNN7EXAMPLE", str(response.get("stdout") or response.get("output") or ""))
-
 
 if __name__ == "__main__":
     unittest.main()

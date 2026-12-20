@@ -11,14 +11,12 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root  # noqa: E402
 
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
-
 
 def load_controller():
     spec = importlib.util.spec_from_file_location("ce_issue_627_dependencies", CONTROLLER)
@@ -27,7 +25,6 @@ def load_controller():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ResidualDepsTest(unittest.TestCase):
     def setUp(self):
@@ -147,7 +144,6 @@ class ResidualDepsTest(unittest.TestCase):
             module._run_account_command(["/usr/bin/npm", "install", "-g", "memory"], Path(raw), runner=runner)
             self.assertEqual(str(prefix), os.environ.get("NPM_CONFIG_PREFIX"))
             self.assertEqual(str(prefix), seen["env"]["NPM_CONFIG_PREFIX"])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -28,7 +27,6 @@ if SPEC is None or SPEC.loader is None:
     raise RuntimeError("installer test module could not be loaded")
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
-
 
 def copy_source(destination: Path) -> Path:
     patterns = shutil.ignore_patterns("__pycache__", "*.pyc")
@@ -51,7 +49,6 @@ def copy_source(destination: Path) -> Path:
     if ce_pack.is_dir():
         shutil.copytree(ce_pack, copied.parent / "shaft-skills/ce-pack", ignore=ignored, dirs_exist_ok=True, )
     return copied
-
 
 class SameCommitPayloadHeal5839Test(unittest.TestCase):
     def test_same_commit_payload_drift_rematerializes_preserving_host_token(self):
@@ -96,7 +93,6 @@ class SameCommitPayloadHeal5839Test(unittest.TestCase):
             again = MODULE.install(project, SOURCE, TEST_COMMIT)
             self.assertEqual(installed, again)
             self.assertEqual(before, (again / "manifest.json").read_bytes())
-
 
 if __name__ == "__main__":
     unittest.main()

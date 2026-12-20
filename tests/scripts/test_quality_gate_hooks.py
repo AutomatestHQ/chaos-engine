@@ -27,11 +27,9 @@ def _module_text(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 SKILL = skills_root(ROOT) / "test-engineering"
 FORBIDDEN = ("ShaftHQ", "SHAFT_ENGINE")
 GAP_HOSTS = frozenset({"copilot", "cursor", "opencode"})
-
 
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -42,42 +40,32 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def cat(*parts: str) -> str:
     return "".join(parts)
-
 
 def sleep_call(prefix: str = "time.") -> str:
     return cat(prefix, "sleep(1)")
 
-
 def sleep_for(seconds: str = "5") -> str:
     return cat("time.", "sleep(", seconds, ")")
-
 
 def quoted_root(tail: str) -> str:
     return cat("'", "/", "ht", "ml", tail, "'")
 
-
 def xpath_eq() -> str:
     return cat("xpath=", "/", "ht", "ml")
-
 
 def by_xpath() -> str:
     return cat("By.xpath(", '"', "/", "ht", "ml")
 
-
 def locator_call() -> str:
     return cat("locator(", '"', "xpath=", "/", "ht", "ml")
-
 
 def html_path(tail: str) -> str:
     return cat("/", "ht", "ml", tail)
 
-
 def find_element_xpath() -> str:
     return cat("find_element(", '"xpath", "', "/", "ht", "ml")
-
 
 def skip_mark(kind: str = "pytest") -> str:
     if kind == "pytest":
@@ -94,23 +82,18 @@ def skip_mark(kind: str = "pytest") -> str:
         return cat("f", "describe(")
     return cat("f", "it(")
 
-
 def content_call() -> str:
     return cat("page.", "content()")
-
 
 def xpath_value() -> str:
     return cat("/", "html", "/", "body", "/div")
 
-
 def deep_css() -> str:
     return " > ".join(list("abcdefg"))
-
 
 def fn_with(*lines: str) -> str:
     body = "\n".join(lines)
     return f"def test_pays():\n{body}\n"
-
 
 class QualityGateTests(unittest.TestCase):
     @classmethod
@@ -484,14 +467,12 @@ class QualityGateTests(unittest.TestCase):
         kept = gate.evaluate_content(script, "expect(a).toEqual(1)\n", before)
         self.assertTrue(kept["ok"], kept)
 
-
 def _stamp_entry(root: Path, session_id: str) -> None:
     gate = getattr(_stamp_entry, "mod", None)
     if gate is None:
         gate = load(hooks_root(ROOT) / "entry_gate.py", "ce_entry_stamp_quality")
         _stamp_entry.mod = gate
     gate.mark_entrypoint_acked(session_id, root=root)
-
 
 class GuardParityTests(unittest.TestCase):
     @classmethod
@@ -781,7 +762,6 @@ class GuardParityTests(unittest.TestCase):
                 self.assertEqual(2, code, rendered)
                 self.assertIn("sleep", rendered)
 
-
 class PreDoneParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -815,10 +795,8 @@ class PreDoneParityTests(unittest.TestCase):
             findings = self.pre_done.mechanical_problems({"proof_required": False, "project_root": str(root)})
             self.assertTrue(any(item.startswith("test-quality:sleep:") for item in findings), findings)
 
-
 # ``_MISS`` stands for kernel.UNREADABLE. An explicit "" is a real host value.
 _MISS = object()
-
 
 class FilePayloadParityTests(unittest.TestCase):
     @classmethod
@@ -915,7 +893,6 @@ class FilePayloadParityTests(unittest.TestCase):
         for name in ("_QUALITY_PATH_KEYS", "_QUALITY_WRITE_KEYS", "_QUALITY_OLD_KEYS", "_QUALITY_NEW_KEYS", "_QUALITY_CHUNK_KEYS", "_QUALITY_PATCH_KEYS"):
             self.assertNotIn(name, text, name)
 
-
 class QualityGate230And236Tests(unittest.TestCase):
     """Consolidated #230 parenthesized-not and #236 Java/Kotlin page-object quality gate tests."""
 
@@ -961,7 +938,6 @@ class QualityGate230And236Tests(unittest.TestCase):
         for tok in ("assert-justified:", "above the test or annotation", "inside the test body", "# assert-justified:", "// assert-justified:"):
             self.assertIn(tok, reason)
 
-
     def test_802_impact_receipt_skipped_for_paths_outside_repo_root(self):
         rj = load(hooks_root(ROOT) / "retrieve_justification.py", "ce_rj_802")
         with _TD() as proj_tmp, tempfile.TemporaryDirectory() as ext_tmp:
@@ -984,7 +960,6 @@ class QualityGate230And236Tests(unittest.TestCase):
                 tool_input={"file_path": str(proj / "src/app.py")},
             )
             self.assertIn("Impact receipt missing", inside or "")
-
 
 class GateRelaxation883Req2Tests(unittest.TestCase):
     def test_gate_suppress_value_env_and_skipci(self):
@@ -1146,7 +1121,6 @@ class GateRelaxation883Req2Tests(unittest.TestCase):
         self.assertIn("advisory:GATE-SUPPRESS:harness/runtime/foo.py:1", advs[0])
         self.assertIn(advs[0], pre_done_review.ceremony_warnings(obs))
         self.assertEqual(pre_done_review._test_quality_findings({"test_diff": obs["diff"]}), [])
-
 
 if __name__ == "__main__":
     unittest.main()

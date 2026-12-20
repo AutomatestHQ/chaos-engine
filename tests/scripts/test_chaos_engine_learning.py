@@ -14,11 +14,9 @@ import unittest.mock as mock
 from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 LEARNING = runtime_root(ROOT) / "learning.py"
-
 
 def load():
     specification = importlib.util.spec_from_file_location("chaos_engine_learning", LEARNING)
@@ -27,7 +25,6 @@ def load():
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class ChaosEngineLearningTest(unittest.TestCase):
     def test_learning_lock_closes_descriptor_when_stream_creation_fails(self):
@@ -462,9 +459,7 @@ class ChaosEngineLearningTest(unittest.TestCase):
 
             runner.assert_not_called()
 
-
 # assert-justified: #684 remove dead #8065 runner importing deleted test_instruction_only_receipt_6201.
-
 
 class Learning5852ProvenanceTests(unittest.TestCase):
     """Consolidated #5852 memory provenance accept & direct memory write denial."""
@@ -496,7 +491,6 @@ class Learning5852ProvenanceTests(unittest.TestCase):
             for tn, ti in (("Write", {"file_path": "README.md", "content": "ok"}), ("Bash", {"command": "python3 tool.py memory save --stdin"}), ("Read", {"file_path": ".memory/notes/hand.md"})):
                 self.assertEqual(0, guard._guarded_event({**base, "tool_name": tn, "tool_input": ti}, "claude"))
             self.assertEqual(3, rest.call_count)
-
 
 if __name__ == "__main__":
     unittest.main()

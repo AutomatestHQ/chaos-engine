@@ -19,7 +19,6 @@ SECURITY = skills_root(ROOT) / "security-audit"
 FORBIDDEN = ("ShaftHQ", "SHAFT_ENGINE")
 PYRAMID_MAX = int(4.5 * 1024)
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -27,10 +26,8 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 VERIFY = _load("ce_security_verify_220", SECURITY / "verify.py")
 ROUTE = _load("ce_api_route_220", TEST_ENG / "route.py")
-
 
 def _description(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
@@ -39,7 +36,6 @@ def _description(path: Path) -> str:
         return ""
     value = re.sub(r"^[>|][-+]?\s*", "", match.group(1).strip())
     return " ".join(value.strip("\"'").split())
-
 
 class ClassifyTests(unittest.TestCase):
     def test_signature_is_unchanged(self) -> None:
@@ -59,7 +55,6 @@ class ClassifyTests(unittest.TestCase):
 
     def test_independent_second_pass_confirms(self) -> None:
         self.assertEqual("confirmed", VERIFY.classify(True, False, True))
-
 
 class ScanPostureTests(unittest.TestCase):
     def test_authorized_target_is_keyword_only(self) -> None:
@@ -86,7 +81,6 @@ class ScanPostureTests(unittest.TestCase):
         self.assertEqual("design-only", VERIFY.scan_posture(True, True, False))
         self.assertEqual("design-only", VERIFY.scan_posture(False, True, False, authorized_target=True), )
 
-
 class RouteTests(unittest.TestCase):
     def test_denied_none_and_empty_are_native(self) -> None:
         self.assertEqual("native", ROUTE.route("core", True, denied=True))
@@ -106,7 +100,6 @@ class RouteTests(unittest.TestCase):
             ROUTE.route("other", True)
         with self.assertRaises(ValueError):
             ROUTE.route("CORE", True)
-
 
 class SkillBoundaryTests(unittest.TestCase):
     def test_skill_markdown_stays_within_byte_budgets(self) -> None:
@@ -215,7 +208,6 @@ class SkillBoundaryTests(unittest.TestCase):
             "Draft-7",
         ):
             self.assertIn(phrase, routing)
-
 
 if __name__ == "__main__":
     unittest.main()

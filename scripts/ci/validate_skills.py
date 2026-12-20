@@ -19,7 +19,6 @@ from runtime.repo_layout import harness_root, skills_root  # noqa: E402
 
 SKILLS_ROOTS = ("skills", "vendor/*/skills", "harness/skills", "harness/vendor/*/skills")
 
-
 def skill_dirs(root: Path = ROOT) -> list[Path]:
     """Every skill directory under the configured roots (globs allowed)."""
     bases = [root, harness_root(root)]
@@ -42,7 +41,6 @@ def skill_dirs(root: Path = ROOT) -> list[Path]:
                         found.append(path)
     return found
 
-
 def _skill_listing_chars():
     """The shipped counter. Insert the repo root so a direct script run can import it."""
     repo = str(ROOT)
@@ -51,7 +49,6 @@ def _skill_listing_chars():
     from scripts.ci.validate_agent_guidance import skill_listing_chars
 
     return skill_listing_chars
-
 
 def check_listing_budget(root: Path = ROOT) -> list[str]:
     """Return listing-budget findings. Empty means every configured host is within the cap.
@@ -91,9 +88,7 @@ def check_listing_budget(root: Path = ROOT) -> list[str]:
             findings.append(f"listing overflow: host={host} count={count} ceiling={ceiling}")
     return findings
 
-
 _MD_LINK = re.compile(r"\[[^\]]+\]\(([^)#\s]+)")
-
 
 def _has_symlink_component(path: Path, stop: Path) -> bool:
     """True when path or any component strictly below ``stop`` is a symlink."""
@@ -106,7 +101,6 @@ def _has_symlink_component(path: Path, stop: Path) -> bool:
         cur = cur.parent
     return False
 
-
 def _safe_contained(path: Path, base: Path, base_res: Path) -> bool:
     """True when path stays inside ``base`` without symlinked components below ``base``."""
     if not path.is_relative_to(base) or _has_symlink_component(path, base):
@@ -115,7 +109,6 @@ def _safe_contained(path: Path, base: Path, base_res: Path) -> bool:
         return path.resolve().is_relative_to(base_res)
     except (OSError, ValueError):
         return False
-
 
 def _load_harness_index(root: Path, hroot: Path, root_res: Path, prefix: str) -> tuple[dict | None, bool, list[str]]:
     """Safely load harness-index.json; refuse symlinks, escapes, unreadable or non-object JSON."""
@@ -137,7 +130,6 @@ def _load_harness_index(root: Path, hroot: Path, root_res: Path, prefix: str) ->
     if not isinstance(payload, dict):
         return None, False, [f"{prefix}harness-index.json must be a JSON object: {idx_path}"]
     return payload, True, []
-
 
 def check_l2_index_and_links(root: Path = ROOT) -> list[str]:
     """Verify every L2 skill reference card is indexed and skill links resolve."""
@@ -198,7 +190,6 @@ def check_l2_index_and_links(root: Path = ROOT) -> list[str]:
                         findings.append(f"broken skill link: {rel}:{lineno}:{target}")
     return findings
 
-
 def check_docs_sync_and_links(root: Path = ROOT) -> list[str]:
     """Verify non-archival docs have zero broken relative links and cover flagship CLI commands."""
     findings: list[str] = []
@@ -221,7 +212,6 @@ def check_docs_sync_and_links(root: Path = ROOT) -> list[str]:
                 if cmd not in readme_text:
                     findings.append(f"docs/README.md missing documented CLI entrypoint: {cmd}")
     return findings
-
 
 def check_harness_map_and_l1_catalog_parity(root: Path = ROOT) -> list[str]:
     """Verify harness-map.md freshness and level-1-catalog.md / catalog.md coverage for on-demand skills (#752)."""
@@ -269,7 +259,6 @@ def check_harness_map_and_l1_catalog_parity(root: Path = ROOT) -> list[str]:
             findings.append(overflow)
     return findings
 
-
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _RAW_CE_PATH_RE = re.compile(r"(?:python3\s+\.chaos-engine/|\.chaos-engine/|\.chaos-engine-state/)")
 _DESC_FRONTLOAD = 200
@@ -295,7 +284,6 @@ _COMMENT_INJECT_RE = re.compile(
 )
 _TREE_SKIP_DIRS, _TREE_SKIP_FILES = frozenset({".git", "__pycache__"}), frozenset({".DS_Store"})
 
-
 def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | None]:
     norm = text.replace("\r\n", "\n").replace("\r", "\n")
     if not norm.startswith("---\n"):
@@ -315,10 +303,8 @@ def _parse_yaml_frontmatter_strict(text: str) -> tuple[dict | None, str, str | N
     parsed, err = _parse_frontmatter_unique(raw_fm)
     return parsed, body, err
 
-
 def _mask_code_spans(text: str) -> str:
     return _CODE_SPAN_RE.sub(lambda m: "".join("\n" if c == "\n" else " " for c in m.group(0)), text)
-
 
 def check_skill_description_frontload(desc: str, when_to_use: object = None, rel: str = "") -> list[str]:
     out, pfx, wtu = [], (f"agentskills: {rel}: " if rel else ""), ""
@@ -336,7 +322,6 @@ def check_skill_description_frontload(desc: str, when_to_use: object = None, rel
         off = _DESC_FRONTLOAD + late.start() if late else _DESC_FRONTLOAD
         out.append(f"{pfx}description[:{_DESC_FRONTLOAD}] missing trigger verb/clause (offset {off})")
     return out
-
 
 def check_skill_content_smuggling(root: Path = ROOT) -> list[str]:
     findings, root_res, hroot = [], root.resolve(), harness_root(root)
@@ -369,7 +354,6 @@ def check_skill_content_smuggling(root: Path = ROOT) -> list[str]:
                     if inj:
                         findings.append(f"smuggling: {rel}:{m.start()}: directive HTML comment ({inj.group(0)!r})")
     return findings
-
 
 def compute_skill_tree_sha256(root_path: Path) -> str:
     base = Path(root_path)
@@ -412,7 +396,6 @@ def compute_skill_tree_sha256(root_path: Path) -> str:
         rb = rel.encode("utf-8")
         h.update(len(rb).to_bytes(4, "big") + rb + len(payload).to_bytes(8, "big") + payload)
     return h.hexdigest()
-
 
 def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
     """Phase-5 gate: strict yaml.safe_load + agentskills.io frontmatter/body & registration across harness/skills/** and addons/**."""
@@ -577,7 +560,6 @@ def check_agentskills_frontmatter_and_body(root: Path = ROOT) -> list[str]:
                     findings.append(f"agentskills: {rel}: unregistered in parent SKILL.md, addon.json, or *_ctl.py")
     return findings
 
-
 def check_portable_skill_path_hygiene(root: Path = ROOT) -> list[str]:
     """Phase-5 gate: reject raw `python3 .chaos-engine/` or hardcoded `.chaos-engine/` runtime paths in portable SKILL.md."""
     findings: list[str] = []
@@ -595,7 +577,6 @@ def check_portable_skill_path_hygiene(root: Path = ROOT) -> list[str]:
                 findings.append(f"path-hygiene: {rel}:{lineno}: hardcoded {m.group(0)!r} in portable SKILL.md")
     return findings
 
-
 def has_fork_context(text: str) -> bool:
     """True when YAML frontmatter sets `context: fork` (plain, quoted, commented, or block scalar)."""
     fm, _body, err = _parse_yaml_frontmatter_strict(text.lstrip("\ufeff"))
@@ -603,7 +584,6 @@ def has_fork_context(text: str) -> bool:
         return False
     val = fm.get("context")
     return isinstance(val, str) and val.strip().casefold() == "fork"
-
 
 def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = False) -> list[str]:
     """Deny `context: fork` skills in single-agent mode with cycle-safe walk & symlink containment."""
@@ -675,7 +655,6 @@ def check_no_fork_context_skills(root: Path = ROOT, *, single_agent: bool = Fals
                         findings.append(f"skill-guard: {rel}: `context: fork` denied in single-agent mode")
     return sorted(findings)
 
-
 def check_prompt_hobbles(root: Path = ROOT) -> list[str]:
     """Fail on explicit-reasoning-scaffold errors across core skills, identity, companions, and addons (#1019)."""
     hroot = harness_root(root)
@@ -698,7 +677,6 @@ def check_prompt_hobbles(root: Path = ROOT) -> list[str]:
         for item in report["findings"]
         if item["severity"] == "error"
     ]
-
 
 _AK=frozenset({"name","description","tools","disallowedTools","model","permissionMode","maxTurns","autoCompactWindow","skills","mcpServers","hooks","memory","background","omitClaudeMd","effort","isolation","color","initialPrompt","experimental"})
 def _rfm(p):
@@ -743,7 +721,6 @@ def validate_scoped_rules(root: Path = ROOT) -> list[str]:
   o+=[f"rule:{rel}:{e or'no fm'}"]if e or fm is None else[f"rule:{rel}:unknown {k!r}"for k in fm if k!="paths"]
  return o
 
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args not in (["--check"], ["--check", "--single-agent"]):
@@ -765,7 +742,6 @@ def main(argv: list[str] | None = None) -> int:
     for item in findings:
         print(item, file=sys.stderr)
     return 1 if findings else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

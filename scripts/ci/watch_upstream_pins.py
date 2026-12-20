@@ -52,10 +52,8 @@ CAVEMAN_OVERLAY = "vendor/caveman/INVENTORY.md"
 _STABLE_VERSION = re.compile(r"^\d+(?:\.\d+)*$")
 _USER_AGENT = "chaosengine-harness-upstream-watch"
 
-
 class UpstreamError(RuntimeError):
     """Stable upstream could not be read. No report is produced."""
-
 
 @dataclass(frozen=True)
 class Pin:
@@ -66,7 +64,6 @@ class Pin:
     repository: str = ""
     overlay: str = ""
 
-
 @dataclass(frozen=True)
 class Stable:
     """Published stable channel. Unreleased fields are not a target."""
@@ -76,7 +73,6 @@ class Stable:
     head_commit: str = ""
     unreleased_version: str = ""
 
-
 @dataclass(frozen=True)
 class Verdict:
     name: str
@@ -85,7 +81,6 @@ class Verdict:
     upstream_url: str
     behind: bool
     overlay: str = ""
-
 
 def _version_key(version: str) -> tuple[tuple[int, ...], int]:
     """Dotted version first, then a numeric ``+build``.
@@ -103,7 +98,6 @@ def _version_key(version: str) -> tuple[tuple[int, ...], int]:
         if token.isdigit():
             build_number = int(token)
     return numbers, build_number
-
 
 def newest_stable_version(payload: Mapping[str, Any]) -> str:
     """Newest numbered release that still has a non-yanked file."""
@@ -126,7 +120,6 @@ def newest_stable_version(payload: Mapping[str, Any]) -> str:
         return version
     raise UpstreamError("PyPI payload has no stable release")
 
-
 def _stable_identity(pin: Pin, stable: Stable) -> str:
     """Newest published stable release. Unreleased history is not a target."""
     if pin.kind in _VERSION_KINDS:
@@ -138,7 +131,6 @@ def _stable_identity(pin: Pin, stable: Stable) -> str:
     if not latest:
         raise ValueError(f"{pin.name} has no stable upstream")
     return latest
-
 
 _SERIES_KINDS = frozenset({"series-node", "series-java", "series-python"})
 _VERSION_KINDS = frozenset(
@@ -156,7 +148,6 @@ _VERSION_KINDS = frozenset(
 ) | _SERIES_KINDS
 _COMMIT_KINDS = frozenset({"git", "release"})
 
-
 # Drift that cannot land yet: pin name -> (allowed current, exact latest held, ticket).
 # Held only while the pin is exactly the allowed current and upstream is exactly the
 # held latest; a regressed pin or any newer upstream release reports drift again.
@@ -171,14 +162,12 @@ HELD_BACK: dict[str, tuple[str, str, str]] = {
     ),
 }
 
-
 def compare_pin(pin: Pin, stable: Stable) -> Verdict:
     verdict = _compare_pin(pin, stable)
     held = HELD_BACK.get(pin.name) or HELD_BACK.get(pin.name.split(" ", 1)[0])
     if verdict.behind and held and (verdict.current, verdict.latest) == held[:2]:
         return dataclasses.replace(verdict, behind=False)
     return verdict
-
 
 def _compare_pin(pin: Pin, stable: Stable) -> Verdict:
     latest = _stable_identity(pin, stable)
@@ -218,7 +207,6 @@ def _compare_pin(pin: Pin, stable: Stable) -> Verdict:
         behind=behind,
         overlay=pin.overlay,
     )
-
 
 def load_pins(root: Path) -> tuple[Pin, ...]:
     """Repository pins only. Does not read ``.chaos-engine-dependencies.json``.
@@ -267,7 +255,6 @@ def load_pins(root: Path) -> tuple[Pin, ...]:
     require_full_coverage(spec, pins)
     return tuple(pins)
 
-
 def render_suggestion(verdicts: Sequence[Verdict]) -> str:
     drifts = [verdict for verdict in verdicts if verdict.behind]
     if not drifts:
@@ -298,7 +285,6 @@ def render_suggestion(verdicts: Sequence[Verdict]) -> str:
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
-
 def suggest(verdicts: Sequence[Verdict], store: Any) -> str:
     """Open or update one issue. Return ``created``, ``updated``, or ``none``."""
     if not any(verdict.behind for verdict in verdicts):
@@ -311,7 +297,6 @@ def suggest(verdicts: Sequence[Verdict], store: Any) -> str:
     store.update(existing, body)
     return "updated"
 
-
 def compare_and_suggest(
     pins: Sequence[Pin],
     upstream: Mapping[str, Stable],
@@ -321,7 +306,6 @@ def compare_and_suggest(
     if store is None:
         return verdicts, "report"
     return verdicts, suggest(verdicts, store)
-
 
 def _request_json(url: str, *, github: bool) -> tuple[int, Any]:
     headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
@@ -344,7 +328,6 @@ def _request_json(url: str, *, github: bool) -> tuple[int, Any]:
     except json.JSONDecodeError as error:
         raise UpstreamError(f"{url} did not return JSON: {error}") from error
 
-
 UV_ASSETS = {
     "windows-x64": "uv-x86_64-pc-windows-msvc.zip",
     "windows-arm64": "uv-aarch64-pc-windows-msvc.zip",
@@ -353,7 +336,6 @@ UV_ASSETS = {
     "macos-x64": "uv-x86_64-apple-darwin.tar.gz",
     "macos-arm64": "uv-aarch64-apple-darwin.tar.gz",
 }
-
 
 def uv_release_from_github_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
     """
@@ -381,7 +363,6 @@ def uv_release_from_github_payload(payload: Mapping[str, Any]) -> dict[str, Any]
         artifacts[platform] = {"sha256": digest}
     return {"component": "uv", "version": tag, "artifacts": artifacts}
 
-
 def fetch_uv_release() -> dict[str, Any]:
     status, payload = _request_json(
         "https://api.github.com/repos/astral-sh/uv/releases/latest", github=True
@@ -390,10 +371,8 @@ def fetch_uv_release() -> dict[str, Any]:
         raise UpstreamError(f"uv release lookup failed: HTTP {status}")
     return uv_release_from_github_payload(payload)
 
-
 _RUNTIME_KEYS = {"java": "temurin", "maven-tools-mcp": "maven-tools-source"}
 _SKIP_DEPENDENCIES = frozenset({"python"})
-
 
 def _package_version(package: str) -> str | None:
     if "==" in package:
@@ -401,7 +380,6 @@ def _package_version(package: str) -> str | None:
     if "@" in package:
         return package.rsplit("@", 1)[1]
     return None
-
 
 def _pin_current(spec: Mapping[str, Any], name: str) -> str | None:
     tools = spec.get("tools") if isinstance(spec.get("tools"), dict) else {}
@@ -424,7 +402,6 @@ def _pin_current(spec: Mapping[str, Any], name: str) -> str | None:
             return min_ver
     return None
 
-
 def _github_repository(url: str) -> str:
     marker = "api.github.com/repos/"
     if marker not in url:
@@ -433,7 +410,6 @@ def _github_repository(url: str) -> str:
     if len(parts) < 2:
         return ""
     return f"{parts[0]}/{parts[1]}"
-
 
 def _channel_kind(url: str, current: str) -> str | None:
     if len(current) == 40 and all(character in "0123456789abcdef" for character in current):
@@ -449,7 +425,6 @@ def _channel_kind(url: str, current: str) -> str | None:
     if "api.github.com" in url and "/releases/latest" in url:
         return "github-tag"
     return None
-
 
 def _dependency_pin(spec: Mapping[str, Any], name: str, contract: object) -> Pin | None:
     """One watched pin, or None when this dependency is not a published version pin."""
@@ -474,13 +449,11 @@ def _dependency_pin(spec: Mapping[str, Any], name: str, contract: object) -> Pin
         repository=_github_repository(url) if kind == "release" else "",
     )
 
-
 def fetch_pypi(url: str) -> Stable:
     status, payload = _request_json(url, github=False)
     if status != 200 or not isinstance(payload, dict):
         raise UpstreamError(f"{url} returned HTTP {status}")
     return Stable(version=newest_stable_version(payload))
-
 
 def fetch_git(repository: str) -> Stable:
     base = f"https://api.github.com/repos/{repository}"
@@ -504,13 +477,11 @@ def fetch_git(repository: str) -> Stable:
         return Stable(head_commit=str(head["sha"]))
     raise UpstreamError(f"{repository} releases/latest returned HTTP {status}")
 
-
 def _stable_version_payload(url: str, version: str) -> Stable:
     cleaned = version.strip().lstrip("v")
     if _STABLE_VERSION.fullmatch(cleaned.split("+", 1)[0]) is None:
         raise UpstreamError(f"{url} has no stable version")
     return Stable(version=cleaned)
-
 
 def fetch_npm(url: str) -> Stable:
     status, payload = _request_json(url, github=False)
@@ -518,13 +489,11 @@ def fetch_npm(url: str) -> Stable:
         raise UpstreamError(f"{url} returned HTTP {status}")
     return _stable_version_payload(url, str(payload.get("version") or ""))
 
-
 def fetch_github_tag(url: str) -> Stable:
     status, payload = _request_json(url, github=True)
     if status != 200 or not isinstance(payload, dict):
         raise UpstreamError(f"{url} returned HTTP {status}")
     return _stable_version_payload(url, str(payload.get("tag_name") or ""))
-
 
 def newest_node_version(payload: object) -> str:
     """Newest Node LTS. A Current (non-LTS) line is not the installer pin."""
@@ -541,7 +510,6 @@ def newest_node_version(payload: object) -> str:
         raise UpstreamError("node index has no stable LTS version")
     return max(versions, key=_version_key)
 
-
 def fetch_node_index(url: str) -> Stable:
     status, payload = _request_json(url, github=False)
     if status != 200:
@@ -552,12 +520,10 @@ def fetch_node_index(url: str) -> Stable:
         raise UpstreamError(f"{url} has no stable Node version") from error
     return Stable(version=version)
 
-
 def _adoptium_feature(url: str) -> int | None:
     """The feature line named in the channel, such as ``feature_version=25``."""
     raw = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("feature_version", [""])[0]
     return int(raw) if str(raw).isdigit() else None
-
 
 def _adoptium_version(item: Mapping[str, Any]) -> str | None:
     raw = str(item.get("openjdk_version") or item.get("semver") or "").strip().lstrip("v")
@@ -566,7 +532,6 @@ def _adoptium_version(item: Mapping[str, Any]) -> str | None:
     if _STABLE_VERSION.fullmatch(raw.split("+", 1)[0]) is None:
         return None
     return raw
-
 
 def newest_adoptium_version(payload: Mapping[str, Any], *, feature: int | None) -> str:
     """Newest GA on the requested feature line. A mixed page must not jump lines."""
@@ -584,7 +549,6 @@ def newest_adoptium_version(payload: Mapping[str, Any], *, feature: int | None) 
         raise UpstreamError("adoptium payload has no stable Temurin version")
     return max(found, key=_version_key)
 
-
 def fetch_adoptium(url: str) -> Stable:
     status, payload = _request_json(url, github=False)
     if status != 200 or not isinstance(payload, dict):
@@ -594,7 +558,6 @@ def fetch_adoptium(url: str) -> Stable:
     except UpstreamError as error:
         raise UpstreamError(f"{url} has no stable Temurin version") from error
     return Stable(version=version)
-
 
 def fetch_stable(pin: Pin) -> Stable:
     if pin.kind == "pypi":
@@ -614,7 +577,6 @@ def fetch_stable(pin: Pin) -> Stable:
     if pin.kind in _EXTRA_FETCHERS:
         return _EXTRA_FETCHERS[pin.kind](pin.upstream_url)
     raise UpstreamError(f"unknown pin kind for {pin.name}")
-
 
 class GhIssueStore:
     """One open issue identified by the stable title."""
@@ -685,7 +647,6 @@ class GhIssueStore:
             ]
         )
 
-
 def _replace_package_version(package: str, version: str) -> str:
     if "==" in package:
         name, _old = package.split("==", 1)
@@ -698,7 +659,6 @@ def _replace_package_version(package: str, version: str) -> str:
         return f"{name}@{version}"
     raise ValueError(f"package pin is not name==version or name@version: {package}")
 
-
 def _linked_component(release: Mapping[str, Any]) -> tuple[str, str]:
     component = str(release.get("component") or "")
     version = str(release.get("version") or "")
@@ -708,7 +668,6 @@ def _linked_component(release: Mapping[str, Any]) -> tuple[str, str]:
         raise ValueError("the Python generation pin and the project-runtime pin are not one bump")
     return component, version
 
-
 def _linked_tool(spec: Mapping[str, Any], component: str) -> dict[str, Any]:
     tools = spec.get("tools")
     if not isinstance(tools, dict) or component not in tools:
@@ -717,7 +676,6 @@ def _linked_tool(spec: Mapping[str, Any], component: str) -> dict[str, Any]:
     if not isinstance(tool, dict) or not isinstance(tool.get("package"), str):
         raise ValueError(f"{component} tool pin has no package")
     return tool
-
 
 def _linked_runtime(spec: Mapping[str, Any], component: str) -> tuple[dict[str, Any], dict[str, Any], str]:
     runtimes = spec.get("runtimes")
@@ -734,17 +692,14 @@ def _linked_runtime(spec: Mapping[str, Any], component: str) -> tuple[dict[str, 
         raise ValueError(f"{component} runtime pin has no version")
     return runtime, artifacts, old_version
 
-
 def _same_artifact_set(component: str, artifacts: Mapping[str, Any], provided: object) -> Mapping[str, Any]:
     if not isinstance(provided, Mapping) or set(provided) != set(artifacts):
         raise ValueError(f"{component} stable release must name every OS artifact")
     return provided
 
-
 def _refuse_downgrade(component: str, version: str, old_version: str) -> None:
     if _version_key(version) < _version_key(old_version):
         raise ValueError(f"{component} stable {version} is older than pin {old_version}")
-
 
 def _rewrite_one_artifact(
     component: str,
@@ -767,10 +722,8 @@ def _rewrite_one_artifact(
         raise ValueError(f"{component} artifact URL missed {version}: {platform}")
     return digest
 
-
 def _old_digest(row: Mapping[str, Any]) -> str:
     return str(row.get("sha256") or "")
-
 
 def _stamp_digest(wrappers: dict[str, str], old_digest: str, digest: str) -> None:
     if not old_digest:
@@ -779,13 +732,11 @@ def _stamp_digest(wrappers: dict[str, str], old_digest: str, digest: str) -> Non
         if old_digest in text:
             wrappers[label] = text.replace(old_digest, digest)
 
-
 def _stamp_version(wrappers: dict[str, str], old_version: str, version: str) -> None:
     for label, text in list(wrappers.items()):
         if old_version not in text:
             raise ValueError(f"installer provisioning pin {label} does not contain {old_version}")
         wrappers[label] = text.replace(old_version, version)
-
 
 def apply_linked_pin(
     spec: Mapping[str, Any],
@@ -817,7 +768,6 @@ def apply_linked_pin(
         _stamp_digest(next_wrappers, previous, str(row["sha256"]))
     _stamp_version(next_wrappers, old_version, version)
     return updated, next_wrappers
-
 
 def unlinked_pin_error(
     spec: Mapping[str, Any],
@@ -858,7 +808,6 @@ def unlinked_pin_error(
         return "generation Python pin collapsed into the project-runtime pin"
     return None
 
-
 def _consumer_fingerprint(
     spec: Mapping[str, Any], wrappers: Mapping[str, str], component: str
 ) -> tuple[object, ...]:
@@ -879,7 +828,6 @@ def _consumer_fingerprint(
     texts = tuple(sorted((label, text) for label, text in wrappers.items()))
     return package, version, tuple(digests), texts
 
-
 def _changed_strings(before: Any, after: Any) -> list[tuple[str, str]]:
     if isinstance(before, str) and isinstance(after, str):
         return [] if before == after else [(before, after)]
@@ -890,7 +838,6 @@ def _changed_strings(before: Any, after: Any) -> list[tuple[str, str]]:
     if before == after:
         return []
     raise ValueError("structural change")
-
 
 def preserve_format(text: str, before: Any, after: Any) -> str:
     """#7205: edit only the changed pin strings, keeping the file's layout; else pretty-print."""
@@ -907,7 +854,6 @@ def preserve_format(text: str, before: Any, after: Any) -> str:
         # In-place rewrite impossible; fall back to a full reformat below.
         pass
     return json.dumps(after, indent=2) + "\n"
-
 
 def apply_release_files(root: Path, release: Mapping[str, Any]) -> None:
     """Rewrite the linked pin files under ``root`` or reject a one-sided result."""
@@ -936,7 +882,6 @@ def apply_release_files(root: Path, release: Mapping[str, Any]) -> None:
     for label, path in wrapper_paths.items():
         path.write_text(rewritten[label], encoding="utf-8")
 
-
 def format_report(verdicts: Sequence[Verdict]) -> str:
     rows = [
         {
@@ -949,7 +894,6 @@ def format_report(verdicts: Sequence[Verdict]) -> str:
         for verdict in verdicts
     ]
     return json.dumps(rows, indent=2, sort_keys=True) + "\n"
-
 
 # ---------------------------------------------------------------------------
 # Full coverage (#7738): every pin is watched against the latest stable
@@ -987,7 +931,6 @@ _SERIES_URL = {
     "maven": ("maven-central", MAVEN_METADATA_URL),
 }
 
-
 def runtime_pins(spec: Mapping[str, Any]) -> list[Pin]:
     """Runtimes the dependency contract does not already watch."""
     runtimes = spec.get("runtimes") if isinstance(spec.get("runtimes"), dict) else {}
@@ -1010,7 +953,6 @@ def runtime_pins(spec: Mapping[str, Any]) -> list[Pin]:
         feature = str(temurin["version"]).split(".", 1)[0].split("+", 1)[0]
         pins.append(Pin("java-feature", "series-java", feature, ADOPTIUM_RELEASES_URL))
     return pins
-
 
 def repository_runtime_pins(root: Path) -> list[Pin]:
     """Literal runtime versions, action tags, and deprecated runners in CI workflows and build."""
@@ -1065,7 +1007,6 @@ def repository_runtime_pins(root: Path) -> list[Pin]:
         pins.append(Pin(f"ci-runner@{runner} ({', '.join(sorted(files))})", "deprecated-runner", runner, "https://github.com/actions/runner-images"))
     return pins
 
-
 def addon_skill_pins(root: Path) -> list[Pin]:
     """Discover pinned upstream skill refs in ``addons/artcraft-suite/scripts/artcraft_ctl.py`` (#777)."""
     ctl = root / "addons" / "artcraft-suite" / "scripts" / "artcraft_ctl.py"
@@ -1094,7 +1035,6 @@ def addon_skill_pins(root: Path) -> list[Pin]:
         ]
     return []
 
-
 def require_full_coverage(spec: Mapping[str, Any], pins: Sequence[Pin]) -> None:
     watched = {pin.name for pin in pins}
     alias = {"temurin": "java", "maven-tools-source": "maven-tools-mcp"}
@@ -1115,7 +1055,6 @@ def require_full_coverage(spec: Mapping[str, Any], pins: Sequence[Pin]) -> None:
             "unwatched pins (watch them or add a COVERAGE_EXEMPT reason): " + ", ".join(sorted(missing))
         )
 
-
 def newest_python_version(payload: object) -> str:
     if not isinstance(payload, list):
         raise UpstreamError("python.org release list is not a list")
@@ -1130,13 +1069,11 @@ def newest_python_version(payload: object) -> str:
         raise UpstreamError("python.org has no stable release")
     return max(versions, key=_version_key)
 
-
 def fetch_python_org(url: str) -> Stable:
     status, payload = _request_json(url, github=False)
     if status != 200:
         raise UpstreamError(f"{url} returned HTTP {status}")
     return Stable(version=newest_python_version(payload))
-
 
 def fetch_newest_node(url: str) -> Stable:
     """Newest Node LTS: series pins target the latest stable LTS line, never Current (#7750)."""
@@ -1145,7 +1082,6 @@ def fetch_newest_node(url: str) -> Stable:
         raise UpstreamError(f"{url} returned HTTP {status}")
     return Stable(version=newest_node_version(payload))
 
-
 def fetch_java_feature(url: str) -> Stable:
     status, payload = _request_json(url, github=False)
     feature = payload.get("most_recent_lts") if isinstance(payload, dict) else None  # LTS only (#7750)
@@ -1153,13 +1089,11 @@ def fetch_java_feature(url: str) -> Stable:
         raise UpstreamError(f"{url} returned HTTP {status}")
     return Stable(version=str(feature))
 
-
 def newest_maven_version(xml: str) -> str:
     versions = [v for v in re.findall(r"<version>([^<]+)</version>", xml) if _STABLE_VERSION.fullmatch(v)]
     if not versions:
         raise UpstreamError("maven metadata has no stable version")
     return max(versions, key=_version_key)
-
 
 def fetch_maven_central(url: str) -> Stable:
     if not url.startswith("https://"):
@@ -1171,7 +1105,6 @@ def fetch_maven_central(url: str) -> Stable:
     except OSError as error:
         raise UpstreamError(f"{url} could not be read: {error}") from error
 
-
 _EXTRA_FETCHERS: dict[str, Callable[[str], Stable]] = {
     "python-org": fetch_python_org,
     "series-python": fetch_python_org,
@@ -1179,7 +1112,6 @@ _EXTRA_FETCHERS: dict[str, Callable[[str], Stable]] = {
     "series-java": fetch_java_feature,
     "maven-central": fetch_maven_central,
 }
-
 
 def main(
     argv: list[str] | None = None,
@@ -1217,7 +1149,6 @@ def main(
         return 1
     sys.stdout.write(format_report(verdicts))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

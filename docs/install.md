@@ -553,7 +553,6 @@ implementation entrypoints (router implement path / implementer role) — not ev
 SessionStart turn. Opt out only with `--without-caveman` / `--without-ponytail`.
 Doctor flags missing companions when the bundle still enables them.
 
-
 ## Advanced topics
 
 Everything below is optional on first run: agent install instruction, payload
@@ -778,9 +777,6 @@ Supported components: `plugins`, `hosts`, `core`, `mempalace`,
 **update** is the same install one-liner (repair/reinstall semantics aligned with
 this health truth).
 
-
-
-
 ### Offline install and shared download cache
 
 - Build a bundle from this repository: `python3 install.py bundle --source . --commit <sha> --output ce.zip`.
@@ -849,7 +845,6 @@ prompt diagnoses and fixes the install locally, runs `doctor --json` until
 required components are healthy, and asks before opening or updating an
 upstream issue or PR, or pushing.
 
-
 ## Empty-project smoke (< 5 minutes)
 
 Reference profile: brand-new empty directory on **Ubuntu 22.04** with Python 3.13
@@ -901,7 +896,6 @@ python3 .chaos-engine/install.py repair --project . --component plugins
 ```
 
 `doctor --json` includes `activationProof` per detected host.
-
 
 ### `tool.py` says primary checkout HEAD != origin/main
 
@@ -1076,8 +1070,6 @@ marks the immutable-base upgrade chain `skipped` with the reason
 `upstream-python-download-lag` only when the frozen base fails for exactly this
 reason. The fresh candidate phases still run in the same window.
 
-
-
 ## Optional native Maven Tools MCP
 
 Do not put `docker run -i --rm` in a default stdio MCP configuration. Each
@@ -1191,7 +1183,6 @@ printf '{"version":"%s","commit":"%s","jar":"%s","sha256":"%s"}\n' \
   > "$staging/install-receipt.json"
 python3 -c "import runpy,sys; from pathlib import Path; api=runpy.run_path('.chaos-engine/runtime/hosts.py'); api.get('publish_maven_tools_cache')(Path(sys.argv[1]), root=Path(sys.argv[2]))" "$staging" "$cache_root"
 ```
-
 
 ## Self-improve skill
 

@@ -17,7 +17,6 @@ from bash_path import posix_bash  # noqa: E402
 from test_issue33_shaft import NEW, OLD, REPO, ROOT, _ShaftServer, _modules, _pom  # noqa: E402
 from _install_scenarios_support import OFFER, OFFER_LINE, _assert_ran, _env, _isolate_home_env, _load_installed_install, _offer_module, _path_without_agent_clis, _run, _runtime_provision_argv, _skill_project  # noqa: E402,F401
 
-
 def test_skip_tools_doctor_json_does_not_launch_venv(tmp_path, monkeypatch, capsys):
     """doctor --json on a skip-tools install stays healthy and does not provision (#77)."""
     project = tmp_path / "plain"
@@ -49,7 +48,6 @@ def test_skip_tools_doctor_json_does_not_launch_venv(tmp_path, monkeypatch, caps
     assert code == 0, captured.out[-2500:] + captured.err[-2500:]
     document = json.loads(captured.out)
     assert document["status"] == "healthy"
-
 
 def test_skip_tools_doctor_is_not_healthy_without_palace_sqlite(tmp_path, monkeypatch, capsys):
     """A palace directory without sqlite_exact.sqlite3 still fails doctor (L84)."""
@@ -88,7 +86,6 @@ def test_skip_tools_doctor_is_not_healthy_without_palace_sqlite(tmp_path, monkey
     assert mempalace["status"] == "invalid"
     assert install._component_severity(mempalace) != "ok"
     assert install.component_fix_next("mempalace", mempalace)
-
 
 def test_skip_tools_absent_stores_are_not_repair_warnings(tmp_path, monkeypatch, capsys):
     """Absent memory, mempalace, and graphify stay quiet after an intentional skip."""
@@ -134,7 +131,6 @@ def test_skip_tools_absent_stores_are_not_repair_warnings(tmp_path, monkeypatch,
         assert install._component_severity(item) == "ok", name
         assert install.component_fix_next(name, item) is None, name
 
-
 def test_offer_restores_addon_bytes_and_ci_does_not_run(tmp_path):
     """The consumer offer defaults to No, and accepting it puts the add-on tree back."""
     import importlib.util
@@ -175,7 +171,6 @@ def test_offer_restores_addon_bytes_and_ci_does_not_run(tmp_path):
     )
     assert reported["agenticInstall"] == "reported"
     assert calls == []
-
 
 def test_maven_property_version_offers_and_defaults_to_no(tmp_path, capsys):
     """HRSD pins shaft.version in properties and imports it from the BOM."""
@@ -226,7 +221,6 @@ def test_maven_property_version_offers_and_defaults_to_no(tmp_path, capsys):
     assert calls == []
     assert OFFER_LINE in capsys.readouterr().err
 
-
 def test_commented_pom_property_does_not_win(tmp_path):
     """A commented shaft.version or dependency is not the version the offer uses."""
     import importlib.util
@@ -263,7 +257,6 @@ def test_commented_pom_property_does_not_win(tmp_path):
     )
     assert module.framework_version(project, "io.github.shafthq", "pom.xml") == "10.4.20261108"
 
-
 def test_offer_restores_addons_when_the_installer_raises(tmp_path):
     """A timeout or a deleted add-on tree still comes back from the snapshot."""
     import importlib.util
@@ -293,7 +286,6 @@ def test_offer_restores_addons_when_the_installer_raises(tmp_path):
     assert (addon / "SKILL.md").read_bytes() == b"skill\n"
     assert not (addon / "SKILL.md").is_symlink()
 
-
 def test_offer_restore_does_not_follow_a_replaced_addons_root(tmp_path):
     """Replacing the add-on root must not write or delete through that link."""
     module = _offer_module()
@@ -319,7 +311,6 @@ def test_offer_restore_does_not_follow_a_replaced_addons_root(tmp_path):
     restored = project / ".chaos-engine" / "addons"
     assert not restored.is_symlink()
     assert (restored / "shaft-engine-users" / "SKILL.md").read_bytes() == b"skill\n"
-
 
 def test_offer_restore_replaces_a_file_and_an_intermediate_link(tmp_path):
     """A file at the add-on root, or a linked parent, is replaced in the project."""
@@ -359,5 +350,4 @@ def test_offer_restore_replaces_a_file_and_an_intermediate_link(tmp_path):
     assert not restored.is_symlink()
     assert restored.read_bytes() == b"skill\n"
     assert not addon.is_symlink()
-
 

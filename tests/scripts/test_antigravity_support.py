@@ -22,14 +22,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import hooks_root, installer_entry, references_root, rules_root, runtime_root  # noqa: E402
 
-
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
     chunks = [path.read_text(encoding="utf-8")]
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
 
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -39,7 +37,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class AntigravitySupportTests(unittest.TestCase):
     @classmethod
@@ -1151,7 +1148,6 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=6", "--total=6", "--verify-no-stranded-tests"], ROOT))
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=9999", "--verify-no-stranded-tests"], ROOT))
             self.assertFalse(pa.is_readonly_ci_script_call(ROOT / "scripts/ci/run_test_shard.py", ["--total=" + "9" * 5000, "--verify-no-stranded-tests"], ROOT))
-
 
 if __name__ == "__main__":
     unittest.main()

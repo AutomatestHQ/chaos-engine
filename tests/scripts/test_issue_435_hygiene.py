@@ -13,11 +13,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import tool_entry  # noqa: E402
 HYGIENE_PATH = ROOT / "scripts" / "ci" / "check_repo_hygiene.py"
-
 
 def _load():
     spec = importlib.util.spec_from_file_location("issue_435_hygiene", HYGIENE_PATH)
@@ -28,9 +26,7 @@ def _load():
     spec.loader.exec_module(module)
     return module
 
-
 hygiene = _load()
-
 
 def test_dead_module_without_caller(tmp_path: Path) -> None:
     runtime = tmp_path / "runtime"
@@ -42,14 +38,12 @@ def test_dead_module_without_caller(tmp_path: Path) -> None:
     assert "runtime/orphan.py" in found
     assert "runtime/used.py" not in found
 
-
 def test_banned_pyc_in_gitless_tree(tmp_path: Path) -> None:
     (tmp_path / "widget.pyc").write_bytes(b"\x00")
     (tmp_path / "ok.py").write_text("x = 1\n", encoding="utf-8")
     found = hygiene.banned_tracked(tmp_path)
     assert "widget.pyc" in found
     assert "ok.py" not in found
-
 
 def test_line_ceiling_reports_1501_and_skips_generated_marker(tmp_path: Path) -> None:
     runtime = tmp_path / "runtime"
@@ -66,7 +60,6 @@ def test_line_ceiling_reports_1501_and_skips_generated_marker(tmp_path: Path) ->
     (harness_dir / "tool.py").write_text("\n".join(["x"] * 1701) + "\n", encoding="utf-8")
     assert "harness/tool.py" in hygiene.line_ceiling(tmp_path)
 
-
 def test_purity_reports_dated_lessons_rule(tmp_path: Path) -> None:
     rules = tmp_path / "rules"
     rules.mkdir()
@@ -76,12 +69,10 @@ def test_purity_reports_dated_lessons_rule(tmp_path: Path) -> None:
     assert "rules/lessons_2026_11_01.py" in found
     assert "rules/keep.py" not in found
 
-
 def test_folded_purpose_joins_folded_scalar() -> None:
     assert hygiene.folded_purpose("description: >-\n  hello\n  world\n") == "hello world"
     body = "---\nname: sample\ndescription: >-\n  hello\n  world\nlicense: MIT\n---\n"
     assert hygiene.folded_purpose(body) == "hello world"
-
 
 def test_prose_pin_flags_markdown_only_and_skips_harness(tmp_path: Path) -> None:
     tests = tmp_path / "tests"
@@ -101,13 +92,11 @@ def test_prose_pin_flags_markdown_only_and_skips_harness(tmp_path: Path) -> None
     assert "tests/test_pin.py" in found
     assert "tests/test_runs.py" not in found
 
-
 def test_tree_has_no_prose_pins_and_share_is_under_ten_percent() -> None:
     assert hygiene.prose_pin_files(ROOT) == []
     prose, total = hygiene.markdown_prose_counts(ROOT)
     assert total > 0
     assert prose * 10 < total
-
 
 _NAMED_PROSE = (
     "test_chaos_engine_learn_contracts.py",
@@ -139,7 +128,6 @@ _NAMED_PROSE = (
     "test_host_writer_always_approve.py",
 )
 
-
 def test_named_prose_files_are_absent_or_execute_harness() -> None:
     for name in _NAMED_PROSE:
         hits = list((ROOT / "tests").rglob(name))
@@ -148,14 +136,12 @@ def test_named_prose_files_are_absent_or_execute_harness() -> None:
         text = hits[0].read_text(encoding="utf-8")
         assert hygiene.executes_harness(text), name
 
-
 def test_size_failures_report_a_tiny_cap(tmp_path: Path) -> None:
     (tmp_path / "one.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "two.py").write_text("y = 2\n", encoding="utf-8")
     found = hygiene.size_failures(tmp_path, file_cap=1, byte_cap=4)
     assert any(item.startswith("files:") for item in found)
     assert any(item.startswith("bytes:") for item in found)
-
 
 def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> None:
     """One committed file plus one untracked extra.py.
@@ -195,7 +181,6 @@ def test_size_failures_default_omits_untracked_includes_flag(tmp_path: Path) -> 
     assert "extra.py" in census_untracked
     assert "ignore_me.py" not in census_untracked
 
-
 def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -230,20 +215,16 @@ def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> Non
     assert hygiene.schedule_heavy_jobs(skill_only + ["scripts/ci/check_repo_hygiene.py"]) is True
     assert "FILE_CAP" not in HYGIENE_PATH.read_text(encoding="utf-8")
 
-
 def _valid_timeout(timeout: object) -> bool:
     return (isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0) or (
         isinstance(timeout, str) and bool(re.fullmatch(r"\$\{\{\s*[^}]+\s*\}\}", timeout.strip()))
     )
 
-
 def _valid_permissions(perms: object) -> bool:
     return isinstance(perms, dict) or perms in ("read-all", "write-all")
 
-
 def _valid_skip(raw: object, expected_skip: set[str]) -> bool:
     return isinstance(raw, list) and len(raw) == len(expected_skip) and set(raw) == expected_skip
-
 
 def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
     import yaml
@@ -289,7 +270,6 @@ def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
     assert "needs.offline-checks.outputs.core == 'true'" in ci
     assert "run_test_shard.py" in ci
 
-
 def test_tree_size_dead_modules_and_production_loader() -> None:
     assert hygiene.size_failures(ROOT) == []
     assert hygiene.dead_modules(ROOT) == []
@@ -302,7 +282,6 @@ def test_tree_size_dead_modules_and_production_loader() -> None:
     assert loaded == module.PRODUCTION_RUNTIME
     assert "conformance.py" in loaded
     assert "sdlc_flows.py" in loaded
-
 
 def _clean_invariants(root: Path) -> None:
     (root / "identity.md").write_text("do not lie\nInvented Numbers\nevidence over inference\nnever weaken\n" "measure thrice\nBigger Picture\ntwo failed\n", encoding="utf-8", )
@@ -317,7 +296,6 @@ def _clean_invariants(root: Path) -> None:
     refs.mkdir(exist_ok=True)
     (refs / "bot-entry.md").write_text("tool.py delete-check\n", encoding="utf-8")
     (root / "AGENTS.md").write_text("3.14.0\n", encoding="utf-8")
-
 
 def test_invariant_problems_reject_a_dropped_or_reworded_decision(tmp_path: Path) -> None:
     _clean_invariants(tmp_path)
@@ -337,7 +315,6 @@ def test_invariant_problems_reject_a_dropped_or_reworded_decision(tmp_path: Path
     assert any("name the goal before a patch" in item for item in reworded)
     assert hygiene.invariant_problems(ROOT) == []
 
-
 def test_installer_output_goldens_stay_within_cap() -> None:
     output = ROOT / "tests" / "scripts" / "golden" / "installer-output"
     frames = ROOT / "tests" / "scripts" / "golden" / "installer-frame"
@@ -345,7 +322,6 @@ def test_installer_output_goldens_stay_within_cap() -> None:
     assert len(list(output.iterdir())) <= 33
     if frames.is_dir():
         assert len([path for path in frames.iterdir() if path.is_file()]) <= 4
-
 
 def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path) -> None:
     import time
@@ -428,7 +404,6 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
     (proj / str(info["analyst_report"])).write_text("# RCA\n", encoding="utf-8")
     assert pr_watch.red_head_edit_block(proj, tool_name="Edit", tool_input={"file_path": "harness/a.py"}) == ""
 
-
 def test_issue_673_efficiency_gates_duplicate_stems_and_size_cap_discipline(tmp_path: Path) -> None:
     stems = hygiene.duplicate_test_stem_findings(ROOT)
     assert stems["consolidated_reintroduced"] == []
@@ -459,7 +434,6 @@ def test_issue_673_efficiency_gates_duplicate_stems_and_size_cap_discipline(tmp_
     assert lat == ["pre-done: hook-latency p50/p95: pre_read=42.1/55.2ms, stop=120.4/150.0ms"]
     assert pre_done_review.hook_latency_summary(Path("/nonexistent/root")) == []
 
-
 def test_issue_705_bundle_bytes_invariant_to_task_checkpoints(tmp_path: Path, monkeypatch) -> None:
     """#705: active task checkpoints in ambient state dirs must not inflate bundle_bytes()."""
     baseline = hygiene.bundle_bytes(ROOT)
@@ -471,7 +445,6 @@ def test_issue_705_bundle_bytes_invariant_to_task_checkpoints(tmp_path: Path, mo
     monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR", str(tmp_path / "ce-state"))
     assert hygiene.bundle_bytes(ROOT) == baseline
     assert baseline <= 9500
-
 
 def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -> None:
     """#709: issue/commenter credits, conditional daily release, and non-destructive prune audit."""
@@ -535,7 +508,6 @@ def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -
         user_layer._stop_user_hook_daemon(user_state)
     if os.name != "nt":
         assert killed and killed[0][0] == 424242
-
 
 def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_path: Path) -> None:
     """#721: accountMerges, .mailmap, bot exclusion, 4-tier DAG attribution, and non-ancestor coreCommit."""
@@ -623,7 +595,6 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
     intended = repo / "VERSION"
     drift = install_mod._stale_checkout_version_drift(overlay, intended, "1.20261209.9", "1.20261209.8")
     assert isinstance(drift, dict) and drift.get("checkoutDrift") is True
-
 
 def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkeypatch, capsys) -> None:
     hr = tmp_path / "harness" / "runtime"
@@ -753,7 +724,6 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
     missing = [entry for entry in allow_lines if not (ROOT / entry).exists()]
     assert missing == []
 
-
 def test_bare_exec_module_scans_addons_and_installer_incl_bootstrap(tmp_path: Path) -> None:
     bare_src = (
         "import importlib.util\n"
@@ -800,7 +770,6 @@ def test_bare_exec_module_scans_addons_and_installer_incl_bootstrap(tmp_path: Pa
     assert "installer/bootstrap.py:5:exec_module" in hits
     assert "installer/bootstrap_parts/00.py:5:exec_module" in hits
     assert hygiene.bare_exec_module(ROOT) == []
-
 
 def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Path) -> None:
     cases = {

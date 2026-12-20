@@ -26,7 +26,6 @@ def apply_mcp_doctor_status(
         if named:
             mcps["fixNext"] = named
 
-
 def apply_hooks_probe_failure(result: dict[str, object], components: object) -> None:
     """Name a failed hook runtime probe (#5680)."""
     result["status"] = "recovery-required"
@@ -39,7 +38,6 @@ def apply_hooks_probe_failure(result: dict[str, object], components: object) -> 
     named = component_fix_next("hooks", hooks)
     if named:
         hooks["fixNext"] = named
-
 
 def attach_host_environment_finding(
     component: dict[str, object],
@@ -57,7 +55,6 @@ def attach_host_environment_finding(
     if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", code):
         finding["code"] = code
     component["hostEnvironment"] = finding
-
 
 def apply_hooks_host_environment_probe(
     result: dict[str, object],
@@ -89,7 +86,6 @@ def apply_hooks_host_environment_probe(
         ),
         code=HOOKS_PROBE_FAILED_CODE,
     )
-
 
 def apply_ce_plugin_pin_doctor(
     result: dict[str, object],
@@ -137,7 +133,6 @@ def apply_ce_plugin_pin_doctor(
             "Enable only chaos-engine, caveman, and ponytail plugins."
         )
 
-
 def apply_dual_grok_hook_doctor(result: dict[str, object], project: Path) -> None:
     """Report when Claude-compat settings and native .grok hooks are both active."""
     claude = project / ".claude" / "settings.json"
@@ -160,7 +155,6 @@ def apply_dual_grok_hook_doctor(result: dict[str, object], project: Path) -> Non
         "reason": "both Claude-compat and native .grok hooks are active",
         "code": "CE_DUAL_GROK_HOOKS",
     }
-
 
 def apply_grok_lean_doctor(result: dict, project: Path) -> None:
     """Attach lean-compat / lean-skills / skill-dedupe advisories (#5802/#5804/#5805)."""
@@ -364,7 +358,6 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
                 **{k: v for k, v in identity.items() if k != "status"},
             }
 
-
 def apply_mcp_policy_doctor(
     result: dict[str, object],
     components: object,
@@ -441,7 +434,6 @@ def apply_mcp_policy_doctor(
         if isinstance(hosts, dict):
             hosts["grokHostProduct"] = grok_status()
 
-
 def _codex_hook_config_texts(project: Path) -> tuple[str, ...]:
     """Project Codex config plus the user config. Tests pass texts directly."""
     texts: list[str] = []
@@ -457,7 +449,6 @@ def _codex_hook_config_texts(project: Path) -> tuple[str, ...]:
             continue
     return tuple(texts)
 
-
 def memory_cli_miss_is_absent_store(dependency_status: object, retrieval: object) -> bool:
     """True when a missing runtime's memory CLI failure is absence, not recovery.
 
@@ -470,7 +461,6 @@ def memory_cli_miss_is_absent_store(dependency_status: object, retrieval: object
         return False
     code = str(retrieval.get("code") or "")
     return code not in {"memory-store-schema-invalid", "memory-check-invalid-store"}
-
 
 def doctor_with_dependencies(
     project: Path, *, verify_clients: bool = True, probe_retrieve: bool = False
@@ -786,7 +776,6 @@ def doctor_with_dependencies(
     reconcile_doctor_overall_status(result)
     return result
 
-
 _SECRET_FIELD = re.compile(
     r"(?:authorization|credential|password|private.?key|secret|token)", re.IGNORECASE
 )
@@ -816,7 +805,6 @@ _DIAGNOSTIC_REQUIRED_FIELDS = {
     kind: frozenset(fields) - _DIAGNOSTIC_OPTIONAL_FIELDS.get(kind, frozenset())
     for kind, fields in _DIAGNOSTIC_FIELDS.items()
 }
-
 
 def _diagnostic_value(value: object, project: Path) -> object:
     """Return bounded, canonical JSON data without paths or credential-shaped fields."""
@@ -850,7 +838,6 @@ def _diagnostic_value(value: object, project: Path) -> object:
         return value
     return type(value).__name__
 
-
 def validate_diagnostic_json(document: object) -> dict[str, object]:
     """Reject schema drift in the current diagnostic contract."""
     if not isinstance(document, dict) or document.get("schemaVersion") != 2:
@@ -868,7 +855,6 @@ def validate_diagnostic_json(document: object) -> dict[str, object]:
             "diagnostic JSON is missing required fields: " + ", ".join(sorted(missing))
         )
     return document
-
 
 def apply_static_overlay_doctor(state: dict[str, object], project: Path) -> None:
     """Give status the doctor's static policy-overlay row so --digest agrees (#6225)."""
@@ -891,7 +877,6 @@ def apply_static_overlay_doctor(state: dict[str, object], project: Path) -> None
         raise
     if hasattr(module, "apply_policy_hash_doctor"):
         module.apply_policy_hash_doctor(state, project, probe_retrieve=False)
-
 
 def status_json(project: Path, *, active_probes: bool = False) -> dict[str, object]:
     """Expose the stable secret-free status JSON v2 contract."""
@@ -919,7 +904,6 @@ def status_json(project: Path, *, active_probes: bool = False) -> dict[str, obje
         **_diagnostic_value(state, project.resolve()),  # type: ignore[arg-type]
     }
     return validate_diagnostic_json(payload)
-
 
 def explain_json(
     project: Path,
@@ -956,7 +940,6 @@ def explain_json(
         "identity": CANONICAL_IDENTITY,
         "kind": "explain",
     })
-
 
 def uninstall_with_dependencies(
     project: Path,
@@ -1004,7 +987,6 @@ def uninstall_with_dependencies(
         pass
     except OSError as exc:
         sys.stderr.write(f"warning: kmw prefs cleanup skipped: {exc}\n")
-
 
 def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, and core teardown.
     project: Path,
@@ -1188,7 +1170,6 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
             user_overlay.remove_pointer(project)
         _uninstall_store_schedule(project)
 
-
 def finalize_dependency_tombstone(removing: Path) -> None:
     if is_link_or_reparse(removing):
         raise ValueError("dependency removal path is a link or reparse point")
@@ -1266,7 +1247,6 @@ def finalize_dependency_tombstone(removing: Path) -> None:
     receipt_path.unlink()
     removing.rmdir()
 
-
 def stage_project_packs(project: Path, source: Path) -> None:
     """
     Copy project `ce-pack` and `ce-addons` trees beside a chaos-engine snapshot.
@@ -1289,7 +1269,6 @@ def stage_project_packs(project: Path, source: Path) -> None:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(path, destination, ignore=shutil.ignore_patterns("__pycache__"))
 
-
 def _overlay_match_module():
     spec = importlib.util.spec_from_file_location(
         "ce_overlay_match_repair", runtime_module(checkout_root(), "overlay_match.py")
@@ -1308,7 +1287,6 @@ def _overlay_match_module():
             sys.modules[spec.name] = _prev
         raise
     return module
-
 
 def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
     """Heal doctor's policy-overlay drift: reinstall from a snapshot of the checkout's source.
@@ -1394,7 +1372,6 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
     return {"status": "repaired", "component": "policy-overlay",
             "action": "reinstalled-from-local-source", "healed": mismatches}
 
-
 def _is_app_control_block(error: BaseException) -> bool:
     """True when Windows Smart App Control / WDAC blocked the tool probe."""
     if getattr(error, "code", None) == "CE-OS-APP-CONTROL-BLOCKED":
@@ -1417,7 +1394,6 @@ def _is_app_control_block(error: BaseException) -> bool:
             "failed to spawn python child process",
         )
     )
-
 
 def _store_runtime_is_healthy(
     project: Path,
@@ -1654,7 +1630,6 @@ def _repair_dependency_component(
         return payload
     raise ValueError(f"repair not implemented for component: {name}")
 
-
 def _ethics_text_pins() -> dict[str, str]:
     """ETHICS_TEXT_SHA256 from the sibling token_economy module. No second table."""
     path = runtime_module(checkout_root(), "token_economy.py")
@@ -1681,7 +1656,6 @@ def _ethics_text_pins() -> dict[str, str]:
             raise ValueError("ethics text hash mismatch: token_economy.py")
         typed[relative] = digest
     return typed
-
 
 def restore_pinned_ethics_texts(project: Path, target: Path) -> list[str]:
     """Copy pinned ethics texts from the package tree onto the overlay.
@@ -1734,7 +1708,6 @@ def restore_pinned_ethics_texts(project: Path, target: Path) -> list[str]:
         restored.append(relative)
     return restored
 
-
 def _repair_core_component(project: Path, target: Path, name: str) -> dict[str, object]:
     """Verify core after putting pinned ethics texts back from the package."""
     if not target.exists():
@@ -1763,7 +1736,6 @@ def _repair_core_component(project: Path, target: Path, name: str) -> dict[str, 
             "restored": restored,
         }
     return {"status": "repaired", "component": name, "action": "verified"}
-
 
 def repair_component(  # noqa: MC0001 - component switch keeps one operator entrypoint.
     project: Path,
@@ -1892,6 +1864,5 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
             repair_capability,
             account_commands,
         )
-
 
 _repair_component_locked = repair_component

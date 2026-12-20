@@ -17,7 +17,6 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -28,7 +27,6 @@ from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 DEPENDENCIES = runtime_root(ROOT) / "dependencies.py"
 INSTALLER = installer_entry(ROOT, "install.py")
 
-
 def load_dependencies():
     spec = importlib.util.spec_from_file_location("ce_failure_lesson_dependencies", DEPENDENCIES)
     if spec is None or spec.loader is None:
@@ -36,7 +34,6 @@ def load_dependencies():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def load_installer():
     spec = importlib.util.spec_from_file_location("ce_failure_lesson_installer", INSTALLER)
@@ -46,10 +43,8 @@ def load_installer():
     spec.loader.exec_module(module)
     return module
 
-
 def _http(url: str, code: int, reason: str, headers: dict[str, str] | None = None):
     return urllib.error.HTTPError(url, code, reason, headers or {}, None)
-
 
 class OpenWithRetryLessonTest(unittest.TestCase):
     URL = "https://api.github.com/repos/a/b/releases/latest?access_token=should-not-leak"
@@ -111,7 +106,6 @@ class OpenWithRetryLessonTest(unittest.TestCase):
         self.assertIn("/repos/a/b/releases/latest", message)
         self.assertNotIn("should-not-leak", message)
 
-
 class BlockedHttpReasonTest(unittest.TestCase):
     def test_report_blocked_names_status_path_and_rate_headers(self):
         installer = load_installer()
@@ -144,7 +138,6 @@ class BlockedHttpReasonTest(unittest.TestCase):
         self.assertIn("Retry-After: 5", printed)
         self.assertNotIn("should-not-leak", printed)
         self.assertNotIn("sekret", printed)
-
 
 class SqliteCloseLessonTest(unittest.TestCase):
     def test_exact_target_checkpoints_and_closes_when_checkpoint_fails(self):

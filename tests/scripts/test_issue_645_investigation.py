@@ -13,7 +13,6 @@ INVESTIGATION = (
 )
 COMPANIONS = ("caveman=ultra", "ponytail=ultra", "radio silence", "Memory", "MemPalace", "Graphify", )
 
-
 def test_investigation_rule_and_companion_defaults() -> None:
     design = (references_root(ROOT) / "test-design.md").read_text(encoding="utf-8")
     cycle = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")

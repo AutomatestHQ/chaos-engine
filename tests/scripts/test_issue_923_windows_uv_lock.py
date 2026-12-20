@@ -15,7 +15,6 @@ import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -23,7 +22,6 @@ from runtime.repo_layout import runtime_root  # noqa: E402
 
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 SPECIFICATION = ROOT / "harness" / "manifests" / "dependencies.json"
-
 
 def load_controller():
     spec = importlib.util.spec_from_file_location("ce_issue_923_dependencies", CONTROLLER)
@@ -33,7 +31,6 @@ def load_controller():
     spec.loader.exec_module(module)
     return module
 
-
 def _base_actions(uv_action: str = "upgraded") -> dict[str, dict[str, object]]:
     return {
         "uv": {"action": uv_action, "resolvedVersion": "0.13.16"},
@@ -41,7 +38,6 @@ def _base_actions(uv_action: str = "upgraded") -> dict[str, dict[str, object]]:
         "node": {"action": "reused", "resolvedVersion": "24.19.0"},
         "java": {"action": "reused", "resolvedVersion": "25.0.5+8"},
     }
-
 
 def _minimal_spec() -> dict[str, object]:
     return {
@@ -54,7 +50,6 @@ def _minimal_spec() -> dict[str, object]:
             "java": {"minimumVersion": "25.0.0"},
         },
     }
-
 
 class WindowsUvLockRecoveryTest(unittest.TestCase):
     def setUp(self):
@@ -465,7 +460,6 @@ class WindowsUvLockRecoveryTest(unittest.TestCase):
             self.assertEqual("reused", receipt["components"]["uv"]["action"])
             self.assertEqual("executable-in-use", receipt["components"]["uv"]["upgradeDeferredReason"])
             self.assertEqual(str(uv_exe.resolve()), receipt["commands"]["uv"])
-
 
 if __name__ == "__main__":
     unittest.main()

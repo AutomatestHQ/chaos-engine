@@ -8,7 +8,6 @@ import json
 import sys
 from pathlib import Path
 
-
 def lint(rows: list[dict]) -> list[str]:
     failures: list[str] = []
     seen_keys: dict[tuple[str, str, str], int] = {}
@@ -36,7 +35,6 @@ def lint(rows: list[dict]) -> list[str]:
         seen_opening.setdefault(opening, index)
     return failures
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Tracker duplicate-key lint")
     parser.add_argument("rows", nargs="?", type=Path, help="JSON array of tracker rows")
@@ -54,7 +52,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"tracker_lint: ok ({len(rows)} rows)")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

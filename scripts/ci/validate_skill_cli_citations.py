@@ -19,10 +19,8 @@ _INLINE_CODE_RE = re.compile(r"(?<!`)(`+)([^`\n]+?)\1(?!`)")
 _TOOL_INVOCATION_RE = re.compile(r"(?:\btool\.py|chaos-?engine(?:-harness)?\s+tool)\s+\S")
 _TOKEN_RE = re.compile(r"^[\w.<>|{}/:-]+$")
 
-
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-
 
 def _parse_top_level_commands(root: Path) -> set[str]:
     """Derive supported ``tool.py`` top-level commands from ``harness/tool.py``."""
@@ -56,7 +54,6 @@ def _parse_top_level_commands(root: Path) -> set[str]:
     commands.update({"help", "--help", "-h", "pr", "delegation"})
     return commands
 
-
 def _parse_brain_subcommands(root: Path) -> set[str]:
     bridge_src = _read(root / "harness" / "runtime" / "brain_bridge.py")
     cli_src = _read(root / "harness" / "runtime" / "brain_cli.py")
@@ -64,7 +61,6 @@ def _parse_brain_subcommands(root: Path) -> set[str]:
     found.update(re.findall(r'\[\s*"([a-z0-9-]+)"\s*\]', cli_src))
     found.update(m for m in re.findall(r'\bcmd\s*==\s*"([a-z0-9-]+)"', cli_src) if m != "state-path")
     return found or {"map", "kg-query", "kg-add", "tunnel", "explain", "status"}
-
 
 def _parse_graphify_subcommands(root: Path) -> set[str]:
     src = _read(root / "harness" / "runtime" / "stores_parts" / "00.py")
@@ -75,14 +71,12 @@ def _parse_graphify_subcommands(root: Path) -> set[str]:
     found.update({"update", "rebuild", "build", "help"})
     return found
 
-
 def _parse_add_parsers(path: Path) -> set[str]:
     src = _read(path)
     found = set(re.findall(r'\.add_parser\(\s*"([a-z0-9_-]+)"', src))
     found.update(re.findall(r'args\.(?:cmd|command|action)\s*==\s*"([a-z0-9_-]+)"', src))
     found.update(re.findall(r'\ba\.cmd\s*==\s*"([a-z0-9_-]+)"', src))
     return found
-
 
 def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str]]]:
     """Return ``(top_commands, subcommand_map)`` from live runtime source files."""
@@ -114,7 +108,6 @@ def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str
     }
     return top, subs
 
-
 def _is_placeholder(tok: str) -> bool:
     return (
         not tok
@@ -125,11 +118,9 @@ def _is_placeholder(tok: str) -> bool:
         or tok in {"cmd", "subcmd", "command", "task", "query", "args"}
     )
 
-
 def _alternatives(raw: str) -> list[str]:
     cleaned = raw.replace("\\|", "|").strip("`.,:;()[]{}")
     return [part.strip() for part in cleaned.split("|") if part.strip()]
-
 
 def citation_findings(root: Path = _REPO) -> list[str]:
     """Return ``path:lineno: reason`` strings for invalid inline ``tool.py`` citations."""
@@ -187,14 +178,12 @@ def citation_findings(root: Path = _REPO) -> list[str]:
                                 )
     return findings
 
-
 def main(argv: list[str] | None = None) -> int:
     root = Path(argv[0]).resolve() if argv else _REPO
     findings = citation_findings(root)
     for item in findings:
         print(item, file=sys.stderr)
     return 1 if findings else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

@@ -5,12 +5,10 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 BOOT = (ROOT / "installer" / "bootstrap_parts" / "05.py").read_text(encoding="utf-8")
 BOOT6 = (ROOT / "installer" / "bootstrap_parts" / "06.py").read_text(encoding="utf-8")
 INST = (ROOT / "installer" / "install_parts" / "03.py").read_text(encoding="utf-8")
-
 
 class InstallerRevampEpicTests(unittest.TestCase):
     def test_project_scope_does_not_mutate_user_claude_home(self):

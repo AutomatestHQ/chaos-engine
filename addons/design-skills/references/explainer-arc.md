@@ -40,7 +40,6 @@ the proof points with sources, the call to action and how it is measured.
   click-through, and one lead indicator (a tagged link). They never block
   delivery; QC and review do.
 
-
 ## Four hard checkpoints (stop for owner sign-off)
 
 Before scaling an explainer build, stop for an explicit owner answer at each

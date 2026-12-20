@@ -20,12 +20,10 @@ DIFF = """diff --git a/app.py b/app.py
 +port = int(os.environ.get("PORT", "8080"))
 """
 
-
 def _clean(**extra) -> dict:
     obs = {"proofs": [{"id": "pytest", "ran": True, "exit": 0}]}
     obs.update(extra)
     return obs
-
 
 def test_replaced_literal_names_the_remaining_reader(tmp_path: Path):
     (tmp_path / "other.py").write_text("port = 8080\n", encoding="utf-8")
@@ -35,7 +33,6 @@ def test_replaced_literal_names_the_remaining_reader(tmp_path: Path):
     assert pre_done_review.check_replaced_literal_readers(unchanged, tmp_path) == []
     reasons = pre_done_review.mechanical_problems(_clean(diff=DIFF, project_root=str(tmp_path)))
     assert any("other.py:1" in item and "8080" in item for item in reasons)
-
 
 def test_cause_without_hypothesis_or_verified_is_rejected():
     rejected = memory_provenance.accept_memory_note("The root cause is a stale cache.")

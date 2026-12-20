@@ -14,8 +14,6 @@ See [workflows/01-part-1.md](workflows/01-part-1.md).
 See [workflows/02-delegation.md](workflows/02-delegation.md).
 - [continued](workflows/02-delegation-b.md)
 
-
-
 ## Delegation cycle
 
 See [workflows/03-delegation-cycle.md](workflows/03-delegation-cycle.md).
@@ -35,11 +33,9 @@ See [workflows/04-worker-keep-alive-keep-alive.md](workflows/04-worker-keep-aliv
 
 See [workflows/05-cleanup-scopes.md](workflows/05-cleanup-scopes.md).
 
-
 ## Cleanup at item close
 
 See [workflows/06-cleanup-at-item-close.md](workflows/06-cleanup-at-item-close.md).
-
 
 ## Delete guard
 
@@ -57,8 +53,6 @@ See [workflows/08-checkpoint-and-resume-after-interruption.md](workflows/08-chec
 
 See [workflows/09-ci-status-economy.md](workflows/09-ci-status-economy.md).
 - [continued](workflows/09-ci-status-economy-b.md)
-
-
 
 ## PR scope check (H-PR-SCOPE)
 

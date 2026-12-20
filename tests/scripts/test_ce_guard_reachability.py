@@ -32,10 +32,8 @@ LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
 COMMAND = re.compile(r"(?:python3|py -3|python)\s+(?P<path>\.?[\w./-]+\.py)(?P<args>(?:[ \t]+[^\s`|;&]+)*)")
 REPO_ONLY = re.compile(r"repo-only", re.IGNORECASE)
 
-
 def markdown_files() -> list[str]:
     return sorted(path for path in installed_layout() if path.endswith(".md"))
-
 
 def ignored_starter_target(source: str, target: str, exists) -> bool:
     """True when `target` is not a file in this repository.
@@ -54,7 +52,6 @@ def ignored_starter_target(source: str, target: str, exists) -> bool:
     sibling = posixpath.normpath(posixpath.join(parent, posixpath.basename(target)))
     resolved = posixpath.normpath(posixpath.join(parent, target))
     return sibling != resolved and bool(exists(sibling))
-
 
 def broken_installed_links() -> list[tuple[str, int, str]]:
     layout = installed_layout()
@@ -96,7 +93,6 @@ def broken_installed_links() -> list[tuple[str, int, str]]:
                     broken.append((relative, number, target))
     return broken
 
-
 @lru_cache(maxsize=None)
 def argparse_choices(script: str) -> dict[str, frozenset[str]]:
     """Static `add_argument("--flag", choices=...)` map for one script."""
@@ -121,7 +117,6 @@ def argparse_choices(script: str) -> dict[str, frozenset[str]]:
                     found[flag] = found.get(flag, frozenset()) | {str(value) for value in values}
     return found
 
-
 def documented_commands() -> list[tuple[str, int, str, list[str], bool]]:
     commands = []
     for relative in markdown_files():
@@ -131,13 +126,11 @@ def documented_commands() -> list[tuple[str, int, str, list[str], bool]]:
                 commands.append((relative, number, match.group("path"), match.group("args").split(), bool(REPO_ONLY.search(line))))
     return commands
 
-
 def installed_script(path: str) -> str | None:
     normalized = path[2:] if path.startswith("./") else path
     if normalized.startswith(".chaos-engine/"):
         return normalized[len(".chaos-engine/"):]
     return None
-
 
 class GuardReachabilityTest(unittest.TestCase):
     @classmethod
@@ -257,7 +250,6 @@ class GuardReachabilityTest(unittest.TestCase):
         self.assertEqual("on-demand", row["family"])
         self.assertEqual("addons/owned-channel-comms/SKILL.md", row["path"])
 
-
 class StarterLinkTest(unittest.TestCase):
     """A brace slot is not a missing file. A path with no brace still is."""
 
@@ -279,7 +271,6 @@ class StarterLinkTest(unittest.TestCase):
         for relative in markdown_files():
             with self.subTest(file=relative):
                 self.assertNotIn("--prefer openai-compat", source_for_installed(relative).read_text(encoding="utf-8"))
-
 
 if __name__ == "__main__":
     unittest.main()

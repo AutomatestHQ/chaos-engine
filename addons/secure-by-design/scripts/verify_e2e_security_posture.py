@@ -61,10 +61,8 @@ _STACK_TRACE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"Fatal error:[\s\S]{0,400}?Stack trace:"),
 )
 
-
 def _sanitize_line(text: str) -> str:
     return " ".join(str(text).replace("\r", " ").replace("\n", " ").splitlines())
-
 
 def _as_dict(value: Any, label: str) -> dict[str, Any]:
     if value is None:
@@ -73,14 +71,12 @@ def _as_dict(value: Any, label: str) -> dict[str, Any]:
         raise ValueError(f"{label} must be an object")
     return value
 
-
 def _as_list(value: Any, label: str) -> list[Any]:
     if value is None:
         return []
     if not isinstance(value, list):
         raise ValueError(f"{label} must be a list")
     return value
-
 
 def _as_int(value: Any, label: str, default: int = 0) -> int:
     if value is None:
@@ -91,7 +87,6 @@ def _as_int(value: Any, label: str, default: int = 0) -> int:
         return int(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"{label} must be an integer") from exc
-
 
 class _FallbackVerify:
     """Identical fallback contract when invoked standalone outside a chaos-engine checkout."""
@@ -120,7 +115,6 @@ class _FallbackVerify:
             return "authorized"
         return "design-only"
 
-
 def _load_security_verify() -> Any:
     """Load harness/skills/security-audit/verify.py when present, else use exact fallback."""
     repo_root = Path(__file__).resolve().parents[3]
@@ -143,7 +137,6 @@ def _load_security_verify() -> Any:
         raise
     return mod
 
-
 def _shannon_entropy(text: str) -> float:
     if not text:
         return 0.0
@@ -152,7 +145,6 @@ def _shannon_entropy(text: str) -> float:
         counts[ch] = counts.get(ch, 0) + 1
     length = len(text)
     return -sum((cnt / length) * math.log2(cnt / length) for cnt in counts.values())
-
 
 def _is_high_entropy_secret(value: str) -> bool:
     if not value or len(value) < 24:
@@ -168,7 +160,6 @@ def _is_high_entropy_secret(value: str) -> bool:
     ):
         return True
     return False
-
 
 def _headers_map(raw_headers: Any) -> dict[str, list[str]]:
     """Normalize HAR header lists or dicts into lowercase key -> list[str]."""
@@ -192,11 +183,9 @@ def _headers_map(raw_headers: Any) -> dict[str, list[str]]:
                 out.setdefault(key, []).append(val)
     return out
 
-
 def _first_header(headers: dict[str, list[str]], name: str) -> str:
     vals = headers.get(name.casefold()) or []
     return vals[0].strip() if vals else ""
-
 
 def _parse_set_cookie(header_value: str) -> dict[str, Any]:
     parts = [p.strip() for p in header_value.split(";") if p.strip()]
@@ -213,7 +202,6 @@ def _parse_set_cookie(header_value: str) -> dict[str, Any]:
         else:
             flags.add(part.strip().casefold())
     return {"name": name, "flags": flags, "attrs": attrs}
-
 
 def _check_cookie_invariants(
     name: str,
@@ -276,7 +264,6 @@ def _check_cookie_invariants(
             f"Cookie '{name}' violates __Secure- prefix invariant (requires Secure).",
             location,
         )
-
 
 def _inspect_http_entry(
     url: str,
@@ -459,7 +446,6 @@ def _inspect_http_entry(
                 "CORS reflects cross-origin request Origin with Access-Control-Allow-Credentials: true.",
                 location,
             )
-
 
 def analyze_posture(
     *,
@@ -677,7 +663,6 @@ def analyze_posture(
         "matrix_results": matrix_results,
     }
 
-
 def format_text(report: dict[str, Any]) -> str:
     """Compact <= 15-line ChaosEngine verdict."""
     c = report["counts"]
@@ -695,7 +680,6 @@ def format_text(report: dict[str, Any]) -> str:
     if len(findings) > max_finding_lines:
         lines.append(f"... (+{len(findings) - max_finding_lines} more findings; use --format json|sarif|ctrf)")
     return "\n".join(lines[:15]) + "\n"
-
 
 def format_sarif(report: dict[str, Any]) -> str:
     """Format findings as SARIF 2.1.0."""
@@ -730,7 +714,6 @@ def format_sarif(report: dict[str, Any]) -> str:
         }],
     }
     return json.dumps(doc, indent=2) + "\n"
-
 
 def format_ctrf(report: dict[str, Any]) -> str:
     """Format results as CTRF JSON."""
@@ -780,9 +763,7 @@ def format_ctrf(report: dict[str, Any]) -> str:
     }
     return json.dumps(doc, indent=2) + "\n"
 
-
 _MAX_INPUT_BYTES = 32 * 1024 * 1024
-
 
 def _load_json(path: Path | None, *, base_dir: Path | None = None) -> dict[str, Any] | None:
     if path is None:
@@ -825,7 +806,6 @@ def _load_json(path: Path | None, *, base_dir: Path | None = None) -> dict[str, 
     if not isinstance(data, dict):
         raise ValueError(f"input JSON must be an object: {path}")
     return data
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -877,7 +857,6 @@ def main(argv: list[str] | None = None) -> int:
     if report["verdict"] == "STOP":
         return 2
     return 0 if report["verdict"] == "PASS" else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

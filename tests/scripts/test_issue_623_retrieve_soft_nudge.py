@@ -13,7 +13,6 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load(name: str, relative: str):
     path = ROOT / relative
     spec = importlib.util.spec_from_file_location(name, path)
@@ -22,10 +21,8 @@ def _load(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _read(gate, project: Path, command: str, session_id):
     return gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Bash", tool_input={"command": command}, commands=(command,), session_id=session_id, )
-
 
 class RetrieveSoftNudgeTest(unittest.TestCase):
     def setUp(self):

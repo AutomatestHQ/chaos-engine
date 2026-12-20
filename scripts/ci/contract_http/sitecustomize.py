@@ -28,12 +28,10 @@ _GITHUB_HOSTS = frozenset(
     }
 )
 
-
 def _safe_url(url: object) -> str:
     raw = getattr(url, "full_url", None) or str(url)
     parts = urllib.parse.urlsplit(raw)
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
-
 
 def _token() -> str:
     for key in ("GITHUB_TOKEN", "GH_TOKEN"):
@@ -42,7 +40,6 @@ def _token() -> str:
             return value
     return ""
 
-
 def _authorized(url):
     token = _token()
     request = url if isinstance(url, urllib.request.Request) else urllib.request.Request(url)
@@ -50,7 +47,6 @@ def _authorized(url):
     if token and host in _GITHUB_HOSTS and not request.has_header("Authorization"):
         request.add_header("Authorization", f"Bearer {token}")
     return request
-
 
 class _Body:
     def __init__(self, payload: bytes) -> None:
@@ -73,11 +69,9 @@ class _Body:
     def close(self) -> None:
         return None
 
-
 def _maven_tools_latest(url: object) -> bool:
     raw = getattr(url, "full_url", None) or str(url)
     return urllib.parse.urlsplit(raw).path == _MAVEN_TOOLS_LATEST
-
 
 def _urlopen(url, data=None, timeout=None, *args, **kwargs):
     request = _authorized(url)
@@ -97,6 +91,5 @@ def _urlopen(url, data=None, timeout=None, *args, **kwargs):
                 f"installer-contract: HTTP {error.code} {error.reason} {_safe_url(target)}\n"
             )
         raise
-
 
 urllib.request.urlopen = _urlopen

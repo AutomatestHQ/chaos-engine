@@ -17,17 +17,14 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 
-
 def load():
     spec = importlib.util.spec_from_file_location("ce_prereq_7220", runtime_root(ROOT) / "prerequisites.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 INSTALL = {"CHAOS_ENGINE_PREREQUISITES": "install"}
 SHAFT_POM = ("<project><dependencies><dependency><groupId>io.github.shafthq</groupId>" "<artifactId>shaft-engine</artifactId><version>{}</version></dependency></dependencies></project>")
-
 
 class Prerequisites7220Test(unittest.TestCase):
     def setUp(self):
@@ -222,7 +219,6 @@ class Prerequisites7220Test(unittest.TestCase):
         without_helpers = ps1.split("function Get-ChaosEngineFileSha256", 1)[0] + ps1.split("function Expand-ChaosEngineZip", 1)[1].split("\n}\n", 1)[1]
         self.assertNotIn("Get-FileHash", without_helpers)
         self.assertNotIn("Expand-Archive", without_helpers)
-
 
 if __name__ == "__main__":
     unittest.main()

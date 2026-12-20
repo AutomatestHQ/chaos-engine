@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 FIXTURES = ROOT / "evals/ce-brief-unit-fixtures.json"
 
-
 def load_ce_brief():
     path = runtime_root(ROOT) / "ce_brief.py"
     spec = importlib.util.spec_from_file_location("ce_brief_eval", path)
@@ -20,7 +19,6 @@ def load_ce_brief():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class CeBriefEvalFixturesTest(unittest.TestCase):
     @classmethod
@@ -65,7 +63,6 @@ class CeBriefEvalFixturesTest(unittest.TestCase):
             else:
                 failures.append(f"unknown fixture id {fid}")
         self.assertEqual(failures, [], msg="; ".join(failures))
-
 
 if __name__ == "__main__":
     unittest.main()

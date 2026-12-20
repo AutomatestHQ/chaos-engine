@@ -18,7 +18,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -80,10 +79,8 @@ REAL_REPAIR_COMPONENT = MODULE.repair_component
 LIVE_INSTALL_ENV = "CHAOS_ENGINE_LIVE_INSTALL_TESTS"
 _LIVE_INSTALL_PATCH = None
 
-
 def _offline_repair(project, component, **_kwargs):
     raise RuntimeError(f"live repair of {component!r} is disabled in unit tests; set {LIVE_INSTALL_ENV}=1")
-
 
 def setUpModule():
     global _LIVE_INSTALL_PATCH
@@ -92,21 +89,17 @@ def setUpModule():
     _LIVE_INSTALL_PATCH = mock.patch.object(MODULE, "repair_component", _offline_repair)
     _LIVE_INSTALL_PATCH.start()
 
-
 def tearDownModule():
     if _LIVE_INSTALL_PATCH is not None:
         _LIVE_INSTALL_PATCH.stop()
 
-
 def load_module(path: Path):
     return load_unregistered("chaos_engine_test_dependency", path)
-
 
 def _consumer(tmp: str) -> Path:
     p = Path(tmp) / 'consumer'
     p.mkdir()
     return p
-
 
 class _TmpConsumer:
     def __init__(self):
@@ -120,7 +113,6 @@ class _TmpConsumer:
             raise
     def __exit__(self, *exc):
         return self._t.__exit__(*exc)
-
 
 def _noop(*_a, **_k): return None
 def _rj(path: Path): return json.loads(_rt(path))
@@ -147,12 +139,10 @@ def _iwd(p, c=TEST_COMMIT, src=SOURCE, **kw): return MODULE.install_with_depende
 def _iwd_noop(p, c=TEST_COMMIT, src=SOURCE, **kw): return _iwd(p, c, src, provisioner=_noop, **kw)
 def _load_dep(): return load_module(runtime_root(SOURCE) / "dependencies.py")
 
-
 def _dep_provision(now=None):
     dep = _load_dep()
     kw = {} if now is None else {"now": now}
     return lambda rt, spec: dep.repair(rt, spec, runner=ChaosEngineDependenciesRunner(rt), **kw)
-
 
 def _wrap_acct(after=None, before=None):
     base, calls = _lc(), []
@@ -171,11 +161,9 @@ def _wrap_acct(after=None, before=None):
         return ctrl
     return load
 
-
 def _patch_hosts(controller):
     orig = _lic()
     return _pm("load_installed_controller", side_effect=lambda r, n: controller if n == "hosts" else orig(r, n))
-
 
 def _fake_dep_ctrl(spec=None):
     loaded = _dep_spec() if spec is None else spec
@@ -184,13 +172,11 @@ def _fake_dep_ctrl(spec=None):
         install_account_dependencies=mock.Mock(return_value={"schemaVersion": 2, "components": {}, "commands": dict(_FAKE_CMDS)}),
     )
 
-
 def _run_crash(project: Path, commit: str, *, write_palace: bool = False):
     return subprocess.run(
         [sys.executable, "-c", _CRASH_SCRIPT, str(INSTALLER), str(SOURCE), str(project), commit, "1" if write_palace else "0"],
         capture_output=True, text=True, check=False,
     )
-
 
 def _pop_caps(path: Path) -> None:
     data = _rj(path)
@@ -198,12 +184,10 @@ def _pop_caps(path: Path) -> None:
     data.pop("capabilityPolicySha256")
     _wt(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
-
 def _changed_hosts_src(root: Path, old: str = _HOST_UPD_OLD, new: str = _HOST_UPD_NEW) -> Path:
     src = copy_source(root / "changed")
     rewrite_split(_harness_tree(src) / "runtime/hosts.py", old, new)
     return src
-
 
 def _acct_py_install(project: Path, account_python: Path) -> None:
     _mk(account_python.parent)
@@ -214,14 +198,12 @@ def _acct_py_install(project: Path, account_python: Path) -> None:
     with _pa(_wrap_acct(after=set_py)):
         _iwd(project)
 
-
 def _cross_rb_setup(project: Path, root: Path, *, rewrite: bool = False) -> None:
     _iwd_noop(project)
     changed = _changed_hosts_src(root) if rewrite else copy_source(root / "changed")
     _iwd_noop(project, C2, changed)
     MODULE.write_cross_rollback_journal(project, TEST_COMMIT, C2)
     _rb(project, _locked=True)
-
 
 def _maven_fx(root: Path, version: str = "3.2.1", rev: str = "a" * 40, *, pin: str | None = None):
     target, java, git = root / _CE, root / "bin/java", root / "bin/git"
@@ -261,7 +243,6 @@ def _maven_fx(root: Path, version: str = "3.2.1", rev: str = "a" * 40, *, pin: s
     which = lambda name: str(git if name == "git" else java if name == "java" else "")
     return target, git, calls, published, resolved, hosts, deps, which, runner
 
-
 def _git_init(repo: Path, text: str = "x") -> None:
     _mk(repo)
     for args in (["init", "-q"], ["config", "user.email", "t@example.com"], ["config", "user.name", "T"]):
@@ -269,7 +250,6 @@ def _git_init(repo: Path, text: str = "x") -> None:
     _wt(repo / "README.md", text)
     for args in (["add", "."], ["commit", "-q", "-m", "init"]):
         subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
-
 
 def _run_cli(module, argv: list[str], *, stdin=None, stderr=None):
     stdout = io.StringIO()
@@ -283,11 +263,9 @@ def _run_cli(module, argv: list[str], *, stdin=None, stderr=None):
         code = module.main()
     return code, stdout.getvalue(), err.getvalue()
 
-
 def _set_ci_env(monkeypatch) -> None:
     for key, val in _CLI_ENV.items():
         monkeypatch.setenv(key, val)
-
 
 class LegacyDependencyController:
     """Expose an installed controller through the pre-generation test seam."""
@@ -303,7 +281,6 @@ class LegacyDependencyController:
         if name in self.GENERATION_CAPABILITIES:
             raise AttributeError(name)
         return getattr(self._controller, name)
-
 
 class AccountDependencyController:
     """Retain generation helpers while replacing only account provisioning."""
@@ -324,7 +301,6 @@ class AccountDependencyController:
         project.joinpath(_DEP_J).write_text(json.dumps(receipt), encoding="utf-8")
         return receipt
 
-
 def legacy_dependency_controller_fixture():
     load_controller = _lc()
 
@@ -332,7 +308,6 @@ def legacy_dependency_controller_fixture():
         return LegacyDependencyController(load_controller(installed_root))
 
     return mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_without_generation_capabilities)
-
 
 class ChaosEngineDependenciesRunner:
     def __init__(self, runtime: Path):
@@ -346,10 +321,8 @@ class ChaosEngineDependenciesRunner:
             executable.write_text("tool\n", encoding="utf-8")
         return SimpleNamespace(stdout="tool 1.0\n", stderr="")
 
-
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
 
 def module_source(path: Path) -> str:
     """Loader text plus ordered part files when the module is split."""
@@ -358,7 +331,6 @@ def module_source(path: Path) -> str:
     if parts.is_dir():
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
-
 
 def rewrite_split(path: Path, old: str, new: str) -> None:
     """Replace a phrase in a split module. The phrase may live in a part file."""
@@ -375,7 +347,6 @@ def rewrite_split(path: Path, old: str, new: str) -> None:
             changed = True
     if not changed:
         raise AssertionError(f"{old!r} not found under {path}")
-
 
 def copy_source(destination: Path) -> Path:
     patterns = shutil.ignore_patterns("__pycache__", "*.pyc")
@@ -394,14 +365,11 @@ def copy_source(destination: Path) -> Path:
         shutil.copytree(ce_pack, copied.parent / "shaft-skills/ce-pack", ignore=ignored, dirs_exist_ok=True)
     return copied
 
-
 def _harness_tree(root: Path) -> Path:
     return root / "harness" if (root / "harness").is_dir() else root
 
-
 def tree_digest(root: Path) -> dict[str, str]:
     return {path.relative_to(root).as_posix(): sha256(path) for path in root.rglob("*") if path.is_file()}
-
 
 def create_chroma_state(path: Path) -> None:
     database = sqlite3.connect(path)
@@ -426,7 +394,6 @@ def create_chroma_state(path: Path) -> None:
         database.commit()
     finally:
         database.close()
-
 
 class ChaosEngineInstallerBase(unittest.TestCase):
     _eq = unittest.TestCase.assertEqual
@@ -478,7 +445,6 @@ class ChaosEngineInstallerBase(unittest.TestCase):
                 self.skipTest("Windows symlink privilege is unavailable")
             raise
 
-
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
@@ -486,7 +452,6 @@ class ChaosEngineInstallerBase(unittest.TestCase):
             patcher = mock.patch.object(MODULE, 'repair_component', _offline_repair)
             patcher.start()
             cls.addClassCleanup(patcher.stop)
-
 
 class ChaosEngineInstallerTest(ChaosEngineInstallerBase):
     def test_cache_commands_are_public_and_component_scoped(self):
@@ -1321,7 +1286,6 @@ class ChaosEngineInstallerTest(ChaosEngineInstallerBase):
 
             self._eq("recovery-required", result["status"])
             self._eq("recovery-required", result["components"]["mcps"]["status"])
-
 
 if __name__ == "__main__":
     unittest.main()

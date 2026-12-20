@@ -11,7 +11,6 @@ sys.path.insert(0, str(ROOT / "harness"))
 
 from runtime import brain_cli, context_rot  # noqa: E402
 
-
 def test_audit_prompt_hobbles_detects_rules_and_skips_fences(tmp_path: Path) -> None:
     bad = tmp_path / "SKILL.md"
     bad.write_text(
@@ -35,7 +34,6 @@ def test_audit_prompt_hobbles_detects_rules_and_skips_fences(tmp_path: Path) -> 
         "oversized-trigger-prose",
     }.issubset(rules)
     assert all(item["path"] != fenced.as_posix() for item in res["findings"])
-
 
 def test_doctor_prompt_audit_cli_clean_on_repo(capsys) -> None:
     rc = brain_cli.doctor_command(

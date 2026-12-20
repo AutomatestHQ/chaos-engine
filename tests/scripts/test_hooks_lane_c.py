@@ -19,7 +19,6 @@ HARNESS = ROOT / "harness"
 HOOKS = HARNESS / "hooks"
 RUNTIME = HARNESS / "runtime"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -27,7 +26,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class TestFastPathLaneC(unittest.TestCase):
     @classmethod
@@ -134,7 +132,6 @@ class TestFastPathLaneC(unittest.TestCase):
             self.assertTrue(check({"offset": 50, "limit": 200}))
             self.assertTrue(check({"start_line": 10, "end_line": 120}))
 
-
 class TestDedupeLaneC(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -189,7 +186,6 @@ class TestDedupeLaneC(unittest.TestCase):
         self.assertEqual(2, len(calls))
         self.assertTrue(all(c["fsync"] is False for c in calls))
         self.assertEqual(2, len(locked))
-
 
 class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
     @classmethod
@@ -262,7 +258,6 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
                 os.chdir(saved_cwd)
             self.assertEqual(0, code3, err3)
             self.assertTrue(json.loads(out3)["ok"])
-
 
 class TestLaunchParityLaneC(unittest.TestCase):
     def test_launch_py_bounded_depth2_glob_no_rglob(self) -> None:
@@ -358,7 +353,6 @@ class TestLaunchParityLaneC(unittest.TestCase):
             doc = json.loads(res4.stdout)
             self.assertEqual("deny", doc.get("decision"))
 
-
 class TestLifecycleGuardKernelLaneC(unittest.TestCase):
     def test_load_stamp_avoids_importing_tool_py(self) -> None:
         lc = _load("ce_lane_c_lifecycle", HOOKS / "lifecycle.py")
@@ -435,10 +429,8 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
         self.assertNotIn(".gemini/skills/chaos-engine/SKILL.md", gemini_cap.instruction_paths)
         self.assertIn(".agents/skills/chaos-engine/SKILL.md", gemini_cap.instruction_paths)
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class AdversarialHooksReviewTests(unittest.TestCase):
     def test_adv_patch_antibypass_and_part_loader_invalidation(self):

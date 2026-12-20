@@ -1,6 +1,5 @@
 Historical sentences. Their old relative links pointed from the skill file.
 
-
 license: MIT --- # ChaosEngine [d](../../references/delegate-card.md).
 
 [i](../../identity.md).

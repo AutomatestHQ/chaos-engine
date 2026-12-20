@@ -15,7 +15,6 @@ from runtime.issue_repository import (  # noqa: E402
     choose_issue_repository,
 )
 
-
 class IssueRepositoryTest(unittest.TestCase):
     def test_harness_defect_stays_on_the_harness_repo(self):
         self.assertEqual(HARNESS_REPO, choose_issue_repository("open an issue for the chaosengine harness: Grok hooks stay disabled"), )
@@ -37,7 +36,6 @@ class IssueRepositoryTest(unittest.TestCase):
             choose_issue_repository("chaos-engine doctor fails and SHAFT_ENGINE clicks fail")
         with self.assertRaises(ValueError):
             choose_issue_repository("it is broken")
-
 
 if __name__ == "__main__":
     unittest.main()

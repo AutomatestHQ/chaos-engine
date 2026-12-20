@@ -15,7 +15,6 @@ SKILL = ROOT / "harness/skills/ci-cd/SKILL.md"
 PLAYBOOK = ROOT / "harness/skills/ci-cd/references/ci-cd-playbook.md"
 KANBAN = ROOT / "harness/skills/kanban/SKILL.md"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -23,11 +22,9 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 def doc_split_receipt_present(text: str) -> bool:
     """A doc-split checklist names the local Harness command and its exit code."""
     return HARNESS in text and "exit code" in text and "Installer-contract green" in text
-
 
 class VersionRecipe600601Test(unittest.TestCase):
     @classmethod

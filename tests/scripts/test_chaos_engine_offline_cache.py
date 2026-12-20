@@ -25,21 +25,17 @@ from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 SOURCE = ROOT
 COMMIT = "1" * 40
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 INSTALL = load(installer_entry(SOURCE, "install.py"), "ce_install_offline_6415")
 DEPENDENCIES = load(runtime_root(SOURCE) / "dependencies.py", "ce_dependencies_cache_6416")
 
-
 def _no_network(*_args, **_kwargs):
     raise OSError("network blocked by test guard")
-
 
 class OfflineBundleTest(unittest.TestCase):
     def test_bundle_installs_with_network_blocked(self):
@@ -114,7 +110,6 @@ class OfflineBundleTest(unittest.TestCase):
             _, commit = INSTALL.extract_bundle(bundle, Path(temporary) / "unpacked")
             self.assertEqual(COMMIT, commit)
 
-
 class _Response(io.BytesIO):
     headers: dict = {}
 
@@ -123,7 +118,6 @@ class _Response(io.BytesIO):
 
     def __exit__(self, *_):
         self.close()
-
 
 class DownloadCacheTest(unittest.TestCase):
     def test_second_project_downloads_nothing_and_purge_empties(self):
@@ -164,7 +158,6 @@ class DownloadCacheTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             root = DEPENDENCIES.download_cache_root()
         self.assertEqual("chaos-engine", root.parent.name)
-
 
 if __name__ == "__main__":
     unittest.main()

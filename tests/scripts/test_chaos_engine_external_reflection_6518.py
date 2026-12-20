@@ -13,7 +13,6 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 
-
 def load(path: pathlib.Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -21,7 +20,6 @@ def load(path: pathlib.Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 class ExternalReflectionTest(unittest.TestCase):
     @classmethod

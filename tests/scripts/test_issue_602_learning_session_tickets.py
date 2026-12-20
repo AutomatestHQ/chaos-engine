@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load_fixtures():
     path = Path(__file__).with_name("stop_close_fixtures.py")
     spec = importlib.util.spec_from_file_location("stop_close_fixtures_602", path)
@@ -17,7 +16,6 @@ def _load_fixtures():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def _load(name: str):
     path = ROOT / "harness" / "runtime" / f"{name}.py"
@@ -28,7 +26,6 @@ def _load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 FIELDS = {
     "Date": "2026-12-06",
     "Tip SHA": "8e99a3ca1b198c27c39d920600987aea5c541658",
@@ -37,7 +34,6 @@ FIELDS = {
     "Representative log excerpt": "Harness job failed on the required check",
     "Checkpoint": "checkpoints/mega-open-progress.md",
 }
-
 
 class Issue602TicketsTest(unittest.TestCase):
     def setUp(self):

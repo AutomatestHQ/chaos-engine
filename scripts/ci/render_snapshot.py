@@ -18,7 +18,6 @@ REPO = Path(__file__).resolve().parents[2]
 _SAFE_LABEL_RE = re.compile(r"[^A-Za-z0-9._/-]+")
 _MAX_DIFF_BYTES = 65536
 
-
 def _safe_contained(path: Path, root_resolved: Path) -> bool:
     if path.is_symlink():
         return False
@@ -26,7 +25,6 @@ def _safe_contained(path: Path, root_resolved: Path) -> bool:
         return path.resolve().is_relative_to(root_resolved)
     except OSError:
         return False
-
 
 def _load_json(path: Path, root_resolved: Path) -> Any:
     if path.is_symlink():
@@ -36,7 +34,6 @@ def _load_json(path: Path, root_resolved: Path) -> Any:
     if not _safe_contained(path, root_resolved):
         raise ValueError(f"refusing escaped path: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
-
 
 def _extract_description(text: str) -> str:
     norm = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
@@ -77,7 +74,6 @@ def _extract_description(text: str) -> str:
             return rest[1:-1] if len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in {"'", '"'} else rest
     return ""
 
-
 def render_tree_snapshot(root: Path) -> str:
     """Render deterministic host/skill/budget metadata without timestamps or symlink traversal."""
     root = Path(root)
@@ -111,7 +107,6 @@ def render_tree_snapshot(root: Path) -> str:
     }
     return json.dumps(snap, indent=2, sort_keys=True) + "\n"
 
-
 def _diff_text(base_txt: str, head_txt: str, *, base_label: str, max_lines: int = 200) -> str:
     safe_label = _SAFE_LABEL_RE.sub("_", base_label)[:80]
     lines = list(
@@ -132,7 +127,6 @@ def _diff_text(base_txt: str, head_txt: str, *, base_label: str, max_lines: int 
         cap = max(0, _MAX_DIFF_BYTES - len(suffix.encode("utf-8")))
         joined = raw[:cap].decode("utf-8", errors="ignore") + suffix
     return joined
-
 
 def compare_with_base(root: Path, base_ref: str) -> tuple[int, str]:
     """Compare HEAD snapshot against detached git worktree at `base_ref` (0 same, 3 diff, 1 err)."""
@@ -182,7 +176,6 @@ def compare_with_base(root: Path, base_ref: str) -> tuple[int, str]:
         return 0, ""
     return 3, _diff_text(base_txt, head_txt, base_label=base_ref)
 
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Deterministic render-snapshot PR diff check.")
     ap.add_argument("--root", type=Path, default=REPO)
@@ -208,7 +201,6 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"render_snapshot error: {exc}", file=sys.stderr)
         return 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

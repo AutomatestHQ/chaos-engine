@@ -6,10 +6,8 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
-
 
 def load(name: str):
     path = ROOT / name
@@ -24,7 +22,6 @@ def load(name: str):
     specification.loader.exec_module(module)
     return module
 
-
 def plant_overlay(project: Path, skill: str) -> None:
     overlay = project / ".chaos-engine"
     (overlay / "skills/chaos-engine").mkdir(parents=True)
@@ -32,7 +29,6 @@ def plant_overlay(project: Path, skill: str) -> None:
     (overlay / "hooks").mkdir()
     (overlay / "hooks/guard.py").write_text("hook\n", encoding="utf-8")
     (overlay / "identity.md").write_text("identity\n", encoding="utf-8")
-
 
 def plant_shim(project: Path) -> None:
     shim = project / "chaos-engine"
@@ -42,7 +38,6 @@ def plant_shim(project: Path) -> None:
     cache = shim / "skills/local-runtimes/scripts/colibri/__pycache__"
     cache.mkdir(parents=True)
     (cache / "probe.cpython-312.pyc").write_bytes(b"pyc")
-
 
 class PolicyOverlayForwardingShimTest(unittest.TestCase):
     @classmethod
@@ -112,7 +107,6 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             repaired = self.install.repair_component(project, "policy-overlay")
             self.assertEqual("removed-nested-overlay", repaired["action"])
             self.assertFalse((project / ".chaos-engine/.chaos-engine").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

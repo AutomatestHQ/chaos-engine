@@ -9,11 +9,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, evals_experiments_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-
 
 def _load():
     path = runtime_root(ROOT) / "learn_traces.py"
@@ -24,7 +22,6 @@ def _load():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class LearnTracesToolBytesTest(unittest.TestCase):
     @classmethod
@@ -123,7 +120,6 @@ class LearnTracesToolBytesTest(unittest.TestCase):
         self.assertNotIn("GHSA", summary)
         self.assertNotIn("TheMohie", summary)
         self.assertNotIn("mohab@", summary.casefold())
-
 
 if __name__ == "__main__":
     unittest.main()

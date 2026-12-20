@@ -23,7 +23,6 @@ if str(HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -31,7 +30,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class InstallerUxAndUserParityTests(unittest.TestCase):
     def _clean_repo(self, td: str) -> Path:
@@ -367,7 +365,6 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
                 self.assertEqual(0, plain2.returncode, plain2.stderr)
                 self.assertEqual("update available: 9.9.9", json.loads(plain1.stdout)["status"])
                 self.assertEqual("skipped", json.loads(plain2.stdout)["status"])
-
 
 if __name__ == "__main__":
     unittest.main()

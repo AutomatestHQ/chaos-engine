@@ -68,7 +68,6 @@ Canvas (MIT) are documented alternatives, not defaults.
 - Transparent overlays render with alpha (ProRes 4444 or VP9 with alpha) and
   are composited in D12.
 
-
 ## Logo sting / stinger patterns (engine-neutral)
 
 Pick **one** technique per sting: stroke draw-on, mask wipe, staggered build,

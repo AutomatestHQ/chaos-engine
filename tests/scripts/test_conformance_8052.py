@@ -13,7 +13,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, references_root, runtime_root  # noqa: E402
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
@@ -21,7 +20,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class ConformanceTests(unittest.TestCase):
     @classmethod
@@ -367,7 +365,6 @@ class ConformanceTests(unittest.TestCase):
         self.assertNotIn("grok-bot", registry)
         self.assertNotIn("openbot", registry)
         self.assertEqual(8, len(registry))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,13 +7,11 @@ import shutil
 import sys
 from pathlib import Path
 
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runtime.repo_layout import runtime_root  # noqa: E402
 from bash_path import posix_bash  # noqa: E402
 from test_issue33_shaft import NEW, OLD, REPO, ROOT, _ShaftServer, _modules, _pom  # noqa: E402
 from _install_scenarios_support import OFFER, OFFER_LINE, _addons, _assert_host_skills, _assert_ran, _cli, _distribution, _doctor, _env, _isolate_home_env, _offer_module, _run, _seed_host_skills, _skill_project  # noqa: E402,F401
-
 
 def test_offline_reports_package_install_and_the_offer(tmp_path, monkeypatch):
     """Windows winget argv is a list. Offline reports it and does not run it."""
@@ -72,7 +70,6 @@ def test_offline_reports_package_install_and_the_offer(tmp_path, monkeypatch):
     assert calls
     assert calls[0][0] == "powershell"
 
-
 def test_provision_names_the_tool_on_stderr(tmp_path, monkeypatch, capsys):
     """Tool names stay off stderr. The captured trace keeps the argv (#131)."""
     module = _offer_module()
@@ -111,7 +108,6 @@ def test_provision_names_the_tool_on_stderr(tmp_path, monkeypatch, capsys):
     assert trace
     assert any("powershell" in record["argv"] for record in trace)
 
-
 def test_bootstrap_invokes_the_installed_offer(tmp_path):
     boot, *_rest = _modules()
     project = tmp_path / "wired"
@@ -126,7 +122,6 @@ def test_bootstrap_invokes_the_installed_offer(tmp_path):
     )
     boot._run_framework_offers(project)
     assert (project / "offer-called").read_text(encoding="utf-8") == "yes\n"
-
 
 def test_plain_project_stays_portable_without_shaft_addons(tmp_path):
     project = tmp_path / "plain"
@@ -160,7 +155,6 @@ def test_plain_project_stays_portable_without_shaft_addons(tmp_path):
     assert not (project / ".chaos-engine").exists()
     saved = list((project / ".chaos-engine-state" / "kept-edits").rglob("install.py"))
     assert saved and "# edited-by-test" in saved[0].read_text(encoding="utf-8")
-
 
 def test_maven_consumer_pins_project_tag_and_does_not_run_the_offer(tmp_path):
     boot, *_rest = _modules()
@@ -202,7 +196,6 @@ def test_maven_consumer_pins_project_tag_and_does_not_run_the_offer(tmp_path):
     finally:
         server.close()
 
-
 def test_gradle_consumer_pins_the_coordinate_and_stays_portable(tmp_path):
     boot, *_rest = _modules()
     server = _ShaftServer(boot)
@@ -229,7 +222,6 @@ def test_gradle_consumer_pins_the_coordinate_and_stays_portable(tmp_path):
         _doctor(project)
     finally:
         server.close()
-
 
 def test_snapshot_uses_latest_once_then_reuses_that_tag(tmp_path):
     boot, *_rest = _modules()
@@ -260,5 +252,4 @@ def test_snapshot_uses_latest_once_then_reuses_that_tag(tmp_path):
         assert not (project / "agentic-offer-ran").exists()
     finally:
         server.close()
-
 

@@ -11,7 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci" / "validate_skill_os_portability.py"
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("ce_os_portability", SCRIPT)
     assert spec is not None and spec.loader is not None
@@ -19,7 +18,6 @@ def _load():
     sys.modules["ce_os_portability"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class SkillOsPortabilityTests(unittest.TestCase):
     def test_flags_unguarded_gnu_ps7_and_hardcoded_tmp(self) -> None:
@@ -161,7 +159,6 @@ class SkillOsPortabilityTests(unittest.TestCase):
         self.assertIn("CLS = 0.000", web_pat)
         gha_ref = (ROOT / "harness" / "skills" / "ci-cd" / "references" / "github-actions-workflows.md").read_text(encoding="utf-8")
         self.assertIn("a11y-nightly.yml", gha_ref)
-
 
 if __name__ == "__main__":
     unittest.main()

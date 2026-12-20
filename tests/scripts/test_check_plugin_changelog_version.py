@@ -10,7 +10,6 @@ from scripts.ci.check_plugin_changelog_version import defects, engine_version, m
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 class PluginChangelogVersionTest(unittest.TestCase):
     def fixture(self, version: str, changelog: str, compatibility: str) -> Path:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -46,7 +45,6 @@ class PluginChangelogVersionTest(unittest.TestCase):
         self.assertNotEqual("", version)
         self.assertEqual([], defects(ROOT))
         self.assertEqual(0, main(["--root", str(ROOT)]))
-
 
 if __name__ == "__main__":
     unittest.main()

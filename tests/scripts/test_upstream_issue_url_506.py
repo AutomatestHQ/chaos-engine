@@ -12,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
 
-
 def _load_tool():
     """Load tool.py as a module and return it."""
     path = tool_entry(ROOT)
@@ -23,7 +22,6 @@ def _load_tool():
     sys.modules["ce_tool_506"] = module
     spec.loader.exec_module(module)
     return module
-
 
 class SourceCheckoutTest(unittest.TestCase):
     """Test `tool.py issues` from a source checkout."""
@@ -85,7 +83,6 @@ class SourceCheckoutTest(unittest.TestCase):
         finally:
             sys.stdout, sys.stderr = old_stdout, old_stderr
         return code, out, err
-
 
 class InstalledConsumerCheckoutTest(unittest.TestCase):
     """Test `tool.py issues` from a simulated installed consumer checkout with NO harness present."""
@@ -155,7 +152,6 @@ class InstalledConsumerCheckoutTest(unittest.TestCase):
             shutil.rmtree(tmpdir, ignore_errors=True)
         return code, out, err
 
-
 class HelpListsIssuesTest(unittest.TestCase):
     """Verify `tool.py --help` lists `issues`."""
 
@@ -166,7 +162,6 @@ class HelpListsIssuesTest(unittest.TestCase):
     def test_help_includes_issues(self):
         help_text = self.tool_mod.tool_help_text()
         self.assertIn("issues", help_text)
-
 
 if __name__ == "__main__":
     unittest.main()

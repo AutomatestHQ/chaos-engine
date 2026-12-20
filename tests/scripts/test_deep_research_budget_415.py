@@ -12,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, references_root  # noqa: E402
 
-
 def load_init():
     path = runtime_root(ROOT) / "deep_research.py"
     spec = importlib.util.spec_from_file_location("ce_deep_research_415", path)
@@ -22,7 +21,6 @@ def load_init():
         raise ImportError(f"unable to load {path}")
     spec.loader.exec_module(module)
     return module
-
 
 class DeepResearchBudget415Test(unittest.TestCase):
     @classmethod

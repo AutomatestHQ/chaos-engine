@@ -6,7 +6,6 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-
 def _bbox(obj: Any) -> dict[str, float] | None:
     if not isinstance(obj, dict):
         return None
@@ -20,7 +19,6 @@ def _bbox(obj: Any) -> dict[str, float] | None:
     except (TypeError, ValueError):
         return None
 
-
 def _inside(inner: dict[str, float], outer: dict[str, float], *, tol: float = 1.0) -> bool:
     return (
         inner["x"] >= outer["x"] - tol
@@ -28,7 +26,6 @@ def _inside(inner: dict[str, float], outer: dict[str, float], *, tol: float = 1.
         and inner["x"] + inner["w"] <= outer["x"] + outer["w"] + tol
         and inner["y"] + inner["h"] <= outer["y"] + outer["h"] + tol
     )
-
 
 def _element_scroll_hits(index: int, el: dict[str, Any]) -> list[str]:
     hits: list[str] = []
@@ -40,7 +37,6 @@ def _element_scroll_hits(index: int, el: dict[str, Any]) -> list[str]:
     except (TypeError, ValueError):
         hits.append(f"elements[{index}]:bad-scroll-metrics")
     return hits
-
 
 def _element_bbox_hits(
     index: int,
@@ -78,7 +74,6 @@ def _element_bbox_hits(
         hits.append(f"elements[{index}]:fluid-engine-off-centre-clip")
     return hits
 
-
 def layout_overflow_hits(obs: dict[str, Any]) -> list[str]:
     """Measure scrollWidth/bboxes vs viewport, container, clipping ancestors."""
     layout = obs.get("layout") if isinstance(obs.get("layout"), dict) else {}
@@ -99,7 +94,6 @@ def layout_overflow_hits(obs: dict[str, Any]) -> list[str]:
             _element_bbox_hits(index, el, viewport=viewport, container=container)
         )
     return hits
-
 
 def _receipt_hits(obs: dict[str, Any]) -> list[str]:
     hits: list[str] = []
@@ -126,7 +120,6 @@ def _receipt_hits(obs: dict[str, Any]) -> list[str]:
         hits.append("schema-only-not-done")
     return hits
 
-
 def _artifact_width(art: dict[str, Any]) -> int | None:
     raw = art.get("width_px")
     if raw is None:
@@ -135,7 +128,6 @@ def _artifact_width(art: dict[str, Any]) -> int | None:
         return int(raw)
     except (TypeError, ValueError):
         return None
-
 
 def _one_artifact_hits(index: int, art: Any) -> tuple[list[str], int | None]:
     """Validate one render artifact; return hits + width when known."""
@@ -163,7 +155,6 @@ def _one_artifact_hits(index: int, art: Any) -> tuple[list[str], int | None]:
                 hits.append(f"render_artifacts[{index}]:sha256-mismatch")
     return hits, _artifact_width(art)
 
-
 def _artifact_hits(obs: dict[str, Any]) -> list[str]:
     """Require 390 + 1440 render artifacts with path + sha256 verified vs bytes."""
     artifacts = obs.get("render_artifacts")
@@ -179,7 +170,6 @@ def _artifact_hits(obs: dict[str, Any]) -> list[str]:
     if not ({390, 1440} <= have_widths):
         hits.append("missing-390-or-1440-render-artifact")
     return hits
-
 
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     if not isinstance(obs, dict):

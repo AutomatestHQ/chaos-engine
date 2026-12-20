@@ -14,12 +14,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 MARKER_START = "<!-- CHAOSENGINE:START -->"
 MARKER_END = "<!-- CHAOSENGINE:END -->"
 PAIRS = (("tester", "grok"), ("frontend", "claude"), ("backend", "codex"), ("product-owner", "gemini"), ("scrum-master", "cursor"), )
-
 
 def _env(home: Path) -> dict[str, str]:
     env = os.environ.copy()
@@ -28,12 +26,10 @@ def _env(home: Path) -> dict[str, str]:
     env.pop("CHAOS_ENGINE_LEAN_GROK_SKILLS", None)
     return env
 
-
 def _run(home: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
     grok_home = home / ".grok"
     grok_home.mkdir(parents=True, exist_ok=True)
     return subprocess.run([sys.executable, "-m", "chaosengine_harness", *args], cwd=ROOT, env=_env(home), capture_output=True, text=True, check=False, timeout=180, )
-
 
 def _accept_doctor(test: unittest.TestCase, completed: subprocess.CompletedProcess[str]) -> None:
     combined = completed.stdout + completed.stderr
@@ -42,7 +38,6 @@ def _accept_doctor(test: unittest.TestCase, completed: subprocess.CompletedProce
         return
     test.assertNotEqual(completed.returncode, 0)
     test.assertIn("doctor-not-clean", combined)
-
 
 class CliInstall8058Tests(unittest.TestCase):
     def test_help_text_matches_across_two_sandboxes(self) -> None:
@@ -175,7 +170,6 @@ class CliInstall8058Tests(unittest.TestCase):
         self.assertFalse((project / ".chaos-engine").exists())
         self.assertEqual("knowledge", memory.joinpath("keep.txt").read_text(encoding="utf-8"))
         self.assertEqual("index", graphify.joinpath("keep.txt").read_text(encoding="utf-8"))
-
 
 if __name__ == "__main__":
     unittest.main()

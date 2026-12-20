@@ -16,7 +16,6 @@ from pathlib import Path
 
 AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
 
-
 def status(url: str) -> tuple[str, str]:
     code = "000"
     for head in (["-I"], []):
@@ -27,7 +26,6 @@ def status(url: str) -> tuple[str, str]:
             break
     return url, code
 
-
 def main() -> int:
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parents[1] / "references/research")
     urls = sorted({u for f in folder.glob("*.md") for u in re.findall(r"\]\((https://(?:[^()\s]|\([^()\s]*\))+)\)", f.read_text(encoding="utf-8"))})
@@ -35,7 +33,6 @@ def main() -> int:
         bad = {u: c for u, c in pool.map(status, urls) if c[:1] not in "23"}
     print(json.dumps({"check": "linkcheck", "status": "fail" if bad else "pass", "urls": len(urls), "bad": bad}))
     return 1 if bad else 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -34,7 +34,6 @@ OLD = "10.4.20261108"
 NEW = "10.4.20261112"
 REPO = "AutomatestHQ/shaft"
 
-
 def _modules():
     import importlib.util
 
@@ -51,7 +50,6 @@ def _modules():
     install = load("ce_install_shaft", installer_entry(ROOT, "install.py"))
     return boot, detect, sync, install
 
-
 def _files(tag: str) -> dict[str, bytes]:
     files = {f"shaft-guide/f{index}.md": b"same\n" for index in range(100)}
     files.update({f"references/r{index}.md": b"same-ref\n" for index in range(16)})
@@ -67,7 +65,6 @@ def _files(tag: str) -> dict[str, bytes]:
     files["post-install.json"] = b"{}\n"
     assert sum(1 for path in files if (path.startswith("shaft-") or path.startswith("references/")) and not path.startswith("shaft-upgrader/")) == 119
     return files
-
 
 def _index_trees(boot, files: dict[str, bytes]) -> tuple[str, dict[str, dict], dict[str, bytes]]:
     trees: dict[str, dict] = {}
@@ -96,7 +93,6 @@ def _index_trees(boot, files: dict[str, bytes]) -> tuple[str, dict[str, dict], d
     root_sha = boot.git_tree_sha1([("40000", "shaft-skills", skills)])
     trees[root_sha] = {"sha": root_sha, "truncated": False, "tree": [{"path": "shaft-skills", "mode": "040000", "type": "tree", "sha": skills}], }
     return root_sha, trees, blobs
-
 
 class _ShaftServer:
     def __init__(self, boot, extra: dict[str, bytes] | None = None):
@@ -177,7 +173,6 @@ class _ShaftServer:
     def close(self):
         self.httpd.shutdown()
 
-
 def _pom(version: str, artifact: str = "SHAFT_ENGINE") -> str:
     return f"""<project>
       <dependencies>
@@ -190,7 +185,6 @@ def _pom(version: str, artifact: str = "SHAFT_ENGINE") -> str:
     </project>
     """
 
-
 def _prepare(project: Path, source: Path, origin: str, sync, monkeypatch, removed=None, requested=None):
     monkeypatch.setenv("CHAOS_ENGINE_CACHE_DIR", str(project / ".cache"))
     monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(project / ".ce-user"))
@@ -200,7 +194,6 @@ def _prepare(project: Path, source: Path, origin: str, sync, monkeypatch, remove
     monkeypatch.delenv("CHAOS_ENGINE_NO_AUTO_ADDONS", raising=False)
     monkeypatch.delenv("CHAOS_ENGINE_SHAFT_SKILLS_VERSION", raising=False)
     return sync.prepare(project, source, __import__("urllib.request", fromlist=["urlopen"]).urlopen, requested=requested, removed=removed)
-
 
 def test_maven_gradle_parent_and_caps(tmp_path, monkeypatch):
     _boot, detect, sync, install = _modules()
@@ -301,7 +294,6 @@ def test_maven_gradle_parent_and_caps(tmp_path, monkeypatch):
     finally:
         server.close()
 
-
 def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch, capsys):
     boot, _detect, sync, _install = _modules()
     server = _ShaftServer(boot)
@@ -360,7 +352,6 @@ def test_unknown_version_then_reuse_and_upgrade_downloads(tmp_path, monkeypatch,
         assert sync.prepare.downloads == 0
     finally:
         server.close()
-
 
 def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys):
     boot, detect, sync, install = _modules()
@@ -475,7 +466,6 @@ def test_dry_run_line_opt_out_doctor_and_failures(tmp_path, monkeypatch, capsys)
     finally:
         server.close()
 
-
 def test_install_sh_pins_skills_and_leaves_host_skill_dirs(tmp_path, monkeypatch):
     boot, _detect, _sync, _install = _modules()
     server = _ShaftServer(boot)
@@ -515,7 +505,6 @@ def test_install_sh_pins_skills_and_leaves_host_skill_dirs(tmp_path, monkeypatch
     finally:
         server.close()
 
-
 def test_harness_fixture_origin_does_not_capture_shaft_downloads(monkeypatch):
     _boot, _detect, sync, _install = _modules()
     seen: list[str] = []
@@ -537,10 +526,8 @@ def test_harness_fixture_origin_does_not_capture_shaft_downloads(monkeypatch):
     assert seen == [url]
     assert headers == ["Bearer shaft-test-token"]
 
-
 _ABSENT = object()
 _MISSING_SKILLS = {"warning": ("SHAFT skills are not installed. " "Run the installer or pass --with-shaft-engine-users."), "fixNext": "fix-next: rerun the installer or pass --with-shaft-engine-users", }
-
 
 class DoctorNoteTests(unittest.TestCase):
     @classmethod

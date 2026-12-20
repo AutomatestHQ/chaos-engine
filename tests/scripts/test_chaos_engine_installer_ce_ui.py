@@ -16,12 +16,10 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, packs_root, runtime_root  # noqa: E402
-
 
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -31,17 +29,14 @@ def load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 BOOTSTRAP = load("ce_bootstrap_ui_131", installer_entry(ROOT, "bootstrap.py"))
 INSTALL = load("ce_install_ui_131", installer_entry(ROOT, "install.py"))
 SYNC = load("ce_sync_ui_131", ROOT / "scripts" / "ci" / "sync_ce_ui.py")
 UI = load("ce_ui_direct_131", runtime_root(ROOT) / "ce_ui.py")
 
-
 class _Tty(io.StringIO):
     def isatty(self) -> bool:
         return True
-
 
 class CeUiTests(unittest.TestCase):
     def test_sync_check_fails_on_drift_and_passes_when_matched(self):
@@ -343,7 +338,6 @@ class CeUiTests(unittest.TestCase):
                 self.assertNotRegex(text, r"\x1b\[[0-9;]*m")
                 self.assertNotRegex(text, r"\x1b\[\d+F")
 
-
 class Stage0ShellTests(unittest.TestCase):
     def _script(self, directory: Path) -> Path:
         target = directory / "install.sh"
@@ -508,7 +502,6 @@ class Stage0ShellTests(unittest.TestCase):
                 self.assertEqual(1, completed.stderr.count("Installing ChaosEngine into"))
                 self.assertEqual(1, completed.stderr.count("Download:"))
 
-
 class MavenCaptureTests(unittest.TestCase):
     def test_package_stdout_stays_off_the_parent_stdout(self):
         pack = load("ce_java_pack_131", packs_root(ROOT) / "java" / "installer.py")
@@ -526,7 +519,6 @@ class MavenCaptureTests(unittest.TestCase):
             pack._run_captured_build(subprocess.run, [sys.executable, "-c", "import sys; sys.stdout.write('[INFO] FAIL\\n'); sys.exit(3)", ], check=True, timeout=30)
         self.assertIn("[INFO] FAIL", caught.exception.stdout or "")
 
-
 class SubprocessHelperTests(unittest.TestCase):
     def test_run_captured_does_not_inherit_stderr(self):
         leaked = io.StringIO()
@@ -535,7 +527,6 @@ class SubprocessHelperTests(unittest.TestCase):
         self.assertEqual("", leaked.getvalue())
         self.assertIn("tool-name", done.trace[0]["stderr"])
         self.assertEqual(0, done.returncode)
-
 
 if __name__ == "__main__":
     unittest.main()

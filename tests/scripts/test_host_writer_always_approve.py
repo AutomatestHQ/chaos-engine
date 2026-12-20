@@ -7,12 +7,10 @@ import sys
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 CHOSEN = {"opencode_model": "local/example"}
-
 
 def _load():
     path = skills_root(ROOT) / "local-agency" / "scripts" / "dispatch.py"
@@ -24,7 +22,6 @@ def _load():
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class HostWriterLaunchTest(unittest.TestCase):
     def test_opencode_argv_auto_and_pure(self) -> None:
@@ -42,7 +39,6 @@ class HostWriterLaunchTest(unittest.TestCase):
         self.assertNotIn("--always-approve", plain)
         self.assertIn("--auto", auto)
         self.assertNotIn("--auto", off)
-
 
 if __name__ == "__main__":
     unittest.main()

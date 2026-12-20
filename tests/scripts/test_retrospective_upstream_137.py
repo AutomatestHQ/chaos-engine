@@ -15,7 +15,6 @@ REPO = "AutomatestHQ/chaos-engine"
 PROOF = "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/8107"
 TEXT = "scan the surviving tip text for committed secrets"
 
-
 def _load(name: str):
     path = runtime_root(ROOT) / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"ce_{name}_137", path)
@@ -25,12 +24,10 @@ def _load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 class _Done:
     def __init__(self, stdout: str) -> None:
         self.returncode = 0
         self.stdout = stdout
-
 
 class RetrospectiveUpstreamTest(unittest.TestCase):
     def setUp(self):
@@ -95,7 +92,6 @@ class RetrospectiveUpstreamTest(unittest.TestCase):
         self.assertEqual([created], receipt["harnessUpstream"]["urls"])
         self.assertIn(created, receipt["trackingIssues"])
         self.assertEqual("create", self.calls[-1][2])
-
 
 if __name__ == "__main__":
     unittest.main()

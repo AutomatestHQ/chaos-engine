@@ -12,7 +12,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -20,7 +19,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class HarnessSolidificationTests(unittest.TestCase):
     def test_ten_host_parity_symmetry(self) -> None:
@@ -156,7 +154,6 @@ class HarnessSolidificationTests(unittest.TestCase):
             for match in re.finditer(r"tool\.py brain ([a-z|-]+)", body):
                 for subcmd in match.group(1).split("|"):
                     self.assertIn(subcmd, valid_brain_cmds, f"{skill_rel} cites invalid brain subcmd {subcmd!r}")
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,7 +26,6 @@ from runtime.hosts import (  # noqa: E402
     without_chaos_hooks,
 )
 
-
 def _install():
     import importlib.util
 
@@ -34,7 +33,6 @@ def _install():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def test_offline_pin_covers_registered_events_and_codex_decision():
     fixture = load_fixture(ROOT / "evals" / "host-doc-conformance.json")
@@ -46,7 +44,6 @@ def test_offline_pin_covers_registered_events_and_codex_decision():
     assert "PostToolUse" in codex
     assert "PostToolUseFailure" in json.loads(lifecycle_hooks_document("claude"))["hooks"]
     assert "PostToolUseFailure" in json.loads(lifecycle_hooks_document("grok"))["hooks"]
-
 
 def test_fresh_install_and_upgrade_write_guard_surfaces(tmp_path: Path):
     project = tmp_path / "consumer"

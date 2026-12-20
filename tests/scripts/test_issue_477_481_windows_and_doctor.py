@@ -15,12 +15,10 @@ import unittest.mock as mock
 from pathlib import Path
 from types import ModuleType
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
-
 
 def _load(name: str, path: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location(name, path)
@@ -29,7 +27,6 @@ def _load(name: str, path: Path) -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 class TestIssue477BNonHttpUpgradeFailurePrintsCauseUnhealthyAndExitsNonzero(unittest.TestCase):
     def test_477_b_non_http_upgrade_failure_prints_cause_unhealthy_and_exits_nonzero(self):
@@ -76,7 +73,6 @@ class TestIssue477BNonHttpUpgradeFailurePrintsCauseUnhealthyAndExitsNonzero(unit
             self.assertNotIn("kernel (", combined)
         finally:
             shutil.rmtree(td, ignore_errors=True)
-
 
 class TestIssue477CClaudeProbeUsesInstalledListAndHandlesTimeoutAndErrors(unittest.TestCase):
     def test_477_c_claude_probe_uses_installed_list_and_handles_timeout_and_errors(self):
@@ -154,7 +150,6 @@ class TestIssue477CClaudeProbeUsesInstalledListAndHandlesTimeoutAndErrors(unitte
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
-
 class TestIssue477CDocotorMainMapsTimeoutSubprocessAndGenericErrorToBlockedJson(unittest.TestCase):
     def test_477_c_doctor_main_maps_timeout_subprocess_and_generic_error_to_blocked_json(self):
         install_mod = _load("ce_install_doctor", installer_entry(ROOT, "install.py"))
@@ -188,7 +183,6 @@ class TestIssue477CDocotorMainMapsTimeoutSubprocessAndGenericErrorToBlockedJson(
             finally:
                 shutil.rmtree(td, ignore_errors=True)
 
-
 class TestIssue477C5ComponentFixNextNeverRecommendsOnelinerWhenCoreExists(unittest.TestCase):
     def test_477_c5_component_fix_next_never_recommends_oneliner_when_core_exists(self):
         install_mod = _load("ce_install_fixnext", installer_entry(ROOT, "install.py"))
@@ -215,7 +209,6 @@ class TestIssue477C5ComponentFixNextNeverRecommendsOnelinerWhenCoreExists(unitte
                 self.assertNotIn("install one-liner", result)
         finally:
             shutil.rmtree(td, ignore_errors=True)
-
 
 class TestIssue481Req6Req7NoAgentInstallSucceedsWithNoAgentNextSteps(unittest.TestCase):
     def test_481_req6_req7_no_agent_install_succeeds_with_no_agent_next_steps(self):
@@ -251,10 +244,8 @@ class TestIssue481Req6Req7NoAgentInstallSucceedsWithNoAgentNextSteps(unittest.Te
         finally:
             shutil.rmtree(td, ignore_errors=True)
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class TestIssue524WslDetectionAndLongPathsEnabled(unittest.TestCase):
     def test_wsl_mnt_path_triggers_cache_hint(self):
@@ -270,7 +261,6 @@ class TestIssue524WslDetectionAndLongPathsEnabled(unittest.TestCase):
         self.assertIn("LongPathsEnabled", msg)
         self.assertIn("fix-next", msg)
         self.assertIn("Value 1", msg)
-
 
 class TestIssue524FirstRunCardStructure(unittest.TestCase):
     def test_first_run_card_contains_hosts_preview_and_next(self):
@@ -292,14 +282,11 @@ class TestIssue524FirstRunCardStructure(unittest.TestCase):
         ps1 = (ROOT / "install.ps1").read_text(encoding="utf-8")
         self.assertIn("LongPathsEnabled", ps1)
 
-
 _INSTALLER_HOST_FILES = (".claude/settings.json", ".codex/hooks.json", ".grok/hooks/lifecycle.json", )
 _HEAL_HANDOFF_ONLY = ("Complete the agent heal using .chaos-engine-state/heal-handoff.md, " "then rerun doctor. Do not rerun the install one-liner.")
 
-
 def _oversized_instruction(lines: int = 201) -> str:
     return "\n".join("x" for _ in range(lines)) + "\n"
-
 
 class TestIssue547DoctorDoesNotRecoverOnInstallerBudgetWarnings(unittest.TestCase):
     def test_installer_host_ic08_and_absent_stores_are_not_recovery_required(self):

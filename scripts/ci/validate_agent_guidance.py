@@ -22,7 +22,6 @@ from runtime.repo_layout import harness_root, manifest_path, references_root, sk
 
 _BLOCK_SCALAR_HEADER = re.compile(r"^[|>][+-]?\d*$")
 
-
 def expand_globs(root: Path, patterns: list[str]) -> list[Path]:
     """Expand repository-relative files and globs."""
     paths: set[Path] = set()
@@ -34,7 +33,6 @@ def expand_globs(root: Path, patterns: list[str]) -> list[Path]:
             if path.is_file():
                 paths.add(path)
     return sorted(paths)
-
 
 def parse_frontmatter(content: str) -> dict[str, str] | None:
     """Parse flat YAML frontmatter, including folded description scalars."""
@@ -78,7 +76,6 @@ def parse_frontmatter(content: str) -> dict[str, str] | None:
             values[key] = value.strip("\"'")
     return values
 
-
 def skill_listing_chars(root: Path, patterns: list[str]) -> int:
     """Count discovery metadata a host keeps resident for every matched skill."""
     characters = 0
@@ -87,7 +84,6 @@ def skill_listing_chars(root: Path, patterns: list[str]) -> int:
         characters += len(frontmatter.get("name", ""))
         characters += len(frontmatter.get("description", ""))
     return characters
-
 
 _BACKTICK = re.compile(r"`([^`\n]+)`")
 _FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
@@ -105,7 +101,6 @@ _OWNED_REFERENCES = (
     "graphify.md",
     "box-durability.md",
 )
-
 
 def owned_guidance_markdown(root: Path) -> list[Path]:
     """Markdown this policy stream can fix. Other references stay out of the gate."""
@@ -145,7 +140,6 @@ def owned_guidance_markdown(root: Path) -> list[Path]:
             paths.append(path)
     return sorted(set(paths))
 
-
 def _token_exists(root: Path, token: str) -> bool:
     token = token.rstrip(".,:;)")
     rest = token[len("chaos-engine/"):] if token.startswith("chaos-engine/") else token
@@ -162,7 +156,6 @@ def _token_exists(root: Path, token: str) -> bool:
         return manifest_path(root, name).is_file()
     return False
 
-
 def _scan_ghost_text(
     root: Path,
     relative: str,
@@ -175,7 +168,6 @@ def _scan_ghost_text(
         if _token_exists(root, token):
             continue
         findings.append(f"ghost path: {relative}:{number}: {token}")
-
 
 def ghost_findings(root: Path) -> list[str]:
     """Ghost chaos-engine/ or scripts/ci/ paths in inline backticks or fenced blocks.
@@ -261,7 +253,6 @@ def ghost_findings(root: Path) -> list[str]:
         _flush_cont()
     return findings
 
-
 def mandated_chain_bytes(root: Path, budget: dict, host: str) -> int:
     """Bytes a host always loads. The host argument selects the same chain today."""
     del budget, host
@@ -276,7 +267,6 @@ def mandated_chain_bytes(root: Path, budget: dict, host: str) -> int:
             total += path.stat().st_size
     return total
 
-
 def mandated_chain_errors(root: Path, budget: dict) -> list[str]:
     chain = budget["mandated_chain"]
     cap = int(chain["max_bytes"])
@@ -285,7 +275,6 @@ def mandated_chain_errors(root: Path, budget: dict) -> list[str]:
         for host in chain["hosts"]
         if mandated_chain_bytes(root, budget, host) > cap
     ]
-
 
 def root_and_host_entry_cap_findings(root: Path) -> list[str]:
     """Phase-5 gate: root/host entry line & byte caps plus <=7,200B always-loaded budget."""
@@ -330,7 +319,6 @@ def root_and_host_entry_cap_findings(root: Path) -> list[str]:
                 findings.append(f"cap: always-loaded-budget.json bytes={recorded} exceeds 7200")
     return findings
 
-
 def _load_hosts_module(root: Path):
     import importlib.util
 
@@ -355,7 +343,6 @@ def _load_hosts_module(root: Path):
     finally:
         if inserted and h_parent in sys.path:
             sys.path.remove(h_parent)
-
 
 def cross_host_duplication_findings(root: Path) -> list[str]:
     """Phase-5 gate: reject duplicated universal policy paragraphs across host entry surfaces."""
@@ -394,7 +381,6 @@ def cross_host_duplication_findings(root: Path) -> list[str]:
             findings.append(f"duplication: AGENTS.md and bot-entry.md share policy clause: {clause[:60]}")
     return findings
 
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     root = Path(args[1]).resolve() if len(args) >= 2 and args[0] == "--root" else Path(__file__).resolve().parents[2]
@@ -406,7 +392,6 @@ def main(argv: list[str] | None = None) -> int:
     for item in findings:
         print(item, file=sys.stderr)
     return 1 if findings else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

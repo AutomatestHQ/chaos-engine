@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 def score_answers(spec: dict[str, Any], answers: dict[str, Any]) -> dict[str, Any]:
     """Deterministically score binary question responses with evidence and critical gates."""
     questions = spec.get("questions")
@@ -72,7 +71,6 @@ def score_answers(spec: dict[str, Any], answers: dict[str, Any]) -> dict[str, An
         "results": results,
     }
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spec", type=Path, required=True)
@@ -83,7 +81,6 @@ def main(argv: list[str] | None = None) -> int:
     report = score_answers(spec, answers)
     print(json.dumps(report, indent=2))
     return 0 if report["passed"] else 1
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

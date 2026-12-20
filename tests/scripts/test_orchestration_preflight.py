@@ -14,7 +14,6 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "harness" / "scripts" / "orchestration_preflight.py"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -23,9 +22,7 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 MOD = _load("ce_orchestration_preflight_test", SCRIPT)
-
 
 class OrchestrationPreflightTests(unittest.TestCase):
     def test_taint_lattice_steering_rules_and_boundaries(self) -> None:
@@ -113,7 +110,6 @@ class OrchestrationPreflightTests(unittest.TestCase):
             )
             self.assertEqual(2, proc.returncode)
             self.assertFalse(json.loads(proc.stdout)["positive_manifests"]["ok"])
-
 
 if __name__ == "__main__":
     unittest.main()

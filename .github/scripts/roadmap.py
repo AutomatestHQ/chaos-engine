@@ -40,7 +40,6 @@ query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
 }
 """
 
-
 def _graphql_page(owner: str, repo: str, number: int, cursor: str | None) -> dict:
     """One sub-issue page. ``cursor`` None is the first page."""
     cmd = [
@@ -64,7 +63,6 @@ def _graphql_page(owner: str, repo: str, number: int, cursor: str | None) -> dic
         raise SystemExit(f"epic {owner}/{repo}#{number} not found")
     return issue
 
-
 def fetch(owner: str = EPIC_OWNER, repo: str = EPIC_REPO, number: int = EPIC_NUMBER) -> dict:
     """Return the epic and every sub-issue page, via `gh api graphql`."""
     cursor: str | None = None
@@ -87,10 +85,8 @@ def fetch(owner: str = EPIC_OWNER, repo: str = EPIC_REPO, number: int = EPIC_NUM
     epic["subIssues"] = {"pageInfo": {"hasNextPage": False}, "nodes": nodes}
     return epic
 
-
 def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ").strip()
-
 
 def render(epic: dict, today: str) -> str:
     """Render the roadmap Markdown. `today` is an ISO date string."""
@@ -122,11 +118,9 @@ def render(epic: dict, today: str) -> str:
         lines.append("None yet.")
     return "\n".join(lines) + "\n"
 
-
 def _body(text: str) -> str:
     """Drop the generated-date line so `--check` compares content only."""
     return "\n".join(l for l in text.splitlines() if not l.startswith(GENERATED_PREFIX))
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -150,7 +144,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"{args.output} already matches the epic")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

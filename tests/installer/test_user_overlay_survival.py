@@ -10,11 +10,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "installer"))
 from bash_path import posix_bash  # noqa: E402
-
 
 def _script(project: Path, args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     env = dict(env)
@@ -31,7 +29,6 @@ def _script(project: Path, args: list[str], env: dict[str, str]) -> subprocess.C
         command.extend(["--scope", "project"])
     return subprocess.run(command, cwd=project, env=env, capture_output=True, encoding="utf-8", timeout=300, check=False, )
 
-
 def _env(cache: Path, source: Path) -> dict[str, str]:
     env = os.environ.copy()
     env.update(
@@ -47,7 +44,6 @@ def _env(cache: Path, source: Path) -> dict[str, str]:
     )
     return env
 
-
 def _stage_source(tmp_path: Path) -> Path:
     destination = tmp_path / "source"
     shutil.copytree(ROOT, destination, ignore=shutil.ignore_patterns(".git", "__pycache__", ".chaos-engine-state", ".pytest_cache"), symlinks=True, )
@@ -58,18 +54,15 @@ def _stage_source(tmp_path: Path) -> Path:
     subprocess.run(["git", "commit", "-qm", "base"], cwd=destination, check=True)
     return destination
 
-
 def _commit(source: Path, message: str) -> str:
     subprocess.run(["git", "add", "-A"], cwd=source, check=True)
     subprocess.run(["git", "commit", "-qm", message], cwd=source, check=True)
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=source, check=True, capture_output=True, text=True).stdout.strip()
 
-
 def _manifest(root: Path) -> list[tuple[str, str, str]]:
     import runtime.user_overlay as user_overlay
 
     return user_overlay.hash_manifest(root)
-
 
 def _fill(root: Path) -> str:
     """50 files, mixed line endings, and a symlink when the OS allows one."""
@@ -91,14 +84,12 @@ def _fill(root: Path) -> str:
         link.write_bytes(b"regular\n")
     return note
 
-
 def _write_sha(root: Path, checksum_file: Path) -> None:
     lines = []
     for path in sorted(item for item in root.rglob("*") if item.is_file() and not item.is_symlink()):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         lines.append(f"{digest}  {path.relative_to(root).as_posix()}")
     checksum_file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-
 
 def _check_sha(root: Path, checksum_file: Path) -> None:
     if shutil.which("sha256sum") is None:
@@ -108,7 +99,6 @@ def _check_sha(root: Path, checksum_file: Path) -> None:
         return
     completed = subprocess.run(["sha256sum", "-c", str(checksum_file)], cwd=root, capture_output=True, text=True, check=False, )
     assert completed.returncode == 0, completed.stdout + completed.stderr
-
 
 def test_org_hub_config_and_lessons_survive_lifecycle(tmp_path: Path):
     """#474 REQ-11 (#465 carve-out): org-hub.json byte-identical; org-lessons/ preserved."""
@@ -168,7 +158,6 @@ def test_org_hub_config_and_lessons_survive_lifecycle(tmp_path: Path):
     assert reinstalled.returncode == 0, reinstalled.stderr[-2000:]
     assert_org_intact("reinstall")
     assert user_overlay.receipt_overlay_hits(project) == []
-
 
 def test_user_overlay_survives_lifecycle(tmp_path: Path):
     source = _stage_source(tmp_path)

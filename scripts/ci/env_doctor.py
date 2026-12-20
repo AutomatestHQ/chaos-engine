@@ -129,21 +129,17 @@ TC_HINT = (
     "when the engine is not the default socket"
 )
 
-
 class ReadOnlyViolation(RuntimeError):
     """A probe argv is outside the read-only allowlist."""
 
-
 def _flat(text: str) -> str:
     return " ".join(text.split())
-
 
 def _clip(text: str, limit: int = 180) -> str:
     flat = _flat(text)
     if len(flat) <= limit:
         return flat
     return flat[: limit - 3] + "..."
-
 
 def _row(check_id: str, state: str, evidence: str, fix_next: str = "") -> dict[str, str]:
     return {
@@ -153,18 +149,15 @@ def _row(check_id: str, state: str, evidence: str, fix_next: str = "") -> dict[s
         "fixNext": _flat(fix_next),
     }
 
-
 def parse_version(text: str) -> tuple[int, int, int] | None:
     match = _VERSION.search(text)
     if not match:
         return None
     return int(match.group(1)), int(match.group(2)), int(match.group(3) or 0)
 
-
 def _caret(version: tuple[int, int, int], major: int, minor: int, patch: int) -> bool:
     """npm caret for major >= 1: >=X.Y.Z and <(X+1).0.0."""
     return (major, minor, patch) <= version < (major + 1, 0, 0)
-
 
 def classify_node(text: str) -> str:
     """Return appium4, appium3, or unsupported.
@@ -189,7 +182,6 @@ def classify_node(text: str) -> str:
         return "appium3"
     return "unsupported"
 
-
 def parse_http_url(url: str) -> tuple[str, str, str, str] | None:
     match = _HTTP_URL.fullmatch(url.strip())
     if not match:
@@ -204,7 +196,6 @@ def parse_http_url(url: str) -> tuple[str, str, str, str] | None:
         return None
     return match.group(1).lower(), host, match.group(3) or "", match.group(4) or ""
 
-
 def url_block_reason(url: str, allow_remote: bool) -> str:
     parsed = parse_http_url(url)
     if parsed is None:
@@ -213,7 +204,6 @@ def url_block_reason(url: str, allow_remote: bool) -> str:
     if allow_remote or host in LOOPBACK_HOSTS:
         return ""
     return "refusing non-loopback status URL without --allow-remote-status"
-
 
 def status_fallback_url(url: str) -> str:
     parsed = parse_http_url(url)
@@ -226,13 +216,11 @@ def status_fallback_url(url: str) -> str:
     port_bit = f":{port}" if port else ""
     return f"{scheme}://{shown}{port_bit}/wd/hub/status"
 
-
 def _basename(argv0: str) -> str:
     name = os.path.basename(argv0).lower()
     if name.endswith(".exe"):
         name = name[:-4]
     return name
-
 
 def command_allowed(argv: list[str]) -> bool:
     """True only for version, list, status, and boot-completed probes."""
@@ -264,7 +252,6 @@ def command_allowed(argv: list[str]) -> bool:
         return True
     return False
 
-
 def run_probe(argv: list[str], timeout: float) -> tuple[int, str]:
     if not command_allowed(argv):
         raise ReadOnlyViolation("refused read-only probe: " + " ".join(argv))
@@ -285,7 +272,6 @@ def run_probe(argv: list[str], timeout: float) -> tuple[int, str]:
     output = "\n".join(part for part in (completed.stdout or "", completed.stderr or "") if part)
     return int(completed.returncode), output.strip()
 
-
 def http_get(url: str, timeout: float = 3.0) -> tuple[int | None, bytes, str]:
     request = urllib.request.Request(url, method="GET")
     try:
@@ -304,7 +290,6 @@ def http_get(url: str, timeout: float = 3.0) -> tuple[int | None, bytes, str]:
             return code, raw or b"", ""
         return None, b"", f"{exc.__class__.__name__}: {exc}"
 
-
 def parse_json_bytes(body: bytes) -> object | None:
     if not body:
         return None
@@ -312,7 +297,6 @@ def parse_json_bytes(body: bytes) -> object | None:
         return json.loads(body.decode("utf-8", "replace"))
     except json.JSONDecodeError:
         return None
-
 
 def parse_embedded_json(text: str) -> object | None:
     """Parse the first JSON value. Trailing warnings must not fail the probe."""
@@ -325,10 +309,8 @@ def parse_embedded_json(text: str) -> object | None:
         return None
     return payload
 
-
 def norm_path(value: str) -> str:
     return os.path.normcase(os.path.normpath(os.path.expanduser(value.strip())))
-
 
 def sdk_root_choice() -> tuple[str, str, str, bool]:
     """Return ANDROID_HOME, ANDROID_SDK_ROOT, the chosen root, and mismatch."""
@@ -337,7 +319,6 @@ def sdk_root_choice() -> tuple[str, str, str, bool]:
     mismatch = bool(home and root and norm_path(home) != norm_path(root))
     chosen = "" if mismatch else (home or root)
     return home, root, chosen, mismatch
-
 
 def sdk_bin_dirs(sdk_root: str) -> list[Path]:
     root = Path(sdk_root)
@@ -350,7 +331,6 @@ def sdk_bin_dirs(sdk_root: str) -> list[Path]:
         root / "tools",
     ]
 
-
 def which(name: str, sdk_root: str = "") -> str | None:
     found = shutil.which(name)
     if found:
@@ -362,7 +342,6 @@ def which(name: str, sdk_root: str = "") -> str | None:
             if candidate.is_file():
                 return str(candidate)
     return None
-
 
 def check_version_tool(check_id: str, names: tuple[str, ...], args: tuple[str, ...], fix: str) -> dict[str, str]:
     last = ""
@@ -380,18 +359,14 @@ def check_version_tool(check_id: str, names: tuple[str, ...], args: tuple[str, .
         return _row(check_id, "absent", f"{' or '.join(names)} not on PATH", fix)
     return _row(check_id, "unready", last or "version probe failed", fix)
 
-
 def check_python() -> dict[str, str]:
     return check_version_tool("python", ("python3", "python"), ("--version",), "Ask before installing Python 3.14 or newer.")
-
 
 def check_java() -> dict[str, str]:
     return check_version_tool("java", ("java",), ("-version",), "Ask before installing a JDK on PATH.")
 
-
 def check_mvn() -> dict[str, str]:
     return check_version_tool("mvn", ("mvn",), ("--version",), "Ask before installing Maven.")
-
 
 def check_node() -> dict[str, str]:
     path = which("node")
@@ -408,14 +383,12 @@ def check_node() -> dict[str, str]:
         return _row("node", "unready", evidence, NODE_FIX)
     return _row("node", "ready", evidence, "")
 
-
 def node_kind(check: dict[str, str]) -> str:
     if "class=appium4" in check["evidence"]:
         return "appium4"
     if "class=appium3" in check["evidence"]:
         return "appium3"
     return "unsupported"
-
 
 def appium_fix(kind: str) -> str:
     if kind == "appium4":
@@ -429,7 +402,6 @@ def appium_fix(kind: str) -> str:
         )
     return f"Ask before installing {package}. Keep the server base path at /."
 
-
 def check_docker() -> dict[str, str]:
     path = which("docker")
     if not path:
@@ -442,7 +414,6 @@ def check_docker() -> dict[str, str]:
     if code != 0:
         return _row("docker", "unready", f"exit {code} {evidence} {_clip(output)}", DOCKER_FIX)
     return _row("docker", "ready", evidence, "")
-
 
 def parse_docker_info(output: str) -> tuple[str, bool]:
     context = "unknown"
@@ -458,7 +429,6 @@ def parse_docker_info(output: str) -> tuple[str, bool]:
             break
     return context, rootless
 
-
 def testcontainers_hint(context: str, rootless: bool) -> str:
     host = os.environ.get("DOCKER_HOST", "")
     blob = f"{context} {host}".casefold()
@@ -471,7 +441,6 @@ def testcontainers_hint(context: str, rootless: bool) -> str:
         detected.append("rootless")
     prefix = f"detected {'/'.join(detected)}; " if detected else ""
     return prefix + TC_HINT
-
 
 def check_testcontainers(docker: dict[str, str]) -> dict[str, str]:
     context = "unknown"
@@ -489,7 +458,6 @@ def check_testcontainers(docker: dict[str, str]) -> dict[str, str]:
         return _row("testcontainers", "absent", f"docker absent; {hint}", DOCKER_FIX)
     return _row("testcontainers", "unready", f"docker {docker['state']}; context={context}; {hint}", DOCKER_FIX)
 
-
 def check_grid(url: str) -> dict[str, str]:
     status, body, err = http_get(url)
     used = url
@@ -506,7 +474,6 @@ def check_grid(url: str) -> dict[str, str]:
     if ready:
         return _row("grid", "ready", f"value.ready=true via {used}", "")
     return _row("grid", "unready", f"HTTP {status} from {used} value.ready is not true", GRID_FIX)
-
 
 def check_appium(url: str, kind: str) -> dict[str, str]:
     fix = appium_fix(kind)
@@ -526,7 +493,6 @@ def check_appium(url: str, kind: str) -> dict[str, str]:
         return _row("appium", "ready", f"version={version}", "")
     return _row("appium", "unready", f"HTTP {status} from {url} version={version or 'missing'}", fix)
 
-
 def driver_count(payload: object) -> int:
     if isinstance(payload, list):
         return len(payload)
@@ -543,7 +509,6 @@ def driver_count(payload: object) -> int:
         elif isinstance(value, list):
             total += len(value)
     return total
-
 
 def check_appium_drivers() -> dict[str, str]:
     appium = which("appium")
@@ -564,7 +529,6 @@ def check_appium_drivers() -> dict[str, str]:
             return _row("appium-drivers", "ready", f"installed={count}", "")
         return _row("appium-drivers", "absent", "driver list empty", DRIVER_FIX)
     return _row("appium-drivers", "unready", f"exit {code}: {_clip(output)}", DRIVER_FIX)
-
 
 def check_android_sdk() -> dict[str, str]:
     home, root, chosen, mismatch = sdk_root_choice()
@@ -613,7 +577,6 @@ def check_android_sdk() -> dict[str, str]:
         return _row("android-sdk", "unready", evidence, SDK_FIX)
     return _row("android-sdk", "absent", evidence, SDK_FIX)
 
-
 def accel_note() -> str:
     system = platform.system()
     if system == "Linux":
@@ -625,7 +588,6 @@ def accel_note() -> str:
         return "accel=WHPX"
     return ""
 
-
 def check_android_accel() -> dict[str, str]:
     _home, _root, chosen, _mismatch = sdk_root_choice()
     emulator = which("emulator", chosen)
@@ -636,7 +598,6 @@ def check_android_accel() -> dict[str, str]:
     if code == 0:
         return _row("android-accel", "ready", f"exit 0 {_clip(output)} {note}", "")
     return _row("android-accel", "unready", f"exit {code} {_clip(output)} {note}", ACCEL_FIX)
-
 
 def avd_names(text: str) -> list[str]:
     names: list[str] = []
@@ -655,7 +616,6 @@ def avd_names(text: str) -> list[str]:
         if " " not in line and not line.startswith("-") and not line.endswith(":"):
             names.append(line)
     return names
-
 
 def check_android_avd() -> dict[str, str]:
     _home, _root, chosen, _mismatch = sdk_root_choice()
@@ -679,7 +639,6 @@ def check_android_avd() -> dict[str, str]:
         return _row("android-avd", "unready", "android emulator list returned no AVD", AVD_FIX)
     return _row("android-avd", "absent", "android and emulator not on PATH", AVD_FIX)
 
-
 def online_serials(text: str) -> list[str]:
     found: list[str] = []
     for raw in text.splitlines():
@@ -690,7 +649,6 @@ def online_serials(text: str) -> list[str]:
         if len(parts) >= 2 and parts[1] == "device" and _SAFE_SERIAL.fullmatch(parts[0]):
             found.append(parts[0])
     return found
-
 
 def check_android_device() -> dict[str, str]:
     _home, _root, chosen, _mismatch = sdk_root_choice()
@@ -723,7 +681,6 @@ def check_android_device() -> dict[str, str]:
         DEVICE_FIX,
     )
 
-
 def sim_device_count(payload: object) -> int:
     if not isinstance(payload, dict):
         return 0
@@ -735,7 +692,6 @@ def sim_device_count(payload: object) -> int:
         if isinstance(entries, list):
             total += len(entries)
     return total
-
 
 def check_ios_sim() -> dict[str, str]:
     if platform.system() != "Darwin":
@@ -756,7 +712,6 @@ def check_ios_sim() -> dict[str, str]:
         return _row("ios-sim", "ready", f"xcode={developer} devices={count}", "")
     return _row("ios-sim", "absent", f"xcode={developer} devices=0", "Ask before creating a simulator.")
 
-
 def playwright_cache_dir() -> Path:
     override = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
     if override and override != "0":
@@ -771,14 +726,12 @@ def playwright_cache_dir() -> Path:
         return base / "ms-playwright"
     return home / ".cache" / "ms-playwright"
 
-
 def cache_nonempty(path: Path) -> bool:
     if not path.is_dir():
         return False
     for _child in path.iterdir():
         return True
     return False
-
 
 def check_playwright() -> dict[str, str]:
     npx = which("npx")
@@ -791,7 +744,6 @@ def check_playwright() -> dict[str, str]:
     if cache_nonempty(cache):
         return _row("playwright", "ready", f"version={_clip(output, 80)} cache={cache}", "")
     return _row("playwright", "unready", f"version={_clip(output, 80)} cache empty at {cache}", PLAYWRIGHT_FIX)
-
 
 def collect_checks(grid_url: str, appium_url: str) -> list[dict[str, str]]:
     node = check_node()
@@ -815,7 +767,6 @@ def collect_checks(grid_url: str, appium_url: str) -> list[dict[str, str]]:
         check_testcontainers(docker),
     ]
 
-
 def build_report(grid_url: str, appium_url: str, profile: str | None) -> dict[str, object]:
     report: dict[str, object] = {
         "schemaVersion": SCHEMA_VERSION,
@@ -827,7 +778,6 @@ def build_report(grid_url: str, appium_url: str, profile: str | None) -> dict[st
     report["checks"] = collect_checks(grid_url, appium_url)
     return report
 
-
 def render_text(report: dict[str, object]) -> str:
     header = f"schemaVersion={report['schemaVersion']} mode={report['mode']} platform={report['platform']}"
     if "profile" in report:
@@ -838,7 +788,6 @@ def render_text(report: dict[str, object]) -> str:
         for check in checks:
             lines.append(f"{check['id']:<18} {check['state']:<10} {check['evidence']}")
     return "\n".join(lines) + "\n"
-
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="env_doctor", description="Read-only test environment doctor.")
@@ -859,7 +808,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     return parser
 
-
 def exit_code(report: dict[str, object], profile: str | None) -> int:
     if not profile:
         return 0
@@ -871,7 +819,6 @@ def exit_code(report: dict[str, object], profile: str | None) -> int:
         if check["id"] in required and check["state"] in _FAIL_STATES:
             return 1
     return 0
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
@@ -897,7 +844,6 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(report, sys.stdout, indent=2)
         sys.stdout.write("\n")
     return exit_code(report, args.strict)
-
 
 if __name__ == "__main__":
     sys.exit(main())

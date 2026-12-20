@@ -15,12 +15,10 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
     sys.path.insert(0, str(_HARNESS))
 from runtime.repo_layout import runtime_root  # noqa: E402
 
-
 def _repo_path(relative: str) -> Path:
     if relative.startswith("runtime/"):
         return runtime_root(ROOT) / relative.removeprefix("runtime/")
     return ROOT / relative
-
 
 def _load(name: str, relative: str):
     path = _repo_path(relative)
@@ -32,10 +30,8 @@ def _load(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 FAKE_UUID = "a" * 8 + "-" + "b" * 4 + "-" + "c" * 4 + "-" + "d" * 4 + "-" + "e" * 12
-
 
 def _load_parts(name: str, parts: list[str]):
     """Load part files into a shared module namespace, simulating _part_loader.py."""
@@ -49,7 +45,6 @@ def _load_parts(name: str, parts: list[str]):
         code = spec.loader.get_code(f"{name}_{relative.replace('/', '_')}")
         exec(code, module.__dict__)
     return module
-
 
 class RetrieveErgonomicsTest(unittest.TestCase):
     @classmethod
@@ -108,7 +103,6 @@ class RetrieveErgonomicsTest(unittest.TestCase):
         self.assertNotIn("legal forms:", err)
         self.assertNotIn("not a conversation store", out)
         self.assertNotIn("not a conversation store", err)
-
 
 class ResumeErgonomicsTest(unittest.TestCase):
     @classmethod
@@ -186,7 +180,6 @@ class ResumeErgonomicsTest(unittest.TestCase):
         self.assertIn("my-task", called)
         self.assertIn("brief for my-task", out)
 
-
 class CheckpointErgonomicsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -234,7 +227,6 @@ class CheckpointErgonomicsTest(unittest.TestCase):
         self.assertEqual(2, code)
         self.assertIn("not a conversation store", out)
         self.assertIn("not a conversation store", err)
-
 
 if __name__ == "__main__":
     unittest.main()

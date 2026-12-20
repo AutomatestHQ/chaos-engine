@@ -107,7 +107,6 @@ guide; continue with other qualified paths. Never auto-serve.
 - OmniRoute peer (cloud-quota, not a dependency): [omniroute skill](omniroute.md)
 - Identity push-back: [fact-grounded push-back](../../../references/execution-workflows.md#identity-fact-grounded-push-back)
 
-
 ## llamacpp bring-up
 
 Use the existing `llama-server` and an already downloaded GGUF. Bind loopback only (`127.0.0.1`). The backend id is `llamacpp`. Check `http://127.0.0.1:8080/health` and continue only when the body is ok. Do not use `ft launch`. Do not download a model from this skill.

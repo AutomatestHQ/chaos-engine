@@ -27,7 +27,6 @@ from runtime import (  # noqa: E402
     user_overlay,
 )
 
-
 class SharedBrainHarnessLessonsTests(unittest.TestCase):
     def test_scratch_edit_exempts_brain_dir_even_when_project_is_dot_gemini(self) -> None:
         with _TD() as tmp:
@@ -221,7 +220,6 @@ class SharedBrainHarnessLessonsTests(unittest.TestCase):
             lowered = skill_file.read_text(encoding="utf-8").casefold()
             for token in repo_specific_tokens:
                 self.assertNotIn(token, lowered, f"{skill_file} must stay repo-agnostic (found {token!r})")
-
 
 if __name__ == "__main__":
     unittest.main()

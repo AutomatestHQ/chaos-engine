@@ -7,7 +7,6 @@ from runtime.installer_ux import errors as ux_errors
 from runtime.installer_ux import preview as ux_preview
 from runtime.installer_ux import wizard as ux_wizard
 
-
 def _planned_install_diff(args, requested, removed) -> list:
     """The real dry-run diff: every payload file plus the host instruction merges."""
     project = Path(getattr(args, "project", "."))
@@ -44,7 +43,6 @@ def _planned_install_diff(args, requested, removed) -> list:
     lines.append(ux_preview.diff_line("skip", project / "README.md"))
     return lines
 
-
 def _ux_wizard_answers(args) -> None:
     """Run the three-question wizard when interactive; stash answers on args."""
     if bool(getattr(args, "no_input", False)):
@@ -71,7 +69,6 @@ def _ux_wizard_answers(args) -> None:
     args._ux_hosts = result.answers.get("hosts", {})
     args._ux_role = result.answers.get("role", {})
     args._ux_packs = result.answers.get("packs", {})
-
 
 def relocate_wsl_cache(project: Path) -> None:
     """Move a WSL /mnt/<drive> cache onto a native filesystem path."""
@@ -129,7 +126,6 @@ def relocate_wsl_cache(project: Path) -> None:
     if moved:
         print(corners.wsl_cache_path_hint(str(project)), file=sys.stderr)
 
-
 def _load_engine_pack_module(source: Path | None, project: Path | None, filename: str, mod_name: str):
     candidates: list[Path] = []
     for base in [source, checkout_root(), project / INSTALL_DIRECTORY if project is not None else None]:
@@ -181,10 +177,8 @@ def _load_engine_pack_module(source: Path | None, project: Path | None, filename
         raise
     return module
 
-
 def _load_engine_provision(source: Path | None, project: Path | None = None):
     return _load_engine_pack_module(source, project, "provision.py", "ce_engine_provision")
-
 
 def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, removed=None) -> None:
     src = getattr(args, "source", None)
@@ -213,7 +207,6 @@ def _prepare_engine_addons_before_plan(args, project: Path, *, requested=None, r
     except Exception:
         return
 
-
 def _provision_engine_on_install(args, project: Path, *, scope: str, requested=None, removed=None) -> None:
     if bool(getattr(args, "dry_run", False)):
         return
@@ -236,7 +229,6 @@ def _provision_engine_on_install(args, project: Path, *, scope: str, requested=N
     except Exception as error:  # noqa: BLE001 - optional toolchain auto-provision must not break core install
         print(f"warning: agentic toolchain provisioning skipped ({error}).", file=sys.stderr)
 
-
 def _clear_engine_sentinel(project: Path, *, scope: str) -> None:
     try:
         mod = _load_engine_provision(None, project)
@@ -245,7 +237,6 @@ def _clear_engine_sentinel(project: Path, *, scope: str) -> None:
             fn(project, scope=scope)
     except Exception:
         pass
-
 
 def _maybe_run_build_dsl(args, result: object) -> None:
     want_dsl = bool(getattr(args, "build_dsl", False)) or os.environ.get("CHAOS_ENGINE_BUILD_DSL", "").strip().casefold() in {"1", "true", "yes"}
@@ -262,7 +253,6 @@ def _maybe_run_build_dsl(args, result: object) -> None:
     except Exception as exc:  # noqa: BLE001 - optional post-verify DSL step never fails core install
         if not getattr(args, "quiet", False):
             print(f"Note: --build-dsl deferred: {exc}", file=sys.stderr)
-
 
 def _run_install_command(args, requested, removed) -> object:
     """The `install` subcommand: the JSON result, or ``_HANDLED`` for an unchanged no-op."""
@@ -505,7 +495,6 @@ def _run_install_command(args, requested, removed) -> object:
     _maybe_run_build_dsl(args, result)
     return result
 
-
 def _cache_result(args) -> object:
     """`cache status|purge` for the downloads or maven-tools-mcp component."""
     if args.component == "downloads":
@@ -525,7 +514,6 @@ def _cache_result(args) -> object:
             else controller.purge_maven_tools_cache(args.version)
         )
     return result
-
 
 def _doctor_result(project: Path) -> dict:
     """Doctor probe, or a stub when ownership drift is only a missing tool.py.
@@ -547,7 +535,6 @@ def _doctor_result(project: Path) -> dict:
             "components": {"core": {"status": "healthy"}},
             "policySha256": "0" * 64,
         }
-
 
 def _command_result(args, extra) -> object:
     """Dispatch one subcommand; ``_HANDLED`` when it already printed its own output."""
@@ -828,7 +815,6 @@ def _command_result(args, extra) -> object:
         raise RuntimeError(f"unknown command {args.command}")
     return result
 
-
 def _blocked_diagnostic_code(args, error: BaseException) -> tuple[str, str]:
     message = str(error)
     diagnostic_code = "CE_DIAGNOSTIC_UNAVAILABLE"
@@ -883,9 +869,7 @@ def _blocked_diagnostic_code(args, error: BaseException) -> tuple[str, str]:
         diagnostic_code = "CE_HOST_ADAPTER_DRIFT"
     return message, diagnostic_code
 
-
 _BOOTSTRAP_HTTP = None
-
 
 def _bootstrap_http():
     global _BOOTSTRAP_HTTP
@@ -909,7 +893,6 @@ def _bootstrap_http():
     _BOOTSTRAP_HTTP = module
     return module
 
-
 def _http_blocked_reason(error: urllib.error.HTTPError) -> str:
     url = str(getattr(error, "filename", None) or getattr(error, "url", "") or "")
     helpers = _bootstrap_http()
@@ -918,14 +901,12 @@ def _http_blocked_reason(error: urllib.error.HTTPError) -> str:
         return limited
     return helpers.http_error_detail(error)
 
-
 def _visible_failure_text(message: str, *, root: Path | None = None) -> str:
     """Redact user-visible failure text. A redaction error withholds the original."""
     try:
         return ce_ui.redact(message, root=root)
     except Exception:
         return ce_ui._REDACTION_FAILED
-
 
 def _apply_ui_flags(args) -> None:
     """Same colour, glyph, link, json, and quiet flags as bootstrap.py. No config keys."""
@@ -947,7 +928,6 @@ def _apply_ui_flags(args) -> None:
         os.environ["CHAOS_ENGINE_JSON"] = "1"
     if getattr(args, "quiet", False):
         os.environ["CHAOS_ENGINE_QUIET"] = "1"
-
 
 def _report_blocked(args, error: BaseException) -> int:
     message, diagnostic_code = _blocked_diagnostic_code(args, error)
@@ -1049,7 +1029,6 @@ def _report_blocked(args, error: BaseException) -> int:
                 file=sys.stderr,
             )
     return 1
-
 
 def _emit_result(args, result) -> int:
     if (
@@ -1204,8 +1183,6 @@ def _emit_result(args, result) -> int:
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     return doctor_exit_code(result) if args.command == "doctor" else 0
 
-
-
 def content_edit_only(project: Path) -> bool:
     """True when receipt drift is only changed bytes of files that still exist."""
     target = Path(project) / ".chaos-engine"
@@ -1228,9 +1205,7 @@ def content_edit_only(project: Path) -> bool:
     extra = [path for path in payload if path not in expected]
     return bool(edited) and not missing and not extra
 
-
 _parser_without_uninstall_preview = parser
-
 
 def parser() -> argparse.ArgumentParser:
     """Project uninstall accepts ``--dry-run`` and ``--plan-fingerprint`` (#605)."""
@@ -1255,7 +1230,6 @@ def parser() -> argparse.ArgumentParser:
             help="Reviewed plan fingerprint. Uninstall stops when the tree no longer matches.",
         )
     return built
-
 
 def _delegate_migrate_to_bootstrap(raw_argv: list[str]) -> int | None:
     """Route ``install.py [install] --migrate-to-user`` straight to disjoint ``bootstrap.py``."""
@@ -1315,7 +1289,6 @@ _MAIN_ENV_KEYS = (
     "CHAOS_ENGINE_ADDON_PATHS",
     "CHAOS_ENGINE_OVERWRITE_EDITS",
 )
-
 
 def main() -> int:
     if sys.version_info < MINIMUM_PYTHON:

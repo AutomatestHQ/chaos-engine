@@ -18,7 +18,6 @@ from runtime.repo_layout import hooks_root, references_root, skills_root  # noqa
 
 import runtime.hosts as hosts  # noqa: E402
 
-
 def load_guard():
     spec = importlib.util.spec_from_file_location("ce_required_merge_gate", hooks_root(ROOT) / "guard.py")
     module = importlib.util.module_from_spec(spec)
@@ -26,25 +25,20 @@ def load_guard():
     spec.loader.exec_module(module)
     return module
 
-
 def ready(**overrides):
     snapshot = {"checks": [{"name": "installer", "status": "COMPLETED", "conclusion": "SUCCESS"}, ], "unresolved": 0, "hasNextPage": False, "mergeStateStatus": "CLEAN", }
     snapshot.update(overrides)
     return snapshot
 
-
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-c", "user.name=Hook Test", "-c", "user.email=hook-test@example.com", *args], cwd=cwd, check=True, capture_output=True, text=True, )
-
 
 def _run(command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["bash", "-c", command], cwd=cwd, capture_output=True, text=True, check=False, )
 
-
 _RECORD_ARGV = ("import json, os, sys\n" "with open(os.environ['CE_TEST_ARGV'], 'w', encoding='utf-8') as handle:\n" "    json.dump(sys.argv[1:], handle)\n" 'print("{}")\n')
 _BLOCKING_JSON = ('{"decision": "block", "reason": "ChaosEngine launch.py requires host name (e.g. claude)"}')
 _BLOCK_LAUNCHER = ("import sys\n" f"print({_BLOCKING_JSON!r})\n" "sys.exit(2)\n")
-
 
 class RequiredCheckGateTests(unittest.TestCase):
     @classmethod
@@ -184,7 +178,6 @@ class RequiredCheckGateTests(unittest.TestCase):
         snapshot = self.guard.live_merge_probe("9")
         self.assertIn("did not fit", self.guard.merge_readiness_reason(snapshot))
 
-
 class ConsumerStopTests(unittest.TestCase):
     def test_only_stop_carries_the_consumer_receipt(self):
         document = json.loads(hosts.lifecycle_hooks_document("grok"))
@@ -241,7 +234,6 @@ class ConsumerStopTests(unittest.TestCase):
             if zsh:
                 checked = subprocess.run([zsh, "-n", "-c", command], capture_output=True, text=True, check=False)
                 self.assertEqual(0, checked.returncode, checked.stderr)
-
 
 class UnixHookLauncherArgTests(unittest.TestCase):
     def _project(self, temporary: str, launcher: str) -> tuple[Path, Path]:
@@ -340,7 +332,6 @@ class UnixHookLauncherArgTests(unittest.TestCase):
             hosts.chaos_guard_locator_command(windows=False, host="codex; stop")
         with self.assertRaises(ValueError):
             hosts.chaos_guard_locator_command(windows=False, host="codex", event="Stop extra")
-
 
 class DeliveryGuidanceTests(unittest.TestCase):
     def test_delivery_and_retrospective_text(self):

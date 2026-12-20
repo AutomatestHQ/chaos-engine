@@ -15,13 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, rules_root, runtime_root, skills_root, tool_entry  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 TIER = _load("ce_ceremony_tier_437", runtime_root(ROOT) / "ceremony_tier.py")
 TOOL = _load("ce_tool_437", tool_entry(ROOT))
@@ -32,14 +30,12 @@ SECRET = _load("ce_secret_guard_437", runtime_root(ROOT) / "secret_guard.py")
 ETHICS = _load("ce_ethics_437", rules_root(ROOT) / "ethics_check.py")
 MEMORY = _load("ce_memory_save_437", runtime_root(ROOT) / "memory_save.py")
 
-
 def _quiet_env() -> dict[str, str]:
     env = os.environ.copy()
     env["CHAOS_ENGINE_STORE_REFRESH"] = "0"
     env["CHAOS_ENGINE_TEST_REPO_GUARD"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
-
 
 class CeremonyTierTest(unittest.TestCase):
     def test_three_fixtures_per_tier_and_high_risk_wins_over_size(self) -> None:
@@ -225,7 +221,6 @@ class CeremonyTierTest(unittest.TestCase):
         self.assertIn("# ChaosEngine", text)
         self.assertIn("chaos-engine tool pre-done", text)
         self.assertNotIn("Do not read `.chaos-engine/hooks/*.py`", text)
-
 
 if __name__ == "__main__":
     unittest.main()

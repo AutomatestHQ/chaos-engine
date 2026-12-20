@@ -26,7 +26,6 @@ for p in (str(HARNESS), str(ROOT)):
 
 from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -34,7 +33,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -45,7 +43,6 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
         check=False,
     )
 
-
 def _git_init_commit(repo: Path) -> None:
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.email", "test@example.invalid")
@@ -54,10 +51,8 @@ def _git_init_commit(repo: Path) -> None:
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "init")
 
-
 def _head_sha() -> str:
     return _git(ROOT, "rev-parse", "HEAD").stdout.strip()
-
 
 def _clean_source_copy(dest: Path) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
@@ -78,13 +73,11 @@ def _clean_source_copy(dest: Path) -> Path:
         shutil.copy2(src, out)
     return dest
 
-
 class _FakeTty(io.StringIO):
     encoding = "utf-8"
 
     def isatty(self) -> bool:
         return True
-
 
 class _AccountDepsShim:
     def __init__(self, controller):
@@ -110,7 +103,6 @@ class _AccountDepsShim:
             json.dumps(receipt), encoding="utf-8"
         )
         return receipt
-
 
 class Wave1B911Tests(unittest.TestCase):
     def test_upgrade_preserves_catalog_and_project_local_addons(self) -> None:
@@ -231,7 +223,6 @@ class Wave1B911Tests(unittest.TestCase):
                 self.assertNotIn("must be disjoint", combined)
                 self.assertNotIn("pin-required", combined)
 
-
 class Wave1B910Tests(unittest.TestCase):
     def test_fresh_clone_of_tracked_overlay_passes_verify_and_aborted_still_fails(self) -> None:
         install_mod = _load("w1b_install_910", installer_entry(ROOT, "install.py"))
@@ -330,7 +321,6 @@ class Wave1B910Tests(unittest.TestCase):
             self.assertFalse(install_mod.fresh_tracked_overlay_without_hosts_receipt(repo_b))
             self.assertTrue(install_mod.orphan_core_without_hosts_receipt(repo_b))
 
-
 class Wave1B909Tests(unittest.TestCase):
     def test_consumer_write_exclude_omits_tracked_core_and_cleans_stale_pattern(self) -> None:
         consumer = _load("w1b_consumer_909", runtime_root(ROOT) / "consumer_mode.py")
@@ -364,7 +354,6 @@ class Wave1B909Tests(unittest.TestCase):
             new_mod.write_text("# new module\n", encoding="utf-8")
             status = _git(repo, "status", "--porcelain", "--untracked-files=all").stdout
             self.assertIn(".chaos-engine/runtime/new_mod.py", status)
-
 
 class Wave1B901And902Tests(unittest.TestCase):
     def test_mempalace_file_and_broken_symlink_collisions_set_aside_before_cli(self) -> None:
@@ -513,7 +502,6 @@ class Wave1B901And902Tests(unittest.TestCase):
             self.assertEqual(1, tmux_out.count("Source"))
             self.assertEqual(1, tmux_out.count("Commit"))
             self.assertEqual(1, tmux_out.count("Check project"))
-
 
 if __name__ == "__main__":
     unittest.main()

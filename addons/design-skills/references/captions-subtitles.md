@@ -21,7 +21,6 @@ requirement, not an option.
 | Gap between cues | 2 frames or more, or none |
 | Sync | within 100 ms of the spoken word |
 
-
 ## Captions as overlay (talking-head / launch)
 
 Captions are an **overlay composited on top of the film**, not a reserved

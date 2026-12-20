@@ -29,7 +29,6 @@ PLATFORM_CAPS: dict[str, int] = {
     "newsletter": 0,  # no hard cap — depends on provider
 }
 
-
 def detect_mojibake(text: str) -> list[str]:
     """Detect double-encoded or mis-decoded UTF-8 in *text*.
 
@@ -60,7 +59,6 @@ def detect_mojibake(text: str) -> list[str]:
 
     return findings
 
-
 def _has_rtl(text: str) -> bool:
     """Return True if *text* contains any RTL characters."""
     rtl_ranges = [
@@ -75,7 +73,6 @@ def _has_rtl(text: str) -> bool:
                 return True
     return False
 
-
 def _has_ltr(text: str) -> bool:
     """Return True if *text* contains any LTR (non-whitespace C1) characters."""
     has_ltr = False
@@ -88,13 +85,11 @@ def _has_ltr(text: str) -> bool:
             has_ltr = True
     return has_ltr
 
-
 def detect_mixed_rtl_ltr(text: str) -> list[str]:
     """Return findings when text mixes RTL and LTR scripts."""
     if _has_rtl(text) and _has_ltr(text):
         return ["rtl-ltr-direction: mixed RTL and LTR scripts detected"]
     return []
-
 
 def detect_bilingual_punctuation_bugs(text: str) -> list[str]:
     """Flag Arabic questions ending with ASCII '?' instead of Arabic '؟'."""
@@ -105,7 +100,6 @@ def detect_bilingual_punctuation_bugs(text: str) -> list[str]:
                 f"arabic-ascii-question-mark: line {idx} ends an Arabic question with ASCII '?' instead of '؟'"
             )
     return findings
-
 
 def validate_voice_profile(
     profile: dict,
@@ -164,7 +158,6 @@ def validate_voice_profile(
                 findings.append(f"voice-profile-banned-opener: opening line starts with banned opener '{phrase}'")
 
     return findings
-
 
 def preflight_post(
     text: str,
@@ -238,7 +231,6 @@ def preflight_post(
 
     status = "PASS" if not findings else "FAIL"
     return {"status": status, "findings": findings, "hold": "awaiting-owner"}
-
 
 def validate_schedule(
     *,
@@ -330,7 +322,6 @@ def validate_schedule(
     owner_local = sched_utc.astimezone(local_tz).isoformat()
     return _pack(status, owner_zone=local_zone, owner_local=owner_local)
 
-
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description="Post preflight for owned-channel comms")
@@ -403,7 +394,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Hold: {result['hold']}")
 
     return 1 if result["status"] == "FAIL" else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

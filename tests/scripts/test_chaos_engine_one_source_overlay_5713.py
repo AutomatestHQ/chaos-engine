@@ -22,10 +22,8 @@ INSTALL = installer_entry(ROOT, "install.py")
 INVENTORY = ROOT / "scripts/ci/skill_inventory.py"
 OVERLAY_TEMP = ROOT / "scripts/ci/overlay_in_temp.py"
 
-
 def _copy_origin_tree(destination: Path) -> None:
     copy_checkout(ROOT, destination, ignore=_ignore_repo_copy)
-
 
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
@@ -34,7 +32,6 @@ def load(path: Path, name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class OneSourceOverlayTests(unittest.TestCase):
     @classmethod
@@ -246,7 +243,6 @@ class OneSourceOverlayTests(unittest.TestCase):
         self.assertIn("<packaging>pom</packaging>", text)
         self.assertIn("reactor aggregator", text)
 
-
 class OriginTreeCopyTests(unittest.TestCase):
     def test_root_temp_directory_is_left_out_of_the_origin_copy(self):
         """A live repo-root tmp directory must not be copied. Nested tmp names stay."""
@@ -260,7 +256,6 @@ class OriginTreeCopyTests(unittest.TestCase):
                 _copy_origin_tree(copied)
                 self.assertTrue((copied / "tests" / nested_name).is_dir(), nested_name)
                 self.assertFalse((copied / root_name).exists(), root_name)
-
 
 if __name__ == "__main__":
     unittest.main()

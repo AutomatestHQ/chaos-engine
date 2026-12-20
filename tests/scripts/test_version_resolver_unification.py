@@ -25,20 +25,17 @@ from runtime.version_resolver import (  # noqa: E402
     resolve_version,
 )
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def _commit(sha: str, stamp: str, parents: list[str] | None = None) -> dict:
     document: dict = {"sha": sha, "commit": {"committer": {"date": stamp}, "author": {"date": stamp}}, }
     if parents is not None:
         document["parents"] = [{"sha": parent} for parent in parents]
     return document
-
 
 class _Response:
     def __init__(self, payload: object, link: str = ""):
@@ -53,7 +50,6 @@ class _Response:
 
     def read(self, _limit=None):
         return self._raw
-
 
 class PrecedenceTest(unittest.TestCase):
     def test_five_tiers_and_offline_label(self):
@@ -102,7 +98,6 @@ class PrecedenceTest(unittest.TestCase):
             self.assertEqual("Bearer secret-token", seen["auth"])
             self.assertIn(resolved.source, {"remote-github", "offline-fallback"})
 
-
 class RemoteWalkTest(unittest.TestCase):
     def test_bearer_pagination_and_24h_lookback(self):
         bootstrap = _load("ce_bootstrap_579", installer_entry(ROOT, "bootstrap.py"))
@@ -148,7 +143,6 @@ class RemoteWalkTest(unittest.TestCase):
             version = bootstrap.derive_remote_commit_version("ShaftHQ/chaos-engine", sha, fetcher=fetcher)
         self.assertEqual("1.20261205.0", version)
 
-
 class CeVersionReadTest(unittest.TestCase):
     def test_read_prefers_manifest_over_stale_version_file(self):
         ce_version = _load("ce_version_579", ROOT / "scripts" / "ci" / "ce_version.py")
@@ -184,7 +178,6 @@ class CeVersionReadTest(unittest.TestCase):
                 os.environ.pop("CHAOS_ENGINE_OFFLINE", None)
                 ce_version.resolve_effective_version(ROOT)
             self.assertTrue(rv.call_args.kwargs["allow_remote"])
-
 
 if __name__ == "__main__":
     unittest.main()

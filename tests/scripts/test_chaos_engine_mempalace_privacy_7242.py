@@ -17,13 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 CE = ROOT
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class MempalacePrivacyTests(unittest.TestCase):
     @classmethod
@@ -98,7 +96,6 @@ class MempalacePrivacyTests(unittest.TestCase):
             self.assertEqual({"email", "money", "terms"}, set(compiled))
             self.assertTrue(compiled["terms"].search("met person999 today"))
             self.assertIsNone(compiled["terms"].search("person9999"))
-
 
 if __name__ == "__main__":
     unittest.main()

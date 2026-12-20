@@ -20,7 +20,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, installer_root, runtime_root  # noqa: E402
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -30,18 +29,15 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 INSTALL = load(installer_entry(ROOT, "install.py"), "install_config_install")
 BOOTSTRAP = load(installer_entry(ROOT, "bootstrap.py"), "install_config_bootstrap")
 CONFIG = load(runtime_root(ROOT) / "install_config.py", "install_config_runtime")
-
 
 def _flags(parser) -> set[str]:
     found: set[str] = set()
     for action in parser._actions:
         found.update(action.option_strings)
     return found
-
 
 class FlagParityTests(unittest.TestCase):
     def test_parsers_differ_only_by_repository(self):
@@ -118,7 +114,6 @@ class FlagParityTests(unittest.TestCase):
             self.assertEqual("installed", result["status"])
             document = json.loads((project / ".chaos-engine-state" / "bundle-options.json").read_text(encoding="utf-8"))
             self.assertIs(False, document["enabled"]["mempalace"])
-
 
 class PrecedenceTests(unittest.TestCase):
     def test_flag_beats_env_beats_local_beats_project_beats_user(self):
@@ -342,7 +337,6 @@ class PrecedenceTests(unittest.TestCase):
             flagged = CONFIG.resolve_config(project, args=args, environ={"CHAOS_ENGINE_CONFIG_HOME": str(home)})
             self.assertEqual("cli", flagged.sources[row.key])
 
-
 class PathAllowlistTests(unittest.TestCase):
     def test_no_new_path_home_outside_user_paths(self):
         allow: set[str] = set()
@@ -416,7 +410,6 @@ class PathAllowlistTests(unittest.TestCase):
         fake_temp = types.ModuleType("ce_fake_temp_mod")
         fake_temp.__file__ = str(Path(tempfile.gettempdir()) / "consumer" / "mod.py")
         self.assertTrue(conftest_mod._module_from_temp(fake_temp, conftest_mod._temp_prefixes()))
-
 
 if __name__ == "__main__":
     unittest.main()

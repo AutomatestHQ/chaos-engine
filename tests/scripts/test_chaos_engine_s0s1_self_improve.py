@@ -21,14 +21,12 @@ ensure_import_path(ROOT)
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 SILENT_DOC = references_root(ROOT) / "execution-workflows.md"
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class S0S1SelfImproveTests(unittest.TestCase):
     @classmethod
@@ -217,7 +215,6 @@ class S0S1SelfImproveTests(unittest.TestCase):
         self.assertEqual(0, completed.returncode, msg=completed.stderr)
         payload = json.loads(completed.stdout)
         self.assertEqual("learning-metrics", payload["kind"])
-
 
 if __name__ == "__main__":
     unittest.main()

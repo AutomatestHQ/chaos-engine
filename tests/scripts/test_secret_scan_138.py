@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root  # noqa: E402
 CREDENTIAL = 'password = "p@ssw0rd-value"'  # nosec B105 - synthetic test value
 
-
 def _load(name: str):
     path = rules_root(ROOT) / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"ce_{name}_138", path)
@@ -22,7 +21,6 @@ def _load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(  # nosec B603 B607 - fixed git argv on a temp fixture, no shell
         ["git", "-c", "user.email=t@example.com", "-c", "user.name=Tester", *args],
@@ -31,7 +29,6 @@ def _git(cwd: Path, *args: str) -> None:
         capture_output=True,
         text=True,
     )
-
 
 class SecretAssignmentTest(unittest.TestCase):
     def setUp(self):
@@ -205,7 +202,6 @@ class SecretAssignmentTest(unittest.TestCase):
             result = self.rules.evaluate_secrets_text(line, kind="commit")
             self.assertIn("password-in-commit", result["hits"], line)
 
-
 class RemovedCommitLineTest(unittest.TestCase):
     def test_add_then_delete_does_not_stay_red(self):
         boundary = _load("operation_boundary")
@@ -226,10 +222,8 @@ class RemovedCommitLineTest(unittest.TestCase):
             _git(root, "commit", "-q", "-m", "remove secret")
             self.assertEqual([], boundary.committed_secret_failures(root))
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class CredentialFillFalsePositiveTest(unittest.TestCase):
     def test_git_credential_fill_python_parsing_is_allowed(self):

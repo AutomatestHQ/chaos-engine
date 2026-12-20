@@ -17,7 +17,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import runtime_root, skills_root  # noqa: E402
 
-
 def _load(path: Path, name: str):
     """Load a sibling script by path, never by import from another stream."""
     spec = importlib.util.spec_from_file_location(name, path)
@@ -26,13 +25,10 @@ def _load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 TIP = _load(skills_root(ROOT) / "local-agency/scripts/tip_preflight.py", "ce_tip_preflight_341", )
-
 
 def _git(root: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
-
 
 def _make_repo(tmp_path: Path) -> Path:
     """Build a temp git checkout with an in-sync installed harness map."""
@@ -56,25 +52,20 @@ def _make_repo(tmp_path: Path) -> Path:
     _git(root, "commit", "-m", "initial")
     return root
 
-
 def _commit_note(root: Path, text: str) -> None:
     (root / "notes.md").write_text(text, encoding="utf-8")
     _git(root, "add", "notes.md")
     _git(root, "commit", "-m", "notes baseline")
 
-
 def _stage_note(root: Path, text: str) -> None:
     (root / "notes.md").write_text(text, encoding="utf-8")
     _git(root, "add", "notes.md")
 
-
 def _is_map_failure(failure: str) -> bool:
     return "harness-map.md is stale" in failure and "python3 chaos-engine/runtime/harness_map.py --write" in failure
 
-
 def _is_repo_only_failure(failure: str) -> bool:
     return "repo-only" in failure
-
 
 class TestMapDrift:
     def test_stale_harness_map_fails_before_push(self, tmp_path):
@@ -133,7 +124,6 @@ class TestMapDrift:
 
         assert any(_is_map_failure(f) for f in failures), failures
 
-
 class TestPreservedChecks:
     def test_b607_still_reported(self, tmp_path):
         root = _make_repo(tmp_path)
@@ -142,7 +132,6 @@ class TestPreservedChecks:
         failures = TIP.preflight_failures(root, ["bare.py"])
 
         assert any("B607" in f for f in failures), failures
-
 
 class TestRepoOnlyCommands:
     def test_added_uninstalled_command_fails(self, tmp_path):
@@ -200,12 +189,10 @@ class TestRepoOnlyCommands:
 
         assert any(_is_repo_only_failure(f) and "tools/missing.py" in f for f in failures), failures
 
-
 def _pin_origin_main(root: Path) -> None:
     _git(root, "branch", "-M", "main")
     _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
     _git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-
 
 class TestCommittedTip:
     def test_committed_uninstalled_command_fails_on_a_clean_tree(self, tmp_path):
@@ -228,7 +215,6 @@ class TestCommittedTip:
 
         assert not [f for f in failures if _is_repo_only_failure(f)], failures
 
-
 class TestGitDiffUnavailable:
     def test_missing_git_diff_fails_closed(self, tmp_path):
         root = tmp_path / "plain"
@@ -238,7 +224,6 @@ class TestGitDiffUnavailable:
         failures = TIP.preflight_failures(root, ["notes.md"])
 
         assert any("git diff unavailable" in f for f in failures), failures
-
 
 def test_root_layout_inventory_and_skill_catalog_preflight(tmp_path):
     import json
@@ -286,7 +271,6 @@ def test_root_layout_inventory_and_skill_catalog_preflight(tmp_path):
         else:
             assert TIP.skill_catalog_failures(cat_repo, ["skills/explore/SKILL.md"]) == []
             assert TIP.census_failures(cat_repo, ["runtime/explore.py"]) == []
-
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__]))

@@ -83,11 +83,9 @@ PIPELINE_STAGES: tuple[dict[str, object], ...] = (
     {"stage": 12, "name": "Vulkan CAS + 16-Bit Deband + Broadcast Voice", "tool": "deepfilternet3", "vram_gb": 1.2, "unload": True},
 )
 
-
 def _norm(name: str) -> str:
     key = re.sub(r"[\s_]+", "-", name.strip().casefold())
     return _ALIASES.get(name.strip().casefold(), _ALIASES.get(key, key))
-
 
 def audit_licenses(tools: list[str], *, strict: bool = False) -> tuple[int, dict[str, object]]:
     allowed, denied, unknown = [], [], []
@@ -102,10 +100,8 @@ def audit_licenses(tools: list[str], *, strict: bool = False) -> tuple[int, dict
     rc = 2 if denied else (1 if (strict and unknown) else 0)
     return rc, {"status": "DENY" if denied else ("UNKNOWN" if rc else "ALLOW"), "allowed": allowed, "denied": denied, "unknown": unknown}
 
-
 def _png_chunk(tag: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
 
 def generate_hald_png(out: Path, *, level: int = 8) -> dict[str, object]:
     if level < 2 or level > 16:
@@ -139,7 +135,6 @@ def generate_hald_png(out: Path, *, level: int = 8) -> dict[str, object]:
         "oklch_preset": {"highlights": -35, "shadows": 28, "blacks": -12, "dehaze": 14, "clarity": 16, "texture": 12, "vibrance": 18},
     }
 
-
 def emit_effectcraft_rig(out: Path | None = None) -> dict[str, object]:
     rig = {
         "schema": "effectcraft.ectemplate/v1",
@@ -155,7 +150,6 @@ def emit_effectcraft_rig(out: Path | None = None) -> dict[str, object]:
         out.write_text(json.dumps(rig, indent=2) + "\n", encoding="utf-8")
     return rig
 
-
 VOICE_ISOLATION_STAGES: tuple[dict[str, object], ...] = (
     {"stage": 1, "name": "NARA-WPE Late-Reverb Dereverberation", "tool": "nara-wpe", "params": {"size": 2048, "shift": 512, "delay": 3, "taps": 18}, "vram_gb": 0.0},
     {"stage": 2, "name": "Chunked MossFormer2_SE_48K Enhancement", "tool": "mossformer2", "params": {"window_s": 15, "sample_rate_hz": 48000}, "vram_gb": 2.4},
@@ -169,7 +163,6 @@ VOICE_ISOLATION_STAGES: tuple[dict[str, object], ...] = (
     {"stage": 10, "name": "Two-Pass Linear -14.0 LUFS / -1.5 dBTP 192 kHz Alimiter", "tool": "filmcraft", "params": {"lufs": -14.0, "dbtp": -1.5, "oversample_khz": 192, "level": 0}, "vram_gb": 0.0},
 )
 
-
 def check_raw_source_lock(source_path: str, *, pipeline_rendered: bool = False) -> tuple[int, dict[str, object]]:
     normalized = str(source_path or "").strip().replace("\\", "/")
     if not normalized:
@@ -179,7 +172,6 @@ def check_raw_source_lock(source_path: str, *, pipeline_rendered: bool = False) 
     locked_ok = not pipeline_rendered and not in_output
     reason = "" if locked_ok else ("pipeline_rendered=true" if pipeline_rendered else "rendered output/ path rejected")
     return (0 if locked_ok else 2), {"ok": locked_ok, "source": source_path, "reason": reason}
-
 
 def plan_pipeline(vram_gb: float = 6.0, *, stack: str = "artcraft") -> tuple[int, dict[str, object]]:
     peak = max(float(s["vram_gb"]) for s in PIPELINE_STAGES)
@@ -199,7 +191,6 @@ def plan_pipeline(vram_gb: float = 6.0, *, stack: str = "artcraft") -> tuple[int
         "voice_isolation_stages": list(VOICE_ISOLATION_STAGES),
     }
 
-
 def qc_metrics(*, facial_key_ire: float, blacks_ire: float, skin_angle_deg: float, lufs: float, true_peak_dbtp: float, vram_peak_gb: float) -> tuple[int, dict[str, object]]:
     checks = {
         "facial_key_ire": 60.0 <= facial_key_ire <= 68.0,
@@ -211,7 +202,6 @@ def qc_metrics(*, facial_key_ire: float, blacks_ire: float, skin_angle_deg: floa
     }
     ok = all(checks.values())
     return (0 if ok else 1), {"ok": ok, "checks": checks}
-
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Commercial-safe ArtCraft video restoration & relighting helper.")
@@ -259,7 +249,6 @@ def main(argv: list[str] | None = None) -> int:
         )
     print(json.dumps(payload, indent=2))
     return rc
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

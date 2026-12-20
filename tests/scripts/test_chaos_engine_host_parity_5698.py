@@ -26,7 +26,6 @@ def _module_text(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from tests.scripts.overlay_in_temp import lazy_session_overlay  # noqa: E402
 
@@ -44,7 +43,6 @@ VENDOR_SKILLS = (vendor_root(ROOT) / "caveman/skills/caveman", vendor_root(ROOT)
 # Contract markers that must not be copied into thin adapters.
 CONTRACT_MARKERS = ("## Iron laws", "### Ethical conduct", "EC1: Tell the truth", "## Operating contract", )
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -53,7 +51,6 @@ def load(path: Path, name: str):
         raise ImportError(f"unable to load {path}")
     spec.loader.exec_module(module)
     return module
-
 
 def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
     """Parse `| name | kind | family | path | description |` rows from render_brain_catalog."""
@@ -71,7 +68,6 @@ def catalog_rows(skill_text: str) -> dict[str, dict[str, str]]:
             continue
         rows[name] = {"description": description, "path": path}
     return rows
-
 
 class HostParity5698Tests(unittest.TestCase):
     @classmethod
@@ -226,7 +222,6 @@ class HostParity5698Tests(unittest.TestCase):
             self.assertIsNotNone(error)
             self.assertIn("duplicates the project instruction block", error)
 
-
 class HostParity5780AndMatrixTests(unittest.TestCase):
     """Consolidated #5780-#5785 and conformance-matrix host parity checks."""
 
@@ -323,7 +318,6 @@ class HostParity5780AndMatrixTests(unittest.TestCase):
         enumerated = set(hosts.host_routes())
         self.assertTrue(enumerated and any(h in enumerated for h in matrix_ids))
         self.assertEqual([], sorted(h for h in enumerated if h not in matrix_ids))
-
 
 if __name__ == "__main__":
     unittest.main()

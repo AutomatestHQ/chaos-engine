@@ -25,7 +25,6 @@ PII_PATTERNS = (
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
 )
 
-
 def test_secure_by_design_addon_discovered_and_opt_in() -> None:
     found = addon_catalog.discover(REPO_ROOT)
     assert "secure-by-design" in found
@@ -35,7 +34,6 @@ def test_secure_by_design_addon_discovered_and_opt_in() -> None:
     manifest = entry["manifest"]
     assert manifest["router"] == "SKILL.md"
     assert (ADDON_ROOT / "SKILL.md").is_file()
-
 
 def test_secure_by_design_skills_reachable_and_sanitized() -> None:
     router_text = (ADDON_ROOT / "SKILL.md").read_text(encoding="utf-8")

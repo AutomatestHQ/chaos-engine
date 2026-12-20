@@ -19,13 +19,11 @@ TEMPLATE = ROOT / "shaft-engine/src/main/resources/examples/tools/git-hooks"
 LEAK_VALUE = "Sup3rSecretAccessKey99"  # nosec B105 - synthetic test value
 GIT = shutil.which("git") or "git"
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def run(cwd: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t",
@@ -33,11 +31,9 @@ def run(cwd: Path, *args: str, stdin: str | None = None) -> subprocess.Completed
     return subprocess.run(  # nosec B603 - fixed git argv in a temp repo
         [GIT, *args], cwd=cwd, input=stdin, capture_output=True, text=True, env=env)
 
-
 def report_with(value: str) -> str:
     blob = base64.b64encode(f'{{"accessKey":"{value}"}}'.encode()).decode()
     return f'<html><script>d("data/attachments/a.txt","{blob}")</script></html>'
-
 
 class SecretGuardTestCase(unittest.TestCase):
     def setUp(self):
@@ -59,7 +55,6 @@ class SecretGuardTestCase(unittest.TestCase):
     def guard_cli(self, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
         return subprocess.run(  # nosec B603 B607 - the interpreter running these tests
             [sys.executable, str(GUARD), *args], cwd=self.repo, input=stdin, capture_output=True, text=True)
-
 
 class FindingsTest(SecretGuardTestCase):
     def test_known_value_inside_a_renamed_report_blob_is_found_without_echo(self):
@@ -101,7 +96,6 @@ class FindingsTest(SecretGuardTestCase):
 
     def test_a_broken_report_blob_is_skipped(self):
         self.assertEqual([], self.guard.findings("a.txt", b'd("x","' + b"A" * 17 + b'")', set(), []))
-
 
 class PushRulesTest(SecretGuardTestCase):
     def test_direct_push_to_main_is_refused_and_deletes_are_skipped(self):
@@ -163,7 +157,6 @@ class PushRulesTest(SecretGuardTestCase):
             self.assertIn("no direct push to refs/heads/main", msg)
             self.assertIn("CHAOS_ALLOW_MAIN_PUSH=1", msg)
             self.assertIn(".secret-guard-allow-main", msg)
-
 
 class CommandLineTest(SecretGuardTestCase):
     def test_staged_clean_file_passes_and_staged_report_is_blocked(self):
@@ -251,7 +244,6 @@ class CommandLineTest(SecretGuardTestCase):
         blocked = self.guard_cli("--push", stdin=f"refs/heads/feature {head} refs/heads/feature {remote}\n")
         self.assertEqual(1, blocked.returncode)
         self.assertIn("evidence.txt", blocked.stderr)
-
 
     def test_push_blocks_an_unpublished_secret_the_tip_removed(self):
         base = run(self.repo, "rev-parse", "HEAD").stdout.strip()
@@ -355,7 +347,6 @@ class CommandLineTest(SecretGuardTestCase):
                     self.assertEqual(1, res.returncode)
                     self.assertIn("secret_guard BLOCKED", res.stderr)
                     self.assertIn("values not shown", res.stderr)
-
 
 class HookInstallTest(SecretGuardTestCase):
     def setUp(self):
@@ -559,9 +550,7 @@ class HookInstallTest(SecretGuardTestCase):
             (root / ".gitleaks.toml").write_text("not = [valid toml\n", encoding="utf-8")
             self.assertEqual({"paths": [], "regexes": []}, self.guard._load_gitleaks_allowlist(root))
 
-
 # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_shaft_template_ships_the_same_guard_and_hooks.
-
 
 if __name__ == "__main__":
     unittest.main()

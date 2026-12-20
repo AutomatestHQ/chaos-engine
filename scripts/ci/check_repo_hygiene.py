@@ -57,7 +57,6 @@ from hygiene_checks import (  # noqa: E402
     unencoded_file_io,
 )
 
-
 LINE_CEILING = 1700
 # Shrink-only ratchet for legacy >1700-line modules under harness/runtime and harness/hooks (#1010).
 _LEGACY_LINE_CEILINGS = {
@@ -190,6 +189,7 @@ BUNDLE_CAP = 9500
 # 2026-12-20 (Wave 2 fence follow-up): Measured census 20725618, 12430 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; env option walk closes the remaining chdir bypass).
 # 2026-12-21 (Wave 2 merge of main): Measured census 20731901, 6147 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; compacted machine-read env registry).
 # 2026-12-21 (main-checkout fence flag order): Measured census 20732547, 5501 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; deny retargeted restore regardless of --git-dir order).
+# 2026-12-21 (open-issue mega shrink): Measured census 20725946, 12102 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; collapsed repeated blank lines).
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -331,7 +331,6 @@ FORBIDDEN_EXACT_PATHS = (
     "scripts/ci/test_env_doctor.py",
 )
 
-
 def bundle_bytes(root: Path) -> int:
     """Bytes of ``tool.py entry --full`` stdout plus bot-entry.md and AGENTS.md."""
     root = Path(root)
@@ -349,7 +348,6 @@ def bundle_bytes(root: Path) -> int:
         except OSError:
             continue
     return total
-
 
 def _entry_stdout_bytes(root: Path) -> int:
     env = os.environ.copy()
@@ -381,7 +379,6 @@ def _entry_stdout_bytes(root: Path) -> int:
     except (OSError, subprocess.SubprocessError):
         return 0
     return len(completed.stdout or b"")
-
 
 def invariant_problems(root: Path) -> list[str]:
     """Missing required phrases, and forbidden phrases in any other always-loaded file."""
@@ -415,7 +412,6 @@ def invariant_problems(root: Path) -> list[str]:
                 if re.search(str(pattern), body):
                     problems.append(f"{name}: {relative} matches {pattern}")
     return problems
-
 
 def line_ceiling(root: Path) -> list[str]:
     """Root ``*.py``, ``tool_entry(root)``, plus ``*.py`` under runtime/ and hooks/ (harness/ or flat) over ceiling.
@@ -460,7 +456,6 @@ def line_ceiling(root: Path) -> list[str]:
         failing.append(relative)
     return failing
 
-
 def _dir_is_gitignored_only(root: Path, candidate: Path) -> bool:
     """True when candidate is untracked and gitignored in a git checkout (#753)."""
     if not candidate.is_dir() or not (root / ".git").exists():
@@ -483,7 +478,6 @@ def _dir_is_gitignored_only(root: Path, candidate: Path) -> bool:
         check=False,
     )
     return untracked_non_ignored.returncode == 0 and not untracked_non_ignored.stdout.strip()
-
 
 def purity_failures(root: Path) -> list[str]:
     """Legacy skill directories, dated lesson rules, and duplicate scripts."""
@@ -526,7 +520,6 @@ def purity_failures(root: Path) -> list[str]:
                     failing.append(rel)
     return failing
 
-
 def size_failures(
     root: Path,
     *,
@@ -561,7 +554,6 @@ def size_failures(
         failures.append(f"bytes: {total} > {byte_cap}")
     return failures
 
-
 # Skill, docs, catalog, and harness-index diffs do not need the installer matrix or Core.
 _HEAVY_SKIP_EXACT = frozenset(
     {
@@ -572,9 +564,7 @@ _HEAVY_SKIP_EXACT = frozenset(
     }
 )
 
-
 _HEAVY_SKIP_PREFIXES = ("harness/skills/", "docs/brand/", "docs/assets/", "docs/guides/", "docs/reference/")
-
 
 def schedule_heavy_jobs(paths: list[str]) -> bool:
     """True when a diff should run the Core matrix.
@@ -595,7 +585,6 @@ def schedule_heavy_jobs(paths: list[str]) -> bool:
             continue
         return True
     return False
-
 
 def tracked_file_delta(root: Path, base: str | None = None) -> str:
     """Added and removed paths versus the base. Not a hygiene failure."""
@@ -631,7 +620,6 @@ def tracked_file_delta(root: Path, base: str | None = None) -> str:
             removed += 1
     return f"tracked_file_delta: +{added} -{removed} vs {ref}"
 
-
 def _latest_size_cap_comment_block(root: Path) -> list[str]:
     """Return comment lines from the last dated entry above SIZE_CAP (or all contiguous comments)."""
     script = Path(root) / "scripts" / "ci" / "check_repo_hygiene.py"
@@ -653,7 +641,6 @@ def _latest_size_cap_comment_block(root: Path) -> list[str]:
     )
     return ordered[last_dated:]
 
-
 def size_cap_comment_failures(
     root: Path, total_bytes: int, byte_cap: int = SIZE_CAP
 ) -> list[str]:
@@ -671,7 +658,6 @@ def size_cap_comment_failures(
                     f"size_cap_comment: stated slack {int(raw)} != live size_slack {live_slack}"
                 )
     return failures
-
 
 def duplicate_test_stem_findings(
     root: Path, *, max_bytes_per_test: int = 1800
@@ -708,7 +694,6 @@ def duplicate_test_stem_findings(
         "high_boilerplate": high_boilerplate,
     }
 
-
 def size_cap_bump_failures(
     root: Path, byte_cap: int = SIZE_CAP, base_cap: int = _BASELINE_SIZE_CAP
 ) -> list[str]:
@@ -725,7 +710,6 @@ def size_cap_bump_failures(
     if stem_info["consolidated_reintroduced"]:
         failures.append(f"size_cap_bump: consolidated redundant tests exist: {stem_info['consolidated_reintroduced']}")
     return failures
-
 
 def quarantine_audit(root: Path) -> tuple[int, list[str]]:
     """Count active entries in tests/scripts/quarantine.txt and flag untagged additions."""
@@ -752,7 +736,6 @@ def quarantine_audit(root: Path) -> tuple[int, list[str]]:
         if not (has_tag or section_has_issue):
             failures.append(f"quarantine.txt:{lineno}: missing # issue-NNN tag on {entry}")
     return count, failures
-
 
 def main(argv: list[str] | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -862,7 +845,6 @@ def main(argv: list[str] | None = None) -> int:
         exit_code = 1
         print("bootstrap_sync: drift; run python3 scripts/ci/build_bootstrap.py --check")
     return exit_code
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

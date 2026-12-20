@@ -26,7 +26,6 @@ import runtime.explore as explore  # noqa: E402
 import runtime.stores as stores  # noqa: E402
 import runtime.user_overlay as user_overlay  # noqa: E402
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -36,12 +35,10 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 def _init_git_repo(repo: Path) -> None:
     subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.email", "dev@example.com"], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.name", "Dev"], cwd=repo, check=True, capture_output=True)
-
 
 def _xml_dep(group: str, artifact: str, version: str, scope: str = "") -> str:
     parts = [
@@ -54,7 +51,6 @@ def _xml_dep(group: str, artifact: str, version: str, scope: str = "") -> str:
         parts.append(f"      <scope>{scope}</scope>")
     parts.append("    </dependency>")
     return "\n".join(parts)
-
 
 def _create_multi_ecosystem_repo(repo: Path) -> None:
     repo.mkdir(parents=True, exist_ok=True)
@@ -157,7 +153,6 @@ def _create_multi_ecosystem_repo(repo: Path) -> None:
 
     subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
     subprocess.run(["git", "commit", "-qm", "init polyglot repo"], cwd=repo, check=True, capture_output=True)
-
 
 def test_897_discovery_curriculum_lint_bidirectional_and_untracked_hygiene(tmp_path: Path) -> None:
     repo = tmp_path / "polyglot"
@@ -263,7 +258,6 @@ def test_897_discovery_curriculum_lint_bidirectional_and_untracked_hygiene(tmp_p
     )
     assert cli.returncode == 0 and "billing-jvm" in cli.stdout
 
-
 def test_897_and_892_first_prompt_4pillar_and_stale_technology_self_heal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = tmp_path / "heal-repo"
     repo.mkdir()
@@ -317,7 +311,6 @@ def test_897_and_892_first_prompt_4pillar_and_stale_technology_self_heal(tmp_pat
     assert "dsl" in rep_drift["healed"]
     assert (wiki / "technology" / "test-automation" / "pytest.md").is_file()
     assert domain_technology.technology_drift_status(repo)["needs_heal"] is False
-
 
 def test_892_transactional_chaosbrain_writeback_dedupe_and_rollback(tmp_path: Path) -> None:
     repo = tmp_path / "wb-repo"
@@ -389,7 +382,6 @@ def test_892_transactional_chaosbrain_writeback_dedupe_and_rollback(tmp_path: Pa
     )
     assert wb_cli.returncode == 0 and json.loads(wb_cli.stdout)["ok"] is True
 
-
 def test_897_additional_ecosystems_and_stubbed_scout_transport(tmp_path: Path) -> None:
     repo = tmp_path / "extra-eco"
     (repo / "rust-svc").mkdir(parents=True)
@@ -423,7 +415,6 @@ def test_897_additional_ecosystems_and_stubbed_scout_transport(tmp_path: Path) -
     assert "Official guide verified for tokio@1.42.0." in tokio_txt
     assert domain_vault.lint(repo) == []
 
-
 def test_6239_chaosbrain_heal_skips_protected_checkout(tmp_path: Path, monkeypatch) -> None:
     repo = tmp_path / "protected-repo"
     repo.mkdir()
@@ -436,7 +427,6 @@ def test_6239_chaosbrain_heal_skips_protected_checkout(tmp_path: Path, monkeypat
     assert not (repo / ".chaos-engine-user").exists()
     hooks_res = chaosbrain_heal.ensure_user_scope_project_hooks(repo)
     assert hooks_res["status"] == "skipped-protected"
-
 
 def test_retro_stage_only_and_external_brain_firewall(tmp_path: Path, monkeypatch) -> None:
     ext = tmp_path / "ext-brain"

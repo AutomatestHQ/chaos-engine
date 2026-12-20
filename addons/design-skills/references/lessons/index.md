@@ -1530,7 +1530,6 @@ L63 uses ASS Style/Name containing `Human` or inline `human=true` via
 A continuous karaoke fragment inside a human cue (dur &lt; 0.8 s) shipped past
 SIGN; template fix followed. Gate makes the miss fail closed.
 
-
 Shared helper: [`human_cue.py`](../../scripts/human_cue.py).
 
 <a id="less-css-grid-calc"></a>
@@ -2574,7 +2573,6 @@ band and description consistent.
 Uncaptioned speech shipped past phrase-only karaoke checks when ASR heard
 talking but human cues left a hole. Coverage against ASR is the gate. Doc must
 name the `human: true` JSON flag so H-DOC-CLAIM holds.
-
 
 Shared helper: [`human_cue.py`](../../scripts/human_cue.py).
 

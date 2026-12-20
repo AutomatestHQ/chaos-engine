@@ -14,11 +14,9 @@ from unittest import mock
 
 from runtime.repo_layout import evals_experiments_root, harness_root, references_root, runtime_root  # noqa: E402
 
-
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS_ROOT = evals_experiments_root(ROOT)
 QUESTIONS = EXPERIMENTS_ROOT / "retrieve-router" / "questions.json"
-
 
 def _load(name: str, relative: str):
     if relative.startswith("runtime/"):
@@ -33,7 +31,6 @@ def _load(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _project() -> Path:
     root = Path(tempfile.mkdtemp())
     package = root / "chaos-engine"
@@ -43,7 +40,6 @@ def _project() -> Path:
     runtime.mkdir()
     (runtime / "keep.py").write_text("def keep():\n    return 1\n", encoding="utf-8")
     return root
-
 
 class RetrieveRouterTest(unittest.TestCase):
     @classmethod
@@ -505,17 +501,14 @@ class RetrieveRouterTest(unittest.TestCase):
                     self.assertTrue(any(expected_substr in p for p in top3), (query, top3))
                     self.assertLess(elapsed_ms, 150.0, query)
 
-
 def _store_calls(calls: list[list[str]]) -> list[list[str]]:
     return [call for call in calls if _store_name(call)]
-
 
 def _store_name(argv: list[str]) -> str:
     for name in ("memory", "mempalace", "graphify"):
         if name in argv:
             return name
     return ""
-
 
 class FrozenRetrieveP0Test(unittest.TestCase):
     """Consolidated P0 retrieve eval: 60 frozen path:line questions and K1/K2/K3 arms."""
@@ -582,7 +575,6 @@ class FrozenRetrieveP0Test(unittest.TestCase):
                 self.assertGreaterEqual(sizes[0], sizes[1])
                 self.assertGreaterEqual(sizes[1], sizes[2])
                 self.assertTrue(all(scale[f]["within_budget"] for f in ("N", "4N", "16N")))
-
 
 if __name__ == "__main__":
     unittest.main()

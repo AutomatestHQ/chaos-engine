@@ -21,7 +21,6 @@ import repo_state_guard  # noqa: E402
 _ROOTS: list[Path] = []
 _BEFORE: dict[Path, dict] = {}
 
-
 def assign_test_sandbox(environ: dict[str, str], worker_id: str) -> str:
     """Each xdist worker gets its own sandbox and isolated HOME/XDG/ChaosEngine user roots (#6239, #934)."""
     sandbox = tempfile.mkdtemp(prefix=f"ce-test-sandbox-{worker_id}-")
@@ -47,7 +46,6 @@ def assign_test_sandbox(environ: dict[str, str], worker_id: str) -> str:
     environ["CHAOS_ENGINE_CACHE_DIR"] = str(cache / "chaos-engine")
     return sandbox
 
-
 def pytest_configure(config):
     os.environ.setdefault("CHAOS_ENGINE_STORE_REFRESH", "0")
     roots = repo_state_guard.checkout_roots(Path(__file__).resolve().parent)
@@ -63,7 +61,6 @@ def pytest_configure(config):
     for root in roots:
         _BEFORE[root] = repo_state_guard.snapshot(root)
 
-
 def pytest_sessionfinish(session, exitstatus):
     if hasattr(session.config, "workerinput"):
         return
@@ -75,7 +72,6 @@ def pytest_sessionfinish(session, exitstatus):
         session.config._repo_state_guard_problems = problems
         session.exitstatus = 1
 
-
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     problems = getattr(config, "_repo_state_guard_problems", None)
     if problems:
@@ -83,7 +79,6 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         terminalreporter.line("The test run mutated the invoking checkout:", red=True)
         for item in problems:
             terminalreporter.line(f"  {item}", red=True)
-
 
 # Port quarantine (#8065): tests that still depend on SHAFT_ENGINE-only modules or
 # fixtures are listed in quarantine.txt. File entries are not collected; node ids
@@ -93,10 +88,8 @@ def _quarantine():
     entries = [line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8").splitlines()]
     return [entry for entry in entries if entry]
 
-
 _Q = _quarantine()
 collect_ignore = [entry.rsplit("/", 1)[-1] for entry in _Q if "::" not in entry]
-
 
 def pytest_collection_modifyitems(config, items):
     import pytest

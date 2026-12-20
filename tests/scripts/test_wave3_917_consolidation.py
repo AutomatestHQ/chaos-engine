@@ -12,7 +12,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load(name: str, rel: str):
     spec = importlib.util.spec_from_file_location(name, ROOT / rel)
     assert spec is not None and spec.loader is not None
@@ -20,7 +19,6 @@ def _load(name: str, rel: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class TestWave3Consolidation917(unittest.TestCase):
     def test_req1_thin_copilot_pointer_single_testing_rule_and_legacy_strip(self) -> None:

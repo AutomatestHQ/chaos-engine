@@ -16,7 +16,6 @@ from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 HOSTS = ("grok", "cursor", "codex", "claude", "antigravity", "copilot")
 BLOCK_EVENTS = ("PreToolUse", "Stop")
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -25,7 +24,6 @@ def load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 def _strings(node: object) -> str:
     found: list[str] = []
@@ -42,7 +40,6 @@ def _strings(node: object) -> str:
 
     walk(node)
     return "\n".join(found)
-
 
 class CrossOsAndClientParityTests(unittest.TestCase):
     @classmethod

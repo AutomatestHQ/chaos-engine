@@ -607,16 +607,13 @@ They move here under
 - [Context firewall](../../harness/references/context-firewall.md) — research/explore subagent isolation; distillate only.
 - [Product-track self-improve](../../harness/skills/self-improve/references/product-track.md) — product issues/evals + ChaosGauge Learning Session playbook.
 
-
 - [Token budget modes](../../harness/references/token-budget-modes.md) — ultra-lean | balanced | deep.
-
 
 - [Host Parity Matrix v0](../../harness/references/host-parity-matrix.md) — five-host outcome matrix and measured gaps.
 - [Eval / parity fixtures](../../harness/references/harness-learn.md#eval--parity-fixture-suite) — cross-host CE policy fixture suite + failure ratchet.
 - [Harness eval suite](../../harness/references/harness-learn.md#harness-eval-suite) — capability + regression pass@k gate for harness PRs.
 
 - CE lessons 2026-11-02 (retired duplicate spec) — orchestrator/media/harness gates issue 7692–issue 7721. The surviving rules live under `rules/`.
-
 
 - [Install or upgrade ChaosEngine](../install.md)
 - [Canonical ChaosEngine entrypoint](../../harness/skills/chaos-engine/SKILL.md)

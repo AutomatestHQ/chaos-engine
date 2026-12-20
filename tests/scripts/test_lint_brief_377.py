@@ -13,7 +13,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -22,7 +21,6 @@ def load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 GATE = load("ce_delegation_lint_brief_377", hooks_root(ROOT) / "delegation_gate.py")
 
@@ -40,13 +38,11 @@ NO_EXPECT = "fenced command with no expect, should see, or exit 0 within the nex
 NO_BACKGROUND = "serve, dev server, watch, or npm start mentioned with no background instruction"
 NO_VERIFY = "no verify-before-done block naming a command"
 
-
 def _project(tmp_path: Path) -> Path:
     root = tmp_path / "proj"
     (root / "skills" / "chaos-engine").mkdir(parents=True)
     (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
     return root
-
 
 def _lint(path: Path) -> tuple[int, str, str]:
     out = io.StringIO()
@@ -56,7 +52,6 @@ def _lint(path: Path) -> tuple[int, str, str]:
         patch.setattr(sys, "stderr", err)
         code = GATE.main(["lint-brief", str(path)])
     return code, out.getvalue(), err.getvalue()
-
 
 def test_each_fixture_emits_only_its_warning(tmp_path: Path) -> None:
     fixtures = {
@@ -72,7 +67,6 @@ def test_each_fixture_emits_only_its_warning(tmp_path: Path) -> None:
         assert code == 0, err
         assert out.strip() == warning
 
-
 def test_complete_brief_is_silent(tmp_path: Path) -> None:
     path = tmp_path / "brief.md"
     path.write_text(HEADING + FENCE + SERVER + VERIFY, encoding="utf-8")
@@ -80,7 +74,6 @@ def test_complete_brief_is_silent(tmp_path: Path) -> None:
     assert code == 0, err
     assert out.strip() == ""
     assert err.strip() == ""
-
 
 def test_record_and_brief_ok_ignore_lint(tmp_path: Path) -> None:
     root = _project(tmp_path)

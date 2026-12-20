@@ -64,8 +64,6 @@ receipt. Do not pretend a README sentence is a substitute. Hosts that ignore
 SessionStart output still apply companions through entrypoint load.
 ChaosEngine selects ultra through every supported host adapter.
 
-
-
 ## SessionStart byte budget
 
 Also injects locators for heuristics (`.chaos-engine-state/heuristics/`),
@@ -229,7 +227,6 @@ to `stop_hook_active`.
 See [`hooks/guard.py`](../hooks/guard.py). The source repository pins the
 contract with `tests.scripts.test_chaos_engine_hook`. Adopters receive the
 same hook file through install.
-
 
 ## Session-identity tiers and resilience
 

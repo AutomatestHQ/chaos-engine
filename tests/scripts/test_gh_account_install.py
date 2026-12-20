@@ -12,12 +12,10 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 PIN = "2.106.0"
-
 
 def load_controller():
     spec = importlib.util.spec_from_file_location("chaos_engine_dependencies_gh", CONTROLLER)
@@ -26,7 +24,6 @@ def load_controller():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def _archive_bytes(system: str, version: str, payload: bytes) -> bytes:
     if system == "linux":
@@ -49,7 +46,6 @@ def _archive_bytes(system: str, version: str, payload: bytes) -> bytes:
     with zipfile.ZipFile(stream, "w") as archive:
         archive.writestr(member, payload)
     return stream.getvalue()
-
 
 class GitHubCliAccountInstallTest(unittest.TestCase):
     def test_platform_assets_are_argv_lists_and_present_gh_skips_download(self):

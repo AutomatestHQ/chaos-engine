@@ -17,20 +17,17 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, skills_root  # noqa: E402
 GUARD_PATH = hooks_root(ROOT) / "guard.py"
 REFLECTION_PATH = hooks_root(ROOT) / "reflection.py"
 SKILL = skills_root(ROOT) / "chaos-engine" / "SKILL.md"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class DeliveryWaste426(unittest.TestCase):
     def setUp(self) -> None:
@@ -108,7 +105,6 @@ class DeliveryWaste426(unittest.TestCase):
         self.assertIn("Reading, when reading is the work, is progress", decisions)
         self.assertIn("An exited process with no report is a stall", decisions)
         self.assertIn("Do not set --max-turns", decisions)
-
 
 if __name__ == "__main__":
     unittest.main()

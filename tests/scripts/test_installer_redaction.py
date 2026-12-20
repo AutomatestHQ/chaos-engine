@@ -14,7 +14,6 @@ import unittest.mock
 import urllib.parse
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -22,7 +21,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry  # noqa: E402
-
 
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -32,11 +30,9 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 BOOTSTRAP = _load("chaos_engine_bootstrap_redact", installer_entry(ROOT, "bootstrap.py"))
 
 ASK = "Ask the user before opening or updating an upstream issue or PR, or pushing."
-
 
 def _secrets() -> list[str]:
     """More than 200 secrets and home paths. Benign words are not in this list."""
@@ -64,7 +60,6 @@ def _secrets() -> list[str]:
         found.append(f"envsecret{index}{'Q' * 16}")
     found.append("ClientMarkerZZZunique")
     return found
-
 
 class RedactionTests(unittest.TestCase):
     def test_fuzz_secrets_absent_from_artifacts_and_url(self) -> None:
@@ -221,7 +216,6 @@ class RedactionTests(unittest.TestCase):
         self.assertIn("hidden", cause)
         self.assertIn("name", cause)
 
-
 class tempfile_project:  # noqa: N801 - small context helper, not a test.
     def __enter__(self) -> Path:
         import tempfile
@@ -231,7 +225,6 @@ class tempfile_project:  # noqa: N801 - small context helper, not a test.
 
     def __exit__(self, *_args) -> None:
         self._tmp.cleanup()
-
 
 if __name__ == "__main__":
     unittest.main()

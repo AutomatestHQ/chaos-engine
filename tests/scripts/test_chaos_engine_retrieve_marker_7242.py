@@ -12,13 +12,11 @@ from runtime.repo_layout import tool_entry  # noqa: E402
 CE = ROOT
 STUB = ("from pathlib import Path\n" "def retrieved_since(project, since):\n" "    marker = Path(project) / 'retrieved'\n" "    return marker.is_file() and float(marker.read_text()) >= since\n")
 
-
 def load(path: Path, name: str):
     specification = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class RetrieveMarkerTests(unittest.TestCase):
     @classmethod
@@ -51,7 +49,6 @@ class RetrieveMarkerTests(unittest.TestCase):
 
     def test_refusal_names_the_retrieve_command(self):
         self.assertIn("tool.py retrieve --store graphify|mempalace", self.tool.RETRIEVE_REFUSAL)
-
 
 if __name__ == "__main__":
     unittest.main()

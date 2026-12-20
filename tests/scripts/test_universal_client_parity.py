@@ -10,7 +10,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
@@ -19,7 +18,6 @@ HOSTS = runtime_root(ROOT) / "hosts.py"
 _UNDOTTED_SKILL = re.compile(r"(?<!\.)chaos-engine/skills/chaos-engine/SKILL\.md")
 _LEGACY_SKILL_SHIMS = (".agents/skills/chaos-engine/SKILL.md", ".claude/skills/chaos-engine/SKILL.md", ".github/skills/chaos-engine/SKILL.md", "plugins/chaos-engine/skills/chaos-engine/SKILL.md", )
 
-
 def load(name: str):
     specification = importlib.util.spec_from_file_location(name, HOSTS)
     if specification is None or specification.loader is None:
@@ -27,7 +25,6 @@ def load(name: str):
     module = importlib.util.module_from_spec(specification)
     specification.loader.exec_module(module)
     return module
-
 
 class UniversalClientParityTests(unittest.TestCase):
     def setUp(self):
@@ -128,7 +125,6 @@ class UniversalClientParityTests(unittest.TestCase):
                 project.joinpath(".agents/skills/chaos-engine/SKILL.md").write_text("user owned skill\n", encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "host adapter drift detected"):
                     module.install(project, core_commit="2" * 40)
-
 
 if __name__ == "__main__":
     unittest.main()

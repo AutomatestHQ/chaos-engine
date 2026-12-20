@@ -15,12 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from runtime.review_contract import classify_unbound_example  # noqa: E402
 from runtime.review_packet import CHECKLIST, is_pass  # noqa: E402
 
-
 def _floor_pass(**extra: object) -> dict:
     review = {"verdict": "PASS", "sha": "abcdef1234567890", "checklist": list(CHECKLIST), }
     review.update(extra)
     return review
-
 
 class SkippedRefusalReviewTest(unittest.TestCase):
     def test_unnamed_curl_bash_skip_is_regression_fail(self):
@@ -83,7 +81,6 @@ class SkippedRefusalReviewTest(unittest.TestCase):
         self.assertFalse(is_pass(lgtm))
         self.assertEqual({"verdict": "LGTM"}, lgtm)
         self.assertFalse(is_pass("PASS"))
-
 
 if __name__ == "__main__":
     unittest.main()

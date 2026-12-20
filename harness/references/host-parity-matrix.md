@@ -41,7 +41,6 @@ Do not reimplement them.
 
 Legend: P = parity (outcome available), A = adapter-shaped equivalent, G = gap (see below), N = not applicable.
 
-
 ## Matrix
 
 | Surface | Claude Code | Codex | Grok | Gemini | Copilot | OpenCode | Cursor | Antigravity | Grok Bot | OpenBot |
@@ -96,8 +95,6 @@ The ten named hosts are not the whole set. Any other AI client uses the same out
 | GAP-GROK-CAVEMAN | — (cleared) | info | Always-on CE card (`caveman=ultra` in `hooks/lifecycle.py`) is the Grok communication constitution. Do not copy Caveman skill bodies into `AGENTS.md`. | Closed: locator-only host guidance plus lifecycle ultra selector. No proxy. |
 | GAP-CLAUDE-IMPORT | Claude surfaces that do not expand `@AGENTS.md` | medium | A Claude surface that does not expand `CLAUDE.md`'s `@AGENTS.md` import, and has no installed overlay, sees only that one import line. That explains a report that Claude ignored the rules. Installed Claude Code stays the strongest hook mapping. | Tracked `CLAUDE.md` stays exactly `@AGENTS.md` (`test_fresh_import_pointers_are_exactly_one_import`). |
 
-
-
 ## Official hook docs read 2026-11-27
 
 Pins in `evals/host-doc-conformance.json` follow the pages below. A missing official event is registered only when `LIFECYCLE_EVENTS` already handles it and the adapter already renders that payload. Provider-only events that need new policy stay in the pin and are not stripped for consistency.
@@ -149,7 +146,6 @@ Doctor runs each required third party's **official install command** (or CE vend
 Checked-in memory for one-router / CLI-owned MCP / project-mode Caveman:
 `.memory/memory/constraints/host-parity-one-router-cli-owned-mcp-project-mode-caveman.md` (repo-only).
 See also the [hook trigger map](hook-trigger-map.md).
-
 
 ## Tool-output replacement
 

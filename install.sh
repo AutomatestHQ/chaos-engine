@@ -404,7 +404,6 @@ done
 [ -z "$pending_from_bundle" ] || fail "--from-bundle requires a value"
 [ -z "$pending_ca_bundle" ] || fail "--ca-bundle requires a value"
 
-
 _chaos_engine_jdk_home_under() {
   root=$1
   [ -n "$root" ] || return 1

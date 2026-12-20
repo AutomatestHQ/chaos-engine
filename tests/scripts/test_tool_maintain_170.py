@@ -15,17 +15,14 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
-
 
 def load_tool():
     spec = importlib.util.spec_from_file_location("ce_tool_maintain_170", tool_entry(ROOT))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class MaintainHelpTest(unittest.TestCase):
     def setUp(self):
@@ -59,7 +56,6 @@ class MaintainHelpTest(unittest.TestCase):
             code, _stdout, _stderr = self._dispatch([])
         self.assertEqual(0, code)
         maintain.assert_called_once_with(ROOT)
-
 
 class EntryRefreshTest(unittest.TestCase):
     def test_entry_triggers_nonblocking_refresh(self):
@@ -106,7 +102,6 @@ class EntryRefreshTest(unittest.TestCase):
                 result = stores_00.default_branch_commit(tmp)
             self.assertEqual(expected_sha, result)
 
-
 class ToolSearchTest(unittest.TestCase):
     def test_search_respects_limit(self):
         tool = load_tool()
@@ -120,7 +115,6 @@ class ToolSearchTest(unittest.TestCase):
             code = tool.tools_command(ROOT, ["search", "skill", "--limit", "5"])
         self.assertEqual(0, code)
         self.assertLessEqual(len(json.loads(stdout.getvalue())), 5)
-
 
 class UpgradeCommandTest(unittest.TestCase):
     def setUp(self):
@@ -188,7 +182,6 @@ class UpgradeCommandTest(unittest.TestCase):
             self.assertEqual(0, code)
             runner.assert_called_once_with([sys.executable, str(bootstrap), "--project", str(project.resolve()), "--repository", "AutomatestHQ/chaos-engine", "--branch", "main", ], cwd=project.resolve(), check=False)
 
-
 class RunpyTest(unittest.TestCase):
     def setUp(self):
         self.tool = load_tool()
@@ -232,7 +225,6 @@ class RunpyTest(unittest.TestCase):
             self.assertEqual(str(ctx.exception), "from module")
         finally:
             tmp_path.unlink()
-
 
 if __name__ == "__main__":
     unittest.main()

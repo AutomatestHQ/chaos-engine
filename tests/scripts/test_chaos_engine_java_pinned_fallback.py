@@ -11,17 +11,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 
-
 def load():
     spec = importlib.util.spec_from_file_location("ce_deps_java", runtime_root(ROOT) / "dependencies.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
-
 def http(code):
     return urllib.error.HTTPError("u", code, "x", {}, None)
-
 
 class JavaPinnedFallbackTest(TestCase):
     def setUp(self):
@@ -55,7 +52,6 @@ class JavaPinnedFallbackTest(TestCase):
                 module.install_exact_java(pinned, system="windows")
             self.assertEqual(1, fake.call_count)
 
-
 class JavaResolveAgreesWithInstallTest(TestCase):
     """A rerun must reuse the pinned JDK when the latest GA is unpublished here."""
 
@@ -84,7 +80,6 @@ class JavaResolveAgreesWithInstallTest(TestCase):
             raise http(403)
 
         self.assertEqual("25.0.99+1", module._published_temurin_or_pinned("25.0.99+1", opener=forbidden))
-
 
 class TemurinFourComponentBuildTest(TestCase):
     """Adoptium GA 25.0.5.1+2 has one more dotted component than 25.0.5+8."""

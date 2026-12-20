@@ -12,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, references_root, runtime_root  # noqa: E402
 
-
 def _load():
     path = runtime_root(ROOT) / "owner_gate.py"
     spec = importlib.util.spec_from_file_location("ce_owner_gate_153", path)
@@ -21,7 +20,6 @@ def _load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class OwnerGateTest(unittest.TestCase):
     def setUp(self):
@@ -97,7 +95,6 @@ class OwnerGateTest(unittest.TestCase):
             self.assertIn("blocking: unverifiable", text)
             self.assertIn("runtime/owner_gate.py", text)
 
-
 def _load_guard():
     path = hooks_root(ROOT) / "guard.py"
     spec = importlib.util.spec_from_file_location("ce_guard_stop_153", path)
@@ -107,7 +104,6 @@ def _load_guard():
     spec.loader.exec_module(module)
     module._deny = lambda event, event_name, tool_name, reason: 2
     return module
-
 
 class StopPathTest(unittest.TestCase):
     @classmethod
@@ -156,7 +152,6 @@ class StopPathTest(unittest.TestCase):
             self._open_pr(root)
             self.assertEqual(2, self._stop(root, "checks are still running"))
             self.assertFalse((root / ".chaos-engine-state" / "owner-gate.json").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

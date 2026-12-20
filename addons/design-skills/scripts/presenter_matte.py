@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 def choose_matting_mode(*, static_bg: bool, bg_uniformity: float, onnx_available: bool = False) -> dict[str, Any]:
     """Select framing crop/chroma fast-path for clean static shots or RVM temporal EMA otherwise."""
     if static_bg and bg_uniformity >= 0.85:
@@ -18,7 +17,6 @@ def choose_matting_mode(*, static_bg: bool, bg_uniformity: float, onnx_available
         "engine": "rvm-mobilenetv3-cpu" if onnx_available else "cpu-temporal-alpha-fallback",
     }
 
-
 def smooth_alpha_temporal(frames_alpha: list[float], *, ema_alpha: float = 0.72) -> list[float]:
     """Temporal EMA stabilization over consecutive presenter foreground alpha masks."""
     if not frames_alpha:
@@ -27,8 +25,6 @@ def smooth_alpha_temporal(frames_alpha: list[float], *, ema_alpha: float = 0.72)
     for val in frames_alpha[1:]:
         out.append(round(ema_alpha * float(val) + (1.0 - ema_alpha) * out[-1], 4))
     return out
-
-
 
 def chroma_key_rgba_grid(grid: list[list[tuple[int, int, int, int]]]) -> list[list[tuple[int, int, int, int]]]:
     """Key pure high-luminance #FF00FF (R>202, B>202, G<75, |R-B|<44, min(R,B)-G>135) with 2px boundary-only despill, preserving interior violet/purple pixel art."""
@@ -65,7 +61,6 @@ def chroma_key_rgba_grid(grid: list[list[tuple[int, int, int, int]]]) -> list[li
         out.append(row)
     return out
 
-
 def decontaminate_foreground_halo_rgb(
     pixel_rgb: tuple[float, float, float],
     bg_rgb: tuple[float, float, float],
@@ -77,7 +72,6 @@ def decontaminate_foreground_halo_rgb(
     denom = max(alpha, 0.15)
     return tuple(round(max(0.0, min(1.0, (c - (1.0 - alpha) * b) / denom)), 4) for c, b in zip(pixel_rgb, bg_rgb))  # type: ignore[return-value]
 
-
 def hd_portrait_restore_filterchain(haldclut_png: str | None = None) -> str:
     """Top-10 perceived HD presenter restoration filterchain (hqdn3d + optional 33^3 HaldCLUT + CAS 0.45 + deband + 1.5% micro-grain)."""
     stages = ["scale=1080:1920:flags=lanczos", "hqdn3d=1.0:1.8:2.0:2.5"]
@@ -85,7 +79,6 @@ def hd_portrait_restore_filterchain(haldclut_png: str | None = None) -> str:
         stages.append("haldclut")
     stages.extend(["cas=0.45", "deband=1thr=0.02:2thr=0.02:3thr=0.02", "noise=alls=3:allf=t+u"])
     return ",".join(stages)
-
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
@@ -95,7 +88,6 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     print(json.dumps(choose_matting_mode(static_bg=a.static_bg, bg_uniformity=a.uniformity, onnx_available=a.onnx), indent=2))
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

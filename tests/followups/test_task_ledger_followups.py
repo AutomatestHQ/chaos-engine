@@ -11,13 +11,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 
-
 def _load():
     spec = importlib.util.spec_from_file_location("task_ledger_followups", runtime_root(ROOT) / "task_ledger.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 @pytest.fixture
 def ledger(tmp_path, monkeypatch):
@@ -29,7 +27,6 @@ def ledger(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     return _load()
 
-
 def test_resume_of_duplicate_planned_stops_returns_one_row(ledger):
     ledger.record("t1", "commit", next_action="push", start=True, now=1_700_000_000)
     row = {"t": 1_700_000_100, ledger.PLANNED_STOP: "budget"}
@@ -40,7 +37,6 @@ def test_resume_of_duplicate_planned_stops_returns_one_row(ledger):
     shown = [item for item in ledger.resume_rows("t1") if ledger.PLANNED_STOP in item]
 
     assert shown == [row]
-
 
 def test_resume_does_not_reinsert_skipped_swap_step(ledger, monkeypatch):
     ledger.record("t1", "plan", next_action="write code", prereqs=["swap"], start=True, now=1_700_000_000, )

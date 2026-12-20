@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 
-
 def _load(name: str, relative: str):
     path = runtime_root(ROOT) / relative.split("/", 1)[1] if relative.startswith("runtime/") else ROOT / relative
     spec = importlib.util.spec_from_file_location(name, path)
@@ -20,10 +19,8 @@ def _load(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True, )
-
 
 def _repo(path: Path) -> str:
     path.mkdir()
@@ -36,7 +33,6 @@ def _repo(path: Path) -> str:
     _git(path, "add", "tracked.txt")
     _git(path, "commit", "-m", "init")
     return _git(path, "rev-parse", "HEAD").stdout.strip()
-
 
 def test_tracked_edit_or_untracked_file_refuses_the_pass(tmp_path: Path):
     repo = tmp_path / "parent"
@@ -51,7 +47,6 @@ def test_tracked_edit_or_untracked_file_refuses_the_pass(tmp_path: Path):
     untracked = evidence.accept_pass(repo, commit=sha)
     assert untracked["ok"] is False
     assert "untracked" in untracked["reason"]
-
 
 def test_gitignored_file_hidden_from_porcelain_is_not_evidence(tmp_path: Path):
     repo = tmp_path / "parent"
@@ -72,7 +67,6 @@ def test_gitignored_file_hidden_from_porcelain_is_not_evidence(tmp_path: Path):
     assert accepted["ok"] is True
     assert accepted["commit"] == sha
 
-
 def test_different_full_sha_is_not_the_commit(tmp_path: Path):
     repo = tmp_path / "parent"
     first = _repo(repo)
@@ -90,7 +84,6 @@ def test_different_full_sha_is_not_the_commit(tmp_path: Path):
     assert accepted["ok"] is True
     assert accepted["commit"] == head
 
-
 def test_clean_worktree_of_the_commit_accepts_the_pass(tmp_path: Path):
     repo = tmp_path / "parent"
     sha = _repo(repo)
@@ -99,7 +92,6 @@ def test_clean_worktree_of_the_commit_accepts_the_pass(tmp_path: Path):
     assert accepted["ok"] is True
     assert accepted["commit"] == sha
     assert accepted["reason"] == ""
-
 
 def test_evidence_tree_from_sha_omits_parent_only_files(tmp_path: Path):
     repo = tmp_path / "parent"
@@ -118,7 +110,6 @@ def test_evidence_tree_from_sha_omits_parent_only_files(tmp_path: Path):
     source = (runtime_root(ROOT) / "clean_evidence.py").read_text(encoding="utf-8")
     assert "copytree" not in source
     assert "shutil" not in source
-
 
 def test_ledger_delegates_the_pass_and_leaves_finish_goal_alone(tmp_path: Path):
     repo = tmp_path / "parent"

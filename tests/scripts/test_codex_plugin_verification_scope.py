@@ -16,7 +16,6 @@ from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(_REPO)))
 import hosts  # noqa: E402
 
-
 class CodexPluginVerificationScopeTest(unittest.TestCase):
     def test_slow_unrelated_marketplace_does_not_hide_installed_plugin(self):
         with tempfile.TemporaryDirectory() as temporary:

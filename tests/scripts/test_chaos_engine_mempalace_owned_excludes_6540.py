@@ -15,7 +15,6 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 
-
 def load(name: str):
     path = ROOT / f"{name}.py"
     if not path.is_file():
@@ -27,9 +26,7 @@ def load(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 INIT_GENERATED = ("wing: proj\nrooms:\n- name: general\n  description: Files that don't fit other rooms\n" "  keywords: []\n")
-
 
 class OwnedExcludesTest(unittest.TestCase):
     def setUp(self):
@@ -144,7 +141,6 @@ class OwnedExcludesTest(unittest.TestCase):
             self.assertEqual("owned-excludes-missing", row["reason"])
             self.assertGreater(row["missingCount"], 0)
 
-
     def test_unquoted_owned_lines_are_not_duplicated(self):
         """#7465 orchestrator: unquoted owned entries must count as present (no quoted dupes)."""
         hosts = load("hosts")
@@ -174,7 +170,6 @@ class OwnedExcludesTest(unittest.TestCase):
             self.assertEqual([], self.dependencies.missing_owned_mempalace_excludes(project))
             self.assertIn(".chaos-engine/**", (project / "mempalace.yaml").read_text(encoding="utf-8"))
 
-
     def test_mine_decision_merges_owned_excludes_before_mine_7436(self):
         """#7436: user-owned yaml still gets harness excludes before mine."""
         with _TD() as temporary:
@@ -185,7 +180,6 @@ class OwnedExcludesTest(unittest.TestCase):
             self.assertIn(".chaos-engine/**", text)
             self.assertIn("custom-only/**", text)
             self.assertIn(mode, {"full", "incremental"})
-
 
 if __name__ == "__main__":
     unittest.main()

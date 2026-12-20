@@ -7,13 +7,11 @@ import json
 import urllib.parse
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root  # noqa: E402
 _EXPERIMENTS = evals_experiments_root(ROOT)
 MEASURE = _EXPERIMENTS / "installer-url-cap" / "measure.py"
 RESULTS = _EXPERIMENTS / "installer-url-cap" / "results.json"
-
 
 def load_measure():
     spec = importlib.util.spec_from_file_location("ce_installer_url_cap", MEASURE)
@@ -23,13 +21,11 @@ def load_measure():
     spec.loader.exec_module(module)
     return module
 
-
 def test_probe_url_has_the_requested_length():
     measure = load_measure()
     url = measure.issues_new_url(6973)
     assert len(url) == 6973
     assert url.startswith("https://github.com/AutomatestHQ/chaos-engine/issues/new?template=chaos-engine-installer.yml")
-
 
 def test_choose_cap_keeps_7800_only_when_it_is_under_the_boundary():
     measure = load_measure()
@@ -42,7 +38,6 @@ def test_choose_cap_keeps_7800_only_when_it_is_under_the_boundary():
     assert lowered["boundary"] == 6973
     assert lowered["chosen"] == int(6973 * 0.8)
     assert lowered["chosen"] < 7800
-
 
 def test_recorded_anonymous_probe_matches_the_cap_rule():
     measure = load_measure()
@@ -65,7 +60,6 @@ def test_recorded_anonymous_probe_matches_the_cap_rule():
     assert all(code == control for code in codes(boundary - 1))
     assert decision["chosen"] == int(boundary * 0.8)
 
-
 def test_failure_payload_ratio_uses_the_shipped_encoder():
     measure = load_measure()
     rows = measure.payload_ratios(measure.load_bootstrap())
@@ -77,7 +71,6 @@ def test_failure_payload_ratio_uses_the_shipped_encoder():
     assert huge["urlChars"] <= 5578
     assert huge["urlChars"] < huge["rawChars"]
     assert huge["rawChars"] > 50_000
-
 
 def test_fifty_kb_trace_keeps_required_fields_under_the_cap():
     measure = load_measure()

@@ -22,14 +22,12 @@ LAUNCH = hooks_root(ROOT) / "launch.py"
 LAUNCH_JS = hooks_root(ROOT) / "launch.js"
 ANTIGRAVITY_HOOK_FILE = Path(".agents/hooks.json")
 
-
 def _module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 def _env(**overrides):
     env = dict(os.environ)
@@ -38,7 +36,6 @@ def _env(**overrides):
     env["CHAOS_ENGINE_USER_DIR"] = str(Path(os.environ.get("TMPDIR") or "/tmp") / "ce-nonexistent-user-dir")
     env.update(overrides)
     return env
-
 
 def _run_python(args: list[str], cwd: Path, payload: dict, env: dict | None = None):
     return subprocess.run(  # nosec B603 - fixed managed hook launchers.
@@ -50,7 +47,6 @@ def _run_python(args: list[str], cwd: Path, payload: dict, env: dict | None = No
         check=False,
         env=_env(**(env or {})),
     )
-
 
 def _run_node(args: list[str], cwd: Path, payload: dict, env: dict | None = None):
     node = shutil.which("node")
@@ -65,7 +61,6 @@ def _run_node(args: list[str], cwd: Path, payload: dict, env: dict | None = None
         check=False,
         env=_env(**(env or {})),
     )
-
 
 class LaunchLayerParityTests(unittest.TestCase):
     def _project(self, root: Path, host: str, name: str = "proj") -> Path:
@@ -200,7 +195,6 @@ class LaunchLayerParityTests(unittest.TestCase):
         js_src = LAUNCH_JS.read_text(encoding="utf-8")
         self.assertIn("microsoft\\\\windowsapps", js_src.casefold())
         self.assertIn("PYTHONUTF8", js_src)
-
 
 if __name__ == "__main__":
     unittest.main()

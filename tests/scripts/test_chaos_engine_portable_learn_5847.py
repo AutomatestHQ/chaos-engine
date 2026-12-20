@@ -16,7 +16,6 @@ from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 
 _CLEAR_ENV = ("CLAUDE_CONFIG", "CODEX_HOME", "GROK_HOME", "GEMINI_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME", )
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -26,7 +25,6 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 @contextlib.contextmanager
 def _cleared_host_homes():
     saved = {key: os.environ.pop(key) for key in _CLEAR_ENV if key in os.environ}
@@ -35,11 +33,9 @@ def _cleared_host_homes():
     finally:
         os.environ.update(saved)
 
-
 def _write_human_session(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": content}, }) + "\n" + json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "ack"}, }) + "\n", encoding="utf-8", )
-
 
 class PortableLearn5847Tests(unittest.TestCase):
     @classmethod
@@ -156,7 +152,6 @@ class PortableLearn5847Tests(unittest.TestCase):
                 continue
             if path.suffix.casefold() in {".rhai", ".lua"} and "learn" in path.name.casefold():
                 self.fail(f"unexpected host TUI workflow artifact: {path}")
-
 
 if __name__ == "__main__":
     unittest.main()

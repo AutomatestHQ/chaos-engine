@@ -16,7 +16,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 
-
 def _load(name: str, path: Path):
     import importlib.util
     import sys
@@ -27,10 +26,8 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 LAYER = _load("user_layer_runtime", runtime_root(ROOT) / "user_layer.py")
 STORES = _load("user_layer_stores", runtime_root(ROOT) / "stores.py")
-
 
 class UserLayerTests(unittest.TestCase):
     def _env(self, root: Path) -> dict[str, str]:
@@ -303,7 +300,6 @@ class UserLayerTests(unittest.TestCase):
                 spec.loader.exec_module(guard_mod)
                 self.assertTrue(guard_mod._is_project_tool_py(str(root / "data" / "current" / "tool.py"), project))
                 self.assertTrue(guard_mod._is_project_tool_py(str(root / "data" / "payload" / ("a" * 40) / "tool.py"), project))
-
 
 if __name__ == "__main__":
     unittest.main()

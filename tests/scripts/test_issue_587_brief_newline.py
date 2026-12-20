@@ -10,7 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 _DISPATCH_PATH = ROOT / "harness/skills/local-agency/scripts/dispatch.py"
 
-
 def _load_dispatch() -> importlib.util.ModuleType:
     spec = importlib.util.spec_from_file_location("ce_dispatch_587", _DISPATCH_PATH)
     if spec is None or spec.loader is None:
@@ -19,7 +18,6 @@ def _load_dispatch() -> importlib.util.ModuleType:
     sys.modules["ce_dispatch_587"] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class SmallContextBriefNewlineTests(unittest.TestCase):
     def test_pasted_doc_without_trailing_newline_is_rejected(self):
@@ -40,7 +38,6 @@ class SmallContextBriefNewlineTests(unittest.TestCase):
         text = ("FILES docs/guide.md\n" "VERIFY python3 -m pytest -q tests/scripts/test_issue_587_brief_newline.py\n")
         result = dispatch.validate_small_context_brief(text, 65536, root=ROOT)
         self.assertTrue(result["ok"], result.get("reason"))
-
 
 if __name__ == "__main__":
     unittest.main()

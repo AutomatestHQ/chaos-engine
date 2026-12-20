@@ -18,7 +18,6 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -41,7 +40,6 @@ HOOK_HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "curso
 SELF_ENFORCED = ("entry --full", "retrieve", "delete-check", "ethics-check", "pre-done", "dod", "checkpoint", "resume", "maintain")
 CORE_HOOKS = ("hooks/guard.py", "hooks/kernel.py", "hooks/_part_loader.py", "hooks/launch.js", "hooks/launch.py", "hooks/lifecycle.py", "hooks/reflection.py")
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -51,10 +49,8 @@ def load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True)
-
 
 class ReleaseCommitTests(unittest.TestCase):
     @classmethod
@@ -137,7 +133,6 @@ class ReleaseCommitTests(unittest.TestCase):
         rendered = self.install.format_health_report(document)
         self.assertLessEqual(len(rendered.splitlines()), 4)
         self.assertIn(f"release: {self.version}", rendered)
-
 
 class GitHuskTests(unittest.TestCase):
     @classmethod
@@ -418,7 +413,6 @@ class GitHuskTests(unittest.TestCase):
             self.assertEqual(module.resolve(), Path(resolved).resolve())
             self.assertTrue(self.install.is_husk_git(child))
 
-
 class CompletionHookTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -641,7 +635,6 @@ class CompletionHookTests(unittest.TestCase):
         validated = self.install.validate_diagnostic_json(document)
         self.assertEqual(1, len(validated["escalatingChecks"]))
 
-
 class OpenCodeToolResponseShapeTests(unittest.TestCase):
     """The generated plugin source forwards tool output. Node execution is the sibling file."""
 
@@ -656,7 +649,6 @@ class OpenCodeToolResponseShapeTests(unittest.TestCase):
         body = source[start:end]
         self.assertIn("tool_response", body)
         self.assertIn("PostToolUse", body)
-
 
 if __name__ == "__main__":
     unittest.main()

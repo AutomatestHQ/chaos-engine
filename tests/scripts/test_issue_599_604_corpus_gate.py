@@ -18,14 +18,12 @@ from runtime.repo_layout import (  # noqa: E402
     references_root,
 )
 
-
 def _load_gate():
     spec = importlib.util.spec_from_file_location("check_thin_router_599", ROOT / "scripts" / "ci" / "check_thin_router.py", )
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
     return module
-
 
 GATE = _load_gate()
 
@@ -64,7 +62,6 @@ def test_workflow_index(root):
     return "workflows/01-part-1.md" in text
 '''
 
-
 class CorpusGateTests(unittest.TestCase):
     def test_corpus_holds_topic_prose_absent_from_router(self):
         router_path = references_root(ROOT) / "execution-workflows.md"
@@ -101,7 +98,6 @@ class CorpusGateTests(unittest.TestCase):
         text = (ROOT / "harness/references/test-design.md").read_text(encoding="utf-8")
         self.assertIn("Thin-router content pin", text)
         self.assertIn("check_thin_router.py", text)
-
 
 if __name__ == "__main__":
     unittest.main()

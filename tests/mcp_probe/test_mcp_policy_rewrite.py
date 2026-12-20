@@ -17,7 +17,6 @@ _spec.loader.exec_module(mp)
 
 GROK_WITH_GITHUB = ('model = "fast"\n' "\n" "[mcp_servers.github]\n" 'command = "github-mcp"\n' "\n" "[mcp_servers.other]\n" 'command = "other"\n')
 
-
 def _home(tmp_path: Path, monkeypatch) -> Path:
     home = tmp_path / "home"
     (home / ".grok").mkdir(parents=True)
@@ -25,7 +24,6 @@ def _home(tmp_path: Path, monkeypatch) -> Path:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("HOME", str(home))
     return home
-
 
 def test_successful_grok_rewrite_leaves_no_chaosengine_lock(tmp_path, monkeypatch):
     home = _home(tmp_path, monkeypatch)
@@ -35,7 +33,6 @@ def test_successful_grok_rewrite_leaves_no_chaosengine_lock(tmp_path, monkeypatc
     assert result["stripped"] == [{"host": "grok", "path": str(config), "ids": ["github"]}]
     locks = list(config.parent.glob("*.chaosengine.lock"))
     assert locks == []
-
 
 def test_removed_ids_empty_when_writer_noops(tmp_path, monkeypatch):
     home = _home(tmp_path, monkeypatch)
@@ -54,7 +51,6 @@ def test_removed_ids_empty_when_writer_noops(tmp_path, monkeypatch):
     assert result["stripped"] == []
     assert "github" in config.read_text(encoding="utf-8")
 
-
 def test_toml_problem_refuses_when_parser_missing(monkeypatch):
     writer = mp._safe_writer()
     module = sys.modules[writer.__module__]
@@ -62,7 +58,6 @@ def test_toml_problem_refuses_when_parser_missing(monkeypatch):
     problem = mp._toml_problem_for('model = "fast"\n')
     assert problem
     assert "parser" in problem.casefold()
-
 
 def test_toml_problem_reports_non_valueerror(monkeypatch):
     writer = mp._safe_writer()
@@ -74,7 +69,6 @@ def test_toml_problem_reports_non_valueerror(monkeypatch):
     monkeypatch.setattr(module._toml, "loads", loads)
     problem = mp._toml_problem_for("a = 1\n")
     assert problem and "parser-broke" in problem
-
 
 def test_missing_parser_refuses_the_rewrite_and_leaves_no_lock(tmp_path, monkeypatch):
     home = _home(tmp_path, monkeypatch)

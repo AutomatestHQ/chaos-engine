@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root  # noqa: E402
 REMOVED = re.compile(r"(?<!\.)chaos-engine/(?:skills|references|companions)/")
 
-
 def load_publisher(path: Path):
     spec = importlib.util.spec_from_file_location("grok_model_load_overlay_paths", path)
     if spec is None or spec.loader is None:
@@ -20,7 +19,6 @@ def load_publisher(path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class CompanionsOverlayPathTests(unittest.TestCase):
     def test_publish_into_an_overlay_emits_dot_paths(self) -> None:
@@ -49,7 +47,6 @@ class CompanionsOverlayPathTests(unittest.TestCase):
             self.assertIn(".chaos-engine/references/execution-workflows.md", text)
             self.assertIn(".chaos-engine/companions/ethics-card.md", text)
             self.assertIn(".chaos-engine/references/iterative-flow.md", text)
-
 
 if __name__ == "__main__":
     unittest.main()

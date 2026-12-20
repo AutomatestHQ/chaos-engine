@@ -17,7 +17,6 @@ from runtime.repo_layout import (  # noqa: E402
     skills_root,
 )
 
-
 def _layout_file(relative: str) -> Path:
     top, _, rest = relative.partition("/")
     if top == "references":
@@ -25,7 +24,6 @@ def _layout_file(relative: str) -> Path:
     if top == "skills":
         return skills_root(ROOT) / rest
     return ROOT / relative
-
 
 def _layout_text(relative: str) -> str:
     if relative == "references/execution-workflows.md":
@@ -39,7 +37,6 @@ def _module_text(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 SKILL = skills_root(ROOT) / "self-improve/SKILL.md"
 RESEARCH = skills_root(ROOT) / "self-improve/references/research-adopt-reject.md"
 TAXONOMY = skills_root(ROOT) / "self-improve/references/observation-taxonomy.md"
@@ -49,14 +46,12 @@ LICENSE = skills_root(ROOT) / "self-improve/LICENSE"
 NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
 LEARNING = runtime_root(ROOT) / "learning.py"
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class SelfImproveSkillTests(unittest.TestCase):
     @classmethod
@@ -173,7 +168,6 @@ class SelfImproveSkillTests(unittest.TestCase):
         self.assertIn("Do not write them to a local queue or into chat.", source)
         self.assertNotIn("harness queued N", source)
 
-
     def test_learning_session_runs_after_every_final_delivery(self):  # #6739
         ce = ROOT
         homes = ("references/delivery-cycle.md", "references/permanent-rules.md",
@@ -196,7 +190,6 @@ class SelfImproveSkillTests(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIn(rule, cycle)
 
-
 def test_awaiting_approval_non_empty_draft_no_errors():
     """A ## Enhancements block whose only bullet is awaiting approval: plus a draft returns no errors."""
     _PATH = runtime_root(ROOT) / "enhancement_disposition.py"
@@ -206,7 +199,6 @@ def test_awaiting_approval_non_empty_draft_no_errors():
     enhancement_errors = _mod.enhancement_errors
     note = f"# Retrospective\n\n## Enhancements\n\n- awaiting approval: initial notes"
     assert enhancement_errors(note) == []
-
 
 def test_awaiting_approval_empty_draft_error_names_draft():
     """awaiting approval: with an empty draft returns an error that names the draft."""
@@ -220,7 +212,6 @@ def test_awaiting_approval_empty_draft_error_names_draft():
     assert len(errs) == 1
     assert "draft" in errs[0]
 
-
 def test_nothing_actionable_with_draft_bullet_error():
     """nothing actionable together with that draft bullet returns an error."""
     _PATH = runtime_root(ROOT) / "enhancement_disposition.py"
@@ -233,7 +224,6 @@ def test_nothing_actionable_with_draft_bullet_error():
     assert len(errs) >= 1
     assert "nothing actionable" in errs[-1]
 
-
 def test_nothing_actionable_inside_awaiting_approval_draft_no_errors():
     """A ## Enhancements block whose only bullet is awaiting approval: say nothing actionable in the draft returns no errors."""
     _PATH = runtime_root(ROOT) / "enhancement_disposition.py"
@@ -243,7 +233,6 @@ def test_nothing_actionable_inside_awaiting_approval_draft_no_errors():
     enhancement_errors = _mod.enhancement_errors
     note = f"# Retrospective\n\n## Enhancements\n\n- awaiting approval: say nothing actionable in the draft"
     assert enhancement_errors(note) == []
-
 
 def test_tracked_without_url_error():
     """tracked: without a GitHub URL returns an error."""
@@ -256,7 +245,6 @@ def test_tracked_without_url_error():
     errs = enhancement_errors(note)
     assert len(errs) == 1
     assert "URL" in errs[0] or "url" in errs[0]
-
 
 def test_enhancements_nested_evidence_pack_and_wrapped_prefixes():
     """Nested ## Evidence pack and markdown-wrapped prefixes pass Stop-hook acceptance on first attempt."""
@@ -284,7 +272,6 @@ def test_enhancements_nested_evidence_pack_and_wrapped_prefixes():
     assert disp.enhancement_errors(confirm_note) == []
     assert guard._terminal_note_accepted(confirm_note) is True
     assert guard._learning_paid_by_note({"last_assistant_message": confirm_note}) is True
-
 
 class TestSelfImproveYieldAndExposure(unittest.TestCase):
     def setUp(self) -> None:
@@ -410,7 +397,6 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
         self.assertTrue(bad_doc["yieldSummary"]["confusionInvalid"])
         (verify_dir / "verdict.json").write_text(json.dumps({"kept": [], "sessionsCited": ["s1", "s2"], "confusion": {"tp": 8, "fp": 0, "fn": 1, "tn": 10, "distinctFailedTasks": 3}}), encoding="utf-8")
         self.assertEqual(learn_traces_mrv.finalize(run_dir)["yieldSummary"]["tier"], "GOOD")
-
 
 if __name__ == "__main__":
     unittest.main()

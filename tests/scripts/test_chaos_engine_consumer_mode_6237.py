@@ -19,19 +19,16 @@ from tests.scripts.test_chaos_engine_installer import MODULE, SOURCE, AccountDep
 
 CONSUMER = runtime_root(SOURCE) / "consumer_mode.py"
 
-
 def git(cwd: Path, *arguments: str) -> str:
     return subprocess.run(  # nosec B603 B607 - fixed git argv on a temp fixture.
         ["git", *arguments], cwd=cwd, capture_output=True, text=True, check=False
     ).stdout
-
 
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ConsumerFixture(unittest.TestCase):
     def setUp(self):
@@ -73,7 +70,6 @@ class ConsumerFixture(unittest.TestCase):
 
     def status(self) -> str:
         return git(self.project, "status", "--porcelain", "--untracked-files=all")
-
 
 class ConsumerModeInstallTest(ConsumerFixture):
     def test_consumer_install_leaves_git_status_empty_and_tracked_files_untouched(self):
@@ -181,10 +177,8 @@ class ConsumerModeInstallTest(ConsumerFixture):
         bootstrap = load(installer_entry(SOURCE, "bootstrap.py"), "ce_bootstrap_consumer")
         self.assertTrue(bootstrap.parser().parse_args(["--repository", "a/b", "--consumer"]).consumer)
 
-
 if __name__ == "__main__":
     unittest.main()
-
 
 class ConsumerModeCliTest(ConsumerFixture):
     """The documented CLI path (`install --consumer`) end to end, core only."""

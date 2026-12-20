@@ -34,17 +34,14 @@ HEAL = references_root(SOURCE) / "heal-route.md"
 UI_MAX_BYTES = 4096
 VIEWPORTS = ("390x844", "768x1024", "1440x900", "2560x1440", "3840x2160")
 
-
 def compact(path: Path) -> str:
     return re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
-
 
 def section(text: str, heading: str) -> str:
     match = re.search(rf"(?ms)^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text)
     if match is None:
         raise AssertionError(f"missing section: {heading}")
     return re.sub(r"\s+", " ", match.group(1))
-
 
 class UiDeliveryRoutingTests(unittest.TestCase):
     def test_router_routes_ui_work_to_the_reference(self):
@@ -72,7 +69,6 @@ class UiDeliveryRoutingTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, temp, True)
         assemble(ROOT, temp / "package")
         self.assertEqual(UI.read_bytes(), (temp / "package/references/ui-delivery.md").read_bytes())
-
 
 class UiDeliveryLessonTests(unittest.TestCase):
     @classmethod
@@ -190,7 +186,6 @@ class UiDeliveryLessonTests(unittest.TestCase):
         self.assertIn("rate limit", heal)
         self.assertIn('GITHUB_TOKEN="$(gh auth token)"', heal)
 
-
 # #6331: pinned agnix (XML-001) reads a bare `<word ...>` outside a one-line
 # code span as an unclosed XML tag. A code span that wraps across lines does
 # not protect it, which is how `<caption or heading id>` slipped through.
@@ -200,7 +195,6 @@ _OPEN_TAG = re.compile(r"<([A-Za-z][\w-]*)(?:\s[^<>]*)?(/?)>")
 _CLOSE_TAG = re.compile(r"</([A-Za-z][\w-]*)\s*>")
 _VOID_TAGS = {"br", "hr", "img", "input", "meta", "link", "wbr", "source"}
 AGNIX_CONTRACT = ROOT / "scripts/ci/agnix_conformance.json"
-
 
 def bare_unclosed_tags(text: str) -> list[tuple[int, str]]:
     """Return (line, tag) for placeholders agnix XML-001 would flag."""
@@ -222,7 +216,6 @@ def bare_unclosed_tags(text: str) -> list[tuple[int, str]]:
             found.append((number, match.group(0)))
     return found
 
-
 def agnix_staged_markdown() -> list[Path]:
     """Markdown under the pinned agnix staging paths, minus its exclusions."""
     contract = json.loads(AGNIX_CONTRACT.read_text(encoding="utf-8"))
@@ -239,7 +232,6 @@ def agnix_staged_markdown() -> list[Path]:
             files.append(candidate)
     return files
 
-
 class AgnixBarePlaceholderTest(unittest.TestCase):
     def test_detector_flags_the_placeholders_that_failed_pinned_agnix(self):
         before = ("- wrap it in `<div\n" '  role="region" aria-labelledby="<caption or heading id>">` with\n' '- write "PR CI green does not cover <surface>" here\n')
@@ -250,7 +242,6 @@ class AgnixBarePlaceholderTest(unittest.TestCase):
         self.assertEqual([], bare_unclosed_tags(clean))
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_agnix_staged_markdown_has_no_bare_placeholders.
-
 
 class GuideVideoFlowTests(unittest.TestCase):
     def test_guide_video_e2e_local_server_redaction_script_only_and_fail_fast(self):
@@ -371,7 +362,6 @@ class GuideVideoFlowTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
-
 
 if __name__ == "__main__":
     unittest.main()

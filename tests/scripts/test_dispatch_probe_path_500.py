@@ -19,7 +19,6 @@ ensure_import_path(ROOT)
 _SKILLS_ROOT = skills_root(ROOT)
 _DISPATCH_PATH = _SKILLS_ROOT / "local-agency/scripts/dispatch.py"
 
-
 def _load_dispatch() -> ModuleType:
     spec = importlib.util.spec_from_file_location("dispatch", _DISPATCH_PATH)
     if spec is None or spec.loader is None:
@@ -27,7 +26,6 @@ def _load_dispatch() -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 class _ModelsHandler(http.server.BaseHTTPRequestHandler):
     """Return a minimal /v1/models response."""
@@ -46,7 +44,6 @@ class _ModelsHandler(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):  # noqa: N802
         pass  # silence logging
-
 
 # Tests
 
@@ -91,7 +88,6 @@ class TestProbeHelpersImportCleanly(unittest.TestCase):
         # Call _probe_freetoken_state with patched URL — should return ABSENT/UNHEALTHY/READY
         state = mod._probe_freetoken_state()
         self.assertIn(state, ["ABSENT", "UNHEALTHY", "READY"])
-
 
 class TestPreferLlamacppProbesLoopbackServer(unittest.TestCase):
     """End-to-end: ephemeral server -> local_openai_probe -> resolve_local."""
@@ -148,7 +144,6 @@ class TestPreferLlamacppProbesLoopbackServer(unittest.TestCase):
         self.assertIsNotNone(payload.get("chosen"))
         self.assertEqual(payload["chosen"]["runtime"], "llamacpp")
         self.assertEqual(payload["chosen"]["model"], "qwen-coder")
-
 
 if __name__ == "__main__":
     unittest.main()

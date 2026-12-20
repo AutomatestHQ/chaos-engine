@@ -24,7 +24,6 @@ BRIEF = "\n".join(
     ]
 )
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -34,15 +33,12 @@ def load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 GATE = load("ce_paid_headless_edit_d7", hooks_root(ROOT) / "delegation_gate.py")
-
 
 def _brief(root: Path) -> str:
     path = root / "brief.md"
     path.write_text(BRIEF, encoding="utf-8")
     return path.as_posix()
-
 
 def _receipt(root: Path, **overrides: object) -> dict:
     payload = {
@@ -65,7 +61,6 @@ def _receipt(root: Path, **overrides: object) -> dict:
     path.write_text(json.dumps(payload), encoding="utf-8")
     return payload
 
-
 def _root(temporary: str) -> Path:
     root = Path(temporary)
     (root / "skills" / "chaos-engine").mkdir(parents=True)
@@ -73,10 +68,8 @@ def _root(temporary: str) -> Path:
     GATE.set_execution_mode(root, "orchestrated")
     return root
 
-
 def _direct(root: Path):
     return GATE.writer_block("edit_file", {"path": "hooks/guard.py"}, (), root, now=1_000.0, is_subagent=False, )
-
 
 class PaidHeadlessEditD7Test(unittest.TestCase):
     def test_paid_brief_ok_authorizes_headless_direct_edit(self) -> None:

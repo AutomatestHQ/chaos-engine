@@ -44,10 +44,8 @@ INTS = {
 }
 NUMBERS = INTS | {"wall_time_s", "total_tokens", "acceptance_score", "lizard_average_ccn"}
 
-
 def load_schema(path: Path | None = None) -> dict:
     return json.loads((path or SCHEMA_PATH).read_text(encoding="utf-8"))
-
 
 def _parse_bool(value: str) -> bool:
     if value == "true":
@@ -55,7 +53,6 @@ def _parse_bool(value: str) -> bool:
     if value == "false":
         return False
     raise ValueError(value)
-
 
 def row_from_csv(raw: dict[str, str]) -> dict:
     row: dict = {}
@@ -69,7 +66,6 @@ def row_from_csv(raw: dict[str, str]) -> dict:
         else:
             row[key] = value
     return row
-
 
 def validate_row(row: dict, schema: dict | None = None) -> list[str]:
     schema = schema or load_schema()
@@ -97,7 +93,6 @@ def validate_row(row: dict, schema: dict | None = None) -> list[str]:
         if row.get("usage_is_incomplete") is True and row.get("usage_lower_bound") is not True:
             errors.append("usage_is_incomplete without lower bound")
     return errors
-
 
 def session_to_row(path: Path) -> dict:
     events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -141,12 +136,10 @@ def session_to_row(path: Path) -> dict:
     row["calls_before_first_product_edit"] = before if seen_product else row["calls"]
     return row
 
-
 def _cell(value: object) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
-
 
 def write_csv(rows: list[dict], dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -155,7 +148,6 @@ def write_csv(rows: list[dict], dest: Path) -> None:
         writer.writeheader()
         for row in rows:
             writer.writerow({key: _cell(row[key]) for key in COLUMNS})
-
 
 def dry_run(fixtures: Path, dest: Path) -> list[dict]:
     paths = sorted(fixtures.glob("*.jsonl"))
@@ -168,7 +160,6 @@ def dry_run(fixtures: Path, dest: Path) -> list[dict]:
     write_csv(rows, dest)
     return rows
 
-
 def manifest_hashes(root: Path | None = None) -> dict[str, str]:
     import hashlib
 
@@ -180,7 +171,6 @@ def manifest_hashes(root: Path | None = None) -> dict[str, str]:
         live[rel] = hashlib.sha256(data).hexdigest()
     return {"recorded": manifest["files"], "live": live}
 
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true")
@@ -190,7 +180,6 @@ def main() -> None:
     if not args.dry_run:
         raise SystemExit("pass --dry-run; a live model run is out of scope")
     dry_run(args.fixtures, args.output)
-
 
 if __name__ == "__main__":
     main()

@@ -11,7 +11,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -20,11 +19,9 @@ def _load(name: str, path: Path):
     spec.loader.exec_module(mod)
     return mod
 
-
 PART_LOADER = _load("ce_test_part_loader_811", ROOT / "harness" / "hooks" / "_part_loader.py")
 RUNTIME_LOADER = _load("ce_test_runtime_loader_811", ROOT / "harness" / "runtime" / "_loader.py")
 HYGIENE = _load("ce_test_hygiene_811", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")
-
 
 def test_dataclass_modules_load_cleanly_811() -> None:
     targets = (
@@ -43,7 +40,6 @@ def test_dataclass_modules_load_cleanly_811() -> None:
         for mod_name, _ in targets:
             sys.modules.pop(mod_name, None)
         sys.modules.pop("ce_811_cached_cfg", None)
-
 
 def test_failure_rollback_and_ce_hook_trace_811(tmp_path: Path, monkeypatch, capsys) -> None:
     broken = tmp_path / "broken_mod.py"
@@ -73,7 +69,6 @@ def test_failure_rollback_and_ce_hook_trace_811(tmp_path: Path, monkeypatch, cap
     assert len(lines) == 1
     assert "load_error" in lines[0] and mod_name in lines[0] and "RuntimeError" in lines[0]
 
-
 def test_mtime_cache_reloads_when_updated_811(tmp_path: Path) -> None:
     mod_file = tmp_path / "dynamic_ver.py"
     mod_name = "ce_811_mtime_mod"
@@ -95,7 +90,6 @@ def test_mtime_cache_reloads_when_updated_811(tmp_path: Path) -> None:
         assert third is not second and third.VALUE == 3
     finally:
         sys.modules.pop(mod_name, None)
-
 
 def test_bare_exec_module_ast_check_811(tmp_path: Path) -> None:
     assert HYGIENE.bare_exec_module(ROOT) == []
@@ -174,7 +168,6 @@ def test_bare_exec_module_ast_check_811(tmp_path: Path) -> None:
     )
     assert HYGIENE.bare_exec_module(tmp_path) == []
 
-
 def test_tool_bundle_and_loop_runner_shim_811(tmp_path: Path) -> None:
     tool_mod = _load("ce_test_tool_811", ROOT / "harness" / "tool.py")
     loop_mod = _load("ce_test_loop_811", ROOT / "harness" / "runtime" / "loop_runner.py")
@@ -184,7 +177,6 @@ def test_tool_bundle_and_loop_runner_shim_811(tmp_path: Path) -> None:
     shim_text = (tmp_path / "git").read_text(encoding="utf-8")
     assert str((ROOT / "harness").resolve()) in shim_text
     assert "parents[1]" not in shim_text
-
 
 def test_ce_ui_standalone_fallback_without_hooks_811(tmp_path: Path, monkeypatch) -> None:
     isolated = tmp_path / "ce_ui_isolated.py"
@@ -217,7 +209,6 @@ def test_ce_ui_standalone_fallback_without_hooks_811(tmp_path: Path, monkeypatch
         sys.modules.pop("ce_isolated_absent_811", None)
         sys.modules.pop("ce_isolated_prev_811", None)
         sys.modules.pop("ce_test_isolated_ui_811", None)
-
 
 def test_bootstrap_baseexception_rollback_1012(tmp_path: Path) -> None:
     """Verify bootstrap.py BaseException rollback (holder + mod_name) and nested try/except."""

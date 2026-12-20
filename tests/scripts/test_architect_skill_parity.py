@@ -18,7 +18,6 @@ from runtime.repo_layout import references_root  # noqa: E402
 
 SKILL = "skills/architect/SKILL.md"
 
-
 def _tracked(relative: str) -> str:
     if (ROOT / "harness" / relative).is_file():
         return f"harness/{relative}"
@@ -54,7 +53,6 @@ HOST_CONTEXTS = {
     "antigravity": ["docs/guides/overview.md"],
 }
 
-
 class ArchitectParityTest(unittest.TestCase):
     def test_every_host_reaches_the_skill_and_every_card(self) -> None:
         data = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
@@ -79,7 +77,6 @@ class ArchitectParityTest(unittest.TestCase):
         body = (ROOT / _tracked(SKILL)).read_text(encoding="utf-8").split("## Tier", 1)[0]
         self.assertIn("--store graphify", body)
         self.assertIn("--store mempalace", body)
-
 
 if __name__ == "__main__":
     unittest.main()

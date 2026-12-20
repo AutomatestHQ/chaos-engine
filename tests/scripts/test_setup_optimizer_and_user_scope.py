@@ -21,10 +21,8 @@ from runtime.stores import resolve_graph_out, user_scoped_project_state  # noqa:
 from runtime.task_ledger import tasks_root  # noqa: E402
 from runtime.user_layer import install_user_layer  # noqa: E402
 
-
 def _git(path: Path) -> None:
     subprocess.run(["git", "init"], cwd=path, check=True, capture_output=True)
-
 
 class SetupOptimizerTests(unittest.TestCase):
     def test_broken_plugin_hooks_lose_status_message(self) -> None:
@@ -453,7 +451,6 @@ class SetupOptimizerTests(unittest.TestCase):
                 yield project, home
 
         return _inner()
-
 
 if __name__ == "__main__":
     unittest.main()

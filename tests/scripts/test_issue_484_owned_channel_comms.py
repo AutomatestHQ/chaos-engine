@@ -34,7 +34,6 @@ SOURCE = ROOT  # chaos-engine source root
 
 OWNED_CHANNEL_PATH = "../addons/owned-channel-comms/SKILL.md"
 
-
 def assert_owned_channel_catalog_predicate(l1_text: str) -> None:
     """Verify the owned-channel-catalog row uses a backtick code span, not a markdown link.
 
@@ -53,14 +52,12 @@ def assert_owned_channel_catalog_predicate(l1_text: str) -> None:
     markdown_link_pattern = re.compile(rf"\]\(\s*{re.escape(OWNED_CHANNEL_PATH)}\s*\)")
     assert not markdown_link_pattern.search(l1_text), (f"Expected '{OWNED_CHANNEL_PATH}' to NOT appear as a markdown link target in level-1-catalog.md")
 
-
 def _load_preflight():
     """Load addons/owned-channel-comms/scripts/preflight.py as a module."""
     path = ADDON_ROOT / "scripts" / "preflight.py"
     spec = importlib.util.spec_from_file_location("ce_preflight", path)
     assert spec is not None and spec.loader is not None
     return importlib.util.module_from_spec(spec)
-
 
 def _load_tip_preflight():
     """Load skills/local-agency/scripts/tip_preflight.py as a module."""
@@ -69,14 +66,12 @@ def _load_tip_preflight():
     assert spec is not None and spec.loader is not None
     return importlib.util.module_from_spec(spec)
 
-
 def _load_harness_index():
     """Load runtime/harness_index.py as a module."""
     path = runtime_root(ROOT) / "harness_index.py"
     spec = importlib.util.spec_from_file_location("ce_harness_index", path)
     assert spec is not None and spec.loader is not None
     return importlib.util.module_from_spec(spec)
-
 
 class TestAC1VoiceProfileMismatch(unittest.TestCase):
     """AC-1: org channel draft with personal profile fails validate_voice_profile / preflight_post."""
@@ -115,7 +110,6 @@ class TestAC1VoiceProfileMismatch(unittest.TestCase):
         codes = [f for f in findings if "voice-profile-mismatch" in f]
         self.assertTrue(len(codes) > 0, f"Expected voice-profile-mismatch for unknown channel, got: {findings}")
 
-
 class TestAC2PlatformCapPlaceholderDenylist(unittest.TestCase):
     """AC-2: draft over platform cap + placeholder + denylisted name fails preflight_post with those 3 findings."""
 
@@ -145,7 +139,6 @@ class TestAC2PlatformCapPlaceholderDenylist(unittest.TestCase):
         profile = {"kind": "personal", "channels": ["x"], "pronouns": "i", "banned_claims": [], }
         result = preflight_post("Clean draft text", platform="x", voice_profile=profile, channel="x", denylist=["AcmeCorp"], )
         self.assertEqual(result["status"], "PASS")
-
 
 class TestAC3MojibakeDetection(unittest.TestCase):
     """AC-3: double-encoded UTF-8 mojibake (Latin and Arabic) caught cleanly; clean UTF-8 passes."""
@@ -203,7 +196,6 @@ class TestAC3MojibakeDetection(unittest.TestCase):
         findings = detect_mojibake(text)
         self.assertTrue(len(findings) > 0, f"Expected re-encodable detection, got: {findings}")
 
-
 def _addon_text_files():
     """Return tracked source/doc files in ADDON_ROOT, skipping compiled bytecode."""
     for path in sorted(ADDON_ROOT.rglob("*")):
@@ -212,7 +204,6 @@ def _addon_text_files():
         if path.name == "addon.json":
             continue
         yield path
-
 
 class TestAC4InboxTriageAndNoSendCode(unittest.TestCase):
     """AC-4: inbox-triage.md lists all 4 classes and owner to-do; zero send invocations in addon."""
@@ -245,7 +236,6 @@ class TestAC4InboxTriageAndNoSendCode(unittest.TestCase):
                         if "outbound-send" in line or "per [outbound-send" in line:
                             continue
                         self.fail(f"{path}: found forbidden pattern '{pattern}' at pos {m.start()}: {line.strip()}")
-
 
 class TestAC5IndexParityAndCatalog(unittest.TestCase):
     """AC-5: tip_preflight passes, harness optimization invariants hold, on-demand family."""
@@ -280,7 +270,6 @@ class TestAC5IndexParityAndCatalog(unittest.TestCase):
         else:
             self.fail("owned-channel-comms not found in harness-index.json")
 
-
 class TestAddonJsonStructure(unittest.TestCase):
     """Verify addon.json matches the brief's exact specification."""
 
@@ -295,7 +284,6 @@ class TestAddonJsonStructure(unittest.TestCase):
         self.assertEqual(data["useWhen"], "writing or triaging posts, replies, or inbox threads on owned channels")
         self.assertEqual(data["requires"], [])
         self.assertEqual(data["router"], "SKILL.md")
-
 
 class TestPreflightPlatformCaps(unittest.TestCase):
     """Verify PLATFORM_CAPS data table."""
@@ -315,7 +303,6 @@ class TestPreflightPlatformCaps(unittest.TestCase):
         exec(code, ns)
         PLATFORM_CAPS = ns["PLATFORM_CAPS"]
         self.assertEqual(PLATFORM_CAPS["x"], 280)
-
 
 class TestPreflightCLI(unittest.TestCase):
     """Verify CLI main() works with --json flag."""
@@ -355,7 +342,6 @@ class TestPreflightCLI(unittest.TestCase):
         finally:
             Path(profile_path).unlink()
 
-
 class TestSKILLMdFrontmatter(unittest.TestCase):
     """Verify SKILL.md frontmatter matches the brief."""
 
@@ -375,7 +361,6 @@ class TestSKILLMdFrontmatter(unittest.TestCase):
         actual = re.sub(r"^[>|][-+]?\s*", "", match.group(1).strip())
         actual = " ".join(actual.strip("\"'").split())
         self.assertEqual(actual, expected)
-
 
 class TestNoSecretsOrBusinessNames(unittest.TestCase):
     """AC-5 privacy: no owner/client data or secrets in shipped files."""
@@ -406,7 +391,6 @@ class TestNoSecretsOrBusinessNames(unittest.TestCase):
                             continue
                         self.fail(f"{path}: found potential secret pattern '{pattern}': {line.strip()}")
 
-
 class TestAddonOnDemandFamily(unittest.TestCase):
     """Verify the add-on is on-demand (not in always-loaded bundle)."""
 
@@ -422,7 +406,6 @@ class TestAddonOnDemandFamily(unittest.TestCase):
                 break
         else:
             self.fail("owned-channel-comms not found in SKILLS tuple")
-
 
 class TestVoiceCardOnboarding710(unittest.TestCase):
     """#710 Wave 2: Empirical Voice Card extractor, hard banned_words preflight & --learn-diff."""
@@ -477,7 +460,6 @@ class TestVoiceCardOnboarding710(unittest.TestCase):
 
             diff_res = evc.learn_from_diff("We are excited to leverage futuristic synergy today.", "We build reliable tests today.", profile)
             self.assertIn("synergy", diff_res["proposed_profile"]["banned_words"])
-
 
 if __name__ == "__main__":
     unittest.main()

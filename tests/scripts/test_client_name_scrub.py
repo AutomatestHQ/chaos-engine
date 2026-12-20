@@ -18,7 +18,6 @@ import client_name_scrub  # noqa: E402
 PLACEHOLDER = "AcmeClientX"
 PLACEHOLDER_ALT = "ZephyrEngagement9"
 
-
 class LoadDenylistTest(unittest.TestCase):
     def test_empty_when_unconfigured(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -36,7 +35,6 @@ class LoadDenylistTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text(f"# comment\n{PLACEHOLDER}\n\n", encoding="utf-8")
             self.assertEqual((PLACEHOLDER,), client_name_scrub.load_denylist(root, environ={}), )
-
 
 class ScrubSurfacesTest(unittest.TestCase):
     def test_unconfigured_is_noop(self) -> None:
@@ -101,7 +99,6 @@ class ScrubSurfacesTest(unittest.TestCase):
         )
         self.assertEqual([], failures)
 
-
 class LessonAndWiringTest(unittest.TestCase):
     def test_lesson_and_map_exist(self) -> None:
         lesson = execution_workflows_corpus(ROOT)
@@ -156,7 +153,6 @@ class LessonAndWiringTest(unittest.TestCase):
                 found = overlay_pre_push.client_name_scrub_failures(root, environ={})
                 self.assertEqual(["runtime-helper"], found, relative)
                 self.assertNotIn("ChaosEngine moved", "\n".join(found))
-
 
 if __name__ == "__main__":
     unittest.main()

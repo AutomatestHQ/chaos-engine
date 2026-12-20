@@ -22,7 +22,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -38,7 +37,6 @@ _TOOLS_UV_NPM = {"uv": "/tools/uv", "npm": "/tools/npm"}
 _PY3142 = {"python": "3.14.2"}
 _PALACE_REL = ".chaos-engine-state/mempalace"
 
-
 def module_source(path: Path) -> str:
     """Loader text plus ordered part files when the module is split."""
     parts = path.parent / f"{path.stem}_parts"
@@ -47,19 +45,15 @@ def module_source(path: Path) -> str:
         chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
     return "".join(chunks)
 
-
 def load_controller():
     return load_unregistered("chaos_engine_dependencies", CONTROLLER)
-
 
 def _spec():
     return json.loads(SPECIFICATION.read_text(encoding="utf-8"))
 
-
 def _ls(): return _load_spec()
 def _load_spec():
     return load_controller(), _spec()
-
 
 def _wt_tool(p): _wt(p, "tool\n")
 def _gtp(m, l): return m._graphify_tool_python(str(l))
@@ -120,21 +114,17 @@ def _cert_err(*_a, **_kw): raise urllib.error.URLError(ssl.SSLCertVerificationEr
 def _patch_origin(m, head="a" * 40, origin="b" * 40):
     return mock.patch.multiple(m, shared_project_root=mock.Mock(return_value=Path("/repo")), origin_main_revisions=mock.Mock(return_value=(head, origin)))
 
-
 class _JsonResp:
     def __init__(self, body): self.payload = json.dumps(body).encode()
     def __enter__(self): return self
     def __exit__(self, *_a): return None
     def read(self, _size): return self.payload
 
-
 def _rt(tmp: str) -> Path:
     return Path(tmp) / ".chaos-engine-runtime"
 
-
 def load_tool():
     return load_unregistered("chaos_engine_tool", TOOL)
-
 
 class ChaosEngineDependenciesTest(unittest.TestCase):
     def _r(self, m, rt, spec): return m.repair(rt, spec, runner=self.fake_runner(rt))
@@ -1988,9 +1978,7 @@ class ChaosEngineDependenciesTest(unittest.TestCase):
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_dependency_tests_are_reached_by_pull_request_gate.
 
-
 # assert-justified: #684 remove dead #8065 runner importing deleted test_mcp_opt_in_6199.
-
 
 class DefaultBranchResolution6216Test(unittest.TestCase):
     """#6216: the Memory sync gate resolves the default branch, never hard-codes it."""
@@ -2017,14 +2005,12 @@ class DefaultBranchResolution6216Test(unittest.TestCase):
             self.assertNotIn("&&", message)
             self.assertNotIn("origin/main", message)
 
-
 UV_LIST_PAYLOAD = json.dumps([
     {"key": "cpython-3.14.7-linux-x86_64-gnu", "version": "3.14.7", "implementation": "cpython", "variant": "default"},
     {"key": "cpython-3.14.7+freethreaded-linux-x86_64-gnu", "version": "3.14.7", "implementation": "cpython", "variant": "freethreaded"},
     {"key": "cpython-3.14.6-linux-x86_64-gnu", "version": "3.14.6", "implementation": "cpython", "variant": "default"},
     {"key": "pypy-3.14.9-linux-x86_64-gnu", "version": "3.14.9", "implementation": "pypy", "variant": "default"},
 ])
-
 
 class PythonDownloadLag6325Test(unittest.TestCase):
     """#6325: python.org can publish a CPython patch before uv can download it."""
@@ -2115,7 +2101,6 @@ class PythonDownloadLag6325Test(unittest.TestCase):
         installs = [command for command in calls if command[1:3] == ["python", "install"]]
         self.assertEqual([["/tools/uv", "python", "install", "3.14.7", "--no-progress"]], installs)
         self.assertIn(["/tools/uv", "python", "find", "3.14.7"], calls)
-
 
 class GraphifyExtractProvision6934Test(unittest.TestCase):
     """
@@ -2458,7 +2443,6 @@ class GraphifyExtractProvision6934Test(unittest.TestCase):
         self.assertIn("ChaosEngine bootstrap failed with exit", completed.stderr)
         self.assertNotEqual("ChaosEngine bootstrap failed with exit 1", completed.stderr.strip().splitlines()[-1])
 
-
 class DanglingCeUvToolShimsTest(unittest.TestCase):
     def test_dangling_ce_uv_tool_shims_detects_broken_symlinks_only(self):
         module = load_controller()
@@ -2488,7 +2472,6 @@ class DanglingCeUvToolShimsTest(unittest.TestCase):
             self.assertIn("--force", command)
             self.assertEqual("tool", command[1])
             self.assertEqual("install", command[2])
-
 
 class GraphifyToolPythonTest(unittest.TestCase):
     def _find(self, module, home: Path, launcher: Path, **env: str):
@@ -2581,7 +2564,6 @@ class GraphifyToolPythonTest(unittest.TestCase):
             found = self._find(module, home, launcher)
         self.assertIsNone(found)
 
-
 class GraphifyExtraRepairTest(unittest.TestCase):
     def test_present_graphify_without_anyio_reinstalls_the_pinned_extras(self):
         module, specification = _ls()
@@ -2659,7 +2641,6 @@ class GraphifyExtraRepairTest(unittest.TestCase):
                 resolved = module._graphify_tool_python(str(shim))
         self.assertEqual(str(venv_python), resolved)
 
-
 class WindowsUvToolPathTest(unittest.TestCase):
     def test_windows_tools_dir_and_scripts_launcher(self):
         module = load_controller()
@@ -2669,7 +2650,6 @@ class WindowsUvToolPathTest(unittest.TestCase):
         launcher = module.uv_tool_executable(tools, "mempalace", "mempalace", system="nt")
         self.assertEqual(tools / "mempalace" / "Scripts" / "mempalace.exe", launcher)
         self.assertEqual(home / ".local/share/uv/tools", module.uv_tools_dir_for("posix", {}, home))
-
 
 class MempalaceTokenizersConstraintTest(unittest.TestCase):
     def test_broken_tokenizers_extra_marks_mempalace_repaired_and_sets_uv_constraint(self):
@@ -2740,7 +2720,6 @@ class MempalaceTokenizersConstraintTest(unittest.TestCase):
         install_cmds = [cmd for cmd in seen_commands if cmd[:3] == [str(uv), "tool", "install"]]
         self.assertEqual(1, len(install_cmds))
         self.assertIn("tokenizers==0.23.3", install_cmds[0])
-
 
 if __name__ == "__main__":
     unittest.main()

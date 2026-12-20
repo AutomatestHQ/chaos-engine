@@ -16,7 +16,6 @@ if str(HARNESS) not in sys.path:
 
 from hooks import reflection  # noqa: E402
 
-
 class TestReflectionCausalAttribution(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -432,7 +431,6 @@ class TestReflectionCausalAttribution(unittest.TestCase):
             "@@ -1 +1 @@\n-x = 1\n+x = 2\n"
         )
         self.assertTrue(reflection.check_self_patch_integrity(hdr_guard, ["tests/scripts/test_old.py"])["ok"])
-
 
 if __name__ == "__main__":
     unittest.main()

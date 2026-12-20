@@ -14,7 +14,6 @@ import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -22,7 +21,6 @@ from runtime.repo_layout import installer_entry, manifest_path, runtime_root  # 
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 BOOTSTRAP = installer_entry(ROOT, "bootstrap.py")
 SPECIFICATION = manifest_path(ROOT, "dependencies.json")
-
 
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -32,18 +30,14 @@ def _load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def load_controller():
     return _load(CONTROLLER, "ce_issue_471_dependencies")
-
 
 def load_bootstrap():
     return _load(BOOTSTRAP, "ce_issue_471_bootstrap")
 
-
 def healthy(name: str = "1.0") -> dict[str, object]:
     return {"healthy": True, "status": "healthy", "version": name, "detail": "passed"}
-
 
 def app_control_error(module):
     component = {
@@ -63,7 +57,6 @@ def app_control_error(module):
         code="CE-OS-APP-CONTROL-BLOCKED",
         fix_next="install signed python.org CPython 3.14",
     )
-
 
 class ProbeEvidenceTest(unittest.TestCase):
     """R1: probe failures keep bounded, redacted evidence."""
@@ -116,7 +109,6 @@ class ProbeEvidenceTest(unittest.TestCase):
         self.assertGreaterEqual(len(tail), 2048)
         self.assertLessEqual(len(tail), 4096)
         self.assertTrue(tail.endswith("TAIL-MARKER"))
-
 
 class DependencyVerificationErrorTest(unittest.TestCase):
     """R2: typed failure names every unhealthy component and its evidence."""
@@ -171,7 +163,6 @@ class DependencyVerificationErrorTest(unittest.TestCase):
         self.assertIn("exitCode=4551", fields["doctor_details"])
         self.assertIn("graphify.exe", fields["doctor_details"])
         self.assertIn("code-integrity-blocked", fields["doctor_details"])
-
 
 class AppControlClassificationTest(unittest.TestCase):
     """R3: classify OS code-integrity blocks and stop the repair loop."""
@@ -255,7 +246,6 @@ class AppControlClassificationTest(unittest.TestCase):
             report = (project / ".chaos-engine-state" / "failure-report.txt").read_text(encoding="utf-8")
             self.assertIn("exitCode=4551", report)
             self.assertIn("App Control block", report)
-
 
 class SignedInterpreterTest(unittest.TestCase):
     """R4/R5: prefer a signed system interpreter and honour the preference."""
@@ -347,7 +337,6 @@ class SignedInterpreterTest(unittest.TestCase):
         resolve.assert_called_once_with(specification)
         self.assertEqual("/system/python", plan.call_args.kwargs["python_executable"])
         self.assertEqual("system", plan.call_args.kwargs["python_preference"])
-
 
 class OptOutTest(unittest.TestCase):
     """R6: opt-outs bypass provisioning and verification."""
@@ -456,7 +445,6 @@ class OptOutTest(unittest.TestCase):
                     mock.patch.object(module, "write_account_receipt", return_value={"ok": True}):
                 module.install_account_dependencies(project, specification, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("graphify",))
 
-
 class CiAndDocsTest(unittest.TestCase):
     """R7: CI runs the regression and the manual SAC VM check is documented."""
 
@@ -470,7 +458,6 @@ class CiAndDocsTest(unittest.TestCase):
         self.assertIn("windows-latest", guide)
         self.assertIn("manual", guide.casefold())
         self.assertIn("CE-OS-APP-CONTROL-BLOCKED", guide)
-
 
 class ProbeTimeoutTest(unittest.TestCase):
     """R8: bounded configurable timeout with a single retry."""
@@ -527,7 +514,6 @@ class ProbeTimeoutTest(unittest.TestCase):
         self.assertEqual("timeout", result["detail"])
         self.assertIsNone(result["exitCode"])
         self.assertTrue(result["retriedOnTimeout"])
-
 
     def test_r4_signed_python_accepts_path_objects_and_windows_backslashes(self):
         deps = load_controller()
@@ -629,7 +615,6 @@ class ProbeTimeoutTest(unittest.TestCase):
                     deps.repair_graphify_extra_if_present(project, self.specification)
             self.assertNotIn("alice", str(ctx.exception))
 
-
 class Issue612SacAndPsModulePathTest(unittest.TestCase):
     """Consolidated #612: PowerShell 7 PSModulePath false SAC block & unsigned uv launchers."""
 
@@ -722,7 +707,6 @@ class Issue612SacAndPsModulePathTest(unittest.TestCase):
         self.assertEqual(("degraded", "advisory"), (local["graphify"]["status"], local["graphify"]["taskImpact"]))
         self.assertIn("--without-graphify", local["graphify"]["fixNext"])
         self.assertIn("-WithoutGraphify", local["graphify"]["fixNext"])
-
 
 if __name__ == "__main__":
     unittest.main()

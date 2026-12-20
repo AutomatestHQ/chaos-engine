@@ -27,7 +27,6 @@ description: Use when repeated session traces show the git-tracked overlay shoul
 | Lessons 2026-11-30 | 927 |
 | Script first | 994 |
 
-
 # Harness learn
 
 Portable contract for tuning a git-tracked ChaosEngine overlay from repeated

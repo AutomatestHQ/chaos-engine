@@ -14,21 +14,17 @@ from pathlib import Path
 
 import runpy
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-
 
 def _runtime_path(relative: str) -> Path:
     if relative.startswith("runtime/"):
         return runtime_root(ROOT) / relative.split("/", 1)[1]
     return ROOT / relative
 
-
 def _load(name: str, relative: str):
     return runpy.run_path(str(_runtime_path(relative)), run_name=name)
-
 
 def _load_module(name: str, relative: str):
     spec = importlib.util.spec_from_file_location(name, _runtime_path(relative))
@@ -39,7 +35,6 @@ def _load_module(name: str, relative: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _repo(path: Path, model: str) -> None:
     subprocess.run(["git", "init"], cwd=path, check=True, capture_output=True)
     palace = path / ".git" / "chaos-engine" / "mempalace"
@@ -49,7 +44,6 @@ def _repo(path: Path, model: str) -> None:
     connection.execute("INSERT INTO meta (key, value) VALUES (?, ?)", ("embedder_model:mempalace_drawers", model), )
     connection.commit()
     connection.close()
-
 
 class MempalaceProjectConfigTest(unittest.TestCase):
     def test_minilm_palace_overwrites_a_gemma_config_and_stays_aligned(self) -> None:
@@ -142,7 +136,6 @@ class MempalaceProjectConfigTest(unittest.TestCase):
             written = json.loads(config.read_text(encoding="utf-8"))
             self.assertEqual("sqlite_exact", written["backend"])
             self.assertEqual("minilm", written["embedding_model"])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,6 @@ if str(HARNESS) not in sys.path:
 
 from runtime import brain_bridge, retro_distill  # noqa: E402
 
-
 class TestBrainCausalFaultGraph(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -229,7 +228,6 @@ class TestBrainCausalFaultGraph(unittest.TestCase):
             retro_distill.distill_retro_findings(
                 [{"text": "Bad side.", "fault_side": "not-real"}], kdir, stage_only=True
             )
-
 
 if __name__ == "__main__":
     unittest.main()

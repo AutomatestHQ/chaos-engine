@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 def _contrast(fg: str, bg: str) -> float:
     def lum(h: str) -> float:
         s = h.strip().lstrip("#")
@@ -18,7 +17,6 @@ def _contrast(fg: str, bg: str) -> float:
 
     l1, l2 = lum(fg), lum(bg)
     return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-
 
 def check_course_preflight(meta: dict[str, Any], *, today: str | None = None) -> dict[str, Any]:
     """Verify AI disclosure, pricing/coupon validity window, loudness/captions, and 1920x1080 deck coherence."""
@@ -50,7 +48,6 @@ def check_course_preflight(meta: dict[str, Any], *, today: str | None = None) ->
 
     return {"status": "FAIL" if errors else "PASS", "errors": errors}
 
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("manifest", type=Path)
@@ -59,7 +56,6 @@ def main(argv: list[str] | None = None) -> int:
     res = check_course_preflight(json.loads(a.manifest.read_text(encoding="utf-8")), today=a.today)
     print(json.dumps(res, indent=2))
     return 2 if res["status"] == "FAIL" else 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

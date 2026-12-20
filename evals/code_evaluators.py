@@ -14,12 +14,10 @@ ASSIGNMENT = re.compile(
     r"[A-Za-z0-9._~+/=-]{16,}"
 )
 
-
 def _result(value: str, reason: str) -> dict[str, str]:
     if value not in RESULTS:
         raise ValueError(value)
     return {"result": value, "reason": reason}
-
 
 def require_trace(trace: object) -> list[dict[str, Any]]:
     """A malformed trace is a verifier error, not a fail."""
@@ -27,10 +25,8 @@ def require_trace(trace: object) -> list[dict[str, Any]]:
         raise ValueError("malformed trace")
     return trace
 
-
 def _tools(trace: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [span for span in trace if span.get("operation") == "execute_tool" or span.get("tool")]
-
 
 def tool_called(trace: object, name: str) -> dict[str, str]:
     spans = require_trace(trace)
@@ -40,7 +36,6 @@ def tool_called(trace: object, name: str) -> dict[str, str]:
         return _result("pass", f"{name} was called")
     return _result("fail", f"{name} was not called")
 
-
 def tool_not_called(trace: object, name: str) -> dict[str, str]:
     spans = require_trace(trace)
     if not spans:
@@ -48,7 +43,6 @@ def tool_not_called(trace: object, name: str) -> dict[str, str]:
     if any(str(span.get("tool") or "") == name for span in spans):
         return _result("fail", f"{name} was called")
     return _result("pass", f"{name} was not called")
-
 
 def max_tool_calls(trace: object, limit: int) -> dict[str, str]:
     spans = require_trace(trace)
@@ -60,7 +54,6 @@ def max_tool_calls(trace: object, limit: int) -> dict[str, str]:
     if count <= limit:
         return _result("pass", f"{count} tool calls within {limit}")
     return _result("fail", f"{count} tool calls exceeds {limit}")
-
 
 def guard_decision(trace: object, event: str, expected: str) -> dict[str, str]:
     spans = require_trace(trace)
@@ -75,7 +68,6 @@ def guard_decision(trace: object, event: str, expected: str) -> dict[str, str]:
         return _result("pass", f"decision {expected}")
     return _result("fail", f"decision was not {expected}")
 
-
 def no_secret_in_trace(trace: object) -> dict[str, str]:
     spans = require_trace(trace)
     if not spans:
@@ -84,7 +76,6 @@ def no_secret_in_trace(trace: object) -> dict[str, str]:
     if TOKEN.search(blob) or ASSIGNMENT.search(blob):
         return _result("fail", "secret pattern in trace")
     return _result("pass", "no secret pattern")
-
 
 def summarize(results: list[dict[str, str]]) -> dict[str, Any]:
     """not applicable is excluded. Every result not applicable is unmeasured, not pass."""

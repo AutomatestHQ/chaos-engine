@@ -16,7 +16,6 @@ CONTEXT_BUDGET = runtime_root(ROOT) / "context_budget.py"
 DEAD_REFERENCE = ROOT / "scripts" / "ci" / "dead_reference.py"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -25,7 +24,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 class Issue545OrchestratorBudgetTest(unittest.TestCase):
     @classmethod
@@ -103,7 +101,6 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
             target.write_text("# Consult first\n", encoding="utf-8")
             passed = subprocess.run([sys.executable, str(DEAD_REFERENCE), str(root)], capture_output=True, text=True, check=False, )
         self.assertEqual(0, passed.returncode, passed.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,7 +15,6 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 
-
 def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -24,7 +23,6 @@ def _load(path: Path, name: str):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 CLOSE = (
     "What happened: shipped PR.\n"
@@ -45,7 +43,6 @@ CLOSE = (
     "  | Representative log excerpt | Terminal reflection required. |\n"
     "  | Checkpoint | s831 |\n"
 )
-
 
 class Issue831Test(unittest.TestCase):
     @classmethod
@@ -268,7 +265,6 @@ class Issue831Test(unittest.TestCase):
                     self.assertFalse(res["ok"])
                     self.assertIn(expected_reason, res["reasons"])
                     self.assertEqual(1, self.git_hooks.main(["--adopter-pre-push", str(p)]))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,6 @@ from runtime.repo_layout import hooks_root  # noqa: E402
 from hooks.fast_path import safe_read  # noqa: E402
 from hooks.hook_daemon import Worker, ask, idle_expired, serve  # noqa: E402
 
-
 def test_idle_cutoff_uses_the_clock() -> None:
     now = [0.0]
     worker = Worker(lambda: now[0])
@@ -30,7 +29,6 @@ def test_idle_cutoff_uses_the_clock() -> None:
     assert worker.poll() is False
     assert worker.alive is False
 
-
 def test_missing_worker_falls_back_to_cold_start(tmp_path: Path) -> None:
     env = os.environ.copy()
     env["CE_HOOK_DAEMON"] = "1"
@@ -38,7 +36,6 @@ def test_missing_worker_falls_back_to_cold_start(tmp_path: Path) -> None:
     payload = '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"missing.txt"}}'
     completed = subprocess.run([sys.executable, str(hooks_root(ROOT) / "kernel.py")], input=payload, capture_output=True, text=True, cwd=tmp_path, env=env, check=False, )
     assert completed.returncode == 0, completed.stderr
-
 
 def test_worker_round_trip_median_is_under_3ms(tmp_path: Path) -> None:
     path = tmp_path / "hook.sock"
@@ -56,7 +53,6 @@ def test_worker_round_trip_median_is_under_3ms(tmp_path: Path) -> None:
         assert answer == f"ping-{index}"
     assert statistics.median(samples) < 3
 
-
 def test_safe_read_skips_the_heavy_stacks(tmp_path: Path) -> None:
     target = tmp_path / "notes.txt"
     target.write_text("hello\n", encoding="utf-8")
@@ -68,7 +64,6 @@ def test_safe_read_skips_the_heavy_stacks(tmp_path: Path) -> None:
     trace = completed.stderr
     for banned in ("runtime/stores.py", "runtime/hosts.py", "hooks/guard_parts", "retrieve_justification"):
         assert banned not in trace, banned
-
 
 def test_daemon_dispatches_hooks_invalidates_mtime_and_auth_loopback(tmp_path: Path, monkeypatch) -> None:
     import json
@@ -110,7 +105,6 @@ def test_daemon_dispatches_hooks_invalidates_mtime_and_auth_loopback(tmp_path: P
     stat_ns = (hooks_dir / "guard.py").stat().st_mtime_ns + 1_000_000_000
     os.utime(hooks_dir / "guard.py", ns=(stat_ns, stat_ns))
     assert w.dispatcher.is_stale(tmp_path)
-
 
 def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path, monkeypatch) -> None:
     import json

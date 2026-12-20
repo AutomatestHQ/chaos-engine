@@ -45,7 +45,6 @@ STRIP_NAMES = {
 }
 STRIP_DIRS = {".chaos-engine", ".grok", ".git", "target", ".agents", ".memory"}
 
-
 def estimate_usd(usage: dict) -> float | None:
     if not usage:
         return None
@@ -60,7 +59,6 @@ def estimate_usd(usage: dict) -> float | None:
     cache_rate = PRICE["long_cached"] if long else PRICE["cached"]
     out_rate = PRICE["long_output"] if long else PRICE["output"]
     return round((inp * in_rate + cached * cache_rate + out * out_rate) / 1_000_000, 6)
-
 
 def _passing_cases(surefire: Path) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
@@ -80,13 +78,11 @@ def _passing_cases(surefire: Path) -> list[tuple[str, str]]:
                 found.append((classname, name))
     return found
 
-
 def _java_files(project: Path) -> list[Path]:
     root = project / "src" / "test"
     if not root.is_dir():
         root = project
     return [path for path in root.rglob("*.java") if "target" not in path.parts]
-
 
 def _class_name(text: str, fallback: str) -> str:
     package = ""
@@ -95,7 +91,6 @@ def _class_name(text: str, fallback: str) -> str:
         package = matched.group(1) + "."
     named = re.search(r"\b(?:class|interface|enum)\s+(\w+)", text)
     return package + (named.group(1) if named else fallback)
-
 
 def method_bodies(text: str) -> list[tuple[str, str]]:
     """Return (method name, body) for each @Test method, else one whole-file body."""
@@ -120,7 +115,6 @@ def method_bodies(text: str) -> list[tuple[str, str]]:
         bodies.append((signature.group(1), part[start:index]))
     return bodies or [("", text)]
 
-
 def _indexed_bodies(project: Path) -> dict[tuple[str, str], str]:
     indexed: dict[tuple[str, str], str] = {}
     for path in _java_files(project):
@@ -131,13 +125,11 @@ def _indexed_bodies(project: Path) -> dict[tuple[str, str], str]:
             indexed[(path.stem, name)] = body
     return indexed
 
-
 def _body_for(indexed: dict[tuple[str, str], str], classname: str, name: str) -> str:
     if (classname, name) in indexed:
         return indexed[(classname, name)]
     simple = classname.rsplit(".", 1)[-1]
     return indexed.get((simple, name), "")
-
 
 def correctness(project: Path, raw_run: Path, *, timed_out: bool) -> dict[str, int]:
     zeros = {"build": 0, "login": 0, "checkout": 0, "determinism": 0, "negative": 0, "correctness": 0}
@@ -177,13 +169,11 @@ def correctness(project: Path, raw_run: Path, *, timed_out: bool) -> dict[str, i
         "correctness": total,
     }
 
-
 def load_meta(raw_run: Path) -> dict:
     path = raw_run / "meta.json"
     if not path.is_file():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
-
 
 def iter_runs() -> list[tuple[str, str, Path]]:
     found = []
@@ -195,11 +185,9 @@ def iter_runs() -> list[tuple[str, str, Path]]:
             found.append((arm, run_dir.name, run_dir))
     return found
 
-
 def project_for(arm: str, run: str) -> Path:
     folders = {"A": "A-bare", "B": "B-agentsmd", "C": "C-chaosengine"}
     return ROOT / "exp" / folders[arm] / f"run-{run}"
-
 
 def cli_document(text: str) -> dict | None:
     """Last JSON object the Grok CLI wrote that carries a result."""
@@ -216,7 +204,6 @@ def cli_document(text: str) -> dict | None:
             last = obj
     return last
 
-
 def meter_cost(meta: dict, raw_run: Path) -> float | str:
     """CLI ``total_cost_usd`` from meta, else from the saved stdout. Never estimated."""
     stored = meta.get("meter_cost_usd")
@@ -230,7 +217,6 @@ def meter_cost(meta: dict, raw_run: Path) -> float | str:
     if type(cost) in {int, float}:
         return cost
     return ""
-
 
 def row_for(arm: str, run: str, raw_run: Path) -> dict:
     meta = load_meta(raw_run)
@@ -272,7 +258,6 @@ def row_for(arm: str, run: str, raw_run: Path) -> dict:
         "model": meta.get("model", ""),
     }
 
-
 def write_results() -> Path:
     rows = [row_for(arm, run, raw_run) for arm, run, raw_run in iter_runs()]
     target = ROOT / "results.csv"
@@ -284,7 +269,6 @@ def write_results() -> Path:
     write_charts(rows)
     return target
 
-
 def _numeric(rows: list[dict], arm: str, key: str) -> list[float]:
     values = []
     for row in rows:
@@ -292,7 +276,6 @@ def _numeric(rows: list[dict], arm: str, key: str) -> list[float]:
             continue
         values.append(float(row[key]))
     return values
-
 
 def write_charts(rows: list[dict]) -> None:
     charts = ROOT / "charts"
@@ -348,7 +331,6 @@ def write_charts(rows: list[dict]) -> None:
     figure.savefig(charts / "score-box.png")
     plt.close(figure)
 
-
 def summarize() -> str:
     rows = [row_for(arm, run, raw_run) for arm, run, raw_run in iter_runs()]
     lines = []
@@ -367,7 +349,6 @@ def summarize() -> str:
             )
     return "\n".join(lines)
 
-
 def grader_schema() -> dict:
     properties = {name: {"type": "integer", "minimum": 0, "maximum": maximum} for name, maximum in QUALITY_MAX.items()}
     properties["notes"] = {"type": "string"}
@@ -377,7 +358,6 @@ def grader_schema() -> dict:
         "required": [*QUALITY_MAX.keys(), "notes"],
         "properties": properties,
     }
-
 
 def blind_tree(project: Path, destination: Path) -> None:
     import shutil
@@ -397,7 +377,6 @@ def blind_tree(project: Path, destination: Path) -> None:
             elif path.exists():
                 path.unlink()
 
-
 def source_bundle(project: Path, limit: int = 120_000) -> str:
     chunks = []
     size = 0
@@ -416,7 +395,6 @@ def source_bundle(project: Path, limit: int = 120_000) -> str:
         size += len(piece)
     return "".join(chunks)
 
-
 def grader_prompt(bundle: str) -> str:
     rubric = (ROOT / "rubric.md").read_text(encoding="utf-8")
     quality = rubric.split("## Quality, 0-60 (blind)", 1)[1].split("## Scoring protocol", 1)[0]
@@ -433,7 +411,6 @@ def grader_prompt(bundle: str) -> str:
         """
     ).strip()
 
-
 def grade_payload_total(payload: object) -> int | None:
     """Sum a grader object. Reject missing, bool, or out-of-range items."""
     if not isinstance(payload, dict):
@@ -447,7 +424,6 @@ def grade_payload_total(payload: object) -> int | None:
     if not isinstance(payload.get("notes"), str):
         return None
     return total
-
 
 def parse_grader_score(text: str) -> dict | None:
     """Pull the grader JSON out of a CLI transcript or a bare JSON document."""
@@ -478,13 +454,11 @@ def parse_grader_score(text: str) -> dict | None:
                 return obj
     return None
 
-
 def quality_mean(first: int | None, second: int | None) -> float | None:
     scores = [score for score in (first, second) if score is not None]
     if not scores:
         return None
     return statistics.fmean(scores)
-
 
 def _invoke_grader(prompt_file: Path, cwd: Path, schema: dict, socket: Path, session_id: str) -> str:
     import subprocess
@@ -520,7 +494,6 @@ def _invoke_grader(prompt_file: Path, cwd: Path, schema: dict, socket: Path, ses
         check=False,
     )
     return completed.stdout if completed.stdout else completed.stderr
-
 
 def grade_runs() -> list[str]:
     """Blind each run and record two grader totals. Does not edit the rubric."""
@@ -570,12 +543,10 @@ def grade_runs() -> list[str]:
     (RAW / "blind-map.json").write_text(json.dumps(mapping, indent=2) + "\n", encoding="utf-8")
     return notes
 
-
 def subprocess_timeout() -> type[BaseException]:
     import subprocess
 
     return subprocess.TimeoutExpired
-
 
 def ct_genai_metrics(*, requirements=None, checks=None, executions=None) -> dict:
     """CT-GenAI 2.3.1 rates. None when the denominator is empty. No model call."""
@@ -609,7 +580,6 @@ def ct_genai_metrics(*, requirements=None, checks=None, executions=None) -> dict
         "execution_success_rate": None if runs is None else ratio(successes, len(runs)),
         "hallucination_rate": ratio(hallucinated, len(rows)),
     }
-
 
 def self_check() -> None:
     import tempfile
@@ -734,7 +704,6 @@ def self_check() -> None:
             raise SystemExit("meter cost was not read from the CLI document")
     print("self-check ok")
 
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-check", action="store_true")
@@ -756,7 +725,6 @@ def main() -> None:
         print(summarize())
     if not any((args.self_check, args.grade, args.write_results, args.summary, args.print_schema)):
         parser.print_help()
-
 
 if __name__ == "__main__":
     main()

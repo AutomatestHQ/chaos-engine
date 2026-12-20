@@ -11,13 +11,11 @@ from runtime.user_layer import LIFECYCLE, install_user_layer
 
 PAYLOAD = ("hooks/launch.py", "runtime/user_layer.py", "companions/style-card.md", "skills/chaos-engine/SKILL.md", "skills/brain-retrieval/SKILL.md", "identity.md", "references/lifecycle-hooks.md", "tool.py", "install.py", )
 
-
 def _source(root: Path) -> None:
     for relative in PAYLOAD:
         path = root / "harness" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(relative + "\n", encoding="utf-8")
-
 
 def test_user_layer_payload_and_native_schemas(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = tmp_path / "src"

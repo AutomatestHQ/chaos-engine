@@ -18,7 +18,6 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402
 VENDOR = vendor_root(ROOT) / "icm-architect"
 
-
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -26,7 +25,6 @@ def load(path: Path, name: str):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
-
 
 class IcmArchitectVendorTests(unittest.TestCase):
     def test_pin_and_skill_layout(self):
@@ -45,7 +43,6 @@ class IcmArchitectVendorTests(unittest.TestCase):
             self.assertTrue(path.is_file(), rel)
             digest = __import__("hashlib").sha256(path.read_bytes()).hexdigest()
             self.assertEqual(digest, pin["files"][rel], rel)
-
 
 class IcmArchitectHostsTests(unittest.TestCase):
     @classmethod
@@ -67,7 +64,6 @@ class IcmArchitectHostsTests(unittest.TestCase):
             self.assertTrue((project / "plugins/icm-architect/UPSTREAM.md").is_file())
             self.assertTrue((project / "plugins/icm-architect/.claude-plugin/plugin.json").is_file())
 
-
 class IcmArchitectInstallTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -81,7 +77,6 @@ class IcmArchitectInstallTests(unittest.TestCase):
         install = next(action.choices["install"] for action in parser._actions if getattr(action, "choices", None) and "install" in action.choices)
         flags = {opt for action in install._actions for opt in action.option_strings}
         self.assertIn("--without-icm-architect", flags)
-
 
 class IcmArchitectLifecycleTests(unittest.TestCase):
     @classmethod
@@ -114,7 +109,6 @@ class IcmArchitectLifecycleTests(unittest.TestCase):
         self.assertIn("icm-architect", context)
         self.assertNotIn("Required companion: read and follow `plugins/icm-architect", context)
 
-
 class IcmArchitectPhraseGates(unittest.TestCase):
     def test_readme_and_notices_phrases(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -130,7 +124,6 @@ class IcmArchitectPhraseGates(unittest.TestCase):
         self.assertIn("references/design-loop.md", index_text)
         design = (references_root(ROOT) / "design-loop.md").read_text(encoding="utf-8")
         self.assertIn("ICM Architect", design)
-
 
 if __name__ == "__main__":
     unittest.main()

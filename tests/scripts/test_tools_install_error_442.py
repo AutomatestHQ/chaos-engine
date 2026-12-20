@@ -14,12 +14,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
-
 
 def _load():
     spec = importlib.util.spec_from_file_location("ce_tools_install_442", runtime_root(ROOT) / "dependencies.py")
@@ -28,7 +26,6 @@ def _load():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 class ToolsInstallError442Test(unittest.TestCase):
     @classmethod
@@ -119,7 +116,6 @@ class ToolsInstallError442Test(unittest.TestCase):
         self.assertIn("exit code 2", message)
         self.assertIn("TAIL-MARKER", message)
         self.assertNotIn("x" * 450, message)
-
 
 if __name__ == "__main__":
     unittest.main()

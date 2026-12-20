@@ -10,10 +10,8 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
-
 
 def load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -23,12 +21,10 @@ def load(path: Path, name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def _executable(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("", encoding="utf-8")
     path.chmod(0o755)
-
 
 class PortableOperatorCommandTest(unittest.TestCase):
     @classmethod
@@ -158,7 +154,6 @@ class PortableOperatorCommandTest(unittest.TestCase):
         body = powershell[start:end]
         self.assertIn('Join-Path $env:USERPROFILE ".local\\share\\chaos-engine\\java"', body, )
         self.assertIn('Join-Path $env:LOCALAPPDATA "chaos-engine\\java"', body)
-
 
 if __name__ == "__main__":
     unittest.main()

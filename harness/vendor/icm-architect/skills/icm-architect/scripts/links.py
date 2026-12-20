@@ -38,14 +38,12 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 LINK_KEYS = re.compile(r"^(?:consumes|produces):\s*(.+)$", re.M)
 IMPORT = re.compile(r"^@(\S+\.md)\s*$")
 
-
 def front_matter(text):
     if text.startswith("---"):
         end = text.find("\n---", 3)
         if end != -1:
             return text[3:end], text[end + 4:]
     return "", text
-
 
 def field(front, name):
     m = re.search(rf"^{name}:\s*(.+)$", front, re.M)
@@ -61,7 +59,6 @@ def field(front, name):
             return v[1:-1]
     return v[1:-1] if len(v) > 1 and v[0] == v[-1] == "'" else v
 
-
 def lines_outside_fences(body):
     fence = None
     for line in body.splitlines():
@@ -73,12 +70,10 @@ def lines_outside_fences(body):
         if fence is None:
             yield line
 
-
 def looks_like_path(s):
     if any(c in s for c in "{}<>*?|") or re.match(r"^[a-z]+:", s):
         return False
     return "/" in s or bool(re.search(r"\.\w{1,5}$", s))
-
 
 def main():
     args, skip, graph_out = sys.argv[1:], set(SKIP), None
@@ -158,7 +153,6 @@ def main():
         print(b)
     print(f"{len(files)} files, {checked} links and inputs checked, {len(broken)} broken")
     sys.exit(1 if broken else 0)
-
 
 if __name__ == "__main__":
     main()

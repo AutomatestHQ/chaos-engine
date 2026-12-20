@@ -13,7 +13,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 
-
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
@@ -22,7 +21,6 @@ def load(name: str, path: Path):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
-
 
 GATE = load("ce_delegation_qualify_374", hooks_root(ROOT) / "delegation_gate.py")
 
@@ -37,13 +35,11 @@ BRIEF = "\n".join(
     ]
 )
 
-
 def _project(tmp_path: Path) -> Path:
     root = tmp_path / "proj"
     (root / "skills" / "chaos-engine").mkdir(parents=True)
     (root / "skills" / "chaos-engine" / "SKILL.md").write_text("x", encoding="utf-8")
     return root
-
 
 def _call(argv: list[str]) -> tuple[int, str, str]:
     out = io.StringIO()
@@ -54,13 +50,11 @@ def _call(argv: list[str]) -> tuple[int, str, str]:
         code = GATE.main(argv)
     return code, out.getvalue(), err.getvalue()
 
-
 def _record(root: Path, brief: Path, **extra: str) -> tuple[int, str, str]:
     argv = ["record", "--rung", extra.get("rung", "free"), "--effort", "high", "--free", "selected", "--why", "reachable free writer", "--brief", str(brief), "--root", str(root), ]
     if extra.get("task_class"):
         argv.extend(["--task-class", extra["task_class"]])
     return _call(argv)
-
 
 def _seed(root: Path, brief: Path, verdict: str, *, task_class: str, trial: str, evidence: str = "") -> None:
     code, _out, err = _record(root, brief)
@@ -71,10 +65,8 @@ def _seed(root: Path, brief: Path, verdict: str, *, task_class: str, trial: str,
     code, _out, err = _call(argv)
     assert code == 0, err
 
-
 def _qualify(root: Path, task_class: str) -> tuple[int, str, str]:
     return _call(["qualify", "--task-class", task_class, "--root", str(root)])
-
 
 def test_three_matches_on_one_brief_are_qualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
@@ -91,7 +83,6 @@ def test_three_matches_on_one_brief_are_qualified(tmp_path: Path) -> None:
     assert "flakiness=0" in out
     assert "k=3" in out
 
-
 def test_two_of_three_matches_are_not_qualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
@@ -105,7 +96,6 @@ def test_two_of_three_matches_are_not_qualified(tmp_path: Path) -> None:
     assert "pass_pow_k=0" in out
     assert "flakiness=1" in out
 
-
 def test_two_matches_are_insufficient(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
@@ -117,7 +107,6 @@ def test_two_matches_are_insufficient(tmp_path: Path) -> None:
     assert out.splitlines()[0] == "insufficient-trials"
     assert "k=2" in out
 
-
 def test_changed_brief_is_not_qualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
     brief = root / "brief.md"
@@ -128,7 +117,6 @@ def test_changed_brief_is_not_qualified(tmp_path: Path) -> None:
     assert code == 0, err
     assert out.splitlines()[0] == "not-qualified"
     assert "brief-changed" in out
-
 
 def test_env_broken_row_is_listed_and_not_a_full_set(tmp_path: Path) -> None:
     root = _project(tmp_path)
@@ -142,7 +130,6 @@ def test_env_broken_row_is_listed_and_not_a_full_set(tmp_path: Path) -> None:
     assert out.splitlines()[0] == "insufficient-trials"
     assert "broken-workspace" in out
     assert "env-broken" in out
-
 
 def test_record_warns_once_when_the_class_is_unqualified(tmp_path: Path) -> None:
     root = _project(tmp_path)
@@ -161,7 +148,6 @@ def test_record_warns_once_when_the_class_is_unqualified(tmp_path: Path) -> None
     assert "unqualified rung" not in err
     assert GATE.RUNGS == ("free", "ask", "paid", "direct")
 
-
 def test_qualify_uses_the_eval_suite_metrics() -> None:
     gate_path = hooks_root(ROOT) / "delegation_gate.py"
     parts_dir = gate_path.parent / "delegation_gate_parts"
@@ -169,7 +155,6 @@ def test_qualify_uses_the_eval_suite_metrics() -> None:
     assert "chaos_engine_harness_eval_suite" in source
     assert "pass_pow_k" in source
     assert "flakiness" in source
-
 
 def test_user_payload_ships_runtime_ci_scripts_and_runs_qualify_and_ce_version(tmp_path: Path) -> None:
     """Installed user-layer payload includes scripts/ci helpers needed at runtime."""
@@ -205,7 +190,6 @@ def test_user_payload_ships_runtime_ci_scripts_and_runs_qualify_and_ce_version(t
     assert "ce_version: pass" in ce_chk.stdout
     env_doc = run(str(payload / "scripts/ci/env_doctor.py"), "--help")
     assert env_doc.returncode == 0, env_doc.stderr + env_doc.stdout
-
 
 def test_missing_eval_suite_gives_actionable_error(tmp_path: Path) -> None:
     import shutil

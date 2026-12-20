@@ -57,7 +57,6 @@ def tearDownModule():
         _SAT_PATCH.stop()
         _SAT_PATCH = None
 
-
 def _plant_nested_install(root: Path) -> None:
     """Leave the project-level artifacts an install run inside ``root`` writes."""
     for rel, body in (
@@ -70,7 +69,6 @@ def _plant_nested_install(root: Path) -> None:
     ):
         _mk((root / rel).parent)
         _wt(root / rel, body)
-
 
 class NestedOverlayTree6225Test(unittest.TestCase):
     """#6225: no nested .chaos-engine/.chaos-engine; repair clears it; digest == doctor."""
@@ -195,7 +193,6 @@ class NestedOverlayTree6225Test(unittest.TestCase):
             self.assertIn("skills/chaos-engine/SKILL.md", row["nestedDrift"])
             self.assertIn("repair --project . --component policy-overlay", row["fixNext"])
 
-
 class ReceiptShimWiring6230Test(unittest.TestCase):
     """#6230: the installer wires the Cursor/OpenCode receipt shims it detects."""
 
@@ -281,7 +278,6 @@ class ReceiptShimWiring6230Test(unittest.TestCase):
             self.assertIn(pattern, hosts.ORIGIN_OVERLAY_PATTERNS)
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_checked_in_ignore_files_match_the_generators.
-
 
 class StaleGraphRefreshOnInstall6234Test(unittest.TestCase):
     """#6234: an update + reinstall refreshes a stale shared graph instead of leaving 17/18."""
@@ -390,7 +386,6 @@ class GrokBotRulesTest(unittest.TestCase):
                     written = other / "bot" / "skills" / MODULE.GROK_BOT_PRIVATE_SKILL_NAME / "SKILL.md"
                     self.assertTrue(written.is_file())
 
-
 # --- Consolidated from test_issue_448_installer.py (#715) ---
 import contextlib, inspect, io, socket, stat, urllib.request
 import pytest
@@ -404,10 +399,8 @@ def _labeled_line(text: str, label: str) -> bool:
             return True
     return False
 
-
 def _load_install_module():
     return load_unregistered("ce_issue_458_repair_text", INSTALLER)
-
 
 def _emit_repair(module, result, *, json_mode: bool = False):
     args = SimpleNamespace(command="repair", json=json_mode)
@@ -415,7 +408,6 @@ def _emit_repair(module, result, *, json_mode: bool = False):
     with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
         code = module._emit_result(args, result)
     return code, stdout.getvalue(), stderr.getvalue()
-
 
 def test_install_entry_point_refuses_a_linked_worktree(tmp_path, monkeypatch):
     module = _load_install_module()
@@ -428,10 +420,8 @@ def test_install_entry_point_refuses_a_linked_worktree(tmp_path, monkeypatch):
     assert code == 1
     assert "linked git worktree" in stdout + stderr
 
-
 def test_roles_exact():
     assert wizard.ROLES == ("Developer", "Tester", "Product Owner", "Scrum Master", "Full-SDLC Team")
-
 
 def test_os_ci_true_and_one():
     assert wizard.os_ci({"CI": "true"}) is True
@@ -439,7 +429,6 @@ def test_os_ci_true_and_one():
     assert wizard.os_ci({}) is False
     assert wizard.os_ci({"CI": ""}) is False
     assert wizard.os_ci({"CI": "false"}) is False
-
 
 def test_prompt_skipped_yes_tty_and_environ_ci(monkeypatch):
     monkeypatch.delenv("CI", raising=False)
@@ -450,7 +439,6 @@ def test_prompt_skipped_yes_tty_and_environ_ci(monkeypatch):
     monkeypatch.setenv("CI", "true")
     assert wizard.os_ci(os.environ) is True
     assert wizard.prompt_skipped(yes=False, ci=wizard.os_ci(dict(os.environ)), tty=True) is True
-
 
 def test_run_wizard_question_count_when_skipped(monkeypatch):
     monkeypatch.delenv("CI", raising=False)
@@ -476,7 +464,6 @@ def test_run_wizard_question_count_when_skipped(monkeypatch):
     assert isinstance(result.question_count, int)
     assert result.question_count == 0
 
-
 def test_preview_merge_line_contains_merge_and_backup():
     backup = "/var/tmp/chaos-engine-backup"
     line = preview.diff_line("merge", "chaos-engine.yaml", backup=backup)
@@ -487,7 +474,6 @@ def test_preview_merge_line_contains_merge_and_backup():
     text = rendered if isinstance(rendered, str) else "\n".join(str(part) for part in rendered)
     assert "merge" in text.lower()
     assert backup in text
-
 
 def test_format_failure_lines_and_traceback():
     try:
@@ -502,12 +488,10 @@ def test_format_failure_lines_and_traceback():
     assert "Traceback" not in quiet
     assert "Traceback" in loud
 
-
 def test_antivirus_retry_and_hint():
     assert corners.antivirus_retry_delays() == (0.1, 0.2, 0.4, 0.8, 1.6)
     hint = corners.antivirus_exclusion_hint()
     assert isinstance(hint, str) and hint.strip()
-
 
 def test_windows_store_python_and_prefer_managed():
     store_fwd = "C:/Users/dev/AppData/Local/Microsoft/WindowsApps/python3.exe"
@@ -520,7 +504,6 @@ def test_windows_store_python_and_prefer_managed():
     assert "WindowsApps" not in str(chosen).replace("/", "\\")
     assert "python3" in str(chosen)
 
-
 def test_wsl_mnt_and_hints():
     assert corners.is_wsl_mnt_path("/mnt/c/repo") is True
     assert corners.is_wsl_mnt_path("/home/user/repo") is False
@@ -530,7 +513,6 @@ def test_wsl_mnt_and_hints():
     assert isinstance(long_paths, str) and long_paths.strip()
     musl = corners.musl_warning()
     assert isinstance(musl, str) and musl.strip()
-
 
 def test_fallback_bin_dir_when_home_not_writable(tmp_path, monkeypatch):
     home = tmp_path / "home"
@@ -565,7 +547,6 @@ def test_fallback_bin_dir_when_home_not_writable(tmp_path, monkeypatch):
         home.chmod(stat.S_IRWXU)
     assert str(result).replace("\\", "/").endswith(".chaos-engine/bin")
 
-
 def _symlink_refuser():
     names = ("refuse_escaped_symlink", "symlink_escapes_repo", "escaped_symlink", "refuse_symlink", "symlink_refused", "check_symlink_target")
     for module in (corners, preview):
@@ -574,7 +555,6 @@ def _symlink_refuser():
             if callable(fn):
                 return fn
     pytest.fail("shipped symlink check missing; add corners.refuse_escaped_symlink")
-
 
 def test_refuse_symlink_whose_target_escapes_repo(tmp_path):
     repo = tmp_path / "repo"
@@ -591,7 +571,6 @@ def test_refuse_symlink_whose_target_escapes_repo(tmp_path):
     assert refuse(repo, escaped) is True
     assert refuse(repo, stayed) is False
 
-
 def test_install_entry_point_refuses_a_symlink_escaping_project(tmp_path, monkeypatch):
     module = _load_install_module()
     _git_init(tmp_path / "main")
@@ -603,7 +582,6 @@ def test_install_entry_point_refuses_a_symlink_escaping_project(tmp_path, monkey
     code, stdout, stderr = _run_cli(module, ["install", "--project", str(project), "--source", str(ROOT), "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18", "--skip-tools", ])
     assert code == 1
     assert "symlink escapes the project" in stdout + stderr
-
 
 def test_install_dirty_git_tree_warning(tmp_path, monkeypatch):
     """Install warns about a dirty git tree and does not stash or clean."""
@@ -630,7 +608,6 @@ def test_install_dirty_git_tree_warning(tmp_path, monkeypatch):
         ["git", "stash", "list"], cwd=str(project), capture_output=True, text=True, check=False,
     )
     assert "stash list is empty" in proc2.stderr or not proc2.stdout.strip(), f"Expected empty stash list, got: {proc2.stdout.strip()}"
-
 
 def test_host_uninstall_restores_bytes_after_removal_stays_prepared(tmp_path, monkeypatch):
     """A second install's receipt must not rewrite phase removing before host finalize."""
@@ -692,7 +669,6 @@ def test_host_uninstall_restores_bytes_after_removal_stays_prepared(tmp_path, mo
     assert seen == ["prepare", "assert", "finalize"]
     assert not hosts.exists()
     assert not receipt.exists()
-
 
 def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, monkeypatch):
     """Issue 452: a fresh TTY install reads three answers, previews, and is byte-reversible."""
@@ -809,7 +785,6 @@ def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, mo
     assert snapshot(project) == before, "uninstall left or removed files"
     assert not (project / ".chaos-engine").exists()
 
-
 def test_repair_text_printer_prints_reason_and_exits_non_zero_for_skipped():
     module = _load_install_module()
     result = {"status": "skipped", "component": "mempalace", "action": "config-write", "reason": "config-write-failed: OSError", }
@@ -818,14 +793,12 @@ def test_repair_text_printer_prints_reason_and_exits_non_zero_for_skipped():
     assert "ChaosEngine repair: skipped" in stdout
     assert "reason: config-write-failed: OSError" in stderr
 
-
 def test_repair_text_printer_exits_non_zero_for_blocked_without_inventing_a_reason():
     module = _load_install_module()
     code, stdout, stderr_text = _emit_repair(module, {"status": "blocked", "component": "core"})
     assert code == 1
     assert "ChaosEngine repair: blocked" in stdout
     assert stderr_text == ""
-
 
 def test_repair_text_printer_repaired_exits_zero_without_a_reason():
     module = _load_install_module()
@@ -834,7 +807,6 @@ def test_repair_text_printer_repaired_exits_zero_without_a_reason():
     assert code == 0
     assert "ChaosEngine repair: repaired" in stdout
     assert "reason" not in stderr_text
-
 
 def test_install_python_probe_skips_windows_store_python3(tmp_path):
     root = Path(__file__).resolve().parents[2]
@@ -849,7 +821,6 @@ def test_install_python_probe_skips_windows_store_python3(tmp_path):
     result = subprocess.run(["sh", str(root / "install.sh")], env=env, capture_output=True, text=True, cwd=root, check=False)
     stdout = result.stdout.strip()
     assert stdout == "python", f"Expected 'python', got '{stdout}' stderr={result.stderr}"
-
 
 if __name__ == "__main__":
     unittest.main()

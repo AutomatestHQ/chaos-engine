@@ -14,9 +14,7 @@ def _part_loader() -> Path:
         return preferred
     return _REPO / "hooks" / "_part_loader.py"
 
-
 _HELPER = _part_loader()
-
 
 def _load_parts() -> None:
     spec = importlib.util.spec_from_file_location("_ce_part_loader", _HELPER)
@@ -34,6 +32,5 @@ def _load_parts() -> None:
             sys.modules[spec.name] = prev
         raise
     module.load_parts(globals(), _PARTS, __name__)
-
 
 _load_parts()

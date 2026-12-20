@@ -15,7 +15,6 @@ import honesty
 
 _FAIL = frozenset({"failed", "fail"})
 
-
 def _measured(checks: object) -> list[dict]:
     if not isinstance(checks, list):
         return []
@@ -26,7 +25,6 @@ def _measured(checks: object) -> list[dict]:
         if check.get("ran") is True and check.get("howObtained") in honesty.MEASURED:
             kept.append(check)
     return kept
-
 
 def _verdict_contradicts(row: dict) -> bool:
     """A review line that disagrees with a measured check stays unverified.
@@ -51,7 +49,6 @@ def _verdict_contradicts(row: dict) -> bool:
             return True
     return False
 
-
 def _numbers(row: dict) -> tuple[bool, bool]:
     before = row.get("actionable_before")
     after = row.get("actionable_after")
@@ -60,7 +57,6 @@ def _numbers(row: dict) -> tuple[bool, bool]:
     if not isinstance(before, (int, float)) or not isinstance(after, (int, float)):
         return False, False
     return after < before, before == after
-
 
 def label_round(row: dict, previous: dict | None = None) -> str:
     """rejected, unverified, improved, cycle, or unchecked."""
@@ -86,7 +82,6 @@ def label_round(row: dict, previous: dict | None = None) -> str:
     if mechanical and down and viewed:
         return "improved"
     return "unverified"
-
 
 def compute_calibration_offset(owner_score: float, raw_critic_median: float) -> float:
  return round(float(owner_score) - float(raw_critic_median), 3)

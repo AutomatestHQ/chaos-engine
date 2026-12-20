@@ -22,11 +22,9 @@ from runtime.repo_layout import THIN_REFERENCE_ROUTERS  # noqa: E402
 
 ROUTERS = frozenset(THIN_REFERENCE_ROUTERS)
 
-
 def _basename(text: str) -> str | None:
     name = text.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
     return name if name in ROUTERS else None
-
 
 def _expr_router(node: ast.AST) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -48,7 +46,6 @@ def _expr_router(node: ast.AST) -> str | None:
     if isinstance(node, ast.Subscript):
         return _expr_router(node.value) or _expr_router(node.slice)
     return None
-
 
 class _Scanner(ast.NodeVisitor):
     def __init__(self, path: str, lines: list[str]) -> None:
@@ -122,7 +119,6 @@ class _Scanner(ast.NodeVisitor):
         self._read(node)
         self.generic_visit(node)
 
-
 def scan_source(text: str, path: str = "<memory>") -> list[str]:
     try:
         tree = ast.parse(text)
@@ -131,7 +127,6 @@ def scan_source(text: str, path: str = "<memory>") -> list[str]:
     scanner = _Scanner(path, text.splitlines())
     scanner.visit(tree)
     return scanner.findings
-
 
 def scan_tree(root: Path) -> list[str]:
     findings: list[str] = []
@@ -147,7 +142,6 @@ def scan_tree(root: Path) -> list[str]:
         rel = path.relative_to(root).as_posix()
         findings.extend(scan_source(text, rel))
     return findings
-
 
 SKILL_ROUTER_PINS: tuple[str, ...] = (
     "review 1 with the self-accept push",
@@ -174,7 +168,6 @@ ORCHESTRATED_ONLY_TOKENS: tuple[str, ...] = (
     "follows-adv-or-ci-report",
     "quota miss stays at `high`",
 )
-
 
 def check_skill_router_pins(root: Path) -> list[str]:
     """Mirror test-pinned SKILL.md substrings locally so pre-push catches edits early (#865)."""
@@ -210,7 +203,6 @@ def check_skill_router_pins(root: Path) -> list[str]:
             findings.append(f"dispositioned catalog exceeds 600B stub cap: {rel}")
     return findings
 
-
 def main(root: Path | None = None) -> int:
     target = Path(root) if root is not None else _REPO
     findings = scan_tree(target) + check_skill_router_pins(target)
@@ -220,7 +212,6 @@ def main(root: Path | None = None) -> int:
         return 1
     print("thin-router content pins: ok")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

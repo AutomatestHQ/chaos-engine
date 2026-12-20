@@ -26,17 +26,14 @@ SHA: abcdef1234567890
 diff --git a/honesty.py b/honesty.py
 """
 
-
 def test_packet_with_plan_fails_lint():
     reasons = review_packet.lint_packet("## Plan\nAuthor decided to skip the test.\n")
     assert any("## Plan" in item for item in reasons)
-
 
 def test_packet_with_author_reasoning_fails_lint():
     reasons = review_packet.lint_packet("author reasoning: the model thought the check passed.\n")
     assert any("author reasoning" in item for item in reasons)
     assert review_packet.lint_packet(CLEAN) == []
-
 
 def test_floor_is_one_and_two_for_high_stakes():
     assert review_packet.required_reviews() == 1
@@ -45,12 +42,10 @@ def test_floor_is_one_and_two_for_high_stakes():
     assert review_packet.required_reviews(outbound=True) == 2
     assert review_packet.required_reviews() != 0
 
-
 def test_lgtm_without_checklist_and_sha_is_not_pass():
     assert review_packet.is_pass({"verdict": "LGTM"}) is False
     assert review_packet.is_pass({"verdict": "PASS", "sha": "abcdef1234567890"}) is False
     assert review_packet.is_pass({"verdict": "PASS", "sha": "abcdef1234567890", "checklist": list(review_packet.CHECKLIST), }) is True
-
 
 def test_timeout_counts_as_round_and_does_not_retry():
     result = review_packet.bounded_round(CLEAN, elapsed_s=30, limit_s=10, rounds_used=0)
@@ -61,7 +56,6 @@ def test_timeout_counts_as_round_and_does_not_retry():
     assert result["verdict"] == "timeout"
     assert result["spawned"] is False
 
-
 def test_in_time_review_is_diff_scoped():
     result = review_packet.bounded_round(CLEAN, elapsed_s=1, limit_s=10, rounds_used=0)
     assert result["diff_scoped"] is True
@@ -70,7 +64,6 @@ def test_in_time_review_is_diff_scoped():
     planned = review_packet.bounded_round("## Plan\nessay\n", elapsed_s=1, limit_s=10, rounds_used=0)
     assert planned["diff_scoped"] is False
     assert planned["problems"]
-
 
 def test_missing_second_cli_stays_same_model():
     expected_default = os.environ.get("CHAOS_ENGINE_HOST") or "active-host"
@@ -101,7 +94,6 @@ def test_missing_second_cli_stays_same_model():
     present = review_packet.resolve_reviewer("codex", binary_present=True, host="claude")
     assert present == {"reviewer": "codex", "log": None, "spawned": False}
 
-
 def test_docs_only_budget_matches_floor_and_cap():
     small = review_packet.budget(files=1, lines=12, public_contract=False)
     assert small["min"] == 1 and small["max"] == 1
@@ -111,7 +103,6 @@ def test_docs_only_budget_matches_floor_and_cap():
     assert large["min"] == 2 and large["max"] == 2
     assert review_packet.blocks_at_max("nit: wording", at_max=True) is False
     assert review_packet.blocks_at_max("unsafe: secret left in the receipt", at_max=True) is True
-
 
 def test_delivery_cycle_keeps_min_max_and_states_floor():
     text = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
@@ -123,7 +114,6 @@ def test_delivery_cycle_keeps_min_max_and_states_floor():
     assert "cloud agent" in text.casefold()
     assert "Do not run" in text and "in parallel" in text
     assert "one after another" in text
-
 
 def test_reviews_run_one_after_another():
     one = review_packet.review_sequence(1)

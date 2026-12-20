@@ -34,12 +34,10 @@ _LEAN_PATHS = (
     "references/preserved-decisions.txt",
 )
 
-
 def _sentences(text: str) -> list[str]:
     flat = " ".join(text.split())
     parts = re.split(r"(?<=[.!?])\s+", flat)
     return [part.strip() for part in parts if part.strip()]
-
 
 def unique_sentence_loss(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, str]]:
     """Sentences that had a single home and are absent after the edit."""
@@ -54,7 +52,6 @@ def unique_sentence_loss(before: dict[str, str], after: dict[str, str]) -> list[
             losses.append((path, sentence))
     return losses
 
-
 def _file_at(root: Path, rev: str, relative: str) -> str | None:
     show = subprocess.run(
         ["git", "-C", str(root), "show", f"{rev}:{relative}"],
@@ -65,5 +62,4 @@ def _file_at(root: Path, rev: str, relative: str) -> str | None:
     if show.returncode != 0:
         return None
     return show.stdout
-
 

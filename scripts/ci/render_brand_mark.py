@@ -15,7 +15,6 @@ import sys
 import zlib
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -70,7 +69,6 @@ QUADS = {
     0xE: "▟",
     0xF: "█",
 }
-
 
 def parse_path(body: str, *, min_points: int = 3) -> list[list[tuple[float, float]]]:
     """Filled symbol paths need 3 points. Wordmark strokes also keep a single segment."""
@@ -130,7 +128,6 @@ def parse_path(body: str, *, min_points: int = 3) -> list[list[tuple[float, floa
     flush()
     return subpaths
 
-
 def load_layers(text: str) -> list[tuple[str, list[list[tuple[float, float]]]]]:
     layers = []
     for match in re.finditer(r"<path\b([^>]*)/?>", text):
@@ -148,7 +145,6 @@ def load_layers(text: str) -> list[tuple[str, list[list[tuple[float, float]]]]]:
         raise SystemExit("symbol must contain one core path")
     return layers
 
-
 def winding(subpaths: list[list[tuple[float, float]]], x: float, y: float) -> int:
     total = 0
     for poly in subpaths:
@@ -164,16 +160,13 @@ def winding(subpaths: list[list[tuple[float, float]]], x: float, y: float) -> in
                     total += 1 if y0 < y1 else -1
     return total
 
-
 def covered(subpaths: list[list[tuple[float, float]]], x: float, y: float) -> bool:
     return winding(subpaths, x, y) != 0
-
 
 def ink_box(layers: list[tuple[str, list[list[tuple[float, float]]]]]) -> tuple[float, float, float, float]:
     xs = [point[0] for _kind, subs in layers for sub in subs for point in sub]
     ys = [point[1] for _kind, subs in layers for sub in subs for point in sub]
     return min(xs), min(ys), max(xs), max(ys)
-
 
 def _cell_half_block(top: str, bottom: str) -> tuple[str, str]:
     """Encode two vertical subpixels into one pure half-block glyph and mask."""
@@ -183,7 +176,6 @@ def _cell_half_block(top: str, bottom: str) -> tuple[str, str]:
     kind = "c" if votes["c"] and votes["c"] >= votes["a"] else "a"
     bits = (0x1 if top == kind else 0) | (0x2 if bottom == kind else 0)
     return HALF_BLOCKS[bits], ("c" if bits and kind == "c" else " ")
-
 
 def _compile_quantum_mandate_9x15(
     layers: list[tuple[str, list]],
@@ -234,7 +226,6 @@ def _compile_quantum_mandate_9x15(
         for px in (core_col, core_col + 1):
             pixels[py][px] = "c"
     return pixels
-
 
 def raster(layers: list[tuple[str, list]], rows: int, cols: int) -> tuple[tuple[str, str], ...]:
     """Letterbox the ink into ``cols`` by ``rows`` half-block cells (1 wide x 2 tall)."""
@@ -299,7 +290,6 @@ def raster(layers: list[tuple[str, list]], rows: int, cols: int) -> tuple[tuple[
         raise SystemExit(f"core disappeared at {rows}x{cols}")
     return tuple(table)
 
-
 def assert_samples(layers: list[tuple[str, list]]) -> None:
     """The scan has to keep the aperture, the core, and the empty margin."""
     expect = {
@@ -315,7 +305,6 @@ def assert_samples(layers: list[tuple[str, list]]) -> None:
         if kind != wanted:
             raise SystemExit(f"sample {(x, y)} is {kind or 'empty'}, expected {wanted or 'empty'}")
 
-
 def _group_transform(attrs: str) -> tuple[float, float, float, float]:
     translate = re.search(rf"translate\(\s*({_NUMBER})(?:[\s,]+({_NUMBER}))?\s*\)", attrs)
     scale = re.search(rf"scale\(\s*({_NUMBER})(?:[\s,]+({_NUMBER}))?\s*\)", attrs)
@@ -328,7 +317,6 @@ def _group_transform(attrs: str) -> tuple[float, float, float, float]:
         sy = float(scale.group(2) or sx)
     return tx, ty, sx, sy
 
-
 def _symbol_group_transform(text: str) -> tuple[float, float, float, float]:
     for match in re.finditer(r"<g\b([^>]*)>", text):
         attrs = match.group(1)
@@ -337,13 +325,11 @@ def _symbol_group_transform(text: str) -> tuple[float, float, float, float]:
         return _group_transform(attrs)
     raise SystemExit("lockup symbol group has no transform")
 
-
 def _wordmark_paths(text: str) -> tuple[str, ...]:
     match = re.search(r'<g id="wordmark"[^>]*>(.*?)</g>', text)
     if match is None:
         raise SystemExit("lockup has no wordmark group")
     return tuple(re.findall(r'\sd="([^"]+)"', match.group(1)))
-
 
 def load_wordmark(text: str) -> tuple[list[list[tuple[float, float]]], float]:
     """Wordmark strokes in lockup space. The background rect is not a path, so it is not ink."""
@@ -367,7 +353,6 @@ def load_wordmark(text: str) -> tuple[list[list[tuple[float, float]]], float]:
     if not polys:
         raise SystemExit("wordmark has no stroke paths")
     return polys, float(width.group(1))
-
 
 def _segment_hits(
     start: tuple[float, float],
@@ -403,7 +388,6 @@ def _segment_hits(
             return False
     return True
 
-
 def _stroke_hits(
     polys: list[list[tuple[float, float]]],
     half: float,
@@ -417,7 +401,6 @@ def _stroke_hits(
             if _segment_hits(poly[index], poly[index + 1], half, x0, y0, x1, y1):
                 return True
     return False
-
 
 def wordmark_span(
     symbol_layers: list,
@@ -452,7 +435,6 @@ def wordmark_span(
     if row0 == 0:
         raise SystemExit("wordmark occupies row 0, which holds the version")
     return row0, row1 - row0 + 1
-
 
 def raster_wordmark(
     polys: list[list[tuple[float, float]]],
@@ -497,7 +479,6 @@ def raster_wordmark(
         raise SystemExit("wordmark scan is blank")
     return tuple(table)
 
-
 def scan_wordmark(
     symbol_layers: list,
     lockup_text: str,
@@ -511,7 +492,6 @@ def scan_wordmark(
     ink_h = (max(ys) + half) - (min(ys) - half)
     cols = max(1, round((ink_w / ink_h) * height * 2))
     return raster_wordmark(polys, stroke, height, cols), row
-
 
 def render_text(wide: tuple, stack: tuple, wordmark: tuple, wordmark_row: int) -> str:
     lines = [
@@ -535,7 +515,6 @@ def render_text(wide: tuple, stack: tuple, wordmark: tuple, wordmark_row: int) -
     lines.append(END.rstrip("\n"))
     return "\n".join(lines) + "\n"
 
-
 def splice(source: str, block: str) -> str:
     if START in source and END in source:
         start = source.index(START)
@@ -548,7 +527,6 @@ def splice(source: str, block: str) -> str:
     if at < 0:
         raise SystemExit("ce_ui.py has no brand anchor")
     return source[:at] + block + "\n" + source[at:]
-
 
 def build() -> tuple[str, tuple, tuple]:
     symbol_text = SVG.read_text(encoding="utf-8")
@@ -574,7 +552,6 @@ def build() -> tuple[str, tuple, tuple]:
     wordmark, wordmark_row = scan_wordmark(layers, light)
     return render_text(wide, stack, wordmark, wordmark_row), wide, stack
 
-
 def _png(width: int, height: int, rgb: bytes) -> bytes:
     def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
@@ -588,7 +565,6 @@ def _png(width: int, height: int, rgb: bytes) -> bytes:
             chunk(b"IEND", b""),
         )
     )
-
 
 def write_proof(directory: Path, table: tuple, name: str) -> None:
     """Paint the terminal cells. Armour is the theme foreground, not a fixed RGB."""
@@ -622,7 +598,6 @@ def write_proof(directory: Path, table: tuple, name: str) -> None:
         path.write_bytes(_png(width, height, bytes(buffer)))
         print(path)
 
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
@@ -645,7 +620,6 @@ def main(argv: list[str] | None = None) -> int:
     TARGET.write_text(updated, encoding="utf-8")
     print("updated")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -19,7 +19,6 @@ PHONE = re.compile(r"(?:\+|00)?\d[\d().\s-]{7,}\d")
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 YEARS = re.compile(r"\b(I have|I've)\s+\d+\+?\s+(years?|yrs)\b", re.I)
 
-
 def _neutral_terms() -> tuple[str, ...]:
     configured = os.environ.get("CE_NEUTRAL_TERMS_FILE", "").strip()
     path = Path(configured) if configured else Path.home() / ".config/chaos-engine/neutral-terms.txt"
@@ -27,7 +26,6 @@ def _neutral_terms() -> tuple[str, ...]:
         return ()
     lines = (line.split("#", 1)[0].strip().casefold() for line in path.read_text(encoding="utf-8").splitlines())
     return tuple(line for line in lines if line)
-
 
 def main(root: Path | None = None) -> int:
     skill = Path(root) if root is not None else Path(__file__).resolve().parents[1]
@@ -64,7 +62,6 @@ def main(root: Path | None = None) -> int:
         return 1
     print(f"check_abstraction: ok ({len(files)} files)")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

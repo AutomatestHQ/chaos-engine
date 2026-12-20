@@ -28,13 +28,11 @@ from tests.scripts.ce_installed_fixture import (ROOT, SOURCE, build_installed_pr
 
 BUDGET = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
 
-
 def git(cwd: Path, *arguments: str) -> str:
     executable = shutil.which("git") or "git"
     return subprocess.run(  # nosec B603 B607 - resolved git, fixed arguments in a temp repo.
         [executable, *arguments], cwd=cwd, check=True, capture_output=True, text=True
     ).stdout.strip()
-
 
 def temp_repo(path: Path) -> Path:
     path.mkdir(parents=True)
@@ -45,7 +43,6 @@ def temp_repo(path: Path) -> Path:
     git(path, "add", "AGENTS.md")
     git(path, "commit", "-q", "-m", "init")
     return path
-
 
 class LeanBootstrapTest(unittest.TestCase):
     """#6176."""
@@ -139,7 +136,6 @@ class LeanBootstrapTest(unittest.TestCase):
             self.assertEqual([], failures)
             self.assertTrue(any("huge" in item for item in warnings))
 
-
 class AlwaysLoadedTest(unittest.TestCase):
     """#6178."""
 
@@ -198,7 +194,6 @@ class AlwaysLoadedTest(unittest.TestCase):
             self.assertIsNotNone(reason)
             self.assertNotIn("\n", reason)
             self.assertIn(str(primary.resolve()), reason)
-
 
 class InstallHygieneTest(unittest.TestCase):
     """#6179."""
@@ -282,7 +277,6 @@ class InstallHygieneTest(unittest.TestCase):
         policy, _ = install.load_capability_policy(SOURCE, "repository")
         self.assertEqual("required-when-indexed", policy["graphify"]["taskImpact"])
 
-
 class OverlayCleanupTest(unittest.TestCase):
     """#6180."""
 
@@ -320,7 +314,6 @@ class OverlayCleanupTest(unittest.TestCase):
         gates = (references_root(SOURCE) / "work-github-playbook.md").read_text(encoding="utf-8")
         self.assertIn("Delivery is merge", gates)
         self.assertIn("A green local test is not", gates)
-
 
 class HarnessBugsTest(unittest.TestCase):
     """#6194-#6197."""
@@ -365,7 +358,6 @@ class HarnessBugsTest(unittest.TestCase):
             if "ce_host_files" not in (ROOT / f"tests/scripts/{name}.py").read_text(encoding="utf-8")
         ]
         self.assertEqual([], offenders)
-
 
 class TokenEconomy7242And7293Tests(unittest.TestCase):
     """Consolidated #7242 chunk 4 entry receipt / doctor row and #7293 instruction overflow."""
@@ -440,7 +432,6 @@ class TokenEconomy7242And7293Tests(unittest.TestCase):
             self.assertEqual([], self.economy.instruction_overflow(proj))
             (proj / "CLAUDE.md").write_text("x\n" * 671, encoding="utf-8")
             self.assertEqual(["CLAUDE.md 671>150 lines"], self.economy.instruction_overflow(proj))
-
 
 if __name__ == "__main__":
     unittest.main()

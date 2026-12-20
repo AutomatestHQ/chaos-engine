@@ -13,7 +13,6 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
@@ -21,7 +20,6 @@ def _load(name: str, path: Path):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-
 
 class LaneEBudgetAndHygieneTests(unittest.TestCase):
     def test_all_28_skill_descriptions_within_65_chars(self) -> None:
@@ -137,7 +135,6 @@ class LaneEBudgetAndHygieneTests(unittest.TestCase):
         self.assertIn("guides/tools/openbot.md", rd)
         self.assertFalse((ROOT / "docs/maint/contributor-history-cutover.md").exists())
         self.assertTrue((ROOT / "docs/maintainers/contributor-history-cutover.md").is_file())
-
 
 if __name__ == "__main__":
     unittest.main()

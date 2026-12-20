@@ -14,10 +14,8 @@ import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_
 from scripts.ci import validate_chaos_engine_readme as readme_owner
 from scripts.ci.validate_chaos_engine_readme import inventory_sections, validate
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path  # noqa: E402
-
 
 def _ignore_repo_copy(directory, contents):
     """Skip VCS, install state, and repo-root tmp directories.
@@ -37,7 +35,6 @@ def _ignore_repo_copy(directory, contents):
     ignored.update(name for name in contents if (folder / name).is_symlink() and not (folder / name).exists())
     return ignored
 
-
 def _ephemeral_copy_error(error: shutil.Error) -> bool:
     """True when every copy error is a temp directory deleted by a parallel test."""
     rows = error.args[0] if error.args else []
@@ -52,7 +49,6 @@ def _ephemeral_copy_error(error: shutil.Error) -> bool:
             return False
     return True
 
-
 def copy_checkout(source: Path, destination: Path, **kwargs) -> None:
     """Copy a checkout. A vanished ``tmp*`` entry from another worker is not a failure."""
     try:
@@ -61,10 +57,8 @@ def copy_checkout(source: Path, destination: Path, **kwargs) -> None:
         if not _ephemeral_copy_error(error):
             raise
 
-
 def _copy_repo(destination: Path) -> None:
     copy_checkout(ROOT, destination, dirs_exist_ok=True, ignore=_ignore_repo_copy)
-
 
 class ChaosEngineReadmeInventoryTest(unittest.TestCase):
     def test_write_generated_refreshes_inventory_and_second_run_is_clean(self):
@@ -207,7 +201,6 @@ class ChaosEngineReadmeInventoryTest(unittest.TestCase):
                 self.assertTrue(any("python-libraries" in error for error in planted_errors), (relative, planted_errors))
                 planted.unlink()
 
-
 class UntrackedPythonInventoryTest(unittest.TestCase):
     def test_default_census_omits_untracked_includes_flag(self):
         """One committed file plus one untracked extra.py.
@@ -269,7 +262,6 @@ class UntrackedPythonInventoryTest(unittest.TestCase):
             self.assertNotIn(relative, sections_untracked["python-libraries"])
         finally:
             shutil.rmtree(root, ignore_errors=True)
-
 
 if __name__ == "__main__":
     unittest.main()

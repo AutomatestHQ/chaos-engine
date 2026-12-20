@@ -16,7 +16,6 @@ _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
@@ -24,13 +23,11 @@ REFLECTION = hooks_root(ROOT) / "reflection.py"
 JUSTIFICATION = hooks_root(ROOT) / "retrieve_justification.py"
 HIDDEN = "import subprocess\ncmd = ['echo', 'hi']\nsubprocess.run(cmd)\nnote = 'rm -rf /'\n"
 
-
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def _env(temporary: str) -> dict[str, str]:
     return {
@@ -46,11 +43,9 @@ def _env(temporary: str) -> dict[str, str]:
         "PYTHONDONTWRITEBYTECODE": "1",
     }
 
-
 def _env_isolation_keys(temporary: str) -> dict[str, str]:
     e = _env(temporary)
     return {k: e[k] for k in ("CHAOS_ENGINE_TASKS_DIR", "HOME", "XDG_STATE_HOME")}
-
 
 class _EnvIsolationTest(unittest.TestCase):
     def test_env_isolates_tasks_dir_home_and_xdg_state_home(self):
@@ -59,7 +54,6 @@ class _EnvIsolationTest(unittest.TestCase):
             self.assertEqual(keys["CHAOS_ENGINE_TASKS_DIR"], str(Path(temporary) / "tasks"))
             self.assertEqual(keys["HOME"], temporary)
             self.assertEqual(keys["XDG_STATE_HOME"], str(Path(temporary) / "xdg-state"))
-
 
 def _run(event: dict, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603 - fixed interpreter and portable hook.
@@ -70,7 +64,6 @@ def _run(event: dict, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
         check=False,
         env=env,
     )
-
 
 class StopOnceTest(unittest.TestCase):
     def test_terminal_reflection_is_demanded_once(self):
@@ -307,7 +300,6 @@ class StopOnceTest(unittest.TestCase):
                     self.assertIsNotNone(
                         justify._shell_block(project, (f"cd {external} && rg foo ~/project",), "s767-tilde"),
                     )
-
 
 if __name__ == "__main__":
     unittest.main()

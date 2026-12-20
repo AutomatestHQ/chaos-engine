@@ -26,7 +26,6 @@ from . import repo_state_guard
 GUARD_ENV = "CHAOS_ENGINE_TEST_REPO_GUARD"
 REPOSITORY = Path(__file__).resolve().parents[2]
 
-
 def _git(*arguments: str) -> str | None:
     try:
         completed = subprocess.run(  # nosec B603 B607 - fixed read-only git argv.
@@ -40,7 +39,6 @@ def _git(*arguments: str) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return completed.stdout if completed.returncode == 0 else None
-
 
 def repository_state() -> dict | None:
     head, branch, status = (
@@ -56,7 +54,6 @@ def repository_state() -> dict | None:
         "dirty": frozenset(line for line in status.splitlines() if line.strip()),
     }
 
-
 def destroyed_work(before: dict, after: dict) -> list[str]:
     """Name what the run destroyed. New files are fine; lost edits are not."""
     reasons = []
@@ -68,7 +65,6 @@ def destroyed_work(before: dict, after: dict) -> list[str]:
     if lost:
         reasons.append("local edits discarded: " + ", ".join(lost[:10]))
     return reasons
-
 
 def _arm() -> None:
     common = _git("rev-parse", "--git-common-dir")
@@ -111,6 +107,5 @@ def _arm() -> None:
             os._exit(70)
 
     atexit.register(verify)
-
 
 _arm()

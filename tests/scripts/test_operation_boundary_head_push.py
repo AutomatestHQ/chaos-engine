@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root  # noqa: E402
 BRANCH = "ChaosEngine/installer-scenarios"
 
-
 def load_boundary():
     script = rules_root(ROOT) / "operation_boundary.py"
     spec = importlib.util.spec_from_file_location("ce_operation_boundary_head_push", script)
@@ -28,7 +27,6 @@ def load_boundary():
     spec.loader.exec_module(module)
     return module
 
-
 def git(cwd: Path, *args: str) -> None:
     subprocess.run(  # nosec B603 B607 - fixed git argv on a temp fixture, no shell.
         ["git", "-c", "user.email=t@example.com", "-c", "user.name=Tester", *args],
@@ -37,7 +35,6 @@ def git(cwd: Path, *args: str) -> None:
         capture_output=True,
         text=True,
     )
-
 
 class HeadPushWorktreeTest(unittest.TestCase):
     def setUp(self):
@@ -148,7 +145,6 @@ class HeadPushWorktreeTest(unittest.TestCase):
 
         self.assertIsNone(self.boundary.head_destination_block(self.hook, f"git -C {detached_q} push origin HEAD:refs/heads/feat-behind"), )
 
-
 class OutputSecretProjectRootTest(unittest.TestCase):
     def test_literal_secret_is_read_from_the_consumer_project(self):
         boundary = load_boundary()
@@ -162,7 +158,6 @@ class OutputSecretProjectRootTest(unittest.TestCase):
         self.assertIsNotNone(blocked)
         self.assertIn("secret-in-output", blocked)
         self.assertIsNone(clear)
-
 
 if __name__ == "__main__":
     unittest.main()

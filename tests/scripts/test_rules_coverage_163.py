@@ -49,7 +49,6 @@ DESIGN_CASES = (
     ("web_ui_gate", {}, "bidi-not-ok"),
 )
 
-
 def _bridge():
     spec = importlib.util.spec_from_file_location("ce_pre_done_bridge_163", BRIDGE)
     if spec is None or spec.loader is None:
@@ -57,7 +56,6 @@ def _bridge():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
 
 def test_every_rule_module_is_wired_or_retired(tmp_path: Path):
     names = sorted(path.stem for path in (rules_root(ROOT)).glob("*.py") if path.stem != "pre_done_bridge")
@@ -88,7 +86,6 @@ def test_every_rule_module_is_wired_or_retired(tmp_path: Path):
     ethics = bridge.load_module("ethics_check")
     assert ethics.blocks_submit(None) is True
 
-
 def _load_design(name: str):
     path = DESIGN / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"ce_design_{name}", path)
@@ -98,13 +95,11 @@ def _load_design(name: str):
     spec.loader.exec_module(module)
     return module
 
-
 def test_design_rules_keep_their_evaluate_contract():
     for name, payload, needle in DESIGN_CASES:
         result = _load_design(name).evaluate(payload)
         assert result["ok"] is False, name
         assert any(needle in str(hit) for hit in result["hits"]), (name, result)
-
 
 def test_pre_done_and_dod_call_the_shipped_rule():
     plan = "ship one PR per ticket"
@@ -112,7 +107,6 @@ def test_pre_done_and_dod_call_the_shipped_rule():
     assert any("one-pr-per-ticket" in item for item in reasons)
     rows = dod.evaluate({"pr": {"labels": [{"name": "bug"}], "body": "Fixes #1\n", "files": []}, "checks": [], "human": True, "rules": {"mega_pr": plan}, })
     assert any(status == "gap" and "one-pr-per-ticket" in detail for _name, status, detail in rows)
-
 
 def test_record_unverifiable_gate_once_without_sign_off(tmp_path: Path):
     path = tmp_path / "owner-gate.json"
@@ -133,13 +127,11 @@ def test_record_unverifiable_gate_once_without_sign_off(tmp_path: Path):
     assert "approved" not in body.casefold()
     assert "PNG" not in body
 
-
 def test_ab_report_host_is_scrubbed():
     text = (evals_experiments_root(ROOT) / "harness-ab" / "REPORT.md").read_text(encoding="utf-8")
     assert "TheMohie" not in text
     assert "mohab@" not in text.casefold()
     assert "<user>@<host>" in text
-
 
 def test_large_read_deny_binary_images(tmp_path: Path):
     r=_bridge().load_module("large_read_deny")

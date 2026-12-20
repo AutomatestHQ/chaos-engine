@@ -16,17 +16,14 @@ CORE = ROOT
 _U, _P, _PO, _PD = "utf-8", mock.patch, mock.patch.object, mock.patch.dict
 _VID, _EXP, _VER = "AbCdEfGhIjK", "CHAOS_YT_EXPECTED_AUTHORS", "CHAOS_YT_VERIFIED_DELETE"
 
-
 def _w(p: Path, s: str) -> None: p.write_text(s, encoding=_U)
 def _r(p: Path) -> str: return p.read_text(encoding=_U)
 def _run_git(*argv: str) -> None: subprocess.run([GIT, *argv], check=True, capture_output=True)  # nosec B603 - fixed git argv.
-
 
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
     extra = sorted((path.parent / "guard_policies").glob("*.py")) if path.stem == "guard" and (path.parent / "guard_policies").is_dir() else []
     return "".join([_r(path), *(_r(item) for item in (sorted(parts.glob("*.py")) if parts.is_dir() else ())), *(_r(item) for item in extra)])
-
 
 def load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -34,20 +31,16 @@ def load(name: str, path: Path):
     spec.loader.exec_module(module)
     return module
 
-
 GUARD = G = load("chaos_engine_delete_guard_7251", runtime_root(CORE) / "delete_guard.py")
-
 
 def git(cwd: Path, *argv: str) -> None:
     _run_git("-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *argv)
-
 
 def _bare_push(base: Path, repo: Path, name: str = "remote.git") -> None:
     remote = base / name
     _run_git("init", "-q", "--bare", str(remote))
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "-q", "-u", "origin", "main")
-
 
 def _origin_repo(base: Path, repo_name: str, files: dict[str, str], sym_head: bool = False) -> Path:
     origin, repo = base / "origin.git", base / repo_name
@@ -61,10 +54,8 @@ def _origin_repo(base: Path, repo_name: str, files: dict[str, str], sym_head: bo
     else: git(repo, "remote", "set-head", "origin", "main")
     return repo
 
-
 def _wt_add(repo: Path, branch: str, wt: Path, start: str = "origin/main") -> None:
     git(repo, "worktree", "add", "-q", "-b", branch, str(wt), start)
-
 
 def _setup_guard(tc: unittest.TestCase, repo: bool = False) -> None:
     tc.temp = tempfile.TemporaryDirectory(); tc.base = Path(tc.temp.name).resolve()
@@ -77,7 +68,6 @@ def _setup_guard(tc: unittest.TestCase, repo: bool = False) -> None:
         tc.repo = tc.base / "work"; tc.repo.mkdir()
         git(tc.repo, "init", "-q", "-b", "main"); _w(tc.repo / "keep.txt", "x")
         git(tc.repo, "add", "."); git(tc.repo, "commit", "-qm", "init")
-
 
 class DeleteGuardTest(unittest.TestCase):
     def setUp(self): _setup_guard(self, repo=True)
@@ -450,7 +440,6 @@ class DeleteGuardTest(unittest.TestCase):
         status, reason = G.backup_remote_status(self.repo)
         self.assertEqual("pass", status); self.assertEqual("", reason)
 
-
 class RawFilesystemDeleteGuardTest(unittest.TestCase):
     """Red-without-fix coverage for mv / rsync --delete / Path().rmdir|unlink."""
 
@@ -504,7 +493,6 @@ class RawFilesystemDeleteGuardTest(unittest.TestCase):
         self.assertIn("Backup dir = push to remote before parking", docs); self.assertIn("backups-watch", docs)
         self.assertIn("backup dir = push", _r(references_root(CORE) / "bot-entry.md").casefold())
 
-
 class SymlinkFollowDeleteGuardTest(unittest.TestCase):
     """D1: tree ops resolve symlink operands; plain rm of a link stays link-only."""
 
@@ -539,7 +527,6 @@ class SymlinkFollowDeleteGuardTest(unittest.TestCase):
         broken = self.base / "broken"; broken.symlink_to(self.base / "missing-target")
         self.assertIn("cannot resolve", self.reason(f"find {broken} -delete"))
         self.assertIn("cannot resolve", self.reason(f"rsync -a --delete {self.empty}/ {broken}/"))
-
 
 class SessionCloseWorktreeCleanupTests(unittest.TestCase):
     """#489: verified-merged temporary worktrees & branches remove cleanly; unmerged/dirty refuse."""
@@ -583,7 +570,6 @@ class SessionCloseWorktreeCleanupTests(unittest.TestCase):
         git(self.repo, "worktree", "remove", str(wt)); git(self.repo, "branch", "-d", "feat-leftover")
         self.assertEqual([], pre_done.mechanical_problems(obs))
 
-
 class _RepoGuardBase(unittest.TestCase):
     def setUp(self):
         _setup_guard(self, repo=True); self.precious = self.repo / "precious.txt"; _w(self.precious, "only copy")
@@ -601,7 +587,6 @@ class _RepoGuardBase(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 r = self.reason(cmd)
                 for n in needles: self.assertIn(n, r, cmd)
-
 
 class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
     """Consolidated #208/#213/#217/#229/#230/#233/#496 delete guard parser suite."""
@@ -843,7 +828,6 @@ class ConsolidatedDeleteGuard208Test(_RepoGuardBase):
             self.assertFalse(G._printed_head_is_safe(tok, system_root=WR), tok)
         if os.name != "nt": self.assertEqual("", G.block_reason("$(echo C:/Windows/System32/ls.exe) only.txt", self.repo))
 
-
 class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
     """Consolidated #237/#235/#240/#251/#262 delete guard & parser tests."""
 
@@ -1033,7 +1017,6 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
         self._hit((f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {p})\nEOF\n", f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {p}`\nEOF\n", f"gh issue create --title 't' --body-file - <<EOF\n$(rm -rf {p}\nEOF\n"), "untracked", "precious.txt")
         self._hit((f"gh issue create --title 't' --body-file - <<EOF\n`rm -rf {p}; echo 'unclosed`\nEOF\n", f"gh issue create --title 'unclosed --body-file - <<EOF\n`rm -rf {p}`\nEOF\n", f"gh issue create --title 'unclosed --body-file - <<EOF\n$(rm -rf {p}\nEOF\n"), "unparsable delete")
 
-
 class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     def test_merged_worktree_with_gitignored_caches_allows_force_remove_while_dirty_or_unmerged_blocks(self):
         with tempfile.TemporaryDirectory() as td:
@@ -1215,7 +1198,6 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
                 p = repo / fname
                 _w(p, "#!/usr/bin/env bash\n" + body)
                 self.assertNotEqual("", G.block_reason(f"bash {p} {args}", repo, repo), fname)
-
 
 if __name__ == "__main__":
     unittest.main()

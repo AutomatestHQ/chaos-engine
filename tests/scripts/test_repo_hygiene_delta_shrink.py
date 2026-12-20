@@ -15,13 +15,11 @@ if str(_CI) not in sys.path:
 
 import hygiene_shrink as hs  # noqa: E402
 
-
 def _write(root: Path, rel: str, text: str) -> Path:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text, encoding="utf-8")
     return p
-
 
 def _init_git(root: Path) -> None:
     for args in (
@@ -32,7 +30,6 @@ def _init_git(root: Path) -> None:
         ["commit", "-q", "--no-gpg-sign", "-m", "init"],
     ):
         subprocess.run(["git", "-C", str(root), *args], check=True)
-
 
 class TestHygieneShrink(unittest.TestCase):
     def test_delta_shrink_table(self) -> None:
@@ -198,7 +195,6 @@ class TestHygieneShrink(unittest.TestCase):
                 hs._safe_target(root, "C:rel.py")
             with self.assertRaises(ValueError):
                 hs._safe_target(root, "")
-
 
 if __name__ == "__main__":
     unittest.main()

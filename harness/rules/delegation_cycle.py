@@ -29,7 +29,6 @@ class _LazyPattern:
     def __getattr__(self, name):
         return getattr(self._get(), name)
 
-
 from pathlib import Path
 from typing import Any
 import sys
@@ -44,17 +43,13 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
-
-
 def _result(hits: list[str], error: str) -> dict[str, Any]:
     return {"ok": not hits, "hits": hits, "error": None if not hits else error}
-
 
 def _load_sibling(name: str):
     path = Path(__file__).resolve().parent / f"{name}.py"
     mod = _ce_load_module(f"ce_{name}_1106", path)
     return mod
-
 
 _SECRET = _LazyPattern(
     r"\b(?:ghp_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{8,})\b"
@@ -108,7 +103,6 @@ _DOMAIN_OR_FILE_TLD = frozenset({"com", "org", "net", "io", "dev", "app", "txt",
 _SAFE_TECH_IDENTS = frozenset({"sha1", "sha256", "sha512", "md5", "base64", "b64decode", "b64encode", "utf8", "utf16", "oauth2", "http2", "v1", "v2", "v3"})
 _PROSE_EXPR_NEXT = _LazyPattern(r"^(?:if|else|or|and|as|satisfies|\|\||\?\?|\?|&&|\+)[ \t(]")
 
-
 def _valid_type_words(text: str) -> bool:
     """True when type-name words contain no digits or secret words."""
     words = re.findall(r"[A-Za-z0-9_]+", text or "")
@@ -118,7 +112,6 @@ def _valid_type_words(text: str) -> bool:
         not any(ch.isdigit() for ch in word) and word.casefold() not in _BARE_SECRET_WORDS
         for word in words
     )
-
 
 def _open_quote_in_prefix(prefix: str) -> str:
     """Return unclosed single/double quote at end of *prefix*, skipping `/.../` regex literals."""
@@ -154,7 +147,6 @@ def _open_quote_in_prefix(prefix: str) -> str:
         idx += 1
     return open_q
 
-
 def _inside_closing_label(text: str, kw_start: int, val_start: int) -> bool:
     """True when a matched keyword sits immediately before its closing outer quote or markdown bold."""
     if val_start >= len(text):
@@ -166,7 +158,6 @@ def _inside_closing_label(text: str, kw_start: int, val_start: int) -> bool:
     if text[val_start] not in ("'", '"'):
         return False
     return _open_quote_in_prefix(prefix) == text[val_start]
-
 
 def _in_prose_context(text: str, kw_start: int) -> bool:
     """True when the matched keyword sits inside a `#` / `//` comment or markdown prose."""
@@ -196,12 +187,10 @@ def _in_prose_context(text: str, kw_start: int) -> bool:
         return True
     return False
 
-
 def _keyword_open_quote(text: str, kw_start: int) -> str:
     """Return enclosing unclosed quote char on the current line before *kw_start*, or ''."""
     line_start = max(text.rfind("\n", 0, kw_start), text.rfind("\r", 0, kw_start)) + 1
     return _open_quote_in_prefix(text[line_start:kw_start])
-
 
 def _extract_rhs(text: str, start: int) -> str:
     """Extract one assignment/value span stopping before statement, comment, or prose breaks."""
@@ -297,7 +286,6 @@ def _extract_rhs(text: str, start: int) -> str:
             rhs = rhs[: ts_match.start()].rstrip()
     return rhs
 
-
 def _balanced_template_end(text: str, start: int, opener: str, closer: str) -> int | None:
     """Return index right after matching *closer* starting at *opener*, or None if unclosed."""
     if not text.startswith(opener, start):
@@ -355,7 +343,6 @@ def _balanced_template_end(text: str, start: int, opener: str, closer: str) -> i
         idx += 1
     return None
 
-
 def _split_gha_quotes(inner: str) -> tuple[list[str], list[tuple[int, int, str]]]:
     """Separate non-quoted segments from quoted string literals inside `${{ ... }}`."""
     code_parts: list[str] = []
@@ -407,7 +394,6 @@ def _split_gha_quotes(inner: str) -> tuple[list[str], list[tuple[int, int, str]]
     code_parts.append(inner[last:])
     return code_parts, quotes
 
-
 def _is_safe_gha_expr(inner: str) -> bool:
     """Validate `${{ ... }}` contains a context/builtin and no bare secret literals."""
     code_parts, quotes = _split_gha_quotes(inner)
@@ -444,7 +430,6 @@ def _is_safe_gha_expr(inner: str) -> bool:
             return False
     return True
 
-
 def _is_safe_shell_var_path(name: str) -> bool:
     """True when shell/Helm dotted variable path has no bare secret/digit identifiers."""
     segments = [seg for seg in name.strip().split(".") if seg]
@@ -458,7 +443,6 @@ def _is_safe_shell_var_path(name: str) -> bool:
         if any(ch.isdigit() for ch in seg) and not seg.isupper():
             return False
     return True
-
 
 def _is_safe_single_template(opener: str, closer: str, inner: str) -> bool:
     """Validate one extracted `${{ ... }}`, `${ ... }`, or `{{ ... }}` block."""
@@ -474,7 +458,6 @@ def _is_safe_single_template(opener: str, closer: str, inner: str) -> bool:
     if not _SHELL_TEMPLATE_SIMPLE.match(body):
         return False
     return _is_safe_shell_var_path(body)
-
 
 def _is_safe_template_expr(value: str) -> bool:
     """True when value consists solely of safe template expressions and benign auth prefixes."""
@@ -518,7 +501,6 @@ def _is_safe_template_expr(value: str) -> bool:
     suffix = candidate[pos:].strip()
     return re.fullmatch(r"[\s:/.,_-]*", suffix) is not None
 
-
 def _balanced_delim_end(expr: str, start: int, open_ch: str, close_ch: str) -> int | None:
     """Match *open_ch*..*close_ch* respecting quotes starting at *start*."""
     if start >= len(expr) or expr[start] != open_ch:
@@ -549,7 +531,6 @@ def _balanced_delim_end(expr: str, start: int, open_ch: str, close_ch: str) -> i
         idx += 1
     return None
 
-
 def _is_safe_chain_ident(ident: str) -> bool:
     """True when chain identifier/member is not an obvious literal secret or secret domain."""
     folded = ident.casefold()
@@ -562,7 +543,6 @@ def _is_safe_chain_ident(ident: str) -> bool:
             return True
         return False
     return True
-
 
 def _split_call_args(args_str: str) -> list[str]:
     """Split comma-separated function call arguments respecting quotes and nesting."""
@@ -594,7 +574,6 @@ def _split_call_args(args_str: str) -> list[str]:
         args.append(tail)
     return args
 
-
 def _find_top_level_char(expr: str, target: str) -> int | None:
     """Find first occurrence of *target* at depth 0 outside quotes/brackets."""
     depth = 0
@@ -618,7 +597,6 @@ def _find_top_level_char(expr: str, target: str) -> int | None:
         elif ch == target and depth == 0:
             return idx
     return None
-
 
 def _is_safe_fstring(value: str) -> bool:
     """True when one complete Python f-string `f"..."` contains only safe `{...}` expressions."""
@@ -708,7 +686,6 @@ def _is_safe_fstring(value: str) -> bool:
             return False
     return saw_expr
 
-
 def _is_safe_single_brace(value: str, inside_quote: bool = False) -> bool:
     """True only for plain `{identifier}` placeholder matched inside a quoted f-string label."""
     if not inside_quote:
@@ -718,7 +695,6 @@ def _is_safe_single_brace(value: str, inside_quote: bool = False) -> bool:
         inner = candidate[1:-1].strip()
         return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", inner)) and _is_safe_shell_var_path(inner)
     return False
-
 
 def _string_literal_end(expr: str) -> int | None:
     """Return index right after one leading `[rb]{0,2}'...'` / `\"...\"` literal."""
@@ -738,7 +714,6 @@ def _string_literal_end(expr: str) -> int | None:
             return idx + 1
         idx += 1
     return None
-
 
 def _literal_arg_safe(raw_arg: str, arg_index: int, method_name: str) -> bool:
     """Verify quoted literals inside code-chain calls are keys/delimiters, not inline secrets."""
@@ -774,7 +749,6 @@ def _literal_arg_safe(raw_arg: str, arg_index: int, method_name: str) -> bool:
         return False
     return arg_index == 0 and method_name.lower() in {"strip", "lstrip", "rstrip", "split", "startswith", "endswith", "get", "read_text", "readtext"}
 
-
 def _check_call_args(args_str: str, method_name: str) -> bool:
     """Validate all positional/keyword arguments inside a balanced call expression."""
     for idx, arg in enumerate(_split_call_args(args_str)):
@@ -793,7 +767,6 @@ def _check_call_args(args_str: str, method_name: str) -> bool:
         elif not _is_safe_value(val, "="):
             return False
     return True
-
 
 def _is_code_chain(expr: str) -> bool:
     """True for nested/chained calls, member accesses, or index expressions with safe args."""
@@ -874,7 +847,6 @@ def _is_code_chain(expr: str) -> bool:
         return False
     return steps > 0
 
-
 def _split_top_level(expr: str, allow_pipe: bool) -> list[str] | None:
     """Split top-level `||`, `??`, ternary (`? :` / `if else`), ` or `, or type `|`."""
     parts: list[str] = []
@@ -942,7 +914,6 @@ def _split_top_level(expr: str, allow_pipe: bool) -> list[str] | None:
     parts.append(expr[start:].strip())
     return parts
 
-
 def _find_ternary_colon(expr: str, start: int) -> int | None:
     """Find matching `:` for a `?` at depth 0, respecting nested `? :`."""
     depth = 0
@@ -974,7 +945,6 @@ def _find_ternary_colon(expr: str, start: int) -> int | None:
                 nested_q -= 1
     return None
 
-
 def _find_keyword(expr: str, keyword: str, start: int) -> int | None:
     """Find top-level *keyword* outside quotes and brackets."""
     depth = 0
@@ -999,7 +969,6 @@ def _find_keyword(expr: str, keyword: str, start: int) -> int | None:
         elif depth == 0 and expr.startswith(keyword, idx):
             return idx
     return None
-
 
 def _split_type_annotation(op: str, rhs: str) -> str:
     """Unwrap `name: Type = value` to `value` when `Type` is a valid non-empty-RHS annotation."""
@@ -1034,7 +1003,6 @@ def _split_type_annotation(op: str, rhs: str) -> str:
                 return rhs
     return rhs
 
-
 def _split_plus(expr: str) -> list[str] | None:
     """Split top-level `+` concatenation outside quotes/brackets."""
     parts: list[str] = []
@@ -1065,7 +1033,6 @@ def _split_plus(expr: str) -> list[str] | None:
     parts.append(expr[start:].strip())
     return parts
 
-
 def _is_safe_condition(cond: str) -> bool:
     """Validate ternary condition expression so `hunter2?a:b` fails while `mode == 'prod'?a:b` passes."""
     text = cond.strip()
@@ -1081,7 +1048,6 @@ def _is_safe_condition(cond: str) -> bool:
         )
         return lhs_ok and rhs_ok
     return _is_safe_value(text, "=")
-
 
 def _plus_concat_safe(parts: list[str]) -> bool:
     """Allow safe code/punctuation `+` concatenation while catching split secrets."""
@@ -1108,7 +1074,6 @@ def _plus_concat_safe(parts: list[str]) -> bool:
             return False
     return True
 
-
 def _is_safe_comprehension(expr: str) -> bool:
     """True when *expr* is a Python generator/comprehension with safe sub-expressions."""
     for_idx = _find_keyword(expr, " for ", 1)
@@ -1124,7 +1089,6 @@ def _is_safe_comprehension(expr: str) -> bool:
     if not elt or not iter_expr:
         return False
     return _is_safe_value(elt, "=") and _is_safe_value(iter_expr, "=")
-
 
 def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False) -> bool:
     """True when an extracted RHS is a placeholder, template, type, or safe code expression."""
@@ -1162,9 +1126,6 @@ def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False) -> 
         return not any(char.isdigit() for char in candidate) and candidate.casefold() not in _BARE_SECRET_WORDS
     return False
 
-
-
-
 def _password_hit(text: str) -> bool:
     """True for a credential assignment. Expressions, templates, and the next line are not."""
     source = text or ""
@@ -1198,7 +1159,6 @@ _PROVIDER_CHROME = _LazyPattern(
 )
 _FOUNDER = _LazyPattern(r"\b(?:co-)?founder\b|\bceo\b", re.I)
 
-
 def _delegation_order_hits(record: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     if not record.get("multi_agent_order"):
@@ -1214,7 +1174,6 @@ def _delegation_order_hits(record: dict[str, Any]) -> list[str]:
             hits.append("details-in-chat")
     return hits
 
-
 def _delegation_lessons_hits(record: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     if not record.get("lessons_cycle"):
@@ -1229,7 +1188,6 @@ def _delegation_lessons_hits(record: dict[str, Any]) -> list[str]:
         hits.append("done-before-cleanup-reports")
     return hits
 
-
 def _delegation_writer_hits(record: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     writers = record.get("writers_per_file") or {}
@@ -1240,7 +1198,6 @@ def _delegation_writer_hits(record: dict[str, Any]) -> list[str]:
     if record.get("same_file_parallel_edit"):
         hits.append("two-writers")
     return hits
-
 
 # ----- #7767 delegation cycle -----
 def evaluate_delegation_cycle(record: dict[str, Any]) -> dict[str, Any]:
@@ -1257,10 +1214,8 @@ def evaluate_delegation_cycle(record: dict[str, Any]) -> dict[str, Any]:
     hits.extend(_delegation_writer_hits(record))
     return _result(hits, "#7767 delegation-cycle gate failed")
 
-
 # ----- #7726 docs hygiene -----
 _DOC_STATUS = frozenset({"done", "in progress", "not started"})
-
 
 def evaluate_docs_hygiene(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
@@ -1294,7 +1249,6 @@ def evaluate_docs_hygiene(record: dict[str, Any]) -> dict[str, Any]:
         hits.append("review-not-sha-bound")
     return _result(hits, "#7726 docs-hygiene gate failed")
 
-
 # ----- external contribution tracker (rule only; no upstream edit) -----
 def evaluate_external_contribution(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
@@ -1317,7 +1271,6 @@ def evaluate_external_contribution(record: dict[str, Any]) -> dict[str, Any]:
         hits.append("upstream-text-not-english")
     return _result(hits, "external-contribution gate failed")
 
-
 def _job_apply_channel_hits(record: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     contacts = record.get("contacts") or []
@@ -1329,7 +1282,6 @@ def _job_apply_channel_hits(record: dict[str, Any]) -> list[str]:
         if "remote" not in subject.casefold() or "remote" not in body.casefold():
             hits.append("remote-ask-missing")
     return hits
-
 
 def _review_hits(record: dict[str, Any]) -> list[str]:
     """PASS reviews from two people, excluding the writer. Names alone do not pass."""
@@ -1357,7 +1309,6 @@ def _review_hits(record: dict[str, Any]) -> list[str]:
         hits.append("reviewers-not-independent")
     return hits
 
-
 def _handoff_hits(record: dict[str, Any]) -> list[str]:
     """A recorded handoff needs authorization, reviews, and one signature."""
     if not (record.get("sending") or record.get("draft_ready")):
@@ -1375,7 +1326,6 @@ def _handoff_hits(record: dict[str, Any]) -> list[str]:
         hits.append("signature-not-single")
     return hits
 
-
 def _job_apply_send_hits(record: dict[str, Any]) -> list[str]:
     hits = _handoff_hits(record)
     if (record.get("agent_sends") or record.get("connector_send")) and "agent-must-not-send" not in hits:
@@ -1391,7 +1341,6 @@ def _job_apply_send_hits(record: dict[str, Any]) -> list[str]:
         hits.append("ats-errors-without-next-channel")
     return hits
 
-
 # ----- job-apply record (abstract; no profile data) -----
 def evaluate_job_apply(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
@@ -1405,14 +1354,12 @@ def evaluate_job_apply(record: dict[str, Any]) -> dict[str, Any]:
         hits.append("ledger-is-not-source")
     return _result(hits, "job-apply gate failed")
 
-
 def evaluate_email_resend(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
         return _result(["record"], "email-resend gate failed")
     if record.get("resend") and not record.get("sent_folder_searched"):
         return _result(["missing-sent-search"], "email-resend gate failed")
     return _result([], "email-resend gate failed")
-
 
 def evaluate_cover_letter(
     text: str,
@@ -1437,7 +1384,6 @@ def evaluate_cover_letter(
             hits.append(f"unsourced-tool:{tool}")
     return _result(hits, "cover-letter gate failed")
 
-
 # ----- secrets, force-push, relayed delete, private remotes -----
 def evaluate_secrets_text(text: str, *, kind: str = "lessons") -> dict[str, Any]:
     hits: list[str] = []
@@ -1446,7 +1392,6 @@ def evaluate_secrets_text(text: str, *, kind: str = "lessons") -> dict[str, Any]
     if _password_hit(text or ""):
         hits.append(f"password-in-{kind}")
     return _result(hits, "secrets gate failed")
-
 
 def evaluate_force_push(command: str, *, root: Path | None = None) -> dict[str, Any]:
     """Force push is allowed only when the approval file contains the command.
@@ -1468,14 +1413,12 @@ def evaluate_force_push(command: str, *, root: Path | None = None) -> dict[str, 
         return _result(["force-push-without-approval"], "force-push gate failed")
     return _result([], "force-push gate failed")
 
-
 def evaluate_private_remote(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
         return _result(["record"], "private-remote gate failed")
     if record.get("private_working_copy") and record.get("adding_remote"):
         return _result(["remote-on-private-copy"], "private-remote gate failed")
     return _result([], "private-remote gate failed")
-
 
 def evaluate_relayed_delete(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
@@ -1484,14 +1427,12 @@ def evaluate_relayed_delete(record: dict[str, Any]) -> dict[str, Any]:
         return _result(["relayed-delete-code"], "relayed-delete gate failed")
     return _result([], "relayed-delete gate failed")
 
-
 def evaluate_public_issue_text(text: str, *, reviewed: bool = False) -> dict[str, Any]:
     hits: list[str] = []
     if not reviewed:
         hits.append("missing-leak-review")
     hits.extend(evaluate_secrets_text(text, kind="issue")["hits"])
     return _result(hits, "public-issue leak-review gate failed")
-
 
 # ----- long tasks, PR body, bot tests, plugin e2e, seeded gate -----
 def evaluate_long_task_watchdog(record: dict[str, Any]) -> dict[str, Any]:
@@ -1513,7 +1454,6 @@ def evaluate_long_task_watchdog(record: dict[str, Any]) -> dict[str, Any]:
         hits.append("watchdog-left-after-close")
     return _result(hits, "watchdog gate failed")
 
-
 def evaluate_pr_body(body: str) -> dict[str, Any]:
     text = body or ""
     hits: list[str] = []
@@ -1525,7 +1465,6 @@ def evaluate_pr_body(body: str) -> dict[str, Any]:
         hits.append("provider-chrome")
     return _result(hits, "pr-body receipt gate failed")
 
-
 def evaluate_bot_test_run(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
         return _result(["record"], "bot-test-defaults gate failed")
@@ -1535,7 +1474,6 @@ def evaluate_bot_test_run(record: dict[str, Any]) -> dict[str, Any]:
     if record.get("headless") is False:
         hits.append("not-headless")
     return _result(hits, "bot-test-defaults gate failed")
-
 
 def evaluate_plugin_delivery(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
@@ -1551,14 +1489,12 @@ def evaluate_plugin_delivery(record: dict[str, Any]) -> dict[str, Any]:
         hits.append("missing-evidence-folder")
     return _result(hits, "plugin-ide-e2e gate failed")
 
-
 def evaluate_gate_seeded_defect(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
         return _result(["record"], "seeded-defect gate failed")
     if record.get("new_gate") and not record.get("seeded_defect_failed"):
         return _result(["gate-not-proven-red"], "seeded-defect gate failed")
     return _result([], "seeded-defect gate failed")
-
 
 def evaluate_cleanup_safety(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
