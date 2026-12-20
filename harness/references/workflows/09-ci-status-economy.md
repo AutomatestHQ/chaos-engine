@@ -28,7 +28,7 @@ Use the first option the host supports:
 Forbidden:
 
 - An LLM worker, executor, or subagent whose job is to poll CI. That spends tokens on every check.
-- Foreground poll loops that keep a turn alive while waiting. Long-lived turns get killed by hosts ([session cap](../bot-entry.md#caps)), and the work dies with them.
+- Foreground poll loops that keep a turn alive while waiting. Long-lived turns get killed by hosts ([session cap](../bot-entry.md#session-cap)), and the work dies with them.
 
 A zero-token waiter (option 1 or 2) is the only exception to [single thread](../execution-workflows.md#delegation). Real work stays on the one thread. When the wake fires, merge on green or fix on red, then continue the queue without asking the owner whether to proceed.
 

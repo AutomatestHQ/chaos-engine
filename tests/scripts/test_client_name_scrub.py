@@ -115,7 +115,7 @@ class LessonAndWiringTest(unittest.TestCase):
         self.assertIn("references/execution-workflows.md", tracked)
         self.assertIn("runtime/client_name_scrub.py", tracked)
         playbook = (references_root(ROOT) / "work-github-playbook.md").read_text(encoding="utf-8")
-        self.assertIn("execution-workflows.md#client-name-scrub-public-repos", playbook)
+        self.assertIn("workflows/12-windows-mobile-start.md#client-name-scrub-public-repos", playbook)
 
     def test_overlay_calls_client_name_scrub_failures(self) -> None:
         src = (ROOT / "scripts/ci/overlay_pre_push.py").read_text(encoding="utf-8")

@@ -438,7 +438,7 @@ class ChaosEnginePortableCoreTest(unittest.TestCase):
 
     def test_task_isolation_gates_planning_on_a_clean_primary_checkout(self):
         perm = (references_root(CORE) / "permanent-rules.md").read_text(encoding="utf-8")
-        self.assertIn("execution-workflows.md#task-isolation)", perm)
+        self.assertIn("workflows/04-worker-keep-alive-keep-alive.md#task-isolation)", perm)
         task_isolation = _task_isolation_section()
         normalized = " ".join(task_isolation.split())
 

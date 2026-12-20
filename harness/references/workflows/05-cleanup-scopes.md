@@ -136,7 +136,7 @@ branch until the separate local-branch step re-checks attachment, ancestry,
 and MERGED. Remote delete stays opt-in via that flag — never repository- or
 machine-scope cleanup.
 
-Filesystem scratch still follows [delete-check discipline](../execution-workflows.md#delete-check-discipline-d5)
+Filesystem scratch still follows [delete-check discipline](07-delete-guard.md#delete-check-discipline-d5)
 and [delete guard](../execution-workflows.md#delete-guard): clean + pushed may pass; dirty / unpushed
 need owner codes; never-touch paths refuse even with a code. The pre-rebase
 secret/artifact guard exits `2` with the offending path list on stderr (never

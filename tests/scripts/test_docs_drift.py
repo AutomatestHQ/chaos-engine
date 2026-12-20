@@ -79,6 +79,54 @@ class DocsDriftTest(unittest.TestCase):
     def test_generator_check_matches_committed_pages(self):
         self.assertEqual([], self.gen.check(ROOT))
 
+    def test_generator_check_fails_on_out_of_range_line_ref(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "docs" / "reference").mkdir(parents=True)
+            target = root / "sample.py"
+            target.write_text("x = 1\n", encoding="utf-8")
+            ref_doc = root / "docs" / "reference" / "settings.md"
+            ref_doc.write_text("[owner](../../sample.py#L999)\n", encoding="utf-8")
+            findings = self.gen._line_ref_failures(root, "docs/reference/settings.md", ref_doc.read_text(encoding="utf-8"))
+        self.assertEqual(1, len(findings))
+        self.assertIn("out-of-range", findings[0])
+        self.assertIn("sample.py#L999", findings[0])
+
+    def test_host_parity_doc_findings_passes_tree_and_catches_dropped_host(self):
+        import json
+        import re
+        import tempfile
+
+        self.assertEqual([], self.drift.host_parity_doc_findings(ROOT))
+        parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "scripts" / "ci").mkdir(parents=True)
+            (root / "docs" / "guides").mkdir(parents=True)
+            (root / "scripts" / "ci" / "agent_harness_parity.json").write_text(json.dumps(parity), encoding="utf-8")
+            (root / "scripts" / "ci" / "agent_guidance_budget.json").write_text(
+                (ROOT / "scripts" / "ci" / "agent_guidance_budget.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            for rel in ("docs/install.md", "docs/guides/architecture.md", "README.md", "llms.txt"):
+                text = (ROOT / rel).read_text(encoding="utf-8")
+                if rel == "docs/install.md":
+                    text = re.sub(r"(?i)openbot", "", text)
+                elif rel == "docs/guides/architecture.md":
+                    text = re.sub(r"(?i)\bagy\b", "", text)
+                elif rel == "README.md":
+                    text = re.sub(r"(?i)openbot", "", text)
+                elif rel == "llms.txt":
+                    text = re.sub(r"(?i)openbot", "", text)
+                (root / rel).write_text(text, encoding="utf-8")
+            findings = self.drift.host_parity_doc_findings(root)
+        self.assertTrue(any("docs/install.md: missing host id openbot" in f for f in findings), findings)
+        self.assertTrue(any("docs/guides/architecture.md: missing antigravity alias agy" in f for f in findings), findings)
+        self.assertTrue(any("README.md: missing host openbot" in f for f in findings), findings)
+        self.assertTrue(any("llms.txt: missing host openbot" in f for f in findings), findings)
+
     def test_human_tree_has_nine_mermaid_diagrams(self):
         text = []
         for path in (ROOT / "docs").rglob("*.md"):

@@ -242,7 +242,7 @@ you name the client.
 | `CURSOR_AGENT` or `CURSOR_CONVERSATION_ID` | `cursor` |
 
 An empty value is ignored. Two different clients stop the install and name
-both. `gemini`, `copilot`, `opencode`, and `grok-bot` have no install-process
+both. `gemini`, `copilot`, `opencode`, `antigravity`, `grok-bot`, and `openbot` have no install-process
 variable, so inference never selects them.
 
 Ignored for client selection: `PATH`, a `cursor` program, `GROK_SESSION_ID`,
@@ -259,7 +259,7 @@ separated by commas or spaces. An unknown id stops the install and prints the
 valid list. When both forms are set, they must name the same ids.
 
 Valid ids: `claude`, `codex`, `grok`, `gemini`, `copilot`, `opencode`,
-`cursor`, `antigravity` (alias `agy`), `grok-bot`.
+`cursor`, `antigravity` (alias `agy`), `grok-bot`, `openbot`.
 
 macOS or Linux, naming Grok:
 
@@ -298,7 +298,7 @@ companion confirmation once. An explicit host value skips the client question.
 Press Enter to accept the pre-checked commands that are on `PATH`: `claude`,
 `codex`, `grok`, and `gemini`. When none of those four commands are on
 `PATH`, Enter completes no client and keeps the unattended PATH shims.
-`copilot`, `opencode`, `cursor`, and `grok-bot` are outside that pre-checked
+`copilot`, `opencode`, `cursor`, `antigravity`, `grok-bot`, and `openbot` are outside that pre-checked
 set. Type their ids to select them.
 
 ### What completing a client changes
@@ -314,7 +314,7 @@ activates that client:
   `.agents/hooks.json` (under `"chaos-engine"`). All three call the shared guard.
   A selection of any other client does not write those files.
   A full unattended install writes all three.
-- Grok Bot prints the instruction card and writes no receipt shim.
+- Grok Bot and OpenBot are instruction-only bots ([grok-bot.md](guides/tools/grok-bot.md), [openbot.md](guides/tools/openbot.md)): they print the instruction card and write no receipt shim.
 - Grok's lean config is applied when the Grok CLI is present or the project
   already has `.grok/hooks`. Naming `grok` does not by itself merge that span,
   and it does not enable `--lean-grok-skills`.

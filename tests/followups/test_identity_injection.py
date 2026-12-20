@@ -25,7 +25,7 @@ STEP_BACK = (
     "- Step back: before work, name the real goal and ask whether a better approach, "
     "tool, or model exists; after two failed attempts on one approach, stop patching, "
     "widen the search, re-plan, and push back with the better option "
-    "([why](references/execution-workflows.md#identity-step-back-before-patching))."
+    "([why](references/workflows/13-identity-fact-grounded-push-back.md#identity-step-back-before-patching))."
 )
 
 

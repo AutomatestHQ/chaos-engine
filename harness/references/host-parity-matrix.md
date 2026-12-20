@@ -142,7 +142,7 @@ Doctor runs each required third party's **official install command** (or CE vend
 2. Keep `scripts/ci/agent_harness_parity.json` as the machine-checked pin set.
 3. Prefer outcome language (P/A/G) over host UI chrome comparisons.
 4. Re-run the eval / parity fixture suite (`python3 scripts/ci/chaos_engine_eval_parity.py`, repo-only;
-   see [eval-parity-fixtures](harness-learn.md#eval-parity-fixture-suite)) after hook or adapter changes.
+   see [eval-parity-fixtures](harness-learn.md#eval--parity-fixture-suite)) after hook or adapter changes.
    Fixture failures ratchet into hooks, skills, or a documented matrix gap — never
    weaken the fixture to look green.
 

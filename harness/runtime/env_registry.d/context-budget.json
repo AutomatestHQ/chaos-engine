@@ -10,7 +10,7 @@
       "optin": "value",
       "effect": "Explicit context-window size in tokens used before host config or loopback /props detection (#495 REQ-1).",
       "read_at": [
-        "runtime/context_budget.py:42"
+        "harness/runtime/context_budget.py:229"
       ],
       "since": "1.20261201"
     },
@@ -23,7 +23,7 @@
       "optin": "value",
       "effect": "Threshold below which small-window context-budget mode turns on automatically (#495 REQ-1).",
       "read_at": [
-        "runtime/context_budget.py:34"
+        "harness/runtime/context_budget.py:61"
       ],
       "since": "1.20261201"
     },
@@ -36,7 +36,7 @@
       "optin": "value",
       "effect": "Optional explicit host config path for read-only context-window detection (#495 REQ-1).",
       "read_at": [
-        "runtime/context_budget.py:61"
+        "harness/runtime/context_budget.py:110"
       ],
       "since": "1.20261201"
     },
@@ -49,7 +49,7 @@
       "optin": "value",
       "effect": "Optional loopback base URL for read-only /props n_ctx detection and KV probe (#495 REQ-1/REQ-6).",
       "read_at": [
-        "runtime/context_budget.py:92"
+        "harness/runtime/context_budget.py:174"
       ],
       "since": "1.20261201"
     },
@@ -62,7 +62,7 @@
       "optin": "value",
       "effect": "Base cooldown in milliseconds between OpenCode idle continuation prompts (#495 REQ-5).",
       "read_at": [
-        "runtime/hook_surfaces.py:417"
+        "harness/runtime/hook_surfaces.py:424"
       ],
       "since": "1.20261201"
     },
@@ -75,7 +75,7 @@
       "optin": "value",
       "effect": "Re-trigger prompt exported by `tool.py loop` to headless outer-loop workers (#495 REQ-5).",
       "read_at": [
-        "experiments/small-window-ab/run_experiment.py:436"
+        "evals/experiments/small-window-ab/run_experiment.py:441"
       ],
       "since": "1.20261201"
     }

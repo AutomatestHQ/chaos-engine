@@ -149,7 +149,7 @@ class UiDeliveryLessonTests(unittest.TestCase):
 
     def test_consumer_repository_delivery_uses_a_separate_worktree(self):
         report = section(self.raw, "PR body and report")
-        self.assertIn("(execution-workflows.md#task-isolation)", report)
+        self.assertIn("(workflows/04-worker-keep-alive-keep-alive.md#task-isolation)", report)
         isolation = re.sub(r"\s+", " ", execution_workflows_corpus(SOURCE))
         self.assertIn("consumer repository", isolation)
         self.assertIn("uses a separate worktree by default", isolation)

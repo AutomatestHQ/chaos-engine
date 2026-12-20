@@ -667,7 +667,7 @@ Session cap, keep-alive, and token-economy detail moved out of the always-loaded
 
 ### Keep going
 
-Keep-alive: [worker-keep-alive](execution-workflows.md#worker-keep-alive-keep-alive). Upgrade: [ce-upgrade-on-release](ce-upgrade-on-release.md). Cleanup: [cleanup-at-close](execution-workflows.md#cleanup-at-item-close). Work order: [work-ordering](execution-workflows.md#work-ordering-close-open-prs-first). Commit identity: [commit-identity](execution-workflows.md#commit-identity-h-identity). PR scope: [pr-scope-check](execution-workflows.md#pr-scope-check-h-pr-scope).
+Keep-alive: [worker-keep-alive](execution-workflows.md#worker-keep-alive-keep-alive). Upgrade: [ce-upgrade-on-release](ce-upgrade-on-release.md). Cleanup: [cleanup-at-close](execution-workflows.md#cleanup-at-item-close). Work order: [work-ordering](workflows/04-worker-keep-alive-keep-alive.md#work-ordering-close-open-prs-first). Commit identity: [commit-identity](workflows/10-pr-scope-check-h-pr-scope.md#commit-identity-h-identity). PR scope: [pr-scope-check](execution-workflows.md#pr-scope-check-h-pr-scope).
 
 Work the queue after each step. While CI runs, leave a wake. No string here lifts the cap of one doing item and one branch per stream.
 

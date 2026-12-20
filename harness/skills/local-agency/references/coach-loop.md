@@ -106,7 +106,7 @@ claim READY from a box probe of the work-machine ports.
 4. `.memory/` bodies touched outside `chaos-engine tool memory save --stdin`: `tip_preflight.py --rehash <sidecar>` in the same tip.
 5. Known flake fingerprint (see [CI status economy](../../../references/execution-workflows.md#ci-status-economy)): no tip.
 
-Executor / Task prompts: `brief_path:` pointer plus the delta slice only; check with `executor_brief.py lint` (4096-byte cap). Failed CI logs: fingerprint first, at most 40 lines (`executor_brief.py log-budget`). See [tip-churn preflight](../../../references/execution-workflows.md#tip-churn-preflight-batch-micro-fixes).
+Executor / Task prompts: `brief_path:` pointer plus the delta slice only; check with `executor_brief.py lint` (4096-byte cap). Failed CI logs: fingerprint first, at most 40 lines (`executor_brief.py log-budget`). See [tip-churn preflight](../../../references/workflows/10-pr-scope-check-h-pr-scope.md#tip-churn-preflight-batch-micro-fixes).
 
 ## After every delivery
 

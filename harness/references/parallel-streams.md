@@ -9,7 +9,7 @@ reviewer at once on a shared box. Complements [iterative flow](iterative-flow.md
 
 Group work into the fewest non-overlapping streams, one subagent per stream.
 Fan out only for **file-disjoint** work. Same subsystem or shared always-loaded
-card → serialize or [stack](bot-entry.md#delivery-ledger) on the previous
+card → serialize or [stack](workflows/03-delegation-cycle.md#delivery-ledger) on the previous
 branch. Research URLs are canonicalized before a second research dispatch.
 
 ## Stream-ownership manifest
@@ -116,7 +116,7 @@ profiles); those refuse even with an owner code. Hygiene refuses `never-touch-pa
   ownership manifest + clean/ancestor proofs above — **do not** weaken
   delete-guard to special-case them.
 - Filesystem deletes of scratch under the stream row still need
-  `tool.py delete-check` ([delete-check discipline](execution-workflows.md#delete-check-discipline-d5)).
+  `tool.py delete-check` ([delete-check discipline](workflows/07-delete-guard.md#delete-check-discipline-d5)).
   Clean + pushed targets may pass; dirty / unpushed / outside allow-list still
   need the owner's one-time code. Never route around a refusal.
 
@@ -179,7 +179,7 @@ Shared box, before creating a worktree or clone. **Executable** check:
    `scratch_pending_cleanup`, then run [post-merge own cleanup](#post-merge-own-cleanup)
    for that stream's recorded artifacts. Listing candidates is always allowed;
    foreign or never-touch paths stay listed only — never deleted without the
-   proofs above / [delete-check](execution-workflows.md#delete-check-discipline-d5).
+   proofs above / [delete-check](workflows/07-delete-guard.md#delete-check-discipline-d5).
 
 ## Cache caps
 
@@ -189,7 +189,7 @@ npm, uv, gradle, m2, ChaosEngine cache/share). When a cache is over cap:
 - If a **tool-native** prune exists (`pip cache purge`, `uv cache prune`,
   `yarn cache clean`, `npm cache clean --force`), run `prune_cache(name)`.
 - If no native prune exists (gradle / m2 / CE share), **report only** and route
-  regenerable reclaim through [delete-check](execution-workflows.md#delete-check-discipline-d5). The portable delete is `tool.py delete-check`. Never
+  regenerable reclaim through [delete-check](workflows/07-delete-guard.md#delete-check-discipline-d5). The portable delete is `tool.py delete-check`. Never
   invent `rm -rf` (POSIX) or `Remove-Item -Recurse -Force` (Windows) inside the guard.
 - Never-touch paths refuse prune even when over cap.
 

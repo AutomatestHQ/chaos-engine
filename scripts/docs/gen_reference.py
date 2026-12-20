@@ -11,6 +11,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -135,22 +136,72 @@ def _catalog_lines(root: Path) -> dict[str, int]:
     return lines
 
 
-def _resolve_site_path(target: str) -> str:
+def _resolve_site_path(target: str, root: Path | None = None) -> str:
     """Map a catalog site string onto the current repo layout."""
-    if (ROOT / target).exists():
+    base = root if root is not None else ROOT
+    if (base / target).exists():
         return target
     harness = Path("harness") / target
-    if (ROOT / harness).exists():
+    if (base / harness).exists():
         return harness.as_posix()
+    installer = Path("installer") / target
+    if (base / installer).exists():
+        return installer.as_posix()
     if target == "experiments" or target.startswith("experiments/"):
         evals = Path("evals") / target
-        if (ROOT / evals).exists():
+        if (base / evals).exists():
             return evals.as_posix()
     return target
 
 
-def _link(from_rel: str, target: str, anchor: str = "") -> str:
-    target = _resolve_site_path(target)
+_SPLIT_LINE_CACHE: dict[tuple[Path, int, int], list[str]] = {}
+_MD_LINE_LINK_RE = re.compile(r"\]\(([^)#\s]+)#L(\d+)(?:-L?(\d+))?\)")
+
+
+def _file_lines(path: Path) -> list[str]:
+    st = path.stat()
+    key = (path, st.st_mtime_ns, st.st_size)
+    cached = _SPLIT_LINE_CACHE.get(key)
+    if cached is None:
+        cached = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        _SPLIT_LINE_CACHE[key] = cached
+    return cached
+
+
+def _resolve_split_site(target: str, line: int | None, symbol: str = "", root: Path | None = None) -> tuple[str, int]:
+    """Resolve wrapper-shim or out-of-range sites onto live *_parts/*.py owners."""
+    base = root if root is not None else ROOT
+    resolved = _resolve_site_path(target, base)
+    full = base / resolved
+    if full.is_file():
+        lines = _file_lines(full)
+        in_range = line is not None and 1 <= line <= len(lines)
+        if in_range and (not symbol or symbol in lines[line - 1]):
+            return resolved, line
+        parts_dir = full.with_name(f"{full.stem}_parts")
+        if parts_dir.is_dir() and symbol:
+            for part in sorted(parts_dir.glob("*.py")):
+                plines = _file_lines(part)
+                for idx, text in enumerate(plines, 1):
+                    if symbol in text:
+                        return part.relative_to(base).as_posix(), idx
+        if in_range:
+            return resolved, line
+    if line is not None and symbol:
+        stem = Path(resolved).stem
+        for parent in (base / "installer", base / "harness" / "hooks", base / "harness" / "runtime"):
+            parts_dir = parent / f"{stem}_parts"
+            if parts_dir.is_dir():
+                for part in sorted(parts_dir.glob("*.py")):
+                    plines = _file_lines(part)
+                    for idx, text in enumerate(plines, 1):
+                        if symbol in text:
+                            return part.relative_to(base).as_posix(), idx
+    return resolved, line if line is not None else 1
+
+
+def _link(from_rel: str, target: str, anchor: str = "", root: Path | None = None) -> str:
+    target = _resolve_site_path(target, root)
     rel = Path(os.path.relpath(target, Path(from_rel).parent)).as_posix()
     if anchor:
         if not anchor.startswith("#"):
@@ -159,27 +210,29 @@ def _link(from_rel: str, target: str, anchor: str = "") -> str:
     return rel
 
 
-def _site_link(from_rel: str, site: str) -> str:
+def _site_link(from_rel: str, site: str, symbol: str = "", root: Path | None = None) -> str:
     if ":" in site and not site.startswith("http"):
         target, _, line = site.rpartition(":")
         if line.isdigit():
-            return _link(from_rel, target, f"L{line}")
-    return _link(from_rel, site, "L1")
+            res_target, res_line = _resolve_split_site(target, int(line), symbol=symbol, root=root)
+            return _link(from_rel, res_target, f"L{res_line}", root=root)
+    res_target, res_line = _resolve_split_site(site, None, symbol=symbol, root=root)
+    return _link(from_rel, res_target, f"L{res_line}", root=root)
 
 
-def _md_link(from_rel: str, target: str) -> str:
+def _md_link(from_rel: str, target: str, symbol: str = "", root: Path | None = None) -> str:
     if "#" in target:
         path, _, anchor = target.partition("#")
-        return _link(from_rel, path, anchor)
+        return _link(from_rel, path, anchor, root=root)
     if ":" in Path(target).name:
-        return _site_link(from_rel, target)
-    return _link(from_rel, target, "L1")
+        return _site_link(from_rel, target, symbol=symbol, root=root)
+    return _site_link(from_rel, target, symbol=symbol, root=root)
 
 
-def _own(from_rel: str, targets: list[str]) -> str:
+def _own(from_rel: str, targets: list[str], symbol: str = "", root: Path | None = None) -> str:
     if not targets:
         return ""
-    href = _md_link(from_rel, targets[0])
+    href = _md_link(from_rel, targets[0], symbol=symbol, root=root)
     return f"[owner]({href})"
 
 
@@ -230,7 +283,7 @@ def render_settings(root: Path) -> str:
         env = f"`{_cell(row['name'])}`"
         sites = list(row.get("read_at") or [])
         out.append(
-            f"| {env} | {row.get('optin')} | `{_cell(row.get('default', 'unset'))}` |  | {env} | {_cell(row.get('effect', ''))} | {_own(SETTINGS_MD, sites)} |"
+            f"| {env} | {row.get('optin')} | `{_cell(row.get('default', 'unset'))}` |  | {env} | {_cell(row.get('effect', ''))} | {_own(SETTINGS_MD, sites, symbol=str(row['name']), root=root)} |"
         )
     out.extend([
         "",
@@ -290,7 +343,7 @@ def render_settings(root: Path) -> str:
                     values=_cell(row.get("values", "")),
                     optin=_cell(row.get("optin", "")),
                     effect=_cell(row.get("effect", "")),
-                    source=_own(SETTINGS_MD, sites),
+                    source=_own(SETTINGS_MD, sites, symbol=str(row["name"]), root=root),
                 )
             )
     out.extend([
@@ -308,7 +361,7 @@ def render_settings(root: Path) -> str:
         sites = list(row.get("read_at") or [])
         why = "Set by the harness, not an owner switch."
         out.append(
-            f"| `{_cell(row['name'])}` | {_cell(row.get('effect', ''))} | {why} | {_own(SETTINGS_MD, sites)} |"
+            f"| `{_cell(row['name'])}` | {_cell(row.get('effect', ''))} | {why} | {_own(SETTINGS_MD, sites, symbol=str(row['name']), root=root)} |"
         )
     out.append("")
     return "\n".join(out)
@@ -432,7 +485,7 @@ def render_agent(root: Path) -> str:
                 optin=_cell(row.get("optin", "")),
                 default=_cell(row.get("default", "unset")),
                 effect=_cell(_clip(str(row.get("effect", "")), 26)),
-                source=_own(AGENT_MD, sites),
+                source=_own(AGENT_MD, sites, symbol=str(row["name"]), root=root),
             )
         )
     out.extend([
@@ -457,7 +510,7 @@ def render_agent(root: Path) -> str:
     for row in load_status_codes(root):
         sites = [str(item) for item in row.get("emitted_by") or []][:1]
         out.append(
-            f"| `{_cell(row.get('code', ''))}` | {_cell(_clip(str(row.get('meaning', '')), 26))} | {_own(AGENT_MD, sites)} |"
+            f"| `{_cell(row.get('code', ''))}` | {_cell(_clip(str(row.get('meaning', '')), 26))} | {_own(AGENT_MD, sites, symbol=str(row.get('code', '')), root=root)} |"
         )
     out.extend([
         "",
@@ -602,14 +655,34 @@ def validate_llms_txt(root: Path) -> list[str]:
     return errors
 
 
+def _line_ref_failures(root: Path, rel: str, text: str) -> list[str]:
+    """Fail when any #L<n> reference in generated Markdown is missing or out of range."""
+    failures: list[str] = []
+    source = root / rel
+    for lineno, line in enumerate(text.splitlines(), 1):
+        for target_rel, start_s, end_s in _MD_LINE_LINK_RE.findall(line):
+            target = (source.parent / target_rel).resolve()
+            if not target.is_file():
+                failures.append(f"{rel}:{lineno}: missing line-ref target {target_rel}#L{start_s}")
+                continue
+            total = len(_file_lines(target))
+            start_ln = int(start_s)
+            end_ln = int(end_s or start_s)
+            if start_ln < 1 or end_ln > total or start_ln > end_ln:
+                failures.append(f"{rel}:{lineno}: out-of-range {target_rel}#L{start_s} (lines=1..{total})")
+    return failures
+
+
 def check(root: Path) -> list[str]:
-    """Return one line per drifted output. Empty means the tree matches."""
+    """Return one line per drifted output or out-of-range #L<n>. Empty means clean."""
     drifted: list[str] = validate_llms_txt(root)
     for rel, text in rendered(root).items():
         path = root / rel
         current = path.read_text(encoding="utf-8") if path.is_file() else ""
         if current != text:
             drifted.append(f"{rel} drifted; run python3 scripts/docs/gen_reference.py")
+        if rel in {SETTINGS_MD, KEYWORDS_MD, AGENT_MD}:
+            drifted.extend(_line_ref_failures(root, rel, current))
     return drifted
 
 

@@ -21,7 +21,7 @@ and discarded prototypes may skip test-first; validate their structure or
 affected flow instead. If RED or GREEN cannot run, report the blocker and do
 not claim verified behavior.
 
-Mocks, or the urge to skip RED: [TDD failure modes](../execution-workflows.md#tdd-failure-modes).
+Mocks, or the urge to skip RED: [TDD failure modes](11-tdd.md#tdd-failure-modes).
 
 This TDD adaptation keeps its MIT notice in
 [test-driven-development.LICENSE](../test-driven-development.LICENSE).
@@ -136,7 +136,7 @@ Permanent rule: any static-analysis check in `ACTION_REQUIRED` for a ≥medium f
 ### Categories
 
 - Complexity / NPath: keep the [Complexity checklist](../complexity-gate.md) (kind-family helpers, rule tables).
-- Security / Bandit B607 and friends: local preflight in [tip-churn preflight](../execution-workflows.md#tip-churn-preflight-batch-micro-fixes).
+- Security / Bandit B607 and friends: local preflight in [tip-churn preflight](10-pr-scope-check-h-pr-scope.md#tip-churn-preflight-batch-micro-fixes).
 - Python complexity, empty `except`, needless lambda, placeholder-free f-string: caught before push by `scripts/ci/code_quality_preflight.py` (wired into the overlay pre-push hook; bots run it themselves).
 - NPath over 200 (PMD `NPathComplexity`): the same preflight flags changed JVM-source methods with `scripts/ci/java_npath.py`, a stdlib estimate that matches PMD 7. A method already over the gate is flagged only when its NPath grows.
 - Everything else ≥medium: same urgency; fix in the tip already in flight.

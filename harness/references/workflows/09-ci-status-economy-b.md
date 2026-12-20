@@ -59,7 +59,7 @@
 - A scheduled status run reports directly in one capped table of changed rows; no relay turn, no unchanged rows, silence when nothing changed.
 - Bots wait with the armed watch only: no ad-hoc wait or poll scripts, and no automatic update-branch (each one restarts every check).
 - Parent re-entry does not re-narrate unless the watch returned RED/MERGED or the owner asked (`--owner-asked`).
-- Link: [process-owner](../process-owner-scrum-master.md), [orchestrator follow-through](../execution-workflows.md#orchestrator-follow-through).
+- Link: [process-owner](../process-owner-scrum-master.md), [orchestrator follow-through](03-delegation-cycle.md#orchestrator-follow-through).
 
 ### Fingerprint-first failed logs
 
@@ -76,11 +76,11 @@
 | Fingerprint | Meaning | Babysit move |
 |-------------|---------|--------------|
 | `graphify-empty-output-after-version` | Windows graphify.exe exited non-zero with empty streams after a healthy `--version`; installer retries once, then absorbs and emits the fingerprint | Known flake: do not open a tip; the installer on `main` absorbs it |
-| `inventory-drift` | `source-derived inventory drift: <section>` | Refresh README inventory in the same tip ([tip-churn preflight](../execution-workflows.md#tip-churn-preflight-batch-micro-fixes)) |
-| `bandit-b607` | partial executable path | Resolve with `shutil.which`; see [tip-churn preflight](../execution-workflows.md#tip-churn-preflight-batch-micro-fixes) |
+| `inventory-drift` | `source-derived inventory drift: <section>` | Refresh README inventory in the same tip ([tip-churn preflight](10-pr-scope-check-h-pr-scope.md#tip-churn-preflight-batch-micro-fixes)) |
+| `bandit-b607` | partial executable path | Resolve with `shutil.which`; see [tip-churn preflight](10-pr-scope-check-h-pr-scope.md#tip-churn-preflight-batch-micro-fixes) |
 | `memory-content-hash` | stale Memory `content_hash` | `tip_preflight.py --rehash` in the same tip |
-| `unresolved-review-threads` | all checks green but merge state `BLOCKED` by unresolved review threads; the watch goes RED | Fix or reply, then resolve each thread before enqueue; run `scripts/ci/unresolved_review_threads.py` (repo-only); see [Static-analysis gate](../execution-workflows.md#static-analysis-action_required-gate) (`scripts/ci/mega-pr-throughput-20261102b.md`, `scripts/ci/mega-pr-throughput-20261102c.md`) |
-| `static-analysis-action-required` | static-analysis ≥medium finding | Blocking; see [Static-analysis ACTION_REQUIRED gate](../execution-workflows.md#static-analysis-action_required-gate) |
+| `unresolved-review-threads` | all checks green but merge state `BLOCKED` by unresolved review threads; the watch goes RED | Fix or reply, then resolve each thread before enqueue; run `scripts/ci/unresolved_review_threads.py` (repo-only); see [Static-analysis gate](11-tdd.md#static-analysis-action_required-gate) (`scripts/ci/mega-pr-throughput-20261102b.md`, `scripts/ci/mega-pr-throughput-20261102c.md`) |
+| `static-analysis-action-required` | static-analysis ≥medium finding | Blocking; see [Static-analysis ACTION_REQUIRED gate](11-tdd.md#static-analysis-action_required-gate) |
 | `codecov-patch-partial` | `codecov/patch` FAILURE while another check is still pending | Not RED. The same check often updates after a later shard uploads. A FAILURE after every other check has completed stays RED. |
 
 ### Executor prompt schema
@@ -98,7 +98,7 @@ red: python3 -m unittest <module> -v
 ### Related
 
 - `scripts/agents/watch_pr_checks.py` (repo-only), `scripts/agents/status_lease.py` (repo-only), [`executor_brief.py`](../../skills/local-agency/scripts/executor_brief.py)
-- [Tip-churn preflight](../execution-workflows.md#tip-churn-preflight-batch-micro-fixes) · [Static-analysis ACTION_REQUIRED gate](../execution-workflows.md#static-analysis-action_required-gate)
+- [Tip-churn preflight](10-pr-scope-check-h-pr-scope.md#tip-churn-preflight-batch-micro-fixes) · [Static-analysis ACTION_REQUIRED gate](11-tdd.md#static-analysis-action_required-gate)
 
 ### Local gates CI ratchets
 

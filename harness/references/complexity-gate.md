@@ -11,7 +11,7 @@ as one fat method, then a second pass has to split it.
 ## Iron rule
 
 Complexity is one category of the wider
-[Static-analysis ACTION_REQUIRED gate](execution-workflows.md#static-analysis-action_required-gate): any
+[Static-analysis ACTION_REQUIRED gate](workflows/11-tdd.md#static-analysis-action_required-gate): any
 ≥medium `ACTION_REQUIRED` finding blocks merge the same way.
 
 Treat a static-analysis **Complexity** `ACTION_REQUIRED` as a first-class red

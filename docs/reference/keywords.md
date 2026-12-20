@@ -19,16 +19,16 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 | `babysit and merge it when green` | Selects the watch, fix, and confirm pull-request workflow. | prose | babysit and merge it when green | [owner](../../harness/references/work-github-playbook.md#L1) |
 | `delegate` | Selects a writer. The receipt is required before the writer call. See the router. | code | delegate | [owner](../../harness/hooks/delegation_gate.py#L1) |
 | `deliver`, `babysit`, `keep the work going` | Keep going until the in-scope work is merged or a named HALT. | prose | deliver | [owner](../../harness/references/execution-workflows.md#L1) |
-| `do not merge` | Counts as out of scope from the owner, not inside a delegated brief. | code | do not merge | [owner](../../harness/hooks/guard.py#L209) |
+| `do not merge` | Counts as out of scope from the owner, not inside a delegated brief. | code | do not merge | [owner](../../harness/hooks/guard_parts/00.py#L274) |
 | `ICM this` | Routes to the advisory ICM workspace architect. | prose | ICM this | [owner](../../harness/runtime/harness_index.py#L161) |
 | `normal mode` | Turns off both companion cards for this session. | code | normal mode | [owner](../../harness/hooks/lifecycle.py#L229) |
-| `out of scope`, `do not watch`, `do not babysit`, `don't watch` | Marks a named pull request out of scope for babysit. | code | out of scope | [owner](../../harness/hooks/guard.py#L207) |
+| `out of scope`, `do not watch`, `do not babysit`, `don't watch` | Marks a named pull request out of scope for babysit. | code | out of scope | [owner](../../harness/hooks/guard_parts/00.py#L266) |
 | `proceed unattended`, `follow up every` | Enables adaptive follow-up by the process owner. | prose | proceed unattended | [owner](../../harness/references/process-owner-scrum-master.md#L1) |
 | `explicit status request` | Forces a fresh poll of every registered agent. | prose | explicit status request | [owner](../../harness/references/execution-workflows.md#L1) |
 | `stop caveman` | Turns off the Caveman card for this session. | code | stop caveman | [owner](../../harness/hooks/lifecycle.py#L232) |
 | `stop ponytail` | Turns off the Ponytail card for this session. | code | stop ponytail | [owner](../../harness/hooks/lifecycle.py#L234) |
 | `supersede` | Open one replacing pull request per the kanban rule. | prose | supersede | [owner](../../harness/skills/kanban/SKILL.md#L1) |
-| `tool.py entry` | Hookless bots pass a stop phrase to entry to drop companions. | code | tool.py entry stop caveman | [owner](../../tool.py#L646) |
+| `tool.py entry` | Hookless bots pass a stop phrase to entry to drop companions. | code | tool.py entry stop caveman | [owner](../../harness/tool.py#L486) |
 | `work as orchestrator`, `parallelize` | Selects orchestrated mode. With parallelize, selects parallel implementers. | prose | work as orchestrator | [owner](../../harness/references/execution-workflows.md#L1) |
 
 ## Roles and workflows
@@ -59,9 +59,9 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 | `CE_BRIEF_LOCATORS:` | Closing line that lists verbatim brief paths for a local design turn. | code | CE_BRIEF_LOCATORS: | [owner](../../harness/skills/local-agency/scripts/design_turn_gate.py#L11) |
 | `ce_load: required` | A local worker brief must carry this line so the worker loads ChaosEngine. | code | ce_load: required | [owner](../../harness/skills/local-agency/scripts/worker_ce_entry.py#L24) |
 | `delegate card` | Short card a dispatched worker loads instead of the router. | prose | delegate card | [owner](../../harness/references/delegate-card.md#L1) |
-| `chaos-engine:agentic`, `## Plan` | Marks an agentic pull request. Gates require a plan and a retrieve line. | code | chaos-engine:agentic | [owner](../../harness/hooks/guard.py#L661) |
+| `chaos-engine:agentic`, `## Plan` | Marks an agentic pull request. Gates require a plan and a retrieve line. | code | chaos-engine:agentic | [owner](../../harness/hooks/guard_parts/00.py#L1270) |
 | `rung=free`, `rung=ask`, `rung=paid`, `rung=direct`, `free=unreachable-declined`, `free=too-complex`, `effort=` | Delegation receipt fields checked by the gate. | code | rung=direct | [owner](../../harness/hooks/delegation_gate.py#L1) |
-| `retrieve: used`, `retrieve: skipped`, `retrieve: exempt(harness)` | Required record of the retrieve-first step. | code | retrieve: exempt(harness) | [owner](../../harness/hooks/guard.py#L1) |
+| `retrieve: used`, `retrieve: skipped`, `retrieve: exempt(harness)` | Required record of the retrieve-first step. | code | retrieve: exempt(harness) | [owner](../../harness/hooks/guard_parts/00.py#L1) |
 | `review_cap`, `review cap` | Two adversarial reviews per subject unless an owner lifts the cap. | code | review cap | [owner](../../harness/hooks/delegation_gate.py#L23) |
 
 ## Status words
@@ -77,7 +77,7 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 
 | Keyword | What it does | Enforced by | Example | Source |
 | --- | --- | --- | --- | --- |
-| `Learning Session`, `learning session` | Required after every final delivery. | code | Learning Session | [owner](../../harness/hooks/guard.py#L187) |
+| `Learning Session`, `learning session` | Required after every final delivery. | code | Learning Session | [owner](../../harness/hooks/guard_parts/00.py#L252) |
 | `PDCA cap`, `self-accept push` | At most three Plan-Do-Check-Act iterations. Review 1 starts with the self-accept push. | prose | PDCA cap | [owner](../../harness/references/delivery-cycle.md#L1) |
 | `person-only attestation` | The agent will not sit an exam or feed live answers. | prose | person-only attestation | [owner](../../harness/companions/ethics-card.md#L1) |
 | `step back`, `push back` | After two failed attempts, re-plan. Push back on a risky pick. | prose | step back | [owner](../../harness/identity.md#principles) |

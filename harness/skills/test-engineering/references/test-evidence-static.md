@@ -1,6 +1,6 @@
 # Test evidence and static gates
 
-Load this for coverage, mutation, linters, type checks, or SARIF. Merge policy stays in [static-analysis-gate.md](../../../references/execution-workflows.md#static-analysis-action_required-gate) and [complexity-gate.md](../../../references/complexity-gate.md). Do not restate it. Parse a JSON, CSV, or XML summary. Do not paste the tool's HTML.
+Load this for coverage, mutation, linters, type checks, or SARIF. Merge policy stays in [static-analysis-gate.md](../../../references/workflows/11-tdd.md#static-analysis-action_required-gate) and [complexity-gate.md](../../../references/complexity-gate.md). Do not restate it. Parse a JSON, CSV, or XML summary. Do not paste the tool's HTML.
 
 ## Coverage hierarchy
 

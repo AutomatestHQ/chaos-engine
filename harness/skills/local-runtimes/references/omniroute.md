@@ -1,6 +1,6 @@
 # OmniRoute
 
-Peer ports for FreeToken, Colibri, OmniRoute, and local OpenAI-compat are the [transport-order table](../../../references/execution-workflows.md#transport-is-orthogonal).
+Peer ports for FreeToken, Colibri, OmniRoute, and local OpenAI-compat are the [transport-order table](../../../references/workflows/01-part-1.md#transport-is-orthogonal).
 
 Optional provider-neutral transport. It is not a workflow owner; select the
 canonical workflow in [execution workflows](../../../references/execution-workflows.md)
@@ -222,7 +222,7 @@ above expected wall-clock; set `STREAM_IDLE_TIMEOUT_MS=0` and
 `FETCH_BODY_TIMEOUT_MS=0` (or above the longest quiet gap). Heartbeats do
 not reset the idle clock.
 
-Then follow [orchestrator follow-through](../../../references/execution-workflows.md#orchestrator-follow-through)
+Then follow [orchestrator follow-through](../../../references/workflows/03-delegation-cycle.md#orchestrator-follow-through)
 until the delegate exits with closing notes. Rank free/remaining catalog
 entries first. If those fail, use any other model the local endpoint can call.
 When OmniRoute itself cannot run, follow the delegation ladder.

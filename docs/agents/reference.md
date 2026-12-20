@@ -99,87 +99,87 @@ Version 1.20261218.7.
 | --- | --- | --- | --- | --- | --- |
 | `CE_ALLOW_BOX_LOCAL_AGENCY` | user | opt-in | `unset` | Set to 1 to allow the loc… | [owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24) |
 | `CE_HOOKS_DISABLED` |  |  | `` |  |  |
-| `CE_HOOK_DAEMON` | user | opt-in | `unset` | Set to 1 to answer hook p… | [owner](../../harness/hooks/hook_daemon.py#L116) |
-| `CE_HOOK_DAEMON_SOCK` | user | value | `unset` | Unix socket path for the… | [owner](../../harness/hooks/hook_daemon.py#L118) |
-| `CE_HOOK_SESSION` | user | value | `unset` | Session id used to name t… | [owner](../../harness/hooks/hook_daemon.py#L119) |
-| `CE_HOOK_TRACE` | user | value | `unset` | unknown — see read site | [owner](../../harness/hooks/launch.py#L396) |
-| `CE_OPENCODE_GUARD_TIMEOUT_MS` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/hook_surfaces.py#L210) |
-| `CE_OPENCODE_PYTHON` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/hook_surfaces.py#L216) |
-| `CE_OWNER_EMAIL` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/commit_identity.py#L188) |
-| `CE_OWNER_IDENTITY` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/commit_identity.py#L184) |
-| `CE_OWNER_NAME` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/commit_identity.py#L187) |
-| `CE_SAME_ROOT_LIMIT` | user | value | `2` | Repeat threshold before s… | [owner](../../harness/packs/java/maven_tools.py#L1) |
-| `CHAOS_ALLOW_MAIN_PUSH` | user | opt-in | `unset` | Allows a direct push to m… | [owner](../../harness/runtime/secret_guard.py#L876) |
-| `CHAOS_ENGINE_ADDON_PATHS` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/addon_catalog.py#L34) |
-| `CHAOS_ENGINE_ALLOW_DOWNGRADE` | user | opt-in | `0` | Allow installing an older… | [owner](../../harness/runtime/install_options.py#L1) |
-| `CHAOS_ENGINE_ALLOW_LINKED_WORKTREE` | user | value | `unset` | unknown — see read site | [owner](../../install.py#L8905) |
-| `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | user | opt-out | `unset` | Set to 1 to skip the eval… | [owner](../../harness/runtime/silent_verify.py#L126) |
-| `CHAOS_ENGINE_ALLOW_NON_PROJECT` | user | opt-in | `0` | Allow project-scoped inst… | [owner](../../harness/runtime/install_options.py#L1) |
-| `CHAOS_ENGINE_APPLY_UPDATE` | user | value | `unset` | unknown — see read site | [owner](../../harness/hooks/lifecycle.py#L471) |
-| `CHAOS_ENGINE_BACKUP_MAX_MB` | user | value | `50` | Maximum MiB allowed for a… | [owner](../../harness/runtime/install_backup.py#L1191) |
-| `CHAOS_ENGINE_BUILD_DSL` | user | opt-in | `0` | Initialize and build the… | [owner](../../harness/runtime/install_options.py#L276) |
-| `CHAOS_ENGINE_CLIENT_NAME_DENYLIST` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L1058) |
-| `CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT` | user | value | `30` | Timeout in seconds for ho… | [owner](../../harness/runtime/hosts_parts/01.py#L469) |
-| `CHAOS_ENGINE_COMPACT_REACK` | user | opt-in | `0` | Set to 1 to reset entrypo… | [owner](../../harness/hooks/lifecycle.py#L673) |
-| `CHAOS_ENGINE_CONTEXT_WINDOW` | user | value | `unset` | Explicit context-window s… | [owner](../../harness/runtime/context_budget.py#L42) |
-| `CHAOS_ENGINE_DEBUG` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L7669) |
-| `CHAOS_ENGINE_DRAFT_SKILL_PRS` | user | opt-in | `unset` | Set to 1, with the CLI op… | [owner](../../harness/runtime/draft_skill_pr.py#L28) |
-| `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | user | opt-in | `0` | When 1, true, yes, or on,… | [owner](../../harness/runtime/plan_gate.py#L21) |
-| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | user | opt-in | `unset` | Set to a truthy value to… | [owner](../../harness/hooks/guard.py#L3873) |
-| `CHAOS_ENGINE_EXECUTION_MODE` | user | opt-in | `single` | Override delivery executi… | [owner](../../harness/hooks/delegation_gate.py#L1096) |
-| `CHAOS_ENGINE_EXTERNAL_BRAIN` | user | user | `` | Root directory of an exte… | [owner](../../harness/runtime/chaosbrain_heal.py#L1) |
-| `CHAOS_ENGINE_FILE_ISSUE` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L1174) |
-| `CHAOS_ENGINE_FORCE_PATH_DIRS` | user | opt-in | `unset` | Set to 1 to treat the Hom… | [owner](../../harness/hooks/launch.js#L190) |
-| `CHAOS_ENGINE_FORCE_REPROVISION` | owner | opt-in | `unset` | Set to 1 to force depende… | [owner](../../harness/runtime/dependencies_parts/04.py#L1514) |
-| `CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER` | user | opt-in | `unset` | Set to 1 to extract Graph… | [owner](../../harness/runtime/stores_parts/01.py#L260) |
-| `CHAOS_ENGINE_HOOKS` | user | opt-out | `unset` | Set to off to disable all… | [owner](../../harness/hooks/launch.py#L786) |
-| `CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE` | user | opt-in | `0` | Require owner confirmatio… | [owner](../../harness/runtime/hooks_cli.py#L92) |
-| `CHAOS_ENGINE_HYPERLINKS` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L845) |
-| `CHAOS_ENGINE_IDENTITY_POLICY` | user | value | `degrade` | Weak-identity hook policy… | [owner](../../harness/runtime/identity_audit.py#L157) |
-| `CHAOS_ENGINE_INSTALL_SCOPE` | user | value | `project` | Host install scope stampe… | [owner](../../installer/install_parts/03.py#L1160) |
-| `CHAOS_ENGINE_JSON` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L790) |
-| `CHAOS_ENGINE_KEEP_BACKUP` | user | opt-in | `0` | Preserve the scoped pre-i… | [owner](../../harness/runtime/install_options.py#L1) |
-| `CHAOS_ENGINE_LEARNING_PREAUTHORIZED` | user | opt-in | `unset` | Set to 1 to allow a Learn… | [owner](../../harness/hooks/session_scratch.py#L574) |
-| `CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE` | user | value | `unset` | Optional path to supervis… | [owner](../../harness/skills/local-runtimes/scripts/local-openai-compat/budget.py#L1) |
-| `CHAOS_ENGINE_LOOPBACK_URL` | user | value | `unset` | Optional loopback base UR… | [owner](../../harness/runtime/context_budget.py#L92) |
-| `CHAOS_ENGINE_MANAGED_PYTHON_VERSION` | user | value | `unset` | Python version uv install… | [owner](../../install.ps1#L371) |
-| `CHAOS_ENGINE_MEMORY` | user | opt-out | `unset` | Override or disable confi… | [owner](../../harness/runtime/retrieve_parts/00.py#L887) |
-| `CHAOS_ENGINE_MEMPALACE_BACKEND` | user | value | `unset` | Palace backend. hybrid, c… | [owner](../../harness/runtime/stores_parts/00.py#L195) |
-| `CHAOS_ENGINE_MEMPALACE_MINE_CODE` | user | opt-in | `unset` | Set to 0 to keep raw sour… | [owner](../../harness/runtime/corpus_split.py#L21) |
-| `CHAOS_ENGINE_MODEL_SLOTS` | user | value | `unset` | Defers store refresh whil… | [owner](../../harness/runtime/stores_parts/01.py#L910) |
-| `CHAOS_ENGINE_NO_INPUT` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L3535) |
-| `CHAOS_ENGINE_NO_OPTIMIZE` | owner | opt-in | `unset` | Set to 1 to skip the Opti… | [owner](../../installer/bootstrap.py#L7152) |
-| `CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR` | user | opt-in | `unset` | Set to 1 to force OpenCod… | [owner](../../harness/runtime/user_layer.py#L1324) |
+| `CE_HOOK_DAEMON` | user | opt-in | `unset` | Set to 1 to answer hook p… | [owner](../../harness/hooks/hook_daemon.py#L500) |
+| `CE_HOOK_DAEMON_SOCK` | user | value | `unset` | Unix socket path for the… | [owner](../../harness/hooks/hook_daemon.py#L503) |
+| `CE_HOOK_SESSION` | user | value | `unset` | Session id used to name t… | [owner](../../harness/hooks/hook_daemon.py#L502) |
+| `CE_HOOK_TRACE` | user | value | `unset` | Write hook dispatch trace… | [owner](../../harness/hooks/launch.py#L1010) |
+| `CE_OPENCODE_GUARD_TIMEOUT_MS` | user | value | `unset` | Timeout in milliseconds f… | [owner](../../harness/runtime/hook_surfaces.py#L211) |
+| `CE_OPENCODE_PYTHON` | user | value | `unset` | Explicit Python executabl… | [owner](../../harness/runtime/hook_surfaces.py#L217) |
+| `CE_OWNER_EMAIL` | user | value | `unset` | Expected owner commit ema… | [owner](../../harness/runtime/commit_identity.py#L194) |
+| `CE_OWNER_IDENTITY` | user | value | `unset` | Combined owner commit ide… | [owner](../../harness/runtime/commit_identity.py#L190) |
+| `CE_OWNER_NAME` | user | value | `unset` | Expected owner commit nam… | [owner](../../harness/runtime/commit_identity.py#L193) |
+| `CE_SAME_ROOT_LIMIT` | user | value | `2` | Repeat threshold before s… | [owner](../../harness/packs/java/maven_tools.py#L1485) |
+| `CHAOS_ALLOW_MAIN_PUSH` | user | opt-in | `unset` | Allows a direct push to m… | [owner](../../harness/runtime/secret_guard.py#L988) |
+| `CHAOS_ENGINE_ADDON_PATHS` | user | value | `unset` | Search path list for loca… | [owner](../../harness/runtime/addon_catalog.py#L34) |
+| `CHAOS_ENGINE_ALLOW_DOWNGRADE` | user | opt-in | `0` | Allow installing an older… | [owner](../../installer/bootstrap_parts/05.py#L750) |
+| `CHAOS_ENGINE_ALLOW_LINKED_WORKTREE` | user | value | `unset` | Set to 1 to allow install… | [owner](../../installer/install_parts/06.py#L70) |
+| `CHAOS_ENGINE_ALLOW_MISSING_EVAL` | user | opt-out | `unset` | Set to 1 to skip the eval… | [owner](../../harness/runtime/silent_verify.py#L130) |
+| `CHAOS_ENGINE_ALLOW_NON_PROJECT` | user | opt-in | `0` | Allow project-scoped inst… | [owner](../../installer/bootstrap_parts/05.py#L749) |
+| `CHAOS_ENGINE_APPLY_UPDATE` | user | value | `unset` | Set to 1 to apply an avai… | [owner](../../harness/hooks/lifecycle.py#L656) |
+| `CHAOS_ENGINE_BACKUP_MAX_MB` | user | value | `50` | Maximum MiB allowed for a… | [owner](../../harness/runtime/install_backup.py#L621) |
+| `CHAOS_ENGINE_BUILD_DSL` | user | opt-in | `0` | Initialize and build the… | [owner](../../installer/bootstrap_parts/06.py#L860) |
+| `CHAOS_ENGINE_CLIENT_NAME_DENYLIST` | user | value | `unset` | Comma-separated client na… | [owner](../../installer/bootstrap_parts/00.py#L1224) |
+| `CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT` | user | value | `30` | Timeout in seconds for ho… | [owner](../../harness/runtime/hosts_parts/01.py#L466) |
+| `CHAOS_ENGINE_COMPACT_REACK` | user | opt-in | `0` | Set to 1 to reset entrypo… | [owner](../../harness/hooks/lifecycle.py#L873) |
+| `CHAOS_ENGINE_CONTEXT_WINDOW` | user | value | `unset` | Explicit context-window s… | [owner](../../harness/runtime/context_budget.py#L229) |
+| `CHAOS_ENGINE_DEBUG` | user | value | `unset` | Set to 1 to enable verbos… | [owner](../../installer/bootstrap_parts/06.py#L21) |
+| `CHAOS_ENGINE_DRAFT_SKILL_PRS` | user | opt-in | `unset` | Set to 1, with the CLI op… | [owner](../../harness/runtime/draft_skill_pr.py#L39) |
+| `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | user | opt-in | `0` | When 1, true, yes, or on,… | [owner](../../harness/runtime/plan_gate.py#L25) |
+| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | user | opt-in | `unset` | Set to a truthy value to… | [owner](../../harness/hooks/guard_parts/02.py#L1987) |
+| `CHAOS_ENGINE_EXECUTION_MODE` | user | opt-in | `single` | Override delivery executi… | [owner](../../harness/hooks/delegation_gate.py#L1652) |
+| `CHAOS_ENGINE_EXTERNAL_BRAIN` | user | user | `` | Root directory of an exte… | [owner](../../harness/runtime/chaosbrain_heal.py#L746) |
+| `CHAOS_ENGINE_FILE_ISSUE` | user | value | `unset` | Set to 1 to enable automa… | [owner](../../installer/bootstrap_parts/00.py#L1358) |
+| `CHAOS_ENGINE_FORCE_PATH_DIRS` | user | opt-in | `unset` | Set to 1 to treat the Hom… | [owner](../../harness/hooks/launch.js#L246) |
+| `CHAOS_ENGINE_FORCE_REPROVISION` | owner | opt-in | `unset` | Set to 1 to force depende… | [owner](../../harness/runtime/dependencies_parts/04.py#L1517) |
+| `CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER` | user | opt-in | `unset` | Set to 1 to extract Graph… | [owner](../../harness/runtime/stores_parts/01.py#L497) |
+| `CHAOS_ENGINE_HOOKS` | user | opt-out | `unset` | Set to off to disable all… | [owner](../../harness/hooks/launch.js#L398) |
+| `CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE` | user | opt-in | `0` | Require owner confirmatio… | [owner](../../harness/runtime/hooks_cli.py#L90) |
+| `CHAOS_ENGINE_HYPERLINKS` | user | value | `unset` | Set 0 or 1 to disable or… | [owner](../../installer/bootstrap_parts/00.py#L1014) |
+| `CHAOS_ENGINE_IDENTITY_POLICY` | user | value | `degrade` | Weak-identity hook policy… | [owner](../../harness/hooks/kernel_parts/01.py#L338) |
+| `CHAOS_ENGINE_INSTALL_SCOPE` | user | value | `project` | Host install scope stampe… | [owner](../../installer/install_parts/03.py#L1207) |
+| `CHAOS_ENGINE_JSON` | user | value | `unset` | Set to 1 to emit machine-… | [owner](../../installer/bootstrap_parts/00.py#L959) |
+| `CHAOS_ENGINE_KEEP_BACKUP` | user | opt-in | `0` | Preserve the scoped pre-i… | [owner](../../installer/bootstrap_parts/05.py#L667) |
+| `CHAOS_ENGINE_LEARNING_PREAUTHORIZED` | user | opt-in | `unset` | Set to 1 to allow a Learn… | [owner](../../harness/hooks/session_scratch.py#L629) |
+| `CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE` | user | value | `unset` | Optional path to supervis… | [owner](../../harness/skills/local-runtimes/scripts/local-openai-compat/budget.py#L492) |
+| `CHAOS_ENGINE_LOOPBACK_URL` | user | value | `unset` | Optional loopback base UR… | [owner](../../harness/runtime/context_budget.py#L174) |
+| `CHAOS_ENGINE_MANAGED_PYTHON_VERSION` | user | value | `unset` | Python version uv install… | [owner](../../install.ps1#L664) |
+| `CHAOS_ENGINE_MEMORY` | user | opt-out | `unset` | Override or disable confi… | [owner](../../harness/runtime/retrieve_parts/00.py#L905) |
+| `CHAOS_ENGINE_MEMPALACE_BACKEND` | user | value | `unset` | Palace backend. hybrid, c… | [owner](../../harness/runtime/stores_parts/00.py#L292) |
+| `CHAOS_ENGINE_MEMPALACE_MINE_CODE` | user | opt-in | `unset` | Set to 0 to keep raw sour… | [owner](../../harness/runtime/corpus_split.py#L33) |
+| `CHAOS_ENGINE_MODEL_SLOTS` | user | value | `unset` | Defers store refresh whil… | [owner](../../harness/runtime/stores_parts/01.py#L1462) |
+| `CHAOS_ENGINE_NO_INPUT` | user | value | `unset` | Set to 1 to disable inter… | [owner](../../installer/bootstrap_parts/02.py#L1775) |
+| `CHAOS_ENGINE_NO_OPTIMIZE` | owner | opt-in | `unset` | Set to 1 to skip the Opti… | [owner](../../installer/bootstrap_parts/05.py#L214) |
+| `CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR` | user | opt-in | `unset` | Set to 1 to force OpenCod… | [owner](../../harness/runtime/user_layer.py#L1385) |
 | `CHAOS_ENGINE_ORG_HUB` | user | opt-out | `unset` | Set to off to disable org… | [owner](../../harness/runtime/org_lessons_parts/constants.py#L49) |
-| `CHAOS_ENGINE_OVERWRITE_EDITS` | user | opt-in | `0` | Overwrite user edits on C… | [owner](../../harness/runtime/hosts_parts/06.py#L579) |
-| `CHAOS_ENGINE_OWNER_FINISH_GOAL` | user | value | `unset` | unknown — see read site | [owner](../../harness/runtime/task_ledger.py#L101) |
-| `CHAOS_ENGINE_PLAN_TASK` | user | value | `session` | Delegation plan task id.… | [owner](../../harness/hooks/delegation_gate.py#L1646) |
-| `CHAOS_ENGINE_PLATFORM` | user | value | `unset` | Overrides process.platfor… | [owner](../../harness/hooks/launch.js#L188) |
+| `CHAOS_ENGINE_OVERWRITE_EDITS` | user | opt-in | `0` | Overwrite user edits on C… | [owner](../../installer/bootstrap_parts/05.py#L751) |
+| `CHAOS_ENGINE_OWNER_FINISH_GOAL` | user | value | `unset` | Goal string unlocking own… | [owner](../../harness/runtime/task_ledger.py#L112) |
+| `CHAOS_ENGINE_PLAN_TASK` | user | value | `session` | Delegation plan task id.… | [owner](../../harness/hooks/delegation_gate.py#L3497) |
+| `CHAOS_ENGINE_PLATFORM` | user | value | `unset` | Overrides process.platfor… | [owner](../../harness/hooks/launch.js#L244) |
 | `CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION` | user | value | `unset` | Playwright MCP package ve… | [owner](../../harness/runtime/mcp_cli_config.py#L23) |
-| `CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS` | user | value | `30` | Timeout in seconds for ac… | [owner](../../harness/runtime/dependencies_parts/00.py#L76) |
+| `CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS` | user | value | `30` | Timeout in seconds for ac… | [owner](../../harness/runtime/dependencies_parts/00.py#L87) |
 | `CHAOS_ENGINE_PROJECT_ROOT` |  |  | `` |  |  |
-| `CHAOS_ENGINE_QUIET` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L172) |
-| `CHAOS_ENGINE_RELEASE_FEED` | user | value | `unset` | unknown — see read site | [owner](../../harness/hooks/lifecycle.py#L434) |
-| `CHAOS_ENGINE_RELEASE_VERSION` | user | value | `unset` | unknown — see read site | [owner](../../harness/hooks/lifecycle.py#L435) |
-| `CHAOS_ENGINE_REVIEW_CAP_LIFT` | user | opt-in | `unset` | Owner lift of the two-rev… | [owner](../../harness/hooks/delegation_gate.py#L23) |
-| `CHAOS_ENGINE_SHAFT_AUTO_TOOLS` | user | value | `unset` | When 1, allow automatic S… | [owner](../../harness/packs/shaft/sync.py#L1) |
-| `CHAOS_ENGINE_SHAFT_FORCE` | user | opt-in | `unset` | When 1, bypass the O(1) p… | [owner](../../harness/packs/shaft/provision.py#L1) |
-| `CHAOS_ENGINE_SIGNIFICANCE_CAPTURE` | user | opt-in | `unset` | Set to 1 to capture signi… | [owner](../../harness/runtime/significance.py#L241) |
-| `CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL` | user | opt-out | `unset` | Set to 1 to skip first-pr… | [owner](../../harness/hooks/entry_gate.py#L342) |
-| `CHAOS_ENGINE_SKIP_UPDATE_CHECK` | user | opt-out | `unset` | Set to 1 to skip unpinned… | [owner](../../harness/hooks/lifecycle.py#L632) |
-| `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | user | opt-in | `unset` | Set to 1 to skip the comp… | [owner](../../harness/hooks/delegation_gate.py#L1524) |
-| `CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD` | user | value | `256000` | Threshold below which sma… | [owner](../../harness/runtime/context_budget.py#L34) |
-| `CHAOS_ENGINE_STORE_MAX_WALL_SECONDS` | user | value | `7200` | Upper wall-clock safety c… | [owner](../../harness/runtime/stores_parts/00.py#L1492) |
-| `CHAOS_ENGINE_STORE_WALL_SECONDS` | user | value | `900` | Base wall-clock budget ex… | [owner](../../harness/runtime/stores_parts/00.py#L1487) |
-| `CHAOS_ENGINE_TOKEN_BUDGET` | user | value | `balanced` | Selects ultra-lean (alias… | [owner](../../harness/hooks/lifecycle.py#L69) |
+| `CHAOS_ENGINE_QUIET` | user | value | `unset` | Set to 1 to reduce instal… | [owner](../../installer/bootstrap_parts/00.py#L220) |
+| `CHAOS_ENGINE_RELEASE_FEED` | user | value | `unset` | Override URL for update-c… | [owner](../../harness/hooks/lifecycle.py#L606) |
+| `CHAOS_ENGINE_RELEASE_VERSION` | user | value | `unset` | Pin target release versio… | [owner](../../harness/hooks/lifecycle.py#L607) |
+| `CHAOS_ENGINE_REVIEW_CAP_LIFT` | user | opt-in | `unset` | Owner lift of the two-rev… | [owner](../../harness/hooks/delegation_gate.py#L107) |
+| `CHAOS_ENGINE_SHAFT_AUTO_TOOLS` | user | value | `unset` | When 1, allow automatic S… | [owner](../../harness/packs/shaft/sync.py#L1234) |
+| `CHAOS_ENGINE_SHAFT_FORCE` | user | opt-in | `unset` | When 1, bypass the O(1) p… | [owner](../../harness/packs/shaft/provision.py#L178) |
+| `CHAOS_ENGINE_SIGNIFICANCE_CAPTURE` | user | opt-in | `unset` | Set to 1 to capture signi… | [owner](../../harness/runtime/significance.py#L243) |
+| `CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL` | user | opt-out | `unset` | Set to 1 to skip first-pr… | [owner](../../harness/hooks/entry_gate.py#L346) |
+| `CHAOS_ENGINE_SKIP_UPDATE_CHECK` | user | opt-out | `unset` | Set to 1 to skip unpinned… | [owner](../../harness/hooks/lifecycle.py#L647) |
+| `CHAOS_ENGINE_SKIP_WORKER_ENTRY` | user | opt-in | `unset` | Set to 1 to skip the comp… | [owner](../../harness/hooks/delegation_gate.py#L3363) |
+| `CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD` | user | value | `256000` | Threshold below which sma… | [owner](../../harness/runtime/context_budget.py#L61) |
+| `CHAOS_ENGINE_STORE_MAX_WALL_SECONDS` | user | value | `7200` | Upper wall-clock safety c… | [owner](../../harness/runtime/stores_parts/00.py#L1805) |
+| `CHAOS_ENGINE_STORE_WALL_SECONDS` | user | value | `900` | Base wall-clock budget ex… | [owner](../../harness/runtime/stores_parts/00.py#L1800) |
+| `CHAOS_ENGINE_TOKEN_BUDGET` | user | value | `balanced` | Selects ultra-lean (alias… | [owner](../../harness/hooks/lifecycle.py#L116) |
 | `CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT` | user | value | `900` | Seconds allowed for an np… | [owner](../../harness/runtime/dependencies_parts/04.py#L1014) |
 | `CHAOS_ENGINE_TRACE` |  |  | `off` |  |  |
-| `CHAOS_ENGINE_UPSTREAM_REPO` | user | value | `unset` | unknown — see read site | [owner](../../harness/hooks/session_scratch.py#L254) |
-| `CHAOS_ENGINE_USER_HOOKS` | user | value | `unset` | Hosts to wire hooks for a… | [owner](../../harness/runtime/user_layer.py#L890) |
-| `CHAOS_ENGINE_USER_LAUNCH` | user | value | `unset` | OpenCode user-layer launc… | [owner](../../harness/runtime/user_layer.py#L240) |
-| `CHAOS_ENGINE_VERBOSE` | user | value | `unset` | unknown — see read site | [owner](../../bootstrap.py#L218) |
-| `CHAOS_ENGINE_WITHOUT` | user | opt-out | `unset` | Comma-separated component… | [owner](../../harness/runtime/install_config.py#L348) |
-| `CHAOS_ENGINE_WRITER_HEALTH` | user | value | `unset` | Skips writer launch when… | [owner](../../harness/skills/local-agency/scripts/dispatch.py#L1348) |
+| `CHAOS_ENGINE_UPSTREAM_REPO` | user | value | `unset` | Override upstream owner/r… | [owner](../../harness/hooks/session_scratch.py#L347) |
+| `CHAOS_ENGINE_USER_HOOKS` | user | value | `unset` | Hosts to wire hooks for a… | [owner](../../installer/install_parts/07.py#L1726) |
+| `CHAOS_ENGINE_USER_LAUNCH` | user | value | `unset` | OpenCode user-layer launc… | [owner](../../harness/runtime/user_layer.py#L457) |
+| `CHAOS_ENGINE_VERBOSE` | user | value | `unset` | Set to 1 to emit full ins… | [owner](../../installer/bootstrap_parts/00.py#L266) |
+| `CHAOS_ENGINE_WITHOUT` | user | opt-out | `unset` | Comma-separated component… | [owner](../../harness/runtime/install_config.py#L389) |
+| `CHAOS_ENGINE_WRITER_HEALTH` | user | value | `unset` | Skips writer launch when… | [owner](../../harness/skills/local-agency/scripts/dispatch.py#L1410) |
 | `CHAOS_RADIO_SILENCE` | user | opt-in | `unset` | Blocks owner-visible stat… | [owner](../../harness/runtime/radio_silence.py#L7) |
 
 ## Keywords
@@ -194,24 +194,24 @@ Version 1.20261218.7.
 | `delegate` | owner-phrase | code | Selects a writer. The receipt… | [owner](../../harness/hooks/delegation_gate.py#L1) |
 | `delegate card` | brief-marker | prose | Short card a dispatched worke… | [owner](../../harness/references/delegate-card.md#L1) |
 | `deliver` | owner-phrase | prose | Keep going until the in-scope… | [owner](../../harness/references/execution-workflows.md#L1) |
-| `do not merge` | owner-phrase | code | Counts as out of scope from t… | [owner](../../harness/hooks/guard.py#L209) |
+| `do not merge` | owner-phrase | code | Counts as out of scope from t… | [owner](../../harness/hooks/guard_parts/00.py#L274) |
 | `Done` | status-token | prose | Say Done only after the pre-d… | [owner](../../harness/skills/pre-done-self-review/SKILL.md#L1) |
 | `HALT` | status-token | prose | Named stop that ends deliver… | [owner](../../harness/references/execution-workflows.md#L1) |
 | `ICM this` | owner-phrase | prose | Routes to the advisory ICM wo… | [owner](../../harness/runtime/harness_index.py#L161) |
-| `Learning Session` | ritual | code | Required after every final de… | [owner](../../harness/hooks/guard.py#L187) |
+| `Learning Session` | ritual | code | Required after every final de… | [owner](../../harness/hooks/guard_parts/00.py#L252) |
 | `NEEDS-HUMAN` | status-token | prose | Human-only blocker routed to… | [owner](../../harness/references/execution-workflows.md#L1) |
 | `normal mode` | owner-phrase | code | Turns off both companion card… | [owner](../../harness/hooks/lifecycle.py#L229) |
 | `ORCHESTRATOR + PARALLEL IMPLEMENTERS` | workflow | prose | Owner opt-in for file-disjoin… | [owner](../../harness/references/execution-workflows.md#L1) |
 | `ORCHESTRATOR + SINGLE IMPLEMENTER` | workflow | prose | Default orchestrated mode. Th… | [owner](../../harness/references/execution-workflows.md#L1) |
-| `out of scope` | owner-phrase | code | Marks a named pull request ou… | [owner](../../harness/hooks/guard.py#L207) |
+| `out of scope` | owner-phrase | code | Marks a named pull request ou… | [owner](../../harness/hooks/guard_parts/00.py#L266) |
 | `PDCA cap` | ritual | prose | At most three Plan-Do-Check-A… | [owner](../../harness/references/delivery-cycle.md#L1) |
 | `person-only attestation` | principle | prose | The agent will not sit an exa… | [owner](../../harness/companions/ethics-card.md#L1) |
-| `chaos-engine:agentic` | pr-marker | code | Marks an agentic pull request… | [owner](../../harness/hooks/guard.py#L661) |
+| `chaos-engine:agentic` | pr-marker | code | Marks an agentic pull request… | [owner](../../harness/hooks/guard_parts/00.py#L1270) |
 | `proceed unattended` | owner-phrase | prose | Enables adaptive follow-up by… | [owner](../../harness/references/process-owner-scrum-master.md#L1) |
 | `process-owner` | role | prose | Scrum-master only when asked.… | [owner](../../harness/references/roles.md#L1) |
 | `radio silence` | mode | code | Blocks owner-visible status a… | [owner](../../harness/runtime/radio_silence.py#L7) |
 | `rung=free` | receipt-token | code | Delegation receipt fields che… | [owner](../../harness/hooks/delegation_gate.py#L1) |
-| `retrieve: used` | receipt-token | code | Required record of the retrie… | [owner](../../harness/hooks/guard.py#L1) |
+| `retrieve: used` | receipt-token | code | Required record of the retrie… | [owner](../../harness/hooks/guard_parts/00.py#L1) |
 | `review_cap` | receipt-token | code | Two adversarial reviews per s… | [owner](../../harness/hooks/delegation_gate.py#L23) |
 | `implementer` | role | code | Implements one bounded specif… | [owner](../../harness/hooks/kernel.py#L25) |
 | `mechanical-helper` | role | code | Deterministic reversible spec… | [owner](../../harness/hooks/kernel.py#L28) |
@@ -224,7 +224,7 @@ Version 1.20261218.7.
 | `stop caveman` | owner-phrase | code | Turns off the Caveman card fo… | [owner](../../harness/hooks/lifecycle.py#L232) |
 | `stop ponytail` | owner-phrase | code | Turns off the Ponytail card f… | [owner](../../harness/hooks/lifecycle.py#L234) |
 | `supersede` | owner-phrase | prose | Open one replacing pull reque… | [owner](../../harness/skills/kanban/SKILL.md#L1) |
-| `tool.py entry` | owner-phrase | code | Hookless bots pass a stop phr… | [owner](../../tool.py#L646) |
+| `tool.py entry` | owner-phrase | code | Hookless bots pass a stop phr… | [owner](../../harness/tool.py#L486) |
 | `one file` | mode | code | Triage depth selects a plan s… | [owner](../../harness/hooks/lifecycle.py#L38) |
 | `work as orchestrator` | owner-phrase | prose | Selects orchestrated mode. Wi… | [owner](../../harness/references/execution-workflows.md#L1) |
 | `X-turn PDCA loop` | ritual | prose | Runs X consecutive Plan, Do+C… | [owner](../../harness/references/delivery-cycle.md#x-turn-pdca-loop) |
@@ -233,52 +233,52 @@ Version 1.20261218.7.
 
 | Code | Meaning | Source |
 | --- | --- | --- |
-| `CE_CANCELLED` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1421) |
-| `CE_CONFIG_INVALID` | unknown — see read site | [owner](../configuration.md#L15) |
-| `CE_CONFIG_REPLACE_FROM_FILE` | unknown — see read site | [owner](../configuration.md#L5) |
-| `CE_CONFIG_SECRET` | unknown — see read site | [owner](../configuration.md#L5) |
-| `CE_CORE_MISSING` | unknown — see read site | [owner](../install.md#L1) |
-| `CE_DELETE_GUARD` | unknown — see read site | [owner](../../harness/runtime/instruction_mode.py#L1) |
-| `CE_DEPENDENCY_RECEIPT_MISSING` | unknown — see read site | [owner](../../install.py#L9583) |
-| `CE_DIAGNOSTIC_UNAVAILABLE` | unknown — see read site | [owner](../configuration.md#L1) |
-| `CE_DUAL_GROK_HOOKS` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_GROK_INSPECT_FAILED` | unknown — see read site | [owner](../../harness/runtime/hosts.py#L1) |
-| `CE_GROK_PROJECT_UNBOUND` | unknown — see read site | [owner](../../harness/runtime/hosts.py#L1) |
-| `CE_HOOKS_PROBE_FAILED` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_HOSTS_RECEIPT_MISSING` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_HOST_ADAPTER_DRIFT` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_IDENTITY_DEGRADED` | Weak/missing host session… | [owner](../../harness/hooks/kernel_parts/01.py#L362) |
-| `CE_INVALID_RULESET` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_INVALID_TRANSITION` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_LIFECYCLE_STATE` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_LIVESEO_WRITEOUT` | unknown — see read site | [owner](../../addons/design-skills/scripts/liveseo_gates.py#L1) |
-| `CE_MANAGED_PYTHON_MISSING` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_MEMORY_ORIGIN_MAIN_DESYNC` | unknown — see read site | [owner](../../harness/runtime/hosts.py#L1) |
-| `CE_MEMPALACE_UNINITIALIZED` | unknown — see read site | [owner](../../harness/runtime/hosts.py#L1) |
-| `CE_MODE_CONSUMER_CONFLICT` | unknown — see read site | [owner](../../harness/runtime/instruction_mode.py#L1) |
-| `CE_MODE_REPLACE_BACKUP` | unknown — see read site | [owner](../../harness/runtime/instruction_mode.py#L1) |
-| `CE_MODE_REPLACE_DIRTY` | unknown — see read site | [owner](../../harness/runtime/instruction_mode.py#L1) |
-| `CE_MODE_REPLACE_NEEDS_YES` | unknown — see read site | [owner](../../harness/runtime/instruction_mode.py#L1) |
-| `CE_MODE_REPLACE_SOURCE_TREE` | unknown — see read site | [owner](../../harness/runtime/instruction_mode.py#L1) |
-| `CE_MODE_REPLACE_UNSUPPORTED` | unknown — see read site | [owner](../../bootstrap.py#L1) |
-| `CE_MODE_RESTORE_STAMP` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_MODE_SCOPE_CONFLICT` | unknown — see read site | [owner](../../harness/runtime/instruction_mode.py#L1) |
-| `CE_OK` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_OPENBOT_SKILL_MISSING` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_RETRIEVE_DEGRADED` | unknown — see read site | [owner](../../harness/runtime/overlay_match.py#L1) |
-| `CE_SCOPE_USER_UNSUPPORTED` | unknown — see read site | [owner](../../bootstrap.py#L1) |
-| `CE_SCOPE_USER_WROTE_PROJECT` | unknown — see read site | [owner](../../install.py#L1) |
-| `CE_SESSION_MISSING_STOP` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1658) |
-| `CE_SESSION_REQUIRED` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_SESSION_REQUIRED_FOR_GATE` | Operation requires a veri… | [owner](../../harness/hooks/guard_parts/03.py#L2165) |
-| `CE_STOP_COMPLETE` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1658) |
-| `CE_STOP_INCOMPLETE` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1663) |
-| `CE_TERMINAL_REPLAY` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_TIMEOUT` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_UNKNOWN_EVENT` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_UNKNOWN_PHASE` | unknown — see read site | [owner](../../harness/hooks/kernel.py#L1) |
-| `CE_USER_CODEX_OVERRIDE` | unknown — see read site | [owner](../../harness/runtime/user_layer.py#L1) |
-| `CE_WIPED_RUNTIME` | unknown — see read site | [owner](../../install.py#L9583) |
+| `CE_CANCELLED` | Cancelled before finish. | [owner](../../harness/hooks/kernel_parts/00.py#L1712) |
+| `CE_CONFIG_INVALID` | Invalid config file. | [owner](../configuration.md#L15) |
+| `CE_CONFIG_REPLACE_FROM_FILE` | replace forbidden in conf… | [owner](../configuration.md#L5) |
+| `CE_CONFIG_SECRET` | Secret key in config file. | [owner](../configuration.md#L5) |
+| `CE_CORE_MISSING` | Core overlay missing. | [owner](../../installer/install_parts/01.py#L609) |
+| `CE_DELETE_GUARD` | Unsafe delete blocked. | [owner](../../harness/runtime/instruction_mode.py#L341) |
+| `CE_DEPENDENCY_RECEIPT_MISSING` | Deps receipt missing. | [owner](../../installer/install_parts/01.py#L654) |
+| `CE_DIAGNOSTIC_UNAVAILABLE` | Diagnostic data missing. | [owner](../../installer/install_parts/08.py#L834) |
+| `CE_DUAL_GROK_HOOKS` | Duplicate Grok hooks. | [owner](../../installer/install_parts/05.py#L161) |
+| `CE_GROK_INSPECT_FAILED` | grok inspect failed. | [owner](../../harness/runtime/hosts_parts/06.py#L1139) |
+| `CE_GROK_PROJECT_UNBOUND` | Grok project hooks unboun… | [owner](../../harness/runtime/hosts_parts/06.py#L1187) |
+| `CE_HOOKS_PROBE_FAILED` | Hook runtime probe failed. | [owner](../../installer/install_parts/04.py#L1622) |
+| `CE_HOSTS_RECEIPT_MISSING` | Hosts receipt missing. | [owner](../../installer/install_parts/01.py#L417) |
+| `CE_HOST_ADAPTER_DRIFT` | Host adapter receipt drif… | [owner](../../installer/install_parts/01.py#L690) |
+| `CE_IDENTITY_DEGRADED` | Weak/missing host session… | [owner](../../harness/hooks/kernel_parts/01.py#L441) |
+| `CE_INVALID_RULESET` | Invalid hook ruleset. | [owner](../../harness/hooks/kernel_parts/01.py#L366) |
+| `CE_INVALID_TRANSITION` | Invalid lifecycle transit… | [owner](../../harness/hooks/kernel_parts/01.py#L482) |
+| `CE_LIFECYCLE_STATE` | Lifecycle state error. | [owner](../../harness/hooks/kernel_parts/01.py#L740) |
+| `CE_LIVESEO_WRITEOUT` | LiveSEO writeout marker. | [owner](../../addons/design-skills/scripts/liveseo_gates.py#L52) |
+| `CE_MANAGED_PYTHON_MISSING` | Managed Python missing. | [owner](../../installer/install_parts/04.py#L1620) |
+| `CE_MEMORY_ORIGIN_MAIN_DESYNC` | Primary HEAD != origin/ma… | [owner](../../harness/runtime/hosts_parts/01.py#L426) |
+| `CE_MEMPALACE_UNINITIALIZED` | MemPalace uninitialized. | [owner](../../harness/runtime/hosts_parts/01.py#L325) |
+| `CE_MODE_CONSUMER_CONFLICT` | --consumer conflicts repl… | [owner](../../harness/runtime/instruction_mode.py#L364) |
+| `CE_MODE_REPLACE_BACKUP` | Replace backup failed. | [owner](../../harness/runtime/instruction_mode.py#L402) |
+| `CE_MODE_REPLACE_DIRTY` | Dirty file blocks replace. | [owner](../../harness/runtime/instruction_mode.py#L380) |
+| `CE_MODE_REPLACE_NEEDS_YES` | Non-TTY replace needs --y… | [owner](../../harness/runtime/instruction_mode.py#L374) |
+| `CE_MODE_REPLACE_SOURCE_TREE` | Refused on source tree. | [owner](../../harness/runtime/instruction_mode.py#L367) |
+| `CE_MODE_REPLACE_UNSUPPORTED` | Replace unsupported here. | [owner](../../installer/bootstrap_parts/05.py#L498) |
+| `CE_MODE_RESTORE_STAMP` | Bad restore backup stamp. | [owner](../../installer/install_parts/08.py#L786) |
+| `CE_MODE_SCOPE_CONFLICT` | --scope user conflicts re… | [owner](../../harness/runtime/instruction_mode.py#L362) |
+| `CE_OK` | Event passed guards. | [owner](../../harness/hooks/kernel_parts/01.py#L429) |
+| `CE_OPENBOT_SKILL_MISSING` | OpenBot skill pointer mis… | [owner](../../installer/install_parts/04.py#L802) |
+| `CE_RETRIEVE_DEGRADED` | Retrieve store degraded. | [owner](../../harness/runtime/overlay_match.py#L537) |
+| `CE_SCOPE_USER_UNSUPPORTED` | User scope unsupported. | [owner](../../installer/bootstrap_parts/05.py#L505) |
+| `CE_SCOPE_USER_WROTE_PROJECT` | User scope touched projec… | [owner](../../installer/install_parts/07.py#L1748) |
+| `CE_SESSION_MISSING_STOP` | Stop missing session id. | [owner](../../harness/hooks/kernel_parts/00.py#L1740) |
+| `CE_SESSION_REQUIRED` | Verified session required. | [owner](../../harness/hooks/kernel_parts/00.py#L1730) |
+| `CE_SESSION_REQUIRED_FOR_GATE` | Operation requires a veri… | [owner](../../harness/hooks/guard_parts/03.py#L2781) |
+| `CE_STOP_COMPLETE` | Stop passed all gates. | [owner](../../harness/hooks/kernel_parts/00.py#L1749) |
+| `CE_STOP_INCOMPLETE` | Stop gate incomplete. | [owner](../../harness/hooks/kernel_parts/01.py#L471) |
+| `CE_TERMINAL_REPLAY` | Replayed terminal event. | [owner](../../harness/hooks/kernel_parts/01.py#L388) |
+| `CE_TIMEOUT` | Hook timed out. | [owner](../../harness/hooks/kernel_parts/00.py#L1721) |
+| `CE_UNKNOWN_EVENT` | Unknown hook event name. | [owner](../../harness/hooks/kernel_parts/01.py#L404) |
+| `CE_UNKNOWN_PHASE` | Unknown lifecycle phase. | [owner](../../harness/hooks/kernel_parts/01.py#L377) |
+| `CE_USER_CODEX_OVERRIDE` | Codex AGENTS.override act… | [owner](../../harness/runtime/user_layer.py#L1343) |
+| `CE_WIPED_RUNTIME` | Runtime tree wiped. | [owner](../../installer/install_parts/01.py#L643) |
 
 ## Commands
 

@@ -33,7 +33,7 @@ Automated: process-card keyword test in
 
 ### Follow-up
 
-See [sequential WIP](../execution-workflows.md#sequential-wip-one-item-at-a-time), [bot entry](../bot-entry.md) Keep going,
+See [sequential WIP](03-delegation-cycle.md#sequential-wip-one-item-at-a-time), [bot entry](../bot-entry.md) Keep going,
 [durable jobs](../durable-jobs.md), [cleanup at close](../execution-workflows.md#cleanup-at-item-close).
 
 ## Work ordering (close open PRs first)
@@ -67,7 +67,7 @@ lesson PRs are not filed separately when a CE PR is already open.
 
 ### Follow-up
 
-[sequential WIP](../execution-workflows.md#sequential-wip-one-item-at-a-time), [worker keep-alive](../execution-workflows.md#worker-keep-alive-keep-alive),
+[sequential WIP](03-delegation-cycle.md#sequential-wip-one-item-at-a-time), [worker keep-alive](../execution-workflows.md#worker-keep-alive-keep-alive),
 [cleanup at close](../execution-workflows.md#cleanup-at-item-close).
 
 ### L97 MEGA-PR (fewest PRs)
