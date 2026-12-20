@@ -115,7 +115,7 @@ def test_bot_entry_ships_hookless_sync_rules():
         "Fresh worktree",
         ".chaos-engine/runtime/",
         "--no-verify",
-        "workflows/10-pr-scope-check-h-pr-scope.md#commit-identity-h-identity",
+        "execution-workflows.md#commit-identity-h-identity",
         "tool.py signoff-verify",
     ):
         assert phrase in text, phrase

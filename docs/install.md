@@ -313,7 +313,7 @@ activates that client:
   `.opencode/plugins/chaos-engine/index.js`. Antigravity writes named hooks in
   `.agents/hooks.json` (under `"chaos-engine"`). All three call the shared guard.
   A selection of any other client does not write those files.
-  A full unattended install writes all three.
+  A full unattended install writes all three via `wire_receipt_shims` (unless tracked in `--consumer` mode).
 - Grok Bot and OpenBot are instruction-only bots ([grok-bot.md](guides/tools/grok-bot.md), [openbot.md](guides/tools/openbot.md)): they print the instruction card and write no receipt shim.
 - Grok's lean config is applied when the Grok CLI is present or the project
   already has `.grok/hooks`. Naming `grok` does not by itself merge that span,

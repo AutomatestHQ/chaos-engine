@@ -339,7 +339,7 @@ def inventory_sections(root: Path = ROOT, include_untracked: bool = False) -> di
             ("GitHub API and raw content", "Resolve immutable source and deliver pull requests.", "bootstrap.py; work-github-playbook.md", "required for remote install and delivery", "network", "operator credentials", "GitHub and repository owner", "install or delivery blocks"),
             ("PyPI and uv package service", "Provision uv, MemPalace, and Graphify packages.", "dependencies.json", "required when generation repair needs Python packages", "network", "uv", "installer generation", "candidate is discarded"),
             ("npm registry", "Provision project-local Memory commands.", "dependencies.json", "required when Memory is missing or stale", "network", "npm", "installer generation", "candidate is discarded"),
-            ("five host APIs", "Run scheduled paired promotion trials.", "scripts/ci/chaos_engine_promotion.py", "required for promotion only", "scheduled/manual CI", "host credentials", "promotion evaluator", "promotion remains Blocked"),
+            ("host APIs (5-host promotion harness; 10 supported targets: 8 hook-integrated hosts + 2 instruction-only bots)", "Run scheduled paired promotion trials.", "scripts/ci/chaos_engine_promotion.py", "required for promotion only", "scheduled/manual CI", "host credentials", "promotion evaluator", "promotion remains Blocked"),
             ("ShaftHQ/shafthq.github.io", "Publish companion functional documentation.", "repository documentation policy", "required in same delivery campaign", "GitHub", "documentation PR", "documentation repository", "campaign remains incomplete"),
         ],
         # Keep the Memory/MemPalace/Graphify row aligned with .gitignore /
@@ -347,7 +347,7 @@ def inventory_sections(root: Path = ROOT, include_untracked: bool = False) -> di
         "generated-assets": [
             ("dependency generations", "Immutable project-local tools and interpreters.", "runtime/dependencies.py", "generated", "Windows, Linux, macOS", "installer", "receipt-owned", "unselected candidate is removed; foreign content is preserved"),
             ("active and previous pointers", "Atomically select current and rollback generations.", "runtime/dependencies.py", "generated", "Windows, Linux, macOS", "installer", "installer control plane", "invalid pointer fails closed"),
-            ("host adapters and receipts", "Install native hook, skill, plugin, and MCP projections.", "runtime/hosts.py", "generated and trackable", "five hosts", "host installer", "receipt-owned", "rollback restores exact prior bytes"),
+            ("host adapters and receipts", "Install native hook, skill, plugin, and MCP projections.", "runtime/hosts.py", "generated and trackable", "8 hook-integrated hosts + 2 instruction-only bots (10 supported targets)", "host installer", "receipt-owned", "rollback restores exact prior bytes"),
             ("Memory, MemPalace, and Graphify state", "Persist canonical Memory/relations (tracked) plus derived indexes (`graphify-out/`, MemPalace palace data, `.memory` runtime).", ".gitignore; runtime/hosts.py", "durable Memory tracked; derived indexes untracked", "project local", "owned tools", "project or derived single writer", "doctor reports recovery-required"),
             ("reports, caches, and evaluation receipts", "Carry bounded diagnostics without transcripts or secrets.", ".gitignore; chaos_engine_promotion.py", "generated and never tracked", "local and CI", "requesting command", "ephemeral evidence owner", "missing evidence blocks promotion"),
         ],

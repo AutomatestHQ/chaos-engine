@@ -13,7 +13,7 @@ flow resolves a configured upstream branch to an immutable commit, downloads
 only that commit's validated `chaos-engine/` subtree, and installs ChaosEngine
 inside the target project.
 
-The canonical one-liners below use the official `AutomatestHQ/shaft` upstream.
+The canonical one-liners below use the official `AutomatestHQ/chaos-engine` upstream.
 Source identity is not copied into the adopter payload.
 `CHAOS_ENGINE_REPOSITORY` remains a local-file override when the invocation URL
 cannot be parsed. Change into the target project or folder first; both scripts
@@ -76,9 +76,10 @@ resolved host set. Cursor writes `.cursor/hooks.json`, OpenCode writes
 only when that host is in the resolved host set; shims for hosts outside the set
 are removed. The resolved set comes from `--hosts`, `CHAOS_ENGINE_HOST`, the wizard,
 or a single inferred host. When no host is resolved, the unattended path registers a
-Claude or Codex marketplace only when that CLI is on `PATH`, and writes the
-Cursor, OpenCode, or Antigravity receipt shim only when that CLI is on `PATH` or its project
-markers exist. Gemini, Grok, Copilot, Grok Bot, and OpenBot get neither. Both
+Claude or Codex marketplace only when that CLI is on `PATH`, and writes all three
+receipt shims (`.cursor/hooks.json`, `.opencode/plugins/chaos-engine/index.js`,
+and `.agents/hooks.json`) via `wire_receipt_shims` unless a file is tracked in
+`--consumer` mode. Gemini, Grok, Copilot, Grok Bot, and OpenBot get neither. Both
 [Grok Bot](tools/grok-bot.md) and [OpenBot](tools/openbot.md) are instruction-only
 bots and write no receipt shim. Naming `grok` does not enable `--lean-grok-skills`.
 A client id is not an add-on.

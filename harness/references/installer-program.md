@@ -604,7 +604,7 @@ Exact pin `emulator@37.2.12` broke CI when the stable channel served
 
 ## Capability profiles
 
-On-demand limits for the eight install host ids. Not a skill. Not loaded at SessionStart. Not a measured benchmark.
+On-demand limits for the ten install host ids (eight hook-integrated hosts plus two instruction-only bots). Not a skill. Not loaded at SessionStart. Not a measured benchmark.
 
 Vendor context windows and instruction-size caps stay `unknown` until an official source is pinned in this file. A missing host, or a host whose hard cap is `unknown`, keeps triage defaults from `references/token-budget-modes.md`. Safety, negation, attribution, and hard blocks never shrink. When a docs-drift pin changes, review this file in that same follow-up. Do not re-measure a live model.
 
@@ -614,12 +614,14 @@ Vendor context windows and instruction-size caps stay `unknown` until an officia
 | --- | --- | --- | --- | --- |
 | claude | CLAUDE.md, .claude/skills/chaos-engine/SKILL.md | lifecycle, exit 2 honored | unknown | hooks/kernel.py |
 | codex | AGENTS.md, .agents/skills/chaos-engine/SKILL.md | lifecycle, exit 2 honored | unknown | hooks/kernel.py |
-| gemini | GEMINI.md, .gemini/skills/chaos-engine/SKILL.md | lifecycle via hooks/launch.js, exit 2 honored | unknown | hooks/kernel.py |
-| grok | AGENTS.md, .grok/plugins/chaos-engine | lifecycle, exit 2 not honored | unknown | hooks/kernel.py |
-| copilot | AGENTS.md, .github/copilot-instructions.md, .github/skills/chaos-engine/SKILL.md | lifecycle, exit 2 not honored | unknown | hooks/kernel.py |
-| opencode | AGENTS.md | instruction-only | unknown | hosts.py |
-| cursor | AGENTS.md | instruction-only | unknown | hosts.py |
-| grok-bot | references/bot-entry.md | instruction-only, no receipt shim | unknown | hosts.py |
+| gemini | GEMINI.md, .agents/skills/chaos-engine/SKILL.md | lifecycle via hooks/launch.js, exit 2 honored | unknown | hooks/kernel.py |
+| grok | AGENTS.md, .grok/plugins/chaos-engine | lifecycle, exit 2 honored | unknown | hooks/kernel.py |
+| copilot | AGENTS.md, .github/copilot-instructions.md, .github/skills/chaos-engine/SKILL.md | lifecycle via hooks/launch.py, exit 2 not honored | unknown | hooks/kernel.py |
+| opencode | AGENTS.md, .opencode/plugins/chaos-engine/index.js | lifecycle via hooks/launch.py, exit 2 not honored | unknown | hooks/kernel.py |
+| cursor | AGENTS.md, .cursor/hooks.json | lifecycle via hooks/launch.py, exit 2 not honored | unknown | hooks/kernel.py |
+| antigravity | AGENTS.md, GEMINI.md, .agents/skills/chaos-engine/SKILL.md, .agents/hooks.json (alias `agy`) | lifecycle via hooks/launch.py, exit 2 not honored (deny exit 0 JSON) | unknown | hooks/kernel.py |
+| grok-bot | references/bot-entry.md | instruction-only, no receipt shim | unknown | runtime/hosts_parts/02.py |
+| openbot | AGENTS.md, .chaos-engine/skills/chaos-engine/SKILL.md | instruction-only, no receipt shim (Grok child user-level PreToolUse hook only); 32000-char instruction cap | unknown | docs/guides/tools/openbot.md |
 
 ### Harness budgets
 

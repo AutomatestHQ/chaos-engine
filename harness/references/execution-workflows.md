@@ -71,6 +71,10 @@ See [workflows/10-pr-scope-check-h-pr-scope.md](workflows/10-pr-scope-check-h-pr
 - [Content-scan preflight (G-META pattern)](workflows/10-pr-scope-check-h-pr-scope.md)
 - [Tip-churn preflight (batch micro-fixes)](workflows/10-pr-scope-check-h-pr-scope.md)
 
+### Commit identity (H-IDENTITY)
+
+See [workflows/10-pr-scope-check-h-pr-scope.md#commit-identity-h-identity](workflows/10-pr-scope-check-h-pr-scope.md#commit-identity-h-identity).
+
 ## Tdd
 
 See [workflows/11-tdd.md](workflows/11-tdd.md).
@@ -97,4 +101,8 @@ See [workflows/12-windows-mobile-start.md](workflows/12-windows-mobile-start.md)
 See [workflows/13-identity-fact-grounded-push-back.md](workflows/13-identity-fact-grounded-push-back.md).
 
 - [Identity: step back before patching](workflows/13-identity-fact-grounded-push-back.md)
+
+### Identity: step back before patching
+
+See [workflows/13-identity-fact-grounded-push-back.md#identity-step-back-before-patching](workflows/13-identity-fact-grounded-push-back.md#identity-step-back-before-patching).
 

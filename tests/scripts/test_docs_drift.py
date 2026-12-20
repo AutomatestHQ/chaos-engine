@@ -127,6 +127,71 @@ class DocsDriftTest(unittest.TestCase):
         self.assertTrue(any("README.md: missing host openbot" in f for f in findings), findings)
         self.assertTrue(any("llms.txt: missing host openbot" in f for f in findings), findings)
 
+    def test_host_parity_doc_findings_fails_closed_and_uses_word_boundaries(self):
+        import json
+        import re
+        import tempfile
+
+        parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
+        budget = json.loads((ROOT / "scripts" / "ci" / "agent_guidance_budget.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.assertEqual(["scripts/ci/agent_harness_parity.json missing"], self.drift.host_parity_doc_findings(root))
+            (root / "scripts" / "ci").mkdir(parents=True)
+            (root / "docs" / "guides").mkdir(parents=True)
+            (root / "scripts" / "ci" / "agent_harness_parity.json").write_text('{"hosts": []}\n', encoding="utf-8")
+            self.assertEqual(
+                ["scripts/ci/agent_harness_parity.json: hosts list is empty"],
+                self.drift.host_parity_doc_findings(root),
+            )
+            (root / "scripts" / "ci" / "agent_harness_parity.json").write_text(json.dumps(parity), encoding="utf-8")
+            for rel in ("docs/install.md", "docs/guides/architecture.md", "README.md", "llms.txt"):
+                text = (ROOT / rel).read_text(encoding="utf-8")
+                if rel == "docs/guides/architecture.md":
+                    text = re.sub(r"(?i)\bopencode\b", "", text)
+                elif rel == "README.md":
+                    text = re.sub(r"(?i)cursor", "precursor", text)
+                    text = re.sub(r"(?i)grok", "grokking", text)
+                elif rel == "llms.txt":
+                    text = re.sub(r"(?i)cursor", "precursor", text)
+                    text = re.sub(r"(?i)grok", "grokking", text)
+                (root / rel).write_text(text, encoding="utf-8")
+            missing_budget = self.drift.host_parity_doc_findings(root)
+            self.assertIn("scripts/ci/agent_guidance_budget.json missing", missing_budget)
+            self.assertTrue(any("docs/guides/architecture.md: missing host id opencode" in f for f in missing_budget), missing_budget)
+            self.assertTrue(any("README.md: missing host cursor" in f for f in missing_budget), missing_budget)
+            self.assertTrue(any("README.md: missing host grok" in f for f in missing_budget), missing_budget)
+            self.assertTrue(any("llms.txt: missing host cursor" in f for f in missing_budget), missing_budget)
+            self.assertTrue(any("llms.txt: missing host grok" in f for f in missing_budget), missing_budget)
+            dropped = json.loads(json.dumps(budget))
+            dropped["host_skill_metadata_globs"].pop("openbot")
+            dropped["mandated_chain"]["hosts"] = [h for h in dropped["mandated_chain"]["hosts"] if h != "antigravity"]
+            (root / "scripts" / "ci" / "agent_guidance_budget.json").write_text(json.dumps(dropped), encoding="utf-8")
+            budget_findings = self.drift.host_parity_doc_findings(root)
+            self.assertIn("scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs missing openbot", budget_findings)
+            self.assertIn("scripts/ci/agent_guidance_budget.json: mandated_chain.hosts missing antigravity", budget_findings)
+
+    def test_commands_components_and_normalized_env_rows(self):
+        cmds = self.gen._commands(ROOT)
+        names = {name for _rel, name, _line in cmds}
+        self.assertTrue({"install", "doctor", "repair", "status", "uninstall"}.issubset(names), names)
+        settings = (ROOT / "docs" / "reference" / "settings.md").read_text(encoding="utf-8")
+        agent_ref = (ROOT / "docs" / "agents" / "reference.md").read_text(encoding="utf-8")
+        self.assertIn("Default 3.14.", settings)
+        self.assertNotIn("Default 3.12.", settings)
+        self.assertNotIn("`components.memory` | opt-out | `true`", "\n".join(l for l in settings.splitlines() if "#L1)" in l))
+        self.assertNotIn("install_options.py#L1)", agent_ref)
+        self.assertIn("| --- | --- |\n", agent_ref.split("## Commands", 1)[1])
+        self.assertNotIn("| --- | --- | --- |\n", agent_ref.split("## Commands", 1)[1])
+        env_by_name = {row["name"]: row for row in self.gen.load_env_entries(ROOT)}
+        for name in ("CE_HOOKS_DISABLED", "CHAOS_ENGINE_PROJECT_ROOT", "CHAOS_ENGINE_TRACE", "CHAOS_ENGINE_EXTERNAL_BRAIN"):
+            row = env_by_name[name]
+            for field in ("class", "type", "default", "values", "optin", "effect", "read_at", "since"):
+                self.assertIn(field, row, f"{name} missing {field}")
+            self.assertIn(row["optin"], {"opt-in", "opt-out", "value"}, name)
+            self.assertTrue(row["read_at"], name)
+        self.assertEqual([], self.gen._line_ref_failures(ROOT, "docs/agents/reference.md", "[ext](https://example.com/a#L999)\n"))
+
     def test_human_tree_has_nine_mermaid_diagrams(self):
         text = []
         for path in (ROOT / "docs").rglob("*.md"):

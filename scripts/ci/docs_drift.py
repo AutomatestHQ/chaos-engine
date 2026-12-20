@@ -511,11 +511,14 @@ def _doc_files(root: Path) -> list[Path]:
 
 
 def _slug(text: str) -> str:
-    text = re.sub(r"\s+#+\s*$", "", text.strip()).casefold()
-    text = re.sub(r"`+", "", text)
+    text = re.sub(r"\s+#+\s*$", "", text.strip())
     text = re.sub(r"<[^>]+>", "", text)
-    text = re.sub(r"[^\w\s-]", "", text)
-    return text.replace(" ", "-")
+    text = re.sub(r"`([^`]*)`", r"\1", text).lower()
+    return "".join(
+        "-" if ch.isspace() else ch
+        for ch in text
+        if ch.isalnum() or ch in ("_", "-") or ch.isspace()
+    )
 
 
 def _heading_slugs(text: str) -> set[str]:
@@ -613,13 +616,23 @@ _HOST_DOC_TOKENS = {
 }
 
 
+def _host_token_present(token: str, folded_text: str) -> bool:
+    return re.search(rf"(?<![a-z0-9_-]){re.escape(token.casefold())}(?![a-z0-9_-])", folded_text) is not None
+
+
 def host_parity_doc_findings(root: Path) -> list[str]:
     """Fail when any host ID from agent_harness_parity.json drops from core docs or budgets (#1016)."""
     root = Path(root)
     parity_path = root / "scripts" / "ci" / "agent_harness_parity.json"
     if not parity_path.is_file():
-        return []
-    hosts = list(json.loads(parity_path.read_text(encoding="utf-8")).get("hosts") or [])
+        return ["scripts/ci/agent_harness_parity.json missing"]
+    try:
+        parity = json.loads(parity_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        return [f"scripts/ci/agent_harness_parity.json unreadable: {exc}"]
+    hosts = list((parity.get("hosts") if isinstance(parity, dict) else None) or [])
+    if not hosts:
+        return ["scripts/ci/agent_harness_parity.json: hosts list is empty"]
     findings: list[str] = []
     for rel in ("docs/install.md", "docs/guides/architecture.md"):
         doc = root / rel
@@ -628,9 +641,9 @@ def host_parity_doc_findings(root: Path) -> list[str]:
             continue
         folded = doc.read_text(encoding="utf-8", errors="replace").casefold()
         for host in hosts:
-            if not re.search(rf"(?<![a-z0-9-]){re.escape(host.casefold())}(?![a-z0-9-])", folded):
+            if not _host_token_present(host, folded):
                 findings.append(f"{rel}: missing host id {host}")
-        if not re.search(r"(?<![a-z0-9-])agy(?![a-z0-9-])", folded):
+        if "antigravity" in hosts and not _host_token_present("agy", folded):
             findings.append(f"{rel}: missing antigravity alias agy")
     for rel in ("README.md", "llms.txt"):
         doc = root / rel
@@ -640,18 +653,24 @@ def host_parity_doc_findings(root: Path) -> list[str]:
         folded = doc.read_text(encoding="utf-8", errors="replace").casefold()
         for host in hosts:
             tokens = _HOST_DOC_TOKENS.get(host, (host.casefold(), host.casefold().replace("-", " ")))
-            if not any(tok in folded for tok in tokens):
+            if not any(_host_token_present(tok, folded) for tok in tokens):
                 findings.append(f"{rel}: missing host {host}")
     budget_path = root / "scripts" / "ci" / "agent_guidance_budget.json"
-    if budget_path.is_file():
-        budget = json.loads(budget_path.read_text(encoding="utf-8"))
-        globs = set((budget.get("host_skill_metadata_globs") or {}).keys())
-        mandated = set((budget.get("mandated_chain") or {}).get("hosts") or [])
-        for host in hosts:
-            if host not in globs:
-                findings.append(f"scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs missing {host}")
-            if host not in mandated:
-                findings.append(f"scripts/ci/agent_guidance_budget.json: mandated_chain.hosts missing {host}")
+    if not budget_path.is_file():
+        findings.append("scripts/ci/agent_guidance_budget.json missing")
+    else:
+        try:
+            budget = json.loads(budget_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            findings.append(f"scripts/ci/agent_guidance_budget.json unreadable: {exc}")
+        else:
+            globs = set(((budget.get("host_skill_metadata_globs") if isinstance(budget, dict) else None) or {}).keys())
+            mandated = set((((budget.get("mandated_chain") if isinstance(budget, dict) else None) or {}).get("hosts")) or [])
+            for host in hosts:
+                if host not in globs:
+                    findings.append(f"scripts/ci/agent_guidance_budget.json: host_skill_metadata_globs missing {host}")
+                if host not in mandated:
+                    findings.append(f"scripts/ci/agent_guidance_budget.json: mandated_chain.hosts missing {host}")
     return findings
 
 

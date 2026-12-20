@@ -41,7 +41,7 @@ class InsightExtractTest(unittest.TestCase):
         self.assertIn("ReasoningBank", text)
         self.assertIn("importance", text)
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
-        self.assertIn("harness-learn.md#insight-extraction-success-failure-pairs", permanent)
+        self.assertIn("harness-learn.md#insight-extraction-success--failure-pairs", permanent)
 
     def test_pair_requires_both_outcomes(self):
         with _TD() as tmp:

@@ -929,7 +929,7 @@
       "default": "unset",
       "values": "",
       "optin": "value",
-      "effect": "Python version uv installs on Windows. Default 3.12.",
+      "effect": "Python version uv installs on Windows. Default 3.14.",
       "read_at": [
         "install.ps1:664"
       ],
@@ -1986,24 +1986,30 @@
     },
     {
       "name": "CE_HOOKS_DISABLED",
-      "category": "hooks",
-      "default": "",
+      "class": "user",
+      "type": "bool",
+      "default": "unset",
       "values": "1|true|yes|on",
-      "description": "Disable ChaosEngine hook execution across Python and Node launchers when set to a truthy value.",
-      "surfaces": [
-        "harness/hooks/launch.py",
-        "harness/hooks/launch.js"
-      ]
+      "optin": "opt-out",
+      "effect": "Disable ChaosEngine hook execution across Python and Node launchers when set to a truthy value.",
+      "read_at": [
+        "harness/hooks/launch.py:961",
+        "harness/hooks/launch.js:400"
+      ],
+      "since": "unknown"
     },
     {
       "name": "CHAOS_ENGINE_PROJECT_ROOT",
-      "category": "runtime",
-      "default": "",
+      "class": "user",
+      "type": "path",
+      "default": "unset",
       "values": "<path>",
-      "description": "Override the detected ChaosEngine project root for reflection and runtime state resolution.",
-      "surfaces": [
-        "harness/hooks/reflection.py"
-      ]
+      "optin": "value",
+      "effect": "Override the detected ChaosEngine project root for reflection and runtime state resolution.",
+      "read_at": [
+        "harness/hooks/reflection.py:1330"
+      ],
+      "since": "unknown"
     },
     {
       "name": "CHAOS_ENGINE_PROBE_TTY",
@@ -2181,7 +2187,7 @@
       "type": "string",
       "default": "",
       "values": "directory path",
-      "optin": "user",
+      "optin": "value",
       "effect": "Root directory of an external shared ecosystem brain (checked against manifest.json excludedPaths and hrsd-* firewall before confirmed retrospective writeback).",
       "read_at": [
         "harness/runtime/chaosbrain_heal.py:746"
