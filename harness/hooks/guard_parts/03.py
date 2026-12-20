@@ -574,10 +574,10 @@ def _resolved_identity_state(event: dict, host: str):
     raw_keys = event.get("_raw_fields") if isinstance(event, dict) and isinstance(event.get("_raw_fields"), (list, tuple)) else None
     if parsed is not None and (not raw_explicit or parsed.root_session_id == raw_explicit or parsed.session_id.startswith(f"{raw_explicit}:agent:")):
         res = parsed
-        raw_fields = tuple(sorted(str(k) for k in (raw_keys if raw_keys is not None else event.keys()))) if isinstance(event, dict) else ()
+        raw_fields = tuple(sorted(str(k) for k in ({*raw_keys, *event.keys()} if raw_keys is not None else event.keys()) if k != "_raw_fields")) if isinstance(event, dict) else ()
     else:
         res = si.resolve_identity(event if isinstance(event, dict) else {}, host=host, env=os.environ)
-        raw_fields = tuple(sorted(str(k) for k in raw_keys)) if raw_keys is not None else res.raw_fields
+        raw_fields = tuple(sorted(str(k) for k in ({*raw_keys, *res.raw_fields} if raw_keys is not None else res.raw_fields) if k != "_raw_fields"))
     effective_sid = _scope_session(event) or res.session_id
     _ID_TLS.src = res.source
     return (effective_sid, res.tier, res.degraded, raw_fields)

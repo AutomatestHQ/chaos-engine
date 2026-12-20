@@ -6,7 +6,7 @@ license: MIT
 
 # Test engineering
 
-Hub. One spoke or L2 reference.
+Hub: one spoke/L2 ref.
 
 |Level|Load|
 |-|-|
@@ -32,5 +32,5 @@ Hub. One spoke or L2 reference.
 
 Elsewhere: [test-design.md](../../references/test-design.md) · [tdd](../../references/execution-workflows.md#tdd) · [tdd-failure-modes](../../references/workflows/11-tdd.md#tdd-failure-modes) · [static-analysis](../../references/workflows/11-tdd.md#static-analysis-action_required-gate) · [complexity](../../references/complexity-gate.md) · `profiles/ai-sut/README.md`
 
-Run [sdlc_flows.py](../../runtime/sdlc_flows.py) before Done; skipped != Done. Report verdict (~150 tokens), counts, first failure, oracle, artifact paths (<=15 failure lines, no raw HTML/SARIF). Never weaken tests, thresholds, or analyzers.
-CI velocity: targeted local tests first; split >180s suites; `--write-timings` for JUnit shards.
+Run [sdlc_flows.py](../../runtime/sdlc_flows.py) pre-Done (skip!=Done). Report verdict (~150t), counts, 1st fail, oracle, paths (<=15 fail lines, no HTML/SARIF). Never weaken tests/thresholds/analyzers.
+CI: targeted local first; split >180s; `--write-timings` shards.

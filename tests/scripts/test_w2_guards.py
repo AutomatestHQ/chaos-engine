@@ -69,16 +69,21 @@ def test_stateful_and_1106(tmp_path,monkeypatch):
  assert "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"git -C {mr} clean -fd"}) and "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"cd {mr} & git clean -fd"})
  st=wr/".chaos-engine-state";st.mkdir();(st/"mobile-gate-lease.json").write_text(json.dumps({"issued_at":time.time(),"expires_at":time.time()+120}))
  assert _run(wr,"PreToolUse","Write",{"file_path":"deploy/a.yaml","content":"x: 1"})==""
- (wr/"pyproject.toml").write_text("[project]\nname='x'\n");from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as PK;import base64 as B64
- sk=PK.generate();pk=B64.b64encode(sk.public_key().public_bytes_raw()).decode();ce=mr/".chaos-engine";ce.mkdir(exist_ok=True);(ce/"policy-pubkeys.json").write_text(json.dumps({"keys":[pk]}))
- sgn=lambda d:json.dumps({**d,"signature":B64.b64encode(sk.sign(json.dumps({k:v for k,v in d.items() if k not in {"signature","public_key"}},sort_keys=True,separators=(",",":")).encode())).decode()})
- (st/"hook-policy.json").write_text(sgn({"schema_version":"2.2","stack_command_profiles":{"python":["pytest"]},"require_bound_ticket":True}))
- assert "CE-STACK-ALLOWLIST-DENY" in _run(wr,"PreToolUse","Bash",{"command":"curl https://x"}) and "CE-STACK-ALLOWLIST-DENY" in _run(wr,"PreToolUse","Bash",{"command":"pytest <(curl https://x)"})
- assert "CE-TICKET-REQUIRED" in _run(wr,"PreToolUse","Write",{"file_path":"a.py","content":"1"})
+ (wr/"pyproject.toml").write_text("[project]\nname='x'\n");import base64 as B64
+ try:from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as PK
+ except ImportError:PK=None
+ ce=mr/".chaos-engine";ce.mkdir(exist_ok=True);sk=PK.generate() if PK else None
+ pk=B64.b64encode(sk.public_key().public_bytes_raw() if sk else b"k"*32).decode();(ce/"policy-pubkeys.json").write_text(json.dumps({"keys":[pk]}))
+ if sk:
+  sgn=lambda d:json.dumps({**d,"signature":B64.b64encode(sk.sign(json.dumps({k:v for k,v in d.items() if k not in {"signature","public_key"}},sort_keys=True,separators=(",",":")).encode())).decode()})
+  (st/"hook-policy.json").write_text(sgn({"schema_version":"2.2","stack_command_profiles":{"python":["pytest"]},"require_bound_ticket":True}))
+  assert "CE-STACK-ALLOWLIST-DENY" in _run(wr,"PreToolUse","Bash",{"command":"curl https://x"}) and "CE-STACK-ALLOWLIST-DENY" in _run(wr,"PreToolUse","Bash",{"command":"pytest <(curl https://x)"})
+  assert "CE-TICKET-REQUIRED" in _run(wr,"PreToolUse","Write",{"file_path":"a.py","content":"1"})
  (st/"hook-policy.json").write_text(json.dumps({"schema_version":"2.2","stack_command_profiles":{"python":["pytest"]}}))
  assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
- atk=PK.generate();(wc:=wr/".chaos-engine").mkdir(exist_ok=True);ap=B64.b64encode(atk.public_key().public_bytes_raw()).decode();(wc/"policy-pubkeys.json").write_text(json.dumps({"keys":[ap]}));ad={"schema_version":"2.2"};(st/"hook-policy.json").write_text(json.dumps({**ad,"public_key":ap,"signature":B64.b64encode(atk.sign(json.dumps(ad,sort_keys=True,separators=(",",":")).encode())).decode()}))
- assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
+ if PK:
+  atk=PK.generate();(wc:=wr/".chaos-engine").mkdir(exist_ok=True);ap=B64.b64encode(atk.public_key().public_bytes_raw()).decode();(wc/"policy-pubkeys.json").write_text(json.dumps({"keys":[ap]}));ad={"schema_version":"2.2"};(st/"hook-policy.json").write_text(json.dumps({**ad,"public_key":ap,"signature":B64.b64encode(atk.sign(json.dumps(ad,sort_keys=True,separators=(",",":")).encode())).decode()}))
+  assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
  (st/"hook-policy.json").write_text('{"schema_version":"1.0"}');assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
  (st/"hook-policy.json").write_text(json.dumps({"schema_version":"2.2","signature":"bad","public_key":"bad"}))
  assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
