@@ -523,7 +523,7 @@ def _slug(text: str) -> str:
 
 def _step_fence(line: str, fence: tuple[str, int] | None) -> tuple[bool, tuple[str, int] | None]:
     if fence is None:
-        if re.match(r"^\s{0,3}(`{3,}[^`]*|~{3,}.*)$", line):
+        if re.match(r"^\s{0,3}(`{3,}[^`]*|~{3,}[^~]*)$", line):
             token = re.match(r"^\s{0,3}(`{3,}|~{3,})", line).group(1)  # type: ignore[union-attr]
             return True, (token[0], len(token))
         return False, None
@@ -590,9 +590,23 @@ def mermaid_findings(root: Path) -> list[str]:
     findings: list[str] = []
     for path in _doc_files(root):
         text = path.read_text(encoding="utf-8", errors="replace")
-        opens = text.count("```mermaid")
-        blocks = _FENCE_RE.findall(text)
         rel = path.relative_to(root).as_posix()
+        fence: tuple[str, int] | None = None
+        opens = 0
+        blocks: list[str] = []
+        buf: list[str] | None = None
+        for line in text.splitlines():
+            was_open = fence is not None
+            _in_fence, fence = _step_fence(line, fence)
+            if not was_open and fence is not None:
+                if re.match(r"^\s{0,3}(?:`{3,}|~{3,})\s*mermaid\b", line):
+                    opens += 1
+                    buf = []
+            elif was_open and fence is None and buf is not None:
+                blocks.append("\n".join(buf))
+                buf = None
+            elif buf is not None:
+                buf.append(line)
         if opens != len(blocks):
             findings.append(f"{rel} has an unclosed mermaid fence")
             continue

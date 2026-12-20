@@ -122,7 +122,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_BUILD_DSL`|user|opt-in|`0`|Initialize and buil…|[owner](../../installer/bootstrap_parts/06.py#L860)|
 |`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|user|value|`unset`|Comma-separated cli…|[owner](../../installer/bootstrap_parts/00.py#L1224)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|user|value|`30`|Timeout in seconds…|[owner](../../harness/runtime/hosts_parts/01.py#L466)|
-|`CHAOS_ENGINE_COMMIT_GATE_MODE`|user|value|`enforce`|Commit gate mode fo…|[owner](../../harness/runtime/pre_done_review.py#L1467)|
+|`CHAOS_ENGINE_COMMIT_GATE_MODE`|user|value|`enforce`|Commit gate mode fo…|[owner](../../harness/runtime/pre_done_review.py#L1468)|
 |`CHAOS_ENGINE_COMPACT_REACK`|user|opt-in|`0`|Set to 1 to reset e…|[owner](../../harness/hooks/lifecycle.py#L873)|
 |`CHAOS_ENGINE_CONTEXT_WINDOW`|user|value|`unset`|Explicit context-wi…|[owner](../../harness/runtime/context_budget.py#L229)|
 |`CHAOS_ENGINE_DEBUG`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/06.py#L21)|
@@ -139,7 +139,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE`|user|opt-in|`0`|Require owner confi…|[owner](../../harness/runtime/hooks_cli.py#L90)|
 |`CHAOS_ENGINE_HYPERLINKS`|user|value|`unset`|Set 0 or 1 to disab…|[owner](../../installer/bootstrap_parts/00.py#L1014)|
 |`CHAOS_ENGINE_IDENTITY_POLICY`|user|value|`degrade`|Weak-identity hook…|[owner](../../harness/hooks/kernel_parts/01.py#L338)|
-|`CHAOS_ENGINE_INSTALL_SCOPE`|user|value|`project`|Host install scope…|[owner](../../installer/install_parts/03.py#L1216)|
+|`CHAOS_ENGINE_INSTALL_SCOPE`|user|value|`project`|Host install scope…|[owner](../../installer/install_parts/03.py#L1206)|
 |`CHAOS_ENGINE_JSON`|user|value|`unset`|Set to 1 to emit ma…|[owner](../../installer/bootstrap_parts/00.py#L959)|
 |`CHAOS_ENGINE_KEEP_BACKUP`|user|opt-in|`0`|Preserve the scoped…|[owner](../../installer/bootstrap_parts/05.py#L667)|
 |`CHAOS_ENGINE_LEARNING_PREAUTHORIZED`|user|opt-in|`unset`|Set to 1 to allow a…|[owner](../../harness/hooks/session_scratch.py#L629)|
@@ -275,7 +275,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1748)|
 |`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1740)|
 |`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1730)|
-|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L2779)|
+|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L2780)|
 |`CE_STOP_COMPLETE`|Stop passed all gates.|[owner](../../harness/hooks/kernel_parts/00.py#L1749)|
 |`CE_STOP_INCOMPLETE`|Stop gate incomplete.|[owner](../../harness/hooks/kernel_parts/01.py#L471)|
 |`CE_TERMINAL_REPLAY`|Replayed terminal event.|[owner](../../harness/hooks/kernel_parts/01.py#L388)|
@@ -291,12 +291,12 @@ Subcommands. Routes stay in the keywords glossary.
 
 | Command | Source |
 | --- | --- |
+| `install` | [owner](../../installer/install_parts/06.py#L96) |
+| `repair` | [owner](../../installer/install_parts/06.py#L111) |
 | `status` | [owner](../../installer/install_parts/06.py#L127) |
 | `doctor` | [owner](../../installer/install_parts/06.py#L127) |
 | `rollback` | [owner](../../installer/install_parts/06.py#L127) |
 | `uninstall` | [owner](../../installer/install_parts/06.py#L127) |
-| `install` | [owner](../../installer/install_parts/06.py#L96) |
-| `repair` | [owner](../../installer/install_parts/06.py#L111) |
 | `heal` | [owner](../../installer/install_parts/06.py#L172) |
 | `addons` | [owner](../../installer/install_parts/06.py#L179) |
 | `explain` | [owner](../../installer/install_parts/06.py#L184) |

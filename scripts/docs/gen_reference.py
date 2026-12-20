@@ -489,63 +489,65 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
     for path in candidates:
         rel = path.relative_to(root).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        # Map parser var -> command prefix, and subparser var -> parent command prefix (#1028).
-        parser_prefix: dict[str, str] = {}
-        subparser_prefix: dict[str, str] = {}
         seen_calls: set[int] = set()
 
-        def _qualify(sub_var: str, name: str) -> str:
-            parent = subparser_prefix.get(sub_var, "")
-            return f"{parent} {name}" if parent else name
+        def _scan_scope(stmts: list[ast.stmt], parser_prefix: dict[str, str], subparser_prefix: dict[str, str]) -> None:
+            def _qualify(sub_var: str, name: str) -> str:
+                parent = subparser_prefix.get(sub_var, "")
+                return f"{parent} {name}" if parent else name
 
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and isinstance(node.value, ast.Call)
-                and isinstance(node.value.func, ast.Attribute)
-                and node.value.func.attr == "add_parser"
-                and node.value.args
-                and isinstance(node.value.args[0], ast.Constant)
-                and isinstance(node.value.args[0].value, str)
-            ):
-                parser_prefix[node.targets[0].id] = node.value.args[0].value
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Assign)
-                and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and isinstance(node.value, ast.Call)
-                and isinstance(node.value.func, ast.Attribute)
-                and node.value.func.attr == "add_subparsers"
-                and isinstance(node.value.func.value, ast.Name)
-            ):
-                parent = parser_prefix.get(node.value.func.value.id, "")
-                subparser_prefix[node.targets[0].id] = parent
-        for node in ast.walk(tree):
-            if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and isinstance(node.iter, (ast.Tuple, ast.List)):
-                items = [elt.value for elt in node.iter.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
-                if not items:
+            for stmt in stmts:
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    _scan_scope(stmt.body, {}, {})
                     continue
-                for sub in ast.walk(ast.Module(body=node.body, type_ignores=[])):
-                    if isinstance(sub, ast.Call) and sub.args and isinstance(sub.func, ast.Attribute) and sub.func.attr == "add_parser":
-                        arg = sub.args[0]
-                        if isinstance(arg, ast.Name) and arg.id == node.target.id:
-                            seen_calls.add(id(sub))
-                            sub_var = sub.func.value.id if isinstance(sub.func.value, ast.Name) else ""
-                            for item in items:
-                                found.append((rel, _qualify(sub_var, item), arg.lineno))
-        for node in ast.walk(tree):
-            if id(node) in seen_calls or not isinstance(node, ast.Call) or not node.args:
-                continue
-            func = node.func
-            if not isinstance(func, ast.Attribute) or func.attr != "add_parser":
-                continue
-            arg = node.args[0]
-            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                sub_var = func.value.id if isinstance(func.value, ast.Name) else ""
-                found.append((rel, _qualify(sub_var, arg.value), arg.lineno))
+                for sub_stmts in (
+                    (stmt.body, getattr(stmt, "orelse", ()))
+                    if isinstance(stmt, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith))
+                    else (stmt.body, *(h.body for h in stmt.handlers), stmt.orelse, stmt.finalbody)
+                    if isinstance(stmt, ast.Try)
+                    else ()
+                ):
+                    if sub_stmts:
+                        _scan_scope(list(sub_stmts), dict(parser_prefix), dict(subparser_prefix))
+                if (
+                    isinstance(stmt, ast.Assign)
+                    and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                    and isinstance(stmt.value, ast.Call)
+                    and isinstance(stmt.value.func, ast.Attribute)
+                ):
+                    call = stmt.value
+                    attr = call.func.attr
+                    if attr == "add_parser" and call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+                        sub_var = call.func.value.id if isinstance(call.func.value, ast.Name) else ""
+                        parser_prefix[stmt.targets[0].id] = _qualify(sub_var, call.args[0].value)
+                    elif attr == "add_subparsers" and isinstance(call.func.value, ast.Name):
+                        subparser_prefix[stmt.targets[0].id] = parser_prefix.get(call.func.value.id, "")
+                if isinstance(stmt, ast.For) and isinstance(stmt.target, ast.Name) and isinstance(stmt.iter, (ast.Tuple, ast.List)):
+                    items = [elt.value for elt in stmt.iter.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
+                    if items:
+                        for sub in ast.walk(ast.Module(body=stmt.body, type_ignores=[])):
+                            if isinstance(sub, ast.Call) and sub.args and isinstance(sub.func, ast.Attribute) and sub.func.attr == "add_parser":
+                                arg = sub.args[0]
+                                if isinstance(arg, ast.Name) and arg.id == stmt.target.id:
+                                    seen_calls.add(id(sub))
+                                    sub_var = sub.func.value.id if isinstance(sub.func.value, ast.Name) else ""
+                                    for item in items:
+                                        found.append((rel, _qualify(sub_var, item), arg.lineno))
+                for node in ast.walk(stmt):
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        continue
+                    if id(node) in seen_calls or not isinstance(node, ast.Call) or not node.args:
+                        continue
+                    func = node.func
+                    if isinstance(func, ast.Attribute) and func.attr == "add_parser":
+                        arg = node.args[0]
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            seen_calls.add(id(node))
+                            sub_var = func.value.id if isinstance(func.value, ast.Name) else ""
+                            found.append((rel, _qualify(sub_var, arg.value), arg.lineno))
+
+        _scan_scope(tree.body, {}, {})
     return found
 
 

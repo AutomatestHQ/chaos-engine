@@ -74,7 +74,9 @@ register a marketplace when that CLI is on `PATH` and the client is in the
 resolved host set. Cursor writes `.cursor/hooks.json`, OpenCode writes
 `.opencode/plugins/chaos-engine/index.js`, and Antigravity writes `.agents/hooks.json`
 only when that host is in the resolved host set; shims for hosts outside the set
-are removed. The resolved set comes from `--hosts`, `CHAOS_ENGINE_HOST`, the wizard,
+are removed, except that if the portable host receipt already owns `.agents/hooks.json`
+(written by `host_controller.install()` for shared `.agents/` support), completion
+keeps that receipt-owned file so `hosts.verify()` stays healthy (zero `CE_HOST_ADAPTER_DRIFT`). The resolved set comes from `--hosts`, `CHAOS_ENGINE_HOST`, the wizard,
 or a single inferred host. When no host is resolved, the unattended path registers a
 Claude or Codex marketplace only when that CLI is on `PATH`, and writes all three
 receipt shims (`.cursor/hooks.json`, `.opencode/plugins/chaos-engine/index.js`,

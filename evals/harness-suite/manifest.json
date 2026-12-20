@@ -285,7 +285,7 @@
     {
       "id": "reg-prompt-dehobbling-audit",
       "set": "regression",
-      "area": "skills",
+      "area": "doctor",
       "source_issue": 1019,
       "module": "tests.scripts.test_prompt_dehobbling_audit",
       "k": 1,
@@ -294,7 +294,7 @@
     {
       "id": "reg-wallclock-pacing-no-panic",
       "set": "regression",
-      "area": "runtime",
+      "area": "hooks",
       "source_issue": 1019,
       "module": "tests.scripts.test_pacing_and_env_blockers",
       "k": 1,

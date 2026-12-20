@@ -43,7 +43,7 @@ def _page(numbers: list[int], *, has_next: bool, cursor: str | None) -> dict:
 
 def test_epic_target_is_the_transferred_harness_issue():
     roadmap = _load()
-    assert (roadmap.EPIC_OWNER, roadmap.EPIC_REPO, roadmap.EPIC_NUMBER) == ("AutomatestHQ", "chaos-engine", 41, )
+    assert (roadmap.EPIC_OWNER, roadmap.EPIC_REPO, roadmap.EPIC_NUMBER) == ("AutomatestHQ", "chaos-engine", 1029, )
 
 
 def test_pagination_requests_the_next_page_when_the_first_is_full(monkeypatch):
@@ -69,7 +69,13 @@ def test_pagination_requests_the_next_page_when_the_first_is_full(monkeypatch):
 
 def test_roadmap_md_matches_render():
     roadmap = _load()
-    epic = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    epic = {
+        "number": 1029,
+        "title": "Epic: ChaosEngine v1.x / v2.0 Living Roadmap",
+        "url": "https://github.com/AutomatestHQ/chaos-engine/issues/1029",
+        "state": "OPEN",
+        "subIssues": {"nodes": []},
+    }
     live = (ROOT / "ROADMAP.md").read_text(encoding="utf-8")
-    rendered = roadmap.render(epic, "2026-11-15")
+    rendered = roadmap.render(epic, "2026-12-20")
     assert roadmap._body(live) == roadmap._body(rendered)

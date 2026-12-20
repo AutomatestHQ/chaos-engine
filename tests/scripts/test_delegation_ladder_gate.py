@@ -1574,9 +1574,12 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Pa
         _wt(
             repo / "scripts" / "ci" / name,
             '"""Refresh src/app.py metadata."""\nfrom pathlib import Path\n'
-            'if False:\n    raise SystemExit("src/app.py missing")\nPath("/tmp/x").write_text("ok")\n',
+            'if False:\n    raise SystemExit("src/app.py missing")\nPath("docs/source-inventory.md").write_text("ok")\n',
         )
     (repo / "harness" / "runtime").mkdir(parents=True)
+    (repo / "harness" / "manifests").mkdir(parents=True)
+    _wt(repo / "harness" / "manifests" / "harness-index.json", "{}\n")
+    _wt(repo / "scripts" / "ci" / "agent_harness_parity.json", '{"hosts": []}\n')
     _wt(repo / "harness" / "runtime" / "harness_map.py", '"""Write src/map.md."""\nfrom pathlib import Path\nPath("src/map.md").write_text("x")\n')
     GATE.set_execution_mode(repo, "orchestrate-only")
     for cmd in (
@@ -1586,9 +1589,19 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Pa
         f"python3 {repo}/harness/runtime/harness_map.py --check",
     ):
         assert GATE.writer_block("run_terminal_command", {}, (cmd,), repo, now=1_000.0) is None, cmd
-    # Reflection-free script with docstring/raise paths must not false-positive
-    refl_free = '"""Mentions src/app.py."""\nfrom pathlib import Path\ndef f(p):\n    if not p:\n        raise ValueError("src/app.py missing")\n    Path(p).write_text("x")\n'
+    # argparse prefix abbreviation (--wr) must stay blocked
+    assert GATE.writer_block("run_terminal_command", {}, (f"python3 {repo}/scripts/ci/validate_chaos_engine_readme.py --wr",), repo, now=1_000.0) is not None
+    # Reflection-free script with docstring path must not false-positive; raise dataflow stays caught
+    refl_free = '"""Mentions src/app.py."""\nfrom pathlib import Path\ndef f(p):\n    Path(p).write_text("x")\n'
     assert GATE._script_product_paths(refl_free, repo) == []
+    raise_flow = 'from pathlib import Path\ntry:\n    raise ValueError("src/secret.py")\nexcept ValueError as e:\n    Path(str(e)).write_text("x")\n'
+    assert any(p.endswith("src/secret.py") for p in GATE._script_product_paths(raise_flow, repo))
+    # Non-ChaosEngine repo must not inherit CI validator exemptions
+    foreign = tmp_path / "foreign"
+    (foreign / ".git").mkdir(parents=True)
+    (foreign / "scripts" / "ci").mkdir(parents=True)
+    _wt(foreign / "scripts" / "ci" / "check_repo_hygiene.py", "print(1)\n")
+    assert GATE._prompt_ast().is_readonly_ci_script_call(foreign / "scripts" / "ci" / "check_repo_hygiene.py", [], foreign) is False
     # Antigravity subagent lineage inherits parent rung=paid receipt
     parent_sid, child_sid = "agy-parent-1", "agy-child-1"
     meta = json.dumps({"conversationId": child_sid, "rootConversationId": parent_sid})

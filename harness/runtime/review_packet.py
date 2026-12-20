@@ -462,7 +462,10 @@ def compute_finding_class_key(rule_id: str, file_path: str, bug_class: str) -> s
     """Deterministic fingerprint for suppressing closed findings across re-review rounds (#1019 Slice 3)."""
     import hashlib
 
-    norm = f"{str(rule_id or '').strip().casefold()}|{str(file_path or '').replace(chr(92), '/').strip().casefold()}|{str(bug_class or '').strip().casefold()}"
+    fp = str(file_path or "").replace(chr(92), "/").strip()
+    while fp.startswith("./"):
+        fp = fp[2:]
+    norm = f"{str(rule_id or '').strip().casefold()}|{fp.casefold()}|{str(bug_class or '').strip().casefold()}"
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
 
 
@@ -484,7 +487,7 @@ def scope_rereview_round(
             tier = "important"
         key = str(item.get("class_key") or compute_finding_class_key(str(item.get("rule_id") or ""), str(item.get("file") or ""), str(item.get("bug_class") or "")))
         enriched = {**item, "tier": tier, "class_key": key}
-        if round_index >= 2 and key in closed_keys:
+        if round_index >= 2 and key in closed_keys and item.get("reintroduced") is not True:
             suppressed.append({**enriched, "suppressed_reason": "already_closed"})
         elif round_index >= 2 and tier == "nit":
             suppressed.append({**enriched, "suppressed_reason": "nit_non_blocking"})

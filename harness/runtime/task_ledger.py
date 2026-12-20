@@ -716,15 +716,15 @@ def pacing_snapshot(workdir: Path | str, *, task: str = "", budget_minutes: floa
 def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str, detail: str, recoverable: bool = True) -> dict:
     """Append redacted environment blocker record to .chaos-engine-state/env-blockers.jsonl (#1019 Slice 2)."""
     if kind not in BLOCKER_KINDS: raise ValueError(f"unsupported blocker kind: {kind!r} (expected one of {', '.join(BLOCKER_KINDS)})")
-    safe_detail = str(detail or "").strip()[:500]
+    raw_detail = str(detail or "").strip()
     try:
-        crot = _load_sibling("context_rot")
+        crot = _load_sibling("context_rot"); safe_detail = raw_detail
         for pat in getattr(crot, "PRIVATE", ()): safe_detail = pat.sub("[REDACTED]", safe_detail)
-    except Exception: pass
-    row = {"t": round(time.time(), 3), "kind": kind, "tool_name": str(tool_name or "").strip()[:80], "detail": safe_detail, "recoverable": bool(recoverable)}
+    except Exception: safe_detail = "[redaction-unavailable]"
+    row = {"t": round(time.time(), 3), "kind": kind, "tool_name": str(tool_name or "").strip()[:80], "detail": safe_detail[:500], "recoverable": bool(recoverable)}
     path = Path(workdir) / ".chaos-engine-state" / "env-blockers.jsonl"; path.parent.mkdir(parents=True, exist_ok=True)
     prior = [ln for ln in (path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []) if ln.strip()]
-    path.write_text("\n".join([*prior[-199:], json.dumps(row, sort_keys=True)]) + "\n", encoding="utf-8")
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp"); tmp.write_text("\n".join([*prior[-199:], json.dumps(row, sort_keys=True)]) + "\n", encoding="utf-8"); os.replace(tmp, path)
     return row
 
 
@@ -1476,13 +1476,13 @@ def session_gate(name: str, minutes: float, now: float | None = None) -> int:
 def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
-        if command == "ledger" or "--pacing-json" in args:
+        if command == "ledger":
             lp = argparse.ArgumentParser(prog="tool.py ledger")
-            lp.add_argument("action", nargs="?", default="pacing"); lp.add_argument("--task", default=""); lp.add_argument("--workdir", default=".")
-            lp.add_argument("--pacing-json", action="store_true"); lp.add_argument("--kind", default=""); lp.add_argument("--tool", default="")
-            lp.add_argument("--detail", default=""); lp.add_argument("--unrecoverable", action="store_true")
+            lp.add_argument("action", nargs="?", default="pacing", choices=("pacing", "blocker")); lp.add_argument("--task", default=""); lp.add_argument("--workdir", default=".")
+            lp.add_argument("--pacing-json", action="store_true"); lp.add_argument("--budget-minutes", type=float, default=None); lp.add_argument("--token-budget", type=int, default=None)
+            lp.add_argument("--kind", default=""); lp.add_argument("--tool", default=""); lp.add_argument("--detail", default=""); lp.add_argument("--unrecoverable", action="store_true")
             lns = lp.parse_args(args)
-            res = record_environment_blocker(lns.workdir, kind=lns.kind, tool_name=lns.tool, detail=lns.detail, recoverable=not lns.unrecoverable) if lns.action == "blocker" else pacing_snapshot(lns.workdir, task=lns.task)
+            res = record_environment_blocker(lns.workdir, kind=lns.kind, tool_name=lns.tool, detail=lns.detail, recoverable=not lns.unrecoverable) if lns.action == "blocker" else pacing_snapshot(lns.workdir, task=lns.task, budget_minutes=lns.budget_minutes, token_budget=lns.token_budget)
             print(json.dumps(res, sort_keys=True)); return 0
         if command == "check":
             cp = argparse.ArgumentParser(prog="tool.py check")

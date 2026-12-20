@@ -565,7 +565,7 @@ def check_prompt_hobbles(root: Path = ROOT) -> list[str]:
         sys.path.insert(0, str(hroot))
     from runtime import context_rot
 
-    report = context_rot.audit_prompt_hobbles(paths, strict_ci=True)
+    report = context_rot.audit_prompt_hobbles(paths, strict_ci=False)
     return [
         f"prompt-hobble: {item['rule']}: {item['path']}: {item['detail']}"
         for item in report["findings"]

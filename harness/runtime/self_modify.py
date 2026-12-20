@@ -296,13 +296,17 @@ def evaluate_holdout_gate(
     project: Path | None = None,
 ) -> dict[str, Any]:
     """Guard self_modify against held-out regression, grader flake, saturation, and stalls (#1019 Slice 4)."""
+    import math
+
     c_train = float(candidate.get("train_score", 0.0))
     b_train = float(baseline.get("train_score", 0.0))
     c_hold = float(candidate.get("held_out_score", 0.0))
     b_hold = float(baseline.get("held_out_score", 0.0))
     warnings: list[str] = []
     reasons: list[str] = []
-    overfit = c_train > b_train and c_hold < b_hold
+    if not all(math.isfinite(v) for v in (c_train, b_train, c_hold, b_hold)):
+        reasons.append("nonfinite_score")
+    overfit = math.isfinite(c_train) and math.isfinite(b_train) and math.isfinite(c_hold) and math.isfinite(b_hold) and c_train > b_train and c_hold < b_hold
     if overfit:
         reasons.append("overfit_rejected")
     if c_train < b_train:

@@ -280,16 +280,12 @@ class DocsDriftTest(unittest.TestCase):
         self.assertEqual(len(cmds), len(set(cmds)), f"duplicate command names: {cmds}")
         self.assertIn("cache status", cmds)
         self.assertIn("config show", cmds)
-        self.assertEqual(
-            set(),
-            self.drift._heading_slugs("# Real\n```md\n# Inside\n```\n# !\n"),
-            msg="",
-        ) if False else None
         slugs = self.drift._heading_slugs("# Real\n```md\n# Inside\n```\n# !\n")
         self.assertEqual({"real"}, slugs)
         hygiene = load("check_repo_hygiene_1028", "scripts/ci/check_repo_hygiene.py")
-        # Inline triple-backtick span must not open a fence
+        # Inline triple-backtick or triple-tilde spans must not open a fence
         self.assertEqual((False, None), hygiene._step_fence("Use ```code``` inline.", None))
+        self.assertEqual((False, None), hygiene._step_fence("Use ~~~code~~~ inline.", None))
         self.assertEqual((True, ("`", 3)), hygiene._step_fence("```python", None))
         self.assertEqual((True, None), hygiene._step_fence("```", ("`", 3)))
         # Non-comment preference + line is None in _resolve_split_site

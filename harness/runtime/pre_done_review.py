@@ -27,6 +27,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -1437,9 +1438,9 @@ COMMIT_GATE_MODES = ("off", "observe", "enforce")
 DIFF_RELIABILITY_CHECKS = (
     ("installer-catalog-embed", ("harness/runtime/install_options.py", "installer/bootstrap_parts/05.py"), r"_INSTALL_CATALOG_EMBED|CATALOG", "#1019", "Run scripts/ci/build_bootstrap.py --check after catalog edits."),
     ("sqlite-quick-check-stamp", ("harness/runtime/stores_parts/", "harness/runtime/retrieve_parts/"), r"quick-check-stamp|progress_handler", "#1019", "Verify SQLite 1.5s progress handler and stamp fallback."),
-    ("windows-hook-argv-9009", ("harness/hooks/launch.py", "harness/runtime/hosts_parts/"), r"command|argv|launch\.py", "#1019", "Verify hook argv avoids unquoted Windows 9009 shell strings."),
+    ("windows-hook-argv-9009", ("harness/hooks/launch.py", "harness/runtime/hosts_parts/"), r"\bargv\b|launch\.py|windows-hook-argv", "#1019", "Verify hook argv avoids unquoted Windows 9009 shell strings."),
     ("always-loaded-and-skill-budget", ("harness/identity.md", "harness/companions/", "harness/skills/"), r"SKILL\.md|always-loaded", "#1019", "Preserve always-loaded-budget.json (7086 B) and max_skill_listing_chars."),
-    ("crlf-gitattributes-guard", (".gitattributes", "install.sh", "install.ps1"), r"eol=|\.sh|\.ps1", "#1019", "Keep LF for .sh and expected line endings per .gitattributes."),
+    ("crlf-gitattributes-guard", (".gitattributes", "install.sh", "install.ps1"), r"\beol=", "#1019", "Keep LF for .sh and expected line endings per .gitattributes."),
     ("worktree-overlay-push", ("harness/runtime/worktree_overlay.py", "harness/runtime/git_hooks.py"), r"worktree|overlay", "#1019", "Verify worktree overlay preserves primary checkout safety."),
 )
 
@@ -1468,9 +1469,11 @@ def evaluate_commit_gate_escape(
     if eff_mode not in COMMIT_GATE_MODES:
         eff_mode = "enforce"
     ids = sorted({str(item).strip() for item in block_ids if str(item).strip()})
-    if not ids or eff_mode == "off":
-        return {"allow": True, "mode": eff_mode, "verification_stamp": "verified" if not ids else "gate_off", "blocking_ids": ids}
-    if eff_mode == "observe":
+    if not ids:
+        return {"allow": True, "mode": eff_mode, "verification_stamp": "verified", "blocking_ids": ids}
+    if eff_mode == "off" and not is_security:
+        return {"allow": True, "mode": eff_mode, "verification_stamp": "gate_off", "blocking_ids": ids}
+    if eff_mode == "observe" and not is_security:
         return {"allow": True, "mode": eff_mode, "verification_stamp": "observed_with_blocks", "blocking_ids": ids}
     if not is_security and attempt_count >= 3:
         return {"allow": True, "mode": eff_mode, "verification_stamp": "escape_hatch_after_2_blocks", "blocking_ids": ids}

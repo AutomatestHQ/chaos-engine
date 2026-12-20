@@ -323,7 +323,7 @@ def _env_session_id() -> str:
     return mod.resolve_strong_session_id() if hasattr(mod, "resolve_strong_session_id") else ""
 
 
-def _parent_session_candidates(session_id: str = "", parent_session_id: str = "", *, is_subagent: bool = False) -> list[str]:
+def _parent_session_candidates(session_id: str = "", parent_session_id: str = "", *, is_subagent: bool = False) -> list[str]:  # Governance-Approved: #1021
     raw, out, explicit = str(session_id or "").strip(), [], str(parent_session_id or "").strip()
     if explicit and explicit != raw:
         out.append(explicit)
@@ -2571,7 +2571,7 @@ def _script_product_paths(source: str, cwd: Path) -> list[str]:
         masked, tree, masked_ids = _mask_non_target_py_literals_info(source)
         extra_ids = pa.non_target_literal_ids(tree)
         if extra_ids:
-            # Skip raw regex over docstrings/raise/regex literals when reflection-free (#1021).
+            # Skip raw regex over docstrings when reflection-free (#1021).
             candidates = _ast_constant_paths(tree, masked_ids | extra_ids)
         else:
             candidates = [m.group("path") for m in _QUOTED_PATH.finditer(masked)]

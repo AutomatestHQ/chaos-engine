@@ -468,10 +468,25 @@ def desired_content(
         pinned_enabled[f"caveman@{claude_marketplace_name}"] = True
         pinned_enabled[f"ponytail@{claude_marketplace_name}"] = True
         perms = settings.get("permissions") if isinstance(settings.get("permissions"), dict) else {}
-        deny_list = list(perms.get("deny")) if isinstance(perms.get("deny"), list) else []
-        for req_deny in ("Read(.env)", "Read(.env.*)", "Bash(git push --force*)", "Bash(git reset --hard*)"):
-            if req_deny not in deny_list:
-                deny_list.append(req_deny)
+        is_fresh_settings = before[".claude/settings.json"] is None
+        desired_perms = dict(perms)
+        if is_fresh_settings:
+            deny_list = list(perms.get("deny")) if isinstance(perms.get("deny"), list) else []
+            for req_deny in ("Read(.env)", "Read(.env.*)", "Bash(git push --force*)", "Bash(git reset --hard*)"):
+                if req_deny not in deny_list:
+                    deny_list.append(req_deny)
+            desired_perms["deny"] = deny_list
+        sandbox_cfg = settings.get("sandbox")
+        desired_sandbox = dict(sandbox_cfg) if isinstance(sandbox_cfg, dict) else None
+        sandbox_dirty = False
+        if desired_sandbox is not None:
+            for skey in ("autoAllowBashIfSandboxed", "allowUnsandboxedCommands"):
+                if desired_sandbox.get(skey) is True:
+                    desired_sandbox.pop(skey, None)
+                    sandbox_dirty = True
+            if desired_sandbox.get("failIfUnavailable") is False:
+                desired_sandbox.pop("failIfUnavailable", None)
+                sandbox_dirty = True
         hardened_settings = {
             **settings,
             "enabledPlugins": pinned_enabled,
@@ -479,9 +494,11 @@ def desired_content(
                 **marketplaces,
                 claude_marketplace_name: desired_marketplace,
             },
-            "permissions": {**perms, "deny": deny_list},
+            **({"permissions": desired_perms} if is_fresh_settings else {}),
+            **({"sandbox": desired_sandbox} if desired_sandbox is not None and sandbox_dirty else {}),
         }
-        hardened_settings.pop("autoAllowBashIfSandboxed", None) if hardened_settings.get("autoAllowBashIfSandboxed") is True else None
+        if hardened_settings.get("autoAllowBashIfSandboxed") is True:
+            hardened_settings.pop("autoAllowBashIfSandboxed", None)
         desired_settings = json.dumps(hardened_settings, indent=2, sort_keys=True) + "\n"
         settings_collision = plugin_id in enabled and enabled[plugin_id] is not True
         marketplace_collision = (
@@ -505,7 +522,8 @@ def desired_content(
             already_clean = (
                 enabled == pinned_enabled
                 and marketplaces.get(claude_marketplace_name) == desired_marketplace
-                and settings.get("permissions", {}).get("deny") == deny_list
+                and (not is_fresh_settings or perms.get("deny") == desired_perms.get("deny"))
+                and not sandbox_dirty
                 and settings.get("autoAllowBashIfSandboxed") is not True
                 and before[".claude/settings.json"] is not None
             )
@@ -515,7 +533,10 @@ def desired_content(
                 settings["enabledPlugins"] = pinned_enabled
                 marketplaces[claude_marketplace_name] = desired_marketplace
                 settings["extraKnownMarketplaces"] = marketplaces
-                settings["permissions"] = {**perms, "deny": deny_list}
+                if is_fresh_settings:
+                    settings["permissions"] = desired_perms
+                if sandbox_dirty and desired_sandbox is not None:
+                    settings["sandbox"] = desired_sandbox
                 if settings.get("autoAllowBashIfSandboxed") is True:
                     settings.pop("autoAllowBashIfSandboxed", None)
                 after[".claude/settings.json"] = (

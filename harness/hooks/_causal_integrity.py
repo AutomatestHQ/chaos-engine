@@ -40,14 +40,20 @@ _BUDGET_KEY_RE = re.compile(
     r"""\b(?:SIZE_CAP|BUNDLE_CAP|bundle_cap|LINE_CEILING|max_skill_listing_chars)\s*=(?!=)\s*(.+)$|"bytes"\s*:\s*(\d+)"""
 )
 _CENSUS_MARKER_RE = re.compile(r"Measured\s+census\s+(\d+)")
-_GOVERNANCE_APPROVED_RE = re.compile(r"#\s*Governance-Approved:\s*\S+")
+_GOVERNANCE_APPROVED_RE = re.compile(r"#\s*Governance-Approved:\s*#\d+\b")
 PROTECTED_VERIFICATION_SURFACES = (
     ".github/workflows/",
     "harness/hooks/matchers.json",
+    "harness/hooks/guard.py",
     "harness/hooks/guard_parts/",
+    "harness/hooks/_secret_sandbox_guard.py",
+    "harness/hooks/delegation_gate.py",
     "harness/hooks/_causal_integrity.py",
     "scripts/ci/check_repo_hygiene.py",
     "scripts/ci/validate_skills.py",
+    "scripts/ci/docs_drift.py",
+    "scripts/ci/build_bootstrap.py",
+    "scripts/ci/validate_chaos_engine_readme.py",
 )
 _OCTAL_ESCAPE_RE = re.compile(r"\\[0-7]{3}")
 
@@ -587,8 +593,19 @@ def check_self_patch_integrity(
             body = line[1:]
             stripped = body.lstrip()
             hunk_added_lines += 1
-            if _GOVERNANCE_APPROVED_RE.search(body):
-                hunk_gov_approved = True
+            if current_file != "harness/hooks/_causal_integrity.py" and _GOVERNANCE_APPROVED_RE.search(body):
+                # Require marker outside string literals (comment-only line or trailing comment after code).
+                in_q: str | None = None
+                for idx, ch in enumerate(body):
+                    if in_q:
+                        if ch == in_q and (idx == 0 or body[idx - 1] != "\\"):
+                            in_q = None
+                    elif ch in ("'", '"'):
+                        in_q = ch
+                    elif ch == "#":
+                        if _GOVERNANCE_APPROVED_RE.match(body[idx:]):
+                            hunk_gov_approved = True
+                        break
             if stripped.startswith("#"):
                 cm = _CENSUS_MARKER_RE.search(stripped)
                 if cm:

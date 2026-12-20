@@ -149,8 +149,8 @@ BUNDLE_CAP = 9500
 # 2026-12-19 (PDCA R3 #1012 partial): Measured census 20048800, 33888 slack after pruning verification (0 dead_modules).
 # 2026-12-19 (PDCA R4 #1014, #1017): Measured census 20052116, 96108 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB over prior cap, prior slack < 32768 B).
 # 2026-12-19 (PDCA R5 #1015, #1016): Measured census 20080335, 67889 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (mega #1018/#1019/#1021/#1024/#1027/#1028): Measured census 20144419, 3805 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-SIZE_CAP = 15 * 1024 * 1024 + 4316 * 1024
+# 2026-12-20 (mega #1018/#1019/#1021/#1024/#1027/#1028 + R1): Measured census 20156200, 57560 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB cap step).
+SIZE_CAP = 15 * 1024 * 1024 + 4380 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
     {
@@ -1146,6 +1146,34 @@ def _is_const_false(test: ast.AST) -> bool:
     return isinstance(test, ast.Constant) and not bool(test.value)
 
 
+def _stmt_mutates_sys_modules(stmt: ast.stmt, aliases: set[str]) -> bool:
+    for node in _iter_non_nested(stmt):
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del)) and _is_sys_modules_attr(node.value, aliases):
+            return True
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"pop", "__setitem__", "setdefault"}
+            and _is_sys_modules_attr(node.func.value, aliases)
+        ):
+            return True
+    return False
+
+
+def _iter_non_nested(node: ast.AST):
+    """Yield AST descendants without entering nested defs/classes/lambdas or constant-false branches."""
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(cur, ast.If) and _is_const_false(cur.test):
+            stack.extend(cur.orelse)
+            continue
+        yield cur
+        stack.extend(ast.iter_child_nodes(cur))
+
+
 def _has_base_exception_rollback(handlers: list[ast.ExceptHandler], aliases: set[str]) -> bool:
     for handler in handlers:
         ht = handler.type
@@ -1154,20 +1182,14 @@ def _has_base_exception_rollback(handlers: list[ast.ExceptHandler], aliases: set
             or (isinstance(ht, ast.Name) and ht.id == "BaseException")
             or (isinstance(ht, ast.Tuple) and any(isinstance(elt, ast.Name) and elt.id == "BaseException" for elt in ht.elts))
         )
-        if not is_base:
+        if not is_base or not handler.body:
             continue
-        touches_modules = any(
-            (isinstance(n, ast.Subscript) and _is_sys_modules_attr(n.value, aliases))
-            or (
-                isinstance(n, ast.Call)
-                and isinstance(n.func, ast.Attribute)
-                and n.func.attr in {"pop", "__setitem__", "setdefault"}
-                and _is_sys_modules_attr(n.func.value, aliases)
-            )
-            for n in ast.walk(ast.Module(body=handler.body, type_ignores=[]))
-        )
-        reraises = any(isinstance(n, ast.Raise) for n in ast.walk(ast.Module(body=handler.body, type_ignores=[])))
-        if touches_modules and reraises:
+        last_mut = -1
+        for idx, stmt in enumerate(handler.body):
+            if _stmt_mutates_sys_modules(stmt, aliases):
+                last_mut = idx
+        # Require unconditional terminal raise strictly after rollback mutation.
+        if last_mut >= 0 and isinstance(handler.body[-1], ast.Raise) and (len(handler.body) - 1) > last_mut:
             return True
     return False
 
@@ -1259,7 +1281,11 @@ def bare_exec_module(root: Path) -> list[str]:
                 continue
             rel = _relative(root, path)
             # Deferred pending #1021 (bootstrap rebuild deadlocked under orchestrate-only) — #1012 partial.
-            if rel == "installer/bootstrap.py" or rel.startswith("installer/bootstrap_parts/"):
+            # ce_ui.py is inlined verbatim into bootstrap.py / bootstrap_parts/00.py by sync_ce_ui.py.
+            if (
+                rel in {"installer/bootstrap.py", "harness/runtime/ce_ui.py"}
+                or rel.startswith("installer/bootstrap_parts/")
+            ):
                 continue
             try:
                 tree = ast.parse(_read(path), filename=str(path))
@@ -1396,7 +1422,7 @@ def direct_session_env_reads(root: Path) -> list[str]:
     return flagged
 
 
-_MD_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}[^`]*|~{3,}.*)$")
+_MD_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}[^`]*|~{3,}[^~]*)$")
 _MD_FENCE_TOKEN_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _MD_FENCE_CLOSE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})\s*$")
 _MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*$")

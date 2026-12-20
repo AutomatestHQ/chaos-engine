@@ -114,7 +114,7 @@ def next_action_after_failures(
     return f"retry {item_id}"
 
 
-PACING_THRESHOLDS = (0.50, 0.75, 0.90)
+PACING_THRESHOLDS = (0.50, 0.75, 0.90, 0.95)
 
 
 def format_pacing_context(

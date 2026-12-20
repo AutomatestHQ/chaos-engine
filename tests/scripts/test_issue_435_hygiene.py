@@ -900,4 +900,21 @@ def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Pat
         encoding="utf-8",
     )
     assert "harness/sample/no_be.py:7:exec_module" in hygiene.bare_exec_module(tmp_path)
+    fake_rb = tmp_path / "harness" / "sample" / "fake_rb.py"
+    fake_rb.write_text(
+        "import importlib.util, sys\n"
+        "def load(p):\n"
+        "    spec = importlib.util.spec_from_file_location('m', p)\n"
+        "    mod = importlib.util.module_from_spec(spec)\n"
+        "    sys.modules[spec.name] = mod\n"
+        "    try:\n"
+        "        spec.loader.exec_module(mod)\n"
+        "    except BaseException:\n"
+        "        _ = sys.modules[spec.name]\n"
+        "        if False:\n"
+        "            raise\n"
+        "    return mod\n",
+        encoding="utf-8",
+    )
+    assert "harness/sample/fake_rb.py:7:exec_module" in hygiene.bare_exec_module(tmp_path)
     assert hygiene.bare_exec_module(ROOT) == []

@@ -24,6 +24,9 @@ def test_modified_verification_gate_requires_governance_marker() -> None:
     approved = unapproved.replace("+run: true\n", "+# Governance-Approved: #1019\n+run: true\n")
     res_ok = ci.check_self_patch_integrity(approved)
     assert not any(f["code"] == "modified-verification-gate" for f in res_ok["findings"])
+    str_marker = unapproved.replace("+run: true\n", '+msg = "# Governance-Approved: #1019"\n')
+    assert any(f["code"] == "modified-verification-gate" for f in ci.check_self_patch_integrity(str_marker)["findings"])
+    assert "harness/hooks/_secret_sandbox_guard.py" in ci.PROTECTED_VERIFICATION_SURFACES
 
 
 def test_diff_triggered_checks_and_commit_gate_escape() -> None:
@@ -33,6 +36,7 @@ def test_diff_triggered_checks_and_commit_gate_escape() -> None:
     esc = pdr.evaluate_commit_gate_escape(["hygiene"], mode="enforce", attempt_count=3)
     assert esc["allow"] is True and esc["verification_stamp"] == "escape_hatch_after_2_blocks"
     assert pdr.evaluate_commit_gate_escape(["sec"], mode="enforce", attempt_count=3, is_security=True)["allow"] is False
+    assert pdr.evaluate_commit_gate_escape(["sec"], mode="off", attempt_count=1, is_security=True)["allow"] is False
     assert pdr.evaluate_commit_gate_escape(["hygiene"], mode="observe", attempt_count=1)["allow"] is True
 
 
@@ -47,3 +51,6 @@ def test_scope_rereview_round_suppresses_closed_nit_and_pre_existing() -> None:
     assert len(r1["blocking"]) == 3 and r1["delta_range"] == ""
     r2 = rp.scope_rereview_round(2, findings, prior_reviewed_head="aaa", current_head="bbb", closed_keys={closed})
     assert r2["converged"] is True and r2["delta_range"] == "aaa..bbb" and len(r2["suppressed"]) == 3
+    assert rp.compute_finding_class_key("R1", "./a.py", "bug") == closed
+    reopen = rp.scope_rereview_round(2, [{**findings[0], "reintroduced": True}], closed_keys={closed})
+    assert reopen["converged"] is False and len(reopen["blocking"]) == 1

@@ -1342,9 +1342,10 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
     si_mod = _identity_runtime_mod("session_identity")
     state_dir = str(si_mod.default_state_dir(os.environ).resolve()).replace("\\", "/").rstrip("/").casefold() if si_mod is not None else ""
     protected_markers = ("hooks.disabled", "user-receipt.json", "identity-policy.json", "/.cursor/hooks.json", "/.grok/hooks/", "/.claude/settings.json", "/.codex/hooks.json", "/.gemini/settings.json", "/.gemini/config/hooks.json", "/.copilot/hooks/", "/.github/hooks/chaos-engine.json", "/.opencode/plugins/", "/.config/opencode/plugins/chaos-engine", "/.agents/hooks.json", "/.chaos-engine/hooks/")
-    _ssg = _ce_load_optional("_ce_secret_sandbox_guard", Path(__file__).resolve().parent / "_secret_sandbox_guard.py")  # Governance-Approved: #1019
-    if _ssg is not None and (sr := _ssg.indirect_secret_read_reason(tool_name, tool_input, raw_commands)):
-        return sr
+    _ssg_p = Path(__file__).resolve().parent / "_secret_sandbox_guard.py"
+    _ssg = _ce_load_optional("_ce_secret_sandbox_guard", _ssg_p)  # Governance-Approved: #1019
+    if _ssg is None and _ssg_p.is_file(): return "Secret/sandbox guard failed to load (fail-closed); repair _secret_sandbox_guard.py."
+    if _ssg is not None and (sr := _ssg.indirect_secret_read_reason(tool_name, tool_input, raw_commands)): return sr
     if isinstance(tool_input, dict):
         try:
             payload = _kernel.extract_file_payload(tool_name, tool_input)

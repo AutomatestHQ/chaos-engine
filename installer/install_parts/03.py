@@ -820,7 +820,7 @@ def wire_selected_receipt_shims(project: Path, targets: tuple[str, ...]) -> dict
         else:
             module.install(project, host)
             result[host] = "wired"
-    _restore_receipt_owned_shim_files(project, targets=targets)
+    _restore_receipt_owned_shim_files(project)
     return result
 
 
@@ -837,14 +837,12 @@ def apply_install_host_completion(
         if "grok-bot" in targets:
             write_grok_bot_private_skill()
     # Completion unwire removes receipt-owned shim paths such as .agents/hooks.json.
-    _restore_receipt_owned_shim_files(project, targets=targets)
+    _restore_receipt_owned_shim_files(project)
     return wired
 
 
-def _restore_receipt_owned_shim_files(
-    project: Path, *, targets: tuple[str, ...] | None = None
-) -> None:
-    """Completion unwire deletes shim files. Keep receipt after images only for resolved target hosts (#1027)."""
+def _restore_receipt_owned_shim_files(project: Path) -> None:
+    """Completion unwire deletes shim files. A host receipt that owns the same path must keep its after image."""
     try:
         hosts = load_source_controller("hosts")
         managed = hosts.managed_paths()
@@ -853,17 +851,10 @@ def _restore_receipt_owned_shim_files(
     if not isinstance(managed, (tuple, list, set, frozenset)):
         return
     tracked = _consumer_tracked_shim_targets(project)
-    if targets is None:
-        raw_targets = read_completion_targets(project)
-        resolved_targets: tuple[str, ...] | None = raw_targets if raw_targets else None
-    else:
-        resolved_targets = tuple(targets)
     owned = [
         item
-        for host, item in RECEIPT_SHIM_TARGETS.items()
-        if item in managed
-        and item not in tracked
-        and (resolved_targets is None or host in resolved_targets)
+        for item in RECEIPT_SHIM_TARGETS.values()
+        if item in managed and item not in tracked
     ]
     if not owned:
         return
@@ -895,7 +886,6 @@ def reconcile_locked_host_completion(
         return {}
     unwire_receipt_shims(project)
     wired = apply_install_host_completion(project, targets)
-    _restore_receipt_owned_shim_files(project, targets=targets)
     return wired
 
 

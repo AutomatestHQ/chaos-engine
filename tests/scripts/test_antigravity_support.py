@@ -1015,7 +1015,7 @@ class AntigravitySupportTests(unittest.TestCase):
                 self.assertEqual(0, out.returncode, out.stderr)
                 self.assertEqual("allow", json.loads(out.stdout)["decision"], out.stdout)
 
-    def test_1027_non_antigravity_explicit_hosts_does_not_restore_agents_hooks(self):
+    def test_1027_non_antigravity_explicit_hosts_preserves_receipt_owned_agents_hooks(self):
         with _TD() as temporary:
             project = Path(temporary) / "proj"
             sk = project / ".chaos-engine" / "skills" / "chaos-engine" / "SKILL.md"
@@ -1025,7 +1025,12 @@ class AntigravitySupportTests(unittest.TestCase):
             hooks_file = project / ".agents" / "hooks.json"
             self.assertTrue(hooks_file.is_file())
             self.install.reconcile_locked_host_completion(project, ("claude",))
-            self.assertFalse(hooks_file.exists(), "explicit --hosts claude must not restore .agents/hooks.json")
+            # Receipt owns .agents/hooks.json, so keeping it avoids CE_HOST_ADAPTER_DRIFT.
+            self.assertTrue(hooks_file.is_file())
+            verified = self.hosts.verify(project, core_commit="a" * 40)
+            self.assertEqual("healthy", verified["status"])
+            self.assertFalse((project / ".cursor" / "hooks.json").exists())
+            self.assertFalse((project / ".opencode" / "plugins" / "chaos-engine" / "index.js").exists())
 
 
 if __name__ == "__main__":

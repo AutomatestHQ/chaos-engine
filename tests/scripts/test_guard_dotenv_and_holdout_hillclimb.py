@@ -19,15 +19,21 @@ def test_indirect_secret_read_and_sandbox_downgrade_guards() -> None:
     assert ssg.indirect_secret_read_reason("bash", {}, ("grep KEY .env.production",))
     assert ssg.indirect_secret_read_reason("bash", {}, ("python3 -c \"print(open('id_rsa').read())\"",))
     assert ssg.indirect_secret_read_reason("read_file", {"path": "gcp-credentials.json"}, ())
+    assert ssg.indirect_secret_read_reason("grep_search", {"SearchPath": ".env.local"}, ())
     assert ssg.indirect_secret_read_reason("bash", {}, ("cat .env.example",)) == ""
     assert ssg.indirect_secret_read_reason("bash", {}, ("cat .env.template",)) == ""
+    assert ssg.indirect_secret_read_reason("bash", {}, ("cat .env.example.real",))
+    assert ssg.indirect_secret_read_reason("bash", {}, ("cat<.env",))
+    assert ssg.indirect_secret_read_reason("bash", {}, ('grep foo docs.md && echo "mentions .env"',)) == ""
     bad_claude = json.dumps({"sandbox": {"allowUnsandboxedCommands": True}})
     assert ssg.sandbox_downgrade_reason(".claude/settings.json", {"content": bad_claude})
+    assert ssg.sandbox_downgrade_reason(".claude/settings.json", {"patch": '"allowUnsandboxedCommands":true'})
     bad_push = json.dumps({"permissions": {"allow": ["Bash(git push *)"], "deny": []}})
     assert ssg.sandbox_downgrade_reason(".claude/settings.json", {"content": bad_push})
     good_push = json.dumps({"permissions": {"allow": ["Bash(git push *)"], "deny": ["Bash(git push --force*)"]}})
     assert ssg.sandbox_downgrade_reason(".claude/settings.json", {"content": good_push}) == ""
     assert ssg.sandbox_downgrade_reason(".grok/config.toml", {"content": "auto_allow_bash = true\n"})
+    assert ssg.sandbox_downgrade_reason(r".grok\config.toml", {"patch": "+auto_allow_bash = true\n"})
 
 
 def test_stratified_split_and_holdout_overfit_rollback(tmp_path: Path) -> None:
@@ -54,4 +60,9 @@ def test_stratified_split_and_holdout_overfit_rollback(tmp_path: Path) -> None:
     assert "overfit_rejected" in res["reasons"] and "grader_nondeterministic" in res["reasons"]
     assert "stalled_root_cause_reflection" in res["warnings"]
     assert dest.read_text(encoding="utf-8") == "old\n"
+    nan_res = self_modify.evaluate_holdout_gate(
+        {"train_score": float("nan"), "held_out_score": 0.9},
+        {"train_score": 0.8, "held_out_score": 0.8},
+    )
+    assert not nan_res["accepted"] and "nonfinite_score" in nan_res["reasons"]
     assert p["id"]

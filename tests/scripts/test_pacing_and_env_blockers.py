@@ -32,18 +32,24 @@ def test_pacing_snapshot_directives_and_low_token_suppression(tmp_path: Path, mo
     assert continuation_gate.format_pacing_context(early, prev_ratio=0.30) == ""
     line = continuation_gate.format_pacing_context(mid, iterations_used=6, max_iterations=25, prev_ratio=0.70)
     assert line.startswith("[ce-pacing ") and "mode=converge_and_verify" in line
+    handoff_line = continuation_gate.format_pacing_context(late, iterations_used=9, max_iterations=25, prev_ratio=0.91)
+    assert "mode=checkpoint_handoff" in handoff_line
 
 
 def test_env_blocker_redacts_secrets_and_meta_optimize_prioritizes_infra(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         task_ledger.record_environment_blocker(tmp_path, kind="unknown", tool_name="x", detail="y")
     row = task_ledger.record_environment_blocker(
+        tmp_path, kind="bad_credential", tool_name="gh", detail="x" * 495 + " Bearer abcdef1234567890"
+    )
+    assert "abcdef1234567890" not in row["detail"]
+    row2 = task_ledger.record_environment_blocker(
         tmp_path, kind="bad_credential", tool_name="gh", detail="token=ghp_1234567890abcdef"
     )
-    assert "ghp_" not in row["detail"] and "[REDACTED]" in row["detail"]
+    assert "ghp_" not in row2["detail"] and "[REDACTED]" in row2["detail"]
     log = tmp_path / ".chaos-engine-state" / "env-blockers.jsonl"
     assert json.loads(log.read_text(encoding="utf-8").splitlines()[0])["kind"] == "bad_credential"
     doc = meta_optimize.review(tmp_path)
-    assert doc["envBlockers"]["count"] == 1
+    assert doc["envBlockers"]["count"] == 2
     assert doc["issueCandidates"][0]["source"] == "env-blockers"
     assert doc["issueCandidates"][0]["track"] == "infra"
