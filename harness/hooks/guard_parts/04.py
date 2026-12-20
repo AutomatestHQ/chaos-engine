@@ -1,4 +1,4 @@
-"""Third-read hint. The loader evals this into the guard module after part 03."""
+"""Policy registry dispatch and third-read hint. Eval'd after part 03."""
 
 from __future__ import annotations
 
@@ -8,16 +8,124 @@ if "_post_tool_activity" not in globals():
 _post_tool_activity_previous = _post_tool_activity
 _run_event_previous = _run_event
 _read_dedupe = _load_sibling("read_dedupe")
+_HOOKS_DIR_G04 = Path(__file__).resolve().parent
+_GUARD_POLICIES_REG: object | None = None
+_RE_MEM_REDIR = re.compile(r">>?\s*[^\s;&|]*\.memory(?:/|\s|$)")
+
+
+def _guard_policies():
+    global _GUARD_POLICIES_REG
+    if _GUARD_POLICIES_REG is None:
+        _GUARD_POLICIES_REG = _ce_load_module("_ce_guard_policies", _HOOKS_DIR_G04 / "guard_policies" / "__init__.py")
+    return _GUARD_POLICIES_REG
+
+
+def _policy(name: str):
+    return _guard_policies().load_policy(name, _ce_load_module, globals())
+
+
+def _powershell_delete_forms(text: str) -> list[str]:
+    return _policy("boundaries").powershell_delete_forms(text)
+
+
+def direct_memory_write_reason(tool_name: str, tool_input: object, commands: tuple[str, ...] = ()) -> str:
+    return _policy("boundaries").direct_memory_write_reason(tool_name, tool_input, commands)
+
+
+def _scout_taint_guard_reason(event: dict, tool_name: str, tool_input: object) -> str:
+    return _policy("boundaries").scout_taint_guard_reason(event, tool_name, tool_input)
+
+
+def _is_safe_readonly_shell_command(command: str) -> bool:
+    return _policy("shell_lex").is_safe_readonly_shell_command(command)
+
+
+def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
+    return _policy("shell_lex").is_safe_inspection_or_gh_command(cmd, markers)
+
+
+def _extract_inline_python_code(raw_seg: str, *, posix: bool | None = None) -> str | None:
+    return _prompt_ast().extract_inline_python_code(raw_seg, posix=posix)
+
+
+def _inline_python_is_readonly(code: str) -> bool:
+    return _prompt_ast().inline_python_is_readonly(code)
+
+
+def _unwrap_nonposix_code(raw_code: str, shlex_mod=None) -> str | None:
+    return _prompt_ast().unwrap_nonposix_code(raw_code, shlex_mod)
+
+
+def _is_readonly_open_call(call) -> bool:
+    return _prompt_ast().is_readonly_open_call(call)
+
+
+def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
+    return _policy("anti_bypass").anti_bypass_target_reason(tool_name, tool_input, raw_commands, cwd)
+
+
+def _test_quality_path() -> Path:
+    return _HOOKS_DIR_G04.parent / "rules" / "quality_gate_tests.py"
+
+
+def _quality_reason(report: dict) -> str:
+    return _policy("quality_gate").quality_reason(report)
+
+
+def _test_quality_api():
+    cached = getattr(_test_quality_api, "module", None)
+    if cached is not None:
+        return cached
+    path = _test_quality_path()
+    if not path.is_file():
+        return None
+    try:
+        module = _ce_load_module("chaos_engine_test_quality_gate", path)
+    except Exception:
+        return None
+    _test_quality_api.module = module
+    return module
+
+
+def _test_quality_block(event: dict, event_name: str, tool_name: str, tool_input: object, host: str) -> int | None:
+    return _policy("quality_gate").test_quality_block(event, event_name, tool_name, tool_input, host)
+
+
+def _gemini_native(event: dict) -> str:
+    return _policy("host_filters").gemini_native(event)
+
+
+def _gemini_prepare_before_model(event: dict) -> None:
+    _policy("host_filters").gemini_prepare_before_model(event)
+
+
+def _gemini_before_tool_selection(event: dict) -> int:
+    return _policy("host_filters").gemini_before_tool_selection(event)
+
+
+def _cursor_project_vendor_fields(event: dict) -> None:
+    _policy("host_filters").cursor_project_vendor_fields(event)
+
+
+def _cursor_secret_path_reason(event: dict) -> str:
+    return _policy("host_filters").cursor_secret_path_reason(event)
+
+
+def _evaluate_pretool_policies(event, tool_name, tool_input, raw_commands, commands, cwd) -> str:
+    return _guard_policies().evaluate_pretool_policies({
+        "scout_taint": lambda: _scout_taint_guard_reason(event, tool_name, tool_input),
+        "delete_guard": lambda: delete_guard_reason(commands, cwd),
+        "direct_memory_write": lambda: direct_memory_write_reason(tool_name, tool_input, raw_commands),
+        "scope_freeze": lambda: _scope_freeze_guard_reason(tool_name, tool_input, cwd),
+        "anti_bypass": lambda: _anti_bypass_target_reason(tool_name, tool_input, raw_commands, cwd),
+    })
 
 
 def _json_objects(rendered: str) -> list[dict] | None:
     text = rendered.strip()
     if not text:
         return []
-    decoder = json.JSONDecoder()
-    index = 0
-    found: list[dict] = []
-    size = len(text)
+    decoder, index, found, size = json.JSONDecoder(), 0, [], len(text)
     while index < size:
         while index < size and text[index].isspace():
             index += 1
@@ -62,10 +170,7 @@ def _append_context(rendered: str, hint: str) -> str:
         parsed = _json_objects(rendered)
         payload = dict(parsed[0]) if parsed else {}
     existing = payload.get("additionalContext")
-    if isinstance(existing, str) and existing.strip():
-        payload["additionalContext"] = f"{existing.rstrip()}\n{hint}"
-    else:
-        payload["additionalContext"] = hint
+    payload["additionalContext"] = f"{existing.rstrip()}\n{hint}" if isinstance(existing, str) and existing.strip() else hint
     return json.dumps(payload) + "\n"
 
 
@@ -74,9 +179,7 @@ def _post_tool_activity(event, event_name, commands, session_id, receipt_command
     with contextlib.redirect_stdout(buffer):
         _post_tool_activity_previous(event, event_name, commands, session_id, receipt_command, mutation)
     rendered = buffer.getvalue()
-    hint = ""
-    if _read_dedupe is not None and event_name == "PostToolUse" and not receipt_command:
-        hint = _read_dedupe.hint_from_hook(event if isinstance(event, dict) else {}, str(session_id or ""))
+    hint = _read_dedupe.hint_from_hook(event if isinstance(event, dict) else {}, str(session_id or "")) if _read_dedupe is not None and event_name == "PostToolUse" and not receipt_command else ""
     if hint:
         rendered = _append_context(rendered, hint)
     if rendered:
@@ -91,3 +194,7 @@ def _run_event(event, host):
     if rendered:
         sys.stdout.write(rendered)
     return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

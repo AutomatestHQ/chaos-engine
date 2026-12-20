@@ -137,6 +137,57 @@ class CeVersionTest(unittest.TestCase):
             finally:
                 builder.PARTS, builder.TARGET = saved_parts, saved_target
 
+    def test_version_mirrors_live_and_drift(self) -> None:
+        self.assertEqual([], self.mod.version_mirror_defects(ROOT, require_bootstrap=True))
+        v, o = "1.20260101.0", "1.20251231.0"
+        rows = (
+            ("installer/bootstrap.py", f'_EMBEDDED_VERSION = "{v}"\n', f'_EMBEDDED_VERSION = "{o}"\n'),
+            ("installer/bootstrap_parts/01.py", f'_EMBEDDED_VERSION = "{v}"\n', f'_EMBEDDED_VERSION = "{o}"\n'),
+            ("package.json", f'{{"version":"{v}"}}\n', f'{{"version":"{o}"}}\n'),
+            (".claude-plugin/plugin.json", f'{{"version":"{v}"}}\n', f'{{"version":"{o}"}}\n'),
+            (".codex-plugin/plugin.json", f'{{"version":"{v}"}}\n', "{bad"),
+            (".agents/plugins/ce/plugin.json", f'{{"version":"{v}"}}\n', f'{{"version":"{o}"}}\n'),
+            ("harness/agent-plugins/chaos-engine/CHANGELOG.md", f"## {v}\n", f"## {v}0\n"),
+            ("harness/agent-plugins/chaos-engine/COMPATIBILITY.md", f"chaos-engine {v}.\n", f"chaos-engine {v}0.\n"),
+            ("docs/agents/reference.md", f"Version {v}.\n", f"Version {o}.\n"),
+            ("docs/reference/settings.md", f"Gen. Version {v}.\n", f"Gen. Version {o}.\n"),
+            ("llms.txt", f"> Sum. Version {v}.\n", f"> Sum. Version {o}.\n"),
+            ("docs/guides/overview.md", f"Tree version: `{v}`.\n", f"Tree version: `{o}`.\n"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "VERSION").write_text(f"{v}\n", encoding="utf-8")
+            for rel, ok, _ in rows:
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(ok, encoding="utf-8")
+            self.assertEqual([], self.mod.version_mirror_defects(root, require_bootstrap=True))
+            for rel, ok, bad in rows:
+                with self.subTest(mirror=rel):
+                    p = root / rel
+                    p.write_text(bad, encoding="utf-8")
+                    self.assertTrue(self.mod.version_mirror_defects(root, require_bootstrap=True))
+                    self.assertEqual(1, self.mod.main(["check", "--root", str(root)]))
+                    p.write_text(ok, encoding="utf-8")
+
+    def test_docs_sync_guardrail_and_pr_template(self) -> None:
+        spec = importlib.util.spec_from_file_location("docs_drift_1092", ROOT / "scripts/ci/docs_drift.py")
+        assert spec and spec.loader
+        drift = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drift)
+        self.assertEqual([], drift.gate_findings(ROOT, ["install.sh", "harness/runtime/install_options.py"]))
+        self.assertEqual([], drift.host_parity_doc_findings(ROOT))
+        self.assertIn("Install, platform, contract, or VERSION", (ROOT / ".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "install.sh").write_text('echo "${CHAOS_ENGINE_UNDOC_1092}"\n', encoding="utf-8")
+            self.assertTrue(drift.gate_findings(root, ["install.sh"]))
+            self.assertEqual([], drift.gate_findings(root, ["README.md"]))
+            p = root / "scripts/ci/agent_harness_parity.json"
+            p.parent.mkdir(parents=True)
+            p.write_text('{"hosts":["claude"]}\n', encoding="utf-8")
+            self.assertTrue(drift.host_parity_doc_findings(root))
+
 
 class ChaosEngineVersionFloorTest(unittest.TestCase):
     """Dependabot floor: harness VERSION stays at or above 2026.10.31.12."""

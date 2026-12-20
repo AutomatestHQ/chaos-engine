@@ -1852,8 +1852,10 @@ def _verify_user_scope_install(project,pay,data,source,*,skip_tools,provisioner,
  # A project install wins --help, and that import must not write bytecode into the checkout.
  env["PYTHONDONTWRITEBYTECODE"]="1"
  cwd=project if project.exists()else data
- probe=json.dumps({"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"README.md"}})
- _proc([sys.executable,str(launch),"claude","PreToolUse","--layer","user"],cwd,env,probe,"user hook probe failed")
+ with tempfile.TemporaryDirectory(prefix="ce-probe-") as tmp_state:
+  probe_env={**env,"CHAOS_ENGINE_STATE_DIR":tmp_state}
+  probe=json.dumps({"hook_event_name":"PreToolUse","session_id":"ce-probe-sess","tool_name":"Read","tool_input":{"file_path":"README.md"}})
+  _proc([sys.executable,str(launch),"claude","PreToolUse","--layer","user"],cwd,probe_env,probe,"user hook probe failed")
  if(pay/"install.py").is_file():
   _packs(pay,source)
   argv=["cmd","/d","/c","call",str(shim),"--help"]if os.name=="nt"else[str(shim),"--help"]

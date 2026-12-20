@@ -279,3 +279,141 @@ def test_exempt_managed_symlink_and_state_policy_antibypass(tmp_path: Path) -> N
         ws,
     )
     assert ps_bypass.returncode != 0
+
+
+def test_build_identity_components_emits_all_10_hosts_1106(tmp_path: Path) -> None:
+    """#1106: doctor identity rows always cover all 10 hosts from host-adapter.v1.json."""
+    state = tmp_path / "state"
+    data = tmp_path / "data"
+    state.mkdir()
+    data.mkdir()
+    default_hooked = ("claude", "codex", "gemini", "copilot", "opencode", "antigravity")
+    comps = identity_audit.build_identity_components(
+        state_root=state,
+        data_root=data,
+        hooked_hosts=default_hooked,
+        hook_status="healthy",
+        probe_passed=True,
+        baseline_ts=1000.0,
+        cursor_fail_closed=False,
+        env={},
+        now=1010.0,
+    )
+    expected = {
+        "claude": ("probe-verified", "healthy", "optional", "unknown"),
+        "codex": ("probe-verified", "healthy", "optional", "unknown"),
+        "gemini": ("probe-verified", "healthy", "optional", "unknown"),
+        "copilot": ("probe-verified", "healthy", "optional", "unknown"),
+        "opencode": ("probe-verified", "healthy", "optional", "unknown"),
+        "antigravity": ("probe-verified", "healthy", "optional", "unknown"),
+        "grok": ("not-configured", "healthy", "optional", "unknown"),
+        "cursor": ("not-configured", "healthy", "optional", "unknown"),
+        "grok-bot": ("instruction-only", "healthy", "advisory", "not-applicable"),
+        "openbot": ("instruction-only", "healthy", "advisory", "not-applicable"),
+    }
+    assert set(comps) == {f"identity:{h}" for h in expected}
+    for host, (id_state, status, impact, state_val) in expected.items():
+        row = comps[f"identity:{host}"]
+        assert row["identityState"] == id_state, host
+        assert row["status"] == status, host
+        assert row["taskImpact"] == impact, host
+        assert row["state"] == state_val, host
+
+    # Unwired host with real recent denies must still surface recovery-required.
+    for i in range(3):
+        identity_audit.append_health_event(
+            state_root=state, host="grok", event="PreToolUse", tier="none", source="none",
+            policy="strict", decision="deny", code="CE_SESSION_REQUIRED", now=1005.0 + i,
+        )
+    comps_after = identity_audit.build_identity_components(
+        state_root=state,
+        data_root=data,
+        hooked_hosts=default_hooked,
+        hook_status="healthy",
+        probe_passed=True,
+        baseline_ts=1000.0,
+        cursor_fail_closed=False,
+        env={},
+        now=1010.0,
+    )
+    assert comps_after["identity:grok"]["identityState"] == "recovery-required"
+    assert comps_after["identity:grok"]["status"] == "recovery-required"
+    assert comps_after["identity:grok"]["taskImpact"] == "required"
+    comps_cur = identity_audit.build_identity_components(
+        state_root=state,
+        data_root=data,
+        hooked_hosts=default_hooked,
+        hook_status="healthy",
+        probe_passed=True,
+        baseline_ts=1000.0,
+        cursor_fail_closed=True,
+        env={},
+        now=1010.0,
+    )
+    assert comps_cur["identity:cursor"]["identityState"] == "not-configured"
+
+
+def test_claude_t3_normalization_and_fallback_probe_isolation_1106(tmp_path: Path) -> None:
+    """#1106: valid Claude id logs T0; session-less probe reproduces normalized rawFields; doctor fallback stays isolated."""
+    env, data, state, ws = _stage_user_sandbox(tmp_path)
+    # 1. Valid Claude session_id logs T0 / CE_OK.
+    ok = _run_launch(
+        env, "claude", "PreToolUse",
+        {"hook_event_name": "PreToolUse", "session_id": "claude-live-1106", "tool_name": "Shell", "tool_input": {"command": "echo hi"}, "cwd": str(ws)},
+        ws,
+    )
+    assert ok.returncode == 0
+    recs = identity_audit._read_health_records(state)
+    assert recs and recs[-1]["host"] == "claude" and recs[-1]["tier"] == "T0" and recs[-1]["code"] == "CE_OK"
+
+    # 2. Session-less Read probe (missing file bypasses fast_path) logs T3 with normalized keys including session_id.
+    probe = _run_launch(
+        env, "claude", "PreToolUse",
+        {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "README.md"}},
+        ws,
+    )
+    assert probe.returncode == 0
+    recs = identity_audit._read_health_records(state)
+    assert recs[-1]["tier"] == "T3" and recs[-1]["code"] == "CE_IDENTITY_DEGRADED"
+    assert "session_id" in recs[-1]["rawFields"] and "stop_hook_active" in recs[-1]["rawFields"]
+
+    # 3. doctor_user_scope fallback probe (no guard.py in payload) isolates CHAOS_ENGINE_STATE_DIR and emits all 10 hosts.
+    from harness.runtime import user_layer
+
+    commit = "deadbeef" * 5
+    (data / "payload" / commit / "hooks" / "guard.py").unlink()
+    clean_state = tmp_path / "clean_state"
+    clean_state.mkdir()
+    orig = {k: os.environ.get(k) for k in ("CHAOS_ENGINE_USER_HOME", "CHAOS_ENGINE_USER_DIR", "CHAOS_ENGINE_STATE_DIR")}
+    try:
+        os.environ["CHAOS_ENGINE_USER_HOME"] = env["CHAOS_ENGINE_USER_HOME"]
+        os.environ["CHAOS_ENGINE_USER_DIR"] = str(data)
+        os.environ["CHAOS_ENGINE_STATE_DIR"] = str(clean_state)
+        doc = user_layer.doctor_user_scope(ws, probe_hooks=True)
+    finally:
+        for k, v in orig.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    id_keys = {k for k in doc["components"] if k.startswith("identity:")}
+    assert len(id_keys) == 10
+    assert doc["components"]["identity:grok-bot"]["identityState"] == "instruction-only"
+    assert doc["components"]["identity:openbot"]["identityState"] == "instruction-only"
+    assert not (clean_state / identity_audit.AUDIT_FILENAME).exists()
+
+
+def test_read_health_records_tail_window_1106(tmp_path: Path) -> None:
+    """#1106: backward-seek tail reader returns exact trailing max_lines even across >64 KiB chunks."""
+    path = tmp_path / identity_audit.AUDIT_FILENAME
+    total = 2400
+    rows = [
+        json.dumps({"seq": i, "host": "claude", "event": "PreToolUse", "tier": "T0", "pad": "x" * 60})
+        for i in range(total)
+    ]
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    assert path.stat().st_size > 128_000
+    got = identity_audit._read_health_records(tmp_path, max_lines=50)
+    assert [r["seq"] for r in got] == list(range(total - 50, total))
+    assert identity_audit._read_health_records(tmp_path, max_lines=0) == []
+

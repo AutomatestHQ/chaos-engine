@@ -163,7 +163,9 @@ def test_record_warns_once_when_the_class_is_unqualified(tmp_path: Path) -> None
 
 
 def test_qualify_uses_the_eval_suite_metrics() -> None:
-    source = (hooks_root(ROOT) / "delegation_gate.py").read_text(encoding="utf-8")
+    gate_path = hooks_root(ROOT) / "delegation_gate.py"
+    parts_dir = gate_path.parent / "delegation_gate_parts"
+    source = "".join([gate_path.read_text(encoding="utf-8"), *(p.read_text(encoding="utf-8") for p in (sorted(parts_dir.glob("*.py")) if parts_dir.is_dir() else ()))])
     assert "chaos_engine_harness_eval_suite" in source
     assert "pass_pow_k" in source
     assert "flakiness" in source

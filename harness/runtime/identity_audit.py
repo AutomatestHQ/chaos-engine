@@ -31,6 +31,7 @@ _HOST_HOOK_FILES_DISPLAY = {
     "grok-bot": "host hook config",
     "openbot": "host hook config",
 }
+_INSTRUCTION_ONLY_FALLBACK = frozenset({"grok-bot", "openbot"})
 
 _NON_SESSION_HEALTH_EVENTS = frozenset({"HooksCLI", "UserUninstall"})
 
@@ -85,10 +86,25 @@ def append_health_event(
 
 def _read_health_records(state_root: Path, max_lines: int = 2000) -> list[dict[str, object]]:
     path = state_root / AUDIT_FILENAME
-    if not path.is_file() or path.is_symlink():
+    if max_lines <= 0 or not path.is_file() or path.is_symlink():
         return []
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-max_lines:]
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            pos = handle.tell()
+            if pos == 0:
+                return []
+            chunks: list[bytes] = []
+            newlines = 0
+            while pos > 0 and newlines <= max_lines + 1:
+                step = min(65536, pos)
+                pos -= step
+                handle.seek(pos)
+                block = handle.read(step)
+                chunks.append(block)
+                newlines += block.count(b"\n")
+            data = b"".join(reversed(chunks))
+        lines = data.decode("utf-8", errors="replace").splitlines()[-max_lines:]
     except OSError:
         return []
     out: list[dict[str, object]] = []
@@ -312,6 +328,34 @@ def format_gate_block_message(
     return msg
 
 
+def _load_host_manifest(manifest_path: Path | None = None) -> dict[str, dict[str, object]]:
+    """Return host id -> {'hooks': list, 'identity': dict} from host-adapter.v1.json."""
+    path = manifest_path or (Path(__file__).resolve().parents[1] / "schemas" / "host-adapter.v1.json")
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        entries = doc.get("hosts", []) if isinstance(doc, dict) else []
+    except (OSError, ValueError):
+        entries = []
+    out: dict[str, dict[str, object]] = {}
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            hooks = entry.get("hooks")
+            identity = entry.get("identity")
+            out[entry["id"]] = {
+                "hooks": list(hooks) if isinstance(hooks, list) else [],
+                "identity": dict(identity) if isinstance(identity, dict) else {},
+            }
+    if out:
+        return out
+    return {
+        h: {
+            "hooks": [] if h in _INSTRUCTION_ONLY_FALLBACK else ["PreToolUse"],
+            "identity": {"reliability": "none" if h in _INSTRUCTION_ONLY_FALLBACK else "unverified"},
+        }
+        for h in _HOST_HOOK_FILES_DISPLAY
+    }
+
+
 def summarize_host_health(
     state_root: Path,
     host: str,
@@ -319,14 +363,16 @@ def summarize_host_health(
     policy: str = "degrade",
     now: float | None = None,
     baseline_ts: float = 0.0,
+    records: Sequence[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Compute Doctor `identity:<host>` status and metrics (#809 Section 4.8)."""
     norm = (host or "unknown").strip().lower()
     ts = time.time() if now is None else float(now)
     hour_ago = ts - DOCTOR_FAIL_WINDOW_SECONDS
+    source_records = _read_health_records(state_root) if records is None else records
     records = [
         r
-        for r in _read_health_records(state_root)
+        for r in source_records
         if str(r.get("host") or "").lower() == norm
         and str(r.get("event") or "") not in _NON_SESSION_HEALTH_EVENTS
     ]
@@ -390,3 +436,97 @@ def summarize_host_health(
         "recentDenies": recent_denies,
         "lastDeny": last_deny,
     }
+
+
+def build_identity_components(
+    *,
+    state_root: Path,
+    data_root: Path,
+    hooked_hosts: Sequence[str],
+    hook_status: str,
+    probe_passed: bool,
+    baseline_ts: float = 0.0,
+    cursor_fail_closed: bool = False,
+    env: Mapping[str, str] | None = None,
+    manifest_path: Path | None = None,
+    now: float | None = None,
+) -> dict[str, dict[str, object]]:
+    """Build Doctor `identity:<host>` rows for all 10 supported hosts (#1106)."""
+    manifest = _load_host_manifest(manifest_path)
+    hooked_set = {str(h).strip().lower() for h in hooked_hosts if str(h).strip()}
+    all_hosts = sorted(set(manifest) | hooked_set | ({"cursor"} if cursor_fail_closed else set()))
+    shared_records = _read_health_records(state_root)
+    env_map = os.environ if env is None else env
+    components: dict[str, dict[str, object]] = {}
+    for h in all_hosts:
+        entry = manifest.get(h) or {}
+        id_meta = entry.get("identity") if isinstance(entry.get("identity"), dict) else {}
+        hooks_list = entry.get("hooks") if isinstance(entry.get("hooks"), list) else None
+        rel = str(id_meta.get("reliability") or "unverified")
+        if (hooks_list is not None and len(hooks_list) == 0) or rel == "none":
+            components[f"identity:{h}"] = {
+                "host": h,
+                "state": "not-applicable",
+                "policy": "instruction-only",
+                "tiers": {},
+                "rawFields": [],
+                "envMarkers": [],
+                "recentDenies": 0,
+                "lastDeny": None,
+                "status": "healthy",
+                "identityState": "instruction-only",
+                "detail": "instruction-only bot; no hook session identity applicable",
+                "taskImpact": "advisory",
+            }
+            continue
+        wired = h in hooked_set
+        pol = effective_identity_policy(
+            host=h, layer="user", state_root=state_root, data_root=data_root, env=env_map, reliability=rel,
+        )
+        summary = summarize_host_health(
+            state_root, h, policy=pol, now=now, baseline_ts=baseline_ts, records=shared_records,
+        )
+        id_state = str(summary["state"])
+        recent_denies = int(summary.get("recentDenies") or 0)
+        if wired and hook_status == "recovery-required" and h in hooked_set:
+            id_state = "recovery-required"
+        elif h == "cursor" and cursor_fail_closed and recent_denies > 0:
+            id_state = "recovery-required"
+        elif wired and id_state == "unknown" and probe_passed and recent_denies == 0:
+            id_state = "probe-verified"
+        elif not wired and id_state == "unknown":
+            id_state = "not-configured"
+        comp_status = (
+            "recovery-required" if id_state == "recovery-required"
+            else "healthy" if id_state in {"healthy", "probe-verified", "not-configured"}
+            else "advisory"
+        )
+        if id_state == "probe-verified":
+            id_detail = "4/4 hook sandbox probes verified; awaiting first live session"
+            id_fix = ""
+        elif id_state == "healthy":
+            id_detail = "live session identity verified"
+            id_fix = ""
+        elif id_state == "not-configured":
+            id_detail = f"host {h} hooks not enabled in user scope (opt-in via --user-hooks)"
+            id_fix = ""
+        elif id_state == "recovery-required":
+            id_detail = f"host {h} blocked session-less calls ({recent_denies} recent denies)"
+            id_fix = f"Run `chaosengine-harness heal` or `chaosengine-harness doctor --scope user --fix` (hooks: `{_HOST_HOOK_FILES_DISPLAY.get(h, 'host hook config')}`)."
+        elif id_state == "degraded":
+            id_detail = f"host {h} logged weak identity in recent sessions"
+            id_fix = f"Restart {h} to reload hooks, open a live {h} session, or run `chaosengine-harness heal`."
+        else:
+            id_detail = "no hook probes or live sessions recorded yet"
+            id_fix = "Run `chaosengine-harness doctor --scope user --fix` to run 4/4 hook probes."
+        row: dict[str, object] = {
+            **summary,
+            "status": comp_status,
+            "identityState": id_state,
+            "detail": id_detail,
+            "taskImpact": "required" if id_state == "recovery-required" else "optional",
+        }
+        if id_fix:
+            row["fixNext"] = id_fix
+        components[f"identity:{h}"] = row
+    return components

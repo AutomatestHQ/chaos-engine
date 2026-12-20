@@ -1678,22 +1678,20 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
             else:
                 hook_detail = str(probe_out.get("detail") or "user-layer hook probe ok")
         else:
-            env = os.environ.copy()
-            if payload is not None:
-                env["CHAOS_ENGINE_USER_PAYLOAD"] = str(payload)
-            env["PYTHONDONTWRITEBYTECODE"] = "1"
-            cwd = Path(project) if project is not None and Path(project).is_dir() else data
-            probe = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "README.md"}})
-            done = subprocess.run(
-                [sys.executable, str(launch), "claude", "PreToolUse", "--layer", "user"],
-                cwd=str(cwd),
-                env=env,
-                input=probe,
-                text=True,
-                capture_output=True,
-                check=False,
-                timeout=30,
-            )
+            import tempfile
+
+            with tempfile.TemporaryDirectory(prefix="ce-doc-probe-") as probe_state:
+                env = os.environ.copy()
+                if payload is not None:
+                    env["CHAOS_ENGINE_USER_PAYLOAD"] = str(payload)
+                env["CHAOS_ENGINE_STATE_DIR"] = probe_state
+                env["PYTHONDONTWRITEBYTECODE"] = "1"
+                cwd = Path(project) if project is not None and Path(project).is_dir() else data
+                probe = json.dumps({"hook_event_name": "PreToolUse", "session_id": "ce-probe-sess", "tool_name": "Read", "tool_input": {"file_path": "README.md"}})
+                done = subprocess.run(
+                    [sys.executable, str(launch), "claude", "PreToolUse", "--layer", "user"],
+                    cwd=str(cwd), env=env, input=probe, text=True, capture_output=True, check=False, timeout=30,
+                )
             if done.returncode != 0:
                 hook_status = "recovery-required"
                 hook_detail = (done.stderr or done.stdout or f"rc={done.returncode}").strip()
@@ -1702,10 +1700,8 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
     components["hooks"] = {"status": hook_status, "detail": hook_detail}
 
     try:
-        from runtime import identity_audit as _id_audit, session_identity as _id_mod
+        from runtime import identity_audit as _id_audit
 
-        st_root = state_dir()
-        contracts = _id_mod.load_host_identity_contracts()
         probe_doc = receipt_doc.get("hooksProbe") if isinstance(receipt_doc, dict) else None
         probe_passed = bool(probe_doc.get("passed")) if isinstance(probe_doc, dict) else False
         baseline_ts = float(probe_doc.get("probedAt") or 0.0) if (probe_passed and isinstance(probe_doc, dict)) else 0.0
@@ -1713,50 +1709,18 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True) 
             probe_passed = hook_status == "healthy"
             if not probe_passed:
                 baseline_ts = 0.0
-        for h in sorted(set(hooked_hosts) | ({"cursor"} if _cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json") else set())):
-            rel = str((contracts.get(h) or {}).get("reliability") or "unverified")
-            pol = _id_audit.effective_identity_policy(
-                host=h, layer="user", state_root=st_root, data_root=data, env=os.environ, reliability=rel,
+        components.update(
+            _id_audit.build_identity_components(
+                state_root=state_dir(),
+                data_root=data,
+                hooked_hosts=hooked_hosts,
+                hook_status=hook_status,
+                probe_passed=probe_passed,
+                baseline_ts=baseline_ts,
+                cursor_fail_closed=_cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json"),
+                env=os.environ,
             )
-            summary = _id_audit.summarize_host_health(st_root, h, policy=pol, baseline_ts=baseline_ts)
-            id_state = str(summary["state"])
-            recent_denies = int(summary.get("recentDenies") or 0)
-            if hook_status == "recovery-required" and h in hooked_hosts:
-                id_state = "recovery-required"
-            elif h == "cursor" and _cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json") and summary.get("lastDeny"):
-                id_state = "recovery-required"
-            elif id_state == "unknown" and probe_passed and recent_denies == 0:
-                id_state = "probe-verified"
-            comp_status = (
-                "recovery-required" if id_state == "recovery-required"
-                else "healthy" if id_state in {"healthy", "probe-verified"}
-                else "advisory"
-            )
-            if id_state == "probe-verified":
-                id_detail = "4/4 hook sandbox probes verified; awaiting first live session"
-                id_fix = ""
-            elif id_state == "healthy":
-                id_detail = "live session identity verified"
-                id_fix = ""
-            elif id_state == "recovery-required":
-                id_detail = f"host {h} blocked session-less calls ({recent_denies} recent denies)"
-                id_fix = f"Run `chaosengine-harness heal` or `chaosengine-harness doctor --scope user --fix` (hooks: `{_id_audit._HOST_HOOK_FILES_DISPLAY.get(h, 'host hook config')}`)."
-            elif id_state == "degraded":
-                id_detail = f"host {h} logged weak identity in recent sessions"
-                id_fix = f"Restart {h} to reload hooks, open a live {h} session, or run `chaosengine-harness heal`."
-            else:
-                id_detail = "no hook probes or live sessions recorded yet"
-                id_fix = "Run `chaosengine-harness doctor --scope user --fix` to run 4/4 hook probes."
-            row: dict[str, object] = {
-                **summary,
-                "status": comp_status,
-                "identityState": id_state,
-                "detail": id_detail,
-                "taskImpact": "required" if id_state == "recovery-required" else "optional",
-            }
-            if id_fix:
-                row["fixNext"] = id_fix
-            components[f"identity:{h}"] = row
+        )
     except Exception:
         pass
 

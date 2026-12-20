@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import os
 import re
 import subprocess
@@ -32,6 +33,15 @@ VERSION_RE = re.compile(
     r"^(?:[1-9]\d*\.\d{8}\.\d+|\d+\.[1-4]\.\d{8}\.[1-9]\d*|\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)$"
 )
 _EMBEDDED_RE = re.compile(r'^_EMBEDDED_VERSION = "([^"]*)"', re.MULTILINE)
+_VER_LINE = re.compile(r"\bVersion ([^\s]+)\.$", re.MULTILINE)
+_PLUGIN_JSONS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json")
+_PLUGIN_GLOBS = (".agents/plugins/*/plugin.json", "harness/agent-plugins/*/plugin.json", "agent-plugins/*/plugin.json")
+_DOC_MIRRORS = (
+    ("docs/agents/reference.md", _VER_LINE),
+    ("docs/reference/settings.md", _VER_LINE),
+    ("llms.txt", _VER_LINE),
+    ("docs/guides/overview.md", re.compile(r"^Tree version: `([^`]+)`", re.MULTILINE)),
+)
 
 
 def _quarter_from_yyyymmdd(date_int: int) -> int:
@@ -224,7 +234,8 @@ def _sync_embedded_version(path: Path, version: str) -> bool:
 
 
 def _part01_path(base: Path) -> Path:
-    return installer_root(base) / "bootstrap_parts" / "01.py"
+    preferred = base / "installer" / "bootstrap_parts" / "01.py"
+    return preferred if preferred.is_file() else installer_root(base) / "bootstrap_parts" / "01.py"
 
 
 def sync_version_files(root: Path, version: str) -> list[str]:
@@ -248,8 +259,6 @@ def sync_version_files(root: Path, version: str) -> list[str]:
         changed.append("bootstrap_parts/01.py")
     pkg_path = base / "package.json"
     if pkg_path.is_file():
-        import json
-
         pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
         if isinstance(pkg, dict) and pkg.get("version") != version:
             pkg["version"] = version
@@ -258,35 +267,60 @@ def sync_version_files(root: Path, version: str) -> list[str]:
     return changed
 
 
+def _first(base: Path, name: str) -> Path | None:
+    return next((base / p / name for p in ("harness/agent-plugins/chaos-engine", "agent-plugins/chaos-engine") if (base / p / name).is_file()), None)
+
+
+def version_mirror_defects(root: Path, *, value: str | None = None, require_bootstrap: bool = False) -> list[str]:
+    """Return defects for every present file mirroring root ``VERSION``."""
+    base = Path(root)
+    exp = read_version(base / "VERSION") if value is None else value
+    out: list[str] = []
+    for path, lbl, req in ((installer_entry(base, "bootstrap.py"), "_EMBEDDED_VERSION", require_bootstrap), (_part01_path(base), "bootstrap_parts/01.py _EMBEDDED_VERSION", False)):
+        if not path.is_file():
+            if req:
+                out.append(f"missing {path.name}: {path}")
+            continue
+        m = _EMBEDDED_RE.search(path.read_text(encoding="utf-8"))
+        if not m:
+            out.append(f"{path.name} is missing _EMBEDDED_VERSION")
+        elif m.group(1) != exp:
+            out.append(f"{lbl} {m.group(1)!r} != VERSION {exp!r}")
+    jpaths = [base / "package.json", *(base / r for r in _PLUGIN_JSONS), *(p for g in _PLUGIN_GLOBS for p in sorted(base.glob(g)))]
+    for p in dict.fromkeys(jpaths):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(base).as_posix()
+        try:
+            got = json.loads(p.read_text(encoding="utf-8"))
+            got = got.get("version") if isinstance(got, dict) else None
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            out.append(f"{rel} invalid JSON: {exc}")
+            continue
+        if got != exp:
+            out.append(f"{rel} version {got!r} != VERSION {exp!r}")
+    if (cl := _first(base, "CHANGELOG.md")):
+        h = f"## {exp}"
+        if not any(ln == h or ln.startswith(h + " ") for ln in cl.read_text(encoding="utf-8").splitlines()):
+            out.append(f"{cl.relative_to(base).as_posix()} missing '{h}'")
+    if (cm := _first(base, "COMPATIBILITY.md")) and not re.search(rf"(?<![0-9]){re.escape(exp)}(?![0-9]|\.\d)", cm.read_text(encoding="utf-8")):
+        out.append(f"{cm.relative_to(base).as_posix()} missing VERSION {exp}")
+    for rel, pat in _DOC_MIRRORS:
+        if (p := base / rel).is_file():
+            m = pat.search(p.read_text(encoding="utf-8"))
+            if (got := m.group(1) if m else None) != exp:
+                out.append(f"{rel} version {got!r} != VERSION {exp!r}")
+    return out
+
+
 def check_tree(root: Path) -> str:
-    """Validate ``VERSION`` and require it to equal ``_EMBEDDED_VERSION`` and ``package.json``."""
+    """Validate ``VERSION`` and require every present version mirror to match."""
     base = Path(root)
     value = read_version(base / "VERSION")
-    future = future_version_error(value)
-    if future:
+    if (future := future_version_error(value)):
         raise ValueError(future)
-    embedded = embedded_version(base)
-    if embedded != value:
-        raise ValueError(
-            f"_EMBEDDED_VERSION {embedded!r} != VERSION {value!r}"
-        )
-    part01 = _part01_path(base)
-    if part01.is_file():
-        match = _EMBEDDED_RE.search(part01.read_text(encoding="utf-8"))
-        if match is None:
-            raise ValueError("bootstrap_parts/01.py is missing _EMBEDDED_VERSION")
-        if match.group(1) != value:
-            raise ValueError(
-                f"bootstrap_parts/01.py _EMBEDDED_VERSION {match.group(1)!r} != VERSION {value!r}"
-            )
-    pkg_path = base / "package.json"
-    if pkg_path.is_file():
-        import json
-
-        pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
-        pkg_ver = pkg.get("version") if isinstance(pkg, dict) else None
-        if pkg_ver != value:
-            raise ValueError(f"package.json version {pkg_ver!r} != VERSION {value!r}")
+    if (defects := version_mirror_defects(base, value=value, require_bootstrap=True)):
+        raise ValueError("; ".join(defects))
     return value
 
 

@@ -24,7 +24,8 @@ def _run_git(*argv: str) -> None: subprocess.run([GIT, *argv], check=True, captu
 
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
-    return "".join([_r(path), *(_r(item) for item in (sorted(parts.glob("*.py")) if parts.is_dir() else ()))])
+    extra = sorted((path.parent / "guard_policies").glob("*.py")) if path.stem == "guard" and (path.parent / "guard_policies").is_dir() else []
+    return "".join([_r(path), *(_r(item) for item in (sorted(parts.glob("*.py")) if parts.is_dir() else ())), *(_r(item) for item in extra)])
 
 
 def load(name: str, path: Path):
