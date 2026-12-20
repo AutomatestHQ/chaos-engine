@@ -13,6 +13,7 @@ import contextlib
 import errno
 import json
 import os
+import re
 import secrets
 import socket
 import threading
@@ -25,6 +26,7 @@ from runtime.mcp_cli_config import load_merged_servers, server_entry_scope, vali
 from runtime.mcp_cli_transport import open_client
 
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
+_ASCII_DIGITS = re.compile(r"^[0-9]+$")
 
 
 def session_dir(project: Path) -> Path:
@@ -36,45 +38,67 @@ def lease_path(project: Path, name: str) -> Path:
     return session_dir(project) / f"{safe}.json"
 
 
+def _ensure_session_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":
+        with contextlib.suppress(OSError):
+            os.chmod(path, 0o700)
+
+
 def _write_lease(path: Path, payload: dict) -> None:
+    _ensure_session_dir(path.parent)
     atomic_io.atomic_write_json(path, payload, indent=None)
     if os.name != "nt":
         with contextlib.suppress(OSError):
             os.chmod(path, 0o600)
 
 
-def _pid_alive(pid: object) -> bool:
+def _pid_alive(pid: object, expected_token: str = "") -> bool:
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         return False
-    if os.name == "nt":
-        if hasattr(proc_utils, "pid_alive"):
-            return bool(proc_utils.pid_alive(pid))
-        return True
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
+    if not proc_utils.pid_alive(pid):
         return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
+    if expected_token:
+        current = proc_utils.pid_start_token(pid)
+        if current and current != expected_token:
+            return False
     return True
 
 
+def _lease_alive(lease: dict) -> bool:
+    return _pid_alive(lease.get("pid"), str(lease.get("pid_start_token") or ""))
+
+
+def _lock_owner_alive(lock_path: Path, stale_sec: float) -> bool:
+    try:
+        raw = lock_path.read_text(encoding="utf-8").strip()
+        age = time.time() - lock_path.stat().st_mtime
+    except OSError:
+        return False
+    pid_txt, _, tok = raw.partition(":")
+    if pid_txt.isdigit() and _pid_alive(int(pid_txt), tok):
+        return True
+    return age < max(2.0, min(stale_sec, 30.0)) and not pid_txt.isdigit()
+
+
 def _acquire_spawn_lock(lock_path: Path, stale_sec: float) -> int | None:
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_session_dir(lock_path.parent)
     for _ in range(2):
         try:
             fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            try:
-                if time.time() - lock_path.stat().st_mtime > stale_sec:
-                    lock_path.unlink(missing_ok=True)
+            if not _lock_owner_alive(lock_path, stale_sec):
+                try:
+                    raw = lock_path.read_text(encoding="utf-8").strip()
+                    pid_txt, _, tok = raw.partition(":")
+                    if not (pid_txt.isdigit() and _pid_alive(int(pid_txt), tok)):
+                        lock_path.unlink(missing_ok=True)
+                        continue
+                except OSError:
                     continue
-            except OSError:
-                continue
             return None
-        os.write(fd, str(os.getpid()).encode("ascii"))
+        owner_tok = proc_utils.pid_start_token(os.getpid())
+        os.write(fd, f"{os.getpid()}:{owner_tok}".encode("utf-8"))
         return fd
     return None
 
@@ -119,21 +143,30 @@ def serve_lease(project: Path, name: str) -> int:
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
             supplied = self.headers.get("X-CE-MCP-Token", "")
-            if not secrets.compare_digest(supplied, token):
+            if not secrets.compare_digest(supplied.encode("utf-8", "surrogateescape"), token.encode("utf-8")):
                 self.send_response(401)
                 self.end_headers()
                 return
-            raw_len = (self.headers.get("Content-Length") or "0").strip()
-            try:
-                length = int(raw_len)
-            except ValueError:
+            if self.headers.get("Transfer-Encoding"):
+                self._reply(400, {"ok": False, "error": "Transfer-Encoding not supported"})
+                return
+            cl_headers = self.headers.get_all("Content-Length") or []
+            if len(cl_headers) > 1:
+                self._reply(400, {"ok": False, "error": "duplicate Content-Length"})
+                return
+            raw_len = (cl_headers[0] if cl_headers else "0").strip()
+            if not _ASCII_DIGITS.fullmatch(raw_len):
                 self._reply(400, {"ok": False, "error": "invalid Content-Length"})
                 return
+            length = int(raw_len)
             if length < 0 or length > MAX_REQUEST_BYTES:
                 self._reply(413, {"ok": False, "error": "request body exceeds limit"})
                 return
             try:
                 raw_body = self.rfile.read(length) if length else b"{}"
+                if length and len(raw_body) < length:
+                    self._reply(400, {"ok": False, "error": "truncated request body"})
+                    return
                 body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
             except (UnicodeDecodeError, json.JSONDecodeError):
                 self._reply(400, {"ok": False, "error": "invalid JSON body"})
@@ -143,9 +176,10 @@ def serve_lease(project: Path, name: str) -> int:
                 return
             with call_lock:
                 state["last"] = time.monotonic()
-                record = _read_lease(path) or {}
-                record["last_used_at"] = time.time()
-                _write_lease(path, record)
+                record = _read_lease(path)
+                if isinstance(record, dict) and record.get("pid") == os.getpid():
+                    record["last_used_at"] = time.time()
+                    _write_lease(path, record)
                 if body.get("method") == "shutdown":
                     payload = {"ok": True, "result": {"stopped": True}}
                     self._reply(200, payload)
@@ -174,6 +208,7 @@ def serve_lease(project: Path, name: str) -> int:
         path,
         {
             "pid": os.getpid(),
+            "pid_start_token": proc_utils.pid_start_token(os.getpid()),
             "port": port,
             "token": token,
             "started_at": time.time(),
@@ -238,6 +273,25 @@ def _spawn(project: Path, name: str) -> None:
     subprocess.Popen(command, **kwargs)  # nosec B603
 
 
+def _is_timeout_error(exc: BaseException) -> bool:
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return True
+    return isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, (TimeoutError, socket.timeout))
+
+
+def _http_error_detail(exc: urllib.error.HTTPError, fallback: str) -> str:
+    try:
+        raw = exc.read().decode("utf-8", "replace")
+        doc = json.loads(raw) if raw.strip() else {}
+        if isinstance(doc, dict) and doc.get("error"):
+            return str(doc["error"])
+        if raw.strip():
+            return raw.strip()
+    except (OSError, ValueError):
+        pass
+    return fallback
+
+
 def _is_connect_failure(exc: Exception) -> bool:
     if isinstance(exc, urllib.error.URLError):
         reason = exc.reason
@@ -256,20 +310,18 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
     timeout = float(params.get("timeout") or entry.get("callTimeoutSec") or 30)
     startup = int(entry.get("startupTimeoutSec") or 20)
     if lease is not None:
-        if not _pid_alive(lease.get("pid")):
+        if not _lease_alive(lease):
             path.unlink(missing_ok=True)
             lease = None
         else:
             try:
                 payload = _post(lease, {"method": method, "params": params}, timeout)
-            except (TimeoutError, socket.timeout) as exc:
-                raise TimeoutError(f"lease call timed out for {name}: {method}") from exc
             except urllib.error.HTTPError as exc:
-                raise RuntimeError(f"lease HTTP error {exc.code} for {name}") from exc
+                raise RuntimeError(_http_error_detail(exc, f"lease HTTP error {exc.code} for {name}")) from exc
             except Exception as exc:  # noqa: BLE001 - re-spawn only on dead/refused transport
-                if not _is_connect_failure(exc):
-                    raise
-                if _pid_alive(lease.get("pid")):
+                if _is_timeout_error(exc):
+                    raise TimeoutError(f"lease call timed out for {name}: {method}") from exc
+                if not _is_connect_failure(exc) or _lease_alive(lease):
                     raise
                 path.unlink(missing_ok=True)
             else:
@@ -280,7 +332,7 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
     try:
         if lock_fd is not None:
             fresh = _read_lease(path)
-            if fresh is None or not _pid_alive(fresh.get("pid")):
+            if fresh is None or not _lease_alive(fresh):
                 if fresh is not None:
                     path.unlink(missing_ok=True)
                 _spawn(project, name)
@@ -288,20 +340,36 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
         while time.monotonic() < deadline:
             lease = _read_lease(path)
             if lease and lease.get("port") and lease.get("token"):
-                if not _pid_alive(lease.get("pid")):
+                if not _lease_alive(lease):
                     path.unlink(missing_ok=True)
+                    if lock_fd is None:
+                        lock_fd = _acquire_spawn_lock(lock_path, stale_sec=max(10.0, float(startup)))
+                        if lock_fd is not None:
+                            _spawn(project, name)
                     time.sleep(0.05)
                     continue
                 try:
                     payload = _post(lease, {"method": method, "params": params}, timeout)
-                except (TimeoutError, socket.timeout) as exc:
-                    raise TimeoutError(f"lease call timed out for {name}: {method}") from exc
-                except Exception:
+                except urllib.error.HTTPError as exc:
+                    raise RuntimeError(_http_error_detail(exc, f"lease HTTP error {exc.code} for {name}")) from exc
+                except Exception as exc:  # noqa: BLE001 - retry only while server is finishing bind
+                    if _is_timeout_error(exc):
+                        raise TimeoutError(f"lease call timed out for {name}: {method}") from exc
+                    if not _is_connect_failure(exc):
+                        raise
                     time.sleep(0.05)
                     continue
                 if payload.get("ok"):
                     return payload.get("result")
                 raise RuntimeError(str(payload.get("error") or "lease call failed"))
+            if lock_fd is None:
+                lock_fd = _acquire_spawn_lock(lock_path, stale_sec=max(10.0, float(startup)))
+                if lock_fd is not None:
+                    fresh = _read_lease(path)
+                    if fresh is None or not _lease_alive(fresh):
+                        if fresh is not None:
+                            path.unlink(missing_ok=True)
+                        _spawn(project, name)
             time.sleep(0.05)
         raise TimeoutError(f"lease for {name} did not start")
     finally:
@@ -318,7 +386,7 @@ def lease_status(project: Path) -> list[dict]:
         lease = _read_lease(path)
         if not lease:
             continue
-        if not _pid_alive(lease.get("pid")):
+        if not _lease_alive(lease):
             path.unlink(missing_ok=True)
             continue
         rows.append(
@@ -341,16 +409,17 @@ def stop_lease(project: Path, name: str) -> bool:
             path.unlink(missing_ok=True)
             continue
         pid = lease.get("pid")
-        if not _pid_alive(pid):
+        if not _lease_alive(lease):
             path.unlink(missing_ok=True)
             continue
         try:
             _post(lease, {"method": "shutdown", "params": {}}, 2)
         except Exception:
             if isinstance(pid, int):
-                proc_utils.terminate_process(pid, tree=False, timeout=0.5)
-        path.unlink(missing_ok=True)
-        stopped = True
+                proc_utils.terminate_process(pid, tree=True, timeout=0.5)
+        if not _lease_alive(lease):
+            path.unlink(missing_ok=True)
+            stopped = True
     return stopped
 
 

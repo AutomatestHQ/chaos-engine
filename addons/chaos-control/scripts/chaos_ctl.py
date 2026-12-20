@@ -4,14 +4,17 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
+import re
 import shutil
 import sys
 import urllib.parse
 from pathlib import Path
 
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{43}=$")
+ENV_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 GATEWAY_OPS = (
     "shaft.list_toolsets",
     "shaft.find_tools",
@@ -20,10 +23,26 @@ GATEWAY_OPS = (
 )
 
 
+def _is_loopback_host(host: str) -> bool:
+    h = host.strip().casefold().strip("[]")
+    if h == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped.is_loopback
+    return ip.is_loopback
+
+
 def preset_config(name: str) -> dict[str, object]:
     if name == "chaos-control":
         http_url = os.environ.get("CHAOS_CONTROL_HTTP_URL", "").strip()
         if http_url:
+            errs = validate_bind_url(http_url, bearer_env="CHAOS_MCP_BEARER_TOKEN")
+            if errs:
+                raise ValueError("; ".join(errs))
             return {
                 "transport": "http",
                 "url": http_url,
@@ -61,21 +80,29 @@ def preset_config(name: str) -> dict[str, object]:
 
 def validate_bind_url(url: str, *, spki_pin: str = "", bearer_env: str = "") -> list[str]:
     errors: list[str] = []
-    parsed = urllib.parse.urlparse(url.strip())
-    host = (parsed.hostname or "").strip().casefold()
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+        host = (parsed.hostname or "").strip().casefold()
+    except ValueError:
+        return [f"invalid endpoint URL: {url!r}"]
     if parsed.scheme not in {"http", "https"} or not host:
         return [f"invalid endpoint URL: {url!r}"]
-    if parsed.scheme == "http" and host not in LOOPBACK_HOSTS:
+    if parsed.username is not None or parsed.password is not None:
+        errors.append("URL userinfo refused in endpoint URL")
+    if parsed.scheme == "http" and not _is_loopback_host(host):
         errors.append(f"non-loopback HTTP bind refused without TLS/SPKI: {url}")
-    if parsed.scheme == "https" and host not in LOOPBACK_HOSTS and not spki_pin.strip():
-        errors.append(f"non-loopback HTTPS bind requires --spki-pin: {url}")
-    if bearer_env and not bearer_env.strip().isidentifier():
+    if parsed.scheme == "https" and not _is_loopback_host(host) and not SPKI_PIN_RE.fullmatch(spki_pin.strip()):
+        errors.append(f"non-loopback HTTPS bind requires valid --spki-pin (sha256/<44-char-b64>): {url}")
+    if spki_pin.strip() and not SPKI_PIN_RE.fullmatch(spki_pin.strip()):
+        errors.append("invalid --spki-pin format (expected sha256/<44-char-b64>)")
+    if bearer_env != "" and not ENV_IDENT_RE.fullmatch(bearer_env):
         errors.append(f"invalid bearer env var name: {bearer_env!r}")
     return errors
 
 
 def doctor_report() -> dict[str, object]:
-    binaries = {name: shutil.which(name) for name in ("shaft-mcp", "shaft-cli", "adb", "python3")}
+    runtime_bins = {name: shutil.which(name) for name in ("shaft-mcp", "shaft-cli", "adb")}
+    binaries = {**runtime_bins, "python3": shutil.which("python3")}
     return {
         "addon": "chaos-control",
         "maxApprovals": 1,
@@ -83,7 +110,7 @@ def doctor_report() -> dict[str, object]:
         "gatewayOps": list(GATEWAY_OPS),
         "loopbackOnlyDefault": True,
         "binaries": {k: bool(v) for k, v in binaries.items()},
-        "status": "ready" if any(binaries.values()) else "missing-runtime",
+        "status": "ready" if any(runtime_bins.values()) else "missing-runtime",
     }
 
 

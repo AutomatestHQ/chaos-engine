@@ -297,8 +297,7 @@ _SAFE_READONLY_FLAGS = frozenset({
     "--check", "--all", "--json", "--quiet", "-q", "--verbose", "-v",
     "--help", "-h", "--schedule-core", "--single-agent",
     "--include-untracked", "--host-parity", "--markdown", "--links",
-    "--mermaid", "--render", "--skill-doc", "--verify-no-stranded-tests",
-    "--total",
+    "--mermaid", "--render",
 })
 
 
@@ -346,6 +345,7 @@ def antigravity_parent_session_id(session_id: str = "", event: dict | None = Non
             return ""
 
     raw_meta_env = os.environ.get("ANTIGRAVITY_SOURCE_METADATA")
+    # Explicit "" acts as an unset override in callers/tests; whitespace-only fails closed.
     if raw_meta_env is not None and raw_meta_env != "":
         raw_meta = raw_meta_env.strip()
         if not raw_meta:
@@ -380,28 +380,40 @@ def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], 
     except (ValueError, OSError):
         return False
     args = [str(a).strip() for a in trailing_args if str(a).strip()]
+    if rel == ("scripts", "ci", "overlay_pre_push.py"):
+        return args == ["--skill-doc"]
+    if rel == ("scripts", "ci", "run_test_shard.py"):
+        seen_verify = False
+        seen_total = False
+        idx = 0
+        while idx < len(args):
+            tok = args[idx]
+            if tok == "--verify-no-stranded-tests" and not seen_verify:
+                seen_verify = True
+                idx += 1
+                continue
+            if tok == "--total" and not seen_total and idx + 1 < len(args):
+                val = args[idx + 1]
+                if not re.fullmatch(r"[0-9]+", val) or not (1 <= int(val) <= 64):
+                    return False
+                seen_total = True
+                idx += 2
+                continue
+            if tok.startswith("--total=") and not seen_total:
+                val = tok.split("=", 1)[1]
+                if not re.fullmatch(r"[0-9]+", val) or not (1 <= int(val) <= 64):
+                    return False
+                seen_total = True
+                idx += 1
+                continue
+            return False
+        return seen_verify
     for arg in args:
         flag = arg.split("=", 1)[0]
         if flag.startswith("-") and flag not in _SAFE_READONLY_FLAGS:
             # Reject argparse prefix abbreviations such as --wr/--wri/--writ and unknown flags.
             return False
     arg_set = set(args)
-    if rel == ("scripts", "ci", "overlay_pre_push.py"):
-        return arg_set == {"--skill-doc"}
-    if rel == ("scripts", "ci", "run_test_shard.py"):
-        if "--verify-no-stranded-tests" not in arg_set or "--shard" in arg_set:
-            return False
-        for i, tok in enumerate(args):
-            if tok == "--verify-no-stranded-tests":
-                continue
-            if tok == "--total" and i + 1 < len(args) and args[i + 1].isdigit():
-                continue
-            if tok.isdigit() and i > 0 and args[i - 1] == "--total":
-                continue
-            if tok.startswith("--total=") and tok.split("=", 1)[1].isdigit():
-                continue
-            return False
-        return True
     if rel in _READONLY_CI_SCRIPTS or rel in _NO_WRITE_CI_SCRIPTS:
         return True
     if rel in _FLAG_CHECK_CI_SCRIPTS:

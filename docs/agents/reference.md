@@ -112,7 +112,7 @@ Full text: [settings](../reference/settings.md).
 |`CE_OWNER_NAME`|user|value|`unset`|Expected owner comm…|[owner](../../harness/runtime/commit_identity.py#L193)|
 |`CE_SAME_ROOT_LIMIT`|user|value|`2`|Repeat threshold be…|[owner](../../harness/packs/java/maven_tools.py#L1491)|
 |`CHAOS_ALLOW_MAIN_PUSH`|user|opt-in|`unset`|Allows a direct pus…|[owner](../../harness/runtime/secret_guard.py#L988)|
-|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback H…|[owner](../../addons/chaos-control/scripts/chaos_ctl.py#L25)|
+|`CHAOS_CONTROL_HTTP_URL`|user|value|`unset`|Optional loopback H…|[owner](../../addons/chaos-control/scripts/chaos_ctl.py#L41)|
 |`CHAOS_ENGINE_ADDON_PATHS`|user|value|`unset`|Search path list fo…|[owner](../../harness/runtime/addon_catalog.py#L34)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|user|opt-in|`0`|Allow installing an…|[owner](../../installer/bootstrap_parts/05.py#L780)|
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|user|value|`unset`|Set to 1 to allow i…|[owner](../../installer/install_parts/06.py#L70)|
@@ -159,7 +159,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_OWNER_FINISH_GOAL`|user|value|`unset`|Goal string unlocki…|[owner](../../harness/runtime/task_ledger.py#L112)|
 |`CHAOS_ENGINE_PLAN_TASK`|user|value|`session`|Delegation plan tas…|[owner](../../harness/hooks/delegation_gate.py#L3481)|
 |`CHAOS_ENGINE_PLATFORM`|user|value|`unset`|Overrides process.p…|[owner](../../harness/hooks/launch.js#L244)|
-|`CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION`|user|value|`unset`|Playwright MCP pack…|[owner](../../harness/runtime/mcp_cli_config.py#L24)|
+|`CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION`|user|value|`unset`|Playwright MCP pack…|[owner](../../harness/runtime/mcp_cli_config.py#L28)|
 |`CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS`|user|value|`30`|Timeout in seconds…|[owner](../../harness/runtime/dependencies_parts/00.py#L87)|
 |`CHAOS_ENGINE_PROJECT_ROOT`|user|value|`unset`|Override the detect…|[owner](../../harness/hooks/reflection.py#L1330)|
 |`CHAOS_ENGINE_QUIET`|user|value|`unset`|Set to 1 to reduce…|[owner](../../installer/bootstrap_parts/00.py#L229)|

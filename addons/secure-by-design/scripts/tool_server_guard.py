@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import ast
 import errno
+import ipaddress
 import json
 import math
 import os
@@ -28,6 +29,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -453,27 +455,69 @@ def scan_python_tool_server(
                 node,
                 "Route registered via add_url_rule(); verify authentication middleware is enforced.",
             )
-        # CE-MCP-LEASE-001: non-loopback chaos-control/shaft --http bind literal in args/calls
-        if name in {"run", "Popen", "call", "check_call", "check_output", "add_argument"}:
-            lits = [
-                elt.value
-                for arg in node.args
-                for elt in (arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg])
-                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
-            ]
-            for idx, tok in enumerate(lits):
-                flag, eq, val = tok.partition("=")
-                if flag in {"--http", "--host", "--bind"}:
-                    target = val if eq else (lits[idx + 1] if idx + 1 < len(lits) else "")
-                    if any(target.startswith(h) or f"://{h}" in target for h in ("0.0.0.0", "::")):
+        # CE-MCP-LEASE-001: non-loopback chaos-control/shaft --http bind literal in args/keywords
+        if (name in {"run", "Popen", "call", "check_call", "check_output"} and owner in {"subprocess", None}) or (
+            name == "add_argument"
+        ):
+            def _is_unsafe_bind(raw_target: str) -> bool:
+                try:
+                    parsed = urllib.parse.urlparse(raw_target if "://" in raw_target else f"http://{raw_target}")
+                    host = (parsed.hostname or "").strip().casefold().strip("[]")
+                except ValueError:
+                    return False
+                if not host:
+                    return False
+                if host == "localhost":
+                    return False
+                try:
+                    ip = ipaddress.ip_address(host)
+                except ValueError:
+                    return False
+                if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+                    return not ip.ipv4_mapped.is_loopback
+                return not ip.is_loopback
+
+            seq_nodes: list[ast.AST] = []
+            for arg in node.args:
+                if isinstance(arg, (ast.List, ast.Tuple)):
+                    seq_nodes.extend(arg.elts)
+                else:
+                    seq_nodes.append(arg)
+            for kw in node.keywords:
+                if kw.arg == "args" and isinstance(kw.value, (ast.List, ast.Tuple)):
+                    seq_nodes.extend(kw.value.elts)
+            if name == "add_argument":
+                arg_vals = [e.value for e in seq_nodes if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+                if any(a in {"--http", "--host", "--bind"} for a in arg_vals):
+                    for kw in node.keywords:
+                        if kw.arg == "default" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            if _is_unsafe_bind(kw.value.value):
+                                add(
+                                    "CE-MCP-LEASE-001",
+                                    node,
+                                    f"Non-loopback MCP bind default {kw.value.value!r} without TLS/SPKI violates loopback-default lease policy.",
+                                )
+            else:
+                for idx, elt in enumerate(seq_nodes):
+                    if not (isinstance(elt, ast.Constant) and isinstance(elt.value, str)):
+                        continue
+                    flag, eq, val = elt.value.partition("=")
+                    if flag not in {"--http", "--host", "--bind"}:
+                        continue
+                    target = ""
+                    if eq:
+                        target = val
+                    elif idx + 1 < len(seq_nodes) and isinstance(seq_nodes[idx + 1], ast.Constant) and isinstance(seq_nodes[idx + 1].value, str):
+                        target = seq_nodes[idx + 1].value
+                    if target and _is_unsafe_bind(target):
                         add(
                             "CE-MCP-LEASE-001",
                             node,
                             f"Non-loopback MCP bind {target!r} without TLS/SPKI violates loopback-default lease policy.",
                         )
-        # CE-MCP-LEASE-001: unleased mutating shaft.call_tool / chaos-control dispatch
+        # CE-MCP-LEASE-001: unleased mutating shaft.call_tool / chaos_control.dispatch
         if name in {"call_tool", "dispatch"} and owner in {"shaft", "chaos_control"}:
-            has_lease = any(kw.arg in {"lease", "approval_lease", "lease_id"} for kw in node.keywords)
+            has_lease = any(kw.arg in {"lease", "approval_lease", "lease_id"} or kw.arg is None for kw in node.keywords)
             if not has_lease:
                 add(
                     "CE-MCP-LEASE-001",

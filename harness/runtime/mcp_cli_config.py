@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -15,7 +16,10 @@ DEFAULTS = {
     "callTimeoutSec": 30,
     "startupTimeoutSec": 20,
 }
-SECRET_RE = re.compile(r"(Bearer\s+(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:[\"',\s}]|$))\S+|sk-[A-Za-z0-9]|xoxb-|ghp_)")
+SECRET_RE = re.compile(
+    r"(?i)(Bearer(?:\s+|\\[tnr])+(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:\"|$))\S+|sk-[A-Za-z0-9]|xoxb-|ghp_)"
+)
+SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{43}=$")
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PROXY_MARKERS = ("proxy", "host-invoke", "host_invoke", "ft launch")
 
@@ -178,39 +182,71 @@ def _proxy_errors(entry: dict) -> list[str]:
     return []
 
 
+def _is_loopback_host(host: str) -> bool:
+    h = host.strip().casefold().strip("[]")
+    if h == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped.is_loopback
+    return ip.is_loopback
+
+
+def _check_bind_target(raw_target: str, spki_pin: str, label: str) -> list[str]:
+    try:
+        parsed = urllib.parse.urlparse(raw_target if "://" in raw_target else f"http://{raw_target}")
+        host = (parsed.hostname or "").strip().casefold()
+    except ValueError:
+        return [f"invalid {label}: {raw_target}"]
+    if not host:
+        return [f"invalid {label}: {raw_target or 'unset'}"]
+    if parsed.username is not None or parsed.password is not None:
+        return [f"URL userinfo refused in {label}"]
+    if parsed.scheme in {"http", "ws"}:
+        if not _is_loopback_host(host):
+            return [f"non-loopback HTTP/WS {label} refused without TLS/SPKI: {raw_target}"]
+        return []
+    if parsed.scheme in {"https", "wss"}:
+        if not _is_loopback_host(host) and not SPKI_PIN_RE.fullmatch(spki_pin):
+            return [f"non-loopback HTTPS/WSS {label} requires valid spkiPin (sha256/<44-char-b64>): {raw_target}"]
+        return []
+    return [f"unsupported {label} scheme {parsed.scheme!r}: {raw_target}"]
+
+
 def _loopback_and_bearer_errors(name: str, entry: dict, *, scope: str) -> list[str]:
     errs: list[str] = []
-    guarded = entry.get("loopbackOnly") is True or str(name).casefold() in {"chaos-control", "shaft-mcp"}
+    guarded = entry.get("loopbackOnly") is True or str(name).strip().casefold() in {
+        "chaos-control",
+        "chaos_control",
+        "shaft-mcp",
+        "shaft_mcp",
+    }
     if not guarded:
         return errs
+    spki_pin = str(entry.get("spkiPin") or "").strip()
+    if spki_pin and not SPKI_PIN_RE.fullmatch(spki_pin):
+        errs.append("spkiPin must match sha256/<44-char-base64>")
     args = [str(a) for a in (entry.get("args") or [])]
     for idx, tok in enumerate(args):
         flag, eq, val = tok.partition("=")
         if flag in _NON_LOOPBACK_FLAGS:
             raw_target = val if eq else (args[idx + 1] if idx + 1 < len(args) else "")
             if raw_target and not raw_target.startswith("-"):
-                parsed = urllib.parse.urlparse(raw_target if "://" in raw_target else f"http://{raw_target}")
-                host = (parsed.hostname or "").strip().casefold()
-                if parsed.scheme == "http" and host not in _LOOPBACK_HOSTS:
-                    errs.append(f"non-loopback HTTP bind refused without TLS/SPKI: {raw_target}")
-                elif parsed.scheme == "https" and host not in _LOOPBACK_HOSTS and not str(entry.get("spkiPin") or "").strip():
-                    errs.append(f"non-loopback HTTPS bind requires spkiPin: {raw_target}")
+                errs.extend(_check_bind_target(raw_target, spki_pin, "bind"))
     if str(entry.get("transport") or ("http" if entry.get("url") else "stdio")) in {"http", "https"}:
         url = str(entry.get("url") or "").strip()
-        parsed = urllib.parse.urlparse(url)
-        host = (parsed.hostname or "").strip().casefold()
-        if parsed.scheme not in {"http", "https"} or not host:
-            errs.append(f"invalid HTTP MCP URL: {url or 'unset'}")
-        elif parsed.scheme == "http" and host not in _LOOPBACK_HOSTS:
-            errs.append(f"non-loopback HTTP endpoint refused without TLS/SPKI: {url}")
-        elif parsed.scheme == "https" and host not in _LOOPBACK_HOSTS and not str(entry.get("spkiPin") or "").strip():
-            errs.append(f"non-loopback HTTPS endpoint requires spkiPin: {url}")
+        errs.extend(_check_bind_target(url, spki_pin, "endpoint"))
         headers = entry.get("headers") if isinstance(entry.get("headers"), dict) else {}
-        auth = next((str(v).strip() for k, v in headers.items() if str(k).casefold() == "authorization"), "")
-        if not auth.startswith("Bearer "):
+        auth_vals = [str(v).strip() for k, v in headers.items() if str(k).casefold() == "authorization"]
+        if len(auth_vals) > 1:
+            errs.append("duplicate Authorization headers refused")
+        elif not auth_vals or not auth_vals[0].startswith("Bearer "):
             errs.append("HTTP chaos-control/shaft-mcp endpoint requires Authorization: Bearer header")
         else:
-            tok = auth[7:].strip()
+            tok = auth_vals[0][7:].strip()
             if not ENV_RE.fullmatch(tok) and (scope == "project" or len(tok) < 16):
                 errs.append("Bearer token must be ${ENV} or >= 16 chars (user scope only)")
     return errs

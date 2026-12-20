@@ -6,7 +6,7 @@ license: MIT
 
 # ChaosControl Live-Session Router
 
-Load **one** sub-skill below. Prefer CLI fast paths when healthy; use stateful MCP leases (`tool.py mcp --preset chaos-control` or `--preset shaft-mcp` with `SHAFT_MCP_TOOLSETS=gateway`) only for persistent sessions.
+Load **one** sub-skill below. Prefer CLI fast paths when healthy; use stateful MCP leases (`tool.py mcp add chaos-control --preset chaos-control` or `tool.py mcp add shaft-mcp --preset shaft-mcp` with `SHAFT_MCP_TOOLSETS=gateway`) only for persistent sessions.
 
 ## Guardrails
 

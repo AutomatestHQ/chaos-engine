@@ -233,19 +233,34 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
 
     # Reject non-loopback HTTP, missing spkiPin on remote HTTPS, missing/short bearer, and wildcard CLI args
     assert any("non-loopback HTTP" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://0.0.0.0:8787/mcp", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project"))
-    assert any("spkiPin" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "https://remote.example:8787/mcp", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project"))
-    assert any("spkiPin" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "https", "url": "https://remote.example:8787/mcp", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project"))
-    assert mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "https://remote.example:8787/mcp", "spkiPin": "sha256/abc", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project") == []
-    assert any("literal secrets" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}leaked"}}, scope="project"))
-    assert any("literal secrets" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer literal_token_123456"}}, scope="project"))
+    valid_pin = "sha256/" + "A" * 43 + "="
+    assert any("spkiPin" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "https://remote.example:8787/mcp", "spkiPin": "sha256/abc", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project"))
+    assert mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "https://remote.example:8787/mcp", "spkiPin": valid_pin, "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project") == []
+    assert mcp_cli_config.validate_server_entry("shaft_mcp", {"transport": "http", "url": "http://0.0.0.0:8787/mcp", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project")
+    assert any("duplicate Authorization" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"authorization": "Bearer " + "a" * 16, "Authorization": "Bearer short"}}, scope="user"))
+    assert any("userinfo" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://u:p@127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer ${CHAOS_MCP_BEARER_TOKEN}"}}, scope="project"))
+    assert any("non-loopback HTTP/WS" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "stdio", "command": "python3", "args": ["--http", "ws://0.0.0.0:8787"]}, scope="project"))
+    for bad_secret in (
+        "Bearer ${CHAOS_MCP_BEARER_TOKEN}leaked",
+        "Bearer ${CHAOS_MCP_BEARER_TOKEN} secret123",
+        "Bearer ${CHAOS_MCP_BEARER_TOKEN},secret123",
+        "bearer secret123456",
+        "Bearer\tsecret123456",
+        "Bearer literal_token_123456",
+    ):
+        assert any("literal secrets" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": bad_secret}}, scope="project")), bad_secret
     assert any("Bearer" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp"}, scope="user"))
     assert any("16 chars" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer short"}}, scope="user"))
-    assert any("non-loopback HTTP bind" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "stdio", "command": "python3", "args": ["--http", "0.0.0.0:8787"]}, scope="project"))
+    assert any("non-loopback HTTP/WS bind" in e for e in mcp_cli_config.validate_server_entry("chaos-control", {"transport": "stdio", "command": "python3", "args": ["--http", "0.0.0.0:8787"]}, scope="project"))
 
-    # Transport _read_loop: malformed, negative, oversized, and truncated Content-Length fail fast (no hang)
+    # Transport _read_loop: malformed, negative, oversized, duplicate, reordered, and truncated Content-Length fail fast
     for label, stream_bytes, needle in (
         ("bad_int", b"Content-Length: nope\r\n\r\n", "invalid Content-Length"),
-        ("negative", b"Content-Length: -5\r\n\r\n", "out of bounds"),
+        ("plus_int", b"Content-Length: +5\r\n\r\n", "invalid Content-Length"),
+        ("under_int", b"Content-Length: 1_0\r\n\r\n", "invalid Content-Length"),
+        ("negative", b"Content-Length: -5\r\n\r\n", "invalid Content-Length"),
+        ("dup_cl", b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}", "duplicate Content-Length"),
+        ("missing_cl", b"Content-Type: application/json\r\n\r\n{}", "missing Content-Length"),
         ("oversized", f"Content-Length: {mcp_cli_transport.MAX_FRAME_BYTES + 1}\r\n\r\n".encode(), "out of bounds"),
         ("truncated", b"Content-Length: 50\r\n\r\nshort", "truncated MCP frame"),
     ):
@@ -256,12 +271,19 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
         c._read_loop()
         assert needle in c._reader_error, (label, c._reader_error)
         assert c._queue.get_nowait() == b""
+    c_reord = object.__new__(mcp_cli_transport.StdioMcpClient)
+    c_reord.proc = type("P", (), {"stdout": io.BytesIO(b"Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")})()
+    c_reord._queue = queue.Queue()
+    c_reord._reader_error = ""
+    c_reord._read_loop()
+    assert c_reord._reader_error == "" and c_reord._queue.get_nowait() == b"{}"
 
-    # Lease: 0o600 perms, dead PID cleanup in status/stop, no duplicate spawn on alive timeout
+    # Lease: 0o600 perms, dead PID cleanup, no duplicate spawn on URLError(TimeoutError), cold-start HTTPError(500) fails immediately
     lp = mcp_cli_lease.lease_path(tmp_path, "dead")
     mcp_cli_lease._write_lease(lp, {"pid": 99999999, "port": 1, "token": "t", "idle_timeout_sec": 10})
     if os.name != "nt":
         assert stat.S_IMODE(lp.stat().st_mode) == 0o600
+        assert stat.S_IMODE(lp.parent.stat().st_mode) == 0o700
     assert mcp_cli_lease.lease_status(tmp_path) == []
     assert not lp.exists()
     mcp_cli_lease._write_lease(lp, {"pid": 99999999, "port": 1, "token": "t", "idle_timeout_sec": 10})
@@ -271,16 +293,29 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     mcp_cli_lease._write_lease(alive_lp, {"pid": os.getpid(), "port": 1, "token": "t", "idle_timeout_sec": 10})
     spawned: list[str] = []
     monkeypatch.setattr(mcp_cli_lease, "_spawn", lambda *_a: spawned.append("spawn"))
-    monkeypatch.setattr(mcp_cli_lease, "_post", lambda *_a, **_k: (_ for _ in ()).throw(socket.timeout("slow")))
+    monkeypatch.setattr(mcp_cli_lease, "_post", lambda *_a, **_k: (_ for _ in ()).throw(urllib.error.URLError(socket.timeout("slow"))))
     with pytest.raises(TimeoutError):
         mcp_cli_lease.call_via_lease(tmp_path, "alive", {"callTimeoutSec": 1}, "tools/call", {})
     assert spawned == []
+    # Cold-start HTTPError(500) must raise RuntimeError with JSON detail on first call (never loop)
+    calls = 0
+    def _boom_500(*_a, **_k):
+        nonlocal calls
+        calls += 1
+        raise urllib.error.HTTPError("http://127.0.0.1:1/", 500, "err", {}, io.BytesIO(b'{"ok":false,"error":"tool-boom"}'))
+    cold_lp = mcp_cli_lease.lease_path(tmp_path, "cold")
+    monkeypatch.setattr(mcp_cli_lease, "_spawn", lambda *_a: mcp_cli_lease._write_lease(cold_lp, {"pid": os.getpid(), "port": 1, "token": "t", "idle_timeout_sec": 10}))
+    monkeypatch.setattr(mcp_cli_lease, "_post", _boom_500)
+    with pytest.raises(RuntimeError, match="tool-boom"):
+        mcp_cli_lease.call_via_lease(tmp_path, "cold", {"callTimeoutSec": 1, "startupTimeoutSec": 2}, "tools/call", {})
+    assert calls == 1
 
-    # Add-on pack chaos-control CLI smoke
+    # Add-on pack chaos-control CLI smoke (incl. malformed IPv6 URL)
     ctl = ROOT / "addons" / "chaos-control" / "scripts" / "chaos_ctl.py"
     doc = subprocess.run([sys.executable, str(ctl), "doctor", "--json"], capture_output=True, text=True, check=False)
     assert doc.returncode == 0 and json.loads(doc.stdout)["maxApprovals"] == 1
     assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://0.0.0.0:8787/mcp"], capture_output=True, text=True, check=False).returncode == 1
+    assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://[bad"], capture_output=True, text=True, check=False).returncode == 1
     assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://127.0.0.1:8787/mcp"], capture_output=True, text=True, check=False).returncode == 0
     assert len(json.loads(subprocess.check_output([sys.executable, str(ctl), "skills"], text=True))["skills"]) == 5
 

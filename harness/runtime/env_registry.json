@@ -1193,7 +1193,7 @@
       "optin": "value",
       "effect": "Playwright MCP package version. Default 0.0.28.",
       "read_at": [
-        "harness/runtime/mcp_cli_config.py:23"
+        "harness/runtime/mcp_cli_config.py:28"
       ],
       "since": "unknown"
     },
@@ -1206,8 +1206,8 @@
       "optin": "value",
       "effect": "Optional loopback HTTP (or SPKI-pinned HTTPS) ChaosControl MCP URL overriding stdio default.",
       "read_at": [
-        "addons/chaos-control/scripts/chaos_ctl.py:25",
-        "harness/runtime/mcp_cli_config.py:37"
+        "addons/chaos-control/scripts/chaos_ctl.py:41",
+        "harness/runtime/mcp_cli_config.py:41"
       ],
       "since": "unknown"
     },
