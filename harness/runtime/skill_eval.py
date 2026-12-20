@@ -147,5 +147,8 @@ def main_skill_eval(argv: list[str] | None = None) -> int:
     return 0 if rep["ok"] else 1
 
 
+main = main_skill_eval
+
+
 if __name__ == "__main__":
     raise SystemExit(main_skill_eval())

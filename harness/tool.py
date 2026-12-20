@@ -1442,7 +1442,9 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "hooks":
         from runtime.hooks_cli import main as hooks_main
         return hooks_main(arguments)
-    if tool == "brain":
+    if tool == "brain" and arguments[:1] == ["skill-eval"]:
+        tool, arguments = "skill-eval", arguments[1:]
+    elif tool == "brain":
         from runtime.brain_cli import main as brain_main
         return brain_main(arguments)
     if tool in {"catalog", "state-path"}:
@@ -1497,8 +1499,8 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "retrieve" and ("--store=skills" in arguments or any(arguments[i] == "--store" and i + 1 < len(arguments) and arguments[i + 1] == "skills" for i in range(len(arguments)))):
         from runtime.skill_brain_index import main_retrieve_skills
         return main_retrieve_skills(arguments)
-    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze"}:
-        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py"}[tool]
+    if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze", "worktree", "pr-attest", "ideate", "skill-eval"}:
+        mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py", "worktree": "worktree_lease.py", "pr-attest": "pr_attest.py", "ideate": "ideate.py", "skill-eval": "skill_eval.py"}[tool]
         path = runtime_module(installed_root, mod_name)
         if not path.is_file():
             print(f"{mod_name} missing from installed core", file=sys.stderr)
