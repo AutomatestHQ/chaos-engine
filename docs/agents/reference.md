@@ -134,7 +134,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_DEBUG`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/06.py#L21)|
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|user|opt-in|`unset`|Set to 1, with the…|[owner](../../harness/runtime/draft_skill_pr.py#L39)|
 |`CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL`|user|opt-in|`0`|When 1, true, yes,…|[owner](../../harness/runtime/plan_gate.py#L25)|
-|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy val…|[owner](../../harness/hooks/guard_parts/02.py#L1887)|
+|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy val…|[owner](../../harness/hooks/guard_parts/02.py#L1789)|
 |`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Override delivery e…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L449)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|user|value|``|Root directory of a…|[owner](../../harness/runtime/chaosbrain_heal.py#L755)|
 |`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/00.py#L1369)|
@@ -285,7 +285,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1748)|
 |`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1740)|
 |`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1730)|
-|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L2047)|
+|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1862)|
 |`CE_STOP_COMPLETE`|Stop passed all gates.|[owner](../../harness/hooks/kernel_parts/00.py#L1749)|
 |`CE_STOP_INCOMPLETE`|Stop gate incomplete.|[owner](../../harness/hooks/kernel_parts/01.py#L471)|
 |`CE_TERMINAL_REPLAY`|Replayed terminal event.|[owner](../../harness/hooks/kernel_parts/01.py#L388)|

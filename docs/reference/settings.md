@@ -63,7 +63,7 @@ Bool catalog rows and env rows marked opt-in or opt-out. `opt-out` means the def
 | `CHAOS_ENGINE_COMPACT_REACK` | opt-in | `0` |  | `CHAOS_ENGINE_COMPACT_REACK` | Set to 1 to reset entrypoint ack on duplicate SessionStart (compaction). | [owner](../../harness/hooks/lifecycle.py#L873) |
 | `CHAOS_ENGINE_DRAFT_SKILL_PRS` | opt-in | `unset` |  | `CHAOS_ENGINE_DRAFT_SKILL_PRS` | Set to 1, with the CLI opt-in, to allow a draft skill pull request. | [owner](../../harness/runtime/draft_skill_pr.py#L39) |
 | `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | opt-in | `0` |  | `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | When 1, true, yes, or on, a stateful write is denied until the current plan revision is approved with a one-use owner code. Default stays off. | [owner](../../harness/runtime/plan_gate.py#L25) |
-| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | opt-in | `unset` |  | `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1887) |
+| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | opt-in | `unset` |  | `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1789) |
 | `CHAOS_ENGINE_EXECUTION_MODE` | opt-in | `single` |  | `CHAOS_ENGINE_EXECUTION_MODE` | Override delivery execution mode (single default allows direct edits; orchestrated requires delegation receipt). | [owner](../../harness/hooks/delegation_gate_parts/01.py#L449) |
 | `CHAOS_ENGINE_FORCE_PATH_DIRS` | opt-in | `unset` |  | `CHAOS_ENGINE_FORCE_PATH_DIRS` | Set to 1 to treat the Homebrew and ~/.local/bin directories as present for the macOS PATH prepend. | [owner](../../harness/hooks/launch.js#L246) |
 | `CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER` | opt-in | `unset` |  | `CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER` | Set to 1 to extract Graphify without clustering. | [owner](../../harness/runtime/stores_parts/01.py#L497) |
@@ -233,7 +233,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_DEBUG` | user | str | `unset` |  | value | Set to 1 to enable verbose installer debug diagnostics. | [owner](../../installer/bootstrap_parts/06.py#L21) |
 | `CHAOS_ENGINE_DRAFT_SKILL_PRS` | user | str | `unset` |  | opt-in | Set to 1, with the CLI opt-in, to allow a draft skill pull request. | [owner](../../harness/runtime/draft_skill_pr.py#L39) |
 | `CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL` | user | str | `0` | 0, 1, true, yes, on | opt-in | When 1, true, yes, or on, a stateful write is denied until the current plan revision is approved with a one-use owner code. Default stays off. | [owner](../../harness/runtime/plan_gate.py#L25) |
-| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | user | str | `unset` |  | opt-in | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1887) |
+| `CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT` | user | str | `unset` |  | opt-in | Set to a truthy value to require a research receipt before mutation. | [owner](../../harness/hooks/guard_parts/02.py#L1789) |
 | `CHAOS_ENGINE_EXECUTION_MODE` | user | str | `single` | single, orchestrated | opt-in | Override delivery execution mode (single default allows direct edits; orchestrated requires delegation receipt). | [owner](../../harness/hooks/delegation_gate_parts/01.py#L449) |
 | `CHAOS_ENGINE_EXTERNAL_BRAIN` | user | string | `` | directory path | value | Root directory of an external shared ecosystem brain (checked against manifest.json excludedPaths and hrsd-* firewall before confirmed retrospective writeback). | [owner](../../harness/runtime/chaosbrain_heal.py#L755) |
 | `CHAOS_ENGINE_FILE_ISSUE` | user | str | `unset` |  | value | Set to 1 to enable automatic GitHub issue filing on failure. | [owner](../../installer/bootstrap_parts/00.py#L1369) |
@@ -304,7 +304,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_EVIDENCE_BRANCH` | maint | str | `unset` |  | value | Override branch name recorded in mobile_retro evidence. | [owner](../../harness/runtime/mobile_retro.py#L63) |
 | `CHAOS_ENGINE_EVIDENCE_BUILD_ID` | maint | str | `unset` |  | value | Override build id recorded in mobile_retro evidence. | [owner](../../harness/runtime/mobile_retro.py#L57) |
 | `CHAOS_ENGINE_FORCE` | maint | str | `unset` |  | value | Set to 1 to force overwrite/sync operations. | [owner](../../installer/bootstrap_parts/04.py#L477) |
-| `CHAOS_ENGINE_GRAPHIFY_OUT` | maint | str | `unset` |  | value | Override path to the Graphify output directory. | [owner](../../harness/hooks/retrieve_justification_parts/00.py#L456) |
+| `CHAOS_ENGINE_GRAPHIFY_OUT` | maint | str | `unset` |  | value | Override path to the Graphify output directory. | [owner](../../harness/hooks/retrieve_justification_parts/00.py#L409) |
 | `CHAOS_ENGINE_HOOK_LATENCY_N` | maint | str | `30` |  | value | Sample count for scripts/ci/hook_latency.py. | [owner](../../scripts/ci/hook_latency.py#L322) |
 | `CHAOS_ENGINE_INSTALL_URL` | maint | str | `unset` |  | value | Override installer download URL in install.sh. | [owner](../../install.sh#L247) |
 | `CHAOS_ENGINE_JOBS_DIR` | maint | str | `unset` |  | value | Override directory storing durable job state. | [owner](../../harness/runtime/jobs.py#L16) |
@@ -365,7 +365,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_PARENT_SESSION_ID` | Parent session identifier inherited by delegated subagent hooks when the child session ID lacks an inline :agent: suffix. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/delegation_gate_parts/00.py#L335) |
 | `CHAOS_ENGINE_PLAN_` | Prefix for CHAOS_ENGINE_PLAN_* terminal/pane env vars forwarded across hook_daemon (#903). | Set by the harness, not an owner switch. | [owner](../../harness/hooks/hook_daemon.py#L40) |
 | `CHAOS_ENGINE_PROJECT_DIR` | Preserves caller project root when tool.py retrieve delegates to the shared user-layer payload (#701). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/repo_layout.py#L276) |
-| `CHAOS_ENGINE_PROTECTED_CHECKOUTS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/guard_parts/03.py#L1601) |
+| `CHAOS_ENGINE_PROTECTED_CHECKOUTS` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/guard_parts/03.py#L1436) |
 | `CHAOS_ENGINE_PROTECTED_GROK_HOME` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/grok_lean_config.py#L436) |
 | `CHAOS_ENGINE_PROTECTED_GROK_HOME_LOG` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/grok_lean_config.py#L450) |
 | `CHAOS_ENGINE_PYTHON_PROBE_ONLY` | see read site | Set by the harness, not an owner switch. | [owner](../../install.ps1#L1362) |
@@ -374,7 +374,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_RESOLVE_ONLY` | see read site | Set by the harness, not an owner switch. | [owner](../../install.ps1#L1250) |
 | `CHAOS_ENGINE_RETRIEVE` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/tool.py#L1152) |
 | `CHAOS_ENGINE_RUN_RECEIPT` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/session_token_usage.py#L304) |
-| `CHAOS_ENGINE_SCRATCH_DIR` | Extra scratch directory outside the repo exempt from Graphify impact receipts. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/retrieve_justification_parts/01.py#L455) |
+| `CHAOS_ENGINE_SCRATCH_DIR` | Extra scratch directory outside the repo exempt from Graphify impact receipts. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/retrieve_justification_parts/01.py#L411) |
 | `CHAOS_ENGINE_SESSION_ID` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/session_identity.py#L180) |
 | `CHAOS_ENGINE_SESSION_WORKTREE` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/session_logs.py#L31) |
 | `CHAOS_ENGINE_STATE_DIR` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/user_paths.py#L86) |

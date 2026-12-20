@@ -19,42 +19,32 @@ walked up like `retrieve.project_root()`, and a graph with no project nodes
 fails open as `skipped(no-project-index)` (#6174). The ledger is the portable
 core; every host hook calls this module. Host adapters keep no second copy.
 """
-
 from __future__ import annotations
-
 import contextlib
 import hashlib
 import importlib.util
 import json
 import os
 import re
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 import subprocess  # nosec B404 - fixed git argv for worktree scope
 import sys
 import time
 from pathlib import Path
-
 if "_ce_load_module" not in globals():
     try:
         from hooks._part_loader import (
@@ -73,17 +63,11 @@ if "_ce_load_module" not in globals():
             load_optional as _ce_load_optional,
             safe_home as _ce_safe_home,
         )
-
-
-
 def _overlay_module(name: str) -> Path:
     """Prefer runtime/<name> at the tree root; fall back to a flat file."""
     tree = Path(__file__).resolve().parents[1]
     nested = tree / "runtime" / name
     return nested if nested.is_file() else tree / name
-
-
-
 STORES = frozenset({"mempalace", "graphify"})
 RECEIPT_NAME = ".chaos-engine-state/retrieve-justification.json"
 CITATION_LIMIT = 200
@@ -98,7 +82,6 @@ BLOCK_REASON = (
     "`python3 .chaos-engine/install.py repair --project . --component mempalace` "
     "or `--component graphify`. Do not auto-migrate ~/.mempalace."
 )
-
 _PATH = _LazyPattern(r"(?<![\w@])((?:[\w.-]+/)+[\w.-]+\.[\w.]+)")
 _SOURCE_LINE = _LazyPattern(r"(?m)^[ \t]*Source:\s*(\S+)")
 _READ_TOOLS = frozenset({"Read", "Grep", "Glob"})
@@ -187,15 +170,11 @@ BROAD_SEARCH_NOTE = (
     "Broad search recorded retrieveOwed for this session. Before stop, run "
     + RETRIEVE_COMMAND
 )
-
-
 def _norm(value: str) -> str:
     text = value.replace("\\", "/").strip()
     while text.startswith("./"):
         text = text[2:]
     return text
-
-
 def _index_payload() -> dict:
     here = Path(__file__).resolve()
     path = None
@@ -217,8 +196,6 @@ def _index_payload() -> dict:
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {}
     return payload if isinstance(payload, dict) else {}
-
-
 def harness_roots() -> tuple[tuple[str, ...], frozenset[str]]:
     """Harness roots and files from the generated index (fallback: built-in copy)."""
     payload = _index_payload()
@@ -229,8 +206,6 @@ def harness_roots() -> tuple[tuple[str, ...], frozenset[str]]:
     if not (isinstance(files, list) and all(isinstance(item, str) for item in files)):
         files = list(_FALLBACK_FILES)
     return tuple(roots), frozenset(files)
-
-
 def is_harness_path(path: str, project: Path | None = None) -> bool:
     """True for ChaosEngine harness paths: always readable, never gated."""
     wanted = _project_relative(project, path) if project is not None else _norm(path)
@@ -240,8 +215,6 @@ def is_harness_path(path: str, project: Path | None = None) -> bool:
     if wanted in files:
         return True
     return any(wanted == root.rstrip("/") or wanted.startswith(root) for root in roots)
-
-
 def project_root(start: Path | None = None) -> Path:
     """Same walk-up as `retrieve.project_root()`: citations are visible from subdirectories."""
     try:
@@ -276,8 +249,6 @@ def project_root(start: Path | None = None) -> Path:
             except OSError:
                 pass
     return here
-
-
 def _resolve_existing_ancestor_rj(path: Path) -> Path:
     probe = path
     tail: list[str] = []
@@ -294,8 +265,6 @@ def _resolve_existing_ancestor_rj(path: Path) -> Path:
     for part in reversed(tail):
         base = base / part
     return base
-
-
 def _repo_root_for_target(path: Path) -> Path | None:
     """Return enclosing ChaosEngine or git repo root if *path* lies inside one."""
     cur = _resolve_existing_ancestor_rj(path)
@@ -339,15 +308,10 @@ def _repo_root_for_target(path: Path) -> Path | None:
         except OSError:
             continue
     return None
-
-
 def _is_cd_flag_rj(tok: str) -> bool:
     return tok.startswith("-") and len(tok) > 1 and tok != "--" and set(tok[1:]) <= {"P", "L", "e", "@"}
-
-
 def _command_target_paths(commands: tuple[str, ...]) -> list[str]:
     import shlex
-
     found: list[str] = []
     for cmd in commands:
         # Split into shell statements so `cd` is only recognized at statement head (never in commit messages).
@@ -387,8 +351,6 @@ def _command_target_paths(commands: tuple[str, ...]) -> list[str]:
                     found.append(tok)
                 idx += 1
     return found
-
-
 def target_project_root(
     cwd: Path | None,
     tool_input: object = None,
@@ -415,8 +377,6 @@ def target_project_root(
         if hit is not None:
             return hit
     return project_root(base)
-
-
 def session_start_locators(text: str) -> list[str]:
     """Backticked markdown paths SessionStart tells the agent to read."""
     found: list[str] = []
@@ -425,14 +385,10 @@ def session_start_locators(text: str) -> list[str]:
         if "/" in path and path not in found:
             found.append(path)
     return found
-
-
 _OVERLAY_EXCUSE = _LazyPattern(
     r"no\s+\.chaos-engine overlay|no installed \.chaos-engine/tool\.py",
     re.IGNORECASE,
 )
-
-
 def retrieve_receipt_field(text: str) -> str | None:
     """Instruction-only hosts record `retrieve: used|skipped(reason)|exempt(harness)`.
 
@@ -448,16 +404,11 @@ def retrieve_receipt_field(text: str) -> str | None:
     if field.casefold().startswith("exempt(") and _OVERLAY_EXCUSE.search(text or ""):
         return None
     return field
-
-
 def _graph_json(project: Path) -> Path:
     import os
-
     configured = os.environ.get("CHAOS_ENGINE_GRAPHIFY_OUT")
     base = Path(configured) if configured else Path(project) / "graphify-out"
     return base / "graph.json"
-
-
 def _node_path(node: object) -> str:
     if not isinstance(node, dict):
         return ""
@@ -466,8 +417,6 @@ def _node_path(node: object) -> str:
         if isinstance(value, str) and value.strip():
             return value
     return ""
-
-
 def project_index_state(project: Path) -> str:
     """`ok`, `missing`, or `no-project-index` when the graph holds only harness nodes."""
     graph = _graph_json(project)
@@ -497,8 +446,6 @@ def project_index_state(project: Path) -> str:
         record.setdefault("schemaVersion", 1)
         _write_payload(project, record)
     return state
-
-
 def _record_no_project_index(project: Path) -> None:
     payload = _load_payload(project)
     outcomes = payload.get("outcomes")
@@ -510,8 +457,6 @@ def _record_no_project_index(project: Path) -> None:
     payload.setdefault("schemaVersion", 1)
     payload.setdefault("citations", [])
     _write_payload(project, payload)
-
-
 def _project_relative(project: Path, target: str) -> str:
     """Host reads pass absolute paths. The ledger stores repo-relative ones."""
     wanted = _norm(target)
@@ -522,16 +467,12 @@ def _project_relative(project: Path, target: str) -> str:
         if root and (wanted == root or wanted.startswith(root + "/")):
             return wanted[len(root) :].lstrip("/")
     return wanted
-
-
 def _instruction_markdown(wanted: str) -> bool:
     if not wanted.endswith(".md"):
         return False
     if wanted in _HOST_POINTERS:
         return True
     return any(marker in wanted for marker in _INSTRUCTION_MARKERS)
-
-
 def extract_citations(text: str) -> list[str]:
     """Return repo-relative paths named by one store result."""
     found: list[str] = []
@@ -551,17 +492,12 @@ def extract_citations(text: str) -> list[str]:
         if path not in unique:
             unique.append(path)
     return unique[:CITATION_LIMIT]
-
-
 _USER_PATHS_RJ_MOD: object | None = None
-
-
 def _user_paths_rj():
     global _USER_PATHS_RJ_MOD
     if _USER_PATHS_RJ_MOD is not None:
         return _USER_PATHS_RJ_MOD
     import importlib.util
-
     for parent_idx in (1, 2):
         parents = Path(__file__).resolve().parents
         if parent_idx < len(parents):
@@ -571,33 +507,23 @@ def _user_paths_rj():
                 _USER_PATHS_RJ_MOD = mod
                 return mod
     return None
-
-
 def _workspace_state_rj(project: Path) -> Path:
     mod = _user_paths_rj()
     if mod is not None:
         return mod.workspace_state_dir(Path(project))
     return Path(project) / ".chaos-engine-state"
-
-
 def _rewrite_cli_rj(text: str, project: Path | None = None) -> str:
     mod = _user_paths_rj()
     if mod is not None and hasattr(mod, "rewrite_cli_paths"):
         return mod.rewrite_cli_paths(text, project=project)
     return text
-
-
 def receipt_path(project: Path) -> Path:
     return _workspace_state_rj(project) / "retrieve-justification.json"
-
-
 def load_citations(project: Path) -> list[str]:
     raw = _load_payload(project).get("citations")
     if not isinstance(raw, list):
         return []
     return [item for item in raw if isinstance(item, str)]
-
-
 HEAL_ARTIFACTS = frozenset({
     ".chaos-engine-state/heal-handoff.md",
     ".chaos-engine-state/doctor-failure.json",
@@ -612,14 +538,10 @@ ROUTER_SUFFIXES = (
     "chaos-engine/bootstrap.py",
 )
 _FAIL_OPEN = frozenset({"degraded", "skipped"})
-
-
 RETRIEVE_LEDGER_CORRUPT = (
     f"{RECEIPT_NAME} is corrupt. "
     "Remove the corrupt file so the harness can write a fresh one."
 )
-
-
 def _payload_is_corrupt(project: Path) -> bool:
     """True when the ledger file exists and is not a JSON object.
 
@@ -633,14 +555,10 @@ def _payload_is_corrupt(project: Path) -> bool:
     except (OSError, UnicodeError, json.JSONDecodeError):
         return True
     return not isinstance(payload, dict)
-
-
 def corrupt_payload_reason(project: Path) -> str | None:
     if not _payload_is_corrupt(project):
         return None
     return RETRIEVE_LEDGER_CORRUPT
-
-
 def _load_payload(project: Path) -> dict:
     path = receipt_path(project)
     if _payload_is_corrupt(project):
@@ -650,8 +568,6 @@ def _load_payload(project: Path) -> dict:
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {}
     return payload if isinstance(payload, dict) else {}
-
-
 def _write_payload(project: Path, payload: dict) -> None:
     """Atomically replace the ledger. A crash must not leave a partial JSON file.
 
@@ -663,7 +579,6 @@ def _write_payload(project: Path, payload: dict) -> None:
     destination = receipt_path(project)
     destination.parent.mkdir(parents=True, exist_ok=True)
     import tempfile
-
     descriptor, temporary = tempfile.mkstemp(
         dir=destination.parent,
         prefix=".retrieve-justification.",
@@ -677,8 +592,6 @@ def _write_payload(project: Path, payload: dict) -> None:
         with contextlib.suppress(OSError):
             os.unlink(temporary)
         raise
-
-
 def _citable(project: Path, path: str) -> bool:
     """#6179: only existing repository files enter the ledger (no tqdm or cache noise)."""
     wanted = _norm(path)
@@ -688,20 +601,15 @@ def _citable(project: Path, path: str) -> bool:
         return (Path(project) / wanted).is_file()
     except OSError:
         return False
-
-
 def _mindset_module():
     cached = getattr(_mindset_module, "module", None)
     if cached is not None:
         return cached
     import importlib.util
-
     mindset_path = _overlay_module("harness_mindset.py")
     module = _ce_load_module("chaos_engine_harness_mindset_cite", mindset_path)
     _mindset_module.module = module
     return module
-
-
 def _note_cited_paths(project: Path, paths: list[str]) -> None:
     """Flip retrieve-usage cited when a ledger citation or a Read names that path."""
     wanted = [path for path in paths if path]
@@ -715,21 +623,16 @@ def _note_cited_paths(project: Path, paths: list[str]) -> None:
             module.note_path_read(project, path)
     except (OSError, TypeError, ValueError, ImportError):
         return
-
-
 def _retrieve_module():
     """Load retrieve.py for the shared Source-basename resolver."""
     cached = getattr(_retrieve_module, "module", None)
     if cached is not None:
         return cached
     import importlib.util
-
     retrieve_path = _overlay_module("retrieve.py")
     module = _ce_load_module("chaos_engine_retrieve_source_paths", retrieve_path)
     _retrieve_module.module = module
     return module
-
-
 def _tracked_source_paths(project: Path, text: str) -> list[str]:
     """Repo paths for MemPalace ``Source:`` basenames that name one tracked file."""
     if "Source:" not in (text or ""):
@@ -749,8 +652,6 @@ def _tracked_source_paths(project: Path, text: str) -> list[str]:
         if path not in paths:
             paths.append(path)
     return paths
-
-
 def _citable_citations(project: Path, text: str) -> list[str]:
     """Existing files named by the store text, with Source basenames resolved."""
     found = extract_citations(text)
@@ -760,21 +661,15 @@ def _citable_citations(project: Path, text: str) -> list[str]:
         if path and path not in fresh and _citable(project, path):
             fresh.append(path)
     return fresh
-
-
 def record_citations(project: Path, store: str, text: str, session_id: str | None = None) -> list[str]:
     """Append paths from a MemPalace or Graphify result. Other stores no-op."""
     return record_store_outcome(project, store, "used", "", text, session_id=session_id)
-
-
 _SESSION_ENV_KEYS = (
     "CHAOS_ENGINE_SESSION_ID",
     "CODEX_THREAD_ID",
     "OPENCODE_SESSION_ID",
     "ANTIGRAVITY_CONVERSATION_ID",
 )
-
-
 def _session_key(session_id: str | None) -> str:
     """Hook session id, else host/harness session env var, else one anonymous key."""
     if not str(session_id or "").strip():
@@ -789,8 +684,6 @@ def _session_key(session_id: str | None) -> str:
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
         return f"{text[:95]}:{digest}"
     return text
-
-
 def _live_sessions(payload: dict, now: float | None = None) -> dict:
     """Drop expired session rows. One session's retrieve does not outlive the TTL."""
     moment = time.time() if now is None else now
@@ -805,8 +698,6 @@ def _live_sessions(payload: dict, now: float | None = None) -> dict:
         if isinstance(updated, (int, float)) and moment - float(updated) <= SESSION_TTL_SECONDS:
             kept[key] = row
     return kept
-
-
 def _parent_session_candidates(
     session_id: str | None,
     *,
@@ -827,8 +718,6 @@ def _parent_session_candidates(
         if env_parent and env_parent != raw and env_parent not in out:
             out.append(env_parent)
     return out
-
-
 def _resolve_session_row(
     project: Path,
     session_id: str | None,
@@ -869,8 +758,6 @@ def _resolve_session_row(
         return best
     row = sessions.get(_session_key(session_id))
     return row if isinstance(row, dict) else None
-
-
 def _apply_retrieved(sessions: dict, session_id: str | None) -> None:
     key = _session_key(session_id)
     row = dict(sessions.get(key) or {})
@@ -879,8 +766,6 @@ def _apply_retrieved(sessions: dict, session_id: str | None) -> None:
     row["announce"] = False
     row["updated"] = time.time()
     sessions[key] = row
-
-
 def _receipt_session(payload: dict, session_id: str | None) -> str:
     """Session a receipt clears: the PreToolUse await marker, else env, else anonymous."""
     if not str(session_id or "").strip():
@@ -888,8 +773,6 @@ def _receipt_session(payload: dict, session_id: str | None) -> str:
         if isinstance(awaiting, str) and awaiting.strip():
             return awaiting.strip()[:128]
     return _session_key(session_id)
-
-
 def forget_denied_retrieve(project: Path, session_id: str | None, commands: tuple[str, ...]) -> None:
     """Drop awaitingReceipt after a denied retrieve. Leave retrieved: true alone."""
     attempted = False
@@ -907,16 +790,12 @@ def forget_denied_retrieve(project: Path, session_id: str | None, commands: tupl
         return
     payload.pop("awaitingReceipt", None)
     _write_payload(project, payload)
-
-
 def _mark_awaiting_receipt(project: Path, session_id: str | None) -> None:
     """Remember which hook session is about to retrieve. Do not clear retrieveOwed yet."""
     payload = _load_payload(project)
     payload["awaitingReceipt"] = _session_key(session_id)
     payload.setdefault("schemaVersion", 1)
     _write_payload(project, payload)
-
-
 def _mark_session(
     project: Path,
     session_id: str | None,
@@ -948,8 +827,6 @@ def _mark_session(
     payload["sessions"] = sessions
     payload.setdefault("schemaVersion", 1)
     _write_payload(project, payload)
-
-
 def note_retrieve_demanded(project: Path, session_id: str | None) -> None:
     """Remember that Stop already asked this project session for a retrieve.
 
@@ -966,8 +843,6 @@ def note_retrieve_demanded(project: Path, session_id: str | None) -> None:
     payload["sessions"] = sessions
     payload.setdefault("schemaVersion", 1)
     _write_payload(project, payload)
-
-
 def note_retrieve_blocked(project: Path, session_id: str | None) -> None:
     """Remember that this guard denied the project retrieve command.
 
@@ -985,15 +860,11 @@ def note_retrieve_blocked(project: Path, session_id: str | None) -> None:
     payload["sessions"] = sessions
     payload.setdefault("schemaVersion", 1)
     _write_payload(project, payload)
-
-
 def retrieve_blocked(project: Path, session_id: str | None) -> bool:
     """True when this guard denied the project retrieve and it has not been paid."""
     sessions = _live_sessions(_load_payload(project))
     row = sessions.get(_session_key(session_id))
     return isinstance(row, dict) and bool(row.get("retrieveBlocked")) and not row.get("retrieved")
-
-
 def record_cross_repo(workspace_root: Path, target_repo: Path, session_id: str | None = None) -> None:
     """Link a sibling repository touched during this session to *workspace_root*'s ledger (#905)."""
     try:
@@ -1018,8 +889,6 @@ def record_cross_repo(workspace_root: Path, target_repo: Path, session_id: str |
     payload["sessions"] = sessions
     payload.setdefault("schemaVersion", 1)
     _write_payload(ws_resolved, payload)
-
-
 def _single_project_retrieve_gap(project: Path, session_id: str) -> str | None:
     corrupt = corrupt_payload_reason(project)
     if corrupt:
@@ -1031,8 +900,6 @@ def _single_project_retrieve_gap(project: Path, session_id: str) -> str | None:
     if row.get("retrieveBlocked") or row.get("retrieveDemanded"):
         return None
     return _rewrite_cli_rj(RETRIEVE_COMMAND, project)
-
-
 def session_retrieve_gap(project: Path, session_id: str) -> str | None:
     """Retrieve command while this session owes one, else None.
 
@@ -1070,8 +937,6 @@ def session_retrieve_gap(project: Path, session_id: str) -> str | None:
             if gap:
                 return f"{gap} --repo {repo_path}"
     return None
-
-
 def retrieved_since(project: Path, since: float) -> bool:
     """True when any live session recorded a retrieve at or after `since` (bot and CLI share it)."""
     sessions = _live_sessions(_load_payload(project))
@@ -1079,8 +944,6 @@ def retrieved_since(project: Path, since: float) -> bool:
         isinstance(row, dict) and row.get("retrieved") and float(row.get("updated") or 0) >= since
         for row in sessions.values()
     )
-
-
 def broad_search_context(project: Path, session_id: str | None) -> str | None:
     """One non-blocking line for the first broad search in this session."""
     now = time.time()
@@ -1098,8 +961,6 @@ def broad_search_context(project: Path, session_id: str | None) -> str | None:
     payload.setdefault("schemaVersion", 1)
     _write_payload(project, payload)
     return _rewrite_cli_rj(BROAD_SEARCH_NOTE, project)
-
-
 def record_store_outcome(
     project: Path,
     store: str,
@@ -1158,8 +1019,6 @@ def record_store_outcome(
     _write_payload(project, payload)
     _note_cited_paths(project, fresh)
     return fresh
-
-
 def clear_backend_mismatch(project: Path) -> None:
     """Forget a recorded MemPalace backend mismatch so the next retrieve re-probes (#6212)."""
     payload = _load_payload(project)
@@ -1176,8 +1035,6 @@ def clear_backend_mismatch(project: Path) -> None:
         )
     ]
     _write_payload(project, payload)
-
-
 def backend_mismatch_recorded(project: Path) -> bool:
     """True when MemPalace backend-mismatch was already recorded for this project."""
     outcomes = _load_payload(project).get("outcomes")
@@ -1191,9 +1048,6 @@ def backend_mismatch_recorded(project: Path) -> bool:
         if item.get("reason") == "backend-mismatch":
             return True
     return False
-
-
-
 def _allowlisted(project: Path, target: str) -> bool:
     """Router files, named memory topics, and small heal artifacts need no citation."""
     wanted = _norm(target)
@@ -1218,8 +1072,6 @@ def _allowlisted(project: Path, target: str) -> bool:
         return candidate.stat().st_size <= HEAL_ARTIFACT_CAP
     except OSError:
         return True
-
-
 def _prefix_allowed(project: Path, target: str) -> bool:
     """A cited file unlocks its directory for the rest of this ledger."""
     wanted = _norm(target)
@@ -1233,8 +1085,6 @@ def _prefix_allowed(project: Path, target: str) -> bool:
         if wanted.startswith(prefix):
             return True
     return False
-
-
 def _path_named_in_query(target: str, query: str) -> bool:
     wanted = _norm(target)
     if not wanted:
@@ -1244,8 +1094,6 @@ def _path_named_in_query(target: str, query: str) -> bool:
         return True
     base = wanted.rsplit("/", 1)[-1]
     return bool(base) and base in query.replace("\\", "/").split()
-
-
 def _fail_open(project: Path, target: str) -> bool:
     outcomes = _load_payload(project).get("outcomes")
     if not isinstance(outcomes, list):
@@ -1256,8 +1104,6 @@ def _fail_open(project: Path, target: str) -> bool:
         if _path_named_in_query(target, str(item.get("query") or "")):
             return True
     return False
-
-
 def _oversize_heal_artifact(project: Path, relative: str) -> bool:
     """#6219: harness exemption never covers a heal artifact above the read cap."""
     if relative not in HEAL_ARTIFACTS:
@@ -1267,8 +1113,6 @@ def _oversize_heal_artifact(project: Path, relative: str) -> bool:
         return candidate.is_file() and not candidate.is_symlink() and candidate.stat().st_size > HEAL_ARTIFACT_CAP
     except OSError:
         return False
-
-
 def read_allowed(project: Path, target: str) -> bool:
     """True when this path may be read without another store round trip."""
     relative = _project_relative(project, target)
@@ -1281,15 +1125,11 @@ def read_allowed(project: Path, target: str) -> bool:
         or _fail_open(project, relative)
         or _no_project_index(project)
     )
-
-
 def _no_project_index(project: Path) -> bool:
     if project_index_state(project) != NO_PROJECT_INDEX:
         return False
     _record_no_project_index(project)
     return True
-
-
 def cites(project: Path, target: str) -> bool:
     """True when a recorded check names this file or its basename-only hit."""
     wanted = _norm(target)
@@ -1305,8 +1145,6 @@ def cites(project: Path, target: str) -> bool:
         if "/" not in cited and cited == base:
             return True
     return False
-
-
 def _command_head(tokens: list[str]) -> tuple[str, list[str]]:
     index = 0
     while index < len(tokens):
@@ -1317,8 +1155,6 @@ def _command_head(tokens: list[str]) -> tuple[str, list[str]]:
         head = item.replace("\\", "/").rsplit("/", 1)[-1].casefold()
         return head, tokens[index + 1 :]
     return "", []
-
-
 def _segments_with_separators(command: str) -> list[tuple[str, str]]:
     """Split on &&, ||, ;, and newlines outside quotes, keeping the preceding separator."""
     parts: list[tuple[str, str]] = []
@@ -1366,8 +1202,6 @@ def _segments_with_separators(command: str) -> list[tuple[str, str]]:
     if tail:
         parts.append((tail, pending_sep))
     return parts
-
-
 def _segments(command: str) -> list[str]:
     """Split on &&, ||, ;, and newlines outside quotes. A quoted separator stays put.
 
@@ -1376,8 +1210,6 @@ def _segments(command: str) -> list[str]:
     program and the shell around it is still scanned.
     """
     return [part for part, _sep in _segments_with_separators(command)]
-
-
 def _checkout_root(path: Path) -> Path | None:
     """Nearest parent that is a ChaosEngine checkout, or None for scratch dirs."""
     current = path if path.is_dir() else path.parent
@@ -1389,16 +1221,12 @@ def _checkout_root(path: Path) -> Path | None:
         if candidate.parent == candidate:
             break
     return None
-
-
 def _unquote(raw: str) -> str:
     """Strip one matching pair of quotes from a shell token."""
     text = (raw or "").strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in {"'", '"'}:
         return text[1:-1]
     return text
-
-
 def _read_operand(token: str) -> str | None:
     """Path this token opens, or None when it is not a file-read operand.
 
@@ -1415,11 +1243,7 @@ def _read_operand(token: str) -> str | None:
     if attached:
         return attached.group(1) or None
     return text
-
-
 _LOCAL_FILE_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
-
-
 def _file_url_path(text: str) -> str | None:
     """Local path from ``file://``, or None for http(s) and remote file hosts."""
     if not text.casefold().startswith("file:"):
@@ -1433,8 +1257,6 @@ def _file_url_path(text: str) -> str | None:
             return "/" + tail
         return None
     return rest if rest.startswith("/") else None
-
-
 def _resolved_absolute(text: str) -> Path | None:
     """Resolve an absolute local path. Remote URLs and relative tokens return None."""
     """Absolute local path, or None when the token is relative or a remote URL."""
@@ -1447,8 +1269,6 @@ def _resolved_absolute(text: str) -> Path | None:
         return candidate.resolve()
     except OSError:
         return candidate
-
-
 def exploratory_project_path(project: Path, raw: str) -> bool:
     """True when a shell or tool path is a read of this checkout or another one.
 
@@ -1475,8 +1295,6 @@ def exploratory_project_path(project: Path, raw: str) -> bool:
     if resolved == root or root in resolved.parents or resolved in root.parents:
         return True
     return False
-
-
 def _git_common_dir(path: Path) -> str | None:
     start = path if path.is_dir() else path.parent
     try:
@@ -1491,8 +1309,6 @@ def _git_common_dir(path: Path) -> str | None:
     if proc.returncode != 0:
         return None
     return proc.stdout.strip() or None
-
-
 def _worktree_relative(project: Path, candidate: Path) -> str | None:
     """Repo-relative path when ``candidate`` is another worktree of ``project``."""
     try:
@@ -1518,8 +1334,6 @@ def _worktree_relative(project: Path, candidate: Path) -> str | None:
         return candidate.relative_to(Path(top.stdout.strip()).resolve()).as_posix()
     except ValueError:
         return None
-
-
 def _ledger_path(project: Path, raw: str) -> str:
     """Checkout-relative path so harness exemptions apply in linked worktrees."""
     text = _unquote(raw)
@@ -1546,8 +1360,6 @@ def _ledger_path(project: Path, raw: str) -> str:
         return resolved.relative_to(checkout.resolve()).as_posix()
     except ValueError:
         return _norm(str(resolved))
-
-
 def _cheap_named_files(project: Path, paths: list[str]) -> bool:
     """One named file is a cheap read. A directory, glob, or oversized heal log is not.
 
@@ -1564,14 +1376,10 @@ def _cheap_named_files(project: Path, paths: list[str]) -> bool:
         if not _looks_like_file(project, raw):
             return False
     return True
-
-
 def _ungated(project: Path, paths: list[str]) -> bool:
     """True when an exploratory project path is not yet on the citation ledger."""
     gated = [_ledger_path(project, path) for path in paths if exploratory_project_path(project, path)]
     return bool(gated) and not all(read_allowed(project, path) for path in gated)
-
-
 def _shell_read_paths(text: str) -> list[str]:
     """Slash paths, including `.chaos-engine/...`, that a shell command can open."""
     found: list[str] = []
@@ -1582,12 +1390,9 @@ def _shell_read_paths(text: str) -> list[str]:
         if path not in found:
             found.append(path)
     return found
-
-
 def _is_store_segment(segment: str) -> bool:
     try:
         import shlex
-
         tokens = shlex.split(segment, posix=True)
     except ValueError:
         return False
@@ -1612,12 +1417,9 @@ def _is_store_segment(segment: str) -> bool:
     ):
         return True
     return False
-
-
 def _paths_in_segment(segment: str) -> list[str]:
     try:
         import shlex
-
         tokens = shlex.split(segment, posix=True)
     except ValueError:
         return []
@@ -1630,22 +1432,15 @@ def _paths_in_segment(segment: str) -> list[str]:
         if text and ("/" in text or "." in text):
             paths.append(text)
     return paths
-
-
 def _only_store_scripts(paths: list[str]) -> bool:
     scripts = ("tool.py", "retrieve.py", "knowledge_stores.py")
     return bool(paths) and all(path.endswith(scripts) for path in paths)
-
-
 def _tokens(segment: str) -> list[str]:
     try:
         import shlex
-
         return shlex.split(segment, posix=True)
     except ValueError:
         return []
-
-
 def segment_kind(segment: str) -> str:
     """`store`, `run` (executing a script is not reading it), `read`, or `other`."""
     if _is_store_segment(segment):
@@ -1665,15 +1460,11 @@ def segment_kind(segment: str) -> str:
     if not tokens and "python" in segment.casefold() and " -c" in segment:
         return "read"
     return "other"
-
-
 def _pipeline_parts(command: str) -> list[str]:
     parts: list[str] = []
     for segment in _segments(command):
         parts.extend(piece.strip() for piece in re.split(r"(?<!\|)\|(?!\|)", segment) if piece.strip())
     return parts
-
-
 def _long_option_operand(arguments: list[str], index: int) -> tuple[str | None, str, int]:
     """Return inline value, flag name, and the index of the next argument."""
     token = arguments[index]
@@ -1681,8 +1472,6 @@ def _long_option_operand(arguments: list[str], index: int) -> tuple[str | None, 
         name, inline = token.split("=", 1)
         return inline, name, index + 1
     return None, token, index + 1
-
-
 def _sed_filter_files(arguments: list[str]) -> list[str]:
     """Sed file operands. A script from -e, -f, or the first program is not a path."""
     files: list[str] = []
@@ -1716,8 +1505,6 @@ def _sed_filter_files(arguments: list[str]) -> list[str]:
             files.append(text)
         index = nxt
     return files
-
-
 def _awk_filter_files(arguments: list[str]) -> list[str]:
     """Awk file operands. The program and -F/-v values are not checkout paths."""
     files: list[str] = []
@@ -1747,8 +1534,6 @@ def _awk_filter_files(arguments: list[str]) -> list[str]:
             files.append(_read_operand(name) or name)
         index = nxt
     return files
-
-
 def _stdin_filter_files(head: str, arguments: list[str]) -> list[str]:
     """File operands of a stdin filter. Programs and flags are not checkout paths."""
     if head in {"tr", "cut"}:
@@ -1762,16 +1547,12 @@ def _stdin_filter_files(head: str, arguments: list[str]) -> list[str]:
         for token in arguments
         if _operand_has_path_chars(token)
     ]
-
-
 def _git_read_only(arguments: list[str]) -> bool:
     for arg in arguments:
         if arg.startswith("-"):
             continue
         return arg in _READ_ONLY_GIT_SUBCMDS
     return False
-
-
 def _jq_reads_many_checkout_files(project: Path, arguments: list[str]) -> bool:
     files = [
         text
@@ -1782,8 +1563,6 @@ def _jq_reads_many_checkout_files(project: Path, arguments: list[str]) -> bool:
         and (_operand_has_path_chars(token) or "." in text or "/" in text)
     ]
     return len(files) > 1
-
-
 def _resolve_cwd_path(cwd: Path | None, raw: str) -> str:
     """Resolve a relative operand against *cwd*, leaving absolute paths, ~, and URLs safe."""
     if cwd is None:
@@ -1798,8 +1577,6 @@ def _resolve_cwd_path(cwd: Path | None, raw: str) -> str:
     suffix = "/" if text.endswith("/") else ""
     joined = os.path.abspath(str(Path(cwd) / text))
     return joined + suffix
-
-
 def _read_segment_block(project: Path, segment: str, cwd: Path | None = None) -> bool:
     head, arguments = _command_head(_tokens(segment))
     if head in _ALWAYS_ALLOWED_SHELL_HEADS and not (
@@ -1831,20 +1608,14 @@ def _read_segment_block(project: Path, segment: str, cwd: Path | None = None) ->
             return False
         return not _no_project_index(project)
     return False
-
-
 # Path-qualified interpreters (`venv/bin/python - <<`) are the same program.
 # A newline in the body is not a shell split; `tail = ...` is not `tail`.
 _PY_HEREDOC = _LazyPattern(
     r"(?:^|[\s;&|(/\\])(?:py3?|python\d*(?:\.\d+)*)(?:\.exe)?\s+-\s*<<"
 )
 _HEREDOC_DELIM = _LazyPattern(r"\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([A-Za-z_]\w*))")
-
-
 _GLOB_FLAGS = frozenset({"-g", "--glob", "--include", "-G"})
 _FIND_OPEN = _LazyPattern(r"(?:^|\s)-(?:execdir|exec|okdir|ok)\b")
-
-
 def _looks_like_file(project: Path, raw: str) -> bool:
     """True for one file, a harness path, or a path outside the checkout."""
     text = _unquote(raw)
@@ -1866,8 +1637,6 @@ def _looks_like_file(project: Path, raw: str) -> bool:
     except OSError:
         return bool(Path(text).suffix)
     return bool(Path(text).suffix)
-
-
 def _search_path_owes(project: Path, raw: str, cwd: Path | None = None) -> bool:
     """True when this path makes a search broad (project directory, glob, or missing non-file)."""
     text = _resolve_cwd_path(cwd, _unquote(raw))
@@ -1877,16 +1646,12 @@ def _search_path_owes(project: Path, raw: str, cwd: Path | None = None) -> bool:
     if is_harness_path(relative, project) and not _oversize_heal_artifact(project, relative):
         return False
     return not _looks_like_file(project, text)
-
-
 def _has_glob(tool_input: dict) -> bool:
     for key in ("glob", "glob_pattern", "include"):
         value = tool_input.get(key)
         if isinstance(value, str) and value.strip():
             return True
     return False
-
-
 def _index_allows_without_retrieve(project: Path, paths: list[str], cwd: Path | None = None) -> bool:
     """A graph with no project nodes fails open and records skipped(no-project-index)."""
     probes = [_resolve_cwd_path(cwd, raw) for raw in paths] if paths else [str(cwd or ".")]
@@ -1901,8 +1666,6 @@ def _index_allows_without_retrieve(project: Path, paths: list[str], cwd: Path | 
     if not project_paths:
         return False
     return _no_project_index(project)
-
-
 def _tool_search_owes(project: Path, tool_name: str, tool_input: dict) -> bool:
     """Grep/Glob with no file, a directory, or a glob can dump more than a receipt."""
     if tool_name not in {"Grep", "Glob"}:
@@ -1913,8 +1676,6 @@ def _tool_search_owes(project: Path, tool_name: str, tool_input: dict) -> bool:
     if any(_search_path_owes(project, path) for path in paths):
         return True
     return _has_glob(tool_input) and not all(_looks_like_file(project, path) for path in paths)
-
-
 def _positionals(arguments: list[str]) -> tuple[list[str], bool]:
     found: list[str] = []
     globbed = False

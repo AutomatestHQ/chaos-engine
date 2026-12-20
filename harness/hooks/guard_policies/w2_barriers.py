@@ -32,7 +32,7 @@ _RS={
 "tos":(r"sk-ant-oa[\w-]*|chatgpt\.com/backend-api/|wham/usage|claude-code-20250219",2),
 "sdl":(r"\b(?:rm|rmdir|unlink|mv|remove-item|del|ri|shutil\.rmtree|git\s+clean)\b[^\n;&|]{0,200}(?:\.chaos-engine(?:-state)?|\.git/worktrees)(?:/|\s|[\"']|$)",2),
 "dgt":(r"\bgit\s+((?:(?:--no-pager|--literal-pathspecs|-c\s+"+_QP+r"|(?:--(?:work-tree|git-dir)(?:=|\s+)|-C\s+)"+_QP+r")\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout(?:\s+\S+)?\s+(?:--\s+)?\.|restore\s+(?:-\S*W\S*|--worktree)\s+\.)",2),
-"gfl":(r'(-C|(?i:--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE))(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',0),"cd":(r"""^(?:cd|pushd)\s+("[^"]+"|'[^']+'|\S+)""",2),
+"gfl":(r'(-C|(?i:--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE))(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',0),"cd":(r"""^(?:(?:command|builtin)\s+)?(?:(?:cd|pushd)\s+|(?:os\.)?chdir\s*\(\s*)("[^"]+"|'[^']+'|\S+)""",2),
 "hb":(r"(?:^|/)(?:deploy|helm|migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
 }
 class _RM:

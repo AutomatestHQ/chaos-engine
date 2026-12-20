@@ -19,8 +19,6 @@ def _find_start_paths(arguments: list[str]) -> list[str]:
         paths.append(item)
         index += 1
     return paths
-
-
 def _shell_search_owes(project: Path, segment: str, cwd: Path | None = None) -> bool:
     head, arguments = _command_head(_tokens(segment))
     if head not in _SEARCH_HEADS:
@@ -38,8 +36,6 @@ def _shell_search_owes(project: Path, segment: str, cwd: Path | None = None) -> 
         exploratory_project_path(project, path) and not _looks_like_file(project, path)
         for path in resolved_paths
     )
-
-
 def _retrieve_attempt(segment: str) -> bool:
     """True for a retrieve invocation, not store --help."""
     if not _is_store_segment(segment):
@@ -52,8 +48,6 @@ def _retrieve_attempt(segment: str) -> bool:
     if "graphify" in folded and "query" in folded:
         return True
     return "mempalace" in folded and "search" in folded
-
-
 def _bounded_graph_read(segment: str) -> bool:
     """Graphify query, explain, affected, path, or god-nodes. Not diagnose."""
     if not _is_store_segment(segment):
@@ -64,8 +58,6 @@ def _bounded_graph_read(segment: str) -> bool:
     if any(item in {"--help", "-h", "--dry-run"} for item in folded):
         return False
     return any(item in _GRAPH_CLEAR_COMMANDS for item in folded)
-
-
 def downloads_job_log(command: str) -> bool:
     """True when a command segment actually downloads a GitHub Actions job log, not a quoted search."""
     for seg in _segments(command or ""):
@@ -76,24 +68,18 @@ def downloads_job_log(command: str) -> bool:
         if head in {"gh", "gh.exe", "curl", "wget"} and _JOB_LOG_DOWNLOAD.search(seg) is not None:
             return True
     return False
-
-
 def _operand_has_path_chars(token: str) -> bool:
     """True when a filter operand has path characters. Sed programs are decided separately."""
     text = _read_operand(token)
     if not text or text.startswith("-"):
         return False
     return "/" in text or "." in text
-
-
 def _filter_token_is_file(token: str) -> bool:
     """False for flags, sed programs, and output redirects. Those are not checkout paths."""
     text = _read_operand(token)
     if not text or text.startswith("-") or _SED_PROGRAM.match(text):
         return False
     return "/" in text or "." in text
-
-
 def _segment_reads_project(project: Path, segment: str, cwd: Path | None = None, *, piped: bool = False) -> bool:
     """True when this segment opens an exploratory path inside a checkout."""
     if segment_kind(segment) != "read":
@@ -114,8 +100,6 @@ def _segment_reads_project(project: Path, segment: str, cwd: Path | None = None,
     else:
         paths = _paths_in_segment(segment)
     return any(exploratory_project_path(project, _resolve_cwd_path(cwd, path)) for path in paths)
-
-
 def _strip_py_heredoc_bodies(command: str) -> str:
     """Drop each python-stdin heredoc body. The shell around the opener stays.
 
@@ -148,13 +132,9 @@ def _strip_py_heredoc_bodies(command: str) -> str:
             break
         cursor = body_start + closer.end()
     return "".join(pieces)
-
-
 _SHELL_NUDGE = (
     " (re-run if needed—your next command will pass through)."
 )
-
-
 def _session_allows_read(
     project: Path,
     session_id: str | None,
@@ -170,8 +150,6 @@ def _session_allows_read(
         or {}
     )
     return bool(row.get("retrieved") or row.get("nudgeShown"))
-
-
 def _shell_nudge(
     project: Path,
     session_id: str | None,
@@ -185,8 +163,6 @@ def _shell_nudge(
         return None
     _mark_session(project, session_id, owe=True, nudge_shown=True)
     return _rewrite_cli_rj(BLOCK_REASON + _SHELL_NUDGE, project)
-
-
 def _safe_cd_target(segment: list[str]) -> str | None:
     """Return the directory argument if *segment* is a safe cd/chdir/pushd/Set-Location, else None."""
     if not segment:
@@ -215,8 +191,6 @@ def _safe_cd_target(segment: list[str]) -> str | None:
     if not target or target.startswith("~") or any(ch in target for ch in ("$", "`", "(", ")", ">", "<")):
         return None
     return target
-
-
 def _resolve_cd_dir(effective_cwd: Path, target: str) -> Path:
     normalized = target.replace("\\", "/") if os.name != "nt" else target
     candidate = Path(normalized)
@@ -225,8 +199,6 @@ def _resolve_cd_dir(effective_cwd: Path, target: str) -> Path:
         return joined.resolve()
     except OSError:
         return Path(os.path.abspath(str(joined)))
-
-
 def _update_effective_cwd(project: Path, effective_cwd: Path, dir_stack: list[Path], segment: str) -> Path:
     head, arguments = _command_head(_tokens(segment))
     if head in {"cd", "chdir", "pushd", "set-location"}:
@@ -240,8 +212,6 @@ def _update_effective_cwd(project: Path, effective_cwd: Path, dir_stack: list[Pa
     if head == "popd":
         return dir_stack.pop() if dir_stack else project
     return effective_cwd
-
-
 def _shell_block(
     project: Path,
     commands: tuple[str, ...],
@@ -350,8 +320,6 @@ def _shell_block(
             if len(pipe_parts) == 1:
                 effective_cwd = _update_effective_cwd(project, effective_cwd, dir_stack, pipe_parts[0])
     return None
-
-
 def _payload_api():
     cached = getattr(_payload_api, "module", None)
     if cached is not None:
@@ -364,8 +332,6 @@ def _payload_api():
     module = _ce_load_module("chaos_engine_kernel_payload", path, cache=True)
     _payload_api.module = module
     return module
-
-
 def _input_paths(tool_input: dict) -> list[str]:
     if not isinstance(tool_input, dict):
         return []
@@ -380,8 +346,6 @@ def _input_paths(tool_input: dict) -> list[str]:
         if folded not in paths:
             paths.append(folded)
     return paths
-
-
 # Canonical file mutations. Kinds are write/edit/patch. NotebookEdit stays
 # named because the extractor classifies it as other.
 EDIT_TOOLS = frozenset({
@@ -393,16 +357,12 @@ EDIT_TOOLS = frozenset({
     "edit",
     "patch",
 })
-
-
 # Same deny surface as hooks/guard.py _PREVENTIVE_EVENTS. PermissionRequest is not in it.
 _PREVENTIVE_EVENTS = frozenset({
     "PreToolUse",
     "PreSkillShellCommand",
     "UserPromptExpansion",
 })
-
-
 def _impact_edit(tool_name: str, tool_input: dict | None) -> bool:
     if tool_name in EDIT_TOOLS:
         return True
@@ -422,8 +382,6 @@ STALE_EDIT_BLOCK = (
 # Mirror of runtime.install_options.INSTRUCTION_ONLY_HOST_IDS without importing
 # dataclasses/inspect on the PreToolUse hot path (issue #552).
 INSTRUCTION_ONLY_HOSTS: tuple[str, ...] = ("grok-bot", "independent-bot", "openbot")
-
-
 def _outside_project_edit(project: Path, tool_input: dict | None) -> bool:
     """True when at least one path is edited and every path resolves outside *project*."""
     paths = _input_paths(tool_input or {})
@@ -444,8 +402,6 @@ def _outside_project_edit(project: Path, tool_input: dict | None) -> bool:
         if resolved == root or root in resolved.parents:
             return False
     return True
-
-
 def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
     """True when every edited path is outside the repo and inside a scratch or brain artifact dir."""
     paths = _input_paths(tool_input or {})
@@ -488,18 +444,12 @@ def _scratch_edit(project: Path, tool_input: dict | None) -> bool:
         if not any(candidate == base or base in candidate.parents for base in resolved_bases):
             return False
     return True
-
-
 _EXPLICIT_STALE = _LazyPattern(
     r"""(?i)(?:"status"\s*:\s*"stale"|'status'\s*:\s*'stale'|freshness\s*[:=]\s*['\"]?stale\b)"""
 )
-
-
 def _explicit_stale(text: str) -> bool:
     """True only for a freshness status marker, not the bare word stale."""
     return _EXPLICIT_STALE.search(text or "") is not None
-
-
 def _json_span(text: str, start: int) -> str | None:
     """One JSON value starting at ``[`` or ``{``, with strings left intact."""
     if start >= len(text) or text[start] not in "[{":
@@ -527,8 +477,6 @@ def _json_span(text: str, start: int) -> str | None:
             if depth == 0:
                 return text[start : index + 1]
     return None
-
-
 def _listed_hits(text: str) -> tuple[bool, list[str] | None]:
     """(listed, paths). paths is None when a hits value is present but unparsable."""
     match = re.search(r"""(?i)["']hits["']\s*:\s*""", text or "")
@@ -554,8 +502,6 @@ def _listed_hits(text: str) -> tuple[bool, list[str] | None]:
             if isinstance(value, str) and value.strip():
                 paths.append(value.strip())
     return True, paths
-
-
 def _path_cited(paths: list[str], listed: list[str]) -> bool:
     hits = [item.replace("\\", "/") for item in listed]
     for path in paths:
@@ -563,8 +509,6 @@ def _path_cited(paths: list[str], listed: list[str]) -> bool:
         if any(folded == hit or folded.endswith("/" + hit) or hit.endswith("/" + folded) for hit in hits):
             return True
     return False
-
-
 def _needs_refresh(text: str, tool_input: dict | None) -> bool:
     """Stale freshness, an unparsable hits list, or listed hits that miss the path."""
     if _explicit_stale(text):
@@ -576,8 +520,6 @@ def _needs_refresh(text: str, tool_input: dict | None) -> bool:
     if not targets:
         return False
     return not _path_cited(targets, paths)
-
-
 def _receipt_covers(text: str, tool_input: dict | None) -> bool:
     """A bare ``retrieve: used`` counts. A stale index, or listed hits that miss the path, do not."""
     if _needs_refresh(text, tool_input):
@@ -586,8 +528,6 @@ def _receipt_covers(text: str, tool_input: dict | None) -> bool:
     if field.startswith("skipped(") or field == "used":
         return True
     return False
-
-
 def _git_lines(project: Path, *args: str) -> list[str]:
     try:
         completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
@@ -602,8 +542,6 @@ def _git_lines(project: Path, *args: str) -> list[str]:
     if completed.returncode != 0:
         return []
     return [line.strip() for line in completed.stdout.splitlines() if line.strip()]
-
-
 def branch_delta_paths(project: Path) -> set[str]:
     """Paths in the worktree, the index, or the branch delta against a base."""
     found = set(_git_lines(project, "diff", "--name-only"))
@@ -617,8 +555,6 @@ def branch_delta_paths(project: Path) -> set[str]:
     if base:
         found.update(_git_lines(project, "diff", "--name-only", f"{base}...HEAD"))
     return {_norm(item) for item in found}
-
-
 def _is_standalone_nonrepo_dir(project: Path) -> bool:
     """True when *project* has neither git nor ChaosEngine overlay/index (e.g. artifact dir)."""
     try:
@@ -633,8 +569,6 @@ def _is_standalone_nonrepo_dir(project: Path) -> bool:
     ):
         return False
     return project_index_state(resolved) != "ok"
-
-
 def _session_has_impact_receipt(
     project: Path,
     session_id: str | None,
@@ -657,8 +591,6 @@ def _session_has_impact_receipt(
         parent_session_id=parent_session_id,
     )
     return isinstance(row, dict) and bool(row.get("retrieved")) and not _explicit_stale(text)
-
-
 def _with_repo_flag(reason: str, project: Path, workspace_root: Path | None) -> str:
     if workspace_root is None:
         return reason
@@ -670,7 +602,6 @@ def _with_repo_flag(reason: str, project: Path, workspace_root: Path | None) -> 
         return reason
     try:
         from runtime import user_paths as _up_rj
-
         if _up_rj.is_user_payload_root(resolved_project):
             return reason
     except Exception:
@@ -687,8 +618,6 @@ def _with_repo_flag(reason: str, project: Path, workspace_root: Path | None) -> 
         reason,
         count=1,
     )
-
-
 def impact_edit_block_reason(
     *,
     project: Path,
@@ -749,8 +678,6 @@ def impact_edit_block_reason(
     if _needs_refresh(text, tool_input):
         return _with_repo_flag(_rewrite_cli_rj(STALE_EDIT_BLOCK, project), project, workspace_root) + suffix
     return _with_repo_flag(_rewrite_cli_rj(IMPACT_EDIT_BLOCK, project), project, workspace_root) + suffix
-
-
 def record_instruction_only_impact_line(project: Path, host: str, status: str = "used") -> str:
     """Record the same ``retrieve:`` line. Does not install a receipt shim."""
     chosen = str(host or "").strip().casefold()
@@ -773,8 +700,6 @@ def record_instruction_only_impact_line(project: Path, host: str, status: str = 
         existing = existing.rstrip() + "\n" + line + "\n"
     sink.write_text(existing, encoding="utf-8")
     return line
-
-
 def _search_term(tool_input: dict) -> str:
     if not isinstance(tool_input, dict):
         return "query"
@@ -783,8 +708,6 @@ def _search_term(tool_input: dict) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip().replace('"', "")[:80]
     return "query"
-
-
 def broad_grep_redirect(
     project: Path,
     session_id: str | None,
@@ -814,8 +737,6 @@ def broad_grep_redirect(
         "(re-run your search if the index misses—your next search will pass through).",
         project,
     )
-
-
 def file_read_block_reason(
     *,
     project: Path,
@@ -863,8 +784,6 @@ def file_read_block_reason(
         is_subagent=is_subagent,
         parent_session_id=parent_session_id,
     )
-
-
 def _scope_antigravity_env_session(sid: str) -> str:
     """Scope raw ANTIGRAVITY_CONVERSATION_ID to match PreToolUse reflection.scope_session_id (#1037)."""
     if not sid or ":agent:" in sid:
