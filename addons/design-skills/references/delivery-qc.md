@@ -118,6 +118,18 @@ shows it.
 - 9:16: the lowest source line and caption pixel sit above y 1536 on
   sampled frames.
 - Review notes list no blocker for each delivered output.
+- Extended Wave 1/2 checks:
+  - `design_qc.py --color-only out.mp4`: dual container `nclx` vs
+    `ffmpeg -bsf:v trace_headers` AVC VUI Rec.709 limited `(1,1,1,0)`
+    (rejects `(2,2,1)`).
+  - `96x54` `4x4` `local_flash` (`<= 3`/s/tile), `8x8` 64-cell
+    pop/dead-stop/stepping (`<= 0.50 s` still, `<= 15%` ratio), and
+    `0.15/fps` PTS / `0.55/fps` AV skew helpers in `design_qc_pkg/engine.py`.
+  - `design_qc.py --check-palette swatches.json` (`CIE Delta-E 2000 <= 2.0`).
+  - `design_qc.py --check-motion-html scene.html` (`MS-01..MS-09` seek-safety).
+  - `design_qc.py --check-sprite sheet.png` (YCbCr residue `<= 0.025`,
+    pitch `mode_share >= 0.50`, centroid jitter `sigma_x`, `9x8` `dHash >= 0.55`).
+  - Anti-slop rubric: [anti-slop-video-tells.md](anti-slop-video-tells.md).
 
 ## Sources
 

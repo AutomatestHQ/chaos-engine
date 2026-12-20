@@ -21,8 +21,11 @@ image, a gradient, or video.
 
 ## Rules
 
-- Build palettes in OKLCH: step lightness evenly, keep chroma moderate, and
-  derive dark-theme roles by lightness, not by inversion.
+- Build palettes in OKLCH/OKLab: interpolate gradients in OKLab, use 9-stop
+  bisquare `(1 - t^2)^2` stage light, `#08090C`–`#141820` non-black shadow
+  floor, `<= 10%` accent coverage, and whole-frame state-only ground shifts.
+  Step lightness evenly, keep chroma moderate, and derive dark-theme roles
+  by lightness, not by inversion.
 - One accent role. Semantic roles (success, warning, danger) stay
   distinguishable under deuteranopia, protanopia, and tritanopia simulation;
   never encode meaning by hue alone (add an icon or a label).

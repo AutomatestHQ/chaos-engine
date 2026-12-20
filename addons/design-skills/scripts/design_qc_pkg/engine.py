@@ -1066,11 +1066,60 @@ def cmd_loudness(args: argparse.Namespace) -> int:
     return report("loudness", FAIL if problems else PASS, integrated=integrated, lra=lra, true_peak=peak, problems=problems)
 
 
+def parse_trace_headers_nclx(t: str) -> dict[str, int]:
+    """Parse AVC VUI color flags from `ffmpeg -bsf:v trace_headers`."""
+    return {k: int(m.group(1)) for k in ("colour_primaries", "transfer_characteristics", "matrix_coefficients", "video_full_range_flag") if (m := re.search(rf"\b{k}\b[^=\d]*=\s*(\d+)", t))}
+def compare_container_vs_bitstream(stream: dict, trace: dict[str, int]) -> list[str]:
+    """Verify container nclx & AVC VUI both match Rec.709 limited (1,1,1,0)."""
+    p = [f"container {k}={stream.get(k)} (want {v})" for k, v in (("color_primaries", "bt709"), ("color_transfer", "bt709"), ("color_space", "bt709"), ("color_range", "tv")) if stream.get(k) != v]
+    if not trace: return p + ["bitstream trace_headers missing VUI color flags"]
+    if (trace.get("colour_primaries"), trace.get("transfer_characteristics"), trace.get("matrix_coefficients")) == (2, 2, 1): p.append("bitstream VUI unspecified (2,2,1)")
+    return p + [f"bitstream {k}={trace[k]} (want {v})" for k, v in (("colour_primaries", 1), ("transfer_characteristics", 1), ("matrix_coefficients", 1), ("video_full_range_flag", 0)) if k in trace and trace[k] != v]
+def detect_local_flash(frames: list[bytes], fps: float, *, width: int = 96, height: int = 54, delta: float = 40.0) -> dict:
+    """96x54 grayscale 4x4 tiled local flash detector (WCAG 2.3.1 >3/s)."""
+    if len(frames) < 2 or fps <= 0: return {"ok": True, "max_tile_flashes": 0, "flagged_tiles": []}
+    tw, th = width // 4, height // 4
+    means = [[sum(raw[(ty * th + r) * width + tx * tw + c] for r in range(th) for c in range(tw)) / (tw * th) for ty in range(4) for tx in range(4)] for raw in frames]
+    flagged, worst = [], 0
+    for tile in range(16):
+        ev = [i / fps for i in range(1, len(means)) if abs(means[i][tile] - means[i - 1][tile]) >= delta]
+        tm = max((sum(1 for t in ev[i:] if t < s + 1.0) // 2 for i, s in enumerate(ev)), default=0)
+        worst = max(worst, tm)
+        if tm > 3: flagged.append({"tile": tile, "flashes_per_s": tm})
+    return {"ok": not flagged, "max_tile_flashes": worst, "flagged_tiles": flagged}
+def detect_cell_motion_anomalies(frames_8x8: list[list[float]], fps: float, *, pop_thresh: float = 45.0, dead_thresh: float = 1.0, max_dead_s: float = 0.50) -> dict:
+    """64-cell (8x8) pop, dead-stop, and stepping detector."""
+    if len(frames_8x8) < 2 or fps <= 0: return {"ok": True, "pops": [], "dead_spans": [], "still_ratio": 0.0}
+    pops, dead, ds, still = [], [], None, 0
+    for i in range(1, len(frames_8x8)):
+        df = [abs(frames_8x8[i][c] - frames_8x8[i - 1][c]) for c in range(min(64, len(frames_8x8[i])))]
+        md = max(df, default=0.0)
+        if md >= pop_thresh and (sum(df) / max(1, len(df))) < pop_thresh * 0.6: pops.append(round(i / fps, 3))
+        if md <= dead_thresh: still += 1; ds = i - 1 if ds is None else ds
+        elif ds is not None:
+            if (dur := (i - 1 - ds) / fps) > max_dead_s: dead.append({"start": round(ds / fps, 3), "end": round((i - 1) / fps, 3), "dur": round(dur, 3)})
+            ds = None
+    if ds is not None and (dur := (len(frames_8x8) - 1 - ds) / fps) > max_dead_s: dead.append({"start": round(ds / fps, 3), "end": round((len(frames_8x8) - 1) / fps, 3), "dur": round(dur, 3)})
+    sr = still / (len(frames_8x8) - 1)
+    return {"ok": not pops and not dead and sr <= 0.15, "pops": pops, "dead_spans": dead, "still_ratio": round(sr, 4)}
+def check_pts_av_skew(video_pts: list[float], audio_start: float, video_start: float, fps: float) -> dict:
+    """Verify PTS jitter <= 0.15/fps and AV skew <= 0.55/fps."""
+    if fps <= 0: raise ValueError("fps must be > 0")
+    st = 1.0 / fps
+    jit = max((abs((video_pts[i] - video_pts[i - 1]) - st) for i in range(1, len(video_pts))), default=0.0)
+    sk = abs(audio_start - video_start)
+    p = ([f"pts jitter {jit:.5f}s>{0.15*st:.5f}s"] if jit > 0.15 * st else []) + ([f"av skew {sk:.5f}s>{0.55*st:.5f}s"] if sk > 0.55 * st else [])
+    return {"ok": not p, "pts_jitter_s": round(jit, 6), "av_skew_s": round(sk, 6), "problems": p}
 def cmd_colortags(args: argparse.Namespace) -> int:
     stream = video_stream(ffprobe(args.file))
     expected = {"color_primaries": "bt709", "color_transfer": "bt709", "color_space": "bt709", "color_range": "tv"}
     problems = [f"{k}={stream.get(k)} (want {v})" for k, v in expected.items() if stream.get(k) != v]
-    return report("colortags", FAIL if problems else PASS, problems=problems)
+    trace: dict[str, int] = {}
+    if getattr(args, "color_only", False):
+        res = run([need("ffmpeg"), "-hide_banner", "-v", "info", "-i", args.file, "-c", "copy", "-bsf:v", "trace_headers", "-frames:v", "1", "-f", "null", "-"])
+        trace = parse_trace_headers_nclx(res.stderr + "\n" + res.stdout)
+        problems = compare_container_vs_bitstream(stream, trace)
+    return report("colortags", FAIL if problems else PASS, problems=problems, **({"bitstream_vui": trace, "color_only": True} if getattr(args, "color_only", False) else {}))
 
 
 def level_violations(log: str, limit: int = 5) -> list[dict]:
@@ -3586,6 +3635,42 @@ def cmd_shortprecheck(args: argparse.Namespace) -> int:
     return report("shortprecheck", FAIL if res["status"] == "FAIL" else PASS, **{k: v for k, v in res.items() if k != "status"})
 
 
+def _load_pkg_mod(stem: str):
+    here = Path(__file__).resolve().parent
+    path = here / "design_qc_pkg" / f"{stem}.py"
+    if not path.is_file():
+        path = here / f"{stem}.py"
+    spec = importlib.util.spec_from_file_location(f"ce_design_pkg_{stem}", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"missing {path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def cmd_palette(args: argparse.Namespace) -> int:
+    mod = _load_pkg_mod("oklab_palette")
+    data = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+    res = mod.check_palette(data, max_delta=float(args.max_delta))
+    return report("palette", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
+
+
+def cmd_motion_html(args: argparse.Namespace) -> int:
+    mod = _load_pkg_mod("motion_seek_lint")
+    res = mod.lint_motion_paths(args.files)
+    return report("motion-html", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
+
+
+def cmd_sprite(args: argparse.Namespace) -> int:
+    mod = _load_pkg_mod("sprite_qc")
+    try:
+        res = mod.check_sprite_paths(args.files, frame_width=args.frame_width, max_residue=args.max_residue, min_mode_share=args.min_mode_share, min_dhash=args.min_dhash, max_jitter_x=args.max_jitter_x)
+    except RuntimeError as exc:
+        raise Skip(str(exc)) from exc
+    return report("sprite", FAIL if res["status"] == "fail" else PASS, **{k: v for k, v in res.items() if k != "status"})
+
+
 def cmd_dubgate(args: argparse.Namespace) -> int:
     mod = _load_sibling_script("dub_and_caption")
     wins = json.loads(Path(args.windows).read_text(encoding="utf-8"))
@@ -3689,6 +3774,8 @@ def parser() -> argparse.ArgumentParser:
         p.add_argument("file")
         if name == "flash":
             p.add_argument("--delta", type=float, default=40.0)
+        if name == "colortags":
+            p.add_argument("--color-only", action="store_true", help="dual container nclx vs AVC trace_headers check")
     p = add("delivery", cmd_delivery, "encode preset conformance")
     p.add_argument("file")
     p.add_argument("--preset", choices=sorted(PRESETS), default="1080p")
@@ -3907,11 +3994,29 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--deny", action="append", default=[])
     p.add_argument("--source-title", default="")
     p.add_argument("--edited-title", default="")
+    p = add("palette", cmd_palette, "Oklab & CIE Delta-E 2000 brand-token drift check")
+    p.add_argument("spec")
+    p.add_argument("--max-delta", type=float, default=2.0)
+    p = add("motion-html", cmd_motion_html, "static cold-seek HTML/GSAP/WAAPI lint")
+    p.add_argument("files", nargs="+")
+    p = add("sprite", cmd_sprite, "zero-VRAM sprite chroma-residue/pitch/jitter/dHash QC")
+    p.add_argument("files", nargs="+")
+    p.add_argument("--frame-width", type=int, default=None)
+    p.add_argument("--max-residue", type=float, default=0.025)
+    p.add_argument("--min-mode-share", type=float, default=0.50)
+    p.add_argument("--min-dhash", type=float, default=0.55)
+    p.add_argument("--max-jitter-x", type=float, default=None)
     return root
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    flag_map = {"--check-palette": "palette", "--check-motion-html": "motion-html", "--check-sprite": "sprite"}
+    if raw and raw[0] in flag_map:
+        raw = [flag_map[raw[0]], *raw[1:]]
+    elif raw and raw[0] == "--color-only":
+        raw = ["colortags", "--color-only", *raw[1:]]
+    args = parser().parse_args(raw)
     try:
         return args.func(args)
     except Skip as skip:

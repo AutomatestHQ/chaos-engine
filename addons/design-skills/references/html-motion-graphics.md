@@ -29,8 +29,21 @@ Canvas (MIT) are documented alternatives, not defaults.
   render time.
 - Render locally with the network disabled. Cloud rendering services are
   out of scope.
-- GSAP only when the owner accepts its licence in writing; WAAPI and CSS
-  first.
+- GSAP only when the owner accepts its licence in writing (GSAP carries a
+  separate fee-gated commercial license boundary vs. Apache-2.0 harness
+  code); WAAPI and CSS first.
+- Cold-seek safety (`design_qc.py --check-motion-html`): `MS-01`
+  `.fromTo()` only (no relative `.to()`/`.from()`); `MS-02`
+  `immediateRender: false` on 2nd..Nth `.fromTo()` per selector; `MS-03`
+  explicit destination `opacity`/`autoAlpha` reveal for hidden targets;
+  `MS-04` no `repeat: -1` without finite timeline cap; `MS-05` no
+  async/network/load-gated timeline registration; `MS-06` no direct
+  `video.play()`/`audio.currentTime` mutations; `MS-07` no
+  `Math.random()`/`Date.now()`/`requestAnimationFrame()`; `MS-08` animate
+  wrapper `<div>`, never `<video>` directly; `MS-09` require
+  `document.fonts.load()`/`ready` barrier when `@font-face` is used.
+- Arabic RTL kinetic type keeps per-word `bidiRuns` intact (never per-glyph
+  or tracking splits).
 - Kinetic type: 3 to 7 words per beat; a phrase lands within 3 frames of
   its spoken word and holds per D08. Move the frame rather than the
   letters; per-letter motion only for two or three key words. Watch it

@@ -92,7 +92,11 @@ full QC plus a findings ledger with no open verified finding of severity
 moderate or worse.
 
 - Use one reviewer per output file (several files in one prompt get mixed up),
-  fresh each round, never the builder. The prompt carries a **measured facts**
+  fresh each round, never the builder. Keep shared timeline/frame assembly
+  **single-writer (`WIP 1 writer`)**; spawn parallel subagents strictly for
+  read-only multi-lens critique (`director`, `forensics`, `sound-sync`,
+  `verifier`). The prompt carries `BRIEF.md` verbatim (including active
+  `HB1..HBn` hard bans + exceptions), a **measured facts**
   block (duration, scene holds, text sizes, gaps, loudness) and an **owner
   decisions** block (intentional choices not to report), and the severity
   scale: blocker (wrong or broken, cannot ship), major (a viewer misses the
