@@ -41,7 +41,9 @@ def _default_report() -> Path:
     return base / "hygiene-shrink-report.json"
 
 def _read(path: Path) -> str | None:
-    try: return path.read_text(encoding="utf-8")
+    try:
+        with path.open("r", encoding="utf-8", newline="") as fh:
+            return fh.read()
     except (OSError, UnicodeDecodeError): return None
 
 def _excl(rel: str) -> bool: return any(p in _SKIP or p.endswith("_parts") for p in Path(rel).parts)
@@ -110,6 +112,8 @@ def _harvest_file(rel: str, text: str, tree: ast.Module, gtok: dict[str, set[str
                 if (isinstance(s, ast.ImportFrom) and s.module == "__future__") or any(a.name == "*" for a in s.names):
                     continue
                 lo, hi = s.lineno, s.end_lineno or s.lineno
+                if any(o is not s and getattr(o, "lineno", 0) <= hi and (getattr(o, "end_lineno", 0) or getattr(o, "lineno", 0)) >= lo for o in tree.body):
+                    continue
                 seg = "".join(lines[lo - 1 : hi])
                 if "#" in seg or "noqa" in seg.lower():
                     continue
@@ -129,6 +133,8 @@ def _harvest_file(rel: str, text: str, tree: ast.Module, gtok: dict[str, set[str
                 si, ss = _ref_counts(s)
                 if ids[nm] <= si[nm] and strs[nm] <= ss[nm] and not (is_t and any(crh._is_assertion(n) for n in ast.walk(s))):
                     lo, hi = s.lineno, s.end_lineno or s.lineno
+                    if any(o is not s and getattr(o, "lineno", 0) <= hi and (getattr(o, "end_lineno", 0) or getattr(o, "lineno", 0)) >= lo for o in tree.body):
+                        continue
                     add("dup_test_helper" if in_hbp else "unused_private", _blen("".join(lines[lo - 1 : hi])), lo, hi, "", f"unreachable {nm}")
 
     if in_hbp and not dyn:
@@ -149,8 +155,14 @@ def _harvest_file(rel: str, text: str, tree: ast.Module, gtok: dict[str, set[str
             if ids[s.name] <= si[s.name]:
                 add("dup_test_helper", _blen("".join(lines[lo - 1 : hi])), lo, hi, "", f"dup of {seen_fn[key].name}")
             else:
-                upd = re.sub(rf"\b{re.escape(s.name)}\b", seen_fn[key].name, "".join(lines[: lo - 1] + lines[hi:]))
-                add("dup_test_helper", _blen(text) - _blen(upd), 1, len(lines), upd, f"dedupe {s.name}->{seen_fn[key].name}")
+                hits = sorted(((n.lineno, n.col_offset, n.end_col_offset) for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == s.name and isinstance(n.ctx, ast.Load) and n.end_col_offset is not None and not (lo <= n.lineno <= hi)), reverse=True)
+                if hits:
+                    lb = list(lines)
+                    for rln, c0, c1 in hits:
+                        raw = lb[rln - 1].encode("utf-8")
+                        lb[rln - 1] = (raw[:c0] + seen_fn[key].name.encode("utf-8") + raw[c1:]).decode("utf-8")
+                    upd = "".join(lb[: lo - 1] + lb[hi:])
+                    add("dup_test_helper", _blen(text) - _blen(upd), 1, len(lines), upd, f"dedupe {s.name}->{seen_fn[key].name}")
 
     locked = {i for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and (e := getattr(n, "end_lineno", 0)) > (st := getattr(n, "lineno", 0)) for i in range(st, e + 1)}
     end = len(lines)
@@ -219,12 +231,21 @@ def harvest_candidates(root: Path) -> list[Candidate]:
             if t.startswith("_") and not t.startswith("__"):
                 gtok.setdefault(t, set()).add(rel)
         if p.suffix == ".py":
-            reexp.update(_FROM.findall(txt))
             if not _excl(rel) and not any(crh.GENERATED_MARKER in ln for ln in txt.splitlines()[:2]):
                 try:
-                    pys[rel] = (txt, ast.parse(txt, filename=rel))
+                    t = ast.parse(txt, filename=rel)
+                    pys[rel] = (txt, t)
+                    for n in ast.walk(t):
+                        if isinstance(n, ast.ImportFrom):
+                            if n.module:
+                                reexp.add(n.module.rsplit(".", 1)[-1])
+                            for a in n.names:
+                                if a.name != "*":
+                                    reexp.add(a.name)
                 except SyntaxError:
                     continue
+            else:
+                reexp.update(_FROM.findall(txt))
     hbp = {str(x["file"]) for x in crh.duplicate_test_stem_findings(root).get("high_boilerplate", [])}
     for rel, (txt, tree) in sorted(pys.items()):
         cands.extend(_harvest_file(rel, txt, tree, gtok, reexp, hbp, ctr))
@@ -295,13 +316,29 @@ def _diff_map(root: Path, changes: dict[str, str | None]) -> tuple[str, int]:
     return "".join(diffs), saved
 
 
+def _safe_target(target: Path, rel: str) -> Path:
+    rp = Path(rel)
+    if rp.is_absolute() or ".." in rp.parts:
+        raise ValueError(f"unsafe relative path: {rel}")
+    base = target.resolve()
+    cur = base
+    for part in rp.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"refusing symlink path: {rel}")
+    if not cur.resolve().is_relative_to(base):
+        raise ValueError(f"path escapes root: {rel}")
+    return cur
+
+
 def _write_map(target: Path, mapping: dict[str, str | None]) -> None:
     for rel, content in mapping.items():
-        p = target / rel
+        p = _safe_target(target, rel)
         if content is None: p.unlink(missing_ok=True)
         else:
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(content, encoding="utf-8")
+            with p.open("w", encoding="utf-8", newline="") as fh:
+                fh.write(content)
 
 def delta_shrink(cands: list[Candidate], test_fn, *, max_runs: int = 40, initial_runs: int = 0) -> tuple[list[Candidate], list[dict[str, object]], int]:
     """O(log K) binary-split delta debugger."""
@@ -337,8 +374,9 @@ def _report(root: Path, mode: str, applied: bool, ok: bool | None, before: int, 
 def run_shrink(root: Path, *, dry_run: bool = False, apply: bool = False, max_runs: int = 40, rounds: int = 4, check_cmd: str | None = None, report_path: Path | None = None, patch_path: Path | None = None) -> tuple[int, dict[str, object]]:
     root = Path(root).resolve()
     before = sum((root / r).stat().st_size for r in crh._census_paths(root) if (root / r).is_file())
-    argv = shlex.split(check_cmd) if check_cmd else ([sys.executable, "scripts/ci/check_undefined_names.py"] if (root / "scripts/ci/check_undefined_names.py").is_file() else [sys.executable, "-m", "unittest", "discover", "-s", "tests"] if (root / "tests").is_dir() else [sys.executable, "-m", "compileall", "-q", "."])
-    run_ok = lambda cwd: subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, check=False).returncode == 0
+    import importlib.util
+    argv = shlex.split(check_cmd, posix=(os.name != "nt")) if check_cmd else ([sys.executable, "-m", "pytest", "-q", "tests"] if (root / "tests").is_dir() and importlib.util.find_spec("pytest") is not None else [sys.executable, "-m", "unittest", "discover", "-s", "tests"] if (root / "tests").is_dir() else [sys.executable, "-m", "compileall", "-q", "."])
+    run_ok = lambda cwd: subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False).returncode == 0
     if dry_run:
         valid, rej = validate_edits(root, harvest_candidates(root))
         patch, saved = _diff_map(root, _materialize(root, valid))
@@ -347,6 +385,18 @@ def run_shrink(root: Path, *, dry_run: bool = False, apply: bool = False, max_ru
     else:
         acc_all, rej_all, touched, runs, rnds, patch = [], [], set(), 0, 0, ""
         mode = "apply" if apply else "verify"
+        try:
+            top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
+            if Path(top.stdout.strip()).resolve() == root:
+                dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+                if dirty.stdout.strip():
+                    rep = _report(root, mode, False, False, before, 0, 0, 0, [], [{"reason": "dirty_working_tree"}])
+                    out = Path(report_path) if report_path else _default_report()
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    out.write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+                    return 2, rep
+        except (OSError, subprocess.CalledProcessError):
+            pass
         with tempfile.TemporaryDirectory(prefix="ce-hygiene-shrink-") as tmp:
             wt, is_git = Path(tmp) / "wt", False
             try:
@@ -389,9 +439,10 @@ def run_shrink(root: Path, *, dry_run: bool = False, apply: bool = False, max_ru
             finally:
                 if is_git:
                     subprocess.run(["git", "-C", str(root), "worktree", "remove", "--force", str(wt)], capture_output=True, check=False)
-                    subprocess.run(["git", "-C", str(root), "worktree", "prune"], capture_output=True, check=False)
                 if wt.exists():
                     shutil.rmtree(wt, ignore_errors=True)
+                if is_git:
+                    subprocess.run(["git", "-C", str(root), "worktree", "prune"], capture_output=True, check=False)
     out = Path(report_path) if report_path else _default_report()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")

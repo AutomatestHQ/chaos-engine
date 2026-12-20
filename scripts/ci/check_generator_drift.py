@@ -12,7 +12,7 @@ def run_checks(root=ROOT,*,offline=False):
   elif not f.is_file():st,rc,d="fail",127,f"missing {rel}"
   else:
    a=["--check"]+(["--root",str(b)]if m==1 else["--output",str(b/"ROADMAP.md")]if m==2 else[])
-   try:p=subprocess.run([sys.executable,str(f),*a],cwd=b,env=env,capture_output=True,text=True,timeout=120);rc,raw=p.returncode,p.stderr or p.stdout  # nosec B603
+   try:p=subprocess.run([sys.executable,str(f),*a],cwd=b,env=env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120);rc,raw=p.returncode,p.stderr or p.stdout  # nosec B603
    except(OSError,subprocess.TimeoutExpired)as e:rc,raw=1,str(e)
    st,d=("pass","")if rc==0 else("fail",(raw.strip().splitlines()or[f"exit {rc}"])[0][:160])
   out.append({"name":n,"status":st,"rc":rc,"replay":rp,"detail":d})

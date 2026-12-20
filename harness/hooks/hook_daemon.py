@@ -84,7 +84,7 @@ def _tracked_mtimes(hooks_dir: Path, project: Path | None = None) -> tuple[tuple
     for sub in ("guard.py", "fast_path.py", "kernel.py"):
         watched.append(hooks_dir / sub)
     runtime_dir = hooks_dir.parent / "runtime"
-    parts_dirs = [hooks_dir / "guard_parts", hooks_dir / "kernel_parts", hooks_dir / "retrieve_justification_parts"]
+    parts_dirs = [hooks_dir / "guard_parts", hooks_dir / "guard_policies", hooks_dir / "delegation_gate_parts", hooks_dir / "kernel_parts", hooks_dir / "retrieve_justification_parts"]
     if runtime_dir.is_dir():
         parts_dirs.extend(sorted(d for d in runtime_dir.glob("*_parts") if d.is_dir()))
     for parts_dir in parts_dirs:

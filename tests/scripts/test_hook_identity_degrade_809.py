@@ -339,6 +339,18 @@ def test_build_identity_components_emits_all_10_hosts_1106(tmp_path: Path) -> No
     assert comps_after["identity:grok"]["identityState"] == "recovery-required"
     assert comps_after["identity:grok"]["status"] == "recovery-required"
     assert comps_after["identity:grok"]["taskImpact"] == "required"
+    comps_cur = identity_audit.build_identity_components(
+        state_root=state,
+        data_root=data,
+        hooked_hosts=default_hooked,
+        hook_status="healthy",
+        probe_passed=True,
+        baseline_ts=1000.0,
+        cursor_fail_closed=True,
+        env={},
+        now=1010.0,
+    )
+    assert comps_cur["identity:cursor"]["identityState"] == "not-configured"
 
 
 def test_claude_t3_normalization_and_fallback_probe_isolation_1106(tmp_path: Path) -> None:

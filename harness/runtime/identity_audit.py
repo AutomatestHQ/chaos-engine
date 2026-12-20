@@ -454,8 +454,7 @@ def build_identity_components(
     """Build Doctor `identity:<host>` rows for all 10 supported hosts (#1106)."""
     manifest = _load_host_manifest(manifest_path)
     hooked_set = {str(h).strip().lower() for h in hooked_hosts if str(h).strip()}
-    active_set = hooked_set | ({"cursor"} if cursor_fail_closed else set())
-    all_hosts = sorted(set(manifest) | active_set)
+    all_hosts = sorted(set(manifest) | hooked_set | ({"cursor"} if cursor_fail_closed else set()))
     shared_records = _read_health_records(state_root)
     env_map = os.environ if env is None else env
     components: dict[str, dict[str, object]] = {}
@@ -480,7 +479,7 @@ def build_identity_components(
                 "taskImpact": "advisory",
             }
             continue
-        wired = h in active_set
+        wired = h in hooked_set
         pol = effective_identity_policy(
             host=h, layer="user", state_root=state_root, data_root=data_root, env=env_map, reliability=rel,
         )
@@ -491,7 +490,7 @@ def build_identity_components(
         recent_denies = int(summary.get("recentDenies") or 0)
         if wired and hook_status == "recovery-required" and h in hooked_set:
             id_state = "recovery-required"
-        elif h == "cursor" and cursor_fail_closed and summary.get("lastDeny"):
+        elif h == "cursor" and cursor_fail_closed and recent_denies > 0:
             id_state = "recovery-required"
         elif wired and id_state == "unknown" and probe_passed and recent_denies == 0:
             id_state = "probe-verified"

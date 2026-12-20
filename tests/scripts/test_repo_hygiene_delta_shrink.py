@@ -163,6 +163,34 @@ class TestHygieneShrink(unittest.TestCase):
             self.assertTrue((root / "harness/runtime/dead_req.py").exists())
             self.assertIn("new_size_cap_slack", json.loads(rep.read_text(encoding="utf-8")))
 
+    def test_r1_safety_guards_dirty_symlink_semicolon_crlf(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            root.mkdir()
+            rep, _pat = self._seed_repo(root)
+            _write(root, "semi.py", "import os; x = 1\nprint(x)\n")
+            _write(root, "eol.py", "import sys\r\nprint(1)\r\n")
+            outside = Path(td) / "outside.txt"
+            outside.write_text("KEEP", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                hs._write_map(root, {"../outside.txt": "NO"})
+            link = root / "lnk.py"
+            try:
+                link.symlink_to(outside)
+            except OSError:
+                link = None
+            if link is not None:
+                with self.assertRaises(ValueError):
+                    hs._write_map(root, {"lnk.py": "NO"})
+                self.assertEqual(outside.read_text(encoding="utf-8"), "KEEP")
+            code, r_dirty = hs.run_shrink(root, apply=True, report_path=rep)
+            self.assertEqual(code, 2)
+            self.assertEqual(r_dirty["rejected_cuts"][0]["reason"], "dirty_working_tree")
+            cands = hs.harvest_candidates(root)
+            self.assertFalse(any(c.path == "semi.py" and c.kind == "unused_import" for c in cands))
+            eol_raw = hs._read(root / "eol.py")
+            self.assertIn("\r\n", eol_raw or "")
+
 
 if __name__ == "__main__":
     unittest.main()

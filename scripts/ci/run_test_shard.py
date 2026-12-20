@@ -204,11 +204,12 @@ def verify_no_stranded_tests(root: Path, total: int) -> list[str]:
 
 def _child_pytest_env(*, wt_iso: bool = False) -> dict[str, str]:
     env = dict(os.environ)
-    keep = {k: env[k] for k in ("CHAOS_ENGINE_STATE_DIR", "XDG_STATE_HOME", "HOME", "TMPDIR") if env.get(k)} if wt_iso else {}
+    keep = {k: env[k] for k in ("CHAOS_ENGINE_STATE_DIR", "XDG_STATE_HOME", "HOME", "TMPDIR", "TEMP", "TMP") if env.get(k)} if wt_iso else {}
     if strip_ambient_harness_env: strip_ambient_harness_env(env)
-    if wt_iso and "TMPDIR" in keep:
-        t = keep["TMPDIR"]; c = Path(t) / "pyc"; c.mkdir(parents=True, exist_ok=True)
-        env.update(keep, TEMP=t, TMP=t, PYTHONPYCACHEPREFIX=str(c))
+    tmp_val = keep.get("TMPDIR") or keep.get("TEMP") or keep.get("TMP")
+    if wt_iso and tmp_val:
+        c = Path(tmp_val) / "pyc"; c.mkdir(parents=True, exist_ok=True)
+        env.update(keep, TMPDIR=tmp_val, TEMP=tmp_val, TMP=tmp_val, PYTHONPYCACHEPREFIX=str(c))
     else: env.update(select_fast_temp_and_pycache()); env.update(keep)
     env.pop("PYTHONDONTWRITEBYTECODE", None)
     return env
