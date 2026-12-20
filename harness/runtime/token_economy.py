@@ -7,7 +7,6 @@ row fails when any core always-on card or the lazy map is missing or stale.
 
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 import sys

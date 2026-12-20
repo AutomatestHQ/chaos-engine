@@ -7,14 +7,11 @@ import json
 import os
 import subprocess
 import sys
-import threading
 import time
 import unittest
 import unittest.mock as mock
 import urllib.error
 from pathlib import Path
-from types import SimpleNamespace
-from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402
 from tests.scripts.test_chaos_engine_bootstrap import (

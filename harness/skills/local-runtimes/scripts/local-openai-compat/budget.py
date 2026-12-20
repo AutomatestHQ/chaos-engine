@@ -421,14 +421,6 @@ _CLOUD_KEY_PATTERN = r"\{env:[A-Z_][A-Z0-9_]*\}"
 _URL_FIELD_NAMES = frozenset({"base_url", "baseURL", "url"})
 
 
-def _validate_value_no_literal_cloud(val: str, field_path: str) -> None:
-    """Validate a single string value is either local-dummy or an {env:...} placeholder."""
-    if val == "local-dummy":
-        return
-    import re
-    if re.match(r"^" + _CLOUD_KEY_PATTERN + r"$", val):
-        return
-    raise ValueError(f"literal cloud key found in '{field_path}': {val}")
 
 
 def validate_no_literal_cloud_keys(config: dict) -> None:

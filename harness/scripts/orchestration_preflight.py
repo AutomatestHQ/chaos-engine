@@ -296,7 +296,6 @@ def check_positive_manifests(target_dir: str | Path) -> list[str]:
     return findings
 
 
-
 CE_SUBAGENT_CONTRACT_VERSION = "ce-subagent-contract/v1"
 CE_SUBAGENT_REQUIRED_INVARIANTS = (
     "untainted_vm",

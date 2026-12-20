@@ -286,8 +286,6 @@ def _version(root: Path) -> str:
     return (root / "VERSION").read_text(encoding="utf-8").strip()
 
 
-def _generator_sha() -> str:
-    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]
 
 
 def _clip(text: str, limit: int = 48) -> str:

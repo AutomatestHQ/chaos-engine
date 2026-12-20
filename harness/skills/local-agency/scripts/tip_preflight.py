@@ -432,7 +432,6 @@ def content_scan_self_test_failures(root: Path) -> list[str]:
     ]
 
 
-
 def worker_ce_entry_self_test_failures(root: Path) -> list[str]:
     """Planted self-test: bad brief fails, good brief passes (#7639 N1)."""
     script = root / "chaos-engine/skills/local-agency/scripts/worker_ce_entry.py"

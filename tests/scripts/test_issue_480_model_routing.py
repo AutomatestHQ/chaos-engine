@@ -10,7 +10,6 @@ import json
 import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
-import time
 import unittest
 from pathlib import Path
 

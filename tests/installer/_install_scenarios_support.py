@@ -269,4 +269,3 @@ def _skill_project(tmp_path: Path, name: str) -> tuple[Path, Path]:
     (project / "pom.xml").write_text(_pom(OLD), encoding="utf-8")
     return project, addon
 
-

@@ -262,7 +262,6 @@ def _await_maven_tools_cache(hosts, version: str, reporter):
         return None
 
 
-
 def _maven_tools_required_major(specification: dict[str, object] | None, source: Path | None = None) -> int:
     """Return the JDK major required to build Maven Tools (pom release, else contract)."""
     major = None
@@ -1110,7 +1109,6 @@ def _build_and_publish_maven_tools(
             receipt = {"version": version, "commit": revision, "jar": jar.name, "sha256": file_sha256(jar)}
             (staging / hosts.MAVEN_TOOLS_MCP_RECEIPT).write_text(json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
             hosts.publish_maven_tools_cache(staging)
-
 
 
 def maven_tools_install_version(hosts, dependencies, contract, *, opener=None) -> str:

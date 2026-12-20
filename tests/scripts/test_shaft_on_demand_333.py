@@ -10,7 +10,6 @@ from __future__ import annotations
 import sys
 
 import importlib.util
-import re
 import unittest
 from pathlib import Path
 

@@ -7,8 +7,6 @@ the managed ChaosEngine block; everything else in it must be a pointer to AGENTS
 from __future__ import annotations
 
 import importlib.util
-import re
-import tempfile
 import unittest
 from pathlib import Path
 

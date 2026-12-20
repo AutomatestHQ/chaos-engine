@@ -486,7 +486,6 @@ def gate_findings(root: Path | str, changed: list[str] | None) -> list[str]:
     return findings
 
 
-_MD_SUFFIXES = {".md", ".txt"}
 _LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 _FENCE_RE = re.compile(r"```mermaid[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL)
 _DIRECTIVE_RE = re.compile(

@@ -17,7 +17,6 @@ import re
 import secrets
 import shlex
 import shutil
-import signal
 import subprocess  # nosec B404 - local probe only, never executes untrusted input
 import sys
 import tempfile

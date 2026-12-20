@@ -1160,4 +1160,3 @@ def test_review2_regressions_body_propose_unlisted_pack_and_flush_failure(env_is
     flushed_bad = ol.flush_outbox(proj)
     assert flushed_bad["ok"] is False and "bad.md" in flushed_bad["failed"]
 
-

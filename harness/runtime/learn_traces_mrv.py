@@ -579,7 +579,6 @@ def _reject_reason(item: dict[str, object]) -> str:
     return "non_git_tracked_or_home"
 
 
-
 def _write_report(
     run_dir: Path,
     *,

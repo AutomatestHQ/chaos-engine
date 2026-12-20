@@ -38,7 +38,6 @@ MAX_DELEGATE_ARGUMENT_BYTES = 16 * 1024
 HTTP_TIMEOUT_SECONDS = 2
 RUNTIME_EXHAUSTED_EXIT_CODE = 78
 SCHEMA_VERSION = 1
-_CONFIG_KEYS = frozenset({"schemaVersion", "routeId", "launcher", "attestation"})
 _LAUNCHER_KEYS = frozenset({"argv", "credentialMode", "invocationMode"})
 _ATTESTATION_KEYS = frozenset({
     "schemaVersion", "routePolicySha256", "endpointKeyIdentitySha256", "serverBuild",
@@ -541,9 +540,6 @@ def _qualification_reason(config: dict[str, Any] | None, build: object, now: dat
     return None
 
 
-def _attestation_valid(config: dict[str, Any], build: object, now: datetime) -> bool:
-    """Compatibility predicate for callers that only need qualification truth."""
-    return _qualification_reason(config, build, now) is None
 
 
 def _canonical_config(config: dict[str, Any]) -> dict[str, Any]:

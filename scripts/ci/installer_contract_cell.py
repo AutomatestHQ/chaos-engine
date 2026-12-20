@@ -450,7 +450,6 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
                 _FACTOR_ENV["MAVEN_OPTS"] = f"{existing} {flag}".strip()
 
 
-
 def _pinned_install_extra(pinned: Path, scope: str, context: str) -> list[str]:
     probe = subprocess.run(
         [sys.executable, str(pinned / "install.py"), "install", "--help"],

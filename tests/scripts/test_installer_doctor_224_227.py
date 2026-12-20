@@ -14,7 +14,6 @@ import subprocess
 import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
-import textwrap
 import unittest
 import unittest.mock as mock
 from pathlib import Path

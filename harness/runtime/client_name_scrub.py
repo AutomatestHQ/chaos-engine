@@ -131,7 +131,6 @@ def open_pr_body(root: Path) -> str:
     return proc.stdout or ""
 
 
-
 def added_lines_from_diff(diff_text: str) -> str:
     """Extract added file content from a unified diff (ignore headers and removals)."""
     out: list[str] = []

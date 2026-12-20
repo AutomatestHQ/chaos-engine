@@ -6,7 +6,6 @@ import argparse
 import html
 import json
 import re
-import sys
 
 ALLOW_LICENSES: dict[str, dict[str, str]] = {
     "musetalk-1.5": {"spdx": "MIT", "role": "fp16 batch-4 lip-sync synthesis"},

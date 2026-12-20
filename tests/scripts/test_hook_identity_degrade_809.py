@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 
-from harness.runtime import exempt_commands, identity_audit, session_identity
+from harness.runtime import exempt_commands, identity_audit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LAUNCH_PY = REPO_ROOT / "harness" / "hooks" / "launch.py"

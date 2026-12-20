@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 import shutil
-import sqlite3
-import subprocess
 import sys
 import unittest
 import unittest.mock as mock
-from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402
 from tests.scripts.test_chaos_engine_installer import (

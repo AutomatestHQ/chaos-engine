@@ -1,7 +1,6 @@
 """Tests for issue #501 / #508 — gh remote-post polish and subcommand scoping."""
 
 import importlib.util
-import os
 import shutil
 import subprocess
 import sys

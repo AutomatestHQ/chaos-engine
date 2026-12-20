@@ -467,13 +467,6 @@ def render_route_table(index: dict) -> str:
     return "\n".join(lines)
 
 
-def _replace_marked(text: str, start: str, end: str, inner: str) -> str:
-    block = f"{start}\n{inner}\n{end}"
-    if start in text and end in text:
-        head, rest = text.split(start, 1)
-        _, tail = rest.split(end, 1)
-        return head + block + tail
-    return text
 
 
 def render_readme_block(index: dict) -> str:

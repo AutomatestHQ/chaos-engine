@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 import subprocess  # nosec B404 - fixed argv list only, never shell=True.
 import sys

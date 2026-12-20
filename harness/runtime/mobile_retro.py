@@ -27,8 +27,6 @@ _RESULTS_LEAF = "all" + "ure-results"
 SNAPSHOT_REL = ".chaos-engine-state/mobile-retro/" + _RESULTS_LEAF + "-green"
 
 
-
-
 def _git_output(root: Path, *args: str) -> str:
     """Best-effort git stdout; empty on failure (no git / not a repo)."""
     import shutil

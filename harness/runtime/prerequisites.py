@@ -30,7 +30,6 @@ Design decisions (settled in #7220's batch-3 PR):
 from __future__ import annotations
 
 import errno
-import importlib.util
 import json
 import os
 import re

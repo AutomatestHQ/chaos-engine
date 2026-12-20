@@ -934,7 +934,6 @@ def upgrade_strip_retired_mcp(project: Path) -> list[str]:
         _RETIRED_MCP_STRIP.clear()
 
 
-
 def plugin_base_name(plugin_id: str) -> str:
     """Return `chaos-engine` from `chaos-engine@marketplace`."""
     text = str(plugin_id).strip()

@@ -6,7 +6,6 @@ Empty means every module is wired. Do not delete a module tests still import.
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from pathlib import Path
 

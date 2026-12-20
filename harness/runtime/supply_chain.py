@@ -7,7 +7,6 @@ provenance. It never installs files. Signing is optional and not implemented.
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import re
 import sys
 from pathlib import Path

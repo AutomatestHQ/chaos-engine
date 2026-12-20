@@ -19,7 +19,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
 
-
 def _resolve_project_dir(explicit: Path | None = None) -> Path:
     if explicit is not None:
         return Path(explicit).expanduser().resolve()

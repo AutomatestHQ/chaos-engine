@@ -8,7 +8,7 @@ import socketserver
 import threading
 import unittest
 from types import ModuleType
-from unittest.mock import patch, PropertyMock
+from unittest.mock import patch
 from pathlib import Path
 
 # Helpers

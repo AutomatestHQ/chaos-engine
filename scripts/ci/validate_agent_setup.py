@@ -67,26 +67,3 @@ def _file_at(root: Path, rev: str, relative: str) -> str | None:
     return show.stdout
 
 
-def _lean_implement_texts(root: Path) -> tuple[dict[str, str], dict[str, str]]:
-    """Texts at the merge-base with origin/main, then at HEAD."""
-    base = subprocess.run(
-        ["git", "-C", str(root), "merge-base", "HEAD", "origin/main"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if base.returncode != 0 or not base.stdout.strip():
-        return {}, {}
-    rev = base.stdout.strip()
-    before: dict[str, str] = {}
-    after: dict[str, str] = {}
-    for relative in _LEAN_PATHS:
-        prior = _file_at(root, rev, relative)
-        if prior is not None:
-            before[relative] = prior
-        current = harness_root(root) / relative
-        if not current.is_file():
-            current = root / relative
-        if current.is_file():
-            after[relative] = current.read_text(encoding="utf-8")
-    return before, after

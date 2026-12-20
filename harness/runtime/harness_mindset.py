@@ -93,7 +93,6 @@ _CURSOR_CHROME = (
     "CURSOR_AGENT_PR_BODY_END",
     "cursor.com/agents",
 )
-_AGENTIC_BRANCH = re.compile(r"^ChaosEngine/[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 OUTCOME_HEADING = re.compile(r"^##[ \t]+Outcome changed[ \t]*$", re.MULTILINE)
 LESSON_TITLE = re.compile(r"^(?:Lesson|Lessons)\b", re.IGNORECASE)
 NEXT_HEADING = re.compile(r"^##[ \t]+", re.MULTILINE)

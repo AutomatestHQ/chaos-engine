@@ -28,7 +28,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 
 
-
 SCHEMA_VERSION = 1
 QUEUE_NAME = "queue.json"
 LOCK_NAME = ".queue.lock"
@@ -271,7 +270,6 @@ def write_queue(state: Path, document: dict[str, object]) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
-
 
 
 def _provenance():
@@ -592,7 +590,6 @@ def doctor_learning_metrics(project: Path | None = None) -> dict[str, object]:
         "deliveryDigestCount": len(metrics.get("deliveryDigests") or []),
         "learningSessionDigestCount": len(metrics.get("learningSessionDigests") or []),
     }
-
 
 
 def parser() -> argparse.ArgumentParser:

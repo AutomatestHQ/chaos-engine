@@ -498,8 +498,6 @@ def hydrate_work_item(
     }
 
 
-
-
 _GH_REPO_LIST_RE = re.compile(r"^/([^/]+)/([^/]+?)(?:/(issues|pulls|milestones(?:/\d+)?))?/?$")
 _GL_PROJ_LIST_RE = re.compile(r"^/(.+?)(?:/-/(issues|merge_requests))?/?$")
 _AZDO_PROJ_LIST_RE = re.compile(r"^/([^/]+)/([^/]+?)(?:/_(?:workitems|boards|backlogs).*)?/?$")
