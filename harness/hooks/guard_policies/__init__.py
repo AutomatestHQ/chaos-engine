@@ -7,10 +7,12 @@ from pathlib import Path
 _POLICY_DIR = Path(__file__).resolve().parent
 PRETOOL_POLICY_ORDER = (
     "scout_taint",
+    "w2_pre",
     "delete_guard",
     "direct_memory_write",
     "scope_freeze",
     "anti_bypass",
+    "w2_barriers",
 )
 def load_policy(name: str, load_module_fn, host_globals: dict | None = None):
     """Load one sibling policy module via mtime-checked *load_module_fn* and bind *host_globals*."""

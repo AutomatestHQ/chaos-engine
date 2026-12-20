@@ -932,7 +932,7 @@ def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookE
     resolved_env = os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").strip()
     if resolved_env and ":" in resolved_env:
         r_tier, _, r_sid = resolved_env.partition(":")
-        if r_tier in {"T0", "T1", "T2", "T3", "none"}:
+        if r_tier in {"T0", "T1", "T2", "T3", "none"} and (not resolved_sid or r_sid.strip() == resolved_sid or r_sid.strip().startswith(f"{resolved_sid}:agent:")):
             if not resolved_sid and r_sid.strip():
                 resolved_sid = r_sid.strip()
             identity_tier = r_tier
@@ -946,7 +946,7 @@ def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookE
         tool_input=tool_input,
         stop_hook_active=bool(normalized.get("stop_hook_active")),
         stateful_mutation=_is_mutation(tool_name, tool_input),
-        raw_fields=tuple(sorted(str(key) for key in raw)),
+        raw_fields=tuple(sorted(str(key) for key in (raw["_raw_fields"] if isinstance(raw.get("_raw_fields"), (list, tuple)) else raw))),
         tool_call_id=str(normalized.get("tool_use_id") or "").strip(),
         phase=str(normalized.get("phase") or "ReadOnly"),
         target_phase=str(normalized.get("target_phase") or ""),
@@ -1028,9 +1028,9 @@ def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
     normalized.pop("native_hook_event_name", None)
     normalized.update(
         {
+            "_raw_fields": event.raw_fields,
             "hook_event_name": event.name,
-            "session_id": event.session_id,
-            "agent_id": event.agent_id,
+            "session_id": event.session_id, "agent_id": event.agent_id,
             "tool_name": event.tool_name,
             "tool_input": dict(event.tool_input),
             "stop_hook_active": event.stop_hook_active,

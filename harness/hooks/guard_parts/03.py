@@ -566,20 +566,20 @@ def _resolved_identity_state(event: dict, host: str):
     si = _identity_runtime_mod("session_identity")
     if si is None:
         raw_root = str(event.get("session_id") or event.get("sessionId") or "").strip()
-        scoped = _scope_session(event)
-        return (scoped, "T0" if raw_root else "none", not raw_root, ())
-    res = None
+        _ID_RUNTIME_CACHE["_src"] = "payload" if raw_root else "none"
+        return (_scope_session(event), "T0" if raw_root else "none", not raw_root, ())
     env_raw = os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").strip()
     parsed = si.parse_resolved_env(env_raw) if env_raw else None
     raw_explicit = str(event.get("session_id") or event.get("sessionId") or event.get("conversation_id") or event.get("conversationId") or "").strip()
+    raw_keys = event.get("_raw_fields") if isinstance(event, dict) and isinstance(event.get("_raw_fields"), (list, tuple)) else None
     if parsed is not None and (not raw_explicit or parsed.root_session_id == raw_explicit or parsed.session_id.startswith(f"{raw_explicit}:agent:")):
         res = parsed
-        raw_fields = tuple(sorted(str(k) for k in event.keys())) if isinstance(event, dict) else ()
+        raw_fields = tuple(sorted(str(k) for k in (raw_keys if raw_keys is not None else event.keys()))) if isinstance(event, dict) else ()
     else:
         res = si.resolve_identity(event if isinstance(event, dict) else {}, host=host, env=os.environ)
-        raw_fields = res.raw_fields
-    legacy_scoped = _scope_session(event)
-    effective_sid = legacy_scoped or res.session_id
+        raw_fields = tuple(sorted(str(k) for k in raw_keys)) if raw_keys is not None else res.raw_fields
+    effective_sid = _scope_session(event) or res.session_id
+    _ID_RUNTIME_CACHE["_src"] = res.source
     return (effective_sid, res.tier, res.degraded, raw_fields)
 
 
@@ -666,7 +666,7 @@ def _record_identity_health(host: str, event_name: str, tier: str, policy: str, 
         host=host,
         event=event_name,
         tier=tier,
-        source=os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").partition(":")[0] or tier,
+        source=str(_ID_RUNTIME_CACHE.get("_src") or os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").partition(":")[0] or tier),
         policy=policy,
         decision=decision,
         code=code,

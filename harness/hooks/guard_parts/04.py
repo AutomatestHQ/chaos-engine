@@ -111,13 +111,24 @@ def _cursor_secret_path_reason(event: dict) -> str:
     return _policy("host_filters").cursor_secret_path_reason(event)
 
 
+_SENS_HINT = frozenset({"envelope", "headers", "metadata", "authorization", "cookie", "identitytoken", "identity_token", "api_key", "x_api_key", "access_token", "token", "secret", "password"})
+
+
 def _evaluate_pretool_policies(event, tool_name, tool_input, raw_commands, commands, cwd) -> str:
+    w2 = _policy("w2_barriers")
+    ev_n = str(event.get("hook_event_name") or event.get("hookEventName") or "") if isinstance(event, dict) else ""
+    if ev_n in {"PreSkillShellCommand", "Monitor"} or str(tool_name or "").casefold() in {"monitor", "powershell", "pwsh"}:
+        if extra := w2.extra_commands(event, tool_name, tool_input):
+            raw_commands = tuple(dict.fromkeys((*raw_commands, *extra)))
+            commands = tuple(dict.fromkeys((*commands, *extra)))
     return _guard_policies().evaluate_pretool_policies({
         "scout_taint": lambda: _scout_taint_guard_reason(event, tool_name, tool_input),
+        "w2_pre": lambda: w2.check_pre(event, tool_name, tool_input),
         "delete_guard": lambda: delete_guard_reason(commands, cwd),
         "direct_memory_write": lambda: direct_memory_write_reason(tool_name, tool_input, raw_commands),
         "scope_freeze": lambda: _scope_freeze_guard_reason(tool_name, tool_input, cwd),
         "anti_bypass": lambda: _anti_bypass_target_reason(tool_name, tool_input, raw_commands, cwd),
+        "w2_barriers": lambda: w2.check_event(event, tool_name, tool_input, raw_commands, cwd),
     })
 
 
@@ -187,6 +198,12 @@ def _post_tool_activity(event, event_name, commands, session_id, receipt_command
 
 
 def _run_event(event, host):
+    if isinstance(event, dict) and (any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event) or _subagent_start(event)):
+        w2 = _policy("w2_barriers")
+        if any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event):
+            w2.strip_event_credentials(event)
+        if _subagent_start(event):
+            w2.inherit_ticket(event)
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
         result = _run_event_previous(event, host)
