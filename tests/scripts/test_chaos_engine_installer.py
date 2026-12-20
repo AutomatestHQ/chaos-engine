@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -22,16 +21,55 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import evals_experiments_root, install_doc, installer_entry, manifest_path, runtime_root  # noqa: E402
-from tests.support.io_helpers import _TD, _TDP  # noqa: E402
+from tests.scripts.ce_installed_fixture import load_unregistered  # noqa: E402
+from tests.support.io_helpers import _TD, _TDP, _mk, _rt, _wt  # noqa: E402
 INSTALLER = installer_entry(ROOT, "install.py")
 SOURCE = ROOT
-TEST_COMMIT = "1" * 40
+C1, C2, C3 = "1" * 40, "2" * 40, "3" * 40
+TEST_COMMIT = C1
+_CE = ".chaos-engine"
+_BK = ".chaos-engine.backup"
+_BKN = ".chaos-engine.backup.next"
+_TX = ".chaos-engine.transaction.json"
+_DEP_J = ".chaos-engine-dependencies.json"
+_HST_J = ".chaos-engine-hosts.json"
+_MAN_J = ".chaos-engine/manifest.json"
+_PAL = ".chaos-engine-state/mempalace"
+_ACT_DIR = ".chaos-engine-account-rollback"
+_RT_DIR = ".chaos-engine-runtime"
+_SK = ".agents/skills/chaos-engine/SKILL.md"
+_FAKE_CMDS = {"memory-mcp": "/user/bin/memory-mcp", "mempalace-mcp": "/user/bin/mempalace-mcp", "node": "/user/bin/node", "python3": "/user/bin/python3.14"}
+_HOST_UPD_OLD = "Load the canonical installed ChaosEngine before every task."
+_HOST_UPD_NEW = "UPDATED host generation."
+_MVN_SPEC = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
+_CLI_ENV = {"CI": "1", "CHAOS_ENGINE_NO_INPUT": "1", "CHAOS_ENGINE_STORE_REFRESH": "0"}
+_CRASH_SCRIPT = """
+import importlib.util, json, os, sys
+from pathlib import Path
+installer_path, source, project, commit, write_palace = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5] == "1"
+spec = importlib.util.spec_from_file_location("crash_installer", installer_path)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+original = module.load_dependency_controller
+class Controller:
+    def __init__(self, delegate):
+        self.delegate = delegate
+    def __getattr__(self, name):
+        return getattr(self.delegate, name)
+    def install_account_dependencies(self, target, _specification):
+        if not (target / ".chaos-engine-account-rollback/journal.json").is_file():
+            os._exit(87)
+        target.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps({"schemaVersion": 2, "scope": "user", "components": {}, "commands": {}}), encoding="utf-8")
+        if write_palace:
+            palace = target / ".chaos-engine-state/mempalace"
+            palace.mkdir(parents=True, exist_ok=True)
+            palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate")
+        os._exit(86)
+module.load_dependency_controller = lambda root: Controller(original(root))
+module.install_with_dependencies(project, source, commit)
+"""
 
-SPEC = importlib.util.spec_from_file_location("chaos_engine_installer", INSTALLER)
-if SPEC is None or SPEC.loader is None:
-    raise RuntimeError("installer test module could not be loaded")
-MODULE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULE)
+MODULE = load_unregistered("chaos_engine_installer", INSTALLER)
 # setUpModule patches repair_component offline; #6225 tests need the real core branch.
 REAL_REPAIR_COMPONENT = MODULE.repair_component
 
@@ -59,12 +97,7 @@ def tearDownModule():
 
 
 def load_module(path: Path):
-    spec = importlib.util.spec_from_file_location("chaos_engine_test_dependency", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("installed controller test module could not be loaded")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_unregistered("chaos_engine_test_dependency", path)
 
 
 def _consumer(tmp: str) -> Path:
@@ -87,35 +120,171 @@ class _TmpConsumer:
         return self._t.__exit__(*exc)
 
 
-def _acct(fn):
-    return lambda installed_root: AccountDependencyController(fn(installed_root))
-
-
-def _pa(fn):
-    return mock.patch.object(MODULE, "load_dependency_controller", side_effect=fn)
-
-
+def _noop(*_a, **_k): return None
+def _rj(path: Path): return json.loads(_rt(path))
+def _wj(path: Path, data, **kw): return _wt(path, json.dumps(data, **kw))
+def _dep_spec(): return _rj(manifest_path(SOURCE, "dependencies.json"))
+def _pm(attr: str, *args, **kwargs): return mock.patch.object(MODULE, attr, *args, **kwargs)
+def _acct(fn): return lambda installed_root: AccountDependencyController(fn(installed_root))
+def _pa(fn): return _pm("load_dependency_controller", side_effect=fn)
+def _acct_patch(): return _pa(_acct(_lc()))
 def _lc(): return MODULE.load_dependency_controller
+def _lic(): return MODULE.load_installed_controller
 def _cs(r): return copy_source(r / "source")
 def _uwd(p): return MODULE.uninstall_with_dependencies(p)
-def _lic(): return MODULE.load_installed_controller
-def _st_c(p): return MODULE.status(p)["commit"]
+def _st(p): return MODULE.status(p)
+def _st_c(p): return _st(p)["commit"]
+def _swd(p): return MODULE.status_with_dependencies(p)
+def _dwd(p, verify_clients=False): return MODULE.doctor_with_dependencies(p, verify_clients=verify_clients)
+def _rb(p, **kw): return MODULE.rollback(p, **kw)
+def _un(p): return MODULE.uninstall(p)
+def _vi(p): return MODULE.verify_install(p)
+def _hosts(p): return MODULE.load_installed_controller(p / _CE, "hosts")
+def _inst(p, c=TEST_COMMIT): return MODULE.install(p, SOURCE, c)
+def _iwd(p, c=TEST_COMMIT, src=SOURCE, **kw): return MODULE.install_with_dependencies(p, src, c, **kw)
+def _iwd_noop(p, c=TEST_COMMIT, src=SOURCE, **kw): return _iwd(p, c, src, provisioner=_noop, **kw)
+def _load_dep(): return load_module(runtime_root(SOURCE) / "dependencies.py")
 
 
-def _inst(p, c=TEST_COMMIT):
-    return MODULE.install(p, SOURCE, c)
+def _dep_provision(now=None):
+    dep = _load_dep()
+    kw = {} if now is None else {"now": now}
+    return lambda rt, spec: dep.repair(rt, spec, runner=ChaosEngineDependenciesRunner(rt), **kw)
 
 
-def _iwd(p, c):
-    return MODULE.install_with_dependencies(p, SOURCE, c)
+def _wrap_acct(after=None, before=None):
+    base, calls = _lc(), []
+    def load(installed_root):
+        ctrl = AccountDependencyController(base(installed_root))
+        orig = ctrl.install_account_dependencies
+        def install(*args, **kwargs):
+            if before is not None:
+                before(args[0], len(calls))
+            receipt = orig(*args, **kwargs)
+            calls.append(args[0])
+            if after is not None:
+                after(args[0], receipt, len(calls))
+            return receipt
+        ctrl.install_account_dependencies = install
+        return ctrl
+    return load
 
 
-def _iwd_noop(p):
-    return MODULE.install_with_dependencies(p, SOURCE, TEST_COMMIT, provisioner=lambda *_a, **_k: None)
+def _patch_hosts(controller):
+    orig = _lic()
+    return _pm("load_installed_controller", side_effect=lambda r, n: controller if n == "hosts" else orig(r, n))
 
 
-def _load_dep():
-    return load_module(runtime_root(SOURCE) / "dependencies.py")
+def _fake_dep_ctrl(spec=None):
+    loaded = _dep_spec() if spec is None else spec
+    return SimpleNamespace(
+        load_specification=lambda _p: loaded,
+        install_account_dependencies=mock.Mock(return_value={"schemaVersion": 2, "components": {}, "commands": dict(_FAKE_CMDS)}),
+    )
+
+
+def _run_crash(project: Path, commit: str, *, write_palace: bool = False):
+    return subprocess.run(
+        [sys.executable, "-c", _CRASH_SCRIPT, str(INSTALLER), str(SOURCE), str(project), commit, "1" if write_palace else "0"],
+        capture_output=True, text=True, check=False,
+    )
+
+
+def _pop_caps(path: Path) -> None:
+    data = _rj(path)
+    data.pop("capabilities")
+    data.pop("capabilityPolicySha256")
+    _wt(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+
+
+def _changed_hosts_src(root: Path, old: str = _HOST_UPD_OLD, new: str = _HOST_UPD_NEW) -> Path:
+    src = copy_source(root / "changed")
+    rewrite_split(_harness_tree(src) / "runtime/hosts.py", old, new)
+    return src
+
+
+def _acct_py_install(project: Path, account_python: Path) -> None:
+    _mk(account_python.parent)
+    _wt(account_python, "fixture")
+    def set_py(target, receipt, _n):
+        receipt["commands"]["python3"] = str(account_python.resolve())
+        _wj(target / _DEP_J, receipt)
+    with _pa(_wrap_acct(after=set_py)):
+        _iwd(project)
+
+
+def _cross_rb_setup(project: Path, root: Path, *, rewrite: bool = False) -> None:
+    _iwd_noop(project)
+    changed = _changed_hosts_src(root) if rewrite else copy_source(root / "changed")
+    _iwd_noop(project, C2, changed)
+    MODULE.write_cross_rollback_journal(project, TEST_COMMIT, C2)
+    _rb(project, _locked=True)
+
+
+def _maven_fx(root: Path, version: str = "3.2.1", rev: str = "a" * 40, *, pin: str | None = None):
+    target, java, git = root / _CE, root / "bin/java", root / "bin/git"
+    _mk(target)
+    _mk(java.parent)
+    _wt(java, "java\n")
+    _wt(git, "git\n")
+    calls, published, resolved = [], [], []
+    def runner(command, **kwargs):
+        calls.append(command)
+        if "clone" in command:
+            src = Path(command[-1])
+            _mk(src)
+            _wt(src / ("mvnw.cmd" if os.name == "nt" else "mvnw"), "wrapper\n")
+        if "package" in command:
+            built = Path(kwargs["cwd"]) / f"target/maven-tools-mcp-{version}.jar"
+            _mk(built.parent)
+            built.write_bytes(b"jar")
+        return SimpleNamespace(returncode=0, stdout=(rev + "\n") if "rev-parse" in command else "", stderr="")
+    extra = {} if pin is None else {"MAVEN_TOOLS_MCP_VERSION": pin}
+    hosts = SimpleNamespace(
+        maven_tools_cache_status=lambda v: {"status": "absent", "version": v},
+        java_major=lambda p: 25 if p == java.resolve() else None,
+        java_compiler_present=lambda _p: True,
+        ensure_managed_temurin_jdk=_noop,
+        maven_tools_cache_root=lambda: root / "cache",
+        MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
+        publish_maven_tools_cache=published.append,
+        discover_maven_tools_runtime=lambda: (java.resolve(), root / f"maven-tools-mcp-{version}.jar"),
+        probe_maven_tools_runtime=lambda *_a: True,
+        **extra,
+    )
+    def resolve(*_a, **_k):
+        resolved.append(True)
+        return "9.9.9" if pin is not None else version
+    deps = SimpleNamespace(resolve_stable_version=resolve)
+    which = lambda name: str(git if name == "git" else java if name == "java" else "")
+    return target, git, calls, published, resolved, hosts, deps, which, runner
+
+
+def _git_init(repo: Path, text: str = "x") -> None:
+    _mk(repo)
+    for args in (["init", "-q"], ["config", "user.email", "t@example.com"], ["config", "user.name", "T"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+    _wt(repo / "README.md", text)
+    for args in (["add", "."], ["commit", "-q", "-m", "init"]):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+def _run_cli(module, argv: list[str], *, stdin=None, stderr=None):
+    stdout = io.StringIO()
+    err = io.StringIO() if stderr is None else stderr
+    patches = [mock.patch.object(module.sys, "argv", ["install.py", *argv]), mock.patch.object(module.sys, "stdout", stdout), mock.patch.object(module.sys, "stderr", err)]
+    if stdin is not None:
+        patches.append(mock.patch.object(module.sys, "stdin", stdin))
+    with contextlib.ExitStack() as stack:
+        for patch in patches:
+            stack.enter_context(patch)
+        code = module.main()
+    return code, stdout.getvalue(), err.getvalue()
+
+
+def _set_ci_env(monkeypatch) -> None:
+    for key, val in _CLI_ENV.items():
+        monkeypatch.setenv(key, val)
 
 
 class LegacyDependencyController:
@@ -150,7 +319,7 @@ class AccountDependencyController:
             "components": {name: {"status": "healthy", "action": "reused"} for name in ("uv", "python", "node", "java", "mempalace", "graphify", "memory", "context7")},
             "commands": {name: str(Path(sys.executable).resolve()) for name in ("python3", "node", "memory-mcp", "mempalace-mcp")},
         }
-        project.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
+        project.joinpath(_DEP_J).write_text(json.dumps(receipt), encoding="utf-8")
         return receipt
 
 
@@ -258,6 +427,47 @@ def create_chroma_state(path: Path) -> None:
 
 
 class ChaosEngineInstallerTest(unittest.TestCase):
+    _eq = unittest.TestCase.assertEqual
+    _ne = unittest.TestCase.assertNotEqual
+    _ok = unittest.TestCase.assertTrue
+    _no = unittest.TestCase.assertFalse
+    _in = unittest.TestCase.assertIn
+    _ni = unittest.TestCase.assertNotIn
+    _rr = unittest.TestCase.assertRaisesRegex
+
+    def _no_bk(self, project: Path) -> None:
+        self._no((project / _BK).exists())
+        self._no((project / _BKN).exists())
+
+    def _assert_plugin_activations(self, project: Path, state: str, expected: int) -> None:
+        activations, orig = [], _lic()
+        def load(root, name):
+            ctrl = orig(root, name)
+            if name == "hosts":
+                ctrl.activate_detected_plugins = mock.Mock(return_value={"clients": {}})
+                ctrl.detected_plugin_status = mock.Mock(return_value={"codex": {"plugin": state}})
+                activations.append(ctrl.activate_detected_plugins)
+            return ctrl
+        with _pm("load_installed_controller", side_effect=load):
+            _iwd_noop(project, with_maven_tools=False)
+            _iwd_noop(project, with_maven_tools=False)
+        self._eq(expected, sum(item.call_count for item in activations))
+
+    def _assert_rollback_no_receipt(self, project: Path, attr: str, regex: str) -> None:
+        with _acct_patch():
+            _iwd(project, C1)
+            _iwd(project, C2)
+            orig = _lic()
+            def load(root, name):
+                ctrl = orig(root, name)
+                if name == "hosts" and root.name == _CE:
+                    setattr(ctrl, attr, lambda *_a: None)
+                return ctrl
+            with _pm("load_installed_controller", side_effect=load), _pm("write_cross_rollback_journal") as journal:
+                with self._rr(ValueError, regex):
+                    _rb(project)
+        journal.assert_not_called()
+
     def symlink_or_skip(self, target: Path | str, link: Path) -> None:
         try:
             link.symlink_to(target)
@@ -270,155 +480,102 @@ class ChaosEngineInstallerTest(unittest.TestCase):
         status = MODULE.parser().parse_args(["cache", "status", "--component", "maven-tools-mcp"])
         purge = MODULE.parser().parse_args(["cache", "purge", "--component", "maven-tools-mcp", "--version", "3.2.0", ])
 
-        self.assertEqual(("cache", "status", "maven-tools-mcp"), (status.command, status.cache_command, status.component))
-        self.assertEqual("3.2.0", purge.version)
+        self._eq(("cache", "status", "maven-tools-mcp"), (status.command, status.cache_command, status.component))
+        self._eq("3.2.0", purge.version)
 
     def test_default_install_uses_user_account_dependencies_not_private_generation(self):
         with _TmpConsumer() as project:
-            specification = json.loads((manifest_path(SOURCE, "dependencies.json")).read_text(encoding="utf-8"))
-            controller = SimpleNamespace(
-                load_specification=lambda _path: specification,
-                install_account_dependencies=mock.Mock(
-                    return_value={"schemaVersion": 2, "components": {}, "commands": {"memory-mcp": "/user/bin/memory-mcp", "mempalace-mcp": "/user/bin/mempalace-mcp", "node": "/user/bin/node", "python3": "/user/bin/python3.14", }, }
-                ),
-            )
-            with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
-                installed = MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, with_maven_tools=False)
+            specification = _dep_spec()
+            controller = _fake_dep_ctrl(specification)
+            with _pm("load_dependency_controller", return_value=controller):
+                installed = _iwd(project, with_maven_tools=False)
 
-            self.assertEqual((project / ".chaos-engine").resolve(), installed)
+            self._eq((project / _CE).resolve(), installed)
             controller.install_account_dependencies.assert_called_once_with(project.resolve(), specification)
-            self.assertFalse(project.joinpath(".chaos-engine-runtime-current.json").exists())
-            mcp = json.loads(project.joinpath(".mcp.json").read_text(encoding="utf-8"))
+            self._no(project.joinpath(".chaos-engine-runtime-current.json").exists())
+            mcp = _rj(project / ".mcp.json")
             # #6199: CLI-equivalent servers (context7, memory, mempalace) are opt-in.
-            self.assertNotIn("context7", mcp["mcpServers"])
+            self._ni("context7", mcp["mcpServers"])
 
     def test_successful_install_reconciles_only_stale_detected_client_plugins(self):
         with _TmpConsumer() as project:
-            activations = []
-            load_controller = MODULE.load_installed_controller
-
-            def load_with_activation_probe(root, name):
-                controller = load_controller(root, name)
-                if name == "hosts":
-                    controller.activate_detected_plugins = mock.Mock(return_value={"clients": {}})
-                    controller.detected_plugin_status = mock.Mock(return_value={"codex": {"plugin": "stale"}})
-                    activations.append(controller.activate_detected_plugins)
-                return controller
-
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_activation_probe):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None, with_maven_tools=False)
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None, with_maven_tools=False)
-
-            self.assertEqual(1, sum(item.call_count for item in activations))
+            self._assert_plugin_activations(project, "stale", 1)
 
     def test_successful_install_does_not_activate_absent_client_plugins(self):
         with _TmpConsumer() as project:
-            activations = []
-            load_controller = MODULE.load_installed_controller
-
-            def load_with_absent_client(root, name):
-                controller = load_controller(root, name)
-                if name == "hosts":
-                    controller.activate_detected_plugins = mock.Mock(return_value={"clients": {}})
-                    controller.detected_plugin_status = mock.Mock(return_value={"codex": {"plugin": "absent"}})
-                    activations.append(controller.activate_detected_plugins)
-                return controller
-
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_absent_client):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None, with_maven_tools=False)
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None, with_maven_tools=False)
-
-            self.assertEqual(0, sum(item.call_count for item in activations))
+            self._assert_plugin_activations(project, "absent", 0)
 
     def test_account_update_rollback_does_not_require_a_generation_pointer(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
+            with _acct_patch():
+                _iwd(project, C1)
+                _iwd(project, C2)
+                _rb(project)
 
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                MODULE.rollback(project)
-
-            self.assertEqual("1" * 40, MODULE.status(project)["commit"])
-            self.assertFalse(project.joinpath(".chaos-engine-runtime-current.json").exists())
+            self._eq(C1, _st_c(project))
+            self._no(project.joinpath(".chaos-engine-runtime-current.json").exists())
 
     def test_account_rollback_accepts_a_host_route_added_by_the_candidate(self):
         with _TD() as temporary:
             project = _consumer(temporary)
             base_source = copy_source(Path(temporary) / "base-source")
-            base_hosts_py = _harness_tree(base_source) / "runtime" / "hosts.py"
+            base_hosts_py = _harness_tree(base_source) / "runtime/hosts.py"
             needle = '        "antigravity": "AGENTS.md",\n'
             targets = [base_hosts_py]
             part_dir = base_hosts_py.parent / "hosts_parts"
             if part_dir.is_dir():
                 targets.extend(sorted(part_dir.glob("*.py")))
-            before = "".join(path.read_text(encoding="utf-8") for path in targets)
+            before = "".join(_rt(path) for path in targets)
             after = []
             for path in targets:
-                updated = path.read_text(encoding="utf-8").replace(needle, "")
+                updated = _rt(path).replace(needle, "")
                 after.append(updated)
-                path.write_text(updated, encoding="utf-8")
-            self.assertNotEqual(before, "".join(after))
-            load_controller = _lc()
+                _wt(path, updated)
+            self._ne(before, "".join(after))
+            with _acct_patch():
+                _iwd(project, C1, base_source)
+                self._ni("antigravity", _hosts(project).host_routes())
+                _iwd(project, C2)
+                self._in("antigravity", _hosts(project).read_receipt(project)[0]["hosts"])
+                _rb(project)
 
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                MODULE.install_with_dependencies(project, base_source, "1" * 40)
-                base_controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-                self.assertNotIn("antigravity", base_controller.host_routes())
-                _iwd(project, "2" * 40)
-                candidate = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-                self.assertIn("antigravity", candidate.read_receipt(project)[0]["hosts"])
-                MODULE.rollback(project)
-
-            restored = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            receipt, _raw = restored.read_receipt(project)
-            self.assertNotIn("antigravity", receipt["hosts"])
-            self.assertEqual("1" * 40, receipt["coreCommit"])
+            receipt, _raw = _hosts(project).read_receipt(project)
+            self._ni("antigravity", receipt["hosts"])
+            self._eq(C1, receipt["coreCommit"])
 
     def test_account_rollback_restores_exact_host_receipt_without_cross_journal(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
-
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                base_hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
+            with _acct_patch():
+                _iwd(project, C1)
+                base_hosts = _hosts(project)
                 _base_receipt, base_raw = base_hosts.read_receipt(project)
                 base_images = base_hosts.decode_images(_base_receipt["after"], nullable=True)
-                base_account_receipt = project / ".chaos-engine-dependencies.json"
+                base_account_receipt = project / _DEP_J
                 base_account_raw = base_account_receipt.read_bytes() + b"\n"
                 base_account_receipt.write_bytes(base_account_raw)
-                _iwd(project, "2" * 40)
-                self.assertNotEqual(base_account_raw, base_account_receipt.read_bytes())
-                with mock.patch.object(MODULE, "write_cross_rollback_journal") as journal:
-                    MODULE.rollback(project)
+                _iwd(project, C2)
+                self._ne(base_account_raw, base_account_receipt.read_bytes())
+                with _pm("write_cross_rollback_journal") as journal:
+                    _rb(project)
 
             journal.assert_not_called()
-            restored_hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
+            restored_hosts = _hosts(project)
             _restored_receipt, restored_raw = restored_hosts.read_receipt(project)
-            self.assertEqual(base_raw, restored_raw)
-            self.assertEqual(base_images, restored_hosts.current_images(project))
-            self.assertEqual(base_account_raw, base_account_receipt.read_bytes())
+            self._eq(base_raw, restored_raw)
+            self._eq(base_images, restored_hosts.current_images(project))
+            self._eq(base_account_raw, base_account_receipt.read_bytes())
 
     def test_account_upgrade_failure_restores_core_after_account_journal_recovery(self):
         with _TD() as temporary:
             project = _consumer(temporary)
             load_controller = _lc()
 
-            def account_controller(installed_root):
-                return AccountDependencyController(load_controller(installed_root))
-
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=account_controller):
-                _iwd(project, "1" * 40)
-            base_receipt = project.joinpath(".chaos-engine-dependencies.json").read_bytes()
+            with _acct_patch():
+                _iwd(project, C1)
+            base_receipt = (project / _DEP_J).read_bytes()
             changed_source = copy_source(Path(temporary) / "changed")
-            changed_hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
-            changed_hosts.write_text(changed_hosts.read_text(encoding="utf-8") + "\n# changed fixture\n", encoding="utf-8")
+            changed_hosts = _harness_tree(changed_source) / "runtime/hosts.py"
+            _wt(changed_hosts, _rt(changed_hosts) + "\n# changed fixture\n")
 
             class FailingController:
                 def __init__(self, delegate):
@@ -428,380 +585,208 @@ class ChaosEngineInstallerTest(unittest.TestCase):
                     return getattr(self.delegate, name)
 
                 def install_account_dependencies(self, target, _specification):
-                    target.joinpath(".chaos-engine-dependencies.json").write_text("candidate\n", encoding="utf-8")
+                    _wt(target / _DEP_J, "candidate\n")
                     raise RuntimeError("dependency setup blocked: python")
 
-            def failing_controller(installed_root):
-                return FailingController(load_controller(installed_root))
+            with _pa(lambda root: FailingController(load_controller(root))):
+                with self._rr(RuntimeError, "dependency setup blocked: python"):
+                    _iwd(project, C2, changed_source)
 
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=failing_controller):
-                with self.assertRaisesRegex(RuntimeError, "dependency setup blocked: python"):
-                    MODULE.install_with_dependencies(project, changed_source, "2" * 40)
-
-            self.assertEqual(base_receipt, project.joinpath(".chaos-engine-dependencies.json").read_bytes())
-            self.assertFalse(project.joinpath(MODULE.CROSS_ROLLBACK_JOURNAL_NAME).exists())
-            self.assertFalse(project.joinpath(MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME).exists())
+            self._eq(base_receipt, (project / _DEP_J).read_bytes())
+            self._no(project.joinpath(MODULE.CROSS_ROLLBACK_JOURNAL_NAME).exists())
+            self._no(project.joinpath(MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME).exists())
 
     def test_repeated_account_upgrades_finalize_each_rollback_journal(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
+            with _acct_patch():
+                for commit in (C1, C2, C3):
+                    _iwd(project, commit)
 
-            def account_controller(installed_root):
-                return AccountDependencyController(load_controller(installed_root))
-
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=account_controller):
-                for commit in ("1" * 40, "2" * 40, "3" * 40):
-                    MODULE.install_with_dependencies(project, SOURCE, commit)
-
-            self.assertEqual("3" * 40, MODULE.status(project)["commit"])
-            self.assertFalse(project.joinpath(MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME).exists())
+            self._eq(C3, _st_c(project))
+            self._no(project.joinpath(MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME).exists())
 
     def test_incomplete_durable_host_receipt_falls_back_to_journal_recovery(self):
         controller = SimpleNamespace(
             ROLLBACK_PREVIOUS_RECEIPT="rollbackPreviousReceipt",
             ROLLBACK_PREVIOUS_ACCOUNT_RECEIPT="rollbackPreviousAccountReceipt",
             ROLLBACK_PREVIOUS_MEMPALACE_STATE="rollbackPreviousMempalaceState",
-            read_receipt=lambda _project: ({"phase": "installed", "coreCommit": "1" * 40}, b"receipt"),
+            read_receipt=lambda _project: ({"phase": "installed", "coreCommit": C1}, b"receipt"),
             validate_rollback_mempalace_state=lambda _value: (_ for _ in ()).throw(ValueError("ChaosEngine MemPalace rollback state is invalid")),
         )
-        pending = {"priorCommit": "1" * 40, "priorHostReceipt": None, "priorAccountReceipt": None, "priorMempalaceState": {"before": {"exists": True, "files": {}}}, }
+        pending = {"priorCommit": C1, "priorHostReceipt": None, "priorAccountReceipt": None, "priorMempalaceState": {"before": {"exists": True, "files": {}}}, }
 
-        self.assertFalse(MODULE._account_upgrade_host_receipt_is_durable(Path("."), controller, pending))
+        self._no(MODULE._account_upgrade_host_receipt_is_durable(Path("."), controller, pending))
 
     def test_account_upgrade_crash_recovers_durable_pre_mutation_journal(self):
         """A process death after account mutation must restart from exact base data."""
         with _TmpConsumer() as project:
-            load_controller = _lc()
+            with _acct_patch():
+                _iwd(project, C1)
+            base_receipt = (project / _DEP_J).read_bytes()
 
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-            receipt_path = project / ".chaos-engine-dependencies.json"
-            base_receipt = receipt_path.read_bytes()
-
-            crash_script = """
-import importlib.util
-import json
-import os
-import sys
-from pathlib import Path
-
-installer_path = Path(sys.argv[1])
-source = Path(sys.argv[2])
-project = Path(sys.argv[3])
-spec = importlib.util.spec_from_file_location("crash_installer", installer_path)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-original = module.load_dependency_controller
-
-class Controller:
-    def __init__(self, delegate):
-        self.delegate = delegate
-    def __getattr__(self, name):
-        return getattr(self.delegate, name)
-    def install_account_dependencies(self, target, _specification):
-        journal = target / ".chaos-engine-account-rollback" / "journal.json"
-        if not journal.is_file():
-            os._exit(87)
-        target.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps({
-            "schemaVersion": 2, "scope": "user", "components": {}, "commands": {}
-        }), encoding="utf-8")
-        palace = target / ".chaos-engine-state" / "mempalace"
-        palace.mkdir(parents=True, exist_ok=True)
-        palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate")
-        os._exit(86)
-
-module.load_dependency_controller = lambda root: Controller(original(root))
-module.install_with_dependencies(project, source, "2" * 40)
-"""
-            crashed = subprocess.run([sys.executable, "-c", crash_script, str(INSTALLER), str(SOURCE), str(project)], capture_output=True, text=True, check=False)
-            self.assertEqual(86, crashed.returncode)
-            self.assertTrue(project.joinpath(".chaos-engine-account-rollback/journal.json").is_file())
+            crashed = _run_crash(project, C2, write_palace=True)
+            self._eq(86, crashed.returncode)
+            self._ok((project / _ACT_DIR / "journal.json").is_file())
 
             seen_receipts = []
+            with _pa(_wrap_acct(before=lambda t, _n: seen_receipts.append((t / _DEP_J).read_bytes()))):
+                _iwd(project, C2)
 
-            def load_resuming_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def record_base_then_install(target, specification):
-                    seen_receipts.append(target.joinpath(".chaos-engine-dependencies.json").read_bytes())
-                    return install_account(target, specification)
-
-                controller.install_account_dependencies = record_base_then_install
-                return controller
-
-            with mock.patch.object(MODULE, "load_dependency_controller", side_effect=load_resuming_account_controller):
-                _iwd(project, "2" * 40)
-
-            self.assertEqual([base_receipt], seen_receipts)
-            self.assertFalse(project.joinpath(".chaos-engine-state/mempalace").exists())
-            self.assertFalse(project.joinpath(".chaos-engine-account-rollback").exists())
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
+            self._eq([base_receipt], seen_receipts)
+            self._no((project / _PAL).exists())
+            self._no((project / _ACT_DIR).exists())
+            self._eq(C2, _st_c(project))
 
     def test_account_journal_recovers_format_only_prior_host_receipt(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
-
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-            host_receipt = project / ".chaos-engine-hosts.json"
+            acct = _acct(_lc())
+            with _pa(acct):
+                _iwd(project, C1)
+            host_receipt = project / _HST_J
             exact_raw = host_receipt.read_bytes() + b"\n"
             host_receipt.write_bytes(exact_raw)
-            self.assertNotEqual(MODULE.load_installed_controller(project / ".chaos-engine", "hosts").receipt_bytes(json.loads(exact_raw.decode("utf-8")), project), exact_raw)
+            self._ne(_hosts(project).receipt_bytes(json.loads(exact_raw.decode("utf-8")), project), exact_raw)
 
-            crash_script = """
-import importlib.util
-import json
-import os
-import sys
-from pathlib import Path
+            crashed = _run_crash(project, C2)
+            self._eq(86, crashed.returncode)
+            self._ok((project / _ACT_DIR / "journal.json").is_file())
 
-installer_path = Path(sys.argv[1])
-source = Path(sys.argv[2])
-project = Path(sys.argv[3])
-spec = importlib.util.spec_from_file_location("crash_installer", installer_path)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-original = module.load_dependency_controller
+            with _pa(acct):
+                _iwd(project, C2)
 
-class Controller:
-    def __init__(self, delegate):
-        self.delegate = delegate
-    def __getattr__(self, name):
-        return getattr(self.delegate, name)
-    def install_account_dependencies(self, target, _specification):
-        journal = target / ".chaos-engine-account-rollback" / "journal.json"
-        if not journal.is_file():
-            os._exit(87)
-        target.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps({
-            "schemaVersion": 2, "scope": "user", "components": {}, "commands": {}
-        }), encoding="utf-8")
-        os._exit(86)
-
-module.load_dependency_controller = lambda root: Controller(original(root))
-module.install_with_dependencies(project, source, "2" * 40)
-"""
-            crashed = subprocess.run([sys.executable, "-c", crash_script, str(INSTALLER), str(SOURCE), str(project)], capture_output=True, text=True, check=False)
-            self.assertEqual(86, crashed.returncode)
-            self.assertTrue(project.joinpath(".chaos-engine-account-rollback/journal.json").is_file())
-
-            with _pa(load_account_controller):
-                _iwd(project, "2" * 40)
-
-            self.assertFalse(project.joinpath(".chaos-engine-account-rollback").exists())
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
+            self._no((project / _ACT_DIR).exists())
+            self._eq(C2, _st_c(project))
 
     def test_status_and_doctor_report_recovery_for_interrupted_account_journal(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
+            with _acct_patch():
+                _iwd(project, C1)
 
-            load_account_controller = _acct(load_controller)
+            crashed = _run_crash(project, C2)
+            self._eq(86, crashed.returncode)
+            self._ok((project / _ACT_DIR / "journal.json").is_file())
 
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-
-            crash_script = """
-import importlib.util
-import json
-import os
-import sys
-from pathlib import Path
-
-installer_path = Path(sys.argv[1])
-source = Path(sys.argv[2])
-project = Path(sys.argv[3])
-spec = importlib.util.spec_from_file_location("crash_installer", installer_path)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-original = module.load_dependency_controller
-
-class Controller:
-    def __init__(self, delegate):
-        self.delegate = delegate
-    def __getattr__(self, name):
-        return getattr(self.delegate, name)
-    def install_account_dependencies(self, target, _specification):
-        journal = target / ".chaos-engine-account-rollback" / "journal.json"
-        if not journal.is_file():
-            os._exit(87)
-        target.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps({
-            "schemaVersion": 2, "scope": "user", "components": {}, "commands": {}
-        }), encoding="utf-8")
-        os._exit(86)
-
-module.load_dependency_controller = lambda root: Controller(original(root))
-module.install_with_dependencies(project, source, "2" * 40)
-"""
-            crashed = subprocess.run([sys.executable, "-c", crash_script, str(INSTALLER), str(SOURCE), str(project)], capture_output=True, text=True, check=False)
-            self.assertEqual(86, crashed.returncode)
-            self.assertTrue(project.joinpath(".chaos-engine-account-rollback/journal.json").is_file())
-
-            status = MODULE.status_with_dependencies(project)
-            doctor = MODULE.doctor_with_dependencies(project, verify_clients=False)
+            status = _swd(project)
+            doctor = _dwd(project)
             rendered_status = MODULE.status_json(project)
             rendered_doctor = MODULE.status_json(project, active_probes=True)
 
-            self.assertEqual("recovery-required", status["status"])
-            self.assertEqual("recovery-required", doctor["status"])
-            self.assertEqual(2, rendered_status["schemaVersion"])
-            self.assertEqual(2, rendered_doctor["schemaVersion"])
-            self.assertEqual("status", rendered_status["kind"])
-            self.assertEqual("doctor", rendered_doctor["kind"])
-            self.assertEqual("recovery-required", rendered_status["status"])
-            self.assertEqual("recovery-required", rendered_doctor["status"])
-            self.assertEqual(rendered_status, MODULE.validate_diagnostic_json(rendered_status))
-            self.assertEqual(rendered_doctor, MODULE.validate_diagnostic_json(rendered_doctor))
-            self.assertNotIn("diagnosticCode", rendered_status)
-            self.assertNotIn("diagnosticCode", rendered_doctor)
+            self._eq("recovery-required", status["status"])
+            self._eq("recovery-required", doctor["status"])
+            self._eq(2, rendered_status["schemaVersion"])
+            self._eq(2, rendered_doctor["schemaVersion"])
+            self._eq("status", rendered_status["kind"])
+            self._eq("doctor", rendered_doctor["kind"])
+            self._eq("recovery-required", rendered_status["status"])
+            self._eq("recovery-required", rendered_doctor["status"])
+            self._eq(rendered_status, MODULE.validate_diagnostic_json(rendered_status))
+            self._eq(rendered_doctor, MODULE.validate_diagnostic_json(rendered_doctor))
+            self._ni("diagnosticCode", rendered_status)
+            self._ni("diagnosticCode", rendered_doctor)
 
     def test_restore_candidate_mempalace_allows_nested_dirs_with_matching_digests(self):
         with _TmpConsumer() as project:
-            palace = project / ".chaos-engine-state" / "mempalace"
+            palace = project / _PAL
             nested = palace / ".mempalace"
             nested.mkdir(parents=True)
-            nested.joinpath("origin.json").write_text('{"wing":"exact"}\n', encoding="utf-8")
-            palace.joinpath(".mined").write_bytes(b"mined\n")
-            palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
+            _wt(nested / "origin.json", '{"wing":"exact"}\n')
+            (palace / ".mined").write_bytes(b"mined\n")
+            (palace / "sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
             exists, files = MODULE.project_setup_output_files(project, MODULE.MEMPALACE_STATE_OUTPUT)
-            self.assertTrue(exists)
-            self.assertEqual({".mempalace/origin.json", ".mined", "sqlite_exact.sqlite3", }, set(files))
+            self._ok(exists)
+            self._eq({".mempalace/origin.json", ".mined", "sqlite_exact.sqlite3", }, set(files))
 
             MODULE.restore_candidate_mempalace_state(project, {"before": {"exists": False, "files": {}}, "after": {"exists": True, "files": files}, })
-            self.assertFalse(palace.exists())
+            self._no(palace.exists())
 
     def test_restore_candidate_mempalace_refuses_extra_empty_nested_directory(self):
         with _TmpConsumer() as project:
-            palace = project / ".chaos-engine-state" / "mempalace"
-            nested = palace / ".mempalace"
+            nested = project / _PAL / ".mempalace"
             nested.mkdir(parents=True)
-            origin = nested.joinpath("origin.json")
-            origin.write_text('{"wing":"exact"}\n', encoding="utf-8")
+            origin = nested / "origin.json"
+            _wt(origin, '{"wing":"exact"}\n')
             exists, files = MODULE.project_setup_output_files(project, MODULE.MEMPALACE_STATE_OUTPUT)
-            self.assertTrue(exists)
-            self.assertEqual({".mempalace/origin.json"}, set(files))
+            self._ok(exists)
+            self._eq({".mempalace/origin.json"}, set(files))
             rooms = nested / "rooms"
             rooms.mkdir()
 
             with self.assertRaises(ValueError) as raised:
                 MODULE.restore_candidate_mempalace_state(project, {"before": {"exists": False, "files": {}}, "after": {"exists": True, "files": files}, })
             message = str(raised.exception)
-            self.assertIn("candidate MemPalace state changed", message)
+            self._in("candidate MemPalace state changed", message)
             payload = json.loads(message[message.index("{") :])
-            self.assertEqual(".chaos-engine-state/mempalace/.mempalace/rooms", payload["path"])
+            self._eq(f"{_PAL}/.mempalace/rooms", payload["path"])
             self.assertIsNone(payload["expectedDigest"])
             self.assertIsNone(payload["actualDigest"])
-            self.assertEqual("project", payload["owner"])
-            self.assertEqual("blocked", payload["action"])
-            self.assertTrue(rooms.is_dir())
-            self.assertEqual('{"wing":"exact"}\n', origin.read_text(encoding="utf-8"))
+            self._eq("project", payload["owner"])
+            self._eq("blocked", payload["action"])
+            self._ok(rooms.is_dir())
+            self._eq('{"wing":"exact"}\n', _rt(origin))
 
     def test_restore_candidate_mempalace_refuses_extra_non_ancestor_directory(self):
         with _TmpConsumer() as project:
-            palace = project / ".chaos-engine-state" / "mempalace"
+            palace = project / _PAL
             palace.mkdir(parents=True)
-            palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
-            palace.joinpath("foreign-dir").mkdir()
+            (palace / "sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
+            (palace / "foreign-dir").mkdir()
             exists, files = MODULE.project_setup_output_files(project, MODULE.MEMPALACE_STATE_OUTPUT)
-            self.assertEqual({"sqlite_exact.sqlite3"}, set(files))
+            self._eq({"sqlite_exact.sqlite3"}, set(files))
 
-            with self.assertRaisesRegex(ValueError, "candidate MemPalace state changed"):
+            with self._rr(ValueError, "candidate MemPalace state changed"):
                 MODULE.restore_candidate_mempalace_state(project, {"before": {"exists": False, "files": {}}, "after": {"exists": True, "files": files}, })
-            self.assertTrue(palace.joinpath("foreign-dir").is_dir())
-            self.assertEqual(b"candidate sqlite", palace.joinpath("sqlite_exact.sqlite3").read_bytes())
+            self._ok((palace / "foreign-dir").is_dir())
+            self._eq(b"candidate sqlite", (palace / "sqlite_exact.sqlite3").read_bytes())
 
     def test_three_generation_failure_retry_restores_exact_generation_two_bytes(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
+            acct = _acct(_lc())
+            with _pa(acct):
+                _iwd(project, C1)
+                _iwd(project, C2)
 
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-
-            host_receipt = project / ".chaos-engine-hosts.json"
-            account_receipt = project / ".chaos-engine-dependencies.json"
+            host_receipt, account_receipt = project / _HST_J, project / _DEP_J
             generation_two_host = host_receipt.read_bytes()
             generation_two_account = account_receipt.read_bytes()
             format_only_host = generation_two_host + b"\n"
             host_receipt.write_bytes(format_only_host)
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            self.assertNotEqual(hosts.receipt_bytes(json.loads(format_only_host.decode("utf-8")), project), format_only_host)
-            self.assertNotEqual(hosts.rollback_base_receipt(project, format_only_host), format_only_host)
+            hosts = _hosts(project)
+            self._ne(hosts.receipt_bytes(json.loads(format_only_host.decode("utf-8")), project), format_only_host)
+            self._ne(hosts.rollback_base_receipt(project, format_only_host), format_only_host)
 
-            crash_script = """
-import importlib.util
-import json
-import os
-import sys
-from pathlib import Path
-
-installer_path = Path(sys.argv[1])
-source = Path(sys.argv[2])
-project = Path(sys.argv[3])
-spec = importlib.util.spec_from_file_location("crash_installer", installer_path)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-original = module.load_dependency_controller
-
-class Controller:
-    def __init__(self, delegate):
-        self.delegate = delegate
-    def __getattr__(self, name):
-        return getattr(self.delegate, name)
-    def install_account_dependencies(self, target, _specification):
-        journal = target / ".chaos-engine-account-rollback" / "journal.json"
-        if not journal.is_file():
-            os._exit(87)
-        target.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps({
-            "schemaVersion": 2, "scope": "user", "components": {}, "commands": {}
-        }), encoding="utf-8")
-        os._exit(86)
-
-module.load_dependency_controller = lambda root: Controller(original(root))
-module.install_with_dependencies(project, source, "3" * 40)
-"""
-            crashed = subprocess.run([sys.executable, "-c", crash_script, str(INSTALLER), str(SOURCE), str(project)], capture_output=True, text=True, check=False)
-            self.assertEqual(86, crashed.returncode)
-            journal = json.loads(project.joinpath(".chaos-engine-account-rollback/journal.json").read_text(encoding="utf-8"))
+            crashed = _run_crash(project, C3)
+            self._eq(86, crashed.returncode)
+            journal = _rj(project / _ACT_DIR / "journal.json")
             journal_host = base64.b64decode(journal["priorHostReceipt"])
             journal_account = base64.b64decode(journal["priorAccountReceipt"])
-            self.assertEqual(format_only_host, journal_host)
-            self.assertEqual(generation_two_account, journal_account)
-            self.assertNotEqual(hosts.rollback_base_receipt(project, journal_host), journal_host)
+            self._eq(format_only_host, journal_host)
+            self._eq(generation_two_account, journal_account)
+            self._ne(hosts.rollback_base_receipt(project, journal_host), journal_host)
 
-            with _pa(load_account_controller):
+            with _pa(acct):
                 MODULE.recover_account_rollback_journal(project)
 
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertEqual(format_only_host, host_receipt.read_bytes())
-            self.assertEqual(generation_two_account, account_receipt.read_bytes())
-            self.assertFalse(project.joinpath(".chaos-engine-account-rollback").exists())
+            self._eq(C2, _st_c(project))
+            self._eq(format_only_host, host_receipt.read_bytes())
+            self._eq(generation_two_account, account_receipt.read_bytes())
+            self._no((project / _ACT_DIR).exists())
 
-            with _pa(load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, "3" * 40)
-            self.assertEqual("3" * 40, MODULE.status(project)["commit"])
+            with _pa(acct):
+                _iwd(project, C3)
+            self._eq(C3, _st_c(project))
 
     def test_validate_prior_host_receipt_requires_canonical_bytes(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
+            with _acct_patch():
+                _iwd(project, C1)
 
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            raw = project.joinpath(".chaos-engine-hosts.json").read_bytes()
+            hosts = _hosts(project)
+            raw = (project / _HST_J).read_bytes()
             format_only = raw + b"\n"
-            self.assertNotEqual(hosts.receipt_bytes(json.loads(format_only.decode("utf-8")), project), format_only)
-            with self.assertRaisesRegex(ValueError, "cross-resource rollback journal is invalid"):
-                MODULE.validate_prior_host_receipt(project, hosts, format_only, "1" * 40)
-            MODULE.validate_prior_host_receipt(project, hosts, raw, "1" * 40)
+            self._ne(hosts.receipt_bytes(json.loads(format_only.decode("utf-8")), project), format_only)
+            with self._rr(ValueError, "cross-resource rollback journal is invalid"):
+                MODULE.validate_prior_host_receipt(project, hosts, format_only, C1)
+            MODULE.validate_prior_host_receipt(project, hosts, raw, C1)
             parsed = json.loads(raw.decode("utf-8"))
             parsed["before"] = hosts._hydrate_image_map(project, parsed["before"])
             parsed["after"] = hosts._hydrate_image_map(project, parsed["after"])
@@ -819,273 +804,164 @@ module.install_with_dependencies(project, source, "3" * 40)
                 def decode_images(self, value, *, nullable):
                     return hosts.decode_images(value, nullable=nullable)
 
-            MODULE.validate_prior_host_receipt(project, _OldHosts(), inline, "1" * 40)
+            MODULE.validate_prior_host_receipt(project, _OldHosts(), inline, C1)
 
     def test_account_rollback_journal_syncs_directory_entries(self):
         with _TDP() as project:
             state = {"before": {"exists": False, "files": {}}, "after": {"exists": False, "files": {}}}
-            with mock.patch.object(MODULE, "fsync_directory") as sync:
-                MODULE.write_account_rollback_journal(project, "1" * 40, "2" * 40, prior_host_receipt=None, prior_account_receipt=None, prior_mempalace_state=state)
-                self.assertEqual([mock.call(project), mock.call(project / MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME)], sync.call_args_list)
+            with _pm("fsync_directory") as sync:
+                MODULE.write_account_rollback_journal(project, C1, C2, prior_host_receipt=None, prior_account_receipt=None, prior_mempalace_state=state)
+                self._eq([mock.call(project), mock.call(project / MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME)], sync.call_args_list)
                 sync.reset_mock()
                 MODULE.remove_account_rollback_journal(project)
-                self.assertEqual([mock.call(project), mock.call(project / MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME), mock.call(project)], sync.call_args_list)
+                self._eq([mock.call(project), mock.call(project / MODULE.ACCOUNT_ROLLBACK_JOURNAL_NAME), mock.call(project)], sync.call_args_list)
 
     def test_account_rollback_removes_unchanged_candidate_mempalace_state(self):
         with _TmpConsumer() as project:
-            configuration = project / "mempalace.yaml"
-            sentinel = project / "user-sentinel.txt"
+            configuration, sentinel = project / "mempalace.yaml", project / "user-sentinel.txt"
             configuration.write_bytes(b"wing: preserve\nrooms:\n  - name: general\n    description: preserve\n")
             sentinel.write_bytes(b"preserve\n")
-            calls = []
-            load_controller = _lc()
+            def plant(target, _receipt, n):
+                if n == 2:
+                    palace = target / _PAL
+                    palace.mkdir(parents=True)
+                    (palace / "sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
+                    (palace / ".mined").write_bytes(b"current\n")
+            with _pa(_wrap_acct(after=plant)):
+                _iwd(project, C1)
+                _iwd(project, C2)
+                _rb(project)
 
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_candidate_state(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    calls.append(args[0])
-                    if len(calls) == 2:
-                        palace = args[0] / ".chaos-engine-state/mempalace"
-                        palace.mkdir(parents=True)
-                        palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
-                        palace.joinpath(".mined").write_bytes(b"current\n")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_candidate_state
-                return controller
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                MODULE.rollback(project)
-
-            self.assertFalse(project.joinpath(".chaos-engine-state/mempalace").exists())
-            self.assertEqual(b"wing: preserve\nrooms:\n  - name: general\n    description: preserve\n", configuration.read_bytes())
-            self.assertEqual(b"preserve\n", sentinel.read_bytes())
+            self._no((project / _PAL).exists())
+            self._eq(b"wing: preserve\nrooms:\n  - name: general\n    description: preserve\n", configuration.read_bytes())
+            self._eq(b"preserve\n", sentinel.read_bytes())
 
     def test_journal_recovery_keeps_live_rewritten_mempalace_files(self):
         # Designer wedge 2026-10-23: interrupted step-4 mine rewrote sqlite/WAL in place.
         with _TDP() as project:
-            palace = project / ".chaos-engine-state/mempalace"
+            palace = project / _PAL
             palace.mkdir(parents=True)
             base = {"sqlite_exact.sqlite3": b"base", "sqlite_exact.sqlite3-wal": b"wal0"}
             for name, data in base.items():
-                palace.joinpath(name).write_bytes(data)
+                (palace / name).write_bytes(data)
             image = {"exists": True, "files": {n: hashlib.sha256(d).hexdigest() for n, d in base.items()}, }
             pending = {"priorMempalaceState": {"before": image, "after": image}}
-            palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"live rewrite")
-            palace.joinpath("sqlite_exact.sqlite3-wal").write_bytes(b"wal1")
-            palace.joinpath("candidate.tmp").write_bytes(b"candidate")
+            (palace / "sqlite_exact.sqlite3").write_bytes(b"live rewrite")
+            (palace / "sqlite_exact.sqlite3-wal").write_bytes(b"wal1")
+            (palace / "candidate.tmp").write_bytes(b"candidate")
             MODULE._restore_account_mempalace_from_journal(project, pending)
-            self.assertEqual(b"live rewrite", palace.joinpath("sqlite_exact.sqlite3").read_bytes())
-            self.assertEqual(b"wal1", palace.joinpath("sqlite_exact.sqlite3-wal").read_bytes())
-            self.assertFalse(palace.joinpath("candidate.tmp").exists())
-            palace.joinpath("sqlite_exact.sqlite3-wal").unlink()
-            with self.assertRaisesRegex(ValueError, "candidate MemPalace state changed"):
+            self._eq(b"live rewrite", (palace / "sqlite_exact.sqlite3").read_bytes())
+            self._eq(b"wal1", (palace / "sqlite_exact.sqlite3-wal").read_bytes())
+            self._no((palace / "candidate.tmp").exists())
+            (palace / "sqlite_exact.sqlite3-wal").unlink()
+            with self._rr(ValueError, "candidate MemPalace state changed"):
                 MODULE._restore_account_mempalace_from_journal(project, pending)
 
     def test_account_rollback_refuses_changed_candidate_mempalace_state(self):
         with _TmpConsumer() as project:
-            calls = []
-            load_controller = _lc()
-
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_candidate_state(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    calls.append(args[0])
-                    if len(calls) == 2:
-                        palace = args[0] / ".chaos-engine-state/mempalace"
-                        palace.mkdir(parents=True)
-                        palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
-                        palace.joinpath(".mined").write_bytes(b"current\n")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_candidate_state
-                return controller
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                state = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
+            def plant(target, _receipt, n):
+                if n == 2:
+                    palace = target / _PAL
+                    palace.mkdir(parents=True)
+                    (palace / "sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
+                    (palace / ".mined").write_bytes(b"current\n")
+            with _pa(_wrap_acct(after=plant)):
+                _iwd(project, C1)
+                _iwd(project, C2)
+                state = project / _PAL / "sqlite_exact.sqlite3"
                 state.write_bytes(b"user changed")
-                with self.assertRaisesRegex(ValueError, "candidate MemPalace state changed"):
-                    MODULE.rollback(project)
+                with self._rr(ValueError, "candidate MemPalace state changed"):
+                    _rb(project)
 
-            self.assertEqual(b"user changed", state.read_bytes())
+            self._eq(b"user changed", state.read_bytes())
 
     def test_mempalace_fail_closed_evidence_uses_safe_relative_paths(self):
         with _TmpConsumer() as project:
-            calls = []
-            load_controller = _lc()
-
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_candidate_state(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    calls.append(args[0])
-                    if len(calls) == 2:
-                        palace = args[0] / ".chaos-engine-state/mempalace"
-                        palace.mkdir(parents=True)
-                        palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_candidate_state
-                return controller
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                state = project / ".chaos-engine-state/mempalace/sqlite_exact.sqlite3"
+            def plant(target, _receipt, n):
+                if n == 2:
+                    palace = target / _PAL
+                    palace.mkdir(parents=True)
+                    (palace / "sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
+            with _pa(_wrap_acct(after=plant)):
+                _iwd(project, C1)
+                _iwd(project, C2)
+                state = project / _PAL / "sqlite_exact.sqlite3"
                 state.write_bytes(b"user changed")
                 with self.assertRaises(ValueError) as raised:
-                    MODULE.rollback(project)
+                    _rb(project)
 
             message = str(raised.exception)
-            self.assertIn("candidate MemPalace state changed", message)
-            self.assertNotIn(str(project.resolve()), message)
-            self.assertNotIn(str(state.resolve()), message)
+            self._in("candidate MemPalace state changed", message)
+            self._ni(str(project.resolve()), message)
+            self._ni(str(state.resolve()), message)
             payload = json.loads(message[message.index("{") :])
-            self.assertEqual(".chaos-engine-state/mempalace/sqlite_exact.sqlite3", payload["path"])
-            self.assertEqual(hashlib.sha256(b"candidate sqlite").hexdigest(), payload["expectedDigest"])
-            self.assertEqual(hashlib.sha256(b"user changed").hexdigest(), payload["actualDigest"])
-            self.assertEqual("project", payload["owner"])
-            self.assertEqual("blocked", payload["action"])
+            self._eq(f"{_PAL}/sqlite_exact.sqlite3", payload["path"])
+            self._eq(hashlib.sha256(b"candidate sqlite").hexdigest(), payload["expectedDigest"])
+            self._eq(hashlib.sha256(b"user changed").hexdigest(), payload["actualDigest"])
+            self._eq("project", payload["owner"])
+            self._eq("blocked", payload["action"])
 
     def test_account_rollback_restores_legacy_marker_without_candidate_sqlite(self):
         with _TmpConsumer() as project:
-            calls = []
-            load_controller = _lc()
+            def plant(target, _receipt, n):
+                palace = target / _PAL
+                _mk(palace)
+                if n == 1:
+                    (palace / ".mined").write_bytes(b"legacy base\n")
+                else:
+                    (palace / "sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
+            with _pa(_wrap_acct(after=plant)):
+                _iwd(project, C1)
+                _iwd(project, C2)
+                _rb(project)
 
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_legacy_marker(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    calls.append(args[0])
-                    palace = args[0] / ".chaos-engine-state/mempalace"
-                    palace.mkdir(parents=True, exist_ok=True)
-                    if len(calls) == 1:
-                        palace.joinpath(".mined").write_bytes(b"legacy base\n")
-                    else:
-                        palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_legacy_marker
-                return controller
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                MODULE.rollback(project)
-
-            palace = project / ".chaos-engine-state/mempalace"
-            self.assertEqual(b"legacy base\n", palace.joinpath(".mined").read_bytes())
-            self.assertFalse(palace.joinpath("sqlite_exact.sqlite3").exists())
+            palace = project / _PAL
+            self._eq(b"legacy base\n", (palace / ".mined").read_bytes())
+            self._no((palace / "sqlite_exact.sqlite3").exists())
 
     def test_account_rollback_rejects_extra_candidate_state_after_legacy_marker(self):
         with _TmpConsumer() as project:
-            calls = []
-            load_controller = _lc()
+            def plant(target, _receipt, n):
+                palace = target / _PAL
+                _mk(palace)
+                if n == 1:
+                    (palace / ".mined").write_bytes(b"legacy base\n")
+                else:
+                    (palace / "sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
+            with _pa(_wrap_acct(after=plant)):
+                _iwd(project, C1)
+                _iwd(project, C2)
+                (project / _PAL / "unexpected.sqlite3").write_bytes(b"foreign")
+                with self._rr(ValueError, "candidate MemPalace state changed"):
+                    _rb(project)
 
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_legacy_marker(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    calls.append(args[0])
-                    palace = args[0] / ".chaos-engine-state/mempalace"
-                    palace.mkdir(parents=True, exist_ok=True)
-                    if len(calls) == 1:
-                        palace.joinpath(".mined").write_bytes(b"legacy base\n")
-                    else:
-                        palace.joinpath("sqlite_exact.sqlite3").write_bytes(b"candidate sqlite")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_legacy_marker
-                return controller
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                project.joinpath(".chaos-engine-state/mempalace/unexpected.sqlite3").write_bytes(b"foreign")
-                with self.assertRaisesRegex(ValueError, "candidate MemPalace state changed"):
-                    MODULE.rollback(project)
-
-            self.assertEqual(b"foreign", project.joinpath(".chaos-engine-state/mempalace/unexpected.sqlite3").read_bytes())
+            self._eq(b"foreign", (project / _PAL / "unexpected.sqlite3").read_bytes())
 
     def test_account_rollback_without_saved_raw_receipt_fails_without_a_journal(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
-
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                original_load_hosts = MODULE.load_installed_controller
-
-                def load_hosts_without_receipt(installed_root, name):
-                    controller = original_load_hosts(installed_root, name)
-                    if name == "hosts" and installed_root.name == ".chaos-engine":
-                        controller.rollback_previous_receipt = lambda *_args: None
-                    return controller
-
-                with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_hosts_without_receipt), mock.patch.object(MODULE, "write_cross_rollback_journal") as journal:
-                    with self.assertRaisesRegex(ValueError, "no exact prior host receipt"):
-                        MODULE.rollback(project)
-
-            journal.assert_not_called()
+            self._assert_rollback_no_receipt(project, "rollback_previous_receipt", "no exact prior host receipt")
 
     def test_compensation_keeps_core_when_rollback_has_no_exact_prior(self):
         errors: list[BaseException] = []
         reporter = mock.Mock()
         inexact = ValueError("account rollback has no exact prior host receipt")
         MODULE.note_inexact_rollback_compensation(errors, inexact, reporter, core_unchanged=True)
-        self.assertEqual([], errors)
+        self._eq([], errors)
         reporter.trace.assert_called_once()
         swapped = ValueError("account rollback has no exact prior dependency receipt")
         MODULE.note_inexact_rollback_compensation(errors, swapped, reporter, core_unchanged=False)
-        self.assertEqual([swapped], errors)
+        self._eq([swapped], errors)
         other = ValueError("host path changed before publication")
         MODULE.note_inexact_rollback_compensation(errors, other, reporter, core_unchanged=True)
-        self.assertEqual([swapped, other], errors)
+        self._eq([swapped, other], errors)
 
     def test_account_rollback_without_saved_raw_dependency_receipt_fails_without_journal(self):
         with _TmpConsumer() as project:
-            load_controller = _lc()
-
-            load_account_controller = _acct(load_controller)
-
-            with _pa(load_account_controller):
-                _iwd(project, "1" * 40)
-                _iwd(project, "2" * 40)
-                original_load_hosts = MODULE.load_installed_controller
-
-                def load_hosts_without_dependency_receipt(installed_root, name):
-                    controller = original_load_hosts(installed_root, name)
-                    if name == "hosts" and installed_root.name == ".chaos-engine":
-                        controller.rollback_previous_account_receipt = lambda *_args: None
-                    return controller
-
-                with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_hosts_without_dependency_receipt), mock.patch.object(MODULE, "write_cross_rollback_journal") as journal:
-                    with self.assertRaisesRegex(ValueError, "no exact prior dependency receipt"):
-                        MODULE.rollback(project)
-
-            journal.assert_not_called()
+            self._assert_rollback_no_receipt(project, "rollback_previous_account_receipt", "no exact prior dependency receipt")
 
     def test_status_reads_account_dependency_receipt_without_network_or_mutation(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args, **_kwargs: None, with_maven_tools=False)
+            _iwd_noop(project, with_maven_tools=False)
             receipt = {
                 "schemaVersion": 2,
                 "checkedAt": "2026-08-25T00:00:00+00:00",
@@ -1093,128 +969,40 @@ module.install_with_dependencies(project, source, "3" * 40)
                 "components": {name: {"status": "healthy", "action": "reused", "provider": "path", "latestVersionVerified": True, "probe": "passed", } for name in ("uv", "node", "java", "mempalace", "graphify", "memory", "context7")},
                 "commands": {},
             }
-            path = project / ".chaos-engine-dependencies.json"
-            path.write_text(json.dumps(receipt), encoding="utf-8")
+            path = project / _DEP_J
+            _wj(path, receipt)
             before = path.read_bytes()
 
-            host_controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            load_controller = MODULE.load_installed_controller
-            with mock.patch.object(host_controller, "mempalace_runtime_status", return_value={"status": "recovery-required"}), mock.patch.object(
-                MODULE,
-                "load_installed_controller",
-                side_effect=lambda target, name: (host_controller if name == "hosts" else load_controller(target, name)),
-            ):
-                result = MODULE.status_with_dependencies(project)
+            host_controller = _hosts(project)
+            with mock.patch.object(host_controller, "mempalace_runtime_status", return_value={"status": "recovery-required"}), _patch_hosts(host_controller):
+                result = _swd(project)
 
-            self.assertEqual("healthy", result["status"], result)
-            self.assertEqual("healthy", result["dependencies"]["status"])
-            self.assertEqual("healthy", result["components"]["mempalace"]["status"])
-            self.assertEqual(2, result["dependencies"]["schemaVersion"])
-            self.assertEqual("reused", result["dependencies"]["components"]["node"]["action"])
-            self.assertEqual(before, path.read_bytes())
+            self._eq("healthy", result["status"], result)
+            self._eq("healthy", result["dependencies"]["status"])
+            self._eq("healthy", result["components"]["mempalace"]["status"])
+            self._eq(2, result["dependencies"]["schemaVersion"])
+            self._eq("reused", result["dependencies"]["components"]["node"]["action"])
+            self._eq(before, path.read_bytes())
 
     def test_maven_tools_uses_stable_tag_system_java_and_upstream_ci_build(self):
         with _TDP() as root:
-            target = root / ".chaos-engine"
-            target.mkdir()
-            java = root / "bin/java"
-            git = root / "bin/git"
-            java.parent.mkdir()
-            java.write_text("java\n", encoding="utf-8")
-            git.write_text("git\n", encoding="utf-8")
-            cache = root / "cache"
-            calls = []
-            published = []
+            target, git, calls, published, _resolved, hosts, deps, which, runner = _maven_fx(root)
+            with _pm("load_installed_controller", return_value=hosts), _pm("load_dependency_controller", return_value=deps), mock.patch.object(MODULE.shutil, "which", side_effect=which):
+                MODULE.ensure_maven_tools(target, _MVN_SPEC, runner=runner)
 
-            def runner(command, **kwargs):
-                calls.append(command)
-                if "clone" in command:
-                    source = Path(command[-1])
-                    source.mkdir(parents=True)
-                    wrapper = source / ("mvnw.cmd" if os.name == "nt" else "mvnw")
-                    wrapper.write_text("wrapper\n", encoding="utf-8")
-                if "package" in command:
-                    source = Path(kwargs["cwd"])
-                    built = source / "target/maven-tools-mcp-3.2.1.jar"
-                    built.parent.mkdir()
-                    built.write_bytes(b"jar")
-                return SimpleNamespace(returncode=0, stdout=("a" * 40 + "\n") if "rev-parse" in command else "", stderr="")
-
-            hosts = SimpleNamespace(
-                maven_tools_cache_status=lambda version: {"status": "absent", "version": version},
-                java_major=lambda path: 25 if path == java.resolve() else None,
-                java_compiler_present=lambda path: True,
-                ensure_managed_temurin_jdk=lambda *_a, **_k: None,
-                maven_tools_cache_root=lambda: cache,
-                MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
-                publish_maven_tools_cache=lambda staging: published.append(staging),
-                discover_maven_tools_runtime=lambda: (java.resolve(), root / "maven-tools-mcp-3.2.1.jar"),
-                probe_maven_tools_runtime=lambda *_args: True,
-            )
-            dependencies = SimpleNamespace(resolve_stable_version=lambda *_args, **_kwargs: "3.2.1")
-            specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
-            with mock.patch.object(MODULE, "load_installed_controller", return_value=hosts), mock.patch.object(
-                MODULE, "load_dependency_controller", return_value=dependencies
-            ), mock.patch.object(MODULE.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
-                MODULE.ensure_maven_tools(target, specification, runner=runner)
-
-            self.assertIn([str(git), "-c", "core.longpaths=true", "clone", "--branch", "v3.2.1", "--depth", "1", "https://github.com/arvindand/maven-tools-mcp.git", calls[0][-1]], calls)
-            self.assertTrue(any(command[-4:] == ["clean", "package", "-Pci", "-DskipTests"] for command in calls))
-            self.assertEqual(1, len(published))
+            self._in([str(git), "-c", "core.longpaths=true", "clone", "--branch", "v3.2.1", "--depth", "1", "https://github.com/arvindand/maven-tools-mcp.git", calls[0][-1]], calls)
+            self._ok(any(command[-4:] == ["clean", "package", "-Pci", "-DskipTests"] for command in calls))
+            self._eq(1, len(published))
 
     def test_maven_tools_builds_allowlisted_pin_when_stable_channel_is_newer(self):
         """#62: do not build a stable tag the tool allowlist has not reviewed."""
         with _TDP() as root:
-            target = root / ".chaos-engine"
-            target.mkdir()
-            java = root / "bin/java"
-            git = root / "bin/git"
-            java.parent.mkdir()
-            java.write_text("java\n", encoding="utf-8")
-            git.write_text("git\n", encoding="utf-8")
-            cache = root / "cache"
-            calls = []
-            resolved = []
+            target, git, calls, _published, resolved, hosts, deps, which, runner = _maven_fx(root, "3.3.0", "b" * 40, pin="3.3.0")
+            with _pm("load_installed_controller", return_value=hosts), _pm("load_dependency_controller", return_value=deps), mock.patch.object(MODULE.shutil, "which", side_effect=which):
+                MODULE.ensure_maven_tools(target, _MVN_SPEC, runner=runner)
 
-            def runner(command, **kwargs):
-                calls.append(command)
-                if "clone" in command:
-                    source = Path(command[-1])
-                    source.mkdir(parents=True)
-                    wrapper = source / ("mvnw.cmd" if os.name == "nt" else "mvnw")
-                    wrapper.write_text("wrapper\n", encoding="utf-8")
-                if "package" in command:
-                    source = Path(kwargs["cwd"])
-                    built = source / "target/maven-tools-mcp-3.3.0.jar"
-                    built.parent.mkdir()
-                    built.write_bytes(b"jar")
-                return SimpleNamespace(returncode=0, stdout=("b" * 40 + "\n") if "rev-parse" in command else "", stderr="")
-
-            def resolve_stable_version(*_args, **_kwargs):
-                resolved.append(True)
-                return "9.9.9"
-
-            hosts = SimpleNamespace(
-                MAVEN_TOOLS_MCP_VERSION="3.3.0",
-                maven_tools_cache_status=lambda version: {"status": "absent", "version": version},
-                java_major=lambda path: 25 if path == java.resolve() else None,
-                java_compiler_present=lambda path: True,
-                ensure_managed_temurin_jdk=lambda *_a, **_k: None,
-                maven_tools_cache_root=lambda: cache,
-                MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
-                publish_maven_tools_cache=lambda staging: None,
-                discover_maven_tools_runtime=lambda: (java.resolve(), root / "maven-tools-mcp-3.3.0.jar"),
-                probe_maven_tools_runtime=lambda *_args: True,
-            )
-            specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
-            with mock.patch.object(MODULE, "load_installed_controller", return_value=hosts), mock.patch.object(
-                MODULE, "load_dependency_controller",
-                return_value=SimpleNamespace(resolve_stable_version=resolve_stable_version),
-            ), mock.patch.object(MODULE.shutil, "which", side_effect=lambda name: str(git if name == "git" else java if name == "java" else "")):
-                MODULE.ensure_maven_tools(target, specification, runner=runner)
-
-            self.assertEqual([], resolved)
-            self.assertIn([str(git), "-c", "core.longpaths=true", "clone", "--branch", "v3.3.0", "--depth", "1", "https://github.com/arvindand/maven-tools-mcp.git", calls[0][-1]], calls)
+            self._eq([], resolved)
+            self._in([str(git), "-c", "core.longpaths=true", "clone", "--branch", "v3.3.0", "--depth", "1", "https://github.com/arvindand/maven-tools-mcp.git", calls[0][-1]], calls)
 
     def test_ensure_maven_tools_reuses_healthy_cache_without_rebuild(self):
         """#6019: healthy Maven Tools cache is action:reused — no rebuild/publish."""
@@ -1223,7 +1011,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             target.mkdir()
             java = root / "bin" / ("java.exe" if os.name == "nt" else "java")
             java.parent.mkdir()
-            java.write_text("java\n", encoding="utf-8")
+            _wt(java, "java\n")
             runtime = (java.resolve(), root / "maven-tools-mcp-3.2.1.jar")
             runner = mock.Mock(side_effect=AssertionError("rebuild must not run"))
             hosts = SimpleNamespace(
@@ -1233,12 +1021,9 @@ module.install_with_dependencies(project, source, "3" * 40)
                 publish_maven_tools_cache=mock.Mock(side_effect=AssertionError("publish must not run")),
             )
             dependencies = SimpleNamespace(resolve_stable_version=lambda *_args, **_kwargs: "3.2.1")
-            specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
-            with mock.patch.object(MODULE, "load_installed_controller", return_value=hosts), mock.patch.object(
-                MODULE, "load_dependency_controller", return_value=dependencies
-            ):
-                result = MODULE.ensure_maven_tools(target, specification, runner=runner)
-            self.assertEqual(runtime, result)
+            with _pm("load_installed_controller", return_value=hosts), _pm("load_dependency_controller", return_value=dependencies):
+                result = MODULE.ensure_maven_tools(target, _MVN_SPEC, runner=runner)
+            self._eq(runtime, result)
             runner.assert_not_called()
 
     def test_ensure_maven_tools_waits_on_busy_cache_then_reuses(self):
@@ -1250,31 +1035,22 @@ module.install_with_dependencies(project, source, "3" * 40)
             statuses = iter([{"status": "busy", "version": "3.2.1"}, {"status": "healthy", "version": "3.2.1"}, ])
             hosts = SimpleNamespace(maven_tools_cache_status=lambda version: next(statuses), discover_maven_tools_runtime=lambda: runtime, probe_maven_tools_runtime=lambda *_args: True)
             dependencies = SimpleNamespace(resolve_stable_version=lambda *_args, **_kwargs: "3.2.1")
-            specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
-            with mock.patch.object(MODULE, "load_installed_controller", return_value=hosts), mock.patch.object(
-                MODULE, "load_dependency_controller", return_value=dependencies
-            ), mock.patch.object(MODULE, "MAVEN_TOOLS_CACHE_BUSY_POLL_SECONDS", 0.01), mock.patch.object(
-                MODULE, "MAVEN_TOOLS_CACHE_BUSY_WAIT_SECONDS", 2.0
-            ):
-                result = MODULE.ensure_maven_tools(target, specification)
-            self.assertEqual(runtime, result)
+            with _pm("load_installed_controller", return_value=hosts), _pm("load_dependency_controller", return_value=dependencies), _pm("MAVEN_TOOLS_CACHE_BUSY_POLL_SECONDS", 0.01), _pm("MAVEN_TOOLS_CACHE_BUSY_WAIT_SECONDS", 2.0):
+                result = MODULE.ensure_maven_tools(target, _MVN_SPEC)
+            self._eq(runtime, result)
 
     def test_explicit_maven_tools_docker_mode_requires_healthy_existing_docker(self):
-        specification = {"dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}}}
         dependencies = SimpleNamespace(resolve_stable_version=lambda *_args, **_kwargs: "3.2.1")
         healthy = mock.Mock(returncode=0, stdout="27.0.0\n", stderr="")
-        with mock.patch.object(MODULE, "load_installed_controller", return_value=SimpleNamespace()), mock.patch.object(
-            MODULE, "load_dependency_controller", return_value=dependencies
-        ), mock.patch.object(MODULE.shutil, "which", return_value="/usr/bin/docker"):
-            result = MODULE.ensure_maven_tools(Path("."), specification, mode="docker", runner=mock.Mock(return_value=healthy))
-        self.assertEqual("arvindand/maven-tools-mcp:3.2.1", result["image"])
+        with _pm("load_installed_controller", return_value=SimpleNamespace()), _pm("load_dependency_controller", return_value=dependencies), mock.patch.object(MODULE.shutil, "which", return_value="/usr/bin/docker"):
+            result = MODULE.ensure_maven_tools(Path("."), _MVN_SPEC, mode="docker", runner=mock.Mock(return_value=healthy))
+        self._eq("arvindand/maven-tools-mcp:3.2.1", result["image"])
 
     def test_status_and_explain_json_v2_are_deterministic_and_secret_free(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
 
-            with mock.patch.object(
-                MODULE,
+            with _pm(
                 "status_with_dependencies",
                 return_value={
                     "status": "healthy",
@@ -1293,113 +1069,101 @@ module.install_with_dependencies(project, source, "3" * 40)
                 second = MODULE.status_json(project)
             explained = MODULE.explain_json(project, "Stop", host="codex", session_id="diagnostic")
 
-            self.assertEqual(first, second)
-            self.assertEqual((2, "chaos-engine", "status"), (first["schemaVersion"], first["identity"], first["kind"]))
+            self._eq(first, second)
+            self._eq((2, "chaos-engine", "status"), (first["schemaVersion"], first["identity"], first["kind"]))
             rendered = json.dumps(first, sort_keys=True)
-            self.assertNotIn(str(project), rendered)
-            self.assertNotIn("do-not-render", rendered)
-            self.assertNotIn("user:password", rendered)
-            self.assertEqual((2, "chaos-engine", "explain", "complete"), (explained["schemaVersion"], explained["identity"], explained["kind"], explained["terminalReason"]), )
+            self._ni(str(project), rendered)
+            self._ni("do-not-render", rendered)
+            self._ni("user:password", rendered)
+            self._eq((2, "chaos-engine", "explain", "complete"), (explained["schemaVersion"], explained["identity"], explained["kind"], explained["terminalReason"]), )
             removed = dict(first)
             removed["legacyStatus"] = "healthy"
-            with self.assertRaisesRegex(ValueError, "removed fields"):
+            with self._rr(ValueError, "removed fields"):
                 MODULE.validate_diagnostic_json(removed)
             for document, field in ((first, "status"), (explained, "decision")):
                 with self.subTest(kind=document["kind"], field=field):
                     missing = dict(document)
                     missing.pop(field)
-                    with self.assertRaisesRegex(ValueError, "required fields"):
+                    with self._rr(ValueError, "required fields"):
                         MODULE.validate_diagnostic_json(missing)
 
             parsed = MODULE.parser().parse_args(["explain", "Stop", "--project", str(project), "--host", "copilot", "--json", ])
-            self.assertTrue(parsed.json)
+            self._ok(parsed.json)
 
     def test_status_exposes_validated_capability_metadata_for_every_component(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
+            _iwd_noop(project)
 
-            result = MODULE.status_with_dependencies(project)
-            manifest = json.loads((project / ".chaos-engine/manifest.json").read_text(encoding="utf-8"))
-            host_receipt = json.loads((project / ".chaos-engine-hosts.json").read_text(encoding="utf-8"))
+            result = _swd(project)
+            manifest = _rj(project / _MAN_J)
+            host_receipt = _rj(project / _HST_J)
 
             expected = {"core", "skills", "playbooks", "hooks", "plugins", "roles", "mcps", "retrieval-config", "projection-policy", "tools", "memory", "mempalace", "graphify", "maven-tools-mcp", }
-            self.assertEqual(expected, set(result["components"]))
+            self._eq(expected, set(result["components"]))
             for component in result["components"].values():
-                self.assertIn(component["owner"], {"installer", "project", "user"})
-                self.assertIn(component["scope"], {"project", "repository", "user"})
-                self.assertIn(component["lifecycle"], {"receipt-owned", "persistent-data", "derived-single-writer", "user-managed-cache"})
-                self.assertIn(component["taskImpact"], {"required", "required-when-indexed", "advisory", "optional"})
+                self._in(component["owner"], {"installer", "project", "user"})
+                self._in(component["scope"], {"project", "repository", "user"})
+                self._in(component["lifecycle"], {"receipt-owned", "persistent-data", "derived-single-writer", "user-managed-cache"})
+                self._in(component["taskImpact"], {"required", "required-when-indexed", "advisory", "optional"})
             for name in ("memory", "mempalace"):
-                self.assertEqual("advisory", result["components"][name]["taskImpact"])
+                self._eq("advisory", result["components"][name]["taskImpact"])
             # #6179: Graphify gates reads only once a project graph index exists.
-            self.assertEqual("required-when-indexed", result["components"]["graphify"]["taskImpact"])
-            self.assertEqual("optional", result["components"]["maven-tools-mcp"]["taskImpact"])
-            self.assertEqual("receipt-owned", result["components"]["maven-tools-mcp"]["lifecycle"])
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual(manifest["capabilityPolicySha256"], host_receipt["capabilityPolicySha256"])
-            self.assertEqual(manifest["capabilities"], MODULE.legacy_capability_policy())
+            self._eq("required-when-indexed", result["components"]["graphify"]["taskImpact"])
+            self._eq("optional", result["components"]["maven-tools-mcp"]["taskImpact"])
+            self._eq("receipt-owned", result["components"]["maven-tools-mcp"]["lifecycle"])
+            self._eq("recovery-required", result["status"])
+            self._eq(manifest["capabilityPolicySha256"], host_receipt["capabilityPolicySha256"])
+            self._eq(manifest["capabilities"], MODULE.legacy_capability_policy())
 
     def test_new_manifest_binds_capabilities_and_legacy_v1_upgrades_in_place(self):
         with _TmpConsumer() as project:
-            target = _inst(project)
-            manifest_path = target / MODULE.MANIFEST_NAME
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_file = _inst(project) / MODULE.MANIFEST_NAME
+            manifest = _rj(manifest_file)
             self.assertRegex(manifest["capabilityPolicySha256"], r"^[0-9a-f]{64}$")
-            self.assertTrue(manifest["capabilities"])
+            self._ok(manifest["capabilities"])
 
-            manifest.pop("capabilities")
-            manifest.pop("capabilityPolicySha256")
-            manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _pop_caps(manifest_file)
             _inst(project)
 
-            upgraded = json.loads(manifest_path.read_text(encoding="utf-8"))
-            self.assertTrue(upgraded["capabilities"])
+            upgraded = _rj(manifest_file)
+            self._ok(upgraded["capabilities"])
             self.assertRegex(upgraded["capabilityPolicySha256"], r"^[0-9a-f]{64}$")
 
     def test_legacy_manifest_upgrade_failure_does_not_roll_back_the_core_generation(self):
         with _TmpConsumer() as project:
-            prior_commit = "0" * 40
-            MODULE.install_with_dependencies(project, SOURCE, prior_commit, provisioner=lambda *_args: None)
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
-            manifest_path = project / ".chaos-engine/manifest.json"
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            manifest.pop("capabilities")
-            manifest.pop("capabilityPolicySha256")
-            manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _iwd_noop(project, "0" * 40)
+            _iwd_noop(project)
+            _pop_caps(project / _MAN_J)
 
-            with self.assertRaisesRegex(RuntimeError, "provision failed"):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: (_ for _ in ()).throw(RuntimeError("provision failed")))
+            with self._rr(RuntimeError, "provision failed"):
+                _iwd(project, provisioner=lambda *_args: (_ for _ in ()).throw(RuntimeError("provision failed")))
 
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_public_status_reads_legacy_manifest_before_in_place_upgrade(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
-            manifest_path = project / ".chaos-engine/manifest.json"
-            legacy = json.loads(manifest_path.read_text(encoding="utf-8"))
-            legacy.pop("capabilities")
-            legacy.pop("capabilityPolicySha256")
-            manifest_path.write_text(json.dumps(legacy, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _iwd_noop(project)
+            manifest_file = project / _MAN_J
+            _pop_caps(manifest_file)
 
-            observed = MODULE.status_with_dependencies(project)
+            observed = _swd(project)
 
-            self.assertEqual("advisory", observed["components"]["memory"]["taskImpact"])
-            self.assertEqual("optional", observed["components"]["maven-tools-mcp"]["taskImpact"])
-            doctor = MODULE.doctor_with_dependencies(project, verify_clients=False)
-            self.assertEqual("required-when-indexed", doctor["components"]["graphify"]["taskImpact"])
-            self.assertNotIn("capabilities", json.loads(manifest_path.read_text(encoding="utf-8")))
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
-            self.assertIn("capabilities", json.loads(manifest_path.read_text(encoding="utf-8")))
+            self._eq("advisory", observed["components"]["memory"]["taskImpact"])
+            self._eq("optional", observed["components"]["maven-tools-mcp"]["taskImpact"])
+            self._eq("required-when-indexed", _dwd(project)["components"]["graphify"]["taskImpact"])
+            self._ni("capabilities", _rj(manifest_file))
+            _iwd_noop(project)
+            self._in("capabilities", _rj(manifest_file))
 
     def test_invalid_capability_descriptor_is_rejected(self):
         with _TD() as temporary:
             source = copy_source(Path(temporary) / "source")
             catalog_path = manifest_path(source, "distributions.json")
-            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog = _rj(catalog_path)
             catalog["distributions"]["portable"]["components"] = {"core": {"owner": "nobody", "scope": "project", "lifecycle": "receipt-owned", "taskImpact": "required"}}
-            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+            _wj(catalog_path, catalog)
 
-            with self.assertRaisesRegex(ValueError, "capability"):
+            with self._rr(ValueError, "capability"):
                 MODULE.load_capability_policy(source, "portable")
 
     def test_project_uninstall_preserves_user_managed_maven_cache(self):
@@ -1412,25 +1176,20 @@ module.install_with_dependencies(project, source, "3" * 40)
             jar = cache / "maven-tools-mcp-3.2.0.jar"
             jar.write_bytes(b"jar")
             receipt = cache / "install-receipt.json"
-            receipt.write_text(json.dumps({"version": "3.2.0", "commit": "4475ff6c61f23ea9a93cb6d5665a63235ef2ef36", "jar": jar.name, "sha256": sha256(jar), }), encoding="utf-8")
+            _wj(receipt, {"version": "3.2.0", "commit": "4475ff6c61f23ea9a93cb6d5665a63235ef2ef36", "jar": jar.name, "sha256": sha256(jar)})
             variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
 
             with mock.patch.dict(os.environ, {variable: str(data)}, clear=False):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
+                _iwd_noop(project)
                 _uwd(project)
 
-            self.assertTrue(jar.is_file())
-            self.assertTrue(receipt.is_file())
+            self._ok(jar.is_file())
+            self._ok(receipt.is_file())
 
     def test_doctor_keeps_advisory_store_health_strict(self):
         with _TmpConsumer() as project:
-            dependency_module = _load_dep()
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-            controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
+            _iwd(project, provisioner=_dep_provision())
+            controller = _hosts(project)
             controller.mempalace_runtime_status = mock.Mock(return_value={"status": "recovery-required", "detail": "fixture"})
             controller.retrieval_runtime_healthy = mock.Mock(return_value=True)
             controller.retrieval_runtime_status = mock.Mock(return_value={"status": "healthy"})
@@ -1445,51 +1204,39 @@ module.install_with_dependencies(project, source, "3" * 40)
                     loaded.doctor = loaded.status
                 return loaded
 
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_for_doctor):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+            with _pm("load_installed_controller", side_effect=load_for_doctor):
+                result = _dwd(project)
 
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("advisory", result["components"]["mempalace"]["taskImpact"])
-            self.assertEqual("recovery-required", result["components"]["mempalace"]["status"])
+            self._eq("recovery-required", result["status"])
+            self._eq("advisory", result["components"]["mempalace"]["taskImpact"])
+            self._eq("recovery-required", result["components"]["mempalace"]["status"])
 
     def test_optional_maven_cache_health_does_not_fail_status(self):
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
-            dependency_module = _load_dep()
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
             data = root / "data"
             invalid = data / "ChaosEngine/tools/maven-tools-mcp/3.2.0"
             invalid.mkdir(parents=True)
-            (invalid / "unknown").write_text("user data", encoding="utf-8")
+            _wt(invalid / "unknown", "user data")
             variable = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
             with mock.patch.dict(os.environ, {variable: str(data)}, clear=False):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-                result = MODULE.status_with_dependencies(project)
+                _iwd(project, provisioner=_dep_provision())
+                result = _swd(project)
 
-            self.assertEqual("healthy", result["status"])
-            self.assertEqual("invalid", result["components"]["maven-tools-mcp"]["status"])
-            self.assertEqual("optional", result["components"]["maven-tools-mcp"]["taskImpact"])
+            self._eq("healthy", result["status"])
+            self._eq("invalid", result["components"]["maven-tools-mcp"]["status"])
+            self._eq("optional", result["components"]["maven-tools-mcp"]["taskImpact"])
 
     def test_doctor_command_uses_the_full_status_contract(self):
-        arguments = MODULE.parser().parse_args(["doctor", "--project", "."])
-
-        self.assertEqual("doctor", arguments.command)
+        self._eq("doctor", MODULE.parser().parse_args(["doctor", "--project", "."]).command)
 
     def test_doctor_uses_active_dependency_probes(self):
         with _TmpConsumer() as project:
-            dependency_module = _load_dep()
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-            controller = MODULE.load_dependency_controller(project / ".chaos-engine")
-            with mock.patch.object(controller, "doctor", side_effect=RuntimeError("active probe failed")), mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
-                with self.assertRaisesRegex(RuntimeError, "active probe failed"):
+            _iwd(project, provisioner=_dep_provision())
+            controller = MODULE.load_dependency_controller(project / _CE)
+            with mock.patch.object(controller, "doctor", side_effect=RuntimeError("active probe failed")), _pm("load_dependency_controller", return_value=controller):
+                with self._rr(RuntimeError, "active probe failed"):
                     MODULE.doctor_with_dependencies(project)
 
     def test_install_initializes_fresh_mempalace_without_receipt_ownership(self):
@@ -1506,161 +1253,110 @@ module.install_with_dependencies(project, source, "3" * 40)
                     controllers.append(controller)
                 return controller
 
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_initializer):
+            with _pm("load_installed_controller", side_effect=load_with_initializer):
                 _iwd_noop(project)
 
             controller = controllers[-1]
             controller.initialize_mempalace_runtime.assert_called_once_with(project)
-            receipt = json.loads((project / controller.RECEIPT_NAME).read_text(encoding="utf-8"))
+            receipt = _rj(project / controller.RECEIPT_NAME)
             owned = json.dumps({"before": receipt["before"], "after": receipt["after"]})
-            self.assertNotIn(".chaos-engine-state/mempalace", owned)
+            self._ni(_PAL, owned)
 
     def test_status_rejects_semantically_invalid_retrieval_configuration(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
-            with mock.patch.object(controller, "retrieval_configs_healthy", return_value=False), mock.patch.object(
-                MODULE,
-                "load_installed_controller",
-                side_effect=lambda root, name: (controller if name == "hosts" else original_load(root, name)),
-            ):
-                result = MODULE.status_with_dependencies(project)
+            controller = _hosts(project)
+            with mock.patch.object(controller, "retrieval_configs_healthy", return_value=False), _patch_hosts(controller):
+                result = _swd(project)
 
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("absent", result["components"]["retrieval-config"]["status"])
+            self._eq("recovery-required", result["status"])
+            self._eq("absent", result["components"]["retrieval-config"]["status"])
 
     def test_doctor_rejects_a_memory_runtime_that_cannot_use_its_store(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
-            with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "recovery-required", "reason": "memory check reported invalid store", "code": "memory-check-invalid-store", }), mock.patch.object(
-                MODULE,
-                "load_installed_controller",
-                side_effect=lambda root, name: (controller if name == "hosts" else original_load(root, name)),
-            ):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+            controller = _hosts(project)
+            with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "recovery-required", "reason": "memory check reported invalid store", "code": "memory-check-invalid-store", }), _patch_hosts(controller):
+                result = _dwd(project)
 
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("recovery-required", result["components"]["memory"]["status"])
-            self.assertEqual("memory check reported invalid store", result["components"]["memory"]["reason"])
-            self.assertEqual("memory-check-invalid-store", result["components"]["memory"]["code"])
-            self.assertEqual("healthy", result["components"]["retrieval-config"]["status"])
+            self._eq("recovery-required", result["status"])
+            self._eq("recovery-required", result["components"]["memory"]["status"])
+            self._eq("memory check reported invalid store", result["components"]["memory"]["reason"])
+            self._eq("memory-check-invalid-store", result["components"]["memory"]["code"])
+            self._eq("healthy", result["components"]["retrieval-config"]["status"])
 
     def test_doctor_reports_known_legacy_memory_as_compatible_but_not_healthy(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
+            controller = _hosts(project)
             legacy_reason = "installed Memory runtime rejects known legacy v5 storage"
-            with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "compatible-legacy", "compatibility": "legacy-v5-read-only", "reason": legacy_reason, }), mock.patch.object(
-                MODULE,
-                "load_installed_controller",
-                side_effect=lambda root, name: (controller if name == "hosts" else original_load(root, name)),
-            ):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+            with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "compatible-legacy", "compatibility": "legacy-v5-read-only", "reason": legacy_reason, }), _patch_hosts(controller):
+                result = _dwd(project)
 
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("compatible-legacy", result["components"]["memory"]["status"])
-            self.assertEqual(legacy_reason, result["components"]["memory"]["reason"])
+            self._eq("recovery-required", result["status"])
+            self._eq("compatible-legacy", result["components"]["memory"]["status"])
+            self._eq(legacy_reason, result["components"]["memory"]["reason"])
 
     def test_doctor_rejects_an_mcp_runtime_that_cannot_initialize(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            controller = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
+            controller = _hosts(project)
             with mock.patch.object(controller, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
-                controller,
-                "mcp_runtime_status",
-                return_value={"status": "recovery-required", "detail": "mempalace-mcp-initialize", },
-            ), mock.patch.object(MODULE, "load_installed_controller", side_effect=lambda root, name: (controller if name == "hosts" else original_load(root, name))):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+                controller, "mcp_runtime_status", return_value={"status": "recovery-required", "detail": "mempalace-mcp-initialize", },
+            ), _patch_hosts(controller):
+                result = _dwd(project)
 
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("recovery-required", result["components"]["mcps"]["status"])
+            self._eq("recovery-required", result["status"])
+            self._eq("recovery-required", result["components"]["mcps"]["status"])
 
     def test_doctor_uses_receipt_python_for_account_mcps_and_hooks(self):
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
             account_python = root / "account/bin/python3"
-            account_python.parent.mkdir(parents=True)
-            account_python.write_text("fixture", encoding="utf-8")
-            load_controller = _lc()
+            _acct_py_install(project, account_python)
 
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_account_python(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    receipt["commands"]["python3"] = str(account_python.resolve())
-                    args[0].joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_account_python
-                return controller
-
-            with _pa(load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
-
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
+            hosts = _hosts(project)
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}) as retrieval_probe, mock.patch.object(
-                hosts,
-                "mcp_runtime_status",
-                return_value={"status": "recovery-required", "detail": "mempalace-mcp-initialize", },
-            ) as mcp_probe, mock.patch.object(hosts, "hook_runtime_healthy", return_value=True) as hook_probe, mock.patch.object(
-                MODULE,
-                "load_installed_controller",
-                side_effect=lambda root, name: (hosts if name == "hosts" else original_load(root, name)),
-            ):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+                hosts, "mcp_runtime_status", return_value={"status": "recovery-required", "detail": "mempalace-mcp-initialize", },
+            ) as mcp_probe, mock.patch.object(hosts, "hook_runtime_healthy", return_value=True) as hook_probe, _patch_hosts(hosts):
+                result = _dwd(project)
 
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("mempalace-mcp-initialize", result["components"]["mcps"]["detail"])
-            self.assertEqual(str(account_python.resolve()), str(mcp_probe.call_args.args[1]))
-            self.assertEqual(str(account_python.resolve()), str(hook_probe.call_args.args[1]))
-            self.assertEqual(str(account_python.resolve()), str(retrieval_probe.call_args.args[1]["python3"]))
+            self._eq("recovery-required", result["status"])
+            self._eq("mempalace-mcp-initialize", result["components"]["mcps"]["detail"])
+            self._eq(str(account_python.resolve()), str(mcp_probe.call_args.args[1]))
+            self._eq(str(account_python.resolve()), str(hook_probe.call_args.args[1]))
+            self._eq(str(account_python.resolve()), str(retrieval_probe.call_args.args[1]["python3"]))
 
     def test_doctor_names_missing_managed_python_on_hooks_and_mcps(self):
         """#5680 / #5667: never emit bare dual recovery-required without detail."""
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
-            with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
-                MODULE, "resolve_managed_python", return_value=None
-            ), mock.patch.object(MODULE, "heal_managed_python", return_value=None), mock.patch.object(
-                MODULE,
-                "load_installed_controller",
-                side_effect=lambda root, name: (hosts if name == "hosts" else original_load(root, name)),
-            ):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+            hosts = _hosts(project)
+            with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), _pm("resolve_managed_python", return_value=None), _pm("heal_managed_python", return_value=None), _patch_hosts(hosts):
+                result = _dwd(project)
 
-            self.assertEqual("recovery-required", result["status"])
+            self._eq("recovery-required", result["status"])
             for name in ("hooks", "mcps"):
                 item = result["components"][name]
-                self.assertEqual("recovery-required", item["status"], name)
-                self.assertEqual("managed-python-missing", item.get("detail"), name)
-                self.assertEqual("CE_MANAGED_PYTHON_MISSING", item.get("code"), name)
+                self._eq("recovery-required", item["status"], name)
+                self._eq("managed-python-missing", item.get("detail"), name)
+                self._eq("CE_MANAGED_PYTHON_MISSING", item.get("code"), name)
                 fix = item.get("fixNext") or MODULE.component_fix_next(name, item)
                 self.assertIsInstance(fix, str, name)
-                self.assertTrue(fix.strip(), name)
-                self.assertIn("repair", fix.casefold())
+                self._ok(fix.strip(), name)
+                self._in("repair", fix.casefold())
 
     def test_resolve_managed_python_falls_back_to_account_when_scripts_missing(self):
         """Generation path alone must not skip account python when Scripts\\python.exe is gone."""
         with _TDP() as root:
             generation = root / "generation"
-            scripts = generation / "uv-tools/mempalace/Scripts"
-            scripts.mkdir(parents=True)
+            (generation / "uv-tools/mempalace/Scripts").mkdir(parents=True)
             account_python = root / "account/python.exe"
             account_python.parent.mkdir(parents=True)
-            account_python.write_text("fixture", encoding="utf-8")
+            _wt(account_python, "fixture")
             resolved = MODULE.resolve_managed_python(str(generation), {"python3": str(account_python)}, windows=True)
-            self.assertEqual(account_python.resolve(), resolved)
+            self._eq(account_python.resolve(), resolved)
 
     def test_resolve_managed_python_prefers_existing_scripts_python_exe(self):
         with _TDP() as root:
@@ -1668,49 +1364,25 @@ module.install_with_dependencies(project, source, "3" * 40)
             scripts = generation / "uv-tools/mempalace/Scripts"
             scripts.mkdir(parents=True)
             interpreter = scripts / "python.exe"
-            interpreter.write_text("fixture", encoding="utf-8")
+            _wt(interpreter, "fixture")
             resolved = MODULE.resolve_managed_python(str(generation), {"python3": str(root / "other/python.exe")}, windows=True)
-            self.assertEqual(interpreter.resolve(), resolved)
+            self._eq(interpreter.resolve(), resolved)
 
     def test_doctor_uses_account_python_when_generation_interpreter_missing(self):
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
             account_python = root / "account/bin/python3"
-            account_python.parent.mkdir(parents=True)
-            account_python.write_text("fixture", encoding="utf-8")
             generation = root / "generation"
             (generation / "uv-tools/mempalace/bin").mkdir(parents=True)
-            load_controller = _lc()
+            _acct_py_install(project, account_python)
 
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_account_python(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    receipt["commands"]["python3"] = str(account_python.resolve())
-                    args[0].joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_account_python
-                return controller
-
-            with _pa(load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
-
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
+            hosts = _hosts(project)
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
-                hosts,
-                "mcp_runtime_status",
-                return_value={"status": "healthy"},
-            ) as mcp_probe, mock.patch.object(hosts, "hook_runtime_healthy", return_value=True) as hook_probe, mock.patch.object(
-                MODULE,
-                "resolve_managed_python",
-                wraps=MODULE.resolve_managed_python,
-            ), mock.patch.object(MODULE, "load_installed_controller", side_effect=lambda root, name: (hosts if name == "hosts" else original_load(root, name))), mock.patch.object(
-                MODULE,
+                hosts, "mcp_runtime_status", return_value={"status": "healthy"},
+            ) as mcp_probe, mock.patch.object(hosts, "hook_runtime_healthy", return_value=True) as hook_probe, _pm(
+                "resolve_managed_python", wraps=MODULE.resolve_managed_python,
+            ), _patch_hosts(hosts), _pm(
                 "status_with_dependencies",
                 return_value={
                     "status": "healthy",
@@ -1724,54 +1396,31 @@ module.install_with_dependencies(project, source, "3" * 40)
                 },
             ):
                 # Re-read account commands from receipt written during install.
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+                result = _dwd(project)
 
-            self.assertNotEqual("managed-python-missing", (result.get("components") or {}).get("hooks", {}).get("detail"))
-            self.assertEqual(str(account_python.resolve()), str(mcp_probe.call_args.args[1]))
-            self.assertEqual(str(account_python.resolve()), str(hook_probe.call_args.args[1]))
+            self._ne("managed-python-missing", (result.get("components") or {}).get("hooks", {}).get("detail"))
+            self._eq(str(account_python.resolve()), str(mcp_probe.call_args.args[1]))
+            self._eq(str(account_python.resolve()), str(hook_probe.call_args.args[1]))
 
     def test_doctor_keeps_memory_origin_main_desync_as_compatible_legacy_mcps(self):
         """#5630 remains: Memory HEAD desync alone must not fail verify via mcps."""
         with _TD() as temporary:
             project = _consumer(temporary)
             account_python = Path(temporary) / "account/bin/python3"
-            account_python.parent.mkdir(parents=True)
-            account_python.write_text("fixture", encoding="utf-8")
-            load_controller = _lc()
+            _acct_py_install(project, account_python)
 
-            def load_account_controller(installed_root):
-                controller = AccountDependencyController(load_controller(installed_root))
-                install_account = controller.install_account_dependencies
-
-                def install_with_account_python(*args, **kwargs):
-                    receipt = install_account(*args, **kwargs)
-                    receipt["commands"]["python3"] = str(account_python.resolve())
-                    args[0].joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
-                    return receipt
-
-                controller.install_account_dependencies = install_with_account_python
-                return controller
-
-            with _pa(load_account_controller):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
-
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
+            hosts = _hosts(project)
             with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
                 hosts,
                 "mcp_runtime_status",
                 return_value={"status": "compatible-legacy", "detail": "memory-origin-main-desync", "code": "CE_MEMORY_ORIGIN_MAIN_DESYNC", "fixNext": "git fetch origin main && git merge --ff-only origin/main", },
-            ), mock.patch.object(hosts, "hook_runtime_healthy", return_value=True), mock.patch.object(
-                MODULE,
-                "load_installed_controller",
-                side_effect=lambda root, name: (hosts if name == "hosts" else original_load(root, name)),
-            ):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+            ), mock.patch.object(hosts, "hook_runtime_healthy", return_value=True), _patch_hosts(hosts):
+                result = _dwd(project)
 
-            self.assertEqual("compatible-legacy", result["components"]["mcps"]["status"])
-            self.assertEqual("CE_MEMORY_ORIGIN_MAIN_DESYNC", result["components"]["mcps"].get("code"))
-            self.assertNotEqual("recovery-required", result["components"]["mcps"]["status"])
-            self.assertNotEqual("recovery-required", result["components"]["hooks"].get("status"))
+            self._eq("compatible-legacy", result["components"]["mcps"]["status"])
+            self._eq("CE_MEMORY_ORIGIN_MAIN_DESYNC", result["components"]["mcps"].get("code"))
+            self._ne("recovery-required", result["components"]["mcps"]["status"])
+            self._ne("recovery-required", result["components"]["hooks"].get("status"))
 
     def test_doctor_heal_restores_managed_python_before_naming_failure(self):
         """Prefer one deterministic heal when the interpreter is missing (#5680)."""
@@ -1780,35 +1429,28 @@ module.install_with_dependencies(project, source, "3" * 40)
             _iwd_noop(project)
             healed = Path(temporary) / "healed/python"
             healed.parent.mkdir(parents=True)
-            healed.write_text("fixture", encoding="utf-8")
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            original_load = _lic()
+            _wt(healed, "fixture")
+            hosts = _hosts(project)
             resolve_calls = {"n": 0}
 
             def resolve_side_effect(*_args, **_kwargs):
                 resolve_calls["n"] += 1
-                if resolve_calls["n"] == 1:
-                    return None
-                return healed.resolve()
+                return None if resolve_calls["n"] == 1 else healed.resolve()
 
             # #6197: doctor's official self-heal otherwise runs a live
             # `uv tool install` through repair_component; this test is about
             # the managed-Python heal only.
-            with mock.patch.object(MODULE, "repair_component", return_value={"status": "repaired"}), mock.patch.object(
+            with _pm("repair_component", return_value={"status": "repaired"}), mock.patch.object(
                 hosts, "retrieval_runtime_status", return_value={"status": "healthy"}
             ), mock.patch.object(hosts, "mcp_runtime_status", return_value={"status": "healthy"}) as mcp_probe, mock.patch.object(
                 hosts, "hook_runtime_healthy", return_value=True
-            ) as hook_probe, mock.patch.object(MODULE, "resolve_managed_python", side_effect=resolve_side_effect), mock.patch.object(
-                MODULE,
-                "heal_managed_python",
-                return_value=healed.resolve(),
-            ) as heal, mock.patch.object(MODULE, "load_installed_controller", side_effect=lambda root, name: (hosts if name == "hosts" else original_load(root, name))):
-                result = MODULE.doctor_with_dependencies(project, verify_clients=False)
+            ) as hook_probe, _pm("resolve_managed_python", side_effect=resolve_side_effect), _pm("heal_managed_python", return_value=healed.resolve()) as heal, _patch_hosts(hosts):
+                result = _dwd(project)
 
             heal.assert_called_once()
-            self.assertNotEqual("managed-python-missing", result["components"]["hooks"].get("detail"))
-            self.assertEqual(str(healed.resolve()), str(mcp_probe.call_args.args[1]))
-            self.assertEqual(str(healed.resolve()), str(hook_probe.call_args.args[1]))
+            self._ne("managed-python-missing", result["components"]["hooks"].get("detail"))
+            self._eq(str(healed.resolve()), str(mcp_probe.call_args.args[1]))
+            self._eq(str(healed.resolve()), str(hook_probe.call_args.args[1]))
 
     def test_status_maps_legacy_mempalace_classifier_without_launching(self):
         with _TD() as temporary:
@@ -1824,25 +1466,26 @@ module.install_with_dependencies(project, source, "3" * 40)
                     controllers.append(controller)
                 return controller
 
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_initializer):
+            with _pm("load_installed_controller", side_effect=load_with_initializer):
                 _iwd_noop(project)
-            palace = project / ".chaos-engine-state/mempalace"
-            palace.mkdir(parents=True, exist_ok=True)
+            palace = project / _PAL
+            _mk(palace)
             create_chroma_state(palace / "chroma.sqlite3")
-            palace.joinpath("00000000-0000-0000-0000-000000000001").mkdir()
+            (palace / "00000000-0000-0000-0000-000000000001").mkdir()
             controller = controllers[-1]
             controller.mempalace_runtime_status = mock.Mock(return_value={"status": "migration-required", "detail": "Legacy Chroma state requires migration", })
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=lambda root, name: (controller if name == "hosts" else original_load(root, name))):
-                passive = MODULE.status_with_dependencies(project)
+            with _patch_hosts(controller):
+                passive = _swd(project)
 
-            self.assertEqual("recovery-required", passive["status"])
-            self.assertEqual("migration-required", passive["components"]["mempalace"]["status"])
+            self._eq("recovery-required", passive["status"])
+            self._eq("migration-required", passive["components"]["mempalace"]["status"])
             controller.mempalace_runtime_status.assert_called_once_with(project)
 
     def test_detect_distribution_stays_portable_without_matching_pom(self):
         with _TmpConsumer() as project:
-            self.assertEqual("portable", MODULE.detect_distribution(project, SOURCE))
-            project.joinpath("pom.xml").write_text(
+            self._eq("portable", MODULE.detect_distribution(project, SOURCE))
+            _wt(
+                project / "pom.xml",
                 """<project>
                   <modelVersion>4.0.0</modelVersion>
                   <groupId>example</groupId>
@@ -1857,9 +1500,8 @@ module.install_with_dependencies(project, source, "3" * 40)
                   </dependencies>
                 </project>
                 """,
-                encoding="utf-8",
             )
-            self.assertEqual("portable", MODULE.detect_distribution(project, SOURCE))
+            self._eq("portable", MODULE.detect_distribution(project, SOURCE))
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_detect_distribution_only_suggests_the_pack_for_a_matching_pom.
 
@@ -1869,22 +1511,21 @@ module.install_with_dependencies(project, source, "3" * 40)
 
     def test_portable_installer_avoids_flagged_host_and_xml_parsers(self):
         installer = module_source(INSTALLER)
-        self.assertNotIn("xml.etree", installer)
-        self.assertNotIn("ElementTree", installer)
-        self.assertNotIn("Write-Host", (SOURCE / "install.ps1").read_text(encoding="utf-8"))
+        self._ni("xml.etree", installer)
+        self._ni("ElementTree", installer)
+        self._ni("Write-Host", _rt(SOURCE / "install.ps1"))
 
     def test_one_liner_keeps_uv_managed_python_after_bootstrap_exits(self):
         # Wrappers exec the interpreter that installed them, so it must outlive the temp work dir.
-        shell = (SOURCE / "install.sh").read_text(encoding="utf-8")
-        powershell = (SOURCE / "install.ps1").read_text(encoding="utf-8")
-        self.assertNotIn('UV_PYTHON_INSTALL_DIR="$work', shell)
-        self.assertIn('UV_PYTHON_INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/chaos-engine/python"', shell)
-        self.assertNotIn('UV_PYTHON_INSTALL_DIR = Join-Path $work', powershell)
-        self.assertIn('Join-Path $env:LOCALAPPDATA "chaos-engine\\python"', powershell)
+        shell = _rt(SOURCE / "install.sh")
+        powershell = _rt(SOURCE / "install.ps1")
+        self._ni('UV_PYTHON_INSTALL_DIR="$work', shell)
+        self._in('UV_PYTHON_INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/chaos-engine/python"', shell)
+        self._ni('UV_PYTHON_INSTALL_DIR = Join-Path $work', powershell)
+        self._in('Join-Path $env:LOCALAPPDATA "chaos-engine\\python"', powershell)
 
     def test_portable_installer_source_does_not_name_the_repository_profile(self):
-        text = module_source(INSTALLER).casefold()
-        self.assertNotIn("shaft", text)
+        self._ni("shaft", module_source(INSTALLER).casefold())
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_default_distribution_installs_only_neutral_portable_payload.
 
@@ -1893,16 +1534,16 @@ module.install_with_dependencies(project, source, "3" * 40)
     def test_distributionless_legacy_manifest_upgrades_in_place(self):
         with _TmpConsumer() as project:
             _inst(project)
-            manifest_path = project / ".chaos-engine/manifest.json"
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_file = project / _MAN_J
+            manifest = _rj(manifest_file)
             manifest.pop("distribution")
-            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            _wj(manifest_file, manifest)
 
-            self.assertEqual("legacy", MODULE.status(project)["distribution"])
-            _inst(project, "2" * 40)
-            upgraded = MODULE.status(project)
-            self.assertEqual("portable", upgraded["distribution"])
-            self.assertEqual("2" * 40, upgraded["commit"])
+            self._eq("legacy", _st(project)["distribution"])
+            _inst(project, C2)
+            upgraded = _st(project)
+            self._eq("portable", upgraded["distribution"])
+            self._eq(C2, upgraded["commit"])
 
     def test_repository_distribution_migrates_to_portable_7564(self):
         """#7564 riskiest assumption: retired repository rematerializes as portable.
@@ -1911,38 +1552,38 @@ module.install_with_dependencies(project, source, "3" * 40)
         """
         with _TmpConsumer() as project:
             _inst(project)
-            manifest_path = project / ".chaos-engine/manifest.json"
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_file = project / _MAN_J
+            manifest = _rj(manifest_file)
             host_token = manifest["hostToken"]
             manifest["distribution"] = {"id": "repository", "policySha256": "0" * 64}
-            manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _wt(manifest_file, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
-            self.assertTrue(MODULE.migrates_to_default_distribution("repository", MODULE.DEFAULT_DISTRIBUTION, SOURCE))
-            MODULE.install(project, SOURCE, "2" * 40, distribution=MODULE.DEFAULT_DISTRIBUTION)
-            upgraded = json.loads(manifest_path.read_text(encoding="utf-8"))
-            self.assertEqual("portable", upgraded["distribution"]["id"])
-            self.assertEqual(host_token, upgraded["hostToken"])
-            self.assertEqual("2" * 40, upgraded["source"]["commit"])
+            self._ok(MODULE.migrates_to_default_distribution("repository", MODULE.DEFAULT_DISTRIBUTION, SOURCE))
+            MODULE.install(project, SOURCE, C2, distribution=MODULE.DEFAULT_DISTRIBUTION)
+            upgraded = _rj(manifest_file)
+            self._eq("portable", upgraded["distribution"]["id"])
+            self._eq(host_token, upgraded["hostToken"])
+            self._eq(C2, upgraded["source"]["commit"])
 
-            MODULE.install(project, SOURCE, "2" * 40, distribution=MODULE.DEFAULT_DISTRIBUTION)
-            again = json.loads(manifest_path.read_text(encoding="utf-8"))
-            self.assertEqual("portable", again["distribution"]["id"])
-            self.assertEqual(host_token, again["hostToken"])
+            MODULE.install(project, SOURCE, C2, distribution=MODULE.DEFAULT_DISTRIBUTION)
+            again = _rj(manifest_file)
+            self._eq("portable", again["distribution"]["id"])
+            self._eq(host_token, again["hostToken"])
 
     def test_unknown_retired_distribution_migrates_to_portable_7564(self):
         """Ids absent from the source catalog migrate like repository (#7564)."""
         with _TmpConsumer() as project:
             _inst(project)
-            manifest_path = project / ".chaos-engine/manifest.json"
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_file = project / _MAN_J
+            manifest = _rj(manifest_file)
             host_token = manifest["hostToken"]
             manifest["distribution"] = {"id": "pre-ce10-gone", "policySha256": "0" * 64}
-            manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            _wt(manifest_file, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
-            MODULE.install(project, SOURCE, "3" * 40, distribution=MODULE.DEFAULT_DISTRIBUTION)
-            upgraded = json.loads(manifest_path.read_text(encoding="utf-8"))
-            self.assertEqual("portable", upgraded["distribution"]["id"])
-            self.assertEqual(host_token, upgraded["hostToken"])
+            MODULE.install(project, SOURCE, C3, distribution=MODULE.DEFAULT_DISTRIBUTION)
+            upgraded = _rj(manifest_file)
+            self._eq("portable", upgraded["distribution"]["id"])
+            self._eq(host_token, upgraded["hostToken"])
 
     def test_distribution_rejects_a_missing_profile_before_mutation(self):
         with _TDP() as root:
@@ -1950,13 +1591,13 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = root / "consumer"
             project.mkdir()
             catalog_path = manifest_path(source, "distributions.json")
-            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog = _rj(catalog_path)
             catalog["distributions"]["portable"]["profile"] = "missing"
-            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+            _wj(catalog_path, catalog)
 
-            with self.assertRaisesRegex(ValueError, "profile is incomplete"):
+            with self._rr(ValueError, "profile is incomplete"):
                 MODULE.install(project, source, TEST_COMMIT)
-            self.assertFalse(project.joinpath(".chaos-engine").exists())
+            self._no((project / _CE).exists())
 
     def test_distribution_rejects_profile_traversal_before_mutation(self):
         with _TDP() as root:
@@ -1964,17 +1605,17 @@ module.install_with_dependencies(project, source, "3" * 40)
             outside = root / "outside"
             outside.mkdir()
             for name in ("entrypoint.md", "profile.json"):
-                outside.joinpath(name).write_text("{}", encoding="utf-8")
+                _wt(outside / name, "{}")
             project = root / "consumer"
             project.mkdir()
             catalog_path = manifest_path(source, "distributions.json")
-            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog = _rj(catalog_path)
             catalog["distributions"]["portable"]["profile"] = "../../outside"
-            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+            _wj(catalog_path, catalog)
 
-            with self.assertRaisesRegex(ValueError, "policy is invalid"):
+            with self._rr(ValueError, "policy is invalid"):
                 MODULE.install(project, source, TEST_COMMIT)
-            self.assertFalse(project.joinpath(".chaos-engine").exists())
+            self._no((project / _CE).exists())
 
     def test_new_commit_can_harden_policy_without_changing_distribution(self):
         with _TDP() as root:
@@ -1983,38 +1624,36 @@ module.install_with_dependencies(project, source, "3" * 40)
             project.mkdir()
             MODULE.install(project, source, TEST_COMMIT)
             catalog_path = manifest_path(source, "distributions.json")
-            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog = _rj(catalog_path)
             catalog["distributions"]["portable"]["forbiddenTokens"].append("never-present-marker")
-            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+            _wj(catalog_path, catalog)
 
-            MODULE.install(project, source, "2" * 40)
+            MODULE.install(project, source, C2)
 
-            manifest = MODULE.verify_install(project / ".chaos-engine")
-            self.assertEqual("portable", manifest["distribution"]["id"])
-            self.assertEqual("2" * 40, manifest["source"]["commit"])
+            manifest = _vi(project / _CE)
+            self._eq("portable", manifest["distribution"]["id"])
+            self._eq(C2, manifest["source"]["commit"])
 
     def test_full_status_reports_distribution_identity(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-
-            self.assertEqual("portable", MODULE.status_with_dependencies(project)["distribution"])
+            self._eq("portable", _swd(project)["distribution"])
 
     def test_full_status_is_not_healthy_when_runtime_is_absent(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
+            result = _swd(project)
 
-            result = MODULE.status_with_dependencies(project)
-
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("absent", result["dependencies"]["status"])
-            self.assertIn("components", result)
-            self.assertEqual("absent", result["components"]["tools"]["status"])
+            self._eq("recovery-required", result["status"])
+            self._eq("absent", result["dependencies"]["status"])
+            self._in("components", result)
+            self._eq("absent", result["components"]["tools"]["status"])
 
     def test_project_lock_closes_descriptor_when_stream_creation_fails(self):
         with _TDP() as project:
             with mock.patch.object(MODULE.os, "fdopen", side_effect=OSError("stream failed")):
                 with mock.patch.object(MODULE.os, "close", wraps=MODULE.os.close) as close:
-                    with self.assertRaisesRegex(OSError, "stream failed"):
+                    with self._rr(OSError, "stream failed"):
                         with MODULE.project_lock(project):
                             self.fail("lock unexpectedly acquired")
             close.assert_called_once()
@@ -2026,42 +1665,40 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             completed = subprocess.run(  # nosec B603 - fixed interpreter and repository installer.
                 [sys.executable, str(INSTALLER), "install", "--project", str(project), "--source", str(SOURCE), "--commit", TEST_COMMIT, "--skip-tools", ],
-                capture_output=True,
-                text=True,
-                check=False,
+                capture_output=True, text=True, check=False,
             )
 
-            self.assertEqual(0, completed.returncode, completed.stderr)
-            install_root = project / ".chaos-engine"
-            manifest = json.loads((install_root / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(1, manifest["schemaVersion"])
-            self.assertEqual(TEST_COMMIT, manifest["source"]["commit"])
+            self._eq(0, completed.returncode, completed.stderr)
+            install_root = project / _CE
+            manifest = _rj(install_root / "manifest.json")
+            self._eq(1, manifest["schemaVersion"])
+            self._eq(TEST_COMMIT, manifest["source"]["commit"])
 
             expected = {MODULE.payload_relative(SOURCE, path).as_posix(): sha256(path) for path in MODULE.source_files(SOURCE, "portable")}
-            self.assertEqual(expected, manifest["files"])
+            self._eq(expected, manifest["files"])
             for relative, digest in manifest["files"].items():
-                self.assertEqual(digest, sha256(install_root / relative), relative)
+                self._eq(digest, sha256(install_root / relative), relative)
 
-            self.assertFalse(any("__pycache__" in Path(relative).parts for relative in manifest["files"]))
-            self.assertFalse(any(relative.endswith(".pyc") for relative in manifest["files"]))
-            self.assertFalse(install_root.joinpath("__pycache__").exists())
+            self._no(any("__pycache__" in Path(relative).parts for relative in manifest["files"]))
+            self._no(any(relative.endswith(".pyc") for relative in manifest["files"]))
+            self._no((install_root / "__pycache__").exists())
 
     def test_portable_source_files_omit_origin_only_docs(self):
         relatives = [path.relative_to(SOURCE).as_posix() for path in MODULE.source_files(SOURCE, "portable")]
 
-        self.assertFalse(any(relative == "assets/brand" or relative.startswith("assets/brand/") for relative in relatives))
-        self.assertNotIn("docs/research.md", relatives)
-        self.assertNotIn("docs/standalone.md", relatives)
-        self.assertFalse(any(relative == "docs" or relative.startswith("docs/") for relative in relatives))
-        self.assertNotIn("README.md", relatives)
-        self.assertTrue((SOURCE / "README.md").is_file())
-        self.assertTrue((SOURCE / "docs/standalone.md").is_file())
-        self.assertTrue(any(relative.startswith("schemas/memory-v5/") or relative.startswith("harness/schemas/memory-v5/") for relative in relatives))
-        self.assertNotIn("INSTALL.md", relatives)
-        self.assertTrue(install_doc(SOURCE).is_file())
-        self.assertFalse(any(relative.startswith("experiments/") for relative in relatives))
-        self.assertTrue((evals_experiments_root(SOURCE) / "harness-ab/procedure.md").is_file())
-        self.assertIn("LICENSE", relatives)
+        self._no(any(relative == "assets/brand" or relative.startswith("assets/brand/") for relative in relatives))
+        self._ni("docs/research.md", relatives)
+        self._ni("docs/standalone.md", relatives)
+        self._no(any(relative == "docs" or relative.startswith("docs/") for relative in relatives))
+        self._ni("README.md", relatives)
+        self._ok((SOURCE / "README.md").is_file())
+        self._ok((SOURCE / "docs/standalone.md").is_file())
+        self._ok(any(relative.startswith("schemas/memory-v5/") or relative.startswith("harness/schemas/memory-v5/") for relative in relatives))
+        self._ni("INSTALL.md", relatives)
+        self._ok(install_doc(SOURCE).is_file())
+        self._no(any(relative.startswith("experiments/") for relative in relatives))
+        self._ok((evals_experiments_root(SOURCE) / "harness-ab/procedure.md").is_file())
+        self._in("LICENSE", relatives)
 
     def test_stage_loss_fails_before_publish(self):
         with _TmpConsumer() as project:
@@ -2074,23 +1711,22 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return result
 
             with mock.patch.object(MODULE.shutil, "copy2", side_effect=copy_then_remove):
-                with self.assertRaisesRegex(ValueError, "staged payload"):
+                with self._rr(ValueError, "staged payload"):
                     _inst(project)
 
-            self.assertFalse(project.joinpath(".chaos-engine").exists())
+            self._no((project / _CE).exists())
 
     def test_installed_tree_is_rejected_as_a_source(self):
         with _TDP() as root:
-            first = root / "first"
-            second = root / "second"
+            first, second = root / "first", root / "second"
             first.mkdir()
             second.mkdir()
             installed = MODULE.install(first, SOURCE, TEST_COMMIT)
 
-            with self.assertRaisesRegex(ValueError, "reserved manifest"):
+            with self._rr(ValueError, "reserved manifest"):
                 MODULE.install(second, installed, TEST_COMMIT)
 
-            self.assertFalse(second.joinpath(".chaos-engine").exists())
+            self._no((second / _CE).exists())
 
     def test_default_install_provisions_every_dependency_in_a_project_local_runtime(self):
         with _TD() as temporary:
@@ -2102,54 +1738,51 @@ module.install_with_dependencies(project, source, "3" * 40)
                 calls.append((runtime, specification))
                 return {"schemaVersion": 1}
 
-            installed = MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provisioner)
+            installed = _iwd(project, provisioner=provisioner)
 
-            self.assertEqual(project / ".chaos-engine", installed)
-            self.assertEqual(project / ".chaos-engine-runtime", calls[0][0])
-            self.assertEqual({"uv", "mempalace", "graphify", "memory"}, set(calls[0][1]["tools"]))
-            self.assertFalse(installed.joinpath("__pycache__").exists())
-            self.assertEqual("healthy", MODULE.status(project)["status"])
-            self.assertTrue(project.joinpath(".agents/skills/chaos-engine/SKILL.md").is_file())
-            self.assertTrue(project.joinpath(".claude/skills/chaos-engine/SKILL.md").is_file())
-            self.assertFalse(project.joinpath(".gemini/skills/chaos-engine/SKILL.md").is_file())
-            self.assertTrue(project.joinpath(".github/skills/chaos-engine/SKILL.md").is_file())
-            self.assertNotIn("chaosengine-memory", project.joinpath(".mcp.json").read_text())
+            self._eq(project / _CE, installed)
+            self._eq(project / _RT_DIR, calls[0][0])
+            self._eq({"uv", "mempalace", "graphify", "memory"}, set(calls[0][1]["tools"]))
+            self._no((installed / "__pycache__").exists())
+            self._eq("healthy", _st(project)["status"])
+            self._ok((project / _SK).is_file())
+            self._ok((project / ".claude/skills/chaos-engine/SKILL.md").is_file())
+            self._no((project / ".gemini/skills/chaos-engine/SKILL.md").is_file())
+            self._ok((project / ".github/skills/chaos-engine/SKILL.md").is_file())
+            self._ni("chaosengine-memory", (project / ".mcp.json").read_text())
 
     def test_public_install_repairs_a_missing_managed_tool_on_normal_upgrade(self):
         dependency_module = _load_dep()
         with _TmpConsumer() as project:
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision, distribution="repository")
-            graphify = Path(dependency_module.executable(project / ".chaos-engine-runtime/bin", "graphify"))
+            provision = _dep_provision()
+            _iwd(project, provisioner=provision, distribution="repository")
+            graphify = Path(dependency_module.executable(project / f"{_RT_DIR}/bin", "graphify"))
             graphify.unlink()
 
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision, distribution="repository")
+            _iwd(project, provisioner=provision, distribution="repository")
 
-            self.assertTrue(graphify.is_file())
-            self.assertEqual("healthy", MODULE.status_with_dependencies(project)["dependencies"]["status"])
+            self._ok(graphify.is_file())
+            self._eq("healthy", _swd(project)["dependencies"]["status"])
 
     def test_absent_core_recovery_removes_owned_links_without_following_targets(self):
         dependency_module = _load_dep()
         specification = dependency_module.load_specification(manifest_path(SOURCE, "dependencies.json"))
         with _TD() as temporary:
-            runtime = Path(temporary) / ".chaos-engine-runtime"
+            runtime = Path(temporary) / _RT_DIR
 
             def runner(command, environment):
                 del environment
                 executable = Path(command[0])
                 if command[1:3] == ["tool", "install"] and command[-1].startswith("graphifyy=="):
                     target = runtime / "uv-tools/graphifyy/bin/graphify"
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text("tool\n", encoding="utf-8")
+                    _mk(target.parent)
+                    _wt(target, "tool\n")
                     link = runtime / "bin/graphify"
-                    link.parent.mkdir(parents=True, exist_ok=True)
+                    _mk(link.parent)
                     self.symlink_or_skip(target, link)
                 if not executable.exists() and executable.is_relative_to(runtime.parent):
-                    executable.parent.mkdir(parents=True, exist_ok=True)
-                    executable.write_text("tool\n", encoding="utf-8")
+                    _mk(executable.parent)
+                    _wt(executable, "tool\n")
                 return SimpleNamespace(stdout="tool 1.0\n", stderr="")
 
             dependency_module.repair(runtime, specification, runner=runner)
@@ -2158,159 +1791,151 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             MODULE.finalize_dependency_tombstone(removing)
 
-            self.assertFalse(removing.exists())
+            self._no(removing.exists())
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_real_controller_rollback_accepts_new_runtime_receipt.
 
     def test_status_reports_dependency_freshness_without_mutating_it(self):
-        dependency_module = _load_dep()
         with _TmpConsumer() as project:
             old = datetime(2026, 8, 10, tzinfo=timezone.utc)
+            _iwd(project, provisioner=_dep_provision(now=old))
+            before = tree_digest(project / _RT_DIR)
+            result = _swd(project)
 
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime), now=old)
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-            before = tree_digest(project / ".chaos-engine-runtime")
-            result = MODULE.status_with_dependencies(project)
-
-            self.assertEqual("stale", result["dependencies"]["freshness"])
-            self.assertEqual(before, tree_digest(project / ".chaos-engine-runtime"))
+            self._eq("stale", result["dependencies"]["freshness"])
+            self._eq(before, tree_digest(project / _RT_DIR))
 
     def test_status_rejects_missing_host_adapter(self):
         # 2026.10.31.4: doctor/status must not short-circuit on host-adapter drift;
         # report recovery-required with CE_HOST_ADAPTER_DRIFT so other rows still appear.
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            project.joinpath(".agents/skills/chaos-engine/SKILL.md").unlink()
+            (project / _SK).unlink()
 
-            status = MODULE.status_with_dependencies(project)
-            self.assertEqual("recovery-required", status["status"])
-            self.assertEqual("recovery-required", status["hosts"]["status"])
-            self.assertEqual("CE_HOST_ADAPTER_DRIFT", status["hosts"]["code"])
-            self.assertIn("host adapter drift", status["hosts"]["detail"])
-            self.assertEqual("CE_HOST_ADAPTER_DRIFT", status["components"]["hosts"]["code"])
+            status = _swd(project)
+            self._eq("recovery-required", status["status"])
+            self._eq("recovery-required", status["hosts"]["status"])
+            self._eq("CE_HOST_ADAPTER_DRIFT", status["hosts"]["code"])
+            self._in("host adapter drift", status["hosts"]["detail"])
+            self._eq("CE_HOST_ADAPTER_DRIFT", status["components"]["hosts"]["code"])
 
     def test_dependency_failure_compensates_only_a_core_published_by_this_call(self):
         with _TmpConsumer() as project:
-
             def fail(*args):
                 del args
                 raise RuntimeError("offline")
 
-            with self.assertRaisesRegex(RuntimeError, "offline"):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=fail)
+            with self._rr(RuntimeError, "offline"):
+                _iwd(project, provisioner=fail)
             # #564: the core this call published stays so doctor can run.
-            self.assertTrue(project.joinpath(".chaos-engine/install.py").is_file())
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._ok((project / f"{_CE}/install.py").is_file())
+            self._eq(TEST_COMMIT, _st_c(project))
 
-            _inst(project, "1" * 40)
+            _inst(project, C1)
             _inst(project)
-            with self.assertRaisesRegex(RuntimeError, "offline"):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=fail)
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            with self._rr(RuntimeError, "offline"):
+                _iwd(project, provisioner=fail)
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_first_project_provision_failure_keeps_install_py_for_doctor(self):
         # #564: first project bootstrap must keep `.chaos-engine/install.py`.
         dependency_module = _load_dep()
         with _TmpConsumer() as project:
-
             def provision(runtime, specification):
                 dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
                 raise RuntimeError("provision failed")
 
-            with self.assertRaisesRegex(RuntimeError, "provision failed"):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
+            with self._rr(RuntimeError, "provision failed"):
+                _iwd(project, provisioner=provision)
 
-            install_py = project / ".chaos-engine" / "install.py"
-            self.assertTrue(install_py.is_file())
-            self.assertFalse((project / ".chaos-engine-runtime").exists())
-            doctor = MODULE.doctor_with_dependencies(project, verify_clients=False)
-            self.assertIn("status", doctor)
+            self._ok((project / _CE / "install.py").is_file())
+            self._no((project / _RT_DIR).exists())
+            self._in("status", _dwd(project))
 
     def test_nullable_legacy_receipt_preflight_blocks_before_core_or_account_setup(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
+            _iwd_noop(project)
+            hosts = _hosts(project)
             receipt, _ = hosts.read_receipt(project)
             legacy_path = ".grok/hooks/lifecycle.json"
             receipt["before"][legacy_path] = None
             receipt["after"][legacy_path] = None
-            project.joinpath(legacy_path).unlink()
-            project.joinpath(legacy_path).write_text("unexpected\n", encoding="utf-8")
-            project.joinpath(".chaos-engine-hosts.json").write_bytes(hosts.receipt_bytes(receipt, project))
+            (project / legacy_path).unlink()
+            _wt(project / legacy_path, "unexpected\n")
+            (project / _HST_J).write_bytes(hosts.receipt_bytes(receipt, project))
 
             account_setup = mock.Mock()
             controller = SimpleNamespace(install_account_dependencies=account_setup)
-            with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
-                with mock.patch.object(MODULE, "install") as core_install:
-                    with self.assertRaisesRegex(ValueError, "host adapter drift"):
-                        _iwd(project, "2" * 40)
+            with _pm("load_dependency_controller", return_value=controller):
+                with _pm("install") as core_install:
+                    with self._rr(ValueError, "host adapter drift"):
+                        _iwd(project, C2)
 
             core_install.assert_not_called()
             account_setup.assert_not_called()
-            self.assertFalse(project.joinpath("graphify-out").exists())
-            self.assertFalse(project.joinpath(".agents/skills/graphify").exists())
+            self._no((project / "graphify-out").exists())
+            self._no((project / ".agents/skills/graphify").exists())
 
     def test_receipt_preflight_allows_a_legacy_core_binding_mismatch(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
+            _iwd_noop(project)
+            hosts = _hosts(project)
             receipt, _ = hosts.read_receipt(project)
             receipt["coreCommit"] = "7" * 40
-            project.joinpath(".chaos-engine-hosts.json").write_bytes(hosts.receipt_bytes(receipt, project))
-            specification = json.loads((manifest_path(SOURCE, "dependencies.json")).read_text(encoding="utf-8"))
+            (project / _HST_J).write_bytes(hosts.receipt_bytes(receipt, project))
+            specification = _dep_spec()
             account_setup = mock.Mock(return_value={"commands": {name: str(Path(sys.executable).resolve()) for name in ("python3", "node", "memory-mcp", "mempalace-mcp")}})
             controller = SimpleNamespace(load_specification=lambda _path: specification, install_account_dependencies=account_setup)
-            with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
-                with mock.patch.object(MODULE, "install", wraps=MODULE.install) as core_install:
-                    _iwd(project, "2" * 40)
+            with _pm("load_dependency_controller", return_value=controller):
+                with _pm("install", wraps=MODULE.install) as core_install:
+                    _iwd(project, C2)
 
             core_install.assert_called_once()
             account_setup.assert_called_once_with(project.resolve(), specification)
             repaired, _ = hosts.read_receipt(project)
-            self.assertEqual("2" * 40, repaired["coreCommit"])
+            self._eq(C2, repaired["coreCommit"])
 
     def test_receipt_preflight_rejects_tampering_before_core_or_account_setup(self):
         with _TmpConsumer() as project:
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
-            receipt_path = project / ".chaos-engine-hosts.json"
+            _iwd_noop(project)
+            receipt_path = project / _HST_J
             receipt_path.write_bytes(receipt_path.read_bytes().replace(b"installed", b"tampered", 1))
 
             account_setup = mock.Mock()
             controller = SimpleNamespace(install_account_dependencies=account_setup)
-            with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
-                with mock.patch.object(MODULE, "install") as core_install:
-                    with self.assertRaisesRegex(ValueError, "integrity drift"):
-                        _iwd(project, "2" * 40)
+            with _pm("load_dependency_controller", return_value=controller):
+                with _pm("install") as core_install:
+                    with self._rr(ValueError, "integrity drift"):
+                        _iwd(project, C2)
 
             core_install.assert_not_called()
             account_setup.assert_not_called()
 
     def test_post_setup_host_failure_restores_exact_project_setup_outputs(self):
         with _TmpConsumer() as project:
-            specification = json.loads((manifest_path(SOURCE, "dependencies.json")).read_text(encoding="utf-8"))
-            project.joinpath(".agents/skills/graphify/user.txt").parent.mkdir(parents=True)
-            project.joinpath(".agents/skills/graphify/user.txt").write_text("keep graphify\n", encoding="utf-8")
-            project.joinpath("graphify-out/user.txt").parent.mkdir(parents=True)
-            project.joinpath("graphify-out/user.txt").write_text("keep graph\n", encoding="utf-8")
-            project.joinpath(".memory/config.json").parent.mkdir(parents=True)
-            project.joinpath(".memory/config.json").write_text("keep memory\n", encoding="utf-8")
-            project.joinpath(".chaos-engine-state/mempalace/user.txt").parent.mkdir(parents=True)
-            project.joinpath(".chaos-engine-state/mempalace/user.txt").write_text("keep palace\n", encoding="utf-8")
-            project.joinpath("mempalace.yaml").write_text("wing: keep\n", encoding="utf-8")
+            specification = _dep_spec()
+            for rel, body in (
+                (".agents/skills/graphify/user.txt", "keep graphify\n"),
+                ("graphify-out/user.txt", "keep graph\n"),
+                (".memory/config.json", "keep memory\n"),
+                (f"{_PAL}/user.txt", "keep palace\n"),
+            ):
+                _mk((project / rel).parent)
+                _wt(project / rel, body)
+            _wt(project / "mempalace.yaml", "wing: keep\n")
 
             def install_account_dependencies(target, _specification):
-                target.joinpath(".chaos-engine-dependencies.json").write_text("new receipt\n", encoding="utf-8")
-                target.joinpath(".agents/skills/graphify/SKILL.md").parent.mkdir(parents=True, exist_ok=True)
-                target.joinpath(".agents/skills/graphify/SKILL.md").write_text("generated\n", encoding="utf-8")
-                target.joinpath("graphify-out/graph.json").parent.mkdir(parents=True, exist_ok=True)
-                target.joinpath("graphify-out/graph.json").write_text("{}\n", encoding="utf-8")
-                target.joinpath(".memory/config.json").parent.mkdir(parents=True, exist_ok=True)
-                target.joinpath(".memory/config.json").write_text("{}\n", encoding="utf-8")
-                target.joinpath(".chaos-engine-state/mempalace").mkdir(parents=True, exist_ok=True)
-                target.joinpath(".chaos-engine-state/mempalace/sqlite_exact.sqlite3").write_bytes(b"SQLite format 3\\x00")
-                target.joinpath("mempalace.yaml").write_text("wing: generated\n", encoding="utf-8")
+                _wt(target / _DEP_J, "new receipt\n")
+                for rel, body in (
+                    (".agents/skills/graphify/SKILL.md", "generated\n"),
+                    ("graphify-out/graph.json", "{}\n"),
+                    (".memory/config.json", "{}\n"),
+                ):
+                    _mk((target / rel).parent)
+                    _wt(target / rel, body)
+                _mk(target / _PAL)
+                (target / _PAL / "sqlite_exact.sqlite3").write_bytes(b"SQLite format 3\\x00")
+                _wt(target / "mempalace.yaml", "wing: generated\n")
                 return {"commands": {}}
 
             controller = SimpleNamespace(load_specification=lambda _path: specification, install_account_dependencies=install_account_dependencies)
@@ -2323,53 +1948,52 @@ module.install_with_dependencies(project, source, "3" * 40)
                 if name == "hosts" and fail_once:
                     fail_once = False
                     def fail_after_foreign_graphify_update(*_args, **_kwargs):
-                        project.joinpath("graphify-out/concurrent.json").write_text('{"user":true}\n', encoding="utf-8")
+                        _wt(project / "graphify-out/concurrent.json", '{"user":true}\n')
                         raise RuntimeError("host install failed")
 
                     loaded.install = mock.Mock(side_effect=fail_after_foreign_graphify_update)
                 return loaded
 
-            with mock.patch.object(MODULE, "load_dependency_controller", return_value=controller):
-                with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_post_setup_failure):
-                    with self.assertRaisesRegex(RuntimeError, "host install failed"):
-                        MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT)
+            with _pm("load_dependency_controller", return_value=controller):
+                with _pm("load_installed_controller", side_effect=load_with_post_setup_failure):
+                    with self._rr(RuntimeError, "host install failed"):
+                        _iwd(project)
 
-            for relative in (".chaos-engine-dependencies.json", ".agents/skills/graphify/SKILL.md", "graphify-out/graph.json"):
-                self.assertFalse(project.joinpath(relative).exists(), relative)
-            self.assertEqual("keep graphify\n", project.joinpath(".agents/skills/graphify/user.txt").read_text(encoding="utf-8"))
-            self.assertEqual("keep graph\n", project.joinpath("graphify-out/user.txt").read_text(encoding="utf-8"))
-            self.assertEqual('{"user":true}\n', project.joinpath("graphify-out/concurrent.json").read_text(encoding="utf-8"))
-            self.assertEqual("{}\n", project.joinpath(".memory/config.json").read_text(encoding="utf-8"))
-            self.assertEqual(b"SQLite format 3\\x00", project.joinpath(".chaos-engine-state/mempalace/sqlite_exact.sqlite3").read_bytes())
+            for relative in (_DEP_J, ".agents/skills/graphify/SKILL.md", "graphify-out/graph.json"):
+                self._no((project / relative).exists(), relative)
+            self._eq("keep graphify\n", _rt(project / ".agents/skills/graphify/user.txt"))
+            self._eq("keep graph\n", _rt(project / "graphify-out/user.txt"))
+            self._eq('{"user":true}\n', _rt(project / "graphify-out/concurrent.json"))
+            self._eq("{}\n", _rt(project / ".memory/config.json"))
+            self._eq(b"SQLite format 3\\x00", (project / _PAL / "sqlite_exact.sqlite3").read_bytes())
             # #7465: initialize_account_project_palace merges owned excludes into the
             # LIVE_PERSISTENT yaml; host-failure restore must leave that merge in place.
-            yaml_text = project.joinpath("mempalace.yaml").read_text(encoding="utf-8")
-            self.assertTrue(yaml_text.startswith("wing: generated\n"), yaml_text)
-            self.assertIn("exclude_patterns:", yaml_text)
-            self.assertIn(".chaos-engine/**", yaml_text)
+            yaml_text = _rt(project / "mempalace.yaml")
+            self._ok(yaml_text.startswith("wing: generated\n"), yaml_text)
+            self._in("exclude_patterns:", yaml_text)
+            self._in(".chaos-engine/**", yaml_text)
             # First-install provision/host failure keeps portable core for self-heal (#5629/#5630).
-            self.assertTrue(project.joinpath(".chaos-engine").exists())
-            self.assertTrue(project.joinpath(".chaos-engine/install.py").is_file())
+            self._ok((project / _CE).exists())
+            self._ok((project / f"{_CE}/install.py").is_file())
 
     def test_keyboard_interrupt_skips_install_compensation(self):
         with _TmpConsumer() as project:
-
             def interrupt(*_args, **_kwargs):
                 raise KeyboardInterrupt()
 
-            with mock.patch.object(MODULE, "uninstall", wraps=MODULE.uninstall) as uninstall:
-                with mock.patch.object(MODULE, "rollback", wraps=MODULE.rollback) as rollback:
+            with _pm("uninstall", wraps=MODULE.uninstall) as uninstall:
+                with _pm("rollback", wraps=MODULE.rollback) as rollback:
                     with self.assertRaises(KeyboardInterrupt):
-                        MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=interrupt)
+                        _iwd(project, provisioner=interrupt)
                     uninstall.assert_not_called()
                     rollback.assert_not_called()
-            self.assertTrue((project / ".chaos-engine").is_dir())
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._ok((project / _CE).is_dir())
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_keyboard_interrupt_skips_uninstall_compensation(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            original_hosts = MODULE.load_installed_controller
+            original_hosts = _lic()
             cancelled = []
 
             def load_hosts(installed_root, name):
@@ -2384,22 +2008,18 @@ module.install_with_dependencies(project, source, "3" * 40)
                     controller.cancel_uninstall = cancel
                 return controller
 
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_hosts):
-                with mock.patch.object(MODULE, "uninstall", side_effect=KeyboardInterrupt()):
+            with _pm("load_installed_controller", side_effect=load_hosts):
+                with _pm("uninstall", side_effect=KeyboardInterrupt()):
                     with self.assertRaises(KeyboardInterrupt):
                         _uwd(project)
 
-            self.assertEqual([], cancelled)
-            self.assertTrue((project / ".chaos-engine").is_dir())
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._eq([], cancelled)
+            self._ok((project / _CE).is_dir())
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_initializer_failure_removes_only_runtime_created_by_install(self):
-        dependency_module = _load_dep()
         with _TmpConsumer() as project:
             original_load = _lic()
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
 
             def load_with_failure(installed_root, name):
                 controller = original_load(installed_root, name)
@@ -2407,16 +2027,16 @@ module.install_with_dependencies(project, source, "3" * 40)
                     controller.initialize_mempalace_runtime = mock.Mock(side_effect=RuntimeError("initialization failed"))
                 return controller
 
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_failure):
-                with self.assertRaisesRegex(RuntimeError, "initialization failed"):
-                    MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
+            with _pm("load_installed_controller", side_effect=load_with_failure):
+                with self._rr(RuntimeError, "initialization failed"):
+                    _iwd(project, provisioner=_dep_provision())
 
-            self.assertFalse((project / ".chaos-engine-runtime").exists())
+            self._no((project / _RT_DIR).exists())
 
     def test_initializer_failure_preserves_preexisting_verified_runtime(self):
         dependency_module = _load_dep()
         with _TmpConsumer() as project:
-            runtime = project / ".chaos-engine-runtime"
+            runtime = project / _RT_DIR
             specification = dependency_module.load_specification(manifest_path(SOURCE, "dependencies.json"))
             dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
             before = tree_digest(runtime)
@@ -2428,363 +2048,306 @@ module.install_with_dependencies(project, source, "3" * 40)
                     controller.initialize_mempalace_runtime = mock.Mock(side_effect=RuntimeError("initialization failed"))
                 return controller
 
-            with mock.patch.object(MODULE, "load_installed_controller", side_effect=load_with_failure):
-                with self.assertRaisesRegex(RuntimeError, "initialization failed"):
-                    MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=lambda *_args: None)
+            with _pm("load_installed_controller", side_effect=load_with_failure):
+                with self._rr(RuntimeError, "initialization failed"):
+                    _iwd_noop(project)
 
-            self.assertEqual(before, tree_digest(runtime))
+            self._eq(before, tree_digest(runtime))
 
     def test_failed_update_restores_the_previous_host_generation(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
             _iwd_noop(project)
-            before_receipt = project.joinpath(".chaos-engine-hosts.json").read_bytes()
-            before_adapter = project.joinpath(".agents/skills/chaos-engine/SKILL.md").read_bytes()
-            changed_source = copy_source(root / "changed")
-            hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
-            rewrite_split(hosts, "Load the canonical installed ChaosEngine before every task.", "UPDATED host generation.")
+            before_receipt = (project / _HST_J).read_bytes()
+            before_adapter = (project / _SK).read_bytes()
+            changed_source = _changed_hosts_src(Path(temporary))
 
-            with self.assertRaisesRegex(RuntimeError, "offline"):
-                MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
+            with self._rr(RuntimeError, "offline"):
+                _iwd(project, C2, changed_source, provisioner=lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
 
-            self.assertEqual(TEST_COMMIT, _st_c(project))
-            self.assertEqual(before_receipt, project.joinpath(".chaos-engine-hosts.json").read_bytes())
-            self.assertEqual(before_adapter, project.joinpath(".agents/skills/chaos-engine/SKILL.md").read_bytes())
+            self._eq(TEST_COMMIT, _st_c(project))
+            self._eq(before_receipt, (project / _HST_J).read_bytes())
+            self._eq(before_adapter, (project / _SK).read_bytes())
 
     def test_failed_host_compensation_does_not_skip_core_rollback(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
             _iwd_noop(project)
-            changed_source = copy_source(root / "changed")
-            hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
-            rewrite_split(hosts, "Load the canonical installed ChaosEngine before every task.", "UPDATED host generation.")
+            changed_source = _changed_hosts_src(Path(temporary))
 
             def fail_after_host_update(*_args, **_kwargs):
-                project.joinpath("AGENTS.md").write_text("concurrent edit\n", encoding="utf-8")
+                _wt(project / "AGENTS.md", "concurrent edit\n")
                 raise RuntimeError("offline")
 
-            with self.assertRaisesRegex(ValueError, "host adapter drift"):
-                MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=fail_after_host_update)
+            with self._rr(ValueError, "host adapter drift"):
+                _iwd(project, C2, changed_source, provisioner=fail_after_host_update)
 
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_public_rollback_restores_the_matching_host_generation(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
             _iwd_noop(project)
-            old_adapter = project.joinpath(".agents/skills/chaos-engine/SKILL.md").read_bytes()
-            changed_source = copy_source(root / "changed")
-            hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
-            rewrite_split(hosts, "Load the canonical installed ChaosEngine before every task.", "UPDATED host generation.")
-            MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
+            old_adapter = (project / _SK).read_bytes()
+            _iwd_noop(project, C2, _changed_hosts_src(Path(temporary)))
 
             with legacy_dependency_controller_fixture():
-                MODULE.rollback(project, provisioner=lambda *_args, **_kwargs: None)
+                _rb(project, provisioner=_noop)
 
-            self.assertEqual(TEST_COMMIT, MODULE.status_with_dependencies(project)["commit"])
-            self.assertEqual(old_adapter, project.joinpath(".agents/skills/chaos-engine/SKILL.md").read_bytes())
+            self._eq(TEST_COMMIT, _swd(project)["commit"])
+            self._eq(old_adapter, (project / _SK).read_bytes())
 
     def test_public_rollback_resumes_the_recorded_target_generation_after_core_swap(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
-            _iwd_noop(project)
-            changed_source = copy_source(root / "changed")
-            hosts = _harness_tree(changed_source) / "runtime" / "hosts.py"
-            rewrite_split(hosts, "Load the canonical installed ChaosEngine before every task.", "UPDATED host generation.")
-            MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
-            MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
-            MODULE.rollback(project, _locked=True)
+            _cross_rb_setup(project, Path(temporary), rewrite=True)
 
             with legacy_dependency_controller_fixture():
-                MODULE.rollback(project, provisioner=lambda *_args, **_kwargs: None)
+                _rb(project, provisioner=_noop)
 
-            self.assertEqual(TEST_COMMIT, MODULE.status_with_dependencies(project)["commit"])
-            self.assertFalse(project.joinpath(MODULE.CROSS_ROLLBACK_JOURNAL_NAME).exists())
+            self._eq(TEST_COMMIT, _swd(project)["commit"])
+            self._no(project.joinpath(MODULE.CROSS_ROLLBACK_JOURNAL_NAME).exists())
 
     def test_status_reports_recovery_during_cross_resource_rollback(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
-            _iwd_noop(project)
-            changed_source = copy_source(root / "changed")
-            MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
-            MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
-            MODULE.rollback(project, _locked=True)
+            _cross_rb_setup(project, Path(temporary))
 
-            result = MODULE.status_with_dependencies(project)
+            result = _swd(project)
 
-            self.assertEqual("recovery-required", result["status"])
-            self.assertEqual("recovery-required", result["hosts"]["status"])
+            self._eq("recovery-required", result["status"])
+            self._eq("recovery-required", result["hosts"]["status"])
 
     def test_cross_rollback_journal_scratch_recovers_and_swapped_intent_is_rejected(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
             _iwd_noop(project)
-            changed_source = copy_source(root / "changed")
-            MODULE.install_with_dependencies(project, changed_source, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
-            journal = MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
+            changed_source = copy_source(Path(temporary) / "changed")
+            _iwd_noop(project, C2, changed_source)
+            journal = MODULE.write_cross_rollback_journal(project, TEST_COMMIT, C2)
             journal.write_bytes(journal.read_bytes()[:17])
             recovered = MODULE.read_cross_rollback_journal(project)
-            self.assertEqual(TEST_COMMIT, recovered["desiredCommit"])
-            self.assertTrue(journal.exists())
+            self._eq(TEST_COMMIT, recovered["desiredCommit"])
+            self._ok(journal.exists())
 
-            value = json.loads(journal.read_text(encoding="utf-8"))
+            value = _rj(journal)
             value["desiredCommit"], value["priorCommit"] = value["priorCommit"], value["desiredCommit"]
             body = {key: item for key, item in value.items() if key != "integritySha256"}
             value["integritySha256"] = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-            journal.write_text(json.dumps(value), encoding="utf-8")
+            _wj(journal, value)
 
-            with self.assertRaisesRegex(ValueError, "not authenticated"):
-                MODULE.rollback(project, provisioner=lambda *_args, **_kwargs: None)
+            with self._rr(ValueError, "not authenticated"):
+                _rb(project, provisioner=_noop)
 
     def test_cross_rollback_recovery_never_executes_a_drifted_controller(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
+            MODULE.write_cross_rollback_journal(project, TEST_COMMIT, C2)
             marker = project / "controller-executed.txt"
-            hosts = project / MODULE.INSTALL_DIRECTORY / "runtime" / "hosts.py"
-            hosts.write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('executed')\n", encoding="utf-8")
+            hosts = project / MODULE.INSTALL_DIRECTORY / "runtime/hosts.py"
+            _wt(hosts, f"from pathlib import Path\nPath({str(marker)!r}).write_text('executed')\n")
 
-            with self.assertRaisesRegex(ValueError, "ownership drift"):
+            with self._rr(ValueError, "ownership drift"):
                 MODULE.read_cross_rollback_journal(project)
 
-            self.assertFalse(marker.exists())
+            self._no(marker.exists())
 
     def test_completed_rollback_with_only_receipt_intent_finishes_cleanup(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
-            _iwd_noop(project)
-            changed = copy_source(root / "changed")
-            MODULE.install_with_dependencies(project, changed, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
-            MODULE.write_cross_rollback_journal(project, TEST_COMMIT, "2" * 40)
-            MODULE.rollback(project, _locked=True)
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            hosts.install(project, core_commit=TEST_COMMIT)
+            _cross_rb_setup(project, Path(temporary))
+            _hosts(project).install(project, core_commit=TEST_COMMIT)
             transaction = project / MODULE.CROSS_ROLLBACK_JOURNAL_NAME
-            transaction.joinpath("journal.json").unlink()
+            (transaction / "journal.json").unlink()
             transaction.rmdir()
 
             with legacy_dependency_controller_fixture():
-                MODULE.rollback(project, provisioner=lambda *_args, **_kwargs: None)
+                _rb(project, provisioner=_noop)
 
-            self.assertEqual(TEST_COMMIT, MODULE.status_with_dependencies(project)["commit"])
+            self._eq(TEST_COMMIT, _swd(project)["commit"])
 
     def test_cross_rollback_journal_does_not_require_hard_links(self):
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            hosts.set_rollback_intent(project, "2" * 40, TEST_COMMIT)
+            _hosts(project).set_rollback_intent(project, C2, TEST_COMMIT)
             with mock.patch.object(MODULE.os, "link", side_effect=OSError("unsupported")):
-                journal = MODULE.write_cross_rollback_journal(project, "2" * 40, TEST_COMMIT)
+                journal = MODULE.write_cross_rollback_journal(project, C2, TEST_COMMIT)
 
-            self.assertTrue(journal.is_file())
+            self._ok(journal.is_file())
 
     def test_dependency_failure_does_not_delete_a_concurrent_core_update(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
-            changed_source = copy_source(root / "changed")
-            _harness_tree(changed_source).joinpath("references/roles.md").write_text("changed\n", encoding="utf-8")
+            changed_source = copy_source(Path(temporary) / "changed")
+            _wt(_harness_tree(changed_source) / "references/roles.md", "changed\n")
 
             def interleave(runtime, specification):
                 del runtime, specification
-                MODULE.install(project, changed_source, "2" * 40)
+                MODULE.install(project, changed_source, C2)
                 raise RuntimeError("offline")
 
-            with mock.patch.object(MODULE, "PROJECT_LOCK_WAIT_SECONDS", 0):
-                with self.assertRaisesRegex(RuntimeError, "already running"):
-                    MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=interleave)
+            with _pm("PROJECT_LOCK_WAIT_SECONDS", 0):
+                with self._rr(RuntimeError, "already running"):
+                    _iwd(project, provisioner=interleave)
 
             # The locked concurrent install never published. #564 keeps this call's core.
-            self.assertTrue(project.joinpath(".chaos-engine/install.py").is_file())
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._ok((project / f"{_CE}/install.py").is_file())
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_default_uninstall_removes_an_owned_dependency_runtime(self):
-        dependency_module = _load_dep()
         with _TmpConsumer() as project:
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
+            _iwd(project, provisioner=_dep_provision())
             _uwd(project)
 
-            self.assertFalse(project.joinpath(".chaos-engine").exists())
-            self.assertFalse(project.joinpath(".chaos-engine-runtime").exists())
+            self._no((project / _CE).exists())
+            self._no((project / _RT_DIR).exists())
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_lifecycle_install_upgrade_uninstall_restores_the_exact_tree.
 
     def test_default_uninstall_restores_host_files_and_configs(self):
         with _TmpConsumer() as project:
-            project.joinpath("AGENTS.md").write_bytes(b"user instructions\r\n")
-            project.joinpath(".mcp.json").write_text(json.dumps({"mcpServers": {"other": {"command": "other"}}}) + "\n", encoding="utf-8")
-            before_agents = project.joinpath("AGENTS.md").read_bytes()
-            before_mcp = project.joinpath(".mcp.json").read_bytes()
+            (project / "AGENTS.md").write_bytes(b"user instructions\r\n")
+            _wt(project / ".mcp.json", json.dumps({"mcpServers": {"other": {"command": "other"}}}) + "\n")
+            before_agents = (project / "AGENTS.md").read_bytes()
+            before_mcp = (project / ".mcp.json").read_bytes()
 
             _iwd_noop(project)
             _uwd(project)
 
-            self.assertEqual(before_agents, project.joinpath("AGENTS.md").read_bytes())
-            self.assertEqual(before_mcp, project.joinpath(".mcp.json").read_bytes())
-            self.assertFalse(project.joinpath(".chaos-engine-hosts.json").exists())
-            self.assertFalse(project.joinpath(".agents/skills/chaos-engine/SKILL.md").exists())
+            self._eq(before_agents, (project / "AGENTS.md").read_bytes())
+            self._eq(before_mcp, (project / ".mcp.json").read_bytes())
+            self._no((project / _HST_J).exists())
+            self._no((project / _SK).exists())
 
     def test_uninstall_checks_restored_images_before_unwiring_chaos_only_hooks(self):
         # A chaos-only .agents/hooks.json recorded as the before image is restored
         # by prepare, then unlinked by unwire. The byte check must run first.
         with _TmpConsumer() as project:
             _iwd_noop(project)
-            hosts = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
+            hosts = _hosts(project)
             receipt, raw = hosts.read_receipt(project)
             after = receipt["after"][".agents/hooks.json"]
             self.assertIsInstance(after, str)
             document = json.loads(base64.b64decode(after))
-            self.assertEqual({"chaos-engine"}, set(document))
+            self._eq({"chaos-engine"}, set(document))
             receipt["before"][".agents/hooks.json"] = after
             hosts.write_receipt(project, receipt, raw)
 
             _uwd(project)
 
-            self.assertFalse(project.joinpath(".chaos-engine").exists())
-            self.assertFalse(project.joinpath(".chaos-engine-hosts.json").exists())
+            self._no((project / _CE).exists())
+            self._no((project / _HST_J).exists())
 
     def test_core_uninstall_collision_is_preflighted_before_runtime_removal(self):
-        dependency_module = _load_dep()
         with _TmpConsumer() as project:
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-            (project / MODULE.UNINSTALL_ARCHIVE_NAME).write_text("mine", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "archive"):
+            _iwd(project, provisioner=_dep_provision())
+            _wt(project / MODULE.UNINSTALL_ARCHIVE_NAME, "mine")
+            with self._rr(ValueError, "archive"):
                 _uwd(project)
 
-            self.assertTrue(project.joinpath(".chaos-engine").exists())
-            self.assertTrue(project.joinpath(".chaos-engine-runtime").exists())
+            self._ok((project / _CE).exists())
+            self._ok((project / _RT_DIR).exists())
 
     def test_uninstall_never_executes_a_drifted_dependency_controller(self):
         with _TmpConsumer() as project:
             installed = _inst(project)
             sentinel = project / "executed.txt"
-            controller = installed / "runtime" / "dependencies.py"
-            controller.write_text(controller.read_text(encoding="utf-8") + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n", encoding="utf-8")
+            controller = installed / "runtime/dependencies.py"
+            _wt(controller, _rt(controller) + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n")
 
-            with self.assertRaisesRegex(ValueError, "ownership drift"):
+            with self._rr(ValueError, "ownership drift"):
                 _uwd(project)
 
-            self.assertFalse(sentinel.exists())
+            self._no(sentinel.exists())
 
     def test_late_core_uninstall_failure_restores_prepared_runtime(self):
-        dependency_module = _load_dep()
         with _TmpConsumer() as project:
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-            with mock.patch.object(MODULE, "uninstall", side_effect=RuntimeError("changed")):
-                with self.assertRaisesRegex(RuntimeError, "changed"):
+            _iwd(project, provisioner=_dep_provision())
+            with _pm("uninstall", side_effect=RuntimeError("changed")):
+                with self._rr(RuntimeError, "changed"):
                     _uwd(project)
 
-            self.assertTrue(project.joinpath(".chaos-engine").exists())
-            self.assertTrue(project.joinpath(".chaos-engine-runtime").exists())
-            self.assertFalse(project.joinpath(".chaos-engine-runtime.removing").exists())
+            self._ok((project / _CE).exists())
+            self._ok((project / _RT_DIR).exists())
+            self._no((project / f"{_RT_DIR}.removing").exists())
 
     def test_dependency_cancel_failure_does_not_skip_host_cancel(self):
-        dependency_module = _load_dep()
         with _TmpConsumer() as project:
-
-            def provision(runtime, specification):
-                return dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-            real_controller = MODULE.load_dependency_controller(project / ".chaos-engine")
+            _iwd(project, provisioner=_dep_provision())
+            real_controller = MODULE.load_dependency_controller(project / _CE)
             real_controller.cancel_remove = mock.Mock(side_effect=RuntimeError("cancel failed"))
-            with mock.patch.object(MODULE, "load_dependency_controller", return_value=real_controller):
-                with mock.patch.object(MODULE, "uninstall", side_effect=RuntimeError("core failed")):
+            with _pm("load_dependency_controller", return_value=real_controller):
+                with _pm("uninstall", side_effect=RuntimeError("core failed")):
                     with self.assertRaises(Exception):
                         _uwd(project)
 
-            host = MODULE.load_installed_controller(project / ".chaos-engine", "hosts")
-            self.assertEqual("healthy", host.verify(project, core_commit=TEST_COMMIT)["status"])
+            self._eq("healthy", _hosts(project).verify(project, core_commit=TEST_COMMIT)["status"])
 
     def test_absent_core_retry_finishes_owned_runtime_and_tombstone(self):
         dependency_module = _load_dep()
         with _TmpConsumer() as project:
             specification = dependency_module.load_specification(manifest_path(SOURCE, "dependencies.json"))
-            runtime = project / ".chaos-engine-runtime"
+            runtime = project / _RT_DIR
             dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-            removing = project / ".chaos-engine-runtime.removing"
+            removing = project / f"{_RT_DIR}.removing"
             shutil.copytree(runtime, removing)
 
             _uwd(project)
 
-            self.assertFalse(runtime.exists())
-            self.assertFalse(removing.exists())
+            self._no(runtime.exists())
+            self._no(removing.exists())
 
     def test_absent_core_retry_respects_the_dependency_runtime_lock(self):
         dependency_module = _load_dep()
         with _TmpConsumer() as project:
             specification = dependency_module.load_specification(manifest_path(SOURCE, "dependencies.json"))
-            runtime = project / ".chaos-engine-runtime"
+            runtime = project / _RT_DIR
             dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
 
             with dependency_module.runtime_lock(runtime):
-                with self.assertRaisesRegex(RuntimeError, "already running"):
+                with self._rr(RuntimeError, "already running"):
                     _uwd(project)
 
-            self.assertTrue(runtime.exists())
+            self._ok(runtime.exists())
 
     def test_absent_core_invalid_journal_fails_before_runtime_removal(self):
         dependency_module = _load_dep()
         with _TmpConsumer() as project:
             specification = dependency_module.load_specification(manifest_path(SOURCE, "dependencies.json"))
-            runtime = project / ".chaos-engine-runtime"
+            runtime = project / _RT_DIR
             dependency_module.repair(runtime, specification, runner=ChaosEngineDependenciesRunner(runtime))
-            (project / MODULE.JOURNAL_NAME).write_text("{invalid", encoding="utf-8")
+            _wt(project / MODULE.JOURNAL_NAME, "{invalid")
 
-            with self.assertRaisesRegex(ValueError, "journal"):
+            with self._rr(ValueError, "journal"):
                 _uwd(project)
 
-            self.assertTrue(runtime.exists())
+            self._ok(runtime.exists())
 
     def test_absent_core_with_unprepared_hosts_fails_before_runtime_removal(self):
-        dependency_module = _load_dep()
         with _TmpConsumer() as project:
-            runtime = project / ".chaos-engine-runtime"
+            runtime = project / _RT_DIR
+            _iwd(project, provisioner=_dep_provision())
+            shutil.rmtree(project / _CE)
 
-            def provision(path, specification):
-                return dependency_module.repair(path, specification, runner=ChaosEngineDependenciesRunner(path))
-
-            MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, provisioner=provision)
-            shutil.rmtree(project / ".chaos-engine")
-
-            with self.assertRaisesRegex(ValueError, "host removal"):
+            with self._rr(ValueError, "host removal"):
                 _uwd(project)
 
-            self.assertTrue(runtime.exists())
-            self.assertTrue(project.joinpath(".chaos-engine-hosts.json").exists())
+            self._ok(runtime.exists())
+            self._ok((project / _HST_J).exists())
 
     def test_source_and_project_trees_must_be_disjoint(self):
         with _TDP() as root:
             source = _cs(root)
             nested_project = source / "consumer"
             nested_project.mkdir()
-            with self.assertRaisesRegex(ValueError, "disjoint"):
+            with self._rr(ValueError, "disjoint"):
                 MODULE.install(nested_project, source, TEST_COMMIT)
-            with self.assertRaisesRegex(ValueError, "disjoint"):
+            with self._rr(ValueError, "disjoint"):
                 MODULE.install(source, source, TEST_COMMIT)
             outer_project = root / "outer-project"
             outer_project.mkdir()
             nested_source = copy_source(outer_project / "portable-source")
-            with self.assertRaisesRegex(ValueError, "disjoint"):
+            with self._rr(ValueError, "disjoint"):
                 MODULE.install(outer_project, nested_source, TEST_COMMIT)
 
     def test_status_and_same_commit_install_are_read_only(self):
@@ -2794,32 +2357,30 @@ module.install_with_dependencies(project, source, "3" * 40)
             installed = _inst(project)
             before = tree_digest(project)
 
-            status = MODULE.status(project)
+            status = _st(project)
             same = _inst(project)
 
-            self.assertEqual("healthy", status["status"])
-            self.assertEqual(TEST_COMMIT, status["commit"])
-            self.assertEqual(installed, same)
-            self.assertEqual(before, tree_digest(project))
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
+            self._eq("healthy", status["status"])
+            self._eq(TEST_COMMIT, status["commit"])
+            self._eq(installed, same)
+            self._eq(before, tree_digest(project))
+            self._no((project / _BK).exists())
 
     def test_update_and_rollback_swap_only_verified_trees(self):
         with _TD() as temporary:
             root = Path(temporary)
             project = _consumer(temporary)
             source = _cs(root)
-            old = MODULE.install(project, source, TEST_COMMIT)
-            old_digest = tree_digest(old)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("updated\n", encoding="utf-8")
+            old_digest = tree_digest(MODULE.install(project, source, TEST_COMMIT))
+            _wt(_harness_tree(source) / "profiles/README.md", "updated\n")
 
-            MODULE.install(project, source, "2" * 40)
-            new_digest = tree_digest(project / ".chaos-engine")
-            self.assertNotEqual(old_digest, new_digest)
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
+            MODULE.install(project, source, C2)
+            self._ne(old_digest, tree_digest(project / _CE))
+            self._eq(C2, _st_c(project))
 
-            MODULE.rollback(project)
-            self.assertEqual(old_digest, tree_digest(project / ".chaos-engine"))
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            _rb(project)
+            self._eq(old_digest, tree_digest(project / _CE))
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_content_drift_repairs_on_update_and_still_rejects_uninstall(self):
         with _TD() as temporary:
@@ -2827,20 +2388,19 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = _consumer(temporary)
             source = _cs(root)
             installed = MODULE.install(project, source, TEST_COMMIT)
-            installed.joinpath("profiles/README.md").write_text("user edit\n", encoding="utf-8")
+            _wt(installed / "profiles/README.md", "user edit\n")
 
-            with self.assertRaisesRegex(ValueError, "drift"):
-                MODULE.uninstall(project)
+            with self._rr(ValueError, "drift"):
+                _un(project)
 
-            MODULE.install(project, source, "2" * 40)
+            MODULE.install(project, source, C2)
 
-            repaired = project / ".chaos-engine"
-            self.assertNotEqual("user edit\n", (repaired / "profiles/README.md").read_text(encoding="utf-8"))
-            MODULE.verify_install(repaired)
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup.next").exists())
-            self.assertTrue(installed.exists())
+            repaired = project / _CE
+            self._ne("user edit\n", _rt(repaired / "profiles/README.md"))
+            _vi(repaired)
+            self._eq(C2, _st_c(project))
+            self._no_bk(project)
+            self._ok(installed.exists())
 
     def test_crlf_drifted_install_upgrades_to_clean_payload(self):
         with _TD() as temporary:
@@ -2848,26 +2408,24 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = _consumer(temporary)
             source = _cs(root)
             installed = MODULE.install(project, source, TEST_COMMIT)
-            host_token = json.loads((installed / "manifest.json").read_text(encoding="utf-8"))["hostToken"]
+            host_token = _rj(installed / "manifest.json")["hostToken"]
             for path in installed.rglob("*"):
                 if path.is_file():
                     path.chmod(path.stat().st_mode | 0o200)
-                    data = path.read_bytes()
-                    path.write_bytes(data.replace(b"\n", b"\r\n"))
+                    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
 
-            with self.assertRaisesRegex(ValueError, "ownership drift"):
-                MODULE.verify_install(installed)
+            with self._rr(ValueError, "ownership drift"):
+                _vi(installed)
 
-            MODULE.install(project, source, "2" * 40)
+            MODULE.install(project, source, C2)
 
-            repaired = project / ".chaos-engine"
-            MODULE.verify_install(repaired)
-            manifest = json.loads((repaired / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(host_token, manifest["hostToken"])
-            self.assertEqual("2" * 40, manifest["source"]["commit"])
-            self.assertNotIn(b"\r\n", (repaired / "profiles/README.md").read_bytes())
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup.next").exists())
+            repaired = project / _CE
+            _vi(repaired)
+            manifest = _rj(repaired / "manifest.json")
+            self._eq(host_token, manifest["hostToken"])
+            self._eq(C2, manifest["source"]["commit"])
+            self._ni(b"\r\n", (repaired / "profiles/README.md").read_bytes())
+            self._no_bk(project)
 
     def test_generated_python_cache_is_not_ownership_drift(self):
         with _TmpConsumer() as project:
@@ -2877,12 +2435,12 @@ module.install_with_dependencies(project, source, "3" * 40)
             (cache / "hosts.cpython-314.pyc").write_bytes(b"generated")
             before = tree_digest(project)
 
-            MODULE.verify_install(installed)
+            _vi(installed)
             same = _inst(project)
 
-            self.assertEqual(installed, same)
-            self.assertEqual(before, tree_digest(project))
-            self.assertTrue((cache / "hosts.cpython-314.pyc").is_file())
+            self._eq(installed, same)
+            self._eq(before, tree_digest(project))
+            self._ok((cache / "hosts.cpython-314.pyc").is_file())
 
     def test_repair_install_never_executes_a_drifted_controller(self):
         with _TmpConsumer() as project:
@@ -2890,57 +2448,54 @@ module.install_with_dependencies(project, source, "3" * 40)
             sentinel = project / "executed.txt"
             for name in ("runtime/hosts.py", "runtime/dependencies.py"):
                 controller = installed / name
-                controller.write_text(controller.read_text(encoding="utf-8") + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n", encoding="utf-8")
+                _wt(controller, _rt(controller) + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n")
 
-            MODULE.install_with_dependencies(project, SOURCE, "2" * 40, provisioner=lambda *_args, **_kwargs: None)
+            _iwd_noop(project, C2)
 
-            self.assertFalse(sentinel.exists())
-            MODULE.verify_install(project / ".chaos-engine")
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup.next").exists())
+            self._no(sentinel.exists())
+            _vi(project / _CE)
+            self._eq(C2, _st_c(project))
+            self._no_bk(project)
 
     def test_invalid_manifest_tree_is_replaced_on_install(self):
         with _TmpConsumer() as project:
-            leftover = project / ".chaos-engine"
+            leftover = project / _CE
             leftover.mkdir()
-            leftover.joinpath("leftover.txt").write_text("junk\n", encoding="utf-8")
+            _wt(leftover / "leftover.txt", "junk\n")
 
             _inst(project)
 
-            repaired = project / ".chaos-engine"
-            self.assertFalse((repaired / "leftover.txt").exists())
-            MODULE.verify_install(repaired)
-            self.assertEqual(TEST_COMMIT, _st_c(project))
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup.next").exists())
+            repaired = project / _CE
+            self._no((repaired / "leftover.txt").exists())
+            _vi(repaired)
+            self._eq(TEST_COMMIT, _st_c(project))
+            self._no_bk(project)
 
     def test_content_drift_repair_ignores_link_in_the_project_path(self):
         with _TD() as temporary:
             project = Path(temporary) / "linkage-app"
             project.mkdir()
             installed = _inst(project)
-            installed.joinpath("profiles/README.md").write_text("user edit\n", encoding="utf-8")
+            _wt(installed / "profiles/README.md", "user edit\n")
 
-            _inst(project, "2" * 40)
+            _inst(project, C2)
 
-            MODULE.verify_install(project / ".chaos-engine")
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup.next").exists())
+            _vi(project / _CE)
+            self._eq(C2, _st_c(project))
+            self._no_bk(project)
 
     def test_rollback_never_executes_a_drifted_controller(self):
         with _TmpConsumer() as project:
             installed = _inst(project)
             sentinel = project / "executed.txt"
-            controller = installed / "runtime" / "hosts.py"
-            controller.write_text(controller.read_text(encoding="utf-8") + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n", encoding="utf-8")
+            controller = installed / "runtime/hosts.py"
+            _wt(controller, _rt(controller) + f"\nfrom pathlib import Path\nPath({str(sentinel)!r}).write_text('executed')\n")
 
-            with self.assertRaisesRegex(ValueError, "ownership drift"):
-                MODULE.rollback(project)
+            with self._rr(ValueError, "ownership drift"):
+                _rb(project)
 
-            self.assertFalse(sentinel.exists())
-            self.assertTrue(installed.exists())
+            self._no(sentinel.exists())
+            self._ok(installed.exists())
 
     def test_failed_repair_publish_is_retryable(self):
         with _TD() as temporary:
@@ -2948,8 +2503,8 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = _consumer(temporary)
             source = _cs(root)
             installed = MODULE.install(project, source, TEST_COMMIT)
-            installed.joinpath("profiles/README.md").write_text("user edit\n", encoding="utf-8")
-            _harness_tree(source).joinpath("profiles/README.md").write_text("updated\n", encoding="utf-8")
+            _wt(installed / "profiles/README.md", "user edit\n")
+            _wt(_harness_tree(source) / "profiles/README.md", "updated\n")
             real_replace = os.replace
 
             def fail_stage_publish(path, destination):
@@ -2958,55 +2513,51 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return real_replace(path, destination)
 
             with mock.patch.object(os, "replace", side_effect=fail_stage_publish):
-                with self.assertRaisesRegex(OSError, "injected"):
-                    MODULE.install(project, source, "2" * 40)
+                with self._rr(OSError, "injected"):
+                    MODULE.install(project, source, C2)
 
-            MODULE.install(project, source, "2" * 40)
+            MODULE.install(project, source, C2)
 
-            repaired = project / ".chaos-engine"
-            MODULE.verify_install(repaired)
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertFalse(project.joinpath(".chaos-engine.transaction.json").exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup.next").exists())
+            _vi(project / _CE)
+            self._eq(C2, _st_c(project))
+            self._no((project / _TX).exists())
+            self._no_bk(project)
 
     def test_update_recovery_discards_a_drifted_displaced_tree(self):
         with _TDP() as root:
-            project = root / "consumer"
-            other = root / "other"
+            project, other = root / "consumer", root / "other"
             project.mkdir()
             other.mkdir()
             _inst(project)
-            MODULE.install(other, SOURCE, TEST_COMMIT)
-            drifted = other / ".chaos-engine"
-            drifted.joinpath("profiles/README.md").write_text("user edit\n", encoding="utf-8")
-            MODULE.write_journal(project, "update", "2" * 40)
+            _inst(other)
+            drifted = other / _CE
+            _wt(drifted / "profiles/README.md", "user edit\n")
+            MODULE.write_journal(project, "update", C2)
             drifted.replace(project / MODULE.NEXT_BACKUP_NAME)
 
             MODULE.recover_transaction(project)
 
-            MODULE.verify_install(project / ".chaos-engine")
-            self.assertFalse((project / MODULE.NEXT_BACKUP_NAME).exists())
-            self.assertFalse((project / MODULE.BACKUP_NAME).exists())
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            _vi(project / _CE)
+            self._no((project / MODULE.NEXT_BACKUP_NAME).exists())
+            self._no((project / MODULE.BACKUP_NAME).exists())
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_update_recovery_restores_verified_displaced_over_drifted_target(self):
         with _TDP() as root:
-            project = root / "consumer"
-            other = root / "other"
+            project, other = root / "consumer", root / "other"
             project.mkdir()
             other.mkdir()
             _inst(project)
-            MODULE.install(other, SOURCE, TEST_COMMIT)
-            (project / ".chaos-engine" / "profiles/README.md").write_text("user edit\n", encoding="utf-8")
-            MODULE.write_journal(project, "update", "2" * 40)
-            (other / ".chaos-engine").replace(project / MODULE.NEXT_BACKUP_NAME)
+            _inst(other)
+            _wt(project / _CE / "profiles/README.md", "user edit\n")
+            MODULE.write_journal(project, "update", C2)
+            (other / _CE).replace(project / MODULE.NEXT_BACKUP_NAME)
 
             MODULE.recover_transaction(project)
 
-            MODULE.verify_install(project / ".chaos-engine")
-            self.assertFalse((project / MODULE.NEXT_BACKUP_NAME).exists())
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            _vi(project / _CE)
+            self._no((project / MODULE.NEXT_BACKUP_NAME).exists())
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_failed_publish_restores_last_known_good(self):
         with _TD() as temporary:
@@ -3015,7 +2566,7 @@ module.install_with_dependencies(project, source, "3" * 40)
             source = _cs(root)
             installed = MODULE.install(project, source, TEST_COMMIT)
             before = tree_digest(installed)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("updated\n", encoding="utf-8")
+            _wt(_harness_tree(source) / "profiles/README.md", "updated\n")
 
             real_replace = os.replace
 
@@ -3025,33 +2576,33 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return real_replace(path, destination)
 
             with mock.patch.object(os, "replace", side_effect=fail_stage_publish):
-                with self.assertRaisesRegex(OSError, "injected"):
-                    MODULE.install(project, source, "2" * 40)
+                with self._rr(OSError, "injected"):
+                    MODULE.install(project, source, C2)
 
-            self.assertEqual(before, tree_digest(installed))
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._eq(before, tree_digest(installed))
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_exclusive_lock_rejects_a_concurrent_operation(self):
         with _TmpConsumer() as project:
             with MODULE.project_lock(project):
-                with self.assertRaisesRegex(RuntimeError, "already running") as raised:
+                with self._rr(RuntimeError, "already running") as raised:
                     with MODULE.project_lock(project, wait_seconds=0):
                         self.fail("contended lock was acquired")
             message = str(raised.exception)
-            self.assertIn("fix-next:", message)
-            self.assertIn("do not delete `.chaos-engine.lock`", message)
+            self._in("fix-next:", message)
+            self._in("do not delete `.chaos-engine.lock`", message)
             if Path("/proc/locks").is_file():
-                self.assertIn(f"pid={os.getpid()}", message)
+                self._in(f"pid={os.getpid()}", message)
 
     def test_lock_holders_match_overlayfs_device_mismatch_by_open_fd(self):
         """Containers on overlayfs: /proc/locks dev differs from st_dev; confirm via fd."""
         with _TD() as temporary:
             lock = Path(temporary) / ".chaos-engine.lock"
-            lock.write_text("", encoding="utf-8")
+            _wt(lock, "")
             inode = lock.stat().st_ino
-            locks = (f"1: FLOCK  ADVISORY  WRITE 4242 ff:ff:{inode} 0 EOF\n" f"2: FLOCK  ADVISORY  WRITE 5151 ff:ff:{inode} 0 EOF\n")
+            locks = f"1: FLOCK  ADVISORY  WRITE 4242 ff:ff:{inode} 0 EOF\n2: FLOCK  ADVISORY  WRITE 5151 ff:ff:{inode} 0 EOF\n"
             holders = MODULE.linux_flock_holders(lock, locks_text=locks, cmdline_by_pid={4242: "python3 install.py"}, fd_paths_by_pid={4242: [str(lock)], 5151: ["/elsewhere"]})
-            self.assertEqual([4242], [pid for pid, _cmd, _elapsed in holders])
+            self._eq([4242], [pid for pid, _cmd, _elapsed in holders])
 
     def test_project_lock_waits_then_acquires_after_release(self):
         """#6019: transient dual-op lock should wait instead of failing Install core."""
@@ -3059,10 +2610,7 @@ module.install_with_dependencies(project, source, "3" * 40)
         import time as time_module
 
         with _TmpConsumer() as project:
-            held = threading.Event()
-            released = threading.Event()
-            acquired = threading.Event()
-            errors = []
+            held, released, acquired, errors = threading.Event(), threading.Event(), threading.Event(), []
 
             def holder():
                 with MODULE.project_lock(project, wait_seconds=0):
@@ -3077,20 +2625,19 @@ module.install_with_dependencies(project, source, "3" * 40)
                 except Exception as error:  # noqa: BLE001 - collect for assertion
                     errors.append(error)
 
-            thread_holder = threading.Thread(target=holder)
-            thread_waiter = threading.Thread(target=waiter)
+            thread_holder, thread_waiter = threading.Thread(target=holder), threading.Thread(target=waiter)
             thread_holder.start()
             # #6325: never start the waiter before the holder owns the lock; a
             # loaded runner can schedule the holder later than any fixed sleep.
-            self.assertTrue(held.wait(timeout=5))
+            self._ok(held.wait(timeout=5))
             thread_waiter.start()
             time_module.sleep(0.1)
-            self.assertFalse(acquired.is_set())
+            self._no(acquired.is_set())
             released.set()
             thread_holder.join(timeout=5)
             thread_waiter.join(timeout=5)
-            self.assertEqual([], errors)
-            self.assertTrue(acquired.is_set())
+            self._eq([], errors)
+            self._ok(acquired.is_set())
 
     def test_project_lock_waits_out_a_creator_still_writing_the_magic(self):
         """#6328: a reader racing the creator's write must not report a lock collision."""
@@ -3108,8 +2655,8 @@ module.install_with_dependencies(project, source, "3" * 40)
             finally:
                 finished.cancel()
             # Read after release: Windows byte-range locks are mandatory (#6205).
-            self.assertTrue(acquired)
-            self.assertEqual(MODULE.LOCK_MAGIC, lock.read_bytes())
+            self._ok(acquired)
+            self._eq(MODULE.LOCK_MAGIC, lock.read_bytes())
 
     def test_project_lock_still_rejects_foreign_contents_at_once(self):
         """#6328: only an empty or partial magic is waited out; foreign bytes fail fast."""
@@ -3119,11 +2666,11 @@ module.install_with_dependencies(project, source, "3" * 40)
             lock = project / MODULE.LOCK_NAME
             lock.write_bytes(b"someone-else\n")
             started = time_module.monotonic()
-            with self.assertRaisesRegex(ValueError, "lock collision"):
+            with self._rr(ValueError, "lock collision"):
                 with MODULE.project_lock(project, wait_seconds=5):
                     pass
             self.assertLess(time_module.monotonic() - started, 1.0)
-            self.assertEqual(b"someone-else\n", lock.read_bytes())
+            self._eq(b"someone-else\n", lock.read_bytes())
 
     def test_dependency_lock_waits_out_a_creator_still_writing_the_magic(self):
         """#6328: the dependency-runtime lock shares the same partial-magic window."""
@@ -3143,18 +2690,18 @@ module.install_with_dependencies(project, source, "3" * 40)
             finally:
                 finished.cancel()
             # Read after release: Windows byte-range locks are mandatory (#6205).
-            self.assertTrue(acquired)
-            self.assertEqual(MODULE.DEPENDENCY_LOCK_MAGIC, lock.read_bytes())
+            self._ok(acquired)
+            self._eq(MODULE.DEPENDENCY_LOCK_MAGIC, lock.read_bytes())
 
     def test_format_lock_holder_detail_includes_pid_and_truncates_cmdline(self):
         detail = MODULE.format_lock_holder_detail([(4242, "python3 " + ("x" * 200), "12s"), (7, "", None), ])
-        self.assertIn("pid=4242", detail)
-        self.assertIn("elapsed=12s", detail)
-        self.assertIn("cmdline=", detail)
-        self.assertIn("...", detail)
+        self._in("pid=4242", detail)
+        self._in("elapsed=12s", detail)
+        self._in("cmdline=", detail)
+        self._in("...", detail)
         self.assertLessEqual(len(detail), 400)
-        self.assertIn("pid=7", detail)
-        self.assertEqual("", MODULE.format_lock_holder_detail([]))
+        self._in("pid=7", detail)
+        self._eq("", MODULE.format_lock_holder_detail([]))
 
     @unittest.skipUnless(hasattr(os, "major"), "st_dev major/minor split is POSIX-only")
     def test_linux_flock_holders_parses_hex_maj_min_from_proc_locks(self):
@@ -3162,51 +2709,52 @@ module.install_with_dependencies(project, source, "3" * 40)
             lock_path = Path(temporary) / ".chaos-engine.lock"
             lock_path.write_bytes(MODULE.LOCK_MAGIC)
             named = os.stat(lock_path, follow_symlinks=False)
-            identity = (f"{os.major(named.st_dev):x}:" f"{os.minor(named.st_dev):02x}:" f"{named.st_ino}")
+            identity = f"{os.major(named.st_dev):x}:{os.minor(named.st_dev):02x}:{named.st_ino}"
             holders = MODULE.linux_flock_holders(
                 lock_path,
-                locks_text=(f"1: FLOCK  ADVISORY  WRITE 424242 {identity} 0 EOF\n" "2: FLOCK  ADVISORY  WRITE 7 0:0:1 0 EOF\n"),
+                locks_text=f"1: FLOCK  ADVISORY  WRITE 424242 {identity} 0 EOF\n2: FLOCK  ADVISORY  WRITE 7 0:0:1 0 EOF\n",
                 cmdline_by_pid={424242: "python3 .chaos-engine/install.py doctor"},
             )
-            self.assertEqual([(424242, "python3 .chaos-engine/install.py doctor", None)], holders)
+            self._eq([(424242, "python3 .chaos-engine/install.py doctor", None)], holders)
+
     def test_lock_busy_message_uses_injected_holders_and_empty_race_guidance(self):
         with _TD() as temporary:
             lock_path = Path(temporary) / ".chaos-engine.lock"
             lock_path.write_bytes(MODULE.LOCK_MAGIC)
             with_holders = MODULE.lock_busy_message("ChaosEngine operation", lock_path, holders=[(99901, "python3 .chaos-engine/install.py doctor", "3s")])
-            self.assertIn("pid=99901", with_holders)
-            self.assertIn("install.py doctor", with_holders)
-            self.assertIn("fix-next:", with_holders)
-            self.assertIn("do not delete `.chaos-engine.lock`", with_holders)
+            self._in("pid=99901", with_holders)
+            self._in("install.py doctor", with_holders)
+            self._in("fix-next:", with_holders)
+            self._in("do not delete `.chaos-engine.lock`", with_holders)
             empty = MODULE.lock_busy_message("ChaosEngine operation", lock_path, holders=[])
-            self.assertIn("already running", empty)
-            self.assertNotIn("holder(s):", empty)
-            self.assertIn("fix-next:", empty)
-            self.assertIn("do not run install one-liner in parallel", empty)
+            self._in("already running", empty)
+            self._ni("holder(s):", empty)
+            self._in("fix-next:", empty)
+            self._in("do not run install one-liner in parallel", empty)
 
     def test_uninstall_removes_only_a_verified_install(self):
         with _TmpConsumer() as project:
             keep = project / "keep.txt"
-            keep.write_text("user\n", encoding="utf-8")
+            _wt(keep, "user\n")
             _inst(project)
 
-            MODULE.uninstall(project)
+            _un(project)
 
-            self.assertFalse(project.joinpath(".chaos-engine").exists())
-            self.assertEqual("user\n", keep.read_text(encoding="utf-8"))
+            self._no((project / _CE).exists())
+            self._eq("user\n", _rt(keep))
 
     def test_retry_recovers_a_crash_moved_tree_before_staging(self):
         with _TmpConsumer() as project:
             installed = _inst(project)
             before = tree_digest(installed)
-            installed.replace(project / ".chaos-engine.backup")
-            MODULE.write_journal(project, "update", "2" * 40)
+            installed.replace(project / _BK)
+            MODULE.write_journal(project, "update", C2)
 
             with mock.patch.object(MODULE.shutil, "copy2", side_effect=OSError("injected")):
-                with self.assertRaisesRegex(OSError, "injected"):
-                    _inst(project, "2" * 40)
+                with self._rr(OSError, "injected"):
+                    _inst(project, C2)
 
-            self.assertEqual(before, tree_digest(project / ".chaos-engine"))
+            self._eq(before, tree_digest(project / _CE))
 
     def test_rollback_second_swap_failure_preserves_both_verified_trees(self):
         with _TD() as temporary:
@@ -3215,33 +2763,33 @@ module.install_with_dependencies(project, source, "3" * 40)
             project.mkdir()
             source = _cs(root)
             MODULE.install(project, source, TEST_COMMIT)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("updated\n", encoding="utf-8")
-            MODULE.install(project, source, "2" * 40)
+            _wt(_harness_tree(source) / "profiles/README.md", "updated\n")
+            MODULE.install(project, source, C2)
             real_replace = Path.replace
             def fail_second_swap(path, destination):
-                if path == project / ".chaos-engine.backup" and destination == project / ".chaos-engine":
+                if path == project / _BK and destination == project / _CE:
                     raise OSError("injected second swap")
                 return real_replace(path, destination)
 
             with mock.patch.object(Path, "replace", autospec=True, side_effect=fail_second_swap):
-                with self.assertRaisesRegex(OSError, "second swap"):
-                    MODULE.rollback(project)
+                with self._rr(OSError, "second swap"):
+                    _rb(project)
 
             MODULE.recover_transaction(project)
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertTrue((project / ".chaos-engine.backup").exists())
+            self._eq(C2, _st_c(project))
+            self._ok((project / _BK).exists())
 
     def test_uninstall_is_absent_noop_and_removes_recovery_after_success(self):
         with _TmpConsumer() as project:
-            MODULE.uninstall(project)
+            _un(project)
             installed = _inst(project)
             before = tree_digest(installed)
 
-            MODULE.uninstall(project)
+            _un(project)
 
-            self.assertFalse(installed.exists())
-            self.assertFalse(project.joinpath(".chaos-engine.backup").exists())
-            self.assertTrue(before)
+            self._no(installed.exists())
+            self._no((project / _BK).exists())
+            self._ok(before)
 
     def test_failed_third_update_preserves_the_existing_rollback_point(self):
         with _TD() as temporary:
@@ -3249,17 +2797,17 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = _consumer(temporary)
             source = _cs(root)
             MODULE.install(project, source, TEST_COMMIT)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("v2\n", encoding="utf-8")
-            MODULE.install(project, source, "2" * 40)
-            rollback_before = tree_digest(project / ".chaos-engine.backup")
-            _harness_tree(source).joinpath("profiles/README.md").write_text("v3\n", encoding="utf-8")
+            _wt(_harness_tree(source) / "profiles/README.md", "v2\n")
+            MODULE.install(project, source, C2)
+            rollback_before = tree_digest(project / _BK)
+            _wt(_harness_tree(source) / "profiles/README.md", "v3\n")
 
-            with mock.patch.object(MODULE, "publish_staged_tree", side_effect=OSError("injected")):
-                with self.assertRaisesRegex(OSError, "injected"):
-                    MODULE.install(project, source, "3" * 40)
+            with _pm("publish_staged_tree", side_effect=OSError("injected")):
+                with self._rr(OSError, "injected"):
+                    MODULE.install(project, source, C3)
 
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertEqual(rollback_before, tree_digest(project / ".chaos-engine.backup"))
+            self._eq(C2, _st_c(project))
+            self._eq(rollback_before, tree_digest(project / _BK))
 
     def test_partial_obsolete_backup_cleanup_does_not_brick_recovery(self):
         with _TD() as temporary:
@@ -3267,9 +2815,9 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = _consumer(temporary)
             source = _cs(root)
             MODULE.install(project, source, TEST_COMMIT)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("v2\n", encoding="utf-8")
-            MODULE.install(project, source, "2" * 40)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("v3\n", encoding="utf-8")
+            _wt(_harness_tree(source) / "profiles/README.md", "v2\n")
+            MODULE.install(project, source, C2)
+            _wt(_harness_tree(source) / "profiles/README.md", "v3\n")
             real_rmtree = MODULE.shutil.rmtree
 
             def fail_obsolete(path, *args, **kwargs):
@@ -3278,13 +2826,13 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return real_rmtree(path, *args, **kwargs)
 
             with mock.patch.object(MODULE.shutil, "rmtree", side_effect=fail_obsolete):
-                with self.assertRaisesRegex(OSError, "obsolete cleanup"):
-                    MODULE.install(project, source, "3" * 40)
+                with self._rr(OSError, "obsolete cleanup"):
+                    MODULE.install(project, source, C3)
 
             MODULE.recover_transaction(project)
-            self.assertEqual("3" * 40, MODULE.status(project)["commit"])
-            MODULE.rollback(project)
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
+            self._eq(C3, _st_c(project))
+            _rb(project)
+            self._eq(C2, _st_c(project))
 
     def test_update_rejects_obsolete_backup_collision_before_publish(self):
         with _TD() as temporary:
@@ -3292,71 +2840,69 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = _consumer(temporary)
             source = _cs(root)
             MODULE.install(project, source, TEST_COMMIT)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("v2\n", encoding="utf-8")
-            MODULE.install(project, source, "2" * 40)
+            _wt(_harness_tree(source) / "profiles/README.md", "v2\n")
+            MODULE.install(project, source, C2)
             collision = project / ".chaos-engine.backup.old"
             collision.mkdir()
-            collision.joinpath("mine.txt").write_text("mine\n", encoding="utf-8")
-            before = tree_digest(project / ".chaos-engine")
+            _wt(collision / "mine.txt", "mine\n")
+            before = tree_digest(project / _CE)
 
-            with self.assertRaisesRegex(ValueError, "collision"):
-                MODULE.install(project, source, "3" * 40)
+            with self._rr(ValueError, "collision"):
+                MODULE.install(project, source, C3)
 
-            self.assertEqual(before, tree_digest(project / ".chaos-engine"))
-            self.assertFalse(project.joinpath(".chaos-engine.transaction.json").exists())
+            self._eq(before, tree_digest(project / _CE))
+            self._no((project / _TX).exists())
 
     def test_scratch_collision_fails_before_journal_mutation(self):
         with _TD() as temporary:
             project = _consumer(temporary)
-            source = copy_source(Path(temporary) / "source")
+            source = _cs(Path(temporary))
             MODULE.install(project, source, TEST_COMMIT)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("updated\n", encoding="utf-8")
-            MODULE.install(project, source, "2" * 40)
+            _wt(_harness_tree(source) / "profiles/README.md", "updated\n")
+            MODULE.install(project, source, C2)
             collision = project / ".chaos-engine-rollback"
             collision.mkdir()
-            collision.joinpath("user.txt").write_text("mine\n", encoding="utf-8")
+            _wt(collision / "user.txt", "mine\n")
 
-            with self.assertRaisesRegex(ValueError, "collision"):
-                MODULE.rollback(project)
+            with self._rr(ValueError, "collision"):
+                _rb(project)
 
-            self.assertFalse(project.joinpath(".chaos-engine.transaction.json").exists())
-            self.assertEqual("mine\n", collision.joinpath("user.txt").read_text(encoding="utf-8"))
+            self._no((project / _TX).exists())
+            self._eq("mine\n", _rt(collision / "user.txt"))
 
     def test_control_and_payload_symlinks_are_rejected(self):
         with _TD() as temporary:
-            root = Path(temporary)
             project = _consumer(temporary)
-            external = root / "external.txt"
-            external.write_text("outside\n", encoding="utf-8")
+            external = Path(temporary) / "external.txt"
+            _wt(external, "outside\n")
             lock = project / ".chaos-engine.lock"
             try:
                 lock.symlink_to(external)
             except OSError as error:
                 self.skipTest(f"symlinks unavailable: {error}")
-            with self.assertRaisesRegex(ValueError, "link or reparse"):
+            with self._rr(ValueError, "link or reparse"):
                 _inst(project)
-            self.assertEqual("outside\n", external.read_text(encoding="utf-8"))
+            self._eq("outside\n", _rt(external))
             lock.unlink()
-            installed = _inst(project)
-            victim = installed / "profiles/README.md"
+            victim = _inst(project) / "profiles/README.md"
             victim.unlink()
             victim.symlink_to(external)
-            with self.assertRaisesRegex(ValueError, "link or reparse"):
-                MODULE.status(project)
+            with self._rr(ValueError, "link or reparse"):
+                _st(project)
 
     def test_unowned_regular_lock_file_is_rejected_without_mutation(self):
         with _TmpConsumer() as project:
             lock = project / ".chaos-engine.lock"
             lock.write_bytes(b"")
-            with self.assertRaisesRegex(ValueError, "lock collision"):
+            with self._rr(ValueError, "lock collision"):
                 _inst(project)
-            self.assertEqual(b"", lock.read_bytes())
+            self._eq(b"", lock.read_bytes())
 
     def test_status_reports_an_outstanding_transaction(self):
         with _TmpConsumer() as project:
             _inst(project)
-            MODULE.write_journal(project, "update", "2" * 40)
-            self.assertEqual("recovery-required", MODULE.status(project)["status"])
+            MODULE.write_journal(project, "update", C2)
+            self._eq("recovery-required", _st(project)["status"])
 
     def test_failed_uninstall_restore_keeps_archive_for_later_recovery(self):
         with _TmpConsumer() as project:
@@ -3365,28 +2911,27 @@ module.install_with_dependencies(project, source, "3" * 40)
 
             def partial_delete(path, *args, **kwargs):
                 if Path(path).name == ".chaos-engine-uninstall-current":
-                    victim = Path(path) / "profiles/README.md"
-                    victim.unlink(missing_ok=True)
+                    (Path(path) / "profiles/README.md").unlink(missing_ok=True)
                     raise OSError("partial delete")
                 return real_rmtree(path, *args, **kwargs)
 
-            with mock.patch.object(MODULE.shutil, "rmtree", side_effect=partial_delete), mock.patch.object(MODULE, "restore_archive", side_effect=OSError("restore failed")):
-                with self.assertRaisesRegex(OSError, "restore failed"):
-                    MODULE.uninstall(project)
+            with mock.patch.object(MODULE.shutil, "rmtree", side_effect=partial_delete), _pm("restore_archive", side_effect=OSError("restore failed")):
+                with self._rr(OSError, "restore failed"):
+                    _un(project)
 
-            self.assertTrue(project.joinpath(".chaos-engine-uninstall-recovery.zip").exists())
+            self._ok((project / ".chaos-engine-uninstall-recovery.zip").exists())
             MODULE.recover_transaction(project)
-            self.assertEqual(TEST_COMMIT, _st_c(project))
+            self._eq(TEST_COMMIT, _st_c(project))
 
     def test_partial_archive_creation_recovers_from_verified_removed_tree(self):
         with _TmpConsumer() as project:
             _inst(project)
             with mock.patch.object(MODULE.zipfile.ZipFile, "write", side_effect=OSError("zip failed")):
-                with self.assertRaisesRegex(OSError, "zip failed"):
-                    MODULE.uninstall(project)
+                with self._rr(OSError, "zip failed"):
+                    _un(project)
             MODULE.recover_transaction(project)
-            self.assertEqual(TEST_COMMIT, _st_c(project))
-            self.assertFalse(project.joinpath(".chaos-engine-uninstall-recovery.zip").exists())
+            self._eq(TEST_COMMIT, _st_c(project))
+            self._no((project / ".chaos-engine-uninstall-recovery.zip").exists())
 
     def test_uninstall_archive_survives_obsolete_backup_cleanup_failure(self):
         with _TD() as temporary:
@@ -3394,8 +2939,8 @@ module.install_with_dependencies(project, source, "3" * 40)
             project = _consumer(temporary)
             source = _cs(root)
             MODULE.install(project, source, TEST_COMMIT)
-            _harness_tree(source).joinpath("profiles/README.md").write_text("v2\n", encoding="utf-8")
-            MODULE.install(project, source, "2" * 40)
+            _wt(_harness_tree(source) / "profiles/README.md", "v2\n")
+            MODULE.install(project, source, C2)
             real_rmtree = MODULE.shutil.rmtree
 
             def fail_old(path, *args, **kwargs):
@@ -3404,53 +2949,54 @@ module.install_with_dependencies(project, source, "3" * 40)
                 return real_rmtree(path, *args, **kwargs)
 
             with mock.patch.object(MODULE.shutil, "rmtree", side_effect=fail_old):
-                with self.assertRaisesRegex(OSError, "old cleanup"):
-                    MODULE.uninstall(project)
-            self.assertTrue(project.joinpath(".chaos-engine-uninstall-recovery.zip").exists())
+                with self._rr(OSError, "old cleanup"):
+                    _un(project)
+            self._ok((project / ".chaos-engine-uninstall-recovery.zip").exists())
             MODULE.recover_transaction(project)
-            self.assertEqual("2" * 40, MODULE.status(project)["commit"])
-            self.assertFalse(project.joinpath(".chaos-engine-uninstall-old-backup").exists())
-            MODULE.uninstall(project)
-            self.assertFalse(project.joinpath(".chaos-engine").exists())
+            self._eq(C2, _st_c(project))
+            self._no((project / ".chaos-engine-uninstall-old-backup").exists())
+            _un(project)
+            self._no((project / _CE).exists())
 
     def test_uninstall_archive_collision_fails_before_tree_mutation(self):
         with _TmpConsumer() as project:
             installed = _inst(project)
             before = tree_digest(installed)
             collision = project / ".chaos-engine-uninstall-recovery.zip"
-            collision.write_text("mine\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "collision"):
-                MODULE.uninstall(project)
-            self.assertEqual(before, tree_digest(installed))
-            self.assertEqual("mine\n", collision.read_text(encoding="utf-8"))
+            _wt(collision, "mine\n")
+            with self._rr(ValueError, "collision"):
+                _un(project)
+            self._eq(before, tree_digest(installed))
+            self._eq("mine\n", _rt(collision))
 
     def test_uninstall_archive_scratch_collision_fails_before_tree_mutation(self):
         with _TmpConsumer() as project:
             installed = _inst(project)
             before = tree_digest(installed)
             collision = project / ".chaos-engine-uninstall-recovery.zip.tmp"
-            collision.write_text("mine\n", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "collision"):
-                MODULE.uninstall(project)
-            self.assertEqual(before, tree_digest(installed))
-            self.assertFalse(project.joinpath(".chaos-engine.transaction.json").exists())
-            self.assertFalse(project.joinpath(".chaos-engine-uninstall-current").exists())
-            self.assertEqual("mine\n", collision.read_text(encoding="utf-8"))
+            _wt(collision, "mine\n")
+            with self._rr(ValueError, "collision"):
+                _un(project)
+            self._eq(before, tree_digest(installed))
+            self._no((project / _TX).exists())
+            self._no((project / ".chaos-engine-uninstall-current").exists())
+            self._eq("mine\n", _rt(collision))
 
     # assert-justified: #690 remove obsolete SHAFT_ENGINE-only port test_installer_tests_are_reached_by_pull_request_gate.
 
 
 def _plant_nested_install(root: Path) -> None:
     """Leave the project-level artifacts an install run inside ``root`` writes."""
-    (root / ".chaos-engine/skills/chaos-engine").mkdir(parents=True)
-    (root / ".chaos-engine/identity.md").write_text("stale identity\n", encoding="utf-8")
-    (root / ".chaos-engine/skills/chaos-engine/SKILL.md").write_text("stale\n", encoding="utf-8")
-    (root / ".chaos-engine/manifest.json").write_text("{}\n", encoding="utf-8")
-    (root / ".claude").mkdir()
-    (root / ".claude/settings.json").write_text("{}\n", encoding="utf-8")
-    (root / ".chaos-engine-state").mkdir()
-    (root / ".chaos-engine-state/install-trace.json").write_text("{}\n", encoding="utf-8")
-    (root / ".chaos-engine-hosts.json").write_text("{}\n", encoding="utf-8")
+    for rel, body in (
+        (".chaos-engine/skills/chaos-engine/SKILL.md", "stale\n"),
+        (".chaos-engine/identity.md", "stale identity\n"),
+        (".chaos-engine/manifest.json", "{}\n"),
+        (".claude/settings.json", "{}\n"),
+        (".chaos-engine-state/install-trace.json", "{}\n"),
+        (".chaos-engine-hosts.json", "{}\n"),
+    ):
+        _mk((root / rel).parent)
+        _wt(root / rel, body)
 
 
 class NestedOverlayTree6225Test(unittest.TestCase):
@@ -3481,20 +3027,19 @@ class NestedOverlayTree6225Test(unittest.TestCase):
             relative = Path("addons/shaft-core-developers/ce-pack/references/self-improve-master-plan.md")
             addon = source / relative
             addon.parent.mkdir(parents=True, exist_ok=True)
-            addon.write_text("Owner: Mohab Mohie\n", encoding="utf-8")
-            (source / "addons/shaft-core-developers/addon.json").write_text(
-                json.dumps({"schemaVersion": 1, "kind": "addon", "name": "shaft-core-developers", "description": "Repository facts for this checkout.", "useWhen": "changing this repository", "requires": [], "distribution": "repository", })
-                + "\n",
-                encoding="utf-8",
+            _wt(addon, "Owner: Mohab Mohie\n")
+            _wt(
+                source / "addons/shaft-core-developers/addon.json",
+                json.dumps({"schemaVersion": 1, "kind": "addon", "name": "shaft-core-developers", "description": "Repository facts for this checkout.", "useWhen": "changing this repository", "requires": [], "distribution": "repository", }) + "\n",
             )
             selected = ("shaft-core-developers",)
             packaged = {path.relative_to(source).as_posix() for path in MODULE.source_files(source, "repository", selected)}
             self.assertIn(relative.as_posix(), packaged)
             probe_dir = source / "references"
             if not probe_dir.is_dir():
-                probe_dir = source / "harness" / "references"
+                probe_dir = source / "harness/references"
             probe = probe_dir / "identity-probe.md"
-            probe.write_text("mohab\n", encoding="utf-8")
+            _wt(probe, "mohab\n")
             with self.assertRaisesRegex(ValueError, "identity-probe.md"):
                 MODULE.source_files(source, "repository", selected)
             probe.unlink()
@@ -3528,10 +3073,10 @@ class NestedOverlayTree6225Test(unittest.TestCase):
         project.mkdir()
         target = _inst(project)
         _plant_nested_install(target)
-        manifest = json.loads((target / MODULE.MANIFEST_NAME).read_text(encoding="utf-8"))
+        manifest = _rj(target / MODULE.MANIFEST_NAME)
         manifest["files"] = MODULE.installed_payload(target)
-        (target / MODULE.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
-        MODULE.verify_install(target)
+        _wj(target / MODULE.MANIFEST_NAME, manifest)
+        _vi(target)
         return project
 
     def test_repair_core_removes_the_nested_overlay_tree(self):
@@ -3632,16 +3177,9 @@ class ReceiptShimWiring6230Test(unittest.TestCase):
         with _TD() as temporary:
             project = self.project(temporary)
             (project / ".cursor").mkdir()
-            specification = json.loads((manifest_path(SOURCE, "dependencies.json")).read_text(encoding="utf-8"))
-            controller = SimpleNamespace(
-                load_specification=lambda _path: specification,
-                install_account_dependencies=mock.Mock(
-                    return_value={"schemaVersion": 2, "components": {}, "commands": {"memory-mcp": "/user/bin/memory-mcp", "mempalace-mcp": "/user/bin/mempalace-mcp", "node": "/user/bin/node", "python3": "/user/bin/python3.14", }, }
-                ),
-            )
-            with (mock.patch.object(MODULE, "load_dependency_controller", return_value=controller), mock.patch.object(MODULE.shutil, "which", return_value=None)):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, with_maven_tools=False)
-            config = json.loads((project / ".cursor/hooks.json").read_text(encoding="utf-8"))
+            with (_pm("load_dependency_controller", return_value=_fake_dep_ctrl()), mock.patch.object(MODULE.shutil, "which", return_value=None)):
+                _iwd(project, with_maven_tools=False)
+            config = _rj(project / ".cursor/hooks.json")
             self.assertIn("hooks/launch.py", config["hooks"]["preToolUse"][0]["command"])
             self.assertTrue((project / ".opencode/plugins/chaos-engine/index.js").is_file())
             self.assertFalse((project / ".opencode/plugins/chaos-engine-receipt.js").exists())
@@ -3652,15 +3190,8 @@ class ReceiptShimWiring6230Test(unittest.TestCase):
     def test_codex_completion_keeps_receipt_owned_antigravity_hooks(self):
         with _TD() as temporary:
             project = self.project(temporary)
-            specification = json.loads((manifest_path(SOURCE, "dependencies.json")).read_text(encoding="utf-8"))
-            controller = SimpleNamespace(
-                load_specification=lambda _path: specification,
-                install_account_dependencies=mock.Mock(
-                    return_value={"schemaVersion": 2, "components": {}, "commands": {"memory-mcp": "/user/bin/memory-mcp", "mempalace-mcp": "/user/bin/mempalace-mcp", "node": "/user/bin/node", "python3": "/user/bin/python3.14", }, }
-                ),
-            )
-            with (mock.patch.object(MODULE, "load_dependency_controller", return_value=controller), mock.patch.object(MODULE.shutil, "which", return_value=None)):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, with_maven_tools=False)
+            with (_pm("load_dependency_controller", return_value=_fake_dep_ctrl()), mock.patch.object(MODULE.shutil, "which", return_value=None)):
+                _iwd(project, with_maven_tools=False)
             MODULE.reconcile_locked_host_completion(project, ("codex",))
             hosts = MODULE.load_source_controller("hosts")
             receipt, _raw = hosts.read_receipt(project)
@@ -3711,22 +3242,15 @@ class StaleGraphRefreshOnInstall6234Test(unittest.TestCase):
 
     def test_install_refreshes_a_stale_graph_after_wiring(self):
         with _TmpConsumer() as project:
-            specification = json.loads((manifest_path(SOURCE, "dependencies.json")).read_text(encoding="utf-8"))
-            controller = SimpleNamespace(
-                load_specification=lambda _path: specification,
-                install_account_dependencies=mock.Mock(
-                    return_value={"schemaVersion": 2, "components": {}, "commands": {"memory-mcp": "/user/bin/memory-mcp", "mempalace-mcp": "/user/bin/mempalace-mcp", "node": "/user/bin/node", "python3": "/user/bin/python3.14", }, }
-                ),
-            )
             order = []
             with (
-                mock.patch.object(MODULE, "load_dependency_controller", return_value=controller),
+                _pm("load_dependency_controller", return_value=_fake_dep_ctrl()),
                 mock.patch.object(MODULE.shutil, "which", return_value=None),
-                mock.patch.object(MODULE, "_running_under_tests", return_value=False),
-                mock.patch.object(MODULE, "wire_receipt_shims", side_effect=lambda *_a, **_k: order.append("shims")),
-                mock.patch.object(MODULE, "refresh_stale_graph", side_effect=lambda p: order.append(("graph", p))),
+                _pm("_running_under_tests", return_value=False),
+                _pm("wire_receipt_shims", side_effect=lambda *_a, **_k: order.append("shims")),
+                _pm("refresh_stale_graph", side_effect=lambda p: order.append(("graph", p))),
             ):
-                MODULE.install_with_dependencies(project, SOURCE, TEST_COMMIT, with_maven_tools=False)
+                _iwd(project, with_maven_tools=False)
             self.assertEqual("shims", order[0])
             self.assertEqual("graph", order[1][0])
             self.assertTrue(MODULE.same_consumer_location(project, order[1][1]))
@@ -3809,12 +3333,7 @@ def _labeled_line(text: str, label: str) -> bool:
 
 
 def _load_install_module():
-    root = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location("ce_issue_458_repair_text", root / "install.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_unregistered("ce_issue_458_repair_text", INSTALLER)
 
 
 def _emit_repair(module, result, *, json_mode: bool = False):
@@ -3827,35 +3346,14 @@ def _emit_repair(module, result, *, json_mode: bool = False):
 
 def test_install_entry_point_refuses_a_linked_worktree(tmp_path, monkeypatch):
     module = _load_install_module()
-    root = Path(__file__).resolve().parents[2]
     main_repo = tmp_path / "main"
-    main_repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.name", "T"], cwd=main_repo, check=True, capture_output=True)
-    (main_repo / "README.md").write_text("x", encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=main_repo, check=True, capture_output=True)
+    _git_init(main_repo)
     linked = tmp_path / "linked"
     subprocess.run(["git", "worktree", "add", str(linked), "HEAD"], cwd=main_repo, check=True, capture_output=True)
-
-    monkeypatch.setenv("CI", "1")
-    monkeypatch.setenv("CHAOS_ENGINE_NO_INPUT", "1")
-    monkeypatch.setenv("CHAOS_ENGINE_STORE_REFRESH", "0")
-
-    def run(argv: list[str]):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        patches = [mock.patch.object(module.sys, "argv", ["install.py", *argv]), mock.patch.object(module.sys, "stdout", stdout), mock.patch.object(module.sys, "stderr", stderr), ]
-        with contextlib.ExitStack() as stack:
-            for patch in patches:
-                stack.enter_context(patch)
-            code = module.main()
-        return code, stdout.getvalue(), stderr.getvalue()
-
-    code, stdout, stderr = run(["install", "--project", str(linked), "--source", str(root), "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18", "--skip-tools", ])
-    transcript = stdout + stderr
+    _set_ci_env(monkeypatch)
+    code, stdout, stderr = _run_cli(module, ["install", "--project", str(linked), "--source", str(ROOT), "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18", "--skip-tools", ])
     assert code == 1
-    assert "linked git worktree" in transcript
+    assert "linked git worktree" in stdout + stderr
 
 
 def test_roles_exact():
@@ -4023,98 +3521,40 @@ def test_refuse_symlink_whose_target_escapes_repo(tmp_path):
 
 def test_install_entry_point_refuses_a_symlink_escaping_project(tmp_path, monkeypatch):
     module = _load_install_module()
-    root = Path(__file__).resolve().parents[2]
-    main_repo = tmp_path / "main"
-    main_repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.name", "T"], cwd=main_repo, check=True, capture_output=True)
-    (main_repo / "README.md").write_text("x", encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=main_repo, check=True, capture_output=True)
+    _git_init(tmp_path / "main")
     project = tmp_path / "project"
     project.mkdir()
-    escaped = project / "escaped"
-    escaped.symlink_to("/outside")
-    (project / "README.md").write_text("y", encoding="utf-8")
-
-    monkeypatch.setenv("CI", "1")
-    monkeypatch.setenv("CHAOS_ENGINE_NO_INPUT", "1")
-    monkeypatch.setenv("CHAOS_ENGINE_STORE_REFRESH", "0")
-
-    def run(argv: list[str]):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        patches = [mock.patch.object(module.sys, "argv", ["install.py", *argv]), mock.patch.object(module.sys, "stdout", stdout), mock.patch.object(module.sys, "stderr", stderr), ]
-        with contextlib.ExitStack() as stack:
-            for patch in patches:
-                stack.enter_context(patch)
-            code = module.main()
-        return code, stdout.getvalue(), stderr.getvalue()
-
-    code, stdout, stderr = run(["install", "--project", str(project), "--source", str(root), "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18", "--skip-tools", ])
-    transcript = stdout + stderr
+    (project / "escaped").symlink_to("/outside")
+    _wt(project / "README.md", "y")
+    _set_ci_env(monkeypatch)
+    code, stdout, stderr = _run_cli(module, ["install", "--project", str(project), "--source", str(ROOT), "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18", "--skip-tools", ])
     assert code == 1
-    assert "symlink escapes the project" in transcript
+    assert "symlink escapes the project" in stdout + stderr
 
 
 def test_install_dirty_git_tree_warning(tmp_path, monkeypatch):
     """Install warns about a dirty git tree and does not stash or clean."""
     module = _load_install_module()
-    root = Path(__file__).resolve().parents[2]
-    main_repo = tmp_path / "main"
-    main_repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.name", "T"], cwd=main_repo, check=True, capture_output=True)
-    (main_repo / "README.md").write_text("x", encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=main_repo, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=main_repo, check=True, capture_output=True)
+    _git_init(tmp_path / "main")
     project = tmp_path / "project"
-    project.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=str(project), check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=str(project), check=True, capture_output=True)
-    subprocess.run(["git", "config", "user.name", "T"], cwd=str(project), check=True, capture_output=True)
-    (project / "README.md").write_text("y", encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=str(project), check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(project), check=True, capture_output=True)
+    _git_init(project, "y")
     # Make an unstaged change to README.md in the project
-    (project / "README.md").write_text("z", encoding="utf-8")
-
-    monkeypatch.setenv("CI", "1")
-    monkeypatch.setenv("CHAOS_ENGINE_NO_INPUT", "1")
-    monkeypatch.setenv("CHAOS_ENGINE_STORE_REFRESH", "0")
-
-    def run(argv: list[str]):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        patches = [mock.patch.object(module.sys, "argv", ["install.py", *argv]), mock.patch.object(module.sys, "stdout", stdout), mock.patch.object(module.sys, "stderr", stderr), ]
-        with contextlib.ExitStack() as stack:
-            for patch in patches:
-                stack.enter_context(patch)
-            code = module.main()
-        return code, stdout.getvalue(), stderr.getvalue()
-
-    code, stdout, stderr = run(["install", "--project", str(project), "--source", str(root), "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18", "--skip-tools", ])
+    _wt(project / "README.md", "z")
+    _set_ci_env(monkeypatch)
+    code, stdout, stderr = _run_cli(module, ["install", "--project", str(project), "--source", str(ROOT), "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18", "--skip-tools", ])
     transcript = stdout + stderr
     assert "dirty git tree" in transcript, f"Expected 'dirty git tree' in transcript, got: {transcript}"
     assert code == 1 or "dirty git tree" in transcript
     # README.md should still have the dirty bytes
-    assert (project / "README.md").read_text(encoding="utf-8") == "z"
+    assert _rt(project / "README.md") == "z"
     # git status --porcelain should still show the change
     proc = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-        ["git", "status", "--porcelain"],
-        cwd=str(project),
-        capture_output=True,
-        text=True,
-        check=False,
+        ["git", "status", "--porcelain"], cwd=str(project), capture_output=True, text=True, check=False,
     )
     assert proc.stdout.strip(), "Expected git status --porcelain to show unstaged change"
     # git stash list should be empty
     proc2 = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-        ["git", "stash", "list"],
-        cwd=str(project),
-        capture_output=True,
-        text=True,
-        check=False,
+        ["git", "stash", "list"], cwd=str(project), capture_output=True, text=True, check=False,
     )
     assert "stash list is empty" in proc2.stderr or not proc2.stdout.strip(), f"Expected empty stash list, got: {proc2.stdout.strip()}"
 
@@ -4192,11 +3632,7 @@ def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, mo
         assert direct.answers["packs"]["selected"] == ["shaft-engine-users"]
     monkeypatch.delenv("CI", raising=False)
 
-    root = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location("ce_issue_452_installer", root / "install.py")
-    assert spec is not None and spec.loader is not None
-    installer = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(installer)
+    installer = load_unregistered("ce_issue_452_installer", INSTALLER)
 
     project = tmp_path / "project"
     project.mkdir()
@@ -4236,37 +3672,13 @@ def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, mo
 
     answers = ("claude", "Tester", "design-skills")
     flags = [
-        "install",
-        "--project",
-        str(project),
-        "--source",
-        str(root),
-        "--commit",
-        "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18",
-        "--skip-tools",
-        "--without-memory",
-        "--without-mempalace",
-        "--without-graphify",
-        "--without-ponytail",
-        "--without-caveman",
-        "--without-icm-architect",
+        "install", "--project", str(project), "--source", str(ROOT),
+        "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18",
+        "--skip-tools", "--without-memory", "--without-mempalace", "--without-graphify",
+        "--without-ponytail", "--without-caveman", "--without-icm-architect",
     ]
 
-    def run(argv: list[str], *, stdin: Tty | None = None, stderr: io.StringIO | None = None):
-        stdout = io.StringIO()
-        if stderr is None:
-            stderr = io.StringIO()
-        patches = [mock.patch.object(installer.sys, "argv", ["install.py", *argv]), mock.patch.object(installer.sys, "stdout", stdout), mock.patch.object(installer.sys, "stderr", stderr), ]
-        if stdin is not None:
-            patches.append(mock.patch.object(installer.sys, "stdin", stdin))
-        with contextlib.ExitStack() as stack:
-            for patch in patches:
-                stack.enter_context(patch)
-            code = installer.main()
-        return code, stdout.getvalue(), stderr.getvalue()
-
-    dry_stdout, dry_stderr = "", ""
-    code, dry_stdout, dry_stderr = run([*flags, "--dry-run"], stdin=Tty("\n".join(answers) + "\n"))
+    code, dry_stdout, dry_stderr = _run_cli(installer, [*flags, "--dry-run"], stdin=Tty("\n".join(answers) + "\n"))
     assert code == 0
     dry_text = dry_stdout + dry_stderr
     assert [line for line in dry_text.splitlines() if line.startswith("Q: ")] == ["Q: Which hosts should ChaosEngine complete?", "Q: What is your role on this team?", "Q: Which optional packs should be installed?", ]
@@ -4287,7 +3699,7 @@ def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, mo
             return super().write(text)
 
     live_stderr = PreviewStderr()
-    code, stdout, stderr = run(flags, stdin=Tty("\n".join(answers) + "\n"), stderr=live_stderr)
+    code, stdout, stderr = _run_cli(installer, flags, stdin=Tty("\n".join(answers) + "\n"), stderr=live_stderr)
     assert code == 0, stderr
     transcript = stdout + stderr
     assert [line for line in transcript.splitlines() if line.startswith("Q: ")][:3] == ["Q: Which hosts should ChaosEngine complete?", "Q: What is your role on this team?", "Q: Which optional packs should be installed?", ]
@@ -4315,11 +3727,11 @@ def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, mo
         "clients": {},
     }
     with mock.patch.object(installer, "status_json", return_value=healthy):
-        code, doctor_stdout, doctor_stderr = run(["doctor", "--project", str(project)])
+        code, doctor_stdout, doctor_stderr = _run_cli(installer, ["doctor", "--project", str(project)])
     assert code == 0, doctor_stderr
     assert "ChaosEngine doctor: healthy" in doctor_stdout
 
-    code, uninstall_stdout, uninstall_stderr = run(["uninstall", "--project", str(project)])
+    code, uninstall_stdout, uninstall_stderr = _run_cli(installer, ["uninstall", "--project", str(project)])
     assert code == 0, uninstall_stderr
     assert snapshot(project) == before, "uninstall left or removed files"
     assert not (project / ".chaos-engine").exists()

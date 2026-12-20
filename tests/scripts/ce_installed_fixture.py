@@ -44,14 +44,19 @@ READ_EVENTS = {
 }
 
 
-def load_module(name: str, path: Path):
+def load_module(name: str, path: Path, *, register: bool = True):
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise ImportError(path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module  # dataclasses resolve their module during exec.
+    if register:
+        sys.modules[name] = module  # dataclasses resolve their module during exec.
     spec.loader.exec_module(module)
     return module
+
+
+def load_unregistered(name: str, path: Path):
+    return load_module(name, path, register=False)
 
 
 @lru_cache(maxsize=1)

@@ -1572,10 +1572,16 @@ def _readonly_same_host_reviewer(tool_input: object) -> bool:
     return not _reviewer_changes_product(tool_input)
 
 
-def _small_product_reviewer_denial(tool_input: object, cwd: Path) -> str | None:
+def _session_id_flag(session_id: str) -> str:
+    raw = str(session_id or "").strip()
+    return f" --session-id {shlex.quote(raw)}" if raw and _safe_session_key(raw) else ""
+
+
+def _small_product_reviewer_denial(tool_input: object, cwd: Path, session_id: str = "") -> str | None:
     if _recorded_tier(cwd) != "small" or not _reviewer_changes_product(tool_input):
         return None
-    return _SMALL_REVIEWER_EDIT
+    hint = _session_id_flag(session_id)
+    return f"{_SMALL_REVIEWER_EDIT[:-1]}{hint}." if hint else _SMALL_REVIEWER_EDIT
 
 
 _SCRIPT_READ_MAX = 262144
@@ -3253,13 +3259,14 @@ def _matched_writer_block(
     commands: tuple[str, ...],
     cwd: Path,
     receipts: list[dict],
+    session_id: str = "",
 ) -> str | None:
     """Check a writer against the live receipt of its own rung."""
     rung = "paid" if kind == "host-writer" else "free"
     matches = [item for item in receipts if item.get("rung") == rung]
     if not matches:
         if kind == "host-writer":
-            denied = _small_product_reviewer_denial(tool_input, cwd)
+            denied = _small_product_reviewer_denial(tool_input, cwd, session_id=session_id)
             if denied:
                 return denied
             return "delegation ladder: a host writer is the paid fallback. The receipt rung is not paid."
@@ -3912,18 +3919,18 @@ def writer_block(
             is_subagent=is_subagent,
         )
     if len(receipts) > 1:
-        if denied := _matched_writer_block(kind, tool_input, commands, cwd, receipts):
+        if denied := _matched_writer_block(kind, tool_input, commands, cwd, receipts, session_id=session_id):
             return denied
         return _writer_allow(kind, tool_input, commands, cwd, receipts, session_id=session_id, call_id=call_id)
     receipt = receipts[0] if receipts else None
     if receipt is None:
-        if denied := _small_product_reviewer_denial(tool_input, cwd):
+        if denied := _small_product_reviewer_denial(tool_input, cwd, session_id=session_id):
             return denied
-        return "delegation ladder: record a receipt before this writer (python3 .chaos-engine/tool.py delegation record)."
+        return f"delegation ladder: record a receipt before this writer (python3 .chaos-engine/tool.py delegation record{_session_id_flag(session_id)})."
     if problem := validate(receipt):
         return f"delegation ladder: receipt is not valid ({problem})."
     if kind == "host-writer" and receipt.get("rung") != "paid":
-        if denied := _small_product_reviewer_denial(tool_input, cwd):
+        if denied := _small_product_reviewer_denial(tool_input, cwd, session_id=session_id):
             return denied
         return "delegation ladder: a host writer is the paid fallback. The receipt rung is not paid."
     if kind == "free-writer" and receipt.get("rung") != "free":

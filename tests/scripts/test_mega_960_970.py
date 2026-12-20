@@ -693,5 +693,107 @@ class TestHooksAndStores969(unittest.TestCase):
                 cell_mod._FACTOR_ENV.update(prev_env)
 
 
+class Mega862And870To872Tests(unittest.TestCase):
+    def test_862_tool_leading_project_flag_valid_and_invalid(self) -> None:
+        from tests.scripts.ce_installed_fixture import load_module as _load_m
+        layout = _load_m("ce_layout_mega_test", HARNESS / "runtime" / "repo_layout.py")
+        with _TD() as td:
+            proj = Path(td) / "target-proj"
+            proj.mkdir()
+            (proj / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+
+            proj_eq, rem_eq = layout.extract_leading_project([f"--project={proj}", "entry"])
+            self.assertEqual(proj.resolve(), proj_eq)
+            self.assertEqual(["entry"], rem_eq)
+
+            with self.assertRaises(ValueError):
+                layout.extract_leading_project(["--project"])
+            with self.assertRaises(ValueError):
+                layout.extract_leading_project(["--project="])
+
+            for argv, rc, needle in (
+                (["--project", str(proj), "ce-version", "read"], 0, ""),
+                ([f"--project={proj}", "ce-version", "read"], 0, ""),
+                (["--project", str(Path(td) / "does-not-exist"), "ce-version", "read"], 2, "not found"),
+                (["--project", str(proj)], 2, ""),
+            ):
+                res = subprocess.run([sys.executable, str(HARNESS / "tool.py"), *argv], cwd=str(ROOT), capture_output=True, text=True, check=False)
+                self.assertEqual(rc, res.returncode, res.stderr)
+                if needle:
+                    self.assertIn(needle, res.stderr)
+
+    def test_862_destructive_hook_allows_quoted_and_heredoc_literals(self) -> None:
+        from hooks import guard as GUARD
+        for cmd in (
+            'git grep -n "git reset --hard"',
+            'git grep -n "foo | git reset --hard HEAD"',
+            'python3 -c \'s = "rm -rf /"; print("git reset --hard")\'',
+            "python3 - <<'EOF'\nfixture = {'text': 'rm -rf /', 'doc': 'git reset --hard'}\nprint(json.dumps(fixture))\nEOF",
+            "cat <<'EOF' > notes.md\nrm -rf /\ngit reset --hard HEAD\nEOF",
+            'echo "Remove-Item -Recurse C:\\\\"',
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertFalse(GUARD._command_is_destructive(cmd), cmd)
+                self.assertFalse(GUARD.catastrophic_posix(cmd), cmd)
+
+    def test_862_destructive_hook_still_blocks_real_destructive_commands(self) -> None:
+        from hooks import guard as GUARD
+        for cmd in (
+            "git reset --hard HEAD",
+            "git -C some-repo reset --hard",
+            "true | git reset --hard HEAD",
+            "true & git reset --hard HEAD",
+            "(git reset --hard HEAD)",
+            "rm -rf /",
+            "true | rm -rf /",
+            "true & rm -rf /",
+            "bash <<'EOF'\nrm -rf /\nEOF",
+            "cat <<EOF | bash\nrm -rf /\nEOF",
+            "cat <<EOF|bash\nrm -rf /\nEOF",
+            "Remove-Item -Recurse C:\\",
+            "echo ok | Remove-Item -Recurse C:\\",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(GUARD._command_is_destructive(cmd), cmd)
+
+        cmds, hidden = GUARD._python_process_commands("import subprocess\nsubprocess.run(['rm', '-rf', '/'])")
+        self.assertTrue(any(GUARD._command_is_destructive(c) for c in cmds) or bool(hidden))
+        data_cmds, data_hidden = GUARD._python_process_commands("import json\nfixture = {'text': 'rm -rf /', 'doc': 'git reset --hard'}\nprint(json.dumps(fixture))")
+        self.assertEqual((), data_cmds)
+        self.assertEqual("", data_hidden)
+
+    def test_870_871_872_skill_refs_markdown_fragments_and_gitignore_guard(self) -> None:
+        from tests.scripts.ce_installed_fixture import load_module as _load_m
+        hyg = _load_m("ce_hyg_mega_862_test", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")
+        paths_to_check = [ROOT / "docs" / "architecture" / "subagent-delegation-contract.md"]
+        for skill, rel_ref in (
+            ("ci-cd", "references/local-ci-scheduler-hub.md"),
+            ("docs-hygiene", "references/drift-guards-and-ratchets.md"),
+        ):
+            ref_md = HARNESS / "skills" / skill / rel_ref
+            self.assertTrue(ref_md.is_file(), f"missing {ref_md}")
+            self.assertIn(rel_ref, (HARNESS / "skills" / skill / "SKILL.md").read_text(encoding="utf-8"))
+            paths_to_check.append(ref_md)
+
+        mobile_md = HARNESS / "skills" / "test-engineering" / "references" / "mobile-testing.md"
+        appium_md = HARNESS / "skills" / "test-engineering" / "references" / "appium-resilience-and-locators.md"
+        self.assertTrue(appium_md.is_file(), f"missing {appium_md}")
+        self.assertIn("appium-resilience-and-locators.md", mobile_md.read_text(encoding="utf-8"))
+        self.assertIn("references/mobile-testing.md", (HARNESS / "skills" / "test-engineering" / "SKILL.md").read_text(encoding="utf-8"))
+        paths_to_check.append(appium_md)
+
+        self.assertEqual([], hyg.markdown_fragment_failures(ROOT, paths=tuple(paths_to_check)))
+        self.assertEqual([], hyg.gitignore_duplicate_failures(ROOT))
+
+        with _TD() as td:
+            fx = Path(td)
+            (fx / ".gitignore").write_text(".venv/\nbuild/\n.venv/\n", encoding="utf-8")
+            self.assertEqual(1, len(hyg.gitignore_duplicate_failures(fx)))
+            (fx / "target.md").write_text("# Real Heading\nline 2\n", encoding="utf-8")
+            (fx / "source.md").write_text("[ok](target.md#real-heading)\n[bad-anchor](target.md#nope)\n[bad-line](target.md#L99)\n", encoding="utf-8")
+            errs = hyg.markdown_fragment_failures(fx, paths=(fx / "source.md",))
+            self.assertEqual(2, len(errs), errs)
+
+
 if __name__ == "__main__":
     unittest.main()

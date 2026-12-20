@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import importlib.util
 import io
 import json as _json
 import os
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
@@ -17,6 +15,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, references_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
+from tests.scripts.ce_installed_fixture import load_module  # noqa: E402
+from tests.support.io_helpers import _mk, _rt, _wt  # noqa: E402
+
+_OFFLINE_NAME = "Offline structure and syntax checks"
+_INST_WF = "installer-contract"
+_UBU_UPG = "ubuntu-latest upgrade empty"
+_UBU_FRESH = "ubuntu-latest fresh empty"
+_DEP_PY = "runtime/dependencies.py"
+
 
 def _module_text(path: Path) -> str:
     parts = path.parent / f"{path.stem}_parts"
@@ -27,20 +34,43 @@ def _module_text(path: Path) -> str:
 
 
 def load():
-    spec = importlib.util.spec_from_file_location("ce_merge_gate", hooks_root(ROOT) / "guard.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_module("ce_merge_gate", hooks_root(ROOT) / "guard.py")
+
+
+def _chk(name: str, status: str = "COMPLETED", conclusion: str = "SUCCESS", **kw):
+    return {"name": name, "status": status, "conclusion": conclusion, **kw}
+
+
+def _cr(name: str, status: str = "COMPLETED", conclusion: str = "SUCCESS", *, required: bool = False, wf: str | None = None, **kw):
+    node = {"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion, "isRequired": required, **kw}
+    if wf is not None:
+        node["checkSuite"] = {"workflowRun": {"workflow": {"name": wf}}}
+    return node
+
+
+def _pr_view(pr_id: str, num: int, files, *, status: str = "UNSTABLE", repo: str = "acme/widgets", **kw):
+    return {"id": pr_id, "url": f"https://github.com/{repo}/pull/{num}", "mergeStateStatus": status, "statusCheckRollup": [], "files": files, **kw}
+
+
+def _docs(n: int = 100, prefix: str = "docs/file-"):
+    return [{"path": f"{prefix}{i}.md"} for i in range(n)]
+
+
+def _gql_files(nodes, *, has_next: bool = False, end_cursor: str | None = None, threads: bool = False, page_info=None):
+    info = page_info if page_info is not None else ({"hasNextPage": has_next, **({"endCursor": end_cursor} if end_cursor else {})} if (has_next or end_cursor or threads) else None)
+    files = {"nodes": nodes} if info is None else {"pageInfo": info, "nodes": nodes}
+    pr = {"files": files}
+    if threads:
+        pr["reviewThreads"] = {"pageInfo": {"hasNextPage": False}, "nodes": []}
+    return {"data": {"repository": {"pullRequest": pr}}}
+
+
+def _gql_checks(nodes, *, has_next: bool = False):
+    return {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": has_next}, "nodes": nodes}}}}]}}}}}
 
 
 def ready(**overrides):
-    snapshot = {
-        "checks": [{"name": "installer", "status": "COMPLETED", "conclusion": "SUCCESS"}, {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", }, ],
-        "unresolved": 0,
-        "hasNextPage": False,
-        "mergeStateStatus": "CLEAN",
-    }
+    snapshot = {"checks": [_chk("installer"), _chk(_OFFLINE_NAME)], "unresolved": 0, "hasNextPage": False, "mergeStateStatus": "CLEAN"}
     snapshot.update(overrides)
     return snapshot
 
@@ -238,17 +268,11 @@ class MergeGateTests(unittest.TestCase):
                 self.assertEqual(["76"], seen)
                 self.assertIn("installer has not finished", reason)
 
-    def test_recorded_403_blocks_before_the_merge_probe(self):
+    def _run_403_case(self, session: str, pre_command: str):
         calls = []
-
-        def probe(target):
-            calls.append(target)
-            return ready()
-
-        self.guard.live_merge_probe = probe
+        self.guard.live_merge_probe = lambda target: (calls.append(target), ready())[1]
         with _TD() as temporary:
             environment = {**os.environ, "TMPDIR": temporary, "TEMP": temporary}
-            session = "merge-gate-403"
             with mock.patch.dict(os.environ, environment):
                 posted = self.guard._run_event(
                     {
@@ -256,7 +280,7 @@ class MergeGateTests(unittest.TestCase):
                         "cwd": temporary,
                         "tool_name": "Bash",
                         "tool_input": {"command": "gh pr merge 99 --auto --merge"},
-                        "tool_response": {"status": "error", "exit_code": 1, "stderr": ("GraphQL: Resource not accessible by integration " "(EnablePullRequestAutoMerge)\nHTTP 403\n"), },
+                        "tool_response": {"status": "error", "exit_code": 1, "stderr": "GraphQL: Resource not accessible by integration (EnablePullRequestAutoMerge)\nHTTP 403\n"},
                         "session_id": session,
                     },
                     "grok",
@@ -264,12 +288,15 @@ class MergeGateTests(unittest.TestCase):
                 self.assertEqual(0, posted)
                 captured = io.StringIO()
                 with redirect_stdout(captured):
-                    blocked = self.guard._run_event({"hook_event_name": "PreToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": "gh pr merge 99 --auto --merge"}, "session_id": session, }, "grok")
-            text = captured.getvalue().casefold()
-            self.assertNotEqual(0, blocked)
-            self.assertIn("403", text)
-            self.assertIn("permission", text)
-            self.assertEqual([], calls)
+                    blocked = self.guard._run_event({"hook_event_name": "PreToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": pre_command}, "session_id": session}, "grok")
+        return blocked, captured.getvalue().casefold(), calls
+
+    def test_recorded_403_blocks_before_the_merge_probe(self):
+        blocked, text, calls = self._run_403_case("merge-gate-403", "gh pr merge 99 --auto --merge")
+        self.assertNotEqual(0, blocked)
+        self.assertIn("403", text)
+        self.assertIn("permission", text)
+        self.assertEqual([], calls)
 
     def test_newline_in_the_body_still_takes_the_permission_denial(self):
         multiline = 'gh pr merge 99 --merge --body "hello\nworld" --auto'
@@ -278,36 +305,10 @@ class MergeGateTests(unittest.TestCase):
         self.assertIsNone(self.guard._AUTO_MERGE_ARM.search(multiline))
         self.assertTrue(self.guard._command_is_github_write_permission_mutation(multiline))
         self.assertTrue(self.guard._command_is_github_write_permission_mutation(auto_value))
-        calls = []
-
-        def probe(target):
-            calls.append(target)
-            return ready()
-
-        self.guard.live_merge_probe = probe
-        with _TD() as temporary:
-            environment = {**os.environ, "TMPDIR": temporary, "TEMP": temporary}
-            session = "merge-gate-403-newline-body"
-            with mock.patch.dict(os.environ, environment):
-                posted = self.guard._run_event(
-                    {
-                        "hook_event_name": "PostToolUse",
-                        "cwd": temporary,
-                        "tool_name": "Bash",
-                        "tool_input": {"command": "gh pr merge 99 --auto --merge"},
-                        "tool_response": {"status": "error", "exit_code": 1, "stderr": ("GraphQL: Resource not accessible by integration " "(EnablePullRequestAutoMerge)\nHTTP 403\n"), },
-                        "session_id": session,
-                    },
-                    "grok",
-                )
-                self.assertEqual(0, posted)
-                captured = io.StringIO()
-                with redirect_stdout(captured):
-                    blocked = self.guard._run_event({"hook_event_name": "PreToolUse", "cwd": temporary, "tool_name": "Bash", "tool_input": {"command": multiline}, "session_id": session, }, "grok")
-            text = captured.getvalue().casefold()
-            self.assertNotEqual(0, blocked)
-            self.assertIn("403", text)
-            self.assertEqual([], calls)
+        blocked, text, calls = self._run_403_case("merge-gate-403-newline-body", multiline)
+        self.assertNotEqual(0, blocked)
+        self.assertIn("403", text)
+        self.assertEqual([], calls)
 
     def test_backslash_continuation_still_hits_the_probe(self):
         pending = ready(checks=[{"name": "installer", "status": "IN_PROGRESS", "conclusion": ""}])
@@ -329,7 +330,7 @@ class MergeGateTests(unittest.TestCase):
 
 
 def _required_green():
-    return {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, }
+    return _chk(_OFFLINE_NAME, isRequired=True)
 
 
 class InstallerContractMergeGateTests(unittest.TestCase):
@@ -341,450 +342,235 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         return self.guard.merge_readiness_reason(s)
 
     def test_installer_contract_paths_are_the_installer_surface(self):
-        self.assertEqual(("install.py", "bootstrap.py", "runtime/dependencies.py", "install.sh", "install.ps1"), self.guard._INSTALLER_CONTRACT_PATHS)
+        self.assertEqual(("install.py", "bootstrap.py", _DEP_PY, "install.sh", "install.ps1"), self.guard._INSTALLER_CONTRACT_PATHS)
 
     def test_failed_installer_cell_blocks_an_installer_diff(self):
-        cell = {"name": "ubuntu-latest upgrade empty", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }
-        for files in (["runtime/dependencies.py"], ["./runtime/dependencies.py"], ["runtime\\dependencies.py"]):
+        cell = _chk(_UBU_UPG, conclusion="FAILURE", isRequired=False)
+        for files in ([_DEP_PY], [f"./{_DEP_PY}"], ["runtime\\dependencies.py"]):
             with self.subTest(files=files):
-                snapshot = ready(checks=[_required_green(), cell], files=files, mergeStateStatus="UNSTABLE")
-                reason = self._mrr(snapshot)
-                self.assertIn("installer-contract", reason)
-                self.assertIn("ubuntu-latest upgrade empty", reason)
+                reason = self._mrr(ready(checks=[_required_green(), cell], files=files, mergeStateStatus="UNSTABLE"))
+                self.assertIn(_INST_WF, reason)
+                self.assertIn(_UBU_UPG, reason)
                 self.assertNotIn("UNSTABLE", reason)
 
     def test_workflow_name_blocks_an_installer_diff(self):
-        snapshot = ready(checks=[_required_green(), {"name": "build", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py"])
-        reason = self._mrr(snapshot)
-        self.assertIn("installer-contract", reason)
+        reason = self._mrr(ready(checks=[_required_green(), _chk("build", conclusion="FAILURE", workflowName=_INST_WF, isRequired=False)], files=["install.py"]))
+        self.assertIn(_INST_WF, reason)
         self.assertIn("build", reason)
 
     def test_pending_and_cancelled_installer_checks_block_installer_diffs(self):
-        pending = {"name": "macos-latest upgrade empty", "status": "IN_PROGRESS", "conclusion": "", "isRequired": False, }
-        cancelled = {"name": "windows-latest fresh empty", "workflowName": "Installer-Contract", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, }
-        cases = ((["install.py"], pending), (["bootstrap.py"], pending), (["install.sh"], cancelled), (["install.ps1"], cancelled), ([{"path": "./install.py"}], pending))
-        for files, check in cases:
+        pending = _chk("macos-latest upgrade empty", status="IN_PROGRESS", conclusion="", isRequired=False)
+        cancelled = _chk("windows-latest fresh empty", conclusion="CANCELLED", workflowName="Installer-Contract", isRequired=False)
+        for files, check in ((["install.py"], pending), (["bootstrap.py"], pending), (["install.sh"], cancelled), (["install.ps1"], cancelled), ([{"path": "./install.py"}], pending)):
             with self.subTest(files=files, check=check["conclusion"] or check["status"]):
-                snapshot = ready(checks=[_required_green(), check], files=files)
-                reason = self._mrr(snapshot)
-                self.assertIn("installer-contract", reason)
+                reason = self._mrr(ready(checks=[_required_green(), check], files=files))
+                self.assertIn(_INST_WF, reason)
                 self.assertIn(check["name"], reason)
 
     def test_same_failed_cell_allows_a_docs_only_diff(self):
-        snapshot = ready(
-            checks=[_required_green(), {"name": "ubuntu-latest upgrade empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ],
-            files=["README.md"],
-            mergeStateStatus="UNSTABLE",
-        )
+        snapshot = ready(checks=[_required_green(), _chk(_UBU_UPG, conclusion="FAILURE", workflowName=_INST_WF, isRequired=False)], files=["README.md"], mergeStateStatus="UNSTABLE")
         self.assertEqual("", self._mrr(snapshot))
 
     def test_skipped_installer_cell_on_a_docs_diff_stays_allowed(self):
-        snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["docs/layout.md"])
+        snapshot = ready(checks=[_required_green(), _chk(_UBU_FRESH, conclusion="SKIPPED", isRequired=False)], files=["docs/layout.md"])
         self.assertEqual("", self._mrr(snapshot))
 
     def test_non_installer_failure_still_does_not_block_an_installer_diff(self):
-        snapshot = ready(checks=[_required_green(), {"name": "codecov", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }, ], files=["install.py", "runtime/dependencies.py"])
+        snapshot = ready(checks=[_required_green(), _chk("codecov", conclusion="FAILURE", isRequired=False)], files=["install.py", _DEP_PY])
         self.assertEqual("", self._mrr(snapshot))
 
     def test_empty_check_list_still_blocks(self):
-        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[], files=["install.py"])))
-        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[])))
-        self.assertIn("CI checks have not finished", self.guard.merge_readiness_reason(ready(checks=[], repoHasWorkflows=True)))
+        self.assertIn("CI checks have not finished", self._mrr(ready(checks=[], files=["install.py"])))
+        self.assertIn("CI checks have not finished", self._mrr(ready(checks=[])))
+        self.assertIn("CI checks have not finished", self._mrr(ready(checks=[], repoHasWorkflows=True)))
 
     def test_ci_less_repo_empty_rollup_clean_allows_merge_802(self):
-        self.assertEqual("", self.guard.merge_readiness_reason(ready(checks=[], mergeStateStatus="CLEAN", repoHasWorkflows=False)))
-        self.assertIn("BLOCKED", self.guard.merge_readiness_reason(ready(checks=[], mergeStateStatus="BLOCKED", repoHasWorkflows=False)))
+        self.assertEqual("", self._mrr(ready(checks=[], mergeStateStatus="CLEAN", repoHasWorkflows=False)))
+        self.assertIn("BLOCKED", self._mrr(ready(checks=[], mergeStateStatus="BLOCKED", repoHasWorkflows=False)))
 
     def test_rollup_preserves_workflow_name_and_probe_reads_files(self):
         checks = self.guard.checks_from_rollup_contexts([
-            {"__typename": "CheckRun", "name": "ubuntu-latest upgrade empty", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, "checkSuite": {"workflowRun": {"workflow": {"name": "installer-contract"}}}, },
-            {"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, "workflowName": "offline", },
+            _cr(_UBU_UPG, conclusion="FAILURE", wf=_INST_WF),
+            _cr("build", required=True, workflowName="offline"),
             {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS", "isRequired": True},
         ])
-        self.assertEqual("installer-contract", checks[0]["workflowName"])
+        self.assertEqual(_INST_WF, checks[0]["workflowName"])
         self.assertEqual("offline", checks[1]["workflowName"])
         self.assertNotIn("workflowName", checks[2])
-
         seen = []
 
         def fake(args):
             seen.append(list(args))
             if args[:2] == ["pr", "view"]:
                 self.assertIn("files", args[args.index("--json") + 1])
-                return {"id": "PR_abc", "url": "https://github.com/acme/widgets/pull/9", "mergeStateStatus": "UNSTABLE", "statusCheckRollup": [], "files": [{"path": "runtime/dependencies.py", "additions": 1, "deletions": 0}], }, ""
+                return _pr_view("PR_abc", 9, [{"path": _DEP_PY, "additions": 1, "deletions": 0}]), ""
             query = args[-1]
             if "reviewThreads" in query:
                 self.assertIn("files(first: 100)", query)
-                return {"data": {"repository": {"pullRequest": {"files": {"nodes": [{"path": "ignored-by-view.py"}]}, "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, }}}}, ""
+                return _gql_files([{"path": "ignored-by-view.py"}], threads=True), ""
             self.assertIn("workflow { name }", query)
             self.assertIn("isRequired", query)
-            return {
-                "data": {
-                    "repository": {
-                        "pullRequest": {
-                            "commits": {
-                                "nodes": [{
-                                    "commit": {
-                                        "statusCheckRollup": {
-                                            "contexts": {
-                                                "pageInfo": {"hasNextPage": False},
-                                                "nodes": [{
-                                                    "__typename": "CheckRun",
-                                                    "name": "ubuntu-latest upgrade empty",
-                                                    "status": "COMPLETED",
-                                                    "conclusion": "FAILURE",
-                                                    "isRequired": False,
-                                                    "checkSuite": {"workflowRun": {"workflow": {"name": "installer-contract"}}},
-                                                }],
-                                            }
-                                        }
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-            }, ""
+            return _gql_checks([_cr(_UBU_UPG, conclusion="FAILURE", wf=_INST_WF)]), ""
 
         self.guard._gh_json = fake
         snapshot = self.guard.live_merge_probe("9")
-        self.assertIn("runtime/dependencies.py", snapshot["files"])
-        self.assertEqual("installer-contract", snapshot["checks"][0]["workflowName"])
+        self.assertIn(_DEP_PY, snapshot["files"])
+        self.assertEqual(_INST_WF, snapshot["checks"][0]["workflowName"])
         reason = self._mrr(snapshot)
-        self.assertIn("installer-contract", reason)
-        self.assertIn("ubuntu-latest upgrade empty", reason)
+        self.assertIn(_INST_WF, reason)
+        self.assertIn(_UBU_UPG, reason)
         self.assertTrue(seen)
 
     def test_skipped_installer_cell_on_installer_diff_stays_allowed(self):
-        snapshot = ready(checks=[_required_green(), {"name": "ubuntu-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }, ], files=["install.py"])
+        snapshot = ready(checks=[_required_green(), _chk(_UBU_FRESH, conclusion="SKIPPED", workflowName=_INST_WF, isRequired=False)], files=["install.py"])
         self.assertEqual("", self._mrr(snapshot))
 
     def test_incomplete_file_list_fails_closed_on_red_installer_contract(self):
-        failed = {"name": "ubuntu-latest upgrade empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, }
-        snapshot = ready(checks=[_required_green(), failed], files=["README.md"], filesComplete=False)
-        reason = self._mrr(snapshot)
-        self.assertIn("installer-contract", reason)
-        self.assertIn("ubuntu-latest upgrade empty", reason)
+        failed = _chk(_UBU_UPG, conclusion="FAILURE", workflowName=_INST_WF, isRequired=False)
+        reason = self._mrr(ready(checks=[_required_green(), failed], files=["README.md"], filesComplete=False))
+        self.assertIn(_INST_WF, reason)
+        self.assertIn(_UBU_UPG, reason)
 
-    def test_live_probe_paginates_pr_files_beyond_100_and_blocks(self):
-        def fake(args):
+    def _paginated_fake(self, pr_id: str, num: int, page2_resp, check_nodes, *, page1_has_next=True, page1_cursor="CUR100", page1_nodes=None):
+        def fake(args, *_a, **_k):
             if args[:2] == ["pr", "view"]:
-                return {"id": "PR_big", "url": "https://github.com/acme/widgets/pull/201", "mergeStateStatus": "UNSTABLE", "statusCheckRollup": [], "files": [{"path": f"docs/file-{i}.md"} for i in range(100)], }, ""
+                return _pr_view(pr_id, num, _docs()), ""
             query = args[-1]
             if "reviewThreads" in query:
-                return {
-                    "data": {
-                        "repository": {
-                            "pullRequest": {
-                                "files": {"pageInfo": {"hasNextPage": True, "endCursor": "CUR100"}, "nodes": [{"path": f"docs/file-{i}.md"} for i in range(100)], },
-                                "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], },
-                            }
-                        }
-                    }
-                }, ""
+                return _gql_files(_docs() if page1_nodes is None else page1_nodes, has_next=page1_has_next, end_cursor=page1_cursor, threads=True), ""
             if 'after: "CUR100"' in query:
-                return {"data": {"repository": {"pullRequest": {"files": {"pageInfo": {"hasNextPage": False, "endCursor": "CUR143"}, "nodes": [{"path": "runtime/dependencies.py"}], }}}}}, ""
-            return {
-                "data": {
-                    "repository": {
-                        "pullRequest": {
-                            "commits": {
-                                "nodes": [{
-                                    "commit": {
-                                        "statusCheckRollup": {
-                                            "contexts": {
-                                                "pageInfo": {"hasNextPage": False},
-                                                "nodes": [
-                                                    {"__typename": "CheckRun", "name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, },
-                                                    {
-                                                        "__typename": "CheckRun",
-                                                        "name": "windows-latest fresh shaft-dev",
-                                                        "status": "COMPLETED",
-                                                        "conclusion": "FAILURE",
-                                                        "isRequired": False,
-                                                        "checkSuite": {"workflowRun": {"workflow": {"name": "installer-contract"}}},
-                                                    },
-                                                ],
-                                            }
-                                        }
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-            }, ""
+                return page2_resp
+            return _gql_checks(check_nodes), ""
 
-        self.guard._gh_json = fake
+        return fake
+
+    def test_live_probe_paginates_pr_files_beyond_100_and_blocks(self):
+        self.guard._gh_json = self._paginated_fake(
+            "PR_big",
+            201,
+            (_gql_files([{"path": _DEP_PY}], has_next=False, end_cursor="CUR143"), ""),
+            [_cr(_OFFLINE_NAME, required=True), _cr("windows-latest fresh shaft-dev", conclusion="FAILURE", wf=_INST_WF)],
+        )
         snapshot = self.guard.live_merge_probe("201")
         self.assertTrue(snapshot["filesComplete"])
-        self.assertIn("runtime/dependencies.py", snapshot["files"])
+        self.assertIn(_DEP_PY, snapshot["files"])
         reason = self._mrr(snapshot)
-        self.assertIn("installer-contract", reason)
+        self.assertIn(_INST_WF, reason)
         self.assertIn("windows-latest fresh shaft-dev", reason)
 
     def test_live_probe_pagination_error_marks_files_incomplete_and_fails_closed(self):
-        def fake(args):
-            if args[:2] == ["pr", "view"]:
-                return {"id": "PR_trunc", "url": "https://github.com/acme/widgets/pull/202", "mergeStateStatus": "UNSTABLE", "statusCheckRollup": [], "files": [{"path": f"docs/file-{i}.md"} for i in range(100)], }, ""
-            query = args[-1]
-            if "reviewThreads" in query:
-                return {
-                    "data": {
-                        "repository": {
-                            "pullRequest": {
-                                "files": {"pageInfo": {"hasNextPage": True, "endCursor": "CUR100"}, "nodes": [{"path": f"docs/file-{i}.md"} for i in range(100)], },
-                                "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], },
-                            }
-                        }
-                    }
-                }, ""
-            if 'after: "CUR100"' in query:
-                return None, "gh timed out."
-            return {
-                "data": {
-                    "repository": {
-                        "pullRequest": {
-                            "commits": {
-                                "nodes": [{
-                                    "commit": {
-                                        "statusCheckRollup": {
-                                            "contexts": {
-                                                "pageInfo": {"hasNextPage": False},
-                                                "nodes": [
-                                                    {"__typename": "CheckRun", "name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, },
-                                                    {"__typename": "CheckRun", "name": "ubuntu-latest upgrade empty", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, },
-                                                ],
-                                            }
-                                        }
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-            }, ""
-
-        self.guard._gh_json = fake
+        self.guard._gh_json = self._paginated_fake(
+            "PR_trunc",
+            202,
+            (None, "gh timed out."),
+            [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
+        )
         snapshot = self.guard.live_merge_probe("202")
         self.assertFalse(snapshot["filesComplete"])
         reason = self._mrr(snapshot)
-        self.assertIn("installer-contract", reason)
-        self.assertIn("ubuntu-latest upgrade empty", reason)
+        self.assertIn(_INST_WF, reason)
+        self.assertIn(_UBU_UPG, reason)
 
     def test_live_probe_page2_missing_or_null_has_next_page_fails_closed(self):
         for page2_info in ({}, {"hasNextPage": None}):
             with self.subTest(page2_info=page2_info):
-                def fake(args, page2_info=page2_info):
-                    if args[:2] == ["pr", "view"]:
-                        return {"id": "PR_p2", "url": "https://github.com/acme/widgets/pull/203", "mergeStateStatus": "UNSTABLE", "statusCheckRollup": [], "files": [{"path": f"docs/file-{i}.md"} for i in range(100)], }, ""
-                    query = args[-1]
-                    if "reviewThreads" in query:
-                        return {
-                            "data": {
-                                "repository": {
-                                    "pullRequest": {
-                                        "files": {"pageInfo": {"hasNextPage": True, "endCursor": "CUR100"}, "nodes": [{"path": f"docs/file-{i}.md"} for i in range(100)], },
-                                        "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], },
-                                    }
-                                }
-                            }
-                        }, ""
-                    if 'after: "CUR100"' in query:
-                        return {"data": {"repository": {"pullRequest": {"files": {"pageInfo": page2_info, "nodes": [{"path": f"docs/page2-{i}.md"} for i in range(100)], }}}}}, ""
-                    return {
-                        "data": {
-                            "repository": {
-                                "pullRequest": {
-                                    "commits": {
-                                        "nodes": [{
-                                            "commit": {
-                                                "statusCheckRollup": {
-                                                    "contexts": {
-                                                        "pageInfo": {"hasNextPage": False},
-                                                        "nodes": [
-                                                            {"__typename": "CheckRun", "name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, },
-                                                            {"__typename": "CheckRun", "name": "ubuntu-latest upgrade empty", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, },
-                                                        ],
-                                                    }
-                                                }
-                                            }
-                                        }]
-                                    }
-                                }
-                            }
-                        }
-                    }, ""
-
-                self.guard._gh_json = fake
+                self.guard._gh_json = self._paginated_fake(
+                    "PR_p2",
+                    203,
+                    (_gql_files(_docs(prefix="docs/page2-"), page_info=page2_info), ""),
+                    [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
+                )
                 snapshot = self.guard.live_merge_probe("203")
                 self.assertFalse(snapshot["filesComplete"])
                 reason = self._mrr(snapshot)
-                self.assertIn("installer-contract", reason)
-                self.assertIn("ubuntu-latest upgrade empty", reason)
+                self.assertIn(_INST_WF, reason)
+                self.assertIn(_UBU_UPG, reason)
 
     def test_live_probe_empty_graphql_with_100_view_files_fails_closed(self):
-        def fake(args):
-            if args[:2] == ["pr", "view"]:
-                return {"id": "PR_v100", "url": "https://github.com/acme/widgets/pull/204", "mergeStateStatus": "UNSTABLE", "statusCheckRollup": [], "files": [{"path": f"docs/file-{i}.md"} for i in range(100)], }, ""
-            query = args[-1]
-            if "reviewThreads" in query:
-                return {"data": {"repository": {"pullRequest": {"files": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, }}}}, ""
-            return {
-                "data": {
-                    "repository": {
-                        "pullRequest": {
-                            "commits": {
-                                "nodes": [{
-                                    "commit": {
-                                        "statusCheckRollup": {
-                                            "contexts": {
-                                                "pageInfo": {"hasNextPage": False},
-                                                "nodes": [
-                                                    {"__typename": "CheckRun", "name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, },
-                                                    {"__typename": "CheckRun", "name": "ubuntu-latest upgrade empty", "status": "COMPLETED", "conclusion": "FAILURE", "isRequired": False, },
-                                                ],
-                                            }
-                                        }
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-            }, ""
-
-        self.guard._gh_json = fake
+        self.guard._gh_json = self._paginated_fake(
+            "PR_v100",
+            204,
+            None,
+            [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
+            page1_has_next=False,
+            page1_cursor=None,
+            page1_nodes=[],
+        )
         snapshot = self.guard.live_merge_probe("204")
         self.assertFalse(snapshot["filesComplete"])
         reason = self._mrr(snapshot)
-        self.assertIn("installer-contract", reason)
-        self.assertIn("ubuntu-latest upgrade empty", reason)
+        self.assertIn(_INST_WF, reason)
+        self.assertIn(_UBU_UPG, reason)
 
     def test_cancelled_installer_contract_empty_steps_is_pending_rerun_first_then_runner_problem(self):
-        first = ready(
-            files=[{"path": "install.py"}],
-            filesComplete=True,
-            checks=[
-                {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True},
-                {"name": "ubuntu-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, "steps": [], "runAttempt": 1, },
-            ],
-        )
-        reason_first = self.guard.merge_readiness_reason(first)
-        self.assertIn("runner reclaim", reason_first)
-        self.assertIn("pending a rerun", reason_first)
-        self.assertNotIn("is not successful", reason_first)
-
-        second = ready(
-            files=[{"path": "install.py"}],
-            filesComplete=True,
-            checks=[
-                {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True},
-                {"name": "ubuntu-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, "steps": [], "runAttempt": 2, },
-            ],
-        )
-        reason_second = self.guard.merge_readiness_reason(second)
-        self.assertIn("runner problem", reason_second)
-        self.assertIn("second empty-step cancel", reason_second)
+        for attempt, needles, not_in in ((1, ("runner reclaim", "pending a rerun"), "is not successful"), (2, ("runner problem", "second empty-step cancel"), None)):
+            snap = ready(files=[{"path": "install.py"}], filesComplete=True, checks=[_required_green(), _chk(_UBU_FRESH, conclusion="CANCELLED", workflowName=_INST_WF, isRequired=False, steps=[], runAttempt=attempt)])
+            reason = self._mrr(snap)
+            for needle in needles:
+                self.assertIn(needle, reason)
+            if not_in:
+                self.assertNotIn(not_in, reason)
 
     def test_cancelled_installer_contract_with_steps_or_other_workflow_stays_not_successful(self):
-        with_steps = ready(
-            files=[{"path": "install.py"}],
-            filesComplete=True,
-            checks=[
-                {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True},
-                {"name": "ubuntu-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, "steps": [{"name": "Checkout", "conclusion": "cancelled"}], },
-            ],
-        )
-        self.assertIn("is not successful", self.guard.merge_readiness_reason(with_steps))
-
-        other_wf = ready(checks=[{"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "CANCELLED", "steps": []}, ])
-        self.assertIn("is not successful", self.guard.merge_readiness_reason(other_wf))
+        with_steps = ready(files=[{"path": "install.py"}], filesComplete=True, checks=[_required_green(), _chk(_UBU_FRESH, conclusion="CANCELLED", workflowName=_INST_WF, isRequired=False, steps=[{"name": "Checkout", "conclusion": "cancelled"}])])
+        self.assertIn("is not successful", self._mrr(with_steps))
+        self.assertIn("is not successful", self._mrr(ready(checks=[_chk(_OFFLINE_NAME, conclusion="CANCELLED", steps=[])])))
 
     def test_cancelled_installer_contract_empty_steps_with_stepCount_zero(self):
-        check = {"name": "ubuntu-latest fresh empty-count", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", "stepCount": 0, }
-        reason = self.guard.merge_readiness_reason(ready(files=[{"path": "install.py"}], checks=[check]))
+        reason = self._mrr(ready(files=[{"path": "install.py"}], checks=[_chk("ubuntu-latest fresh empty-count", conclusion="CANCELLED", workflowName=_INST_WF, stepCount=0)]))
         self.assertIn("runner reclaim", reason)
         self.assertIn("pending a rerun", reason)
 
     def test_cancelled_installer_contract_empty_steps_with_stepCount_positive_is_not_empty(self):
-        check = {"name": "ubuntu-latest fresh empty-contradiction", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", "steps": [], "stepCount": 3, }
-        reason = self.guard.merge_readiness_reason(ready(files=[{"path": "install.py"}], checks=[check]))
+        reason = self._mrr(ready(files=[{"path": "install.py"}], checks=[_chk("ubuntu-latest fresh empty-contradiction", conclusion="CANCELLED", workflowName=_INST_WF, steps=[], stepCount=3)]))
         self.assertIn("is not successful", reason)
 
     def test_cancelled_installer_contract_missing_step_info_is_not_successful(self):
-        check = {"name": "ubuntu-latest fresh no-step-info", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", }
-        reason = self.guard.merge_readiness_reason(ready(files=[{"path": "install.py"}], checks=[check]))
+        reason = self._mrr(ready(files=[{"path": "install.py"}], checks=[_chk("ubuntu-latest fresh no-step-info", conclusion="CANCELLED", workflowName=_INST_WF)]))
         self.assertIn("is not successful", reason)
 
     def test_issue_704_runner_reclaim_waiver_allows_2x_empty_step_cancel_only(self):
-        reclaim = {"name": "windows-latest fresh empty", "workflowName": "installer-contract", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, "steps": [], "emptyStepCancelCount": 2}
+        reclaim = _chk("windows-latest fresh empty", conclusion="CANCELLED", workflowName=_INST_WF, isRequired=False, steps=[], emptyStepCancelCount=2)
         waiver = {"kind": "runner-reclaim-waiver", "recordedBy": "owner", "ownerApproved": True, "reason": "2x reclaim", "prNumber": 704, "headRefOid": "deadbeef1234"}
-        base_ok = {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True}
+        base_ok = _required_green()
         no_waiver = ready(url="https://github.com/ShaftHQ/chaos-engine/pull/704", headRefOid="deadbeef1234", files=[{"path": "install.py"}], filesComplete=True, checks=[base_ok, reclaim])
-        self.assertIn("runner problem, not a failed test", self.guard.merge_readiness_reason(no_waiver))
-        self.assertEqual("", self.guard.merge_readiness_reason(dict(no_waiver, runnerReclaimWaiver=waiver)))
+        self.assertIn("runner problem, not a failed test", self._mrr(no_waiver))
+        self.assertEqual("", self._mrr(dict(no_waiver, runnerReclaimWaiver=waiver)))
         exec_cancel = dict(reclaim, name="ubuntu-latest upgrade", steps=[{"name": "Install", "conclusion": "cancelled"}], emptyStepCancelCount=2)
-        self.assertIn("is not successful", self.guard.merge_readiness_reason(dict(no_waiver, checks=[base_ok, reclaim, exec_cancel], runnerReclaimWaiver=waiver)))
+        self.assertIn("is not successful", self._mrr(dict(no_waiver, checks=[base_ok, reclaim, exec_cancel], runnerReclaimWaiver=waiver)))
         with _TD() as tmp:
-            import json as _json
             wf = Path(tmp) / "runner-reclaim-waiver.json"
-            wf.write_text(_json.dumps(waiver), encoding="utf-8")
+            _wt(wf, _json.dumps(waiver))
             snap = dict(no_waiver, stateDir=tmp)
             self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge 704 --merge", probe=lambda *_a, **_k: dict(snap, checks=[base_ok])))
-            self.assertFalse(_json.loads(wf.read_text(encoding="utf-8")).get("consumedAt"))
+            self.assertFalse(_json.loads(_rt(wf)).get("consumedAt"))
             self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge 704 --merge", probe=lambda *_a, **_k: dict(snap, files=[{"path": "README.md"}])))
-            self.assertFalse(_json.loads(wf.read_text(encoding="utf-8")).get("consumedAt"))
+            self.assertFalse(_json.loads(_rt(wf)).get("consumedAt"))
             self.assertEqual("", self.guard.merge_before_ready_reason("gh pr merge 704 --merge", probe=lambda *_a, **_k: snap))
-            self.assertTrue(_json.loads(wf.read_text(encoding="utf-8")).get("consumedAt"))
-            self.assertIn("second empty-step cancel", self.guard.merge_readiness_reason(snap))
-        self.assertIn("second empty-step cancel", self.guard.merge_readiness_reason(dict(no_waiver, runnerReclaimWaiver=dict(waiver, prNumber=999))))
-        self.assertIn("second empty-step cancel", self.guard.merge_readiness_reason(dict({k: v for k, v in no_waiver.items() if k != "headRefOid"}, runnerReclaimWaiver=waiver)))
-        self.assertIn("second empty-step cancel", self.guard.merge_readiness_reason(dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "prNumber"})))
-        self.assertIn("second empty-step cancel", self.guard.merge_readiness_reason(dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "headRefOid"})))
+            self.assertTrue(_json.loads(_rt(wf)).get("consumedAt"))
+            self.assertIn("second empty-step cancel", self._mrr(snap))
+        for bad_snap in (
+            dict(no_waiver, runnerReclaimWaiver=dict(waiver, prNumber=999)),
+            dict({k: v for k, v in no_waiver.items() if k != "headRefOid"}, runnerReclaimWaiver=waiver),
+            dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "prNumber"}),
+            dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "headRefOid"}),
+        ):
+            self.assertIn("second empty-step cancel", self._mrr(bad_snap))
 
-    def test_live_merge_probe_fetches_job_steps_for_cancelled_installer_contract(self):
+    def _job_fake(self, job_id: int, cancelled_node):
         def fake(args, *_rest, **_kwargs):
             if args[:2] == ["pr", "view"]:
-                return {
-                    "id": "PR_1",
-                    "url": "https://github.com/ShaftHQ/chaos-engine/pull/205",
-                    "mergeStateStatus": "CLEAN",
-                    "baseRefName": "main",
-                    "reviewDecision": "",
-                    "files": [{"path": "install.py"}],
-                    "statusCheckRollup": [],
-                }, ""
-            if args[:2] == ["api", "repos/ShaftHQ/chaos-engine/actions/jobs/9901"]:
-                return {"id": 9901, "steps": [], "run_attempt": 1}, ""
-            query = args[-1]
-            if "reviewThreads" in query:
-                return {"data": {"repository": {"pullRequest": {"files": {"pageInfo": {"hasNextPage": False}, "nodes": [{"path": "install.py"}]}, "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []}, }}}}, ""
-            return {
-                "data": {
-                    "repository": {
-                        "pullRequest": {
-                            "commits": {
-                                "nodes": [{
-                                    "commit": {
-                                        "statusCheckRollup": {
-                                            "contexts": {
-                                                "pageInfo": {"hasNextPage": False},
-                                                "nodes": [
-                                                    {"__typename": "CheckRun", "databaseId": 1001, "name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, },
-                                                    {"__typename": "CheckRun", "databaseId": 9901, "name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "CANCELLED", "isRequired": False, },
-                                                ],
-                                            }
-                                        }
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-            }, ""
+                return _pr_view("PR_1", 205, [{"path": "install.py"}], status="CLEAN", repo="ShaftHQ/chaos-engine", baseRefName="main", reviewDecision=""), ""
+            if args[:2] == ["api", f"repos/ShaftHQ/chaos-engine/actions/jobs/{job_id}"]:
+                return {"id": job_id, "steps": [], "run_attempt": 1}, ""
+            if "reviewThreads" in args[-1]:
+                return _gql_files([{"path": "install.py"}], threads=True), ""
+            return _gql_checks([_cr(_OFFLINE_NAME, required=True, databaseId=1001), cancelled_node]), ""
 
-        self.guard._gh_json = fake
+        return fake
+
+    def test_live_merge_probe_fetches_job_steps_for_cancelled_installer_contract(self):
+        self.guard._gh_json = self._job_fake(9901, _cr(_UBU_FRESH, conclusion="CANCELLED", databaseId=9901))
         snapshot = self.guard.live_merge_probe("205")
         self.assertEqual(205, snapshot.get("number"))
         self.assertEqual("https://github.com/ShaftHQ/chaos-engine/pull/205", snapshot.get("url"))
@@ -793,70 +579,19 @@ class InstallerContractMergeGateTests(unittest.TestCase):
         self.assertIn("pending a rerun", reason)
 
     def test_cancelled_installer_contract_with_unstarted_steps_counts_as_empty_reclaim(self):
-        check = {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "CANCELLED", "steps": [{"name": "Set up job", "started_at": None, "completed_at": None}]}
-        reason = self.guard.merge_readiness_reason(ready(files=[{"path": "install.py"}], checks=[check]))
-        self.assertIn("runner reclaim", reason)
+        check = _chk(_UBU_FRESH, conclusion="CANCELLED", steps=[{"name": "Set up job", "started_at": None, "completed_at": None}])
+        self.assertIn("runner reclaim", self._mrr(ready(files=[{"path": "install.py"}], checks=[check])))
 
     def test_live_merge_probe_falls_back_to_details_url_job_id(self):
         original_marked = self.guard._marked_required_checks
-        def fake(args, *_rest, **_kwargs):
-            if args[:2] == ["pr", "view"]:
-                return {
-                    "id": "PR_1",
-                    "url": "https://github.com/ShaftHQ/chaos-engine/pull/205",
-                    "mergeStateStatus": "CLEAN",
-                    "baseRefName": "main",
-                    "reviewDecision": "",
-                    "files": [{"path": "install.py"}],
-                    "statusCheckRollup": [],
-                }, ""
-            if args[:2] == ["api", "repos/ShaftHQ/chaos-engine/actions/jobs/98765"]:
-                return {"id": 98765, "steps": [], "run_attempt": 1}, ""
-            query = args[-1]
-            if "reviewThreads" in query:
-                return {"data": {"repository": {"pullRequest": {"files": {"pageInfo": {"hasNextPage": False}, "nodes": [{"path": "install.py"}]}, "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []}, }}}}, ""
-            return {
-                "data": {
-                    "repository": {
-                        "pullRequest": {
-                            "commits": {
-                                "nodes": [{
-                                    "commit": {
-                                        "statusCheckRollup": {
-                                            "contexts": {
-                                                "pageInfo": {"hasNextPage": False},
-                                                "nodes": [
-                                                    {"__typename": "CheckRun", "databaseId": 1001, "name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True, },
-                                                    {
-                                                        "__typename": "CheckRun",
-                                                        "name": "ubuntu-latest fresh empty",
-                                                        "status": "COMPLETED",
-                                                        "conclusion": "CANCELLED",
-                                                        "detailsUrl": "https://github.com/ShaftHQ/chaos-engine/actions/runs/1/job/98765",
-                                                        "isRequired": False,
-                                                    },
-                                                ],
-                                            }
-                                        }
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-            }, ""
-
-        self.guard._gh_json = fake
+        details = "https://github.com/ShaftHQ/chaos-engine/actions/runs/1/job/98765"
+        self.guard._gh_json = self._job_fake(98765, _cr(_UBU_FRESH, conclusion="CANCELLED", detailsUrl=details))
         self.guard._marked_required_checks = lambda *a, **k: (
-            [
-                {"name": "Offline structure and syntax checks", "status": "COMPLETED", "conclusion": "SUCCESS", "databaseId": 1001, "isRequired": True, },
-                {"name": "ubuntu-latest fresh empty", "status": "COMPLETED", "conclusion": "CANCELLED", "detailsUrl": "https://github.com/ShaftHQ/chaos-engine/actions/runs/1/job/98765", "isRequired": False, },
-            ],
+            [_chk(_OFFLINE_NAME, databaseId=1001, isRequired=True), _chk(_UBU_FRESH, conclusion="CANCELLED", detailsUrl=details, isRequired=False)],
             "",
         )
         try:
-            snapshot = self.guard.live_merge_probe("205")
-            reason = self._mrr(snapshot)
+            reason = self._mrr(self.guard.live_merge_probe("205"))
             self.assertIn("runner reclaim", reason)
             self.assertIn("pending a rerun", reason)
         finally:
@@ -865,108 +600,51 @@ class InstallerContractMergeGateTests(unittest.TestCase):
     def test_superseded_check_failure_allows_merge_when_latest_passes_823(self):
         # Issue #823: earlier FAILURE followed by newer SUCCESS on the same check name allows merge,
         # even when the stale FAILURE appears later in the array than the newer SUCCESS.
+        rng = "Release-note governance"
         checks = [
-            {
-                "__typename": "CheckRun",
-                "databaseId": 200,
-                "name": "Release-note governance",
-                "status": "COMPLETED",
-                "conclusion": "SUCCESS",
-                "startedAt": "2026-12-12T06:17:40Z",
-                "completedAt": "2026-12-12T06:17:56Z",
-                "isRequired": True,
-                "checkSuite": {"workflowRun": {"workflow": {"name": "Release-note governance"}}},
-            },
-            {
-                "__typename": "CheckRun",
-                "databaseId": 100,
-                "name": "Release-note governance",
-                "status": "COMPLETED",
-                "conclusion": "FAILURE",
-                "startedAt": "2026-12-12T06:13:10Z",
-                "completedAt": "2026-12-12T06:13:29Z",
-                "isRequired": True,
-                "checkSuite": {"workflowRun": {"workflow": {"name": "Release-note governance"}}},
-            },
+            _cr(rng, required=True, wf=rng, databaseId=200, startedAt="2026-12-12T06:17:40Z", completedAt="2026-12-12T06:17:56Z"),
+            _cr(rng, conclusion="FAILURE", required=True, wf=rng, databaseId=100, startedAt="2026-12-12T06:13:10Z", completedAt="2026-12-12T06:13:29Z"),
         ]
         collapsed = self.guard.checks_from_rollup_contexts(checks)
         self.assertEqual(1, len(collapsed))
         self.assertEqual("SUCCESS", collapsed[0]["conclusion"])
-        self.assertEqual("", self.guard.merge_readiness_reason(ready(checks=collapsed)))
-
+        self.assertEqual("", self._mrr(ready(checks=collapsed)))
+        t0, t1 = "2026-12-12T06:13:29Z", "2026-12-12T06:17:56Z"
         # Direct merge_readiness_reason call on uncollapsed checks also collapses superseded failures.
-        self.assertEqual("", self.guard.merge_readiness_reason(ready(checks=[
-            {"name": "Release-note governance", "status": "COMPLETED", "conclusion": "FAILURE", "completedAt": "2026-12-12T06:13:29Z"},
-            {"name": "Release-note governance", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:17:56Z"},
-        ])))
-
+        self.assertEqual("", self._mrr(ready(checks=[_chk(rng, conclusion="FAILURE", completedAt=t0), _chk(rng, completedAt=t1)])))
         # Latest FAILURE after an earlier SUCCESS must remain blocked.
-        latest_fail = [
-            {"name": "Release-note governance", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:13:29Z"},
-            {"name": "Release-note governance", "status": "COMPLETED", "conclusion": "FAILURE", "completedAt": "2026-12-12T06:17:56Z"},
-        ]
-        self.assertIn("is not successful", self.guard.merge_readiness_reason(ready(checks=latest_fail)))
-
+        self.assertIn("is not successful", self._mrr(ready(checks=[_chk(rng, completedAt=t0), _chk(rng, conclusion="FAILURE", completedAt=t1)])))
         # Latest IN_PROGRESS (with Go zero completedAt) after an earlier FAILURE must remain blocked.
-        latest_pending = [
-            {"name": "Release-note governance", "status": "COMPLETED", "conclusion": "FAILURE", "completedAt": "2026-12-12T06:13:29Z"},
-            {"name": "Release-note governance", "status": "IN_PROGRESS", "conclusion": "", "startedAt": "2026-12-12T06:17:00Z", "completedAt": "0001-01-01T00:00:00Z"},
-        ]
-        self.assertIn("has not finished", self.guard.merge_readiness_reason(ready(checks=latest_pending)))
-
+        self.assertIn("has not finished", self._mrr(ready(checks=[_chk(rng, conclusion="FAILURE", completedAt=t0), _chk(rng, status="IN_PROGRESS", conclusion="", startedAt="2026-12-12T06:17:00Z", completedAt="0001-01-01T00:00:00Z")])))
         # Untimestamped QUEUED rerun without databaseId must not be overwritten by older timestamped SUCCESS.
-        queued_before_old_success = [
-            {"name": "Release-note governance", "status": "QUEUED", "conclusion": ""},
-            {"name": "Release-note governance", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:13:29Z"},
-        ]
-        self.assertIn("has not finished", self.guard.merge_readiness_reason(ready(checks=queued_before_old_success)))
-
+        self.assertIn("has not finished", self._mrr(ready(checks=[_chk(rng, status="QUEUED", conclusion=""), _chk(rng, completedAt=t0)])))
         # Overlapping active higher databaseId must beat older COMPLETED run even with earlier startedAt.
-        higher_id_in_progress = [
-            {"databaseId": 100, "name": "CI", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:15:00Z"},
-            {"databaseId": 200, "name": "CI", "status": "IN_PROGRESS", "conclusion": "", "startedAt": "2026-12-12T06:11:00Z"},
-        ]
-        self.assertIn("has not finished", self.guard.merge_readiness_reason(ready(checks=higher_id_in_progress)))
-
+        self.assertIn("has not finished", self._mrr(ready(checks=[_chk("CI", databaseId=100, completedAt="2026-12-12T06:15:00Z"), _chk("CI", status="IN_PROGRESS", conclusion="", databaseId=200, startedAt="2026-12-12T06:11:00Z")])))
         # StatusContext collapsing across createdAt order (including dicts carrying empty "name").
-        ctx_checks = [
+        collapsed_ctx = self.guard._collapse_superseded_checks([
             {"context": "ci/external", "name": "", "state": "SUCCESS", "createdAt": "2026-12-12T06:20:00+02:00"},
             {"context": "ci/external", "name": None, "state": "FAILURE", "createdAt": "2026-12-12T04:10:00Z"},
-        ]
-        collapsed_ctx = self.guard._collapse_superseded_checks(ctx_checks)
+        ])
         self.assertEqual(1, len(collapsed_ctx))
         self.assertEqual("SUCCESS", collapsed_ctx[0]["state"])
-
         # Same check name in distinct workflows stays separate.
         distinct_wf = self.guard._collapse_superseded_checks([
-            {"name": "lint", "workflowName": "WF-A", "status": "COMPLETED", "conclusion": "FAILURE", "completedAt": "2026-12-12T06:00:00Z"},
-            {"name": "lint", "workflowName": "WF-B", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:01:00Z"},
+            _chk("lint", conclusion="FAILURE", workflowName="WF-A", completedAt="2026-12-12T06:00:00Z"),
+            _chk("lint", workflowName="WF-B", completedAt="2026-12-12T06:01:00Z"),
         ])
         self.assertEqual(2, len(distinct_wf))
-
         # Fail-closed isRequired: never copy False onto unmarked newer run, preserve True when omitted.
-        req_kept = self.guard._collapse_superseded_checks([
-            {"name": "Req", "isRequired": True, "status": "COMPLETED", "conclusion": "FAILURE", "completedAt": "2026-12-12T06:00:00Z"},
-            {"name": "Req", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:05:00Z"},
-        ])
+        req_kept = self.guard._collapse_superseded_checks([_chk("Req", conclusion="FAILURE", isRequired=True, completedAt="2026-12-12T06:00:00Z"), _chk("Req", completedAt="2026-12-12T06:05:00Z")])
         self.assertIs(True, req_kept[0].get("isRequired"))
-        nonreq_not_copied = self.guard._collapse_superseded_checks([
-            {"name": "Unmarked", "isRequired": False, "status": "COMPLETED", "conclusion": "FAILURE", "completedAt": "2026-12-12T06:00:00Z"},
-            {"name": "Unmarked", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:05:00Z"},
-        ])
+        nonreq_not_copied = self.guard._collapse_superseded_checks([_chk("Unmarked", conclusion="FAILURE", isRequired=False, completedAt="2026-12-12T06:00:00Z"), _chk("Unmarked", completedAt="2026-12-12T06:05:00Z")])
         self.assertNotIn("isRequired", nonreq_not_copied[0])
-
         # Superseded reclaim CANCELLED + newer SUCCESS must NOT trigger _snapshot_has_confirmed_reclaim.
-        reclaim_snap = ready(checks=[
-            {"name": "CI", "status": "COMPLETED", "conclusion": "CANCELLED", "completedAt": "2026-12-12T06:00:00Z", "steps": []},
-            {"name": "CI", "status": "COMPLETED", "conclusion": "SUCCESS", "completedAt": "2026-12-12T06:05:00Z"},
-        ])
+        reclaim_snap = ready(checks=[_chk("CI", conclusion="CANCELLED", completedAt="2026-12-12T06:00:00Z", steps=[]), _chk("CI", completedAt="2026-12-12T06:05:00Z")])
         self.assertFalse(self.guard._snapshot_has_confirmed_reclaim(reclaim_snap))
         import inspect
-
-        self.assertIn("startedAt", inspect.getsource(self.guard._marked_required_checks))
-        self.assertIn("completedAt", inspect.getsource(self.guard._marked_required_checks))
-        self.assertIn("createdAt", inspect.getsource(self.guard._marked_required_checks))
+        src = inspect.getsource(self.guard._marked_required_checks)
+        for field in ("startedAt", "completedAt", "createdAt"):
+            self.assertIn(field, src)
 
 
 class WatchPrChecksTests(unittest.TestCase):
@@ -974,185 +652,82 @@ class WatchPrChecksTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("watch_pr_checks", ROOT / "scripts" / "agents" / "watch_pr_checks.py")
-        cls.wpc = importlib.util.module_from_spec(spec)
-        sys.modules["watch_pr_checks"] = cls.wpc
-        spec.loader.exec_module(cls.wpc)
+        cls.wpc = load_module("watch_pr_checks", ROOT / "scripts" / "agents" / "watch_pr_checks.py")
 
-    def _run_main(
-        self,
-        *,
-        pr_number: str = "42",
-        head_sha: str | None = "abc123",
-        checks: list[dict] | None = None,
-        is_merged: bool = False,
-        until_merged: bool = False,
-        digest: bool = False,
-        interval: int = 1,
-        max_polls: int = 1,
-        sleep_fn: callable | None = None,
-    ) -> int:
-        if checks is None:
-            checks = []
-        args_list: list[list[str]] = []
+    def _fake_gh(self, *, shas=("abc123",), states=None, checks=(), merged=(False,), check_rc=0, check_stderr="", recorded=None):
+        si, ci, mi = [0], [0], [0]
 
-        def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
-            import json as _json
-            args_list.append(list(cmd))
+        def fake(cmd, *, capture_output=False, text=False, timeout=None):
+            if recorded is not None:
+                recorded.append(list(cmd))
             if cmd[:3] == ["gh", "pr", "view"]:
-                # _fetch_head_sha or _is_merged
-                has_is_merged = "isMerged" in cmd
-                has_head_ref = "headRefOid" in cmd
-                if has_is_merged:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": is_merged}), stderr="")
-                if has_head_ref:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": head_sha}) if head_sha else _json.dumps({}), stderr="")
+                if "isMerged" in cmd:
+                    val = merged[min(mi[0], len(merged) - 1)]
+                    mi[0] += 1
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": val}), stderr="")
+                if "headRefOid" in cmd:
+                    sha = shas[min(si[0], len(si) - 1)]
+                    si[0] += 1
+                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": sha} if sha else {}), stderr="")
             if cmd[:3] == ["gh", "pr", "checks"]:
-                return mock.MagicMock(returncode=0, stdout=_json.dumps(checks), stderr="")
+                if check_rc:
+                    return mock.MagicMock(returncode=check_rc, stdout="", stderr=check_stderr)
+                payload = [{"name": "ci", "state": states[min(ci[0], len(states) - 1)], "bucket": ""}] if states else checks
+                ci[0] += 1
+                return mock.MagicMock(returncode=0, stdout=_json.dumps(payload), stderr="")
             return mock.MagicMock(returncode=1, stdout="", stderr="gh error")
 
-        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
-            result = self.wpc.main(["--pr", pr_number], _sleep=sleep_fn or (lambda n: None), _max_polls=max_polls)
-        return result
+        return fake
+
+    def _run_main(self, *, pr_number="42", head_sha="abc123", checks=None, is_merged=False, until_merged=False, digest=False, interval=1, max_polls=1, sleep_fn=None) -> int:
+        fake = self._fake_gh(shas=(head_sha,), checks=[] if checks is None else checks, merged=(is_merged,))
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake):
+            return self.wpc.main(["--pr", pr_number], _sleep=sleep_fn or (lambda n: None), _max_polls=max_polls)
 
     def test_green_exit_zero(self):
-        checks = [{"name": "ci", "state": "SUCCESS", "bucket": ""}, ]
-        exit_code = self._run_main(checks=checks)
-        self.assertEqual(0, exit_code)
+        self.assertEqual(0, self._run_main(checks=[{"name": "ci", "state": "SUCCESS", "bucket": ""}]))
 
     def test_red_exits_non_zero(self):
-        checks = [{"name": "ci", "state": "FAILURE", "bucket": ""}, ]
-        exit_code = self._run_main(checks=checks)
-        self.assertEqual(1, exit_code)
+        self.assertEqual(1, self._run_main(checks=[{"name": "ci", "state": "FAILURE", "bucket": ""}]))
 
     def test_sha_change_skips_classification(self):
         # Two polls return two different SHAs; the second poll's checks decide the exit code.
         # First poll (abc123) is FAILURE, second poll (def456) is SUCCESS -> exit 0.
-        import json as _json
-
-        sha_sequence = ["abc123", "def456"]
-        sha_idx = [0]
-        check_state = ["FAILURE", "SUCCESS"]
-        check_idx = [0]
-
-        def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
-            args_list_local.append(list(cmd))
-            if cmd[:3] == ["gh", "pr", "view"]:
-                has_is_merged = "isMerged" in cmd
-                has_head_ref = "headRefOid" in cmd
-                if has_is_merged:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
-                if has_head_ref:
-                    idx = sha_idx[0]
-                    sha_idx[0] += 1
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": sha_sequence[idx]}), stderr="")
-            if cmd[:3] == ["gh", "pr", "checks"]:
-                idx = check_idx[0]
-                check_idx[0] += 1
-                state = check_state[idx]
-                return mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": state, "bucket": ""}]), stderr="")
-            return mock.MagicMock(returncode=1, stdout="", stderr="gh error")
-
-        args_list_local: list[list[str]] = []
-        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
-            exit_code = self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=2)
-        self.assertEqual(0, exit_code)
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(shas=("abc123", "def456"), states=("FAILURE", "SUCCESS"))):
+            self.assertEqual(0, self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=2))
 
     def test_gh_error_does_not_exit_zero(self):
         # subprocess.run returns non-zero for the gh pr checks call.
-        import json as _json
-
-        def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
-            if cmd[:3] == ["gh", "pr", "view"]:
-                has_is_merged = "isMerged" in cmd
-                has_head_ref = "headRefOid" in cmd
-                if has_is_merged:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
-                if has_head_ref:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
-            if cmd[:3] == ["gh", "pr", "checks"]:
-                # gh error — non-zero return code
-                return mock.MagicMock(returncode=1, stdout="", stderr="rate limit exceeded")
-            return mock.MagicMock(returncode=1, stdout="", stderr="error")
-
-        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
-            exit_code = self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1)
-        self.assertEqual(1, exit_code)
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(check_rc=1, check_stderr="rate limit exceeded")):
+            self.assertEqual(1, self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1))
 
     def test_closed_pr_not_merged_exits_non_zero(self):
         # PR is closed but not merged -- _is_merged returns False.
-        # Checks include a PENDING-like state so classification is not GREEN.
-        checks: list[dict] = [{"name": "ci", "state": "PENDING", "bucket": ""}, ]
-        exit_code = self._run_main(checks=checks, is_merged=False)
-        self.assertEqual(1, exit_code)
+        self.assertEqual(1, self._run_main(checks=[{"name": "ci", "state": "PENDING", "bucket": ""}], is_merged=False))
 
     def test_until_merged_exits_zero_after_merge(self):
         # First poll: not merged. Second poll: merged -> exit 0.
-        import json as _json
-
-        calls = [False, True]
-
-        def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
-            if cmd[:3] == ["gh", "pr", "view"]:
-                if "isMerged" in cmd:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": calls.pop()}), stderr="")
-                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
-            if cmd[:3] == ["gh", "pr", "checks"]:
-                return mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": ""}]), stderr="")
-            return mock.MagicMock(returncode=1, stdout="", stderr="error")
-
-        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
-            exit_code = self.wpc.main(["--pr", "42", "--until-merged"], _sleep=lambda n: None, _max_polls=3)
-        self.assertEqual(0, exit_code)
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(states=("SUCCESS",), merged=(True, False))):
+            self.assertEqual(0, self.wpc.main(["--pr", "42", "--until-merged"], _sleep=lambda n: None, _max_polls=3))
 
     def test_until_merged_exits_non_zero_when_timeout(self):
-        checks: list[dict] = [{"name": "ci", "state": "FAILURE", "bucket": ""}]
-        exit_code = self._run_main(checks=checks, is_merged=False, until_merged=True, max_polls=1)
-        self.assertEqual(1, exit_code)
+        self.assertEqual(1, self._run_main(checks=[{"name": "ci", "state": "FAILURE", "bucket": ""}], is_merged=False, until_merged=True, max_polls=1))
 
     def test_digest_prints_on_first_green(self):
-        import json as _json
-
-        def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
-            if cmd[:3] == ["gh", "pr", "view"]:
-                if "isMerged" in cmd:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
-                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
-            if cmd[:3] == ["gh", "pr", "checks"]:
-                return mock.MagicMock(returncode=0, stdout=_json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": ""}]), stderr="")
-            return mock.MagicMock(returncode=1, stdout="", stderr="error")
-
-        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
-            with mock.patch("watch_pr_checks.sys.stdout") as mock_stdout:
-                self.wpc.main(["--pr", "42", "--digest"], _sleep=lambda n: None, _max_polls=1)
-
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(states=("SUCCESS",))), mock.patch("watch_pr_checks.sys.stdout") as mock_stdout:
+            self.wpc.main(["--pr", "42", "--digest"], _sleep=lambda n: None, _max_polls=1)
         output = "".join(str(call[0][0]) for call in mock_stdout.write.call_args_list)
         self.assertIn("GREEN", output)
         self.assertIn("abc123", output)
 
     def test_no_second_json_appended(self):
         """_gh_json must not append a second --json flag."""
-        import json as _json
-
         captured_cmds: list[list[str]] = []
-
-        def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
-            captured_cmds.append(list(cmd))
-            if cmd[:3] == ["gh", "pr", "view"]:
-                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
-            if cmd[:3] == ["gh", "pr", "checks"]:
-                return mock.MagicMock(returncode=0, stdout=_json.dumps([]), stderr="")
-            return mock.MagicMock(returncode=1, stdout="", stderr="error")
-
-        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(recorded=captured_cmds)):
             self.wpc.main(["--pr", "42"], _sleep=lambda n: None, _max_polls=1)
-
-        # Check that no command has --json appearing twice consecutively.
         for cmd in captured_cmds:
-            json_indices = [i for i, a in enumerate(cmd) if a == "--json"]
-            for idx in json_indices:
-                next_arg = cmd[idx + 1] if idx + 1 < len(cmd) else ""
-                self.assertNotEqual(next_arg, "--json", f"--json appended twice in command: {cmd}")
+            for idx in [i for i, a in enumerate(cmd) if a == "--json"]:
+                self.assertNotEqual(cmd[idx + 1] if idx + 1 < len(cmd) else "", "--json", f"--json appended twice in command: {cmd}")
 
     def test_interval_le_zero_raises_value_error(self):
         with self.assertRaises(ValueError):
@@ -1162,41 +737,17 @@ class WatchPrChecksTests(unittest.TestCase):
 
     def test_one_poll_no_sleep_network(self):
         """Verify the loop uses injected sleep and poll cap, no real network."""
-        import json as _json
-
         poll_count = [0]
-
-        def counting_sleep(n):
-            poll_count[0] += 1
-
-        checks = [{"name": "ci", "state": "FAILURE", "bucket": ""}]
-
-        def fake_subprocess_run(cmd, *, capture_output=False, text=False, timeout=None):
-            if cmd[:3] == ["gh", "pr", "view"]:
-                if "isMerged" in cmd:
-                    return mock.MagicMock(returncode=0, stdout=_json.dumps({"isMerged": False}), stderr="")
-                return mock.MagicMock(returncode=0, stdout=_json.dumps({"headRefOid": "abc123"}), stderr="")
-            if cmd[:3] == ["gh", "pr", "checks"]:
-                return mock.MagicMock(returncode=0, stdout=_json.dumps(checks), stderr="")
-            return mock.MagicMock(returncode=1, stdout="", stderr="error")
-
-        with mock.patch("watch_pr_checks.subprocess.run", side_effect=fake_subprocess_run):
-            exit_code = self.wpc.main(["--pr", "42"], _sleep=counting_sleep, _max_polls=1)
+        with mock.patch("watch_pr_checks.subprocess.run", side_effect=self._fake_gh(states=("FAILURE",))):
+            exit_code = self.wpc.main(["--pr", "42"], _sleep=lambda n: poll_count.__setitem__(0, poll_count[0] + 1), _max_polls=1)
         self.assertEqual(1, exit_code)
-        # sleep should have been called once after the non-green poll before loop ends
         self.assertEqual(poll_count[0], 1)
 
     def test_overlay_pre_push_hoists_docs_drift_when_paths_omitted(self):
-        spec = importlib.util.spec_from_file_location("ce_opp_855", ROOT / "scripts/ci/overlay_pre_push.py")
-        opp = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(opp)
+        opp = load_module("ce_opp_855", ROOT / "scripts/ci/overlay_pre_push.py", register=False)
         with _TD() as td:
             root = Path(td)
-            with mock.patch.object(opp, "_offline_cached", return_value=[]), mock.patch.object(
-                opp, "client_name_scrub_failures", return_value=[]
-            ), mock.patch.object(opp, "_upstream_changed_paths", return_value=["harness/runtime/foo.py"]) as up_mock, mock.patch.object(
-                opp, "_docs_drift_failures", return_value=["docs_drift: unregistered env"]
-            ) as drift_mock:
+            with mock.patch.object(opp, "_offline_cached", return_value=[]), mock.patch.object(opp, "client_name_scrub_failures", return_value=[]), mock.patch.object(opp, "_upstream_changed_paths", return_value=["harness/runtime/foo.py"]) as up_mock, mock.patch.object(opp, "_docs_drift_failures", return_value=["docs_drift: unregistered env"]) as drift_mock:
                 failures = opp.overlay_pre_push_failures(root, None)
         up_mock.assert_called_once_with(root)
         drift_mock.assert_called_once_with(root, ["harness/runtime/foo.py"])
@@ -1208,21 +759,9 @@ class WatchPrChecksTests(unittest.TestCase):
         with _TD() as td:
             root = Path(td)
             waiver = root / ".chaos-engine-state" / "pr-check-waiver.json"
-            waiver.parent.mkdir(parents=True)
-            waiver.write_text(
-                _json.dumps(
-                    {
-                        "headRefOid": "abc123",
-                        "prNumber": 77,
-                        "reason": "owner macOS timeout override",
-                        "ownerApproved": True,
-                        "checks": ["macos-runner"],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            chk = {"name": "macos-runner", "isRequired": False}
-            other_chk = {"name": "linux-grid", "isRequired": False}
+            _mk(waiver.parent)
+            _wt(waiver, _json.dumps({"headRefOid": "abc123", "prNumber": 77, "reason": "owner macOS timeout override", "ownerApproved": True, "checks": ["macos-runner"]}))
+            chk, other_chk = {"name": "macos-runner", "isRequired": False}, {"name": "linux-grid", "isRequired": False}
             state_dir = str(root / ".chaos-engine-state")
             self.assertTrue(gp._pr_check_waived(chk, {"headRefOid": "abc123", "number": 77, "stateDir": state_dir}))
             self.assertFalse(gp._pr_check_waived(chk, {"headRefOid": "def456", "number": 77, "stateDir": state_dir}))

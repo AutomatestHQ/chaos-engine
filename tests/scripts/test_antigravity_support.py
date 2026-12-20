@@ -1032,6 +1032,43 @@ class AntigravitySupportTests(unittest.TestCase):
             self.assertFalse((project / ".cursor" / "hooks.json").exists())
             self.assertFalse((project / ".opencode" / "plugins" / "chaos-engine" / "index.js").exists())
 
+    def test_1033_antigravity_pretooluse_lineage_via_event_and_env(self):
+        with _TD() as temporary:
+            repo = Path(temporary) / "proj"
+            (repo / ".git").mkdir(parents=True)
+            (repo / ".chaos-engine").mkdir()
+            (repo / ".chaos-engine-state").mkdir(exist_ok=True)
+            (repo / ".chaos-engine-state" / "user-link.json").write_text(json.dumps({"scope": "user", "payload": str(ROOT / "harness")}), encoding="utf-8")
+            script = repo / "scripts" / "ci" / "sync_ce_ui.py"
+            script.parent.mkdir(parents=True)
+            script.write_text('from pathlib import Path\ndef w(p):\n    Path(p).write_text("x")\n', encoding="utf-8")
+            dg = _load("ce_1033_dg", ROOT / "harness" / "hooks" / "delegation_gate.py")
+            dg.set_execution_mode(repo, "orchestrated")
+            import time
+            sp = dg.receipt_path(repo, "agy-root-1033")
+            sp.parent.mkdir(parents=True, exist_ok=True)
+            sp.write_text(json.dumps({"rung": "paid", "effort": "low", "free": "unreachable-declined", "why": "t", "tier": "cheapest", "brief_ok": True, "root": repo.as_posix(), "recorded_at": time.time()}), encoding="utf-8")
+            base_env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_")}
+            base_env["HOME"] = str(Path(temporary) / "home")
+            Path(base_env["HOME"]).mkdir()
+            base_env["XDG_DATA_HOME"] = str(Path(temporary) / "xdg")
+            Path(base_env["XDG_DATA_HOME"]).mkdir()
+            cmd = f"python3 {script}"
+            for label, payload, extra_env, expect in (
+                ("event_root", {"conversationId": "agy-child-1033", "rootConversationId": "agy-root-1033"}, {}, "allow"),
+                ("env_root", {"conversationId": "agy-child-1033"}, {"ANTIGRAVITY_CONVERSATION_ID": "agy-child-1033", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-root-1033"}, "allow"),
+                ("self_root_denied", {"conversationId": "agy-root-1033", "rootConversationId": "agy-root-1033"}, {}, "deny"),
+                ("spoof_no_conv_denied", {"conversationId": "agy-other-1033"}, {"ANTIGRAVITY_CONVERSATION_ID": "agy-child-1033", "ANTIGRAVITY_ROOT_CONVERSATION_ID": "agy-root-1033"}, "deny"),
+            ):
+                with self.subTest(label):
+                    hook_in = json.dumps({"hookEventName": "PreToolUse", "cwd": str(repo), "toolCall": {"id": f"t-{label}", "name": "run_command", "args": {"CommandLine": cmd}}, **payload})
+                    res = subprocess.run([sys.executable, str(ROOT / "harness" / "hooks" / "launch.py"), "antigravity", "PreToolUse", "--layer", "user"], input=hook_in, cwd=repo, env={**base_env, **extra_env}, capture_output=True, text=True, check=False)
+                    self.assertEqual(0, res.returncode, res.stderr)
+                    doc = json.loads(res.stdout)
+                    self.assertEqual(expect, doc["decision"], res.stdout)
+                    if expect == "deny":
+                        self.assertIn("delegation ladder:", doc.get("reason", ""), doc)
+
 
 if __name__ == "__main__":
     unittest.main()

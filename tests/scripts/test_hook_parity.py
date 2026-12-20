@@ -1594,6 +1594,18 @@ class HookPathIssueTests(unittest.TestCase):
         src = (ROOT / "scripts" / "ci" / "hook_latency.py").read_text(encoding="utf-8")
         self.assertIn('row["p50"] > budget["p50"] or row["p95"] > budget["p95"]', src)
 
+    def test_1033_event_parent_session_id_root_lineage_and_fail_closed(self):
+        fn = self.guard._event_parent_session_id
+        self.assertEqual("root-1", fn({"conversationId": "child-1", "rootConversationId": "root-1"}))
+        self.assertEqual("root-1", fn({"conversation_id": "child-1", "root_conversation_id": "root-1"}))
+        self.assertEqual("root-1", fn({"session_id": "child-1", "root_conversation_id": "root-1"}))
+        self.assertEqual("", fn({"conversationId": "root-1", "rootConversationId": "root-1"}))
+        self.assertEqual("", fn({"rootConversationId": "root-1"}))
+        self.assertEqual("", fn({"session_id": "root-1", "conversationId": "child-1", "rootConversationId": "root-1"}))
+        self.assertEqual("", fn({"conversationId": "root-1", "parent_session_id": "root-1"}))
+        self.assertEqual("", fn({"conversationId": "child-1", "rootConversationId": 123}))
+        self.assertEqual("parent-1", fn({"parent_session_id": "parent-1"}))
+
 
 if __name__ == "__main__":
     unittest.main()
