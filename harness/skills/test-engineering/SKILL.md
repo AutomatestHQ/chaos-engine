@@ -28,6 +28,7 @@ Hub. One spoke or L2 reference.
 |Mindmap/JUnit|[domain-mindmap.md](references/domain-mindmap.md)|
 |Legacy/parity|[characterization-and-parity.md](references/characterization-and-parity.md)|
 |Traffic/HAR|[traffic-to-spec.md](references/traffic-to-spec.md)|
+|ECR|[exploratory](references/exploratory-persona-ecr.md)|
 
 Elsewhere: [test-design.md](../../references/test-design.md) · [tdd](../../references/execution-workflows.md#tdd) · [tdd-failure-modes](../../references/workflows/11-tdd.md#tdd-failure-modes) · [static-analysis](../../references/workflows/11-tdd.md#static-analysis-action_required-gate) · [complexity](../../references/complexity-gate.md) · `profiles/ai-sut/README.md`
 
