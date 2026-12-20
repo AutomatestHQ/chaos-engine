@@ -1341,11 +1341,11 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
     data_dir = str(_harness_user_data_dir().resolve()).replace("\\", "/").rstrip("/").casefold()
     si_mod = _identity_runtime_mod("session_identity")
     state_dir = str(si_mod.default_state_dir(os.environ).resolve()).replace("\\", "/").rstrip("/").casefold() if si_mod is not None else ""
-    protected_markers = (
-        "hooks.disabled", "user-receipt.json", "identity-policy.json", "/.cursor/hooks.json", "/.grok/hooks/",
-        "/.claude/settings.json", "/.codex/hooks.json", "/.gemini/settings.json", "/.gemini/config/hooks.json",
-        "/.copilot/hooks/", "/.github/hooks/chaos-engine.json", "/.opencode/plugins/", "/.config/opencode/plugins/chaos-engine", "/.agents/hooks.json", "/.chaos-engine/hooks/",
-    )
+    protected_markers = ("hooks.disabled", "user-receipt.json", "identity-policy.json", "/.cursor/hooks.json", "/.grok/hooks/", "/.claude/settings.json", "/.codex/hooks.json", "/.gemini/settings.json", "/.gemini/config/hooks.json", "/.copilot/hooks/", "/.github/hooks/chaos-engine.json", "/.opencode/plugins/", "/.config/opencode/plugins/chaos-engine", "/.agents/hooks.json", "/.chaos-engine/hooks/")
+    _ssg_p = Path(__file__).resolve().parent / "_secret_sandbox_guard.py"
+    _ssg = _ce_load_optional("_ce_secret_sandbox_guard", _ssg_p)  # Governance-Approved: #1019
+    if _ssg is None and _ssg_p.is_file(): return "Secret/sandbox guard failed to load (fail-closed); repair _secret_sandbox_guard.py."
+    if _ssg is not None and (sr := _ssg.indirect_secret_read_reason(tool_name, tool_input, raw_commands)): return sr
     if isinstance(tool_input, dict):
         try:
             payload = _kernel.extract_file_payload(tool_name, tool_input)
@@ -1353,13 +1353,12 @@ def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands:
             if payload.kind == "patch" and isinstance(payload.patch, str):
                 candidates.extend(m.group(1).strip() for m in re.finditer(r"(?m)^(?:\*\*\* (?:Update|Add|Delete) File:|\*\*\* Move to:|\+\+\+ b/|--- a/)\s*(.+)$", payload.patch))
             for raw_p in candidates:
+                if _ssg is not None and (sd := _ssg.sandbox_downgrade_reason(raw_p, tool_input)):
+                    return sd
                 p = Path(os.path.expanduser(raw_p))
                 abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").casefold()
                 if abs_p == data_dir or abs_p.startswith(data_dir + "/") or (state_dir and abs_p == f"{state_dir}/identity-policy.json") or any(m in abs_p for m in protected_markers):
-                    return (
-                        f"Refusing agent write to ChaosEngine hook config, data folder, or sentinel (path: {raw_p}); "
-                        "use chaosengine-harness CLI or edit outside the agent."
-                    )
+                    return f"Refusing agent write to ChaosEngine hook config, data folder, or sentinel (path: {raw_p}); use chaosengine-harness CLI or edit outside the agent."  # Governance-Approved: #1019
         except Exception:
             pass
     for raw_cmd in raw_commands:

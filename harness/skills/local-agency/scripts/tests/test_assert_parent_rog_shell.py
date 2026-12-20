@@ -17,11 +17,16 @@ def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
+    _had = spec.name in sys.modules
+    _prev = sys.modules.get(spec.name)
     sys.modules[spec.name] = mod
     try:
         spec.loader.exec_module(mod)
-    except Exception:
-        sys.modules.pop(spec.name, None)
+    except BaseException:
+        if _had:
+            sys.modules[spec.name] = _prev
+        else:
+            sys.modules.pop(spec.name, None)
         raise
     return mod
 

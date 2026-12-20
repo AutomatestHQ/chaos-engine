@@ -26,13 +26,18 @@ if _PKG not in sys.modules:
         raise ImportError(_INIT)
     _MODULE = importlib.util.module_from_spec(_SPEC)
     _MODULE.__path__ = [str(_PKG_DIR)]
+    _had = _PKG in sys.modules
+    _prev = sys.modules.get(_PKG)
     sys.modules[_PKG] = _MODULE
     try:
         _SPEC.loader.exec_module(_MODULE)
-    except Exception:
-        sys.modules.pop(_PKG, None)
+    except BaseException:
+        if _had:
+            sys.modules[_PKG] = _prev
+        else:
+            sys.modules.pop(_PKG, None)
         raise
-    del _INIT, _SPEC, _MODULE
+    del _INIT, _SPEC, _MODULE, _had, _prev
 
 try:
     _PARSER = importlib.import_module(f"{_PKG}.parser")

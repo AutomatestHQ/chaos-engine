@@ -266,3 +266,140 @@ def python_source_mutates_files(source: str) -> bool:
             if attr in _OS_SHUTIL_MUTATE and mod_name in {"os", "shutil"}:
                 return True
     return False
+
+
+_REFLECTION_NAMES = frozenset({
+    "__doc__", "__dict__", "__code__", "__globals__", "func_doc", "func_globals",
+    "getdoc", "get_docstring", "getsource", "getsourcelines", "getmembers",
+    "inspect", "currentframe", "stack", "_getframe", "attrgetter", "importlib",
+    "co_consts", "f_globals", "f_locals", "f_code", "f_builtins",
+    "gi_frame", "gi_code", "cr_frame", "cr_code",
+    "format", "format_map", "pydoc", "dis",
+    "eval", "exec", "compile", "__import__", "setattr", "getattr",
+    "__getattribute__", "globals", "locals", "vars",
+})
+_READONLY_CI_SCRIPTS = frozenset({
+    ("scripts", "ci", "check_repo_hygiene.py"),
+    ("scripts", "ci", "docs_drift.py"),
+})
+_FLAG_CHECK_CI_SCRIPTS = frozenset({
+    ("scripts", "ci", "build_bootstrap.py"),
+    ("scripts", "ci", "sync_ce_ui.py"),
+    ("harness", "runtime", "harness_map.py"),
+    ("harness", "runtime", "harness_index.py"),
+})
+_NO_WRITE_CI_SCRIPTS = frozenset({
+    ("scripts", "ci", "validate_chaos_engine_readme.py"),
+    ("scripts", "ci", "validate_skills.py"),
+})
+_SAFE_READONLY_FLAGS = frozenset({
+    "--check", "--all", "--json", "--quiet", "-q", "--verbose", "-v",
+    "--help", "-h", "--schedule-core", "--single-agent",
+    "--include-untracked", "--host-parity", "--markdown", "--links",
+    "--mermaid", "--render",
+})
+
+
+def antigravity_parent_session_id(session_id: str = "") -> str:
+    """Return Antigravity rootConversationId when env metadata proves subagent lineage (#1021)."""
+    import json
+
+    raw_meta = os.environ.get("ANTIGRAVITY_SOURCE_METADATA", "").strip()
+    if not raw_meta:
+        return ""
+    try:
+        meta = json.loads(raw_meta)
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(meta, dict):
+        return ""
+    conv = str(meta.get("conversationId") or "").strip()
+    root_conv = str(meta.get("rootConversationId") or "").strip()
+    if not conv or not root_conv or conv == root_conv:
+        return ""
+    cur = str(session_id or "").strip()
+    if cur and cur != conv:
+        return ""
+    return root_conv
+
+
+def _is_chaos_engine_repo(root: Path) -> bool:
+    return (
+        (root / "harness" / "manifests" / "harness-index.json").is_file()
+        and (root / "scripts" / "ci" / "agent_harness_parity.json").is_file()
+    )
+
+
+def is_readonly_ci_script_call(resolved_script: Path, trailing_args: list[str], root: Path) -> bool:
+    """Allow known ChaosEngine CI validators only in strictly read-only mode (#1021)."""
+    try:
+        if not _is_chaos_engine_repo(root):
+            return False
+        rel = resolved_script.resolve().relative_to(root.resolve()).parts
+    except (ValueError, OSError):
+        return False
+    args = [str(a).strip() for a in trailing_args if str(a).strip()]
+    for arg in args:
+        flag = arg.split("=", 1)[0]
+        if flag.startswith("-") and flag not in _SAFE_READONLY_FLAGS:
+            # Reject argparse prefix abbreviations such as --wr/--wri/--writ and unknown flags.
+            return False
+    arg_set = set(args)
+    if rel in _READONLY_CI_SCRIPTS or rel in _NO_WRITE_CI_SCRIPTS:
+        return True
+    if rel in _FLAG_CHECK_CI_SCRIPTS:
+        return "--check" in arg_set
+    return False
+
+
+def has_reflection_primitive(tree) -> bool:
+    """True when AST references docstring/reflection primitives that can read masked literals."""
+    import ast
+
+    def _const_str(node) -> str | None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            left = _const_str(node.left)
+            right = _const_str(node.right)
+            if left is not None and right is not None:
+                return left + right
+        return None
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in _REFLECTION_NAMES:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr in _REFLECTION_NAMES:
+            return True
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            joined = _const_str(node)
+            if joined and any(k in joined for k in ("__doc__", "__dict__", "__globals__", "__code__")):
+                return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if any(k in node.value for k in ("__doc__", "__dict__", "__globals__", "__code__")):
+                return True
+    return False
+
+
+def non_target_literal_ids(tree) -> set[int]:
+    """Return AST node ids of module/function/class docstrings only when reflection-free (#1021)."""
+    import ast
+
+    if tree is None or has_reflection_primitive(tree):
+        return set()
+    ids: set[int] = set()
+
+    def _mark_docstring(body) -> None:
+        if (
+            body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            ids.add(id(body[0].value))
+
+    _mark_docstring(getattr(tree, "body", ()))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _mark_docstring(node.body)
+    return ids

@@ -153,3 +153,8 @@ Optional `addons/artcraft-suite/` ships `scripts/artcraft_ctl.py` (stdlib Python
 
 - **NVIDIA/AutoFA** (commit-invariant causal signatures, fault-side attribution, tri-state clause verdicts, self-patch integrity checks, claim-hash invalidation, dev-vs-heldout exposure gating, anti-proxy linting, and pure-stdlib yield statistics; ideas only, zero code copied; pinned commit `1a9ed0615a1332d5e04207470510a020c60cd4c6`, studied 2026-12-19) — `CC-BY-4.0 AND Apache-2.0`, Copyright 2026 NVIDIA Corporation & Affiliates (`https://github.com/NVIDIA/AutoFA`).
 - **Scale AI interaction taxonomy (`arXiv:2607.28802`)** (memory-edge fault mode taxonomy; ideas only, zero code copied; Harsh Raj et al.) — `CC-BY-4.0`.
+
+## Clean-Room Agent Harness Study (ideas only)
+
+- **Anthropic `claude.dev/blog` engineering series** (anti-hobble prompt auditing, truthful wall-clock pacing & low-token-budget suppression, honest verifier convergence, and indirect `.env*`/sandbox pre-guards; ideas only, zero prose or code copied; studied 2026-12-19) — © 2026 Anthropic PBC.
+- **`anthropics/skills` (`skills/claude-api`)** (audit & held-out hillclimb evaluation concepts; ideas only, zero files vendored; pinned commit `c82f95bc9d46711013adb11f692bcd915f559ce0`) — `Apache-2.0`.

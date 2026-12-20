@@ -1563,3 +1563,53 @@ def test_delegation_env_session_id_strict_scope() -> None:
     with mock.patch.object(GATE, "_session_identity_dg", return_value=None), mock.patch.object(sys, "stderr", err):
         assert GATE._env_session_id() == ""
     assert err.getvalue() == "warning: session_identity.py unavailable; session scope unset\n"
+
+
+def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".chaos-engine").mkdir()
+    (repo / "scripts" / "ci").mkdir(parents=True)
+    for name in ("build_bootstrap.py", "check_repo_hygiene.py", "validate_chaos_engine_readme.py"):
+        _wt(
+            repo / "scripts" / "ci" / name,
+            '"""Refresh src/app.py metadata."""\nfrom pathlib import Path\n'
+            'if False:\n    raise SystemExit("src/app.py missing")\nPath("docs/source-inventory.md").write_text("ok")\n',
+        )
+    (repo / "harness" / "runtime").mkdir(parents=True)
+    (repo / "harness" / "manifests").mkdir(parents=True)
+    _wt(repo / "harness" / "manifests" / "harness-index.json", "{}\n")
+    _wt(repo / "scripts" / "ci" / "agent_harness_parity.json", '{"hosts": []}\n')
+    _wt(repo / "harness" / "runtime" / "harness_map.py", '"""Write src/map.md."""\nfrom pathlib import Path\nPath("src/map.md").write_text("x")\n')
+    GATE.set_execution_mode(repo, "orchestrate-only")
+    for cmd in (
+        f"python3 {repo}/scripts/ci/build_bootstrap.py --check",
+        f"python3 {repo}/scripts/ci/check_repo_hygiene.py",
+        f"python3 {repo}/scripts/ci/validate_chaos_engine_readme.py",
+        f"python3 {repo}/harness/runtime/harness_map.py --check",
+    ):
+        assert GATE.writer_block("run_terminal_command", {}, (cmd,), repo, now=1_000.0) is None, cmd
+    # argparse prefix abbreviation (--wr) must stay blocked
+    assert GATE.writer_block("run_terminal_command", {}, (f"python3 {repo}/scripts/ci/validate_chaos_engine_readme.py --wr",), repo, now=1_000.0) is not None
+    # Reflection-free script with docstring path must not false-positive; raise dataflow stays caught
+    refl_free = '"""Mentions src/app.py."""\nfrom pathlib import Path\ndef f(p):\n    Path(p).write_text("x")\n'
+    assert GATE._script_product_paths(refl_free, repo) == []
+    raise_flow = 'from pathlib import Path\ntry:\n    raise ValueError("src/secret.py")\nexcept ValueError as e:\n    Path(str(e)).write_text("x")\n'
+    assert any(p.endswith("src/secret.py") for p in GATE._script_product_paths(raise_flow, repo))
+    fmt_flow = 'from pathlib import Path\ndef f():\n    """src/doc_bypass.py"""\nPath("".join(["{0.__do", "c__}"]).format(f)).write_text("x")\n'
+    assert any(p.endswith("src/doc_bypass.py") for p in GATE._script_product_paths(fmt_flow, repo))
+    # Non-ChaosEngine repo must not inherit CI validator exemptions
+    foreign = tmp_path / "foreign"
+    (foreign / ".git").mkdir(parents=True)
+    (foreign / "scripts" / "ci").mkdir(parents=True)
+    _wt(foreign / "scripts" / "ci" / "check_repo_hygiene.py", "print(1)\n")
+    assert GATE._prompt_ast().is_readonly_ci_script_call(foreign / "scripts" / "ci" / "check_repo_hygiene.py", [], foreign) is False
+    # Antigravity subagent lineage inherits parent rung=paid receipt
+    parent_sid, child_sid = "agy-parent-1", "agy-child-1"
+    meta = json.dumps({"conversationId": child_sid, "rootConversationId": parent_sid})
+    sp = GATE.receipt_path(repo, parent_sid)
+    sp.parent.mkdir(parents=True, exist_ok=True)
+    _wt(sp, json.dumps({"rung": "paid", "effort": "low", "free": "unreachable-declined", "why": "test", "tier": "cheapest", "brief_ok": True, "root": repo.as_posix(), "recorded_at": 1_000.0}))
+    with mock.patch.dict(os.environ, {"ANTIGRAVITY_SOURCE_METADATA": meta}):
+        assert GATE._has_subagent_lineage(child_sid) is True
+        assert GATE.writer_block("run_terminal_command", {}, (f"python3 {repo}/scripts/ci/build_bootstrap.py",), repo, session_id=child_sid, now=1_001.0) is None

@@ -263,6 +263,98 @@ def rollback(archive_id: str, *, project: Path | None = None) -> dict[str, Any]:
     return {"path": str(destination), "archiveCount": len(document["archive"])}
 
 
+def split_eval_tasks(tasks: list[dict[str, Any]], *, train_ratio: float = 0.70) -> dict[str, list[dict[str, Any]]]:
+    """Deterministic SHA-256 stratified train/held_out split without RNG drift (#1019 Slice 4)."""
+    if not (0.0 < train_ratio < 1.0):
+        raise ValueError("train_ratio must be strictly between 0 and 1")
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for task in tasks:
+        key = f"{task.get('set', 'default')}:{task.get('area', 'general')}"
+        buckets.setdefault(key, []).append(task)
+    train: list[dict[str, Any]] = []
+    held_out: list[dict[str, Any]] = []
+    for key in sorted(buckets):
+        ranked = sorted(
+            buckets[key],
+            key=lambda item: hashlib.sha256(f"{key}:{item.get('id', '')}".encode("utf-8")).hexdigest(),
+        )
+        if len(ranked) == 1:
+            train.extend(ranked)
+            continue
+        cut = max(1, min(len(ranked) - 1, round(len(ranked) * train_ratio)))
+        train.extend(ranked[:cut])
+        held_out.extend(ranked[cut:])
+    return {"train": train, "held_out": held_out}
+
+
+def evaluate_holdout_gate(
+    candidate: dict[str, Any],
+    baseline: dict[str, Any],
+    *,
+    consecutive_stalls: int = 0,
+    archive_id: str | None = None,
+    project: Path | None = None,
+) -> dict[str, Any]:
+    """Guard self_modify against held-out regression, grader flake, saturation, and stalls (#1019 Slice 4)."""
+    import math
+
+    c_train = float(candidate.get("train_score", 0.0))
+    b_train = float(baseline.get("train_score", 0.0))
+    c_hold = float(candidate.get("held_out_score", 0.0))
+    b_hold = float(baseline.get("held_out_score", 0.0))
+    warnings: list[str] = []
+    reasons: list[str] = []
+    if not all(math.isfinite(v) for v in (c_train, b_train, c_hold, b_hold)):
+        reasons.append("nonfinite_score")
+    overfit = math.isfinite(c_train) and math.isfinite(b_train) and math.isfinite(c_hold) and math.isfinite(b_hold) and c_train > b_train and c_hold < b_hold
+    if overfit:
+        reasons.append("overfit_rejected")
+    if c_train < b_train:
+        reasons.append("train_regressed")
+    if c_hold < b_hold and not overfit:
+        reasons.append("held_out_regressed")
+    if "grader_run_1" in candidate and "grader_run_2" in candidate and candidate["grader_run_1"] != candidate["grader_run_2"]:
+        reasons.append("grader_nondeterministic")
+    if all(math.isfinite(v) for v in (c_hold, c_train)) and c_hold >= 0.95 and c_train >= 0.95:
+        warnings.append("headroom_saturated")
+    if consecutive_stalls >= 3:
+        warnings.append("stalled_root_cause_reflection")
+    ci = None
+    if isinstance(candidate.get("held_out_passed"), int) and isinstance(candidate.get("held_out_total"), int):
+        ys_path = Path(__file__).resolve().with_name("yield_stats.py")
+        if ys_path.is_file():
+            import importlib.util
+            import sys
+
+            spec = importlib.util.spec_from_file_location("_ce_ys_sm", ys_path)
+            if spec and spec.loader:
+                ys = importlib.util.module_from_spec(spec)
+                _had = spec.name in sys.modules
+                _prev = sys.modules.get(spec.name)
+                sys.modules[spec.name] = ys
+                try:
+                    spec.loader.exec_module(ys)
+                except BaseException:
+                    if _had:
+                        sys.modules[spec.name] = _prev
+                    else:
+                        sys.modules.pop(spec.name, None)
+                    raise
+                if hasattr(ys, "wilson_interval") and candidate["held_out_total"] > 0:
+                    ci = list(ys.wilson_interval(candidate["held_out_passed"], candidate["held_out_total"]))
+    rolled_back = False
+    if overfit and archive_id:
+        rollback(archive_id, project=project)
+        rolled_back = True
+    return {
+        "accepted": not reasons,
+        "reasons": reasons,
+        "warnings": warnings,
+        "rolledBack": rolled_back,
+        "heldOutCi": ci,
+    }
+
+
 def summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     candidates = [row for row in document.get("candidates") or [] if isinstance(row, dict)]

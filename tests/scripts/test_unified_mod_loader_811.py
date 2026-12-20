@@ -120,8 +120,17 @@ def test_bare_exec_module_ast_check_811(tmp_path: Path) -> None:
         "def load(p):\n"
         "    s = importlib.util.spec_from_file_location('x', p)\n"
         "    m = importlib.util.module_from_spec(s)\n"
+        "    _had = s.name in sys.modules\n"
+        "    _prev = sys.modules.get(s.name)\n"
         "    sys.modules[s.name] = m\n"
-        "    s.loader.exec_module(m)\n"
+        "    try:\n"
+        "        s.loader.exec_module(m)\n"
+        "    except BaseException:\n"
+        "        if _had:\n"
+        "            sys.modules[s.name] = _prev\n"
+        "        else:\n"
+        "            sys.modules.pop(s.name, None)\n"
+        "        raise\n"
         "    return m\n",
         encoding="utf-8",
     )
@@ -149,8 +158,17 @@ def test_bare_exec_module_ast_check_811(tmp_path: Path) -> None:
         "def load(p):\n"
         "    s = importlib.util.spec_from_file_location('x', p)\n"
         "    m = importlib.util.module_from_spec(s)\n"
+        "    _had = s.name in _sys.modules\n"
+        "    _prev = _sys.modules.get(s.name)\n"
         "    _sys.modules.setdefault(s.name, m)\n"
-        "    s.loader.exec_module(m)\n"
+        "    try:\n"
+        "        s.loader.exec_module(m)\n"
+        "    except BaseException:\n"
+        "        if _had:\n"
+        "            _sys.modules[s.name] = _prev\n"
+        "        else:\n"
+        "            _sys.modules.pop(s.name, None)\n"
+        "        raise\n"
         "    return m\n",
         encoding="utf-8",
     )

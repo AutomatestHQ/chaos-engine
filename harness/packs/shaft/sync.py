@@ -32,8 +32,17 @@ def _load_detect():
     if spec is None or spec.loader is None:
         raise ImportError(f"CE-INSTALL-FAILED: missing {path}")
     module = importlib.util.module_from_spec(spec)
+    _had = spec.name in sys.modules
+    _prev = sys.modules.get(spec.name)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _had:
+            sys.modules[spec.name] = _prev
+        else:
+            sys.modules.pop(spec.name, None)
+        raise
     return module
 
 

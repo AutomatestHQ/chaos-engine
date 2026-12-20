@@ -40,6 +40,21 @@ _BUDGET_KEY_RE = re.compile(
     r"""\b(?:SIZE_CAP|BUNDLE_CAP|bundle_cap|LINE_CEILING|max_skill_listing_chars)\s*=(?!=)\s*(.+)$|"bytes"\s*:\s*(\d+)"""
 )
 _CENSUS_MARKER_RE = re.compile(r"Measured\s+census\s+(\d+)")
+_GOVERNANCE_APPROVED_RE = re.compile(r"#\s*Governance-Approved:\s*#\d+\b")
+PROTECTED_VERIFICATION_SURFACES = (
+    ".github/workflows/",
+    "harness/hooks/matchers.json",
+    "harness/hooks/guard.py",
+    "harness/hooks/guard_parts/",
+    "harness/hooks/_secret_sandbox_guard.py",
+    "harness/hooks/delegation_gate.py",
+    "harness/hooks/_causal_integrity.py",
+    "scripts/ci/check_repo_hygiene.py",
+    "scripts/ci/validate_skills.py",
+    "scripts/ci/docs_drift.py",
+    "scripts/ci/build_bootstrap.py",
+    "scripts/ci/validate_chaos_engine_readme.py",
+)
 _OCTAL_ESCAPE_RE = re.compile(r"\\[0-7]{3}")
 
 
@@ -413,6 +428,11 @@ def check_self_patch_integrity(
     hunk_added_budgets: dict[str, int | None] = {}
     hunk_removed_census: list[int] = []
     hunk_added_census: list[int] = []
+    hunk_gov_approved = False
+    hunk_triple_q: str | None = None
+    hunk_removed_lines = 0
+    hunk_added_lines = 0
+    gate_flagged = False
     budget_flagged = False
     pending_assert_lines: list[str] = []
     pending_paren_depth = 0
@@ -443,10 +463,29 @@ def check_self_patch_integrity(
                     return False
         return True
 
+    def _is_protected_gate(path: str) -> bool:
+        return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PROTECTED_VERIFICATION_SURFACES)
+
     def _flush_hunk() -> None:
-        nonlocal budget_flagged
+        nonlocal budget_flagged, gate_flagged
         _flush_pending_assert()
-        if not current_file or budget_flagged:
+        if not current_file:
+            return
+        if (
+            not gate_flagged
+            and _is_protected_gate(current_file)
+            and hunk_removed_lines > hunk_added_lines
+            and not hunk_gov_approved
+        ):
+            gate_flagged = True
+            findings.append(
+                {
+                    "code": "modified-verification-gate",
+                    "file": current_file,
+                    "detail": f"protected verification surface shrunk ({hunk_removed_lines} removed, {hunk_added_lines} added) without '# Governance-Approved: #<issue>'",
+                }
+            )
+        if budget_flagged:
             return
         loosened_pairs: list[tuple[int | None, int | None]] = []
         for key, new_val in hunk_added_budgets.items():
@@ -510,6 +549,11 @@ def check_self_patch_integrity(
             hunk_added_budgets = {}
             hunk_removed_census = []
             hunk_added_census = []
+            hunk_gov_approved = False
+            hunk_triple_q = None
+            hunk_removed_lines = 0
+            hunk_added_lines = 0
+            gate_flagged = False
             budget_flagged = False
             continue
         if line.startswith("@@"):
@@ -521,6 +565,10 @@ def check_self_patch_integrity(
             hunk_added_budgets = {}
             hunk_removed_census = []
             hunk_added_census = []
+            hunk_gov_approved = False
+            hunk_triple_q = None
+            hunk_removed_lines = 0
+            hunk_added_lines = 0
             continue
         if in_header and line.startswith("rename from "):
             renamed_from = _clean_diff_path(line[len("rename from ") :])
@@ -547,6 +595,41 @@ def check_self_patch_integrity(
         if not in_header and line.startswith("+"):
             body = line[1:]
             stripped = body.lstrip()
+            hunk_added_lines += 1
+            if current_file != "harness/hooks/_causal_integrity.py":
+                # Track multiline triple-quotes and exact backslash parity so markers in strings cannot approve.
+                in_q: str | None = hunk_triple_q
+                idx = 0
+                n_body = len(body)
+                while idx < n_body:
+                    if in_q:
+                        if body[idx : idx + len(in_q)] == in_q:
+                            bs = 0
+                            j = idx - 1
+                            while j >= 0 and body[j] == "\\":
+                                bs += 1
+                                j -= 1
+                            if bs % 2 == 0:
+                                qlen = len(in_q)
+                                in_q = None
+                                idx += qlen
+                                continue
+                        idx += 1
+                        continue
+                    if body[idx : idx + 3] in ('"""', "'''"):
+                        in_q = body[idx : idx + 3]
+                        idx += 3
+                        continue
+                    if body[idx] in ("'", '"'):
+                        in_q = body[idx]
+                        idx += 1
+                        continue
+                    if body[idx] == "#":
+                        if _GOVERNANCE_APPROVED_RE.match(body[idx:]):
+                            hunk_gov_approved = True
+                        break
+                    idx += 1
+                hunk_triple_q = in_q if in_q in ('"""', "'''") else None
             if stripped.startswith("#"):
                 cm = _CENSUS_MARKER_RE.search(stripped)
                 if cm:
@@ -587,6 +670,7 @@ def check_self_patch_integrity(
             _flush_pending_assert()
             body = line[1:]
             stripped = body.lstrip()
+            hunk_removed_lines += 1
             if stripped.startswith("#"):
                 cm = _CENSUS_MARKER_RE.search(stripped)
                 if cm:

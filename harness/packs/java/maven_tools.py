@@ -1239,8 +1239,17 @@ def probe_maven_tools_runtime(
         if spec is None or spec.loader is None:
             raise ImportError(f"mcp_policy cannot load: {path}")
         module = importlib.util.module_from_spec(spec)
+        _had = name in sys.modules
+        _prev = sys.modules.get(name)
         sys.modules[name] = module
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            if _had:
+                sys.modules[name] = _prev
+            else:
+                sys.modules.pop(name, None)
+            raise
         return module
 
     def argv_path(path: Path) -> str:

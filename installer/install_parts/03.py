@@ -886,7 +886,6 @@ def reconcile_locked_host_completion(
         return {}
     unwire_receipt_shims(project)
     wired = apply_install_host_completion(project, targets)
-    _restore_receipt_owned_shim_files(project)
     return wired
 
 

@@ -545,12 +545,50 @@ def pre_push_command(installed_root: Path, tool: str, arguments: list[str], reso
     return 0 if report.get("ok") else 1
 
 
+def _prompt_audit_paths(proj: Path) -> list[Path]:
+    paths: list[Path] = []
+    for base in (proj / "harness", proj / ".chaos-engine", proj):
+        skills = base / "skills"
+        if skills.is_dir():
+            paths.extend(sorted(skills.glob("*/SKILL.md")))
+        for rel in ("identity.md", "CLAUDE.md", "AGENTS.md"):
+            cand = base / rel
+            if cand.is_file():
+                paths.append(cand)
+        comp = base / "companions"
+        if comp.is_dir():
+            paths.extend(sorted(comp.glob("*.md")))
+    addons = proj / "addons"
+    if addons.is_dir():
+        paths.extend(sorted(addons.glob("*/skills/*/SKILL.md")))
+    seen: set[Path] = set()
+    unique: list[Path] = []
+    for p in paths:
+        rp = p.resolve()
+        if rp not in seen:
+            seen.add(rp)
+            unique.append(p)
+    return unique
+
+
 def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, shared_root, runtime_module, load_mod) -> int:
-    """Dispatch `tool.py doctor` with plan-pane last diagnostic (#903)."""
+    """Dispatch `tool.py doctor` with --prompt-audit (#1019) and plan-pane diagnostic (#903)."""
+    import json
     import subprocess
 
     raw_project, rem = resolve_proj(installed_root, arguments)
     proj = shared_root(raw_project)
+    if "--prompt-audit" in rem:
+        crot_path = runtime_module(installed_root, "context_rot.py")
+        crot = load_mod("_chaos_engine_context_rot_audit", crot_path)
+        report = crot.audit_prompt_hobbles(_prompt_audit_paths(proj), strict_ci=False)
+        if "--json" in rem:
+            print(json.dumps(report, sort_keys=True))
+        else:
+            print(f"prompt-audit: errors={report['errorCount']} warnings={report['warningCount']}")
+            for item in report["findings"]:
+                print(f"  [{item['severity']}] {item['rule']}: {item['path']} ({item['detail']})")
+        return 0 if report["ok"] else 1
     rc = 0
     for inst in (installed_root / "install.py", installed_root.parent / "installer" / "install.py"):
         if inst.is_file():

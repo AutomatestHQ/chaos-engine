@@ -455,6 +455,55 @@ def pin_reviewer_snapshot(repo: Path, sha: str, dest: Path) -> Path:
     return dest
 
 
+FINDING_TIERS = ("important", "nit", "pre_existing")
+
+
+def compute_finding_class_key(rule_id: str, file_path: str, bug_class: str) -> str:
+    """Deterministic fingerprint for suppressing closed findings across re-review rounds (#1019 Slice 3)."""
+    import hashlib
+
+    fp = str(file_path or "").replace(chr(92), "/").strip()
+    while fp.startswith("./"):
+        fp = fp[2:]
+    norm = f"{str(rule_id or '').strip().casefold()}|{fp.casefold()}|{str(bug_class or '').strip().casefold()}"
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
+
+
+def scope_rereview_round(
+    round_index: int,
+    findings: list[dict] | tuple[dict, ...],
+    *,
+    prior_reviewed_head: str = "",
+    current_head: str = "",
+    closed_keys: set[str] | frozenset[str] = frozenset(),
+) -> dict:
+    """On round 2+, scope packet to delta range and suppress closed/nit/verified pre_existing blocks (#1019 Slice 3)."""
+    delta_range = f"{prior_reviewed_head}..{current_head}" if (round_index >= 2 and prior_reviewed_head and current_head) else ""
+    blocking: list[dict] = []
+    suppressed: list[dict] = []
+    for item in findings:
+        tier = str(item.get("tier") or "important").strip().casefold()
+        if tier not in FINDING_TIERS:
+            tier = "important"
+        key = str(item.get("class_key") or compute_finding_class_key(str(item.get("rule_id") or ""), str(item.get("file") or ""), str(item.get("bug_class") or "")))
+        enriched = {**item, "tier": tier, "class_key": key}
+        if round_index >= 2 and key in closed_keys and item.get("reintroduced") is not True:
+            suppressed.append({**enriched, "suppressed_reason": "already_closed"})
+        elif round_index >= 2 and tier == "nit":
+            suppressed.append({**enriched, "suppressed_reason": "nit_non_blocking"})
+        elif round_index >= 2 and tier == "pre_existing" and item.get("verified_untouched") is True:
+            suppressed.append({**enriched, "suppressed_reason": "pre_existing_untouched"})
+        else:
+            blocking.append(enriched)
+    return {
+        "round_index": int(round_index),
+        "delta_range": delta_range,
+        "blocking": blocking,
+        "suppressed": suppressed,
+        "converged": not blocking,
+    }
+
+
 def strong_tier_review_problems(
     *,
     writer_cost_class: str | None,

@@ -24,9 +24,11 @@ BUDGET_CHARS = 400
 MAX_SEGMENT = 2000
 PRIVATE = (
     re.compile(
-        r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
+        r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|passwd|secret|token)"
         r"[A-Za-z0-9_:=./+\-]{8,}"
     ),
+    re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]{8,}"),
+    re.compile(r"(?i)(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*[\"']?[^\s\"']{4,}"),
     re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
     re.compile(r"(?i)https?://"),
     re.compile(r"`"),
@@ -159,6 +161,111 @@ def compact(project: Path | None = None, *, eval_manifest: Path | None = None) -
     document["segments"] = kept
     _save(document, project)
     return {"path": str(destination), "before": before, "after": after, "budget": BUDGET_CHARS}
+
+
+HOBBLE_RULES = (
+    ("explicit-reasoning-scaffold", "error"),
+    ("uncalibrated-effort-booster", "warn"),
+    ("mid-loop-verification-ritual", "warn"),
+    ("oversized-trigger-prose", "warn"),
+)
+_REASONING_SCAFFOLD_RE = re.compile(
+    r"(?i)(?:<\s*/?\s*(?:brainstorm|thinking)\s*>|\bthink\s+out\s+loud\b|\bwrite\s+out\s+your\s+step-by-step\s+reasoning\b)"
+)
+_EFFORT_BOOSTER_RE = re.compile(
+    r"\b(?:CRITICAL:|IMPORTANT:|YOU MUST ALWAYS|BE EXTRA CAREFUL)\b"
+)
+_MID_LOOP_RITUAL_RE = re.compile(
+    r"(?i)\b(?:double-check\s+your\s+work\s+after\s+every|re-read\s+every\s+file\s+after\s+editing)\b"
+)
+_WHEN_TO_USE_RE = re.compile(r"(?is)^##+\s*when\s+to\s+use\b.*?(?=^##+\s|\Z)", re.MULTILINE)
+_RATIONALE_RE = re.compile(r"(?i)\b(?:because|so\s+that|prevents|when)\b")
+_RULE_BLOCK_RE = re.compile(r"(?im)^(?:-\s+|\*\s+)?(?:never|always)\b.*$")
+
+
+def _strip_markdown_fences(text: str) -> str:
+    out: list[str] = []
+    fence: str | None = None
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if fence is None:
+            if stripped.startswith(("```", "~~~")):
+                fence = stripped[:3]
+                continue
+            out.append(line)
+        elif stripped.startswith(fence) and not stripped[len(fence) :].strip():
+            fence = None
+    return "\n".join(out)
+
+
+def audit_prompt_hobbles(paths: list[Path] | tuple[Path, ...], *, strict_ci: bool = False) -> dict[str, Any]:
+    """Static pure-stdlib audit for frontier-model prompt hobbles (#1019 Slice 1)."""
+    findings: list[dict[str, Any]] = []
+    for raw in paths:
+        path = Path(raw)
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        scannable = _strip_markdown_fences(text)
+        name = path.as_posix()
+        for match in _REASONING_SCAFFOLD_RE.finditer(scannable):
+            findings.append({
+                "rule": "explicit-reasoning-scaffold",
+                "severity": "error",
+                "path": name,
+                "detail": match.group(0),
+            })
+        boosters = _EFFORT_BOOSTER_RE.findall(scannable)
+        words = max(len(scannable.split()), 1)
+        if len(boosters) > 5 and (len(boosters) * 1000 / words) > 3.0:
+            findings.append({
+                "rule": "uncalibrated-effort-booster",
+                "severity": "warn",
+                "path": name,
+                "detail": f"{len(boosters)} boosters in {words} words",
+            })
+        for match in _MID_LOOP_RITUAL_RE.finditer(scannable):
+            findings.append({
+                "rule": "mid-loop-verification-ritual",
+                "severity": "warn",
+                "path": name,
+                "detail": match.group(0),
+            })
+        raw_bytes = len(text.encode("utf-8"))
+        if path.name == "SKILL.md" and raw_bytes > 15_000:
+            findings.append({
+                "rule": "oversized-trigger-prose",
+                "severity": "warn",
+                "path": name,
+                "detail": f"SKILL.md {raw_bytes} B > 15000 B",
+            })
+        when_match = _WHEN_TO_USE_RE.search(scannable)
+        if when_match and len(when_match.group(0)) > 4_500 and not (path.parent / "references").is_dir():
+            findings.append({
+                "rule": "oversized-trigger-prose",
+                "severity": "warn",
+                "path": name,
+                "detail": f"when-to-use {len(when_match.group(0))} chars > 4500 without references/",
+            })
+        rules_without_rationale = [
+            ln.strip() for ln in _RULE_BLOCK_RE.findall(scannable) if not _RATIONALE_RE.search(ln)
+        ]
+        if strict_ci and len(rules_without_rationale) >= 8:
+            findings.append({
+                "rule": "oversized-trigger-prose",
+                "severity": "warn",
+                "path": name,
+                "detail": f"{len(rules_without_rationale)} imperative rule line(s) lack rationale",
+            })
+    errors = [item for item in findings if item["severity"] == "error"]
+    warnings = [item for item in findings if item["severity"] == "warn"]
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "ok": not errors,
+        "errorCount": len(errors),
+        "warningCount": len(warnings),
+        "findings": findings,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

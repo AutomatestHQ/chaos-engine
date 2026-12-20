@@ -490,27 +490,80 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
         rel = path.relative_to(root).as_posix()
         tree = ast.parse(path.read_text(encoding="utf-8"))
         seen_calls: set[int] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and isinstance(node.iter, (ast.Tuple, ast.List)):
-                items = [elt.value for elt in node.iter.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
-                if not items:
+
+        def _iter_non_nested_calls(node: ast.AST):
+            stack = [node]
+            while stack:
+                cur = stack.pop()
+                if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     continue
-                for sub in ast.walk(ast.Module(body=node.body, type_ignores=[])):
-                    if isinstance(sub, ast.Call) and sub.args and isinstance(sub.func, ast.Attribute) and sub.func.attr == "add_parser":
-                        arg = sub.args[0]
-                        if isinstance(arg, ast.Name) and arg.id == node.target.id:
-                            seen_calls.add(id(sub))
-                            for item in items:
-                                found.append((rel, item, arg.lineno))
-        for node in ast.walk(tree):
-            if id(node) in seen_calls or not isinstance(node, ast.Call) or not node.args:
-                continue
-            func = node.func
-            if not isinstance(func, ast.Attribute) or func.attr != "add_parser":
-                continue
-            arg = node.args[0]
-            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                found.append((rel, arg.value, arg.lineno))
+                if isinstance(cur, ast.Call):
+                    yield cur
+                stack.extend(reversed(list(ast.iter_child_nodes(cur))))
+
+        def _scan_scope(stmts: list[ast.stmt], parser_prefix: dict[str, str], subparser_prefix: dict[str, str]) -> None:
+            def _qualify(sub_var: str, name: str) -> str:
+                parent = subparser_prefix.get(sub_var, "")
+                return f"{parent} {name}" if parent else name
+
+            for stmt in stmts:
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    _scan_scope(stmt.body, {}, {})
+                    continue
+                sub_blocks = (
+                    (stmt.body, getattr(stmt, "orelse", ()))
+                    if isinstance(stmt, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith))
+                    else (stmt.body, *(h.body for h in stmt.handlers), stmt.orelse, stmt.finalbody)
+                    if isinstance(stmt, ast.Try)
+                    else ()
+                )
+                for sub_stmts in sub_blocks:
+                    if sub_stmts:
+                        child_p, child_s = dict(parser_prefix), dict(subparser_prefix)
+                        _scan_scope(list(sub_stmts), child_p, child_s)
+                        for k, v in child_p.items():
+                            parser_prefix.setdefault(k, v)
+                        for k, v in child_s.items():
+                            subparser_prefix.setdefault(k, v)
+                if (
+                    isinstance(stmt, ast.Assign)
+                    and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                    and isinstance(stmt.value, ast.Call)
+                    and isinstance(stmt.value.func, ast.Attribute)
+                ):
+                    call = stmt.value
+                    attr = call.func.attr
+                    if attr == "add_parser" and call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
+                        sub_var = call.func.value.id if isinstance(call.func.value, ast.Name) else ""
+                        parser_prefix[stmt.targets[0].id] = _qualify(sub_var, call.args[0].value)
+                    elif attr == "add_subparsers" and isinstance(call.func.value, ast.Name):
+                        subparser_prefix[stmt.targets[0].id] = parser_prefix.get(call.func.value.id, "")
+                if isinstance(stmt, ast.For) and isinstance(stmt.target, ast.Name) and isinstance(stmt.iter, (ast.Tuple, ast.List)):
+                    items = [elt.value for elt in stmt.iter.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
+                    if items:
+                        for sub in _iter_non_nested_calls(ast.Module(body=stmt.body, type_ignores=[])):
+                            if id(sub) in seen_calls:
+                                continue
+                            if sub.args and isinstance(sub.func, ast.Attribute) and sub.func.attr == "add_parser":
+                                arg = sub.args[0]
+                                if isinstance(arg, ast.Name) and arg.id == stmt.target.id:
+                                    seen_calls.add(id(sub))
+                                    sub_var = sub.func.value.id if isinstance(sub.func.value, ast.Name) else ""
+                                    for item in items:
+                                        found.append((rel, _qualify(sub_var, item), arg.lineno))
+                for node in _iter_non_nested_calls(stmt):
+                    if id(node) in seen_calls or not node.args:
+                        continue
+                    func = node.func
+                    if isinstance(func, ast.Attribute) and func.attr == "add_parser":
+                        arg = node.args[0]
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            seen_calls.add(id(node))
+                            sub_var = func.value.id if isinstance(func.value, ast.Name) else ""
+                            found.append((rel, _qualify(sub_var, arg.value), arg.lineno))
+
+        _scan_scope(tree.body, {}, {})
     return found
 
 
@@ -537,6 +590,8 @@ def render_agent(root: Path) -> str:
         "",
         "## Environment",
         "",
+        "Full text: [settings](../reference/settings.md).",
+        "",
         "| Name | Class | Opt | Default | Effect | Source |",
         "| --- | --- | --- | --- | --- | --- |",
     ])
@@ -545,12 +600,12 @@ def render_agent(root: Path) -> str:
             continue
         sites = list(row.get("read_at") or [])[:1]
         out.append(
-            "| `{name}` | {cls} | {optin} | `{default}` | {effect} | {source} |".format(
+            "|`{name}`|{cls}|{optin}|`{default}`|{effect}|{source}|".format(
                 name=_cell(row["name"]),
                 cls=_cell(row.get("class", "")),
                 optin=_cell(row.get("optin", "")),
                 default=_cell(row.get("default", "unset")),
-                effect=_cell(_clip(str(row.get("effect", "")), 10)),
+                effect=_cell(_clip(str(row.get("effect", "")), 20)),
                 source=_own(AGENT_MD, sites, symbol=str(row["name"]), root=root),
             )
         )
@@ -558,13 +613,15 @@ def render_agent(root: Path) -> str:
         "",
         "## Keywords",
         "",
+        "Full text: [keywords](../reference/keywords.md).",
+        "",
         "| Phrase | Kind | Enforced by | Effect | Source |",
         "| --- | --- | --- | --- | --- |",
     ])
     for row in load_keywords(root):
         phrase = f"`{_cell(row.get('phrases', [''] )[0])}`"
         out.append(
-            f"| {phrase} | {_cell(row.get('kind', ''))} | {_cell(row.get('enforced_by', ''))} | {_cell(_clip(str(row.get('effect', '')), 14))} | {_own(AGENT_MD, _keyword_sources(row))} |"
+            f"|{phrase}|{_cell(row.get('kind', ''))}|{_cell(row.get('enforced_by', ''))}|{_cell(_clip(str(row.get('effect', '')), 24))}|{_own(AGENT_MD, _keyword_sources(row))}|"
         )
     out.extend([
         "",
@@ -576,7 +633,7 @@ def render_agent(root: Path) -> str:
     for row in load_status_codes(root):
         sites = [str(item) for item in row.get("emitted_by") or []][:1]
         out.append(
-            f"| `{_cell(row.get('code', ''))}` | {_cell(_clip(str(row.get('meaning', '')), 12))} | {_own(AGENT_MD, sites, symbol=str(row.get('code', '')), root=root)} |"
+            f"|`{_cell(row.get('code', ''))}`|{_cell(_clip(str(row.get('meaning', '')), 24))}|{_own(AGENT_MD, sites, symbol=str(row.get('code', '')), root=root)}|"
         )
     out.extend([
         "",

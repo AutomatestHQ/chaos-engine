@@ -312,7 +312,11 @@ activates that client:
 - Cursor writes `.cursor/hooks.json`. OpenCode writes
   `.opencode/plugins/chaos-engine/index.js`. Antigravity writes named hooks in
   `.agents/hooks.json` (under `"chaos-engine"`). All three call the shared guard.
-  A selection of any other client does not write those files.
+  For explicit non-antigravity selections, Cursor and OpenCode shims outside
+  the selection are not written; if the portable host receipt already owns
+  `.agents/hooks.json` (written by `host_controller.install()` for shared
+  `.agents/` support), completion keeps that receipt-owned file so `hosts.verify()`
+  does not report `CE_HOST_ADAPTER_DRIFT`.
   A full unattended install writes all three via `wire_receipt_shims` (unless tracked in `--consumer` mode).
 - Grok Bot and OpenBot are instruction-only bots ([grok-bot.md](guides/tools/grok-bot.md), [openbot.md](guides/tools/openbot.md)): they print the instruction card and write no receipt shim.
 - Grok's lean config is applied when the Grok CLI is present or the project
@@ -330,7 +334,7 @@ python3 .chaos-engine/install.py doctor --project .
 ```
 
 On Windows use py -3 instead of python3. A successful install also prints a
-first-session brief and five host onboarding cards. You can stop reading here
+first-session brief and six host onboarding cards. You can stop reading here
 for a normal first install.
 
 ## Optional add-ons

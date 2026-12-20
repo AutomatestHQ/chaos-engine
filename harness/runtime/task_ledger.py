@@ -699,12 +699,35 @@ def ledger_kind(name: str) -> str | None:
     return None
 
 
+MIN_VIABLE_TOKEN_BUDGET = 24_000
+BLOCKER_KINDS = ("missing_file", "bad_credential", "silent_tool_failure", "flaky_env", "policy_block")
 def over_budget(name: str, minutes: float, now: float | None = None) -> tuple[bool, float]:
     started = session_start(entries(name))
-    if started is None:
-        return False, 0.0
-    elapsed = max(0.0, ((now if now is not None else time.time()) - started) / 60)
-    return elapsed >= minutes, elapsed
+    return (False, 0.0) if started is None else ((elapsed := max(0.0, ((now if now is not None else time.time()) - started) / 60)) >= minutes, elapsed)
+def pacing_snapshot(workdir: Path | str, *, task: str = "", budget_minutes: float | None = None, token_budget: int | None = None, active_doing_count: int = 0, now: float | None = None) -> dict:
+    """Honest wall-clock pacing + low-token-budget panic suppression (#1019 Slice 2)."""
+    b_min = float(budget_minutes if budget_minutes is not None else DEFAULT_BUDGET_MINUTES)
+    started = session_start(entries(task)) if task else None
+    elapsed_s = max(0.0, (now if now is not None else time.time()) - started) if started is not None else 0.0
+    budget_s = max(0.0, b_min * 60.0)
+    ratio = round(elapsed_s / budget_s, 3) if budget_s > 0 else None
+    directive = "use_available_resources" if (ratio is None or ratio < 0.75) else ("converge_and_verify" if ratio < 0.95 else "checkpoint_handoff")
+    return {"elapsed_seconds": round(elapsed_s, 2), "budget_seconds": round(budget_s, 2), "elapsed_ratio": ratio, "active_doing_count": int(active_doing_count), "pacing_directive": directive, "suppress_token_countdown": token_budget is None or int(token_budget) < MIN_VIABLE_TOKEN_BUDGET}
+def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str, detail: str, recoverable: bool = True) -> dict:
+    """Append redacted environment blocker record to .chaos-engine-state/env-blockers.jsonl (#1019 Slice 2)."""
+    if kind not in BLOCKER_KINDS: raise ValueError(f"unsupported blocker kind: {kind!r} (expected one of {', '.join(BLOCKER_KINDS)})")
+    raw_detail = str(detail or "").strip()
+    try:
+        crot = _load_sibling("context_rot"); pats = tuple(getattr(crot, "PRIVATE", ())); safe_detail = raw_detail if pats else "[redaction-unavailable]"
+        for pat in pats: safe_detail = pat.sub("[REDACTED]", safe_detail)
+    except Exception: safe_detail = "[redaction-unavailable]"
+    row = {"t": round(time.time(), 3), "kind": kind, "tool_name": str(tool_name or "").strip()[:80], "detail": safe_detail[:500], "recoverable": bool(recoverable)}
+    path = Path(workdir) / ".chaos-engine-state" / "env-blockers.jsonl"; path.parent.mkdir(parents=True, exist_ok=True)
+    prior = [ln for ln in (path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []) if ln.strip()]
+    import threading; tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try: tmp.write_text("\n".join([*prior[-199:], json.dumps(row, sort_keys=True)]) + "\n", encoding="utf-8"); os.replace(tmp, path)
+    finally: tmp.unlink(missing_ok=True)
+    return row
 
 
 def _handoff():
@@ -1455,6 +1478,14 @@ def session_gate(name: str, minutes: float, now: float | None = None) -> int:
 def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
+        if command == "ledger":
+            lp = argparse.ArgumentParser(prog="tool.py ledger")
+            lp.add_argument("action", nargs="?", default="pacing", choices=("pacing", "blocker")); lp.add_argument("--task", default=""); lp.add_argument("--workdir", default=".")
+            lp.add_argument("--pacing-json", action="store_true"); lp.add_argument("--budget-minutes", type=float, default=None); lp.add_argument("--token-budget", type=int, default=None)
+            lp.add_argument("--kind", default=""); lp.add_argument("--tool", default=""); lp.add_argument("--detail", default=""); lp.add_argument("--unrecoverable", action="store_true")
+            lns = lp.parse_args(args)
+            res = record_environment_blocker(lns.workdir, kind=lns.kind, tool_name=lns.tool, detail=lns.detail, recoverable=not lns.unrecoverable) if lns.action == "blocker" else pacing_snapshot(lns.workdir, task=lns.task, budget_minutes=lns.budget_minutes, token_budget=lns.token_budget)
+            print(json.dumps(res, sort_keys=True)); return 0
         if command == "check":
             cp = argparse.ArgumentParser(prog="tool.py check")
             cp.add_argument("task")

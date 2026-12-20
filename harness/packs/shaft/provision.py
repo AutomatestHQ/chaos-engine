@@ -30,8 +30,17 @@ def _load_sibling(filename: str, mod_name: str):
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
+    _had = mod_name in sys.modules
+    _prev = sys.modules.get(mod_name)
     sys.modules[mod_name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if _had:
+            sys.modules[mod_name] = _prev
+        else:
+            sys.modules.pop(mod_name, None)
+        raise
     return module
 
 
@@ -54,8 +63,17 @@ def _sync():
                     spec = importlib.util.spec_from_file_location("bootstrap", cand)
                     if spec is not None and spec.loader is not None:
                         bmod = importlib.util.module_from_spec(spec)
+                        _had = "bootstrap" in sys.modules
+                        _prev = sys.modules.get("bootstrap")
                         sys.modules["bootstrap"] = bmod
-                        spec.loader.exec_module(bmod)
+                        try:
+                            spec.loader.exec_module(bmod)
+                        except BaseException:
+                            if _had:
+                                sys.modules["bootstrap"] = _prev
+                            else:
+                                sys.modules.pop("bootstrap", None)
+                            raise
                         loaded = True
                         break
             if loaded:

@@ -138,12 +138,47 @@ def _compress_slice(project: Path) -> dict[str, Any]:
     }
 
 
+def _env_blockers_slice(project: Path) -> dict[str, Any]:
+    path = project / ".chaos-engine-state" / "env-blockers.jsonl"
+    if not path.is_file():
+        return {"count": 0, "byKey": {}}
+    by_key: dict[str, int] = {}
+    total = 0
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict):
+            key = f"{row.get('kind', 'unknown')}:{row.get('tool_name', 'unknown')}"
+            by_key[key] = by_key.get(key, 0) + 1
+            total += 1
+    return {"count": total, "byKey": dict(sorted(by_key.items(), key=lambda kv: (-kv[1], kv[0])))}
+
+
 def _issue_candidates(
     significance: dict[str, Any],
     learning: dict[str, Any],
     compress: dict[str, Any],
+    env_blockers: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
+    # Surface recurring infrastructure/env faults ahead of prompt-edit candidates (#1019 Slice 2).
+    for key, count in ((env_blockers or {}).get("byKey") or {}).items():
+        if len(candidates) >= MAX_ISSUE_CANDIDATES:
+            break
+        kind, _, tool = key.partition(":")
+        candidates.append(
+            {
+                "track": "infra",
+                "source": "env-blockers",
+                "title": _clip(f"[CE] Env blocker: {kind} ({tool})", 72),
+                "bodyStub": _clip(f"count={count} kind={kind} tool={tool}. Fix plumbing before prompt edits."),
+                "proposeOnly": True,
+            }
+        )
     for sample in significance.get("samples") or []:
         if len(candidates) >= MAX_ISSUE_CANDIDATES:
             break
@@ -200,7 +235,8 @@ def review(project: Path | None = None) -> dict[str, Any]:
     significance = _significance_slice(root)
     learning = _learning_slice(root)
     compress = _compress_slice(root)
-    candidates = _issue_candidates(significance, learning, compress)
+    env_blockers = _env_blockers_slice(root)
+    candidates = _issue_candidates(significance, learning, compress, env_blockers=env_blockers)
     yield_mod = _ce_load_module("ce_meta_yield_stats", Path(__file__).resolve().parent / "yield_stats.py", cache=True)
     heur_mod = _ce_load_module("ce_meta_heuristics", Path(__file__).resolve().parent / "heuristics.py", cache=True)
     heur_items = [it for it in (heur_mod.load_index(root).get("items") or []) if isinstance(it, dict)]
@@ -242,6 +278,7 @@ def review(project: Path | None = None) -> dict[str, Any]:
         "project": str(root),
         "significance": significance,
         "learningMetrics": learning,
+        "envBlockers": env_blockers,
         "skillCompress": compress,
         "issueCandidates": candidates,
         "issueCandidateCount": len(candidates),
