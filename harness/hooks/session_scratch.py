@@ -979,12 +979,12 @@ _aio=lambda:_ce_load_module("_ce_aio",Path(__file__).resolve().parents[1]/"runti
 def write_precompact_capsule(project:Path,sid:str,text):
  if not sid or not (b:=_scrub_capsule(text)):return None
  p=folder(project,sid)/"precompact-capsule.txt"
- if p.is_symlink():return None
+ if p.is_symlink() or p.parent.is_symlink():return None
  _aio().atomic_write_text(p,b,fsync=False);return p
 def consume_postcompact_capsule(project:Path,sid:str)->str:
  import threading as _th
  p=folder(project,sid)/"precompact-capsule.txt"
- if not sid or not p.exists() or p.is_symlink():return ""
+ if not sid or not p.exists() or p.is_symlink() or p.parent.is_symlink():return ""
  cl=p.with_name(f"{p.name}.{os.getpid()}.{_th.get_ident()}.rd")
  try:os.replace(p,cl);return _scrub_capsule(_aio().read_regular_file(cl,8192).decode("utf-8","replace"))
  except (OSError,ValueError):return ""

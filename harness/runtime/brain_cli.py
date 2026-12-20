@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
     if cmd=="ecr-merge":
         import json;from runtime.atomic_io import read_regular_file;from runtime.ecr_witness import merge_persona_findings;c=4<<20
         try:
-            b=read_regular_file(rest[0],c)if rest else sys.stdin.read(c+1).encode()
+            b=read_regular_file(rest[0],c)if rest else sys.stdin.buffer.read(c+1)
             if len(b)>c:raise ValueError(">4MiB")
             d=json.loads(b.decode()or"{}")
         except(OSError,UnicodeDecodeError,ValueError)as e:print(json.dumps({"error":str(e)}));return 1

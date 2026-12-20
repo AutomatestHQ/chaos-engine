@@ -300,9 +300,9 @@ def findings(
 
 
 _SMUG=re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\U000e0000-\U000e007f]")
-_HSEC=re.compile(r"(?i)(?:eyJ[\w-]{10,}\.eyJ[\w-]{10,}(?:\.[\w-]+)?|(?:gh[oprsu]_|github_pat_|sk-|xox[abp]-|AIza|AKIA)[\w-]{12,}|(?:(?:secret|password|api_?key|token)\s*[:=]\s*[\"']?|Bearer\s+)[\w.~+/=-]{12,})")
+_HSEC=re.compile(r"(?i)(?:eyJ[\w-]{10,}\.eyJ[\w-]{10,}(?:\.[\w-]+)?|(?:gh[oprsu]_|github_pat_|sk-|xox[abp]-|AIza|AKIA)[\w-]{12,}|(?:(?:secret|password|x-api-key|api_?key|token)\s*[:=]\s*[\"']?|Bearer\s+)[\w.~+/=-]{12,})")
 _HTOK=re.compile(r"\b[\w+/=-]{24,}\b")
-_CAMEL=re.compile(r"^(?:[a-z]{2,})?(?:[A-Z][a-z]{2,}|[0-9]{1,4})+$")
+_CAMEL=re.compile(r"^(?:[a-z]{2,})?(?:[A-Z][a-z]{2,}){3,}(?:[0-9]{1,4}(?:[A-Z][a-z]{2,})?)?$")
 _INJP=(("system_tag",re.compile(r"(?i)</?\s*system")),("inst_delim",re.compile(r"\[/?INST\]|<\|im_(?:start|end)\|>")),("role_override",re.compile(r"(?i)\bignore\s+(?:(?:all|the|any|previous|prior|above|your)\s+)+instructions\b")),("tool_spoof",re.compile(r"(?i)</?\s*tool_call")))
 def sanitize_subagent_handback(text:str)->dict:
  t0,codes,sc=time.perf_counter(),[],0

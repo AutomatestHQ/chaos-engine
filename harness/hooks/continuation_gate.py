@@ -139,13 +139,12 @@ def format_pacing_context(
     return f"[ce-pacing elapsed={elapsed_m:.1f}m/{budget_m:.0f}m ({float(ratio):.2f}) iter={iterations_used}/{max_iterations} mode={mode}{extra}]"
 def compute_stop_state_hash(t,d,g)->str:return hashlib.sha256(json.dumps([t or "none",sorted(map(str,d)),g or "no-git"]).encode()).hexdigest()[:16]
 def has_active_session_crons(p)->bool:
- import time as _t;from datetime import datetime as _dt,timezone as _tz
+ import math as _m,time as _t;from datetime import datetime as _dt,timezone as _tz
  cs=p.get("session_crons") if isinstance(p,Mapping) else None;nw=_t.time()
  def _ok(c):
   nr=c.get("next_run") if isinstance(c,Mapping) and isinstance(c.get("id"),str) and c["id"].strip() and str(c.get("status") or "").casefold() in {"active","scheduled"} else None
-  if type(nr) in (int,float):return nr==nr and nr>nw
-  try:return isinstance(nr,str) and ((d:=_dt.fromisoformat(nr.strip().replace("Z","+00:00"))).tzinfo and d or d.replace(tzinfo=_tz.utc)).timestamp()>nw
-  except ValueError:return False
+  try:return (_m.isfinite(nr) and nr>nw) if type(nr) in (int,float) else (isinstance(nr,str) and ((d:=_dt.fromisoformat(nr.strip().replace("Z","+00:00"))).tzinfo and d or d.replace(tzinfo=_tz.utc)).timestamp()>nw)
+  except (ValueError,OverflowError,OSError):return False
  return isinstance(cs,list) and bool(cs) and all(_ok(c) for c in cs)
 def check_stop_circuit_breaker(sd:Path,sid:str,*,task_id="none",unpaid_duties=(),git_tree_digest="",max_strikes=3)->dict:
  sf=f"{''.join(c for c in sid if c.isalnum() or c in '._-')[:40] or 'd'}-{hashlib.sha256(sid.encode('utf-8','replace')).hexdigest()[:12]}"

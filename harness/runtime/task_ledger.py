@@ -694,7 +694,9 @@ def route_stop_failure(wd,reason,*,detail="",session_id="",task_id="")->dict:
  return{**record_environment_blocker(wd,kind="bad_credential"if r in{"cloud_credential_error","authentication_failed","billing_error"}else"flaky_env",tool_name=f"StopFailure:{tag}",detail=f"sid={session_id[:32]} {detail}",recoverable=r not in{"billing_error","authentication_failed"}),"stop_failure_reason":tag,"unpaid_debt_added":0}
 def record_model_switch(wd,*,from_model,to_model,reason="",task_id="",now=None)->dict:
  row={"t":round(now or time.time(),3),"from_model":str(from_model)[:96],"to_model":str(to_model)[:96],"reason":str(reason)[:80],"task_id":str(task_id)[:64]}
- p=Path(wd)/".chaos-engine-state/model-switches.jsonl";pr=p.read_text(encoding="utf-8",errors="replace").splitlines()if p.is_file()else[]
+ p=Path(wd)/".chaos-engine-state/model-switches.jsonl"
+ if p.is_symlink()or p.parent.is_symlink():raise ValueError("symlink")
+ pr=_load_sibling("atomic_io").read_regular_file(p,1048576).decode("utf-8","replace").splitlines()if p.is_file()else[]
  _load_sibling("session_token_usage")._w06(p,"\n".join([*pr[-199:],json.dumps(row)])+"\n");return row
 def evaluate_ticket_budget(wd,*,spent,limit,hard_budget=False,budget_source="user",active_tier="plan",override=False,now=None)->dict:
  if any(not(type(v)in(int,float)and math.isfinite(v)and v>=0)for v in(spent,limit)):raise ValueError("bad budget")
@@ -704,8 +706,8 @@ def evaluate_ticket_budget(wd,*,spent,limit,hard_budget=False,budget_source="use
   rc="local"if ra>=.9 and active_tier in{"execute","routine","local"}else{"plan":"execute","review":"execute","execute":"routine"}.get(active_tier,"local")
   _load_sibling("session_token_usage")._w06(Path(wd)/".chaos-engine-state/recommended-tier.json",json.dumps({"schema":"ce-model-routing.v1","ratio":round(ra,4),"from_tier":active_tier,"recommended_tier":rc}))
   return{"ratio":round(ra,4),"band":"downshift_90"if ra>=.9 else"downshift_75","continue":True,"overridable":True,"recommended_tier":rc,"prompt_tax":f"[ce-budget {ra*100:.0f}% tier={rc}]"}
- blk=bool((hard_budget or limit<=0)and(adm or not override))
- return{"ratio":round(ra,4),"band":"cap_100","continue":not blk,"overridable":not adm,"recommended_tier":"local","reason":"admin_budget_exhausted"if blk and adm else"ticket_budget_exhausted"if blk else"soft_budget_exceeded"}
+ blk=bool(limit<=0 or(hard_budget and(adm or not override)))
+ return{"ratio":round(ra,4),"band":"cap_100","continue":not blk,"overridable":not adm and limit>0,"recommended_tier":"local","reason":"admin_budget_exhausted"if blk and adm else"ticket_budget_exhausted"if blk else"soft_budget_exceeded"}
 def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str, detail: str, recoverable: bool = True) -> dict:
  """Append redacted environment blocker record to .chaos-engine-state/env-blockers.jsonl (#1019 Slice 2)."""
  if kind not in BLOCKER_KINDS:raise ValueError(f"unsupported blocker kind: {kind!r} (expected one of {', '.join(BLOCKER_KINDS)})")
@@ -717,7 +719,7 @@ def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str
  row={"t":round(time.time(),3),"kind":kind,"tool_name":str(tool_name or"").strip()[:80],"detail":sd[:500],"recoverable":bool(recoverable)}
  p=Path(workdir)/".chaos-engine-state/env-blockers.jsonl"
  if p.is_symlink()or p.parent.is_symlink():raise ValueError("symlink")
- pr=[ln for ln in(p.read_text(encoding="utf-8",errors="replace").splitlines()if p.is_file()else[])if ln.strip()]
+ pr=[ln for ln in(_load_sibling("atomic_io").read_regular_file(p,1048576).decode("utf-8","replace").splitlines()if p.is_file()else[])if ln.strip()]
  _load_sibling("session_token_usage")._w06(p,"\n".join([*pr[-199:],json.dumps(row,sort_keys=True)])+"\n");return row
 
 

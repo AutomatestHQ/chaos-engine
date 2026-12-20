@@ -3,7 +3,8 @@ from __future__ import annotations
 import base64 as b64,hashlib,json,math,os,re,shlex,subprocess,sys,time
 from pathlib import Path
 from urllib.parse import urlsplit
-_G,_PC,_RC={},{},{}
+_G,_PC,_RC,_QP={},{},{},r"""(?:"[^"]+"|'[^']+'|\S+)"""
+_jn=lambda x:getattr(x,"is_junction",lambda:False)()
 _CS=r"(\.claude/settings(?:\.local)?\.json|\.grok/config\.toml|\.codex/config\.toml|\.mcp\.json)"
 _TF=r"(?:^|/)(?:test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(?:spec|test)\.[jt]sx?|[^/]+Test\.java|[^/]+Tests\.cs)$"
 _RS={
@@ -24,15 +25,15 @@ _RS={
 "vrm":(r"(?:--vram(?:[-_]mib)?|vram_mib|peak_vram_mib)\s*[:= ]+(\d+)",2),"url":(r"https?://[^\s\"'<>;&|]+",2),"car":(r"--(?:secret|account)(?:[= ]+|$)",2),
 "lit":(r"--(?:password|api-key|secret)[= ]+[\"']?(?!\$|vault://|file:)([^\"'\s;&|]+)|\$\{?TEST_ACCOUNT_\w*|%TEST_ACCOUNT_\w*%|\bprintenv\s+TEST_ACCOUNT_|\bos\.environ[^\n]{0,200}TEST_ACCOUNT_|\benv\s*\|\s*grep[^\n]{0,200}TEST_ACCOUNT_",2),
 "pay":(r"\b(?:place[-_]order|payment\.submit|submit[-_]payment)\b|/payments/charges|stripe\.com/v1/charges|\bcheckout\b[^\n]{0,200}(?:submit|pay|confirm)",2),
-"pan":(r"(?<!\d)((?:\d{4}[ -]){3}\d{1,4}|\d{13,16})(?!\d)",0),"trc":(r"(?<![.\w-])(?:trace\.zip|1-trace\.(?:trace|network)|storage[-_]?state\.json|[^\s\"'/]+\.har\b)",2),
+"pan":(r"(?<!\d)((?:\d{4}[ -]){3}\d{1,4}|\d{13,16})(?!\d)",0),"trc":(r"(?:trace\.zip|1-trace\.(?:trace|network)|storage[-_]?state\.json|[^\s\"'/]+\.har\b)",2),
 "red":(r"(?:^|[/\s\"'=])(?:trace\.redacted\b|[^\s\"'/]+\.redacted\.(?:zip|har|json)\b)",2),"up":(r"upload-artifact|gh\s+release\s+upload|curl\s+[^\n]{0,200}(?:-F\s|-T\s|--data-binary)|(?:aws\s+s3|gsutil|rclone)\s+(?:cp|copy)|az\s+storage|\b(?:scp|rsync)\b",2),
 "tf":(_TF,2),"dt":(r"\.(?:md|rst|txt)$|"+_TF,2),"skp":(r"@Disabled\b|@Ignore\b|\b(?:test|it|describe)\.skip\s*\(|@pytest\.mark\.skip\b|@unittest\.skip\b",0),
 "asr":(r"^\s*(?:assert\b|expect\s*\(|assertThat\s*\(|self\.assert\w+\s*\()",8),"ofl":(r"--(?:sut-origin|base-url)[= ]+[\"']?(https?://[^\s\"';&|]+)",2),
 "tos":(r"sk-ant-oa[\w-]*|chatgpt\.com/backend-api/|wham/usage|claude-code-20250219",2),
 "sdl":(r"\b(?:rm|rmdir|unlink|mv|remove-item|del|ri|shutil\.rmtree|git\s+clean)\b[^\n;&|]{0,200}(?:\.chaos-engine(?:-state)?|\.git/worktrees)(?:/|\s|[\"']|$)",2),
-"dgt":(r"\bgit\s+((?:(?:-c\s+\S+|--(?:work-tree|git-dir)(?:=|\s+)\S+|-C\s+(?:\"[^\"]+\"|'[^']+'|\S+))\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout\s+(?:--\s+)?\.|restore\s+(?:--worktree\s+)?\.)",2),
-"gfl":(r'(-C|--work-tree|--git-dir)(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',2),"cd":(r"""^(?:cd|pushd)\s+("[^"]+"|'[^']+'|\S+)""",2),
-"hb":(r"(?:^|/)(?:deploy|helm|migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;|\n]",0),
+"dgt":(r"\bgit\s+((?:(?:--no-pager|--literal-pathspecs|-c\s+"+_QP+r"|(?:--(?:work-tree|git-dir)(?:=|\s+)|-C\s+)"+_QP+r")\s+)*)(clean\s+(?:(?:-[a-zA-Z]+\s+)*(?:-[a-zA-Z]*f|--force))|reset\s+--hard|checkout(?:\s+\S+)?\s+(?:--\s+)?\.|restore\s+(?:-\S*W\S*|--worktree)\s+\.)",2),
+"gfl":(r'(-C|--work-tree|--git-dir|core\.worktree|GIT_DIR|GIT_WORK_TREE)(?:=|\s+)("[^"]+"|\'[^\']+\'|\S+)',2),"cd":(r"""^(?:cd|pushd)\s+("[^"]+"|'[^']+'|\S+)""",2),
+"hb":(r"(?:^|/)(?:deploy|helm|migrations|\.github/workflows)/",2),"sp":(r"&&|\|\||[;&|\r\n]",0),
 }
 class _RM:
  def __getitem__(self,k):return _RC.setdefault(k,re.compile(*_RS[k]))
@@ -60,7 +61,8 @@ def _tgt(tn,ti):
  except Exception:return [],False
  o=[p.path.strip()] if isinstance(p.path,str) and p.path.strip() else []
  return list(dict.fromkeys(o+([m.group(1).strip() for m in _R["pat"].finditer(p.patch)] if p.kind=="patch" and isinstance(p.patch,str) else []))),p.kind in {"write","edit","patch"}
-_add=lambda ti:"\n".join("\n".join(l[1:] if l.startswith("+") else l for l in v.splitlines() if not l.startswith(("---","+++","@@","-"))) if k in ("patch","Patch") else v for k in ("content","Content","new_string","Replacement","patch","Patch") if isinstance((v:=ti.get(k)),str) and v) if isinstance(ti,dict) else ""
+_ei=lambda d,ks:(v for e in (d.get("edits") if isinstance(d.get("edits"),list) else ()) if isinstance(e,dict) for k in ks if isinstance((v:=e.get(k)),str) and v)
+_add=lambda ti:"\n".join([*(("\n".join(l[1:] if l.startswith("+") else l for l in v.splitlines() if not l.startswith(("---","+++","@@","-"))) if k in ("patch","Patch") else v) for k in ("content","Content","new_string","Replacement","patch","Patch") if isinstance((v:=ti.get(k)),str) and v),*_ei(ti,("new_string","Replacement"))]) if isinstance(ti,dict) else ""
 _cm=lambda v:v.strip() if isinstance(v,str) else (shlex.join(v) if isinstance(v,list) and v and all(isinstance(x,str) for x in v) else "")
 def extra_commands(ev,tn,ti):
  ss=([ti] if isinstance(ti,dict) else [])+([ev] if str(ev.get("hook_event_name") or ev.get("hookEventName") or "") in {"PreSkillShellCommand","Monitor"} or tn.casefold()=="monitor" else [])
@@ -77,17 +79,20 @@ def strip_event_credentials(ev):
 def inherit_ticket(ev):
  if not isinstance(ev,dict) or not _G["_subagent_start"](ev) or not (tl:=_rt("_ce_task_ledger","task_ledger.py")):return
  try:
-  par=_G["_event_parent_session_id"](ev) or ("" if any(ev.get(k) for k in ("session_id","sessionId","conversation_id","conversationId")) else (ev.get("parent_session_id") or ev.get("parentSessionId") or ev.get("parent_id") or ev.get("parentId") or ""))
+  par=_G["_event_parent_session_id"](ev) or (_G["_event_parent_session_id"]({**ev,"session_id":aid}) if (aid:=str(ev.get("agent_id") or ev.get("agentId") or "").strip()) and not any(ev.get(k) not in (None,"") for k in ("session_id","sessionId","conversation_id","conversationId")) else "")
   tk=tl.inherit_subagent_ticket(str(par),session_id=str(ev.get("agent_id") or ev.get("agentId") or ev.get("session_id") or ev.get("sessionId") or ""),workdir=Path(str(ev.get("cwd") or Path.cwd())),ticket=str(ev.get("ticket_key") or ""))
   if tk and tk!=tl.UNTRACKED_TICKET and not ev.get("ticket_key"):ev["ticket_key"]=tk
  except Exception:pass
 _fk=lambda n:next((h for k,v in n.items() if (h:=str(k) if k in _CK else _fk(v))),"") if isinstance(n,dict) else (next((h for x in n if (h:=_fk(x))),"") if isinstance(n,list) else "")
-def _up(a,sk=0):
+def _up(a):
+ fl=0
  for x in (a if isinstance(a,list) else ()):
   s=str(x).strip()
-  if s.startswith("--package=") and (p:=s[10:].strip()) and not _R["pin"].search(p):return p
-  if s in ("-y","--yes","--package","-p"):sk=1
-  elif sk and s and not s.startswith("-") and not _R["pin"].search(s):return s
+  if s.startswith("--package=") and (p:=s[10:].strip()):
+   if not _R["pin"].search(p):return p
+   fl=1;continue
+  if s in ("-y","--yes","--package","-p"):continue
+  if s and not s.startswith("-"):return "" if fl or _R["pin"].search(s) else s
  return ""
 _nx=lambda c:isinstance(c,str) and _sl(c).rsplit("/",1)[-1].casefold().removesuffix(".exe").removesuffix(".cmd") in {"npx","bunx"}
 def _cfg(path,txt):
@@ -120,25 +125,29 @@ def _hpol(cp):
  rs=_roots(cp)
  for r in rs:
   p=r/".chaos-engine-state"/"hook-policy.json"
+  if p.parent.is_symlink() or _jn(p.parent):return None,"CE-POLICY-SIG-DENY"
   try:st=p.lstat()
   except FileNotFoundError:continue
   except OSError:return None,"CE-POLICY-SIG-DENY"
   if (raw:=_rb(p,65536)) is None:return None,"CE-POLICY-SIG-DENY"
   hm=_G["_ce_safe_home"]();uc=Path(os.environ.get("APPDATA" if os.name=="nt" else "XDG_CONFIG_HOME") or hm/("AppData/Roaming" if os.name=="nt" else "Library/Application Support" if sys.platform=="darwin" else ".config"))/"chaos-engine" if hm else None
+  ucp=uc/"policy-pubkeys.json" if uc else None;kps=[ucp] if ucp and (ucp.exists() or ucp.is_symlink()) else [rs[0]/".chaos-engine"/"policy-pubkeys.json"]
   pks,h=[],hashlib.sha256()
-  for kp in ([uc/"policy-pubkeys.json"] if uc else [])+[x/".chaos-engine"/"policy-pubkeys.json" for x in rs]:
-   if kp.is_symlink() or kp.parent.is_symlink() or ".chaos-engine-state" in kp.resolve().parts or (kb:=_rb(kp,65536)) is None:continue
-   h.update(kb)
+  for kp in kps:
+   if kp.is_symlink() or kp.parent.is_symlink() or _jn(kp.parent):return None,"CE-POLICY-SIG-DENY"
+   if ".chaos-engine-state" in kp.resolve().parts or not kp.exists():continue
+   if (kb:=_rb(kp,65536)) is None:return None,"CE-POLICY-SIG-DENY"
+   h.update(len(kb).to_bytes(4,"big")+kb)
    try:kd=json.loads(kb.decode("utf-8","replace"))
    except ValueError:continue
    for x in (kd if isinstance(kd,list) else ((kd.get("keys") or kd.get("public_keys") or ([kd["public_key"]] if "public_key" in kd else [])) if isinstance(kd,dict) else [])):
     try:pks.append(v) if isinstance(x,str) and len(v:=b64.b64decode(x.strip(),validate=True))==32 else None
     except Exception:pass
-  dg=(st.st_ino,st.st_size,hashlib.sha256(raw).digest(),h.digest())
+  dg=(st.st_dev,st.st_ino,st.st_size,hashlib.sha256(len(raw).to_bytes(4,"big")+raw).digest(),h.digest())
   if (hc:=_PC.get(str(p))) and hc[0]==dg:return hc[1],hc[2]
   doc,err=_jl(raw.decode("utf-8","replace")),""
   if doc is None:err="CE-POLICY-SIG-DENY"
-  elif doc.get("require_signed") is True or doc.get("schema_version")=="2.2" or "signature" in doc:
+  elif pks or doc.get("require_signed") is True or doc.get("schema_version")=="2.2" or "signature" in doc:
    sig,ok=doc.get("signature"),False
    if isinstance(sig,str) and sig.strip() and pks:
     try:
@@ -165,7 +174,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   if any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not _R["tls"].search(cmds) for m in _R["bnd"].finditer(cmds)):return "CE-MCP-LOOPBACK-001"
   if any(not m.group(1).startswith(("$","%")) and len(m.group(1))<16 for m in _R["ber"].finditer(cmds)):return "CE-MCP-BEARER-001"
  if not (_R["lse"].search(cmds) or any(str(s.get(k) or "").strip() for s in (d,ev) for k in ("lease_id","lease_token","approval_token","approval_id"))) and any(_R["mut"].search(t) for t in (tn,cmds)):return "CE-MCP-LEASE-001"
- if r:=(next((x for p in ps if (x:=_cfg(p,add))),"") if wr else "") or next((x for c in raw_cmds if isinstance(c,str) and (m:=_R["shc"].search(c)) and (x:=_cfg(m.group(1),c))),""):return r
+ if r:=(next((x for p in ps if (x:=_cfg(p,add))),"") if wr else "") or next((x for c in raw_cmds if isinstance(c,str) for m in _R["shc"].finditer(c) if (x:=_cfg(m.group(1),c))),""):return r
  rs=_roots(cp);rt=rs[0]
  if any(k in d or k in ev for k in ("causation_depth","causation_chain","code_answers","envelope","attempts","max_attempts")):
   if not (ec:=_rt("_ce_envelope_contracts","envelope_contracts.py")):return "CE-ENVELOPE-001"
@@ -186,7 +195,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if cmds and (_R["pay"].search(cmds) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"
  if cmds and _R["up"].search(cmds) and any(not _R["red"].search(m.group(0)) for m in _R["trc"].finditer(cmds)):return "UNREDACTED_TRACE_UPLOAD_DENY"
  if wr and any(_R["tf"].search(_sl(p)) for p in ps) and ev.get("owner_authorized") is not True:
-  rem="\n".join([*(str(d[k]) for k in ("old_string","Target") if isinstance(d.get(k),str)),*(l[1:] for l in str(d.get("patch") or d.get("Patch") or "").splitlines() if l.startswith("-") and not l.startswith("---"))])
+  rem="\n".join([*(str(d[k]) for k in ("old_string","Target") if isinstance(d.get(k),str)),*_ei(d,("old_string","Target")),*(l[1:] for l in str(d.get("patch") or d.get("Patch") or "").splitlines() if l.startswith("-") and not l.startswith("---"))])
   if not rem and tn.casefold() in {"write","write_file","write_to_file","create_file"}:rem="\n".join(b.decode("utf-8","replace") for rp in ps if (b:=_rb(Path(rp) if Path(rp).is_absolute() else cp/rp)) is not None)
   if (".knownDefect(" in rem and ".knownDefect(" not in add) or (any(x in (md+str(ev.get("branch") or "")+str(d.get("reason") or "")).casefold() for x in ("heal-ci","self_heal","auto_heal")) and (_R["skp"].search(add) or len(_R["asr"].findall(add))<len(_R["asr"].findall(rem)))):return "L6_ORACLE_IMMUTABILITY_DENY"
  if nb and _R["tos"].search(nb):return "INV-TOS-01"
@@ -196,10 +205,12 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   for sg in (x.strip().strip("() ") for x in _R["sp"].split(cmds)):
    if cm:=_R["cd"].match(sg):q=Path(cm.group(1).strip("\"'"));b=(q if q.is_absolute() else b/q).resolve();continue
    for gm in _R["dgt"].finditer(sg):
-    t=b
-    for fl,va in _R["gfl"].findall(gm.group(1)):q=Path(va.strip("\"'"));q=q if q.is_absolute() else t/q;t=q.parent if fl.lower()=="--git-dir" and q.name==".git" else q
-    tm,tw=_git(t.resolve())
-    if not tw and tm==gw[0]:return "CE-MAIN-CHECKOUT-DENY"
+    t,ts=b,[]
+    for fl,va in _R["gfl"].findall(sg):
+     q=Path(va.strip("\"'"));q=q if q.is_absolute() else t/q;q=q.parent if fl.lower() in {"--git-dir","git_dir"} and q.name==".git" else q
+     if fl.lower() in {"core.worktree","git_dir","git_work_tree"}:ts.append(q)
+     else:t=q
+    if any(not (gt:=_git(tc.resolve()))[1] and gt[0]==gw[0] for tc in (*ts,t)):return "CE-MAIN-CHECKOUT-DENY"
  if wr and any(_R["hb"].search(_sl(rp)) for rp in ps):
   for rp in ps:
    if _R["hb"].search(nm:=_sl(rp)):
@@ -215,7 +226,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if pol and pol.get("schema_version")=="2.2" and isinstance(pf:=pol.get("stack_command_profiles"),dict) and cmds:
   alw=[str(x).strip() for r in rs for f,s in _STKS if (r/f).is_file() for x in (pf.get(s) or ())]
   if alw:
-   if "$(" in cmds or "`" in cmds:return "CE-STACK-ALLOWLIST-DENY"
+   if "$(" in cmds or "`" in cmds or "<(" in cmds or ">(" in cmds:return "CE-STACK-ALLOWLIST-DENY"
    for sg in (s.strip() for c in raw_cmds if isinstance(c,str) for s in _R["sp"].split(c) if s.strip()):
     try:hd=shlex.split(sg)[0]
     except ValueError:hd=sg.split()[0]
@@ -262,7 +273,7 @@ def sanitize_handback(ev):
   out={"injection_flags":sorted(fl),"stripped_codepoints":sorted(cp),"scrubbed_secrets_count":sc}
   if fl or cp or sc:
    ev["_handback_sanitization"]=out;ap=Path(str(ev.get("cwd") or Path.cwd()))/".chaos-engine-state"/"handback-audit.jsonl";ap.parent.mkdir(parents=True,exist_ok=True)
-   if not ap.is_symlink():
+   if not ap.is_symlink() and not ap.parent.is_symlink() and not _jn(ap.parent):
     fd=os.open(ap,os.O_WRONLY|os.O_CREAT|os.O_APPEND|getattr(os,"O_NOFOLLOW",0),0o600)
     try:os.write(fd,(json.dumps(out,sort_keys=True)+"\n").encode())
     finally:os.close(fd)
@@ -277,6 +288,6 @@ def stop_cron_or_breaker(ev,sid,rendered=None):
   if cg.has_active_session_crons(ev):return {"decision":"allow","reason":"session_crons_active"}
   if rendered is None:return None
   cwd=_G["_resolve_project_root"](str(ev.get("cwd") or Path.cwd()));rr=str((_G["_json_objects"](rendered) or [{}])[0].get("reason") or "").strip()
-  br=cg.check_stop_circuit_breaker(_G["_workspace_state_g03"](cwd),sid or "default",task_id=str(ev.get("task_id") or ev.get("ticket_key") or "none"),unpaid_duties=[rr[:120] or "stop_blocked"],git_tree_digest=_tree_dg(cwd))
+  br=cg.check_stop_circuit_breaker(_G["_workspace_state_g03"](cwd),sid or "default",task_id=str(ev.get("task_id") or ev.get("ticket_key") or "none"),unpaid_duties=[rr[:120] or (hashlib.sha256(rendered.encode("utf-8","replace")).hexdigest()[:16] if rendered else "stop_blocked")],git_tree_digest=_tree_dg(cwd))
   return {"decision":"allow","reason":str(br.get("reason") or "stop_circuit_breaker_tripped")} if isinstance(br,dict) and br.get("allow_stop") else None
  except Exception:return None
