@@ -190,6 +190,13 @@ class TestHygieneShrink(unittest.TestCase):
             self.assertFalse(any(c.path == "semi.py" and c.kind == "unused_import" for c in cands))
             eol_raw = hs._read(root / "eol.py")
             self.assertIn("\r\n", eol_raw or "")
+            eol_cands = [c for c in cands if c.path == "eol.py"]
+            self.assertTrue(eol_cands)
+            self.assertIn("\r\n", hs._materialize(root, eol_cands).get("eol.py", "") or "")
+            with self.assertRaises(ValueError):
+                hs._safe_target(root, "C:rel.py")
+            with self.assertRaises(ValueError):
+                hs._safe_target(root, "")
 
 
 if __name__ == "__main__":

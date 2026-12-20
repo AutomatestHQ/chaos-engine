@@ -12,22 +12,9 @@ PRETOOL_POLICY_ORDER = (
     "scope_freeze",
     "anti_bypass",
 )
-_CACHE: dict[str, tuple[int, object]] = {}
-
-
 def load_policy(name: str, load_module_fn, host_globals: dict | None = None):
-    """Lazily load one sibling policy module with mtime check and bind *host_globals*."""
-    path = _POLICY_DIR / f"{name}.py"
-    try:
-        mtime = path.stat().st_mtime_ns
-    except OSError:
-        mtime = -1
-    cached = _CACHE.get(name)
-    if cached is not None and cached[0] == mtime:
-        module = cached[1]
-    else:
-        module = load_module_fn(f"_ce_guard_policy_{name}", path)
-        _CACHE[name] = (mtime, module)
+    """Load one sibling policy module via mtime-checked *load_module_fn* and bind *host_globals*."""
+    module = load_module_fn(f"_ce_guard_policy_{name}", _POLICY_DIR / f"{name}.py")
     if host_globals is not None:
         module._G = host_globals
     return module
