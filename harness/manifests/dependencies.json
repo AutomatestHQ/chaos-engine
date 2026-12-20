@@ -69,7 +69,7 @@
       ]
     },
     "graphify": {
-      "minimumVersion": "0.9.130",
+      "minimumVersion": "0.9.132",
       "executables": [
         "graphify"
       ],
@@ -290,7 +290,7 @@
       ]
     },
     "graphify": {
-      "package": "graphifyy==0.9.130",
+      "package": "graphifyy==0.9.132",
       "with": [
         "tree-sitter-sql==0.3.13",
         "anyio==4.16.0"

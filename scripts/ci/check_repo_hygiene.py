@@ -40,6 +40,7 @@ from hygiene_checks import (  # noqa: E402
     _relative,
     _step_fence,
     _walk_files,
+    adr_index_failures,
     banned_tracked,
     bare_exec_module,
     dead_modules,
@@ -52,6 +53,7 @@ from hygiene_checks import (  # noqa: E402
     markdown_fragment_failures,
     markdown_prose_counts,
     prose_pin_files,
+    shared_rules_stamp_failures,
     unencoded_file_io,
 )
 
@@ -183,9 +185,10 @@ BUNDLE_CAP = 9500
 # 2026-12-20 (PDCA k3 CI velocity & state hygiene): Measured census 20134332, 79428 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (Wave 0 #1105/#1070/#1092/#1107/#1106/#1038): Measured census 20204930, 8830 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
 # 2026-12-20 (Wave 1 capacity + #1070 shrink): Measured census 20332268, 143636 slack after pruning verification (131 unused-private/import/whitespace cuts = -7694 B, 0 dead_modules, 0 consolidated_reintroduced; +256 KiB step approved for Waves 1-3 at +0 B L1, +0 listing).
-# 2026-12-20 (Wave 1B #1047-#1051/#1058-#1061/#1064/#1067-#1069/#1071/#1073/#1084-#1086/#1088/#1090/#1091): Measured census 20651423, 86625 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; 2nd +256 KiB step approved at +0 B L1, +0 listing).
+# 2026-12-20 (Wave 1B #1047-#1051/#1058-#1061/#1064/#1067-#1069/#1071/#1073/#1084-#1086/#1088/#1090/#1091): Measured census 20651423, 62277 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; 2nd +256 KiB step approved at +0 B L1, +0 listing).
 # 2026-12-20 (Wave 2 #1035/#1043-#1046/#1053-#1057/#1059/#1074/#1075/#1077-#1080/#1085/#1087/#1106): Measured census 20737166, 882 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +0 B L1, +0 listing).
 # 2026-12-20 (Wave 2 fence follow-up): Measured census 20725618, 12430 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; env option walk closes the remaining chdir bypass).
+# 2026-12-21 (Wave 2 merge of main): Measured census 20731901, 6147 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; compacted machine-read env registry).
 SIZE_CAP = 15 * 1024 * 1024 + 4892 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -800,6 +803,8 @@ def main(argv: list[str] | None = None) -> int:
         ("direct_session_env_reads", direct_session_env_reads),
         ("install_ps1_bom", install_ps1_bom_failures),
         ("gitignore_duplicates", gitignore_duplicate_failures),
+        ("shared_rules_stamp", lambda r: shared_rules_stamp_failures(r, include_untracked=arguments.include_untracked)),
+        ("adr_index", lambda r: adr_index_failures(r, include_untracked=arguments.include_untracked)),
         ("markdown_fragment_failures", lambda r: markdown_fragment_failures(r, include_untracked=arguments.include_untracked)),
     ):
         for failure in check(root):
