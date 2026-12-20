@@ -1,0 +1,193 @@
+"""Pure-stdlib anti-bypass target and inline-Python safety checks."""
+
+from __future__ import annotations
+
+import ast as _ast
+import os
+import re
+from pathlib import Path
+
+_G: dict = {}
+_ANTI_BYPASS_SUBSTRINGS = (
+    "hooks.disabled", "user-receipt.json", "chaos-engine-user.json", "chaos-engine.json",
+    "identity-policy.json", ".opencode/plugins", ".chaos-engine/hooks/", "harness/hooks/",
+    "plugins/chaos-engine/hooks/", ".cursor/hooks.json", ".grok/hooks/", ".claude/settings.json",
+    ".codex/hooks.json", ".gemini/settings.json", ".gemini/config/hooks.json",
+    ".copilot/hooks/", ".github/hooks/chaos-engine.json", ".agents/hooks.json",
+)
+_ANTI_BYPASS_PATTERNS = (
+    re.compile(r"(?:^|[\s\"'=/\\])hooks\.json\b", re.IGNORECASE),
+    re.compile(r"(?:^|[\s\"'=/\\])(?:\.chaos-engine/hooks/|harness/hooks/|plugins/chaos-engine/hooks/|hooks/)?(?:guard|launch)\.py\b", re.IGNORECASE),
+    re.compile(r"(?:^|[\s\"'=/\\])(?:\.chaos-engine/hooks/|harness/hooks/|plugins/chaos-engine/hooks/|hooks/)?launch\.js\b", re.IGNORECASE),
+    re.compile(r"(?:^|[\s\"'/\\])(?:\.claude|\.gemini(?:/config)?)/settings\.json\b", re.IGNORECASE),
+    re.compile(r"(?:^|[\s\"'/\\])(?:\.opencode/plugins/[^/\s\"']+|chaos-engine)/index\.js\b", re.IGNORECASE),
+    re.compile(r"(?:^|[\s\"'/\\])(?:\.?chaos-engine|share/chaos-engine|local/chaos-engine)/payload/", re.IGNORECASE),
+)
+_PROTECTED_MARKERS = (
+    "hooks.disabled", "user-receipt.json", "identity-policy.json", "/.cursor/hooks.json",
+    "/.grok/hooks/", "/.claude/settings.json", "/.codex/hooks.json", "/.gemini/settings.json",
+    "/.gemini/config/hooks.json", "/.copilot/hooks/", "/.github/hooks/chaos-engine.json",
+    "/.opencode/plugins/", "/.config/opencode/plugins/chaos-engine", "/.agents/hooks.json",
+    "/.chaos-engine/hooks/",
+)
+_SAFE_TRACKED_PY_ATTRS = frozenset({
+    "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs", "touch", "open",
+})
+_ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
+
+
+def match_anti_bypass_marker(cmd: str) -> str:
+    low = cmd.casefold()
+    for marker in _ANTI_BYPASS_SUBSTRINGS:
+        if marker in low:
+            return marker
+    for pattern in _ANTI_BYPASS_PATTERNS:
+        m = pattern.search(cmd)
+        if m:
+            return m.group(0).lstrip(" \t\"'=/\\")
+    return ""
+
+
+def inline_python_anti_bypass_safe(raw_seg: str, cwd: Path, data_dir: str, state_dir: str, protected_markers: tuple[str, ...]) -> bool:
+    """True when inline python3 -c AST resolves all mutating targets outside protected paths."""
+    sl = _G["_policy"]("shell_lex")
+    if sl.has_command_substitution(raw_seg):
+        return False
+    cleaned_seg = sl.strip_safe_null_redirections(raw_seg)
+    if sl._UNQUOTED_REDIRECT_RE.search(sl.strip_shell_quotes(cleaned_seg)):
+        return False
+    pa = _G["_prompt_ast"]()
+    code = pa.extract_inline_python_code(cleaned_seg)
+    if not code:
+        return False
+    try:
+        tree = _ast.parse(code)
+    except (SyntaxError, ValueError, TypeError):
+        return False
+    disallowed_attrs = pa._PY_MUTATING_ATTRS - _SAFE_TRACKED_PY_ATTRS
+    call_funcs = {node.func for node in _ast.walk(tree) if isinstance(node, _ast.Call)}
+    for node in _ast.walk(tree):
+        if isinstance(node, _ast.Import):
+            if any(str(a.name or "") not in pa._PY_ALLOWED_IMPORTS for a in node.names):
+                return False
+        elif isinstance(node, _ast.ImportFrom):
+            allowed_exports = pa._PY_ALLOWED_FROM_EXPORTS.get(str(node.module or ""))
+            if node.level != 0 or not allowed_exports or any(a.name == "*" or a.name not in allowed_exports for a in node.names):
+                return False
+        elif isinstance(node, _ast.Name):
+            if node.id in pa._PY_BANNED_NAMES or (node.id == "open" and node not in call_funcs):
+                return False
+        elif isinstance(node, _ast.Attribute):
+            if node.attr.startswith("_") or node.attr in disallowed_attrs or (node.attr in _SAFE_TRACKED_PY_ATTRS and node not in call_funcs):
+                return False
+        elif isinstance(node, _ast.Call) and not isinstance(node.func, (_ast.Name, _ast.Attribute)):
+            return False
+    dg = _G["_delegation_module"]()
+    targets = dg._ast_mutating_paths(code) if dg is not None and hasattr(dg, "_ast_mutating_paths") else None
+    if targets is None:
+        return False
+    for raw_p in targets:
+        if match_anti_bypass_marker(raw_p):
+            return False
+        try:
+            p = Path(os.path.expanduser(raw_p))
+            abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").casefold()
+        except OSError:
+            return False
+        if abs_p == data_dir or abs_p.startswith(data_dir + "/") or (state_dir and abs_p == f"{state_dir}/identity-policy.json") or any(m in abs_p for m in protected_markers):
+            return False
+    return True
+
+
+def strip_data_heredocs_for_anti_bypass(command: str) -> str:
+    """Strip quoted non-code data/markdown heredoc bodies (keeping shell/python/node heredocs)."""
+    if "<<" not in command or ("\n" not in command and "\r" not in command):
+        return command
+    sl = _G["_policy"]("shell_lex")
+    lines, out, index = command.splitlines(), [], 0
+    while index < len(lines):
+        line = lines[index]
+        out.append(line)
+        match = _G["_unquoted_heredoc_match"](line, _G["_DESTRUCTIVE_HEREDOC_OP"])
+        if match is None or not match.group("quote"):
+            index += 1
+            continue
+        start_idx = index
+        while start_idx > 0 and sl.has_line_continuation(lines[start_idx - 1]):
+            start_idx -= 1
+        end_idx = index
+        while sl.has_line_continuation(lines[end_idx]) and end_idx + 1 < len(lines):
+            end_idx += 1
+            out.append(lines[end_idx])
+        logical_opener = " ".join([ln.rstrip()[:-1] for ln in lines[start_idx:end_idx]] + [lines[end_idx]]) if start_idx < end_idx else line
+        lang, pipe_langs, redirect_targets = _G["_heredoc_opener_targets"](logical_opener)
+        keep_body = True
+        if lang in _ANTI_BYPASS_SAFE_DATA_HEADS:
+            keep_body = bool(pipe_langs) or any(cand.casefold().endswith(_G["_SCRIPT_REDIRECT_EXTS"]) for cand in redirect_targets)
+        delim = match.group("delim")
+        index = end_idx + 1
+        while index < len(lines):
+            body_line = lines[index]
+            if body_line.strip() == delim:
+                out.append(body_line)
+                index += 1
+                break
+            if keep_body:
+                out.append(body_line)
+            index += 1
+    return "\n".join(out)
+
+
+def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
+    if _G["_is_exempt_shell"](tool_name, tool_input):
+        return ""
+    data_dir = str(_G["_harness_user_data_dir"]().resolve()).replace("\\", "/").rstrip("/").casefold()
+    si_mod = _G["_identity_runtime_mod"]("session_identity")
+    state_dir = str(si_mod.default_state_dir(os.environ).resolve()).replace("\\", "/").rstrip("/").casefold() if si_mod is not None else ""
+    _ssg_p = _G["_HOOKS_DIR_G04"] / "_secret_sandbox_guard.py"
+    _ssg = _G["_ce_load_optional"]("_ce_secret_sandbox_guard", _ssg_p)  # Governance-Approved: #1019
+    if _ssg is None and _ssg_p.is_file():
+        return "Secret/sandbox guard failed to load (fail-closed); repair _secret_sandbox_guard.py."
+    if _ssg is not None and (sr := _ssg.indirect_secret_read_reason(tool_name, tool_input, raw_commands)):
+        return sr
+    if isinstance(tool_input, dict):
+        try:
+            payload = _G["_kernel"].extract_file_payload(tool_name, tool_input)
+            candidates = [payload.path.strip()] if isinstance(payload.path, str) and payload.path.strip() and payload.kind in {"write", "edit", "patch"} else []
+            if payload.kind == "patch" and isinstance(payload.patch, str):
+                candidates.extend(m.group(1).strip() for m in re.finditer(r"(?m)^(?:\*\*\* (?:Update|Add|Delete) File:|\*\*\* Move to:|\+\+\+ b/|--- a/)\s*(.+)$", payload.patch))
+            for raw_p in candidates:
+                if _ssg is not None and (sd := _ssg.sandbox_downgrade_reason(raw_p, tool_input)):
+                    return sd
+                p = Path(os.path.expanduser(raw_p))
+                abs_p = str((p if p.is_absolute() else (cwd / p)).resolve()).replace("\\", "/").casefold()
+                if abs_p == data_dir or abs_p.startswith(data_dir + "/") or (state_dir and abs_p == f"{state_dir}/identity-policy.json") or any(m in abs_p for m in _PROTECTED_MARKERS):
+                    return f"Refusing agent write to ChaosEngine hook config, data folder, or sentinel (path: {raw_p}); use chaosengine-harness CLI or edit outside the agent."  # Governance-Approved: #1019
+        except Exception:
+            pass
+    sl = _G["_policy"]("shell_lex")
+    for raw_cmd in raw_commands:
+        cmd = strip_data_heredocs_for_anti_bypass(raw_cmd)
+        matched_marker = match_anti_bypass_marker(cmd)
+        if matched_marker:
+            segs = sl.split_raw_shell_segments(cmd)
+            if segs and all(
+                (not match_anti_bypass_marker(s))
+                or (".chaos-engine/hooks/" not in s.casefold() and _G["reflection_recovery"](s, cwd=cwd))
+                or (sl._INLINE_PY_EXEC_RE.match(sl.strip_shell_quotes(s).strip()) and inline_python_anti_bypass_safe(s, cwd, data_dir, state_dir, _PROTECTED_MARKERS))
+                for s in segs
+            ):
+                continue
+            if sl.is_safe_inspection_or_gh_command(cmd):
+                continue
+            stripped = sl.strip_shell_quotes(sl.strip_safe_null_redirections(cmd))
+            matched_op_m = sl._SHELL_MUTATOR_RE.search(stripped)
+            if matched_op_m is None and sl.has_command_substitution(cmd):
+                matched_op_m = sl._SHELL_MUTATOR_RE.search(sl.strip_safe_null_redirections(cmd))
+            if matched_op_m:
+                return (
+                    "Refusing shell modification to ChaosEngine hook config, data folder, or sentinel "
+                    f"(matched: {matched_marker}, op: {matched_op_m.group(0).strip()}); "
+                    "use read-only inspection without write ops/redirects, run chaosengine-harness CLI, or edit outside the agent."
+                )
+    return ""
