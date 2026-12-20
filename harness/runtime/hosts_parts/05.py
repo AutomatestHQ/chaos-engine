@@ -499,6 +499,10 @@ def desired_content(
         }
         if hardened_settings.get("autoAllowBashIfSandboxed") is True:
             hardened_settings.pop("autoAllowBashIfSandboxed", None)
+        if hardened_settings.get("allowUnsandboxedCommands") is True:
+            hardened_settings.pop("allowUnsandboxedCommands", None)
+        if hardened_settings.get("failIfUnavailable") is False:
+            hardened_settings.pop("failIfUnavailable", None)
         desired_settings = json.dumps(hardened_settings, indent=2, sort_keys=True) + "\n"
         settings_collision = plugin_id in enabled and enabled[plugin_id] is not True
         marketplace_collision = (
@@ -525,6 +529,8 @@ def desired_content(
                 and (not is_fresh_settings or perms.get("deny") == desired_perms.get("deny"))
                 and not sandbox_dirty
                 and settings.get("autoAllowBashIfSandboxed") is not True
+                and settings.get("allowUnsandboxedCommands") is not True
+                and settings.get("failIfUnavailable") is not False
                 and before[".claude/settings.json"] is not None
             )
             if already_clean and claude_settings is not None:
@@ -537,8 +543,9 @@ def desired_content(
                     settings["permissions"] = desired_perms
                 if sandbox_dirty and desired_sandbox is not None:
                     settings["sandbox"] = desired_sandbox
-                if settings.get("autoAllowBashIfSandboxed") is True:
-                    settings.pop("autoAllowBashIfSandboxed", None)
+                for top_bad, bad_val in (("autoAllowBashIfSandboxed", True), ("allowUnsandboxedCommands", True), ("failIfUnavailable", False)):
+                    if settings.get(top_bad) is bad_val:
+                        settings.pop(top_bad, None)
                 after[".claude/settings.json"] = (
                     json.dumps(settings, indent=detected_indent, sort_keys=False) + "\n"
                 ).encode()

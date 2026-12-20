@@ -1596,6 +1596,8 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Pa
     assert GATE._script_product_paths(refl_free, repo) == []
     raise_flow = 'from pathlib import Path\ntry:\n    raise ValueError("src/secret.py")\nexcept ValueError as e:\n    Path(str(e)).write_text("x")\n'
     assert any(p.endswith("src/secret.py") for p in GATE._script_product_paths(raise_flow, repo))
+    fmt_flow = 'from pathlib import Path\ndef f():\n    """src/doc_bypass.py"""\nPath("".join(["{0.__do", "c__}"]).format(f)).write_text("x")\n'
+    assert any(p.endswith("src/doc_bypass.py") for p in GATE._script_product_paths(fmt_flow, repo))
     # Non-ChaosEngine repo must not inherit CI validator exemptions
     foreign = tmp_path / "foreign"
     (foreign / ".git").mkdir(parents=True)

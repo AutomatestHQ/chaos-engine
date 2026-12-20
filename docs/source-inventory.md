@@ -110,7 +110,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | io | stdlib | 72,76,80,82,85,86,240,325,353,354 | required | all | python | runtime | fails closed |
 | itertools | stdlib | 127 | required | all | python | runtime | fails closed |
 | json | stdlib | 1,2,3,4,5,13,14,15,17,18,20,22,23,27,28,29,30,31,32,33,34,35,36,37,38,41,42,43,44,45,46,47,50,52,53,55,56,57,62,63,66,69,70,71,72,73,74,76,80,81,83,85,86,87,88,89,90,92,93,94,95,97,98,99,100,101,102,103,105,110,113,114,124,125,126,127,128,130,131,132,134,135,140,141,143,144,145,146,147,150,152,154,157,158,159,160,161,162,164,165,166,168,169,170,171,172,174,176,177,178,180,181,182,183,185,189,191,192,193,196,197,200,201,202,204,205,206,207,208,209,212,213,214,215,216,217,218,219,222,223,224,226,227,228,229,232,233,234,236,237,238,239,240,241,244,245,247,248,249,250,251,252,253,254,255,257,259,264,265,266,267,268,270,271,274,276,277,278,280,281,282,283,285,286,287,288,289,290,292,294,296,297,300,302,304,305,306,307,308,309,310,311,312,316,317,319,320,322,323,324,325,326,327,328,329,331,332,333,334,336,337,338,339,340,343,344,345,346,347,348,349,351,353,354,358,360 | required | all | python | runtime | fails closed |
-| math | stdlib | 13,17,20,22,24,30,33,35,46,47,51,66,72,154,174,264,276,289,318,337,344 | required | all | python | runtime | fails closed |
+| math | stdlib | 13,17,20,22,24,30,33,35,46,47,51,66,72,154,174,264,276,277,289,318,337,344 | required | all | python | runtime | fails closed |
 | mimetypes | stdlib | 32 | required | all | python | runtime | fails closed |
 | msvcrt | stdlib | 84,98,127,154,156,172,207,292,361 | required | all | python | runtime | fails closed |
 | multiprocessing | stdlib | 223 | required | all | python | runtime | fails closed |
@@ -141,7 +141,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | tempfile | stdlib | 1,17,20,28,32,53,57,62,66,72,77,80,85,92,97,101,142,152,154,172,178,207,210,212,240,247,255,261,292,305,307,309,319,323,325,343,353,354,360,365,368 | required | all | python | runtime | fails closed |
 | termios | stdlib | 251 | required | all | python | runtime | fails closed |
 | textwrap | stdlib | 53,117,133,251,270,353,354 | required | all | python | runtime | fails closed |
-| threading | stdlib | 46,83,98,101,127,207,212,215,216,250,255,292,294,323,334,343,353,354 | required | all | python | runtime | fails closed |
+| threading | stdlib | 46,83,98,101,127,207,212,215,216,250,255,292,294,297,323,334,343,353,354 | required | all | python | runtime | fails closed |
 | time | stdlib | 20,46,57,62,72,73,76,79,80,81,83,85,86,88,92,93,95,97,98,100,101,113,125,126,127,128,130,135,146,152,154,162,165,166,172,178,180,185,189,191,192,204,207,208,211,212,215,216,218,220,222,223,224,228,231,239,245,246,247,248,249,250,251,252,253,255,256,268,276,278,280,281,282,285,289,292,294,297,301,304,306,307,313,316,317,323,325,334,340,343,347,353,354,360 | required | all | python | runtime | fails closed |
 | tokenize | stdlib | 72 | required | all | python | runtime | fails closed |
 | tomllib | stdlib | 1,72,140,141,143,159,160,172,193,210,217,240,249,276,281,321 | required | all | python | runtime | fails closed |

@@ -599,7 +599,7 @@ def mermaid_findings(root: Path) -> list[str]:
             was_open = fence is not None
             _in_fence, fence = _step_fence(line, fence)
             if not was_open and fence is not None:
-                if re.match(r"^\s{0,3}(?:`{3,}|~{3,})\s*mermaid\b", line):
+                if re.match(r"^\s{0,3}(?:`{3,}|~{3,})\s*mermaid(?:\s|$)", line):
                     opens += 1
                     buf = []
             elif was_open and fence is None and buf is not None:

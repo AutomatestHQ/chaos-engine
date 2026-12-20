@@ -44,9 +44,9 @@ def test_env_blocker_redacts_secrets_and_meta_optimize_prioritizes_infra(tmp_pat
     )
     assert "abcdef1234567890" not in row["detail"]
     row2 = task_ledger.record_environment_blocker(
-        tmp_path, kind="bad_credential", tool_name="gh", detail="token=ghp_1234567890abcdef"
+        tmp_path, kind="bad_credential", tool_name="gh", detail='token=ghp_1234567890abcdef password = "hunter2"'
     )
-    assert "ghp_" not in row2["detail"] and "[REDACTED]" in row2["detail"]
+    assert "ghp_" not in row2["detail"] and "hunter2" not in row2["detail"] and "[REDACTED]" in row2["detail"]
     log = tmp_path / ".chaos-engine-state" / "env-blockers.jsonl"
     assert json.loads(log.read_text(encoding="utf-8").splitlines()[0])["kind"] == "bad_credential"
     doc = meta_optimize.review(tmp_path)

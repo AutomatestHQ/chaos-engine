@@ -491,6 +491,16 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         seen_calls: set[int] = set()
 
+        def _iter_non_nested_calls(node: ast.AST):
+            stack = [node]
+            while stack:
+                cur = stack.pop()
+                if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                if isinstance(cur, ast.Call):
+                    yield cur
+                stack.extend(reversed(list(ast.iter_child_nodes(cur))))
+
         def _scan_scope(stmts: list[ast.stmt], parser_prefix: dict[str, str], subparser_prefix: dict[str, str]) -> None:
             def _qualify(sub_var: str, name: str) -> str:
                 parent = subparser_prefix.get(sub_var, "")
@@ -500,15 +510,21 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
                 if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     _scan_scope(stmt.body, {}, {})
                     continue
-                for sub_stmts in (
+                sub_blocks = (
                     (stmt.body, getattr(stmt, "orelse", ()))
                     if isinstance(stmt, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith))
                     else (stmt.body, *(h.body for h in stmt.handlers), stmt.orelse, stmt.finalbody)
                     if isinstance(stmt, ast.Try)
                     else ()
-                ):
+                )
+                for sub_stmts in sub_blocks:
                     if sub_stmts:
-                        _scan_scope(list(sub_stmts), dict(parser_prefix), dict(subparser_prefix))
+                        child_p, child_s = dict(parser_prefix), dict(subparser_prefix)
+                        _scan_scope(list(sub_stmts), child_p, child_s)
+                        for k, v in child_p.items():
+                            parser_prefix.setdefault(k, v)
+                        for k, v in child_s.items():
+                            subparser_prefix.setdefault(k, v)
                 if (
                     isinstance(stmt, ast.Assign)
                     and len(stmt.targets) == 1
@@ -526,18 +542,18 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
                 if isinstance(stmt, ast.For) and isinstance(stmt.target, ast.Name) and isinstance(stmt.iter, (ast.Tuple, ast.List)):
                     items = [elt.value for elt in stmt.iter.elts if isinstance(elt, ast.Constant) and isinstance(elt.value, str)]
                     if items:
-                        for sub in ast.walk(ast.Module(body=stmt.body, type_ignores=[])):
-                            if isinstance(sub, ast.Call) and sub.args and isinstance(sub.func, ast.Attribute) and sub.func.attr == "add_parser":
+                        for sub in _iter_non_nested_calls(ast.Module(body=stmt.body, type_ignores=[])):
+                            if id(sub) in seen_calls:
+                                continue
+                            if sub.args and isinstance(sub.func, ast.Attribute) and sub.func.attr == "add_parser":
                                 arg = sub.args[0]
                                 if isinstance(arg, ast.Name) and arg.id == stmt.target.id:
                                     seen_calls.add(id(sub))
                                     sub_var = sub.func.value.id if isinstance(sub.func.value, ast.Name) else ""
                                     for item in items:
                                         found.append((rel, _qualify(sub_var, item), arg.lineno))
-                for node in ast.walk(stmt):
-                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                        continue
-                    if id(node) in seen_calls or not isinstance(node, ast.Call) or not node.args:
+                for node in _iter_non_nested_calls(stmt):
+                    if id(node) in seen_calls or not node.args:
                         continue
                     func = node.func
                     if isinstance(func, ast.Attribute) and func.attr == "add_parser":

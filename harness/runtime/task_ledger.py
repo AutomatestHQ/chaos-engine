@@ -718,13 +718,15 @@ def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str
     if kind not in BLOCKER_KINDS: raise ValueError(f"unsupported blocker kind: {kind!r} (expected one of {', '.join(BLOCKER_KINDS)})")
     raw_detail = str(detail or "").strip()
     try:
-        crot = _load_sibling("context_rot"); safe_detail = raw_detail
-        for pat in getattr(crot, "PRIVATE", ()): safe_detail = pat.sub("[REDACTED]", safe_detail)
+        crot = _load_sibling("context_rot"); pats = tuple(getattr(crot, "PRIVATE", ())); safe_detail = raw_detail if pats else "[redaction-unavailable]"
+        for pat in pats: safe_detail = pat.sub("[REDACTED]", safe_detail)
     except Exception: safe_detail = "[redaction-unavailable]"
     row = {"t": round(time.time(), 3), "kind": kind, "tool_name": str(tool_name or "").strip()[:80], "detail": safe_detail[:500], "recoverable": bool(recoverable)}
     path = Path(workdir) / ".chaos-engine-state" / "env-blockers.jsonl"; path.parent.mkdir(parents=True, exist_ok=True)
     prior = [ln for ln in (path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []) if ln.strip()]
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp"); tmp.write_text("\n".join([*prior[-199:], json.dumps(row, sort_keys=True)]) + "\n", encoding="utf-8"); os.replace(tmp, path)
+    import threading; tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try: tmp.write_text("\n".join([*prior[-199:], json.dumps(row, sort_keys=True)]) + "\n", encoding="utf-8"); os.replace(tmp, path)
+    finally: tmp.unlink(missing_ok=True)
     return row
 
 

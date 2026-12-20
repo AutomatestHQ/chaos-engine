@@ -26,6 +26,12 @@ def test_modified_verification_gate_requires_governance_marker() -> None:
     assert not any(f["code"] == "modified-verification-gate" for f in res_ok["findings"])
     str_marker = unapproved.replace("+run: true\n", '+msg = "# Governance-Approved: #1019"\n')
     assert any(f["code"] == "modified-verification-gate" for f in ci.check_self_patch_integrity(str_marker)["findings"])
+    tri_marker = (
+        "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n"
+        "--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n"
+        '@@ -1,4 +1,3 @@\n-a: 1\n-b: 2\n-c: 3\n-d: 4\n+DOC = """\n+# Governance-Approved: #1019\n+"""\n'
+    )
+    assert any(f["code"] == "modified-verification-gate" for f in ci.check_self_patch_integrity(tri_marker)["findings"])
     assert "harness/hooks/_secret_sandbox_guard.py" in ci.PROTECTED_VERIFICATION_SURFACES
 
 

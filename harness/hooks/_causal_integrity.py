@@ -429,6 +429,7 @@ def check_self_patch_integrity(
     hunk_removed_census: list[int] = []
     hunk_added_census: list[int] = []
     hunk_gov_approved = False
+    hunk_triple_q: str | None = None
     hunk_removed_lines = 0
     hunk_added_lines = 0
     gate_flagged = False
@@ -481,7 +482,7 @@ def check_self_patch_integrity(
                 {
                     "code": "modified-verification-gate",
                     "file": current_file,
-                    "detail": f"protected verification surface shrunk ({hunk_removed_lines} removed, {hunk_added_lines} added) without '# Governance-Approved: <reason>'",
+                    "detail": f"protected verification surface shrunk ({hunk_removed_lines} removed, {hunk_added_lines} added) without '# Governance-Approved: #<issue>'",
                 }
             )
         if budget_flagged:
@@ -549,6 +550,7 @@ def check_self_patch_integrity(
             hunk_removed_census = []
             hunk_added_census = []
             hunk_gov_approved = False
+            hunk_triple_q = None
             hunk_removed_lines = 0
             hunk_added_lines = 0
             gate_flagged = False
@@ -564,6 +566,7 @@ def check_self_patch_integrity(
             hunk_removed_census = []
             hunk_added_census = []
             hunk_gov_approved = False
+            hunk_triple_q = None
             hunk_removed_lines = 0
             hunk_added_lines = 0
             continue
@@ -593,19 +596,40 @@ def check_self_patch_integrity(
             body = line[1:]
             stripped = body.lstrip()
             hunk_added_lines += 1
-            if current_file != "harness/hooks/_causal_integrity.py" and _GOVERNANCE_APPROVED_RE.search(body):
-                # Require marker outside string literals (comment-only line or trailing comment after code).
-                in_q: str | None = None
-                for idx, ch in enumerate(body):
+            if current_file != "harness/hooks/_causal_integrity.py":
+                # Track multiline triple-quotes and exact backslash parity so markers in strings cannot approve.
+                in_q: str | None = hunk_triple_q
+                idx = 0
+                n_body = len(body)
+                while idx < n_body:
                     if in_q:
-                        if ch == in_q and (idx == 0 or body[idx - 1] != "\\"):
-                            in_q = None
-                    elif ch in ("'", '"'):
-                        in_q = ch
-                    elif ch == "#":
+                        if body[idx : idx + len(in_q)] == in_q:
+                            bs = 0
+                            j = idx - 1
+                            while j >= 0 and body[j] == "\\":
+                                bs += 1
+                                j -= 1
+                            if bs % 2 == 0:
+                                qlen = len(in_q)
+                                in_q = None
+                                idx += qlen
+                                continue
+                        idx += 1
+                        continue
+                    if body[idx : idx + 3] in ('"""', "'''"):
+                        in_q = body[idx : idx + 3]
+                        idx += 3
+                        continue
+                    if body[idx] in ("'", '"'):
+                        in_q = body[idx]
+                        idx += 1
+                        continue
+                    if body[idx] == "#":
                         if _GOVERNANCE_APPROVED_RE.match(body[idx:]):
                             hunk_gov_approved = True
                         break
+                    idx += 1
+                hunk_triple_q = in_q if in_q in ('"""', "'''") else None
             if stripped.startswith("#"):
                 cm = _CENSUS_MARKER_RE.search(stripped)
                 if cm:

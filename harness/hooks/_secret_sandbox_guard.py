@@ -16,13 +16,15 @@ _SECRET_FILE_RE = re.compile(
     r"(?:^|[\s\"'=</\\])(?:\.env(?:\.[A-Za-z0-9_.*-]+|\*)?|[^\s\"'/\\]*credentials[^\s\"'/\\]*\.json|id_rsa|id_ed25519|\.npmrc|\.pypirc)(?:$|[\s\"';|&)])",
     re.IGNORECASE,
 )
-_SHELL_SEG_RE = re.compile(r"(?:&&|\|\||[;|\n])")
 _READ_TOOL_RE = re.compile(
-    r"(?:^\s*(?:[\w]+=\S+\s+)*(?:command\s+|env\s+|\(\s*|then\s+|do\s+|/[\w/.-]*/)*"
-    r"(?:cat|head|tail|grep|rg|awk|sed|less|more|nl|bat|cut|strings|source|\.|xargs\s+\S*(?:cat|grep|rg|head|tail)|"
-    r"base64|jq|od|xxd|hexdump|cp|diff|wc|tee|perl|ruby|python3?(?:\.\d+)?\s+-c|node\s+-e|(?:ba)?sh\s+-c|while\s+read)\b)",
+    r"(?:(?:^|\$\(\s*|`\s*|\(\s*|then\s+|do\s+)(?:[\w]+=\S+\s+)*(?:command\s+|env\s+|/[\w/.-]*/)*"
+    r"(?:cat\b|head\b|tail\b|grep\b|rg\b|awk\b|sed\b|less\b|more\b|nl\b|bat\b|cut\b|strings\b|source\b|\.(?=\s)|"
+    r"xargs\s+(?:-\S+(?:\s+[^\s;&|]+)?\s+)*\S*(?:cat|grep|rg|head|tail)\b|"
+    r"base64\b|jq\b|od\b|xxd\b|hexdump\b|cp\b|diff\b|wc\b|tee\b|perl\b|ruby\b|"
+    r"python3?(?:\.\d+)?\s+-c\b|node\s+-e\b|(?:ba)?sh\s+-c\b|while\s+read\b))",
     re.IGNORECASE,
 )
+_INTERP_RE = re.compile(r"\b(?:python3?(?:\.\d+)?\s+-c|node\s+-e|(?:ba)?sh\s+-c|perl\s+-e|ruby\s+-e|awk|sed)\b", re.IGNORECASE)
 _READ_TOOL_NAMES = frozenset({"read", "read_file", "view_file", "read_many_files", "cat", "grep", "grep_search"})
 _SANDBOX_CONFIG_RE = re.compile(r"(?:^|/)(?:\.claude/settings\.json|\.grok/config\.toml)$", re.IGNORECASE)
 _GROK_WEAKEN_RE = re.compile(
@@ -33,6 +35,55 @@ _CLAUDE_FRAG_RE = (
     (re.compile(r'"autoAllowBashIfSandboxed"\s*:\s*true\b'), "autoAllowBashIfSandboxed=true"),
     (re.compile(r'"failIfUnavailable"\s*:\s*false\b'), "failIfUnavailable=false"),
 )
+
+
+def _split_shell_segments(cmd: str) -> list[str]:
+    """Split shell command on &&, ||, ;, |, single &, and newlines outside quotes."""
+    segs: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    i, n = 0, len(cmd)
+    while i < n:
+        ch = cmd[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                buf.append(cmd[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(cmd[i : i + 2])
+            i += 2
+            continue
+        if cmd[i : i + 2] in ("&&", "||"):
+            segs.append("".join(buf))
+            buf = []
+            i += 2
+            continue
+        if ch in (";", "|", "\n"):
+            segs.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+        if ch == "&" and (i == 0 or cmd[i - 1] not in (">", "<")) and (i + 1 >= n or cmd[i + 1] != ">"):
+            segs.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    if buf:
+        segs.append("".join(buf))
+    return [s for s in segs if s.strip()]
 
 
 def _has_disallowed_secret_token(text: str) -> str:
@@ -63,10 +114,17 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
     for cmd in raw_commands:
         if not isinstance(cmd, str):
             continue
-        for seg in _SHELL_SEG_RE.split(cmd):
-            if not seg.strip() or not _READ_TOOL_RE.search(seg):
+        for seg in _split_shell_segments(cmd):
+            if not _READ_TOOL_RE.search(seg):
                 continue
             hit = _has_disallowed_secret_token(seg)
+            if hit:
+                return (
+                    f"Blocked indirect secret read via shell ({hit}); "
+                    "do not print .env/credential files into transcripts."
+                )
+        if _INTERP_RE.search(cmd):
+            hit = _has_disallowed_secret_token(cmd)
             if hit:
                 return (
                     f"Blocked indirect secret read via shell ({hit}); "
@@ -106,6 +164,19 @@ def _check_claude_settings_json(content: str) -> str:
     return ""
 
 
+def _added_patch_text(raw: str, is_patch: bool) -> str:
+    if not is_patch:
+        return raw
+    lines: list[str] = []
+    for ln in raw.splitlines():
+        if ln.startswith("---") or ln.startswith("+++") or ln.startswith("@@"):
+            continue
+        if ln.startswith("-"):
+            continue
+        lines.append(ln[1:] if ln.startswith("+") else ln)
+    return "\n".join(lines)
+
+
 def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
     """Block repo-level .claude/settings.json or .grok/config.toml writes that weaken sandbox posture."""
     norm = str(payload_path or "").replace("\\", "/")
@@ -115,7 +186,7 @@ def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
     for key in ("content", "Content", "new_string", "Replacement", "patch", "Patch"):
         val = tool_input.get(key)
         if isinstance(val, str) and val:
-            chunks.append(val)
+            chunks.append(_added_patch_text(val, key in ("patch", "Patch")))
     text = "\n".join(chunks)
     if norm.casefold().endswith(".grok/config.toml"):
         m = _GROK_WEAKEN_RE.search(text)
@@ -128,6 +199,9 @@ def sandbox_downgrade_reason(payload_path: str, tool_input: object) -> str:
     for pat, msg in _CLAUDE_FRAG_RE:
         if pat.search(text):
             return f"Blocked .claude/settings.json sandbox downgrade ({msg})."
-    if re.search(r"Bash\(git\s+push\s+\*\)", text) and not re.search(r"git\s+push[^\"']*(?:--force|-f)", text):
-        return "Blocked .claude/settings.json wildcard Bash(git push *) without explicit --force/-f deny precedence."
+    if re.search(r"Bash\(git\s+push\s+\*\)", text):
+        deny_block = re.search(r'"deny"\s*:\s*\[[^\]]*\]', text, re.DOTALL)
+        has_deny = bool(deny_block and re.search(r"git\s+push[^\"']*(?<!\w)(?:--force|-f)(?!\w)", deny_block.group(0)))
+        if not has_deny:
+            return "Blocked .claude/settings.json wildcard Bash(git push *) without explicit --force/-f deny precedence."
     return ""

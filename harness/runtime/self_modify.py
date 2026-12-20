@@ -315,7 +315,7 @@ def evaluate_holdout_gate(
         reasons.append("held_out_regressed")
     if "grader_run_1" in candidate and "grader_run_2" in candidate and candidate["grader_run_1"] != candidate["grader_run_2"]:
         reasons.append("grader_nondeterministic")
-    if c_hold >= 0.95 and c_train >= 0.95:
+    if all(math.isfinite(v) for v in (c_hold, c_train)) and c_hold >= 0.95 and c_train >= 0.95:
         warnings.append("headroom_saturated")
     if consecutive_stalls >= 3:
         warnings.append("stalled_root_cause_reflection")

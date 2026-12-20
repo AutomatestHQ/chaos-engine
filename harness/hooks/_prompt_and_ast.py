@@ -274,6 +274,7 @@ _REFLECTION_NAMES = frozenset({
     "inspect", "currentframe", "stack", "_getframe", "attrgetter", "importlib",
     "co_consts", "f_globals", "f_locals", "f_code", "f_builtins",
     "gi_frame", "gi_code", "cr_frame", "cr_code",
+    "format", "format_map", "pydoc", "dis",
     "eval", "exec", "compile", "__import__", "setattr", "getattr",
     "__getattribute__", "globals", "locals", "vars",
 })
@@ -294,6 +295,8 @@ _NO_WRITE_CI_SCRIPTS = frozenset({
 _SAFE_READONLY_FLAGS = frozenset({
     "--check", "--all", "--json", "--quiet", "-q", "--verbose", "-v",
     "--help", "-h", "--schedule-core", "--single-agent",
+    "--include-untracked", "--host-parity", "--markdown", "--links",
+    "--mermaid", "--render",
 })
 
 

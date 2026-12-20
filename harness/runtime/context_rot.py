@@ -28,7 +28,7 @@ PRIVATE = (
         r"[A-Za-z0-9_:=./+\-]{8,}"
     ),
     re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]{8,}"),
-    re.compile(r"(?i)(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*[^\s\"']{4,}"),
+    re.compile(r"(?i)(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*[\"']?[^\s\"']{4,}"),
     re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
     re.compile(r"(?i)https?://"),
     re.compile(r"`"),

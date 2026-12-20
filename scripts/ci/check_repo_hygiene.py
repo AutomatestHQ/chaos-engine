@@ -149,7 +149,7 @@ BUNDLE_CAP = 9500
 # 2026-12-19 (PDCA R3 #1012 partial): Measured census 20048800, 33888 slack after pruning verification (0 dead_modules).
 # 2026-12-19 (PDCA R4 #1014, #1017): Measured census 20052116, 96108 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB over prior cap, prior slack < 32768 B).
 # 2026-12-19 (PDCA R5 #1015, #1016): Measured census 20080335, 67889 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced).
-# 2026-12-20 (mega #1018/#1019/#1021/#1024/#1027/#1028 + R1): Measured census 20156200, 57560 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB cap step).
+# 2026-12-20 (mega #1018/#1019/#1021/#1024/#1027/#1028 + R1/R2): Measured census 20164027, 49733 slack after pruning verification (0 dead_modules, 0 consolidated_reintroduced; +64 KiB cap step).
 SIZE_CAP = 15 * 1024 * 1024 + 4380 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
@@ -1160,14 +1160,26 @@ def _stmt_mutates_sys_modules(stmt: ast.stmt, aliases: set[str]) -> bool:
     return False
 
 
+def _has_early_exit(stmt: ast.stmt) -> bool:
+    return any(isinstance(n, (ast.Raise, ast.Return, ast.Break, ast.Continue)) for n in _iter_non_nested(stmt))
+
+
+def _is_const_false_expr(test: ast.AST) -> bool:
+    if _is_const_false(test):
+        return True
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Constant):
+        return bool(test.operand.value)
+    return False
+
+
 def _iter_non_nested(node: ast.AST):
-    """Yield AST descendants without entering nested defs/classes/lambdas or constant-false branches."""
+    """Yield AST descendants without entering nested defs/classes/lambdas or dead branches."""
     stack = [node]
     while stack:
         cur = stack.pop()
         if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
             continue
-        if isinstance(cur, ast.If) and _is_const_false(cur.test):
+        if isinstance(cur, ast.If) and _is_const_false_expr(cur.test):
             stack.extend(cur.orelse)
             continue
         yield cur
@@ -1188,9 +1200,12 @@ def _has_base_exception_rollback(handlers: list[ast.ExceptHandler], aliases: set
         for idx, stmt in enumerate(handler.body):
             if _stmt_mutates_sys_modules(stmt, aliases):
                 last_mut = idx
-        # Require unconditional terminal raise strictly after rollback mutation.
-        if last_mut >= 0 and isinstance(handler.body[-1], ast.Raise) and (len(handler.body) - 1) > last_mut:
-            return True
+        if last_mut < 0 or not isinstance(handler.body[-1], ast.Raise) or (len(handler.body) - 1) <= last_mut:
+            continue
+        # Reject any reachable raise/return/break/continue before the rollback mutation completes.
+        if any(_has_early_exit(stmt) for stmt in handler.body[:last_mut]):
+            continue
+        return True
     return False
 
 
@@ -1281,7 +1296,8 @@ def bare_exec_module(root: Path) -> list[str]:
                 continue
             rel = _relative(root, path)
             # Deferred pending #1021 (bootstrap rebuild deadlocked under orchestrate-only) — #1012 partial.
-            # ce_ui.py is inlined verbatim into bootstrap.py / bootstrap_parts/00.py by sync_ce_ui.py.
+            # ce_ui.py is inlined verbatim into bootstrap.py / bootstrap_parts/00.py by sync_ce_ui.py;
+            # restore BaseException rollback and remove this skip once #1012 rebuilds bootstrap.py cleanly.
             if (
                 rel in {"installer/bootstrap.py", "harness/runtime/ce_ui.py"}
                 or rel.startswith("installer/bootstrap_parts/")
