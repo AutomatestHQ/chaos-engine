@@ -24,3 +24,14 @@ Patterns for catching silent documentation, suite metadata, and code-quality dri
 5. **Regex Precision & Static Quality Ratchets**
    - Busy-wait scans must match `while\s*\([^\n]*System\.currentTimeMillis\(\)` rather than `while (System.currentTimeMillis()`, or condition-first loops like `while (isPresent(...) && System.currentTimeMillis() < end)` evade detection.
    - Ratchet baseline debt (`SWALLOWED_CATCH_BASELINE -> 0`, raw `By.xpath` baseline step-downs) cleanly instead of adding ad-hoc waivers; tighten compiler flags (`-Xlint:rawtypes,cast,fallthrough,overrides,static,empty` with `-Werror`) and add unit tests for tooling helpers themselves against synthetic fixtures.
+
+## Governance Hygiene Patterns (#1115)
+
+6. **Stamped Shared Rules Blocks (`ce-shared-rules`)**
+   - Wrap shared instruction sections in `<!-- ce-shared-rules:start source=<40-hex> sha256=<64-hex> -->` and `<!-- ce-shared-rules:end -->`. Hash LF-normalized body lines joined with `"\n"` (trailing `"\n"` when non-empty).
+   - Keep all repository-specific overrides outside the stamped block under a `## This repository` heading so shared updates remain deterministic and diff-clean.
+
+7. **Deterministic ADR Index & Progress Fragments**
+   - Keep every `NNNN-*.md` file in `docs/adrs/`, `docs/adr/`, or `docs/decisions/` indexed in that directory's `README.md` (`check_repo_hygiene.py` flags missing indexes and unindexed ADRs).
+   - Prefer append-only `YYYY-MM-DD-<slug>.md` progress fragments over rewriting a shared log to avoid merge conflicts.
+   - Stage external reference snapshots under `docs/upstream/` with pinned source commit metadata instead of mixing them into primary docs.
