@@ -1,18 +1,14 @@
 {
-  "schema": "ce-env/v1",
-  "entries": [
-    {
-      "name": "CHAOS_ENGINE_TRACE",
-      "class": "user",
-      "type": "bool",
-      "default": "off",
-      "values": "1|true|yes|on",
-      "optin": "opt-in",
-      "effect": "Opt-in local session trace. Unset, empty, or any value other than 1, true, yes, or on leaves recording off. The recorder fails open.",
-      "read_at": [
-        "harness/runtime/trace_recorder.py:17"
-      ],
-      "since": "unknown"
-    }
-  ]
+  "CHAOS_ENGINE_TRACE": {
+    "class": "user",
+    "type": "bool",
+    "default": "off",
+    "values": "1|true|yes|on",
+    "optin": "opt-in",
+    "effect": "Opt-in local session trace. Unset, empty, or any value other than 1, true, yes, or on leaves recording off. The recorder fails open.",
+    "read_at": [
+      "harness/runtime/trace_recorder.py:17"
+    ],
+    "since": "unknown"
+  }
 }
