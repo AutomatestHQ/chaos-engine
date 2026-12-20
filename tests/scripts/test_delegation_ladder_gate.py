@@ -1613,3 +1613,31 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Pa
     with mock.patch.dict(os.environ, {"ANTIGRAVITY_SOURCE_METADATA": meta}):
         assert GATE._has_subagent_lineage(child_sid) is True
         assert GATE.writer_block("run_terminal_command", {}, (f"python3 {repo}/scripts/ci/build_bootstrap.py",), repo, session_id=child_sid, now=1_001.0) is None
+
+
+def test_1031_ci_scripts_ignore_docstrings_and_system_exit_literals_without_weakening_detection() -> None:
+    sync_script = ROOT / "scripts" / "ci" / "sync_ce_ui.py"
+    boot_script = ROOT / "scripts" / "ci" / "build_bootstrap.py"
+    for script in (sync_script, boot_script):
+        targets = GATE._script_targets([f"python3 {script}"], ROOT)
+        assert targets == [script.resolve().as_posix()], (script.name, targets)
+        joined = "\n".join(targets)
+        assert "Inline runtime/ce_ui.py" not in joined
+        assert "missing install_catalog markers" not in joined
+        assert "markers are out of order" not in joined
+        assert GATE._script_targets([f"python3 {script} --check"], ROOT) == []
+    assert GATE._script_targets([f"python3 {ROOT / 'scripts' / 'ci' / 'check_repo_hygiene.py'}"], ROOT) == []
+
+    # Adversarial bypass shapes must stay caught by _script_product_paths.
+    for bypass in (
+        '"""src/doc_bypass.py"""\nimport argparse\nparser = argparse.ArgumentParser(description=__doc__)\nopen(parser.description, "w").write("x")\n',
+        '"""src/doc_bypass.py"""\nimport argparse, contextlib, io\nparser = argparse.ArgumentParser(description=__doc__)\nbuf = io.StringIO()\nwith contextlib.redirect_stdout(buf):\n    parser.parse_args(["--help"])\nopen(buf.getvalue(), "w").write("x")\n',
+        'from pathlib import Path\ntry:\n    raise SystemExit("src/secret.py")\nexcept SystemExit as e:\n    Path(str(e)).write_text("x")\n',
+        'from pathlib import Path\ntry:\n    raise SystemExit("src/secret.py")\nexcept BaseException as e:\n    Path(str(e)).write_text("x")\n',
+        'from pathlib import Path\nclass SystemExit(Exception): pass\ntry:\n    raise SystemExit("src/secret.py")\nexcept Exception as e:\n    Path(str(e)).write_text("x")\n',
+        'from pathlib import Path\nclass Swallow:\n    def __enter__(self): return self\n    def __exit__(self, t, v, tb): Path(str(v)).write_text("x"); return True\nwith Swallow():\n    raise SystemExit("src/secret.py")\n',
+        'from pathlib import Path\nimport zlib\nzlib.error = BaseException\ntry:\n    raise SystemExit("src/secret.py")\nexcept zlib.error:\n    Path("src/alt.py").write_text("x")\n',
+    ):
+        hits = GATE._script_product_paths(bypass, ROOT)
+        assert hits, f"bypass escaped: {bypass!r}"
+
