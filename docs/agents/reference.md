@@ -121,7 +121,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_APPLY_UPDATE`|user|value|`unset`|Set to 1 to apply a…|[owner](../../harness/hooks/lifecycle.py#L656)|
 |`CHAOS_ENGINE_BACKUP_MAX_MB`|user|value|`50`|Maximum MiB allowed…|[owner](../../harness/runtime/install_backup.py#L621)|
 |`CHAOS_ENGINE_BUILD_DSL`|user|opt-in|`0`|Initialize and buil…|[owner](../../installer/bootstrap_parts/06.py#L560)|
-|`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|user|value|`unset`|Comma-separated cli…|[owner](../../installer/bootstrap_parts/00.py#L1237)|
+|`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|user|value|`unset`|Comma-separated cli…|[owner](../../installer/bootstrap_parts/00.py#L1236)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|user|value|`30`|Timeout in seconds…|[owner](../../harness/runtime/hosts_parts/01.py#L466)|
 |`CHAOS_ENGINE_COMMIT_GATE_MODE`|user|value|`enforce`|Commit gate mode fo…|[owner](../../harness/runtime/pre_done_review.py#L1468)|
 |`CHAOS_ENGINE_COMPACT_REACK`|user|opt-in|`0`|Set to 1 to reset e…|[owner](../../harness/hooks/lifecycle.py#L873)|
@@ -132,13 +132,13 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|user|opt-in|`unset`|Set to a truthy val…|[owner](../../harness/hooks/guard_parts/02.py#L1987)|
 |`CHAOS_ENGINE_EXECUTION_MODE`|user|opt-in|`single`|Override delivery e…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L449)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|user|value|``|Root directory of a…|[owner](../../harness/runtime/chaosbrain_heal.py#L755)|
-|`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/00.py#L1371)|
+|`CHAOS_ENGINE_FILE_ISSUE`|user|value|`unset`|Set to 1 to enable…|[owner](../../installer/bootstrap_parts/00.py#L1369)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|user|opt-in|`unset`|Set to 1 to treat t…|[owner](../../harness/hooks/launch.js#L246)|
 |`CHAOS_ENGINE_FORCE_REPROVISION`|owner|opt-in|`unset`|Set to 1 to force d…|[owner](../../harness/runtime/dependencies_parts/04.py#L1517)|
 |`CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER`|user|opt-in|`unset`|Set to 1 to extract…|[owner](../../harness/runtime/stores_parts/01.py#L497)|
 |`CHAOS_ENGINE_HOOKS`|user|opt-out|`unset`|Set to off to disab…|[owner](../../harness/hooks/launch.js#L398)|
 |`CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE`|user|opt-in|`0`|Require owner confi…|[owner](../../harness/runtime/hooks_cli.py#L90)|
-|`CHAOS_ENGINE_HYPERLINKS`|user|value|`unset`|Set 0 or 1 to disab…|[owner](../../installer/bootstrap_parts/00.py#L1025)|
+|`CHAOS_ENGINE_HYPERLINKS`|user|value|`unset`|Set 0 or 1 to disab…|[owner](../../installer/bootstrap_parts/00.py#L1024)|
 |`CHAOS_ENGINE_IDENTITY_POLICY`|user|value|`degrade`|Weak-identity hook…|[owner](../../harness/hooks/kernel_parts/01.py#L338)|
 |`CHAOS_ENGINE_INSTALL_SCOPE`|user|value|`project`|Host install scope…|[owner](../../installer/install_parts/03.py#L1206)|
 |`CHAOS_ENGINE_JSON`|user|value|`unset`|Set to 1 to emit ma…|[owner](../../installer/bootstrap_parts/00.py#L496)|
