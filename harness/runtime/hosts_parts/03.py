@@ -1107,6 +1107,7 @@ CLAUDE_OBSERVE_EVENTS = (
     "PostModelSwitch",
     "Elicitation",
     "ElicitationResult",
+    "Interrupt",
 )
 CLAUDE_HOOK_EVENTS = (
     *REQUIRED_HOOK_EVENTS,
@@ -1115,7 +1116,7 @@ CLAUDE_HOOK_EVENTS = (
     *CLAUDE_DENY_EVENTS,
     *CLAUDE_OBSERVE_EVENTS,
 )
-# Codex-only. Do not fold these into REQUIRED_HOOK_EVENTS.
+# Codex extras (Interrupt is shared with Claude v2.1.353); keep out of REQUIRED_HOOK_EVENTS.
 CODEX_EXTRA_EVENTS = (
     "PermissionRequest",
     "PreModelRequest",

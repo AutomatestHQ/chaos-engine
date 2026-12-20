@@ -299,6 +299,24 @@ def findings(
     return found
 
 
+_SMUG=re.compile(r"[\u200b-\u200d\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+_HSEC=re.compile(r"(?i)(?:eyJ[\w-]{10,}\.eyJ[\w-]{10,}|(?:gh[oprsu]_|github_pat_|sk-|AIza|AKIA)[\w-]{12,}|(?:secret|password|api_?key|token)\s*[:=]\s*[\"']?[\w.~+/=-]{12,})")
+_HTOK=re.compile(r"\b[\w+/=-]{24,}\b")
+_INJP=(("system_tag",re.compile(r"(?i)</?\s*system")),("inst_delim",re.compile(r"\[/?INST\]")),("role_override",re.compile(r"(?i)\bignore\s+(?:all\s+|previous\s+|prior\s+)+instructions\b")),("tool_spoof",re.compile(r"(?i)</?\s*tool_call")))
+def sanitize_subagent_handback(text:str)->dict:
+ t0,codes,sc=time.perf_counter(),[],0
+ def _sc(m):codes.append(cp) if (cp:=f"U+{ord(m[0]):04X}") not in codes else None;return ""
+ cl=_SMUG.sub(_sc,str(text or ""))
+ if "\ufeff" in cl[1:]:codes.append("U+FEFF") if "U+FEFF" not in codes else None;cl=cl[0]+cl[1:].replace("\ufeff","")
+ def _rd(m):nonlocal sc;sc+=1;return "[REDACTED_SECRET]"
+ cl=_HSEC.sub(_rd,cl)
+ def _er(m):
+  nonlocal sc;tk=m[0];b=tk.encode("ascii","ignore")
+  if not(_WEBDRIVER_SESSION_UUID_OR_HEX.fullmatch(b) or _SHA256_HEX.fullmatch(b)) and any(c.isdigit() for c in tk) and any(c.isupper() for c in tk) and any(c.islower() for c in tk) and _shannon_entropy(tk)>=3.8:sc+=1;return "[REDACTED_SECRET]"
+  return tk
+ cl=_HTOK.sub(_er,cl);return {"text":cl,"scrubbed_secrets_count":sc,"stripped_codepoints":codes,"injection_flags":[n for n,p in _INJP if p.search(cl)],"elapsed_ms":round((time.perf_counter()-t0)*1000,3)}
+
+
 def staged() -> Iterator[tuple[str, bytes]]:
     """Blobs added or changed in the index."""
     already = _remote_blob_shas()

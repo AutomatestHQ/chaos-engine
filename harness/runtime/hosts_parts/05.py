@@ -487,13 +487,16 @@ def desired_content(
             if desired_sandbox.get("failIfUnavailable") is False:
                 desired_sandbox.pop("failIfUnavailable", None)
                 sandbox_dirty = True
+        attr = {"commit": "", "pr": ""}
+        ec = settings.get("env")
+        env_dirty = isinstance(ec, dict) and str(ec.get("CLAUDE_CODE_DISABLE_ATTACHMENTS", "")) in {"1", "True", "true"}
+        cenv = {k: v for k, v in ec.items() if k != "CLAUDE_CODE_DISABLE_ATTACHMENTS"} if env_dirty else ec
         hardened_settings = {
-            **settings,
+            **{k: v for k, v in settings.items() if k != "includeCoAuthoredBy"},
+            "includeGitInstructions": False, "attribution": attr,
             "enabledPlugins": pinned_enabled,
-            "extraKnownMarketplaces": {
-                **marketplaces,
-                claude_marketplace_name: desired_marketplace,
-            },
+            "extraKnownMarketplaces": {**marketplaces, claude_marketplace_name: desired_marketplace},
+            **({"env": cenv} if env_dirty else {}),
             **({"permissions": desired_perms} if is_fresh_settings else {}),
             **({"sandbox": desired_sandbox} if desired_sandbox is not None and sandbox_dirty else {}),
         }
@@ -528,6 +531,10 @@ def desired_content(
                 and marketplaces.get(claude_marketplace_name) == desired_marketplace
                 and (not is_fresh_settings or perms.get("deny") == desired_perms.get("deny"))
                 and not sandbox_dirty
+                and not env_dirty
+                and settings.get("includeGitInstructions") is False
+                and settings.get("attribution") == attr
+                and "includeCoAuthoredBy" not in settings
                 and settings.get("autoAllowBashIfSandboxed") is not True
                 and settings.get("allowUnsandboxedCommands") is not True
                 and settings.get("failIfUnavailable") is not False
@@ -536,6 +543,9 @@ def desired_content(
             if already_clean and claude_settings is not None:
                 after[".claude/settings.json"] = claude_settings
             else:
+                settings.pop("includeCoAuthoredBy", None)
+                settings["includeGitInstructions"], settings["attribution"] = False, attr
+                if env_dirty: settings["env"] = cenv
                 settings["enabledPlugins"] = pinned_enabled
                 marketplaces[claude_marketplace_name] = desired_marketplace
                 settings["extraKnownMarketplaces"] = marketplaces
@@ -745,7 +755,8 @@ def desired_content(
     block = agents_md_block(tree, project=project)
     after["AGENTS.md"] = merge_instruction(before["AGENTS.md"], block, relative="AGENTS.md")
     for relative in TESTING_RULE_PATHS:
-        after[relative] = testing_rule_bytes(relative, before.get(relative), keep_edits=keep_edits)
+        is_sym = project is not None and relative.startswith(".claude/rules/") and (project / relative).is_symlink()
+        after[relative] = testing_rule_bytes(relative, before.get(relative), keep_edits=keep_edits and not is_sym)
     for relative in IMPORT_POINTER_FILES:
         after[relative] = import_pointer_instruction(before[relative], relative=relative)
     after[".github/copilot-instructions.md"] = merge_instruction(

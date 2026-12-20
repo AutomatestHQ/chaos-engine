@@ -966,3 +966,22 @@ def read_pdca_rounds(project: Path, session_id: str) -> list[dict]:
         if isinstance(item, dict) and item.get("roundId") and item.get("role"):
             rounds.append(item)
     return rounds
+
+
+def _scrub_capsule(t)->str:
+ c=" ".join((json.dumps(t) if isinstance(t,dict) else str(t or "")).split())
+ try:
+  for p in getattr(_ce_load_module("ce_cr",Path(__file__).resolve().parents[1]/"runtime/context_rot.py"),"PRIVATE",()):c=p.sub("[redacted]",c)
+ except Exception:c=_PATH.sub("[path]",_SECRET.sub("[redacted]",c))
+ return c[:400].strip()
+def write_precompact_capsule(project:Path,sid:str,text):
+ b=_scrub_capsule(text) if sid else ""
+ if not b:return None
+ p=folder(project,sid)/"precompact-capsule.txt";p.parent.mkdir(parents=True,exist_ok=True);fd=os.open(p,os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
+ try:os.write(fd,b.encode())
+ finally:os.close(fd)
+ return p
+def consume_postcompact_capsule(project:Path,sid:str)->str:
+ p=folder(project,sid)/"precompact-capsule.txt"
+ if not p.is_file():return ""
+ r=p.read_text(encoding="utf-8",errors="replace");p.unlink(missing_ok=True);return _scrub_capsule(r)

@@ -976,6 +976,35 @@ def usage_table(directory: Path | None = None) -> str:
     return text + extra
 
 
+TELEMETRY_RELPATH=Path(".chaos-engine-state/host-telemetry.json")
+def _f(v):
+ try:return None if v is None or isinstance(v,bool) else float(v)
+ except (TypeError,ValueError):return None
+def _w06(p,s):
+ p=Path(p);p.parent.mkdir(parents=True,exist_ok=True);t=p.with_name(f".{p.name}.{os.getpid()}.tmp");fd=os.open(t,os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
+ try:os.write(fd,s.encode())
+ finally:os.close(fd)
+ os.chmod(t,0o600);os.replace(t,p);return p
+def parse_statusline_payload(p,*,now=None):
+ cx,rc=p.get("context_window") or {},p.get("prompt_cache") or {}
+ i,w,u=_f(cx.get("total_input_tokens")) or 0,_f(cx.get("context_window_size")) or 0,cx.get("current_usage") or {}
+ cr,cw,ac=_f(u.get("cache_read_input_tokens")) or 0,_f(u.get("cache_creation_input_tokens")) or 0,_f(cx.get("used_percentage"))
+ d=cr+cw+(_f(u.get("input_tokens",i)) or 0);ht=round(cr/d,4) if d else _f(rc.get("hit_ratio"))
+ return {"schema_version":1,"updated_at":round(now or time.time(),3),"full_window_pct":round(i*100/w,2) if w>0 else None,"autocompact_used_pct":round(ac,2) if ac is not None else None,"prompt_cache":{"warm":bool(ht and ht>=.5 and cr>0),"hit_ratio":ht,"cache_write_tokens":int(cw),"last_miss_cause":str(rc.get("last_miss_cause") or "")[:80] or None}}
+def write_host_telemetry(wd,r):return _w06(Path(wd)/TELEMETRY_RELPATH,json.dumps(r,sort_keys=True)+"\n")
+def read_fresh_host_telemetry(wd,*,max_age_seconds=300.,now=None):
+ try:r=json.loads((Path(wd)/TELEMETRY_RELPATH).read_text(encoding="utf-8"))
+ except (OSError,ValueError):return None
+ return r if isinstance(r,dict) and (ts:=_f(r.get("updated_at"))) is not None and 0<=(now or time.time())-ts<max_age_seconds else None
+def statusline_cli(wd,*,raw_stdin="",as_json=False):
+ r=None
+ try:
+  if raw_stdin.strip():r=parse_statusline_payload(json.loads(raw_stdin));write_host_telemetry(wd,r)
+  else:r=read_fresh_host_telemetry(wd)
+ except Exception:pass  # nosec B110
+ print(json.dumps(r or {}) if as_json else f"CE ctx={r['full_window_pct']} ac={r['autocompact_used_pct']}" if r else "CE ctx=?");return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
@@ -1005,6 +1034,8 @@ def main(argv: list[str] | None = None) -> int:
     usage_cmd = sub.add_parser("usage", help="Markdown table of task token usage (#6414)")
     usage_cmd.add_argument("--fixture", type=Path, default=None, help="directory of ledger JSON files")
     usage_cmd.add_argument("--json", action="store_true", help="print rows as JSON")
+    usage_cmd.add_argument("--statusline", action="store_true")
+    usage_cmd.add_argument("--project", type=Path, default=Path("."))
 
     report_cmd = sub.add_parser("report", help="Task routing usage report (REQ-14)")
     report_cmd.add_argument("--task", type=str, default=None, help="specific task ID to report")
@@ -1017,6 +1048,9 @@ def main(argv: list[str] | None = None) -> int:
             print(format_task_usage_report(args.task, fixture_dir=args.fixture))
             return 0
         if args.command == "usage":
+            if args.statusline:
+                raw = sys.stdin.read() if not sys.stdin.isatty() else ""
+                return statusline_cli(args.project, raw_stdin=raw, as_json=args.json)
             print(usage_json(args.fixture) if args.json else usage_table(args.fixture).rstrip("\n"))
             return 0
         if args.command == "record":

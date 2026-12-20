@@ -457,7 +457,11 @@ def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, 
         assert rel in hosts.ROLE_ADAPTER_PATHS and rel in hosts.managed_paths()
         txt = hosts.role_adapter_desired(rel).decode("utf-8")
         assert "tools: WebSearch, WebFetch, web_search, web_fetch" in txt
-        assert "disallowedTools:" in txt and "mcpInheritance: none" in txt
+        assert "disallowedTools:" in txt
+        if rel.startswith(".claude/"):
+            assert "mcpServers: []" in txt and "omitClaudeMd: true" in txt and "permissionMode: plan" in txt
+        else:
+            assert "mcpInheritance: none" in txt
     assert ".codex/agents/chaos-engine-scout.toml" in hosts.ROLE_ADAPTER_PATHS
     assert 'sandbox_mode = "read-only"' in hosts.role_adapter_desired(".codex/agents/chaos-engine-scout.toml").decode("utf-8")
 
