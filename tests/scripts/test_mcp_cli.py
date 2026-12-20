@@ -355,7 +355,10 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://0.0.0.0:8787/mcp"], capture_output=True, text=True, check=False).returncode == 1
     assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://[bad"], capture_output=True, text=True, check=False).returncode == 1
     assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://127.0.0.1:8787/mcp"], capture_output=True, text=True, check=False).returncode == 0
-    assert len(json.loads(subprocess.check_output([sys.executable, str(ctl), "skills"], text=True))["skills"]) == 5
+    # assert-justified: #1073 adds voice-duplex-session and desktop-bench-doctor
+    assert json.loads(subprocess.check_output([sys.executable, str(ctl), "skills"], text=True))["skills"] == [
+        "browser-attach", "desktop-bench-doctor", "desktop-live", "fullstack-api-db-cli", "mobile-live", "visual-oculix", "voice-duplex-session"
+    ]
 
 
 def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path: Path, monkeypatch) -> None:
@@ -403,4 +406,134 @@ def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path: Pat
     (clean_repo / ".chaos-engine").mkdir()
     assert user_paths.is_user_scoped_workspace(clean_repo) is False
     assert mcp_cli_lease.session_dir(clean_repo) == clean_repo / ".chaos-engine-state" / "mcp-sessions"
+
+
+def test_wave1_mcp_1048_1049_1090_1064_1073(tmp_path: Path, monkeypatch) -> None:
+    import http.server
+    sys.path.insert(0, str(ROOT / "harness"))
+    from runtime import mcp_cli, mcp_cli_config, mcp_cli_lease, mcp_cli_transport
+
+    # #1048: 4-verb tools/describe caps, 6K/10K spill-to-scratch, fail-closed selector & 401 blocker
+    mock_py = tmp_path / "m4.py"
+    mock_py.write_text(
+        "import json, sys\n"
+        "tools=[{'name':'ro','description':'d'*350,'annotations':{'readOnlyHint':True},'inputSchema':{'type':'object','properties':{'q':{'type':'string'}}},'outputSchema':{'type':'object'}},"
+        "{'name':'del','description':'drop','annotations':{'destructiveHint':True},'inputSchema':{'type':'object'}}]\n"
+        "for ln in sys.stdin:\n"
+        " m=json.loads(ln); mt=m.get('method')\n"
+        " if mt=='notifications/initialized': continue\n"
+        " if mt=='initialize': r={'protocolVersion':'2024-11-05','capabilities':{}}\n"
+        " elif mt=='tools/list': r={'tools':tools}\n"
+        " elif mt=='tools/call':\n"
+        "  a=m['params']['arguments']; n=int(a.get('n',10))\n"
+        "  r={'content':[{'type':'text','text':'x'*n}]}\n"
+        " else: r={}\n"
+        " if 'id' in m: sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r})+'\\n'); sys.stdout.flush()\n",
+        encoding="utf-8",
+    )
+    cfg = tmp_path / ".chaos-engine" / "mcp-cli.json"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
+    srv = {"transport": "stdio", "command": sys.executable, "args": [str(mock_py)], "mode": "stateless", "idleTimeoutSec": 60, "callTimeoutSec": 10, "startupTimeoutSec": 10}
+    cfg.write_text(json.dumps({"mcpServers": {"s4": srv}}), encoding="utf-8")
+
+    t_res = _run(tmp_path, "tools", "s4", "--json")
+    assert t_res.returncode == 0, t_res.stderr
+    t_rows = json.loads(t_res.stdout)
+    assert len(t_rows[0]["description"]) == 200 and "inputSchema" not in t_rows[0] and t_rows[0]["annotations"]["readOnlyHint"] is True
+
+    monkeypatch.setenv("CHAOS_CONTEXT_REMAINING_CHARS", "100")
+    import io, contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        assert mcp_cli.main(["--project", str(tmp_path), "describe", "s4", "ro", "--output-schema"]) == 0
+    assert len(buf.getvalue().strip()) <= 80
+    monkeypatch.delenv("CHAOS_CONTEXT_REMAINING_CHARS", raising=False)
+
+    # 6K individual spill + 10K cumulative turn spill
+    sp1 = _run(tmp_path, "call", "s4", "ro", "--json", json.dumps({"n": 25000}), "--turn-id", "t1")
+    assert sp1.returncode == 0 and json.loads(sp1.stdout)["spilled"] is True
+    assert Path(json.loads(sp1.stdout)["path"]).is_file()
+    sp2 = _run(tmp_path, "call", "s4", "ro", "--json", json.dumps({"n": 20000}), "--turn-id", "t1")
+    assert sp2.returncode == 0 and json.loads(sp2.stdout)["spilled"] is True
+
+    # trueforge#1785 fail-closed unknown tool in requireApprovalForTools
+    bad_sel = {**srv, "requireApprovalForTools": ["ghost_tool"]}
+    cfg.write_text(json.dumps({"mcpServers": {"s4": bad_sel}}), encoding="utf-8")
+    r_sel = _run(tmp_path, "tools", "s4", "--json")
+    assert r_sel.returncode != 0 and "ghost_tool" in r_sel.stderr
+
+    # #1064 mcp verify read-only gate & contract
+    cfg.write_text(json.dumps({"mcpServers": {"s4": srv}}), encoding="utf-8")
+    contract_bad = tmp_path / "c_bad.json"
+    contract_bad.write_text(json.dumps([{"tool": "del"}]), encoding="utf-8")
+    assert _run(tmp_path, "verify", "s4", "--contract", str(contract_bad)).returncode == 1
+    contract_ok = tmp_path / "c_ok.json"
+    contract_ok.write_text(json.dumps([{"tool": "ro", "arguments": {"n": 4}, "expect_contains": "xxxx"}]), encoding="utf-8")
+    assert _run(tmp_path, "verify", "s4", "--contract", str(contract_ok)).returncode == 0
+
+    # #1048 trueforge#1782 HTTP 401 -> non-zero + env-blockers.jsonl + #1090 /.well-known + X-Client-Id + Host allowlist
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(401); self.end_headers(); self.wfile.write(b"unauthorized")
+        def do_GET(self):
+            if self.path == "/.well-known/mcp.json":
+                body = json.dumps({"modes": ["desktop"], "platforms": ["linux"], "resourceGuides": ["g"], "flags": {"f": True}}).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            else:
+                self.send_response(404); self.end_headers()
+        def log_message(self, *_a): pass
+    httpd = http.server.HTTPServer(("127.0.0.1", 0), H)
+    th = threading.Thread(target=httpd.serve_forever, daemon=True); th.start()
+    try:
+        port = httpd.server_address[1]
+        h_entry = {"transport": "http", "url": f"http://127.0.0.1:{port}/mcp", "clientId": "cli-1", "allowedHosts": ["lan.local"], "authRole": "consumption"}
+        cfg.write_text(json.dumps({"mcpServers": {"auth401": h_entry}}), encoding="utf-8")
+        r401 = _run(tmp_path, "tools", "auth401")
+        assert r401.returncode == 1
+        blockers = (tmp_path / ".chaos-engine-state" / "env-blockers.jsonl").read_text(encoding="utf-8")
+        assert "bad_credential" in blockers and "mcp:auth401" in blockers
+        cap = mcp_cli_transport.discover_capabilities(h_entry)
+        assert cap["source"] == "/.well-known/mcp.json" and cap["clientBindingHeader"] == "X-Client-Id" and cap["flags"] == {"f": True}
+    finally:
+        httpd.shutdown(); httpd.server_close()
+
+    assert mcp_cli_config.host_allowed("127.0.0.1:8080", {}) is True
+    assert mcp_cli_config.host_allowed("evil.example", {"allowedHosts": ["lan.local"]}) is False
+    assert mcp_cli_config.host_allowed("lan.local:8787", {"allowedHosts": ["lan.local"]}) is True
+    mcp_cli_config.bind_client_profile(tmp_path, "cli-1", "default")
+    assert mcp_cli_config.resolve_client_profile(tmp_path, "cli-1")["profile"] == "default"
+    try:
+        mcp_cli_config.assert_tool_role_allowed({"authRole": "consumption", "adminTools": ["reset"]}, "reset")
+        raise AssertionError("admin tool allowed under consumption role")
+    except PermissionError:
+        pass
+
+    # #1049 secretless McpBroker: stripped env, invalid token 403, canonical args_sha256 gate
+    cfg.write_text(json.dumps({"mcpServers": {"brk": {**srv, "requireApprovalForTools": ["del"]}}}), encoding="utf-8")
+    brk = mcp_cli_lease.McpBroker(tmp_path, ttl=30, dispatch_fn=lambda _e, _s, t, a: {"ok_tool": t, "args": a})
+    try:
+        cenv = brk.child_env({"PATH": "/bin", "CHAOS_MCP_BEARER_TOKEN": "supersecret", "MY_API_KEY": "k"})
+        assert "CHAOS_MCP_BEARER_TOKEN" not in cenv and "MY_API_KEY" not in cenv and "CHAOS_MCP_BROKER_TOKEN" in cenv
+        assert mcp_cli_lease.broker_call("brk", "ro", {"x": 1}, sock=brk.endpoint, token=brk.token)["ok_tool"] == "ro"
+        try:
+            mcp_cli_lease.broker_call("brk", "ro", {}, sock=brk.endpoint, token="bad")
+            raise AssertionError("bad token accepted")
+        except PermissionError:
+            pass
+        try:
+            mcp_cli_lease.broker_call("brk", "del", {"b": 2, "a": 1}, sock=brk.endpoint, token=brk.token)
+            raise AssertionError("unapproved destructive call ran")
+        except PermissionError as exc:
+            assert exc.approval["args_sha256"] == mcp_cli_lease.canonical_args_sha256({"a": 1, "b": 2})
+    finally:
+        brk.close()
+    assert not brk._sock_file or not Path(brk._sock_file).exists()
+
+    # #1073 10-host --connect-preset chaos-control-live + .grok/config.toml roots
+    fake_home = tmp_path / "home"
+    conn = _run(tmp_path, "--connect-preset", "chaos-control-live", "--target-home", str(fake_home), "--automation-read-root", "/r", "--automation-write-root", "/w")
+    assert conn.returncode == 0, conn.stderr
+    assert json.loads(conn.stdout)["hosts"] == 10
+    grok_toml = (fake_home / ".grok" / "config.toml").read_text(encoding="utf-8")
+    assert "automation_read_root" in grok_toml and "automation_write_root" in grok_toml
 

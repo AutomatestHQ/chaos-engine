@@ -9,14 +9,24 @@ new body is stored. Nothing here edits a shipped chaos-engine file.
 from __future__ import annotations
 
 import argparse
+import ast
+import base64
+import copy
 import hashlib
 import json
+import math
+import os
 import re
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "self-modify" / "index.json"
+SESSIONS_RELATIVE = Path(".chaos-engine-state") / "bench-sessions"
+EXIT_INCONCLUSIVE = 3
 EVAL_TASK_ID = "reg-self-modify-6518"
 EVAL_MODULE = "tests.scripts.test_chaos_engine_self_modify_6518"
 MAX_TEXT = 240
@@ -355,59 +365,306 @@ def evaluate_holdout_gate(
     }
 
 
+def _load_sib(name: str) -> Any | None:
+    p = Path(__file__).resolve().with_name(f"{name}.py")
+    if not p.is_file(): return None
+    try:
+        from hooks import _part_loader
+    except ImportError:
+        r = str(Path(__file__).resolve().parents[1])
+        if r not in sys.path: sys.path.insert(0, r)
+        from hooks import _part_loader
+    return _part_loader.load_optional(f"_ce_sm_{name}", p)
+
+def _sessions_root(project: Path | None = None) -> Path:
+    return project_root(project) / SESSIONS_RELATIVE
+
+def _session_dir(project: Path | None, session_id: str) -> Path:
+    root, d = _sessions_root(project), _sessions_root(project) / _label(session_id)
+    d.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix": os.chmod(root, 0o700); os.chmod(d, 0o700)
+    return d
+
+def _git(repo: Path, *args: str, data: bytes | None = None, check: bool = True) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(["git", "-C", str(repo), *args], input=data, capture_output=True, check=check, shell=False)
+
+def _ensure_git_excluded(root: Path) -> None:
+    r = _git(root, "rev-parse", "--git-common-dir", check=False)
+    if r.returncode != 0: return
+    c = Path(r.stdout.decode("utf-8", errors="replace").strip())
+    excl = (c if c.is_absolute() else (root / c).resolve()) / "info" / "exclude"
+    excl.parent.mkdir(parents=True, exist_ok=True)
+    entry = ".chaos-engine-state/bench-sessions/"
+    lines = excl.read_text(encoding="utf-8", errors="replace").splitlines() if excl.is_file() else []
+    if entry not in lines:
+        with excl.open("a", encoding="utf-8") as fh: fh.write(("\n" if lines and lines[-1] else "") + entry + "\n")
+
+def _session_lock(project: Path | None):
+    aio, lp = _load_sib("atomic_io"), _sessions_root(project) / "lock"
+    if aio and hasattr(aio, "file_lock"): return aio.file_lock(lp, timeout=15.0)
+    import contextlib
+    return contextlib.nullcontext(lp)
+
+def _write_json_0600(path: Path, payload: object) -> None:
+    aio = _load_sib("atomic_io")
+    if aio and hasattr(aio, "atomic_write_json"): aio.atomic_write_json(path, payload)
+    else: path.parent.mkdir(parents=True, exist_ok=True); path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if os.name == "posix": os.chmod(path, 0o600)
+
+def _sha256_b(data: bytes) -> str: return hashlib.sha256(data).hexdigest()
+
+def _patch_paths(patch_text: str, root: Path) -> list[str]:
+    out: list[str] = []
+    for ln in patch_text.splitlines():
+        if not ln.startswith(("+++ ", "--- ")): continue
+        raw = ln[4:].split("\t", 1)[0].strip()
+        if raw == "/dev/null": continue
+        norm = (raw[2:] if raw.startswith(("a/", "b/")) else raw).replace("\\", "/")
+        if not norm or norm.startswith("/") or ".." in norm.split("/") or norm.startswith(".git/"): raise ValueError(f"unsafe patch path: {raw!r}")
+        if any(norm.endswith(p) for p in PROTECTED_ETHICS_TEXTS): raise ValueError("self-modify cannot patch protected ethics text")
+        if root.resolve() not in (root / norm).resolve().parents: raise ValueError(f"patch path escapes repo: {raw!r}")
+        if norm not in out: out.append(norm)
+    if not out: raise ValueError("patch contains no target files")
+    return out
+
+def _snap(root: Path, rel: str) -> dict[str, Any]:
+    p = root / rel
+    if p.is_symlink(): raise ValueError(f"refusing symlink target: {rel}")
+    if not p.is_file(): return {"existed": False, "sha256": None, "mode": None, "b64": None}
+    raw = p.read_bytes()
+    return {"existed": True, "sha256": _sha256_b(raw), "mode": p.stat().st_mode & 0o777, "b64": base64.b64encode(raw).decode("ascii")}
+
+def _write_bytes_atomic(path: Path, data: bytes, mode: int | None = None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.ce-tmp")
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), mode if mode is not None else 0o644)
+    try:
+        with os.fdopen(fd, "wb", closefd=False) as fh: fh.write(data); fh.flush(); os.fsync(fh.fileno())
+    finally: os.close(fd)
+    try: os.replace(tmp, path)
+    except BaseException: tmp.unlink(missing_ok=True); raise
+    if os.name == "posix" and mode is not None: os.chmod(path, mode)
+
+_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?")
+_TOK_RE = re.compile(r"(?:sk-|gh[oprsu]_|github_pat_|xox[abp]-)[A-Za-z0-9_\-]{8,}")
+_ASN_RE = re.compile(r"(?i)\b([A-Za-z0-9_.-]*(?:api_?key|access_?key|secret|token|password|client_?secret|credential|bearer)[A-Za-z0-9_.-]*)\s*([:=])\s*['\"]?([A-Za-z0-9._~+/=-]{8,})['\"]?")
+_ENT_RE = re.compile(r"\b[A-Za-z0-9+/=_-]{20,}\b")
+_HEX_RE = re.compile(r"^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32,64})$")
+
+def _ent(s: str) -> float:
+    sg = _load_sib("secret_guard")
+    if sg and hasattr(sg, "_shannon_entropy"): return float(sg._shannon_entropy(s))
+    from collections import Counter
+    n = len(s); return -sum((v / n) * math.log2(v / n) for v in Counter(s).values()) if n else 0.0
+
+def scrub_witness_text(text: str) -> str:
+    """Redact JWTs, tokens, credential assignments, and high-entropy secrets."""
+    out = _ASN_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]", _TOK_RE.sub("[REDACTED]", _JWT_RE.sub("[REDACTED]", str(text or ""))))
+    return _ENT_RE.sub(lambda m: "[REDACTED]" if not _HEX_RE.fullmatch(v := m.group(0)) and re.search(r"\d", v) and re.search(r"[A-Za-z]", v) and _ent(v) >= 3.5 else v, out)
+
+def _norm_out(text: str, rx: str | None) -> str:
+    pat = re.compile(rx) if rx else None
+    return "\n".join(ln for ln in text.splitlines() if pat is None or not pat.search(ln))
+
+def _jclose(a: Any, b: Any, tol: float) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool): return type(a) is type(b) and a == b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)): return math.isfinite(a) and math.isfinite(b) and math.isclose(float(a), float(b), rel_tol=tol, abs_tol=tol)
+    if type(a) is not type(b): return False
+    if isinstance(a, dict): return a.keys() == b.keys() and all(_jclose(a[k], b[k], tol) for k in a)
+    if isinstance(a, list): return len(a) == len(b) and all(_jclose(x, y, tol) for x, y in zip(a, b, strict=True))
+    return bool(a == b)
+
+def compare_witnesses(base: dict[str, Any], cand: dict[str, Any], *, control: dict[str, Any] | None = None, ignore_line_regex: str | None = None, float_tol: float = 1e-9, witness_path: Path | None = None) -> dict[str, Any]:
+    reasons: list[str] = []
+    def _chk(lhs: dict[str, Any], rhs: dict[str, Any], tag: str) -> None:
+        if lhs.get("exit_code") != rhs.get("exit_code"): reasons.append(f"{tag}_exit_code_mismatch")
+        if lhs.get("exception_type") != rhs.get("exception_type"): reasons.append(f"{tag}_exception_mismatch")
+        if (lhs.get("output_files") or {}) != (rhs.get("output_files") or {}): reasons.append(f"{tag}_output_files_mismatch")
+        na, nb = _norm_out(str(lhs.get("stdout", "")), ignore_line_regex), _norm_out(str(rhs.get("stdout", "")), ignore_line_regex)
+        if _sha256_b(na.encode()) != _sha256_b(nb.encode()):
+            try: ok = _jclose(json.loads(na), json.loads(nb), float_tol)
+            except (ValueError, TypeError): ok = False
+            if not ok: reasons.append(f"{tag}_stdout_mismatch")
+    if control is not None: _chk(base, control, "control")
+    _chk(base, cand, "cand")
+    def _meta(w: dict[str, Any]) -> dict[str, Any]:
+        ns = _norm_out(str(w.get("stdout", "")), ignore_line_regex)
+        return {"exit_code": w.get("exit_code"), "exception_type": scrub_witness_text(str(w.get("exception_type") or "")) or None,
+                "stdout_sha256": _sha256_b(ns.encode()), "stdout_preview": scrub_witness_text(ns)[:240], "output_files": dict(w.get("output_files") or {})}
+    rec = {"equivalent": not reasons, "reasons": reasons, "float_tol": float_tol, "base": _meta(base), "cand": _meta(cand)}
+    if witness_path is not None: _write_json_0600(witness_path, rec)
+    return rec
+
+_CMP_SWAP: dict[type[ast.cmpop], type[ast.cmpop]] = {ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Lt: ast.GtE, ast.GtE: ast.Lt, ast.LtE: ast.Gt, ast.Gt: ast.LtE, ast.Is: ast.IsNot, ast.IsNot: ast.Is, ast.In: ast.NotIn, ast.NotIn: ast.In}
+
+def generate_ast_mutants(source: str, *, func_name: str | None = None, limit: int = 3) -> list[tuple[str, str]]:
+    """Generate up to ``limit`` deterministic single-site Python AST mutants."""
+    tree = ast.parse(source); seen, out = {ast.unparse(tree)}, []
+    def _scope(r: ast.AST) -> ast.AST:
+        return next((n for n in ast.walk(r) if func_name and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == func_name), r)
+    for kind in ("compare_invert", "const_perturb", "branch_skip"):
+        if len(out) >= limit: break
+        cl = copy.deepcopy(tree)
+        for n in ast.walk(_scope(cl)):
+            hit = False
+            if kind == "compare_invert" and isinstance(n, ast.Compare) and n.ops and type(n.ops[0]) in _CMP_SWAP:
+                n.ops[0] = _CMP_SWAP[type(n.ops[0])](); hit = True
+            elif kind == "const_perturb" and isinstance(n, ast.Constant) and (isinstance(n.value, bool) or type(n.value) in (int, float)):
+                n.value = (not n.value) if isinstance(n.value, bool) else (1 if n.value == 0 else (0 if n.value == 1 else n.value + 1)); hit = True
+            elif kind == "branch_skip" and isinstance(n, ast.Return) and n.value is not None:
+                n.value = ast.Constant(None); hit = True
+            elif kind == "branch_skip" and isinstance(n, ast.If):
+                n.test = ast.UnaryOp(op=ast.Not(), operand=n.test); hit = True
+            if hit:
+                ast.fix_missing_locations(cl); code = ast.unparse(cl)
+                if code not in seen: ast.parse(code); seen.add(code); out.append((kind, code))
+                break
+    return out[:limit]
+
+def run_mutant_probe(worktree: Path, rel_file: str, check_argv: list[str], *, func_name: str | None = None, limit: int = 3, timeout_s: float = 60.0) -> dict[str, Any]:
+    target = (worktree / rel_file).resolve()
+    if worktree.resolve() not in target.parents or not target.is_file() or target.is_symlink(): raise ValueError(f"invalid mutant target: {rel_file}")
+    orig = target.read_bytes(); muts = generate_ast_mutants(orig.decode("utf-8"), func_name=func_name, limit=limit); rows, killed = [], 0
+    try:
+        for kind, code in muts:
+            target.write_text(code + "\n", encoding="utf-8")
+            try: dead = subprocess.run(check_argv, cwd=str(worktree), capture_output=True, timeout=timeout_s, check=False, shell=False).returncode != 0
+            except subprocess.TimeoutExpired: dead = True
+            killed += int(dead); rows.append({"kind": kind, "killed": dead})
+    finally: target.write_bytes(orig)
+    ok = bool(muts) and killed > 0
+    return {"ok": ok, "status": "SENSITIVE" if ok else "ORACLE_INSENSITIVE", "exit_code": 0 if ok else EXIT_INCONCLUSIVE, "tested": len(muts), "killed": killed, "mutants": rows}
+
+def _run_wcmd(cmd: list[str], cwd: Path, files: list[str]) -> dict[str, Any]:
+    r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=60.0, check=False, shell=False)
+    return {"exit_code": r.returncode, "stdout": r.stdout, "exception_type": None, "output_files": {f: _sha256_b((cwd / f).read_bytes()) if (cwd / f).is_file() else None for f in files}}
+
+def _rm_wt(root: Path, *wts: Path) -> None:
+    for wt in reversed(wts): _git(root, "worktree", "remove", "--force", str(wt), check=False)
+    _git(root, "worktree", "prune", check=False)
+
+def run_worktree_trial(
+    session_id: str, patch_text: str, *, project: Path | None = None, base_ref: str = "HEAD",
+    witness_cmd: str | None = None, output_files: list[str] | None = None, ignore_line_regex: str | None = None,
+    mutant_file: str | None = None, mutant_func: str | None = None, check_cmd: str | None = None,
+) -> dict[str, Any]:
+    """Run candidate patch inside throwaway detached git worktrees with finally: cleanup."""
+    root, touched, out_files = project_root(project), _patch_paths(patch_text, project_root(project)), list(output_files or [])
+    _ensure_git_excluded(root)
+    with _session_lock(root):
+        sdir = _session_dir(root, session_id); base_wt, cand_wt = sdir / "base_wt", sdir / "cand_wt"; made: list[Path] = []
+        try:
+            for wt in (base_wt, cand_wt):
+                if wt.exists(): _git(root, "worktree", "remove", "--force", str(wt), check=False)
+                _git(root, "worktree", "add", "--detach", str(wt), base_ref); made.append(wt)
+            pre = {rel: _snap(base_wt, rel)["sha256"] for rel in touched}
+            pb = patch_text.encode("utf-8")
+            _git(cand_wt, "apply", "--check", data=pb); _git(cand_wt, "apply", data=pb)
+            post = {rel: _snap(cand_wt, rel)["sha256"] for rel in touched}
+            witness = None
+            if witness_cmd:
+                av = shlex.split(witness_cmd, posix=(os.name != "nt"))
+                witness = compare_witnesses(_run_wcmd(av, base_wt, out_files), _run_wcmd(av, cand_wt, out_files), control=_run_wcmd(av, base_wt, out_files), ignore_line_regex=ignore_line_regex, witness_path=sdir / "witness.json")
+            mutants = run_mutant_probe(cand_wt, mutant_file, shlex.split(check_cmd, posix=(os.name != "nt")), func_name=mutant_func) if (mutant_file and check_cmd) else None
+            sess = {"session_id": session_id, "base_ref": base_ref, "touched": touched, "pre_sha256": pre, "post_sha256": post, "witness": witness, "mutants": mutants}
+            _write_json_0600(sdir / "session.json", sess); return sess
+        finally: _rm_wt(root, *made)
+
+def _restore_all(root: Path, files: dict[str, dict[str, Any]], order: list[str]) -> None:
+    for rel in order:
+        ent, dest = files[rel], root / rel
+        if ent["existed"]: _write_bytes_atomic(dest, base64.b64decode(ent["b64"]), ent["mode"])
+        else: dest.unlink(missing_ok=True)
+
+def apply_patch(
+    session_id: str, patch_text: str, *, project: Path | None = None,
+    bench_result: dict[str, Any] | None = None, witness_result: dict[str, Any] | None = None,
+    mutant_result: dict[str, Any] | None = None, require_gates: bool = True,
+) -> dict[str, Any]:
+    """Byte-sealed apply verifying gates, pre-image SHA-256, and 0600 rollback journal."""
+    if require_gates:
+        if not isinstance(bench_result, dict) or bench_result.get("verdict") != "FASTER": raise ValueError("apply blocked: benchmark verdict is not FASTER")
+        if not isinstance(witness_result, dict) or witness_result.get("equivalent") is not True: raise ValueError("apply blocked: witness equivalence did not pass")
+        if not isinstance(mutant_result, dict) or mutant_result.get("ok") is not True: raise ValueError("apply blocked: ORACLE_INSENSITIVE mutant probe")
+    root = project_root(project); touched = _patch_paths(patch_text, root)
+    with _session_lock(root):
+        sdir = _session_dir(root, session_id); sp = sdir / "session.json"
+        if not sp.is_file(): raise ValueError(f"unknown bench session: {session_id}")
+        sess = json.loads(sp.read_text(encoding="utf-8")); pre_map = sess.get("pre_sha256") or {}; entries: dict[str, dict[str, Any]] = {}
+        for rel in touched:
+            sn = _snap(root, rel)
+            if rel not in pre_map or sn["sha256"] != pre_map[rel]: raise ValueError(f"pre-image SHA-256 drift detected on {rel}")
+            entries[rel] = sn
+        stage = sdir / "apply_wt"; post_b: dict[str, bytes | None] = {}
+        try:
+            _git(root, "worktree", "add", "--detach", str(stage), str(sess.get("base_ref", "HEAD")))
+            _git(stage, "apply", data=patch_text.encode("utf-8"))
+            post_b = {rel: (stage / rel).read_bytes() if (stage / rel).is_file() else None for rel in touched}
+        finally: _rm_wt(root, stage)
+        for rel, data in post_b.items(): entries[rel]["post_sha256"] = _sha256_b(data) if data is not None else None
+        _write_json_0600(sdir / "journal.json", {"session_id": session_id, "undone": False, "files": entries})
+        written: list[str] = []
+        try:
+            for rel, data in post_b.items():
+                if data is None: (root / rel).unlink(missing_ok=True)
+                else: _write_bytes_atomic(root / rel, data, entries[rel]["mode"])
+                written.append(rel)
+        except BaseException: _restore_all(root, entries, list(reversed(written))); raise
+        return {"applied": True, "session_id": session_id, "files": touched, "journal": str(sdir / "journal.json")}
+
+def undo_patch(session_id: str, *, project: Path | None = None) -> dict[str, Any]:
+    """Restore byte-for-byte pre-images only if installed post-image SHA-256 digests match."""
+    root = project_root(project)
+    with _session_lock(root):
+        jp = _session_dir(root, session_id) / "journal.json"
+        if not jp.is_file(): raise ValueError(f"missing journal for session: {session_id}")
+        j = json.loads(jp.read_text(encoding="utf-8"))
+        if j.get("undone") is True: raise ValueError(f"session already undone: {session_id}")
+        files: dict[str, dict[str, Any]] = j["files"]
+        for rel, ent in files.items():
+            if _snap(root, rel)["sha256"] != ent.get("post_sha256"): raise ValueError(f"post-image SHA-256 drift detected on {rel}")
+        _restore_all(root, files, list(files)); j["undone"] = True; _write_json_0600(jp, j)
+        return {"undone": True, "session_id": session_id, "files": sorted(files)}
+
 def summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     candidates = [row for row in document.get("candidates") or [] if isinstance(row, dict)]
     archive = document.get("archive") or []
     return {
-        "schemaVersion": SCHEMA_VERSION,
-        "kind": "self-modify-summary",
-        "candidateCount": len(candidates),
+        "schemaVersion": SCHEMA_VERSION, "kind": "self-modify-summary", "candidateCount": len(candidates),
         "appliedCount": sum(1 for row in candidates if row.get("applied") is True),
         "archiveCount": len(archive) if isinstance(archive, list) else 0,
-        "evalGateOpen": manifest_lists_task(),
-        "status": "healthy" if candidates else "absent",
+        "evalGateOpen": manifest_lists_task(), "status": "healthy" if candidates else "absent",
     }
 
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    sub = parser.add_subparsers(dest="command", required=True)
-    add = sub.add_parser("propose")
-    add.add_argument("--label", required=True)
-    add.add_argument("--text", required=True)
-    add.add_argument("--project", type=Path, default=None)
-    grade = sub.add_parser("score")
-    grade.add_argument("--id", required=True)
-    grade.add_argument("--report", type=Path, required=True)
-    grade.add_argument("--project", type=Path, default=None)
-    grade.add_argument("--eval-manifest", type=Path, default=None)
-    keep = sub.add_parser("apply")
-    keep.add_argument("--id", required=True)
-    keep.add_argument("--project", type=Path, default=None)
-    keep.add_argument("--eval-manifest", type=Path, default=None)
-    undo = sub.add_parser("rollback")
-    undo.add_argument("--archive-id", required=True)
-    undo.add_argument("--project", type=Path, default=None)
-    report = sub.add_parser("summary")
-    report.add_argument("--project", type=Path, default=None)
-    args = parser.parse_args(argv)
-    project = args.project
-    if args.command == "propose":
-        payload = propose(args.label, args.text, project=project)
-    elif args.command == "score":
-        payload = score_candidate(
-            args.id, args.report, project=project, eval_manifest=args.eval_manifest
-        )
-    elif args.command == "apply":
-        payload = apply_candidate(args.id, project=project, eval_manifest=args.eval_manifest)
-    elif args.command == "rollback":
-        payload = rollback(args.archive_id, project=project)
-    else:
-        payload = summary(project)
-    print(json.dumps(payload, sort_keys=True))
-    return 0
-
+    p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest="command", required=True)
+    for nm, opts in (
+        ("propose", (("--label", {"required": True}), ("--text", {"required": True}), ("--project", {"type": Path, "default": None}))),
+        ("score", (("--id", {"required": True}), ("--report", {"type": Path, "required": True}), ("--project", {"type": Path, "default": None}), ("--eval-manifest", {"type": Path, "default": None}))),
+        ("apply", (("--id", {"required": True}), ("--project", {"type": Path, "default": None}), ("--eval-manifest", {"type": Path, "default": None}))),
+        ("rollback", (("--archive-id", {"required": True}), ("--project", {"type": Path, "default": None}))),
+        ("summary", (("--project", {"type": Path, "default": None}),)),
+        ("trial", (("--session-id", {"required": True}), ("--patch", {"type": Path, "required": True}), ("--project", {"type": Path, "default": None}), ("--base-ref", {"default": "HEAD"}), ("--witness-cmd", {"default": None}), ("--output-file", {"action": "append", "default": []}), ("--ignore-line-regex", {"default": None}), ("--mutant-file", {"default": None}), ("--mutant-func", {"default": None}), ("--check-cmd", {"default": None}))),
+        ("apply-patch", (("--session-id", {"required": True}), ("--patch", {"type": Path, "required": True}), ("--bench-json", {"type": Path, "required": True}), ("--project", {"type": Path, "default": None}))),
+        ("undo-patch", (("--session-id", {"required": True}), ("--project", {"type": Path, "default": None}))),
+    ):
+        sp = sub.add_parser(nm)
+        for f, kw in opts: sp.add_argument(f, **kw)  # type: ignore[arg-type]
+    a, code = p.parse_args(argv), 0
+    if a.command == "propose": payload = propose(a.label, a.text, project=a.project)
+    elif a.command == "score": payload = score_candidate(a.id, a.report, project=a.project, eval_manifest=a.eval_manifest)
+    elif a.command == "apply": payload = apply_candidate(a.id, project=a.project, eval_manifest=a.eval_manifest)
+    elif a.command == "rollback": payload = rollback(a.archive_id, project=a.project)
+    elif a.command == "trial":
+        payload = run_worktree_trial(a.session_id, a.patch.read_text(encoding="utf-8"), project=a.project, base_ref=a.base_ref, witness_cmd=a.witness_cmd, output_files=a.output_file, ignore_line_regex=a.ignore_line_regex, mutant_file=a.mutant_file, mutant_func=a.mutant_func, check_cmd=a.check_cmd)
+        if (payload.get("witness") and not payload["witness"]["equivalent"]) or (payload.get("mutants") and not payload["mutants"]["ok"]): code = EXIT_INCONCLUSIVE
+    elif a.command == "apply-patch":
+        sess = json.loads((_session_dir(a.project, a.session_id) / "session.json").read_text(encoding="utf-8"))
+        payload = apply_patch(a.session_id, a.patch.read_text(encoding="utf-8"), project=a.project, bench_result=json.loads(a.bench_json.read_text(encoding="utf-8")), witness_result=sess.get("witness"), mutant_result=sess.get("mutants"))
+    elif a.command == "undo-patch": payload = undo_patch(a.session_id, project=a.project)
+    else: payload = summary(a.project)
+    print(json.dumps(payload, sort_keys=True)); return code
 
 if __name__ == "__main__":
     raise SystemExit(main())

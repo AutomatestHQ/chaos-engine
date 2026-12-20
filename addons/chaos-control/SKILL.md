@@ -30,3 +30,5 @@ python3 addons/chaos-control/scripts/chaos_ctl.py validate-bind --url http://127
 - [browser-attach](skills/browser-attach/SKILL.md) — Chrome DevTools active-port WebSocket attach and Playwright live-session handoff.
 - [visual-oculix](skills/visual-oculix/SKILL.md) — OculiX 4.0 / OCR POM grounding cascade and HiDPI-safe visual assertions.
 - [fullstack-api-db-cli](skills/fullstack-api-db-cli/SKILL.md) — Stateless API/DB checks, scoped CLI execution, and `shaft.*` 4-verb gateway discovery.
+- [voice-duplex-session](skills/voice-duplex-session/SKILL.md) — Duplex voice/audio loops and barge-in.
+- [desktop-bench-doctor](skills/desktop-bench-doctor/SKILL.md) — Readiness, VRAM/thermal ceiling, SPDX allowlist.

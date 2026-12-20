@@ -122,6 +122,84 @@ BOOT_TIME_ENV = "CHAOS_ENGINE_BOOT_TIME"
 PLANNED_STOP = "planned-stop"
 EXIT_VOLATILE = 5
 EXIT_UNCHECKPOINTED = 7
+UNTRACKED_TICKET = "UNTRACKED"
+_ISSUE_URL_RE = re.compile(r"github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:issues|pull)/(\d+)", re.I)
+_CANON_TICKET_RE = re.compile(r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)$")
+_LOCAL_TICKET_RE = re.compile(r"^#?(\d+)$")
+_BRANCH_TICKET_RE = re.compile(r"(?:^|[/\-_])(?:issue|gh|ticket|fix|feat)[/\-_](\d+)(?:$|[/\-_])", re.I)
+_GIT_REMOTE_REPO_RE = re.compile(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", re.I)
+
+
+def _norm_repo(r: str) -> str:
+    s = str(r or "").strip().removesuffix(".git").strip("/")
+    s = m.group(1) if (m := _GIT_REMOTE_REPO_RE.search(s)) else s
+    return s if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", s) else ""
+
+
+def _read_git_meta(wd: str | Path | None) -> tuple[str, str, str]:
+    if not wd: return "", "", ""
+    cur, gd = Path(wd).resolve(), None
+    for c in (cur, *cur.parents):
+        d = c / ".git"
+        if d.is_dir(): gd = d; break
+        if d.is_file():
+            try: t = d.read_text(encoding="utf-8").strip()
+            except OSError: break
+            if t.startswith("gitdir:"): gd = p if (p := Path(t.split(":", 1)[1].strip())).is_absolute() else (c / p).resolve()
+            break
+    if not gd: return "", "", ""
+    try: cm = (p if (p := Path((gd / "commondir").read_text(encoding="utf-8").strip())).is_absolute() else (gd / p).resolve()) if (gd / "commondir").is_file() else gd
+    except OSError: cm = gd
+    br = rp = wt = ""
+    try: h = (gd / "HEAD").read_text(encoding="utf-8").strip(); br = h[16:].strip() if h.startswith("ref: refs/heads/") else ""
+    except OSError: pass
+    try:
+        ino = False
+        for ln in (cm / "config").read_text(encoding="utf-8", errors="replace").splitlines():
+            s = ln.strip()
+            if s.startswith("["): ino = s.casefold() == '[remote "origin"]'
+            elif ino and s.startswith("url") and "=" in s: rp = _norm_repo(s.split("=", 1)[1]); break
+    except OSError: pass
+    for mf in (gd / "chaos-ticket", cur / ".chaos-engine-state" / "ticket.json"):
+        if mf.is_file():
+            try: rm = mf.read_text(encoding="utf-8").strip(); wt = str(json.loads(rm).get("ticket_key") or "") if mf.suffix == ".json" else rm
+            except (OSError, json.JSONDecodeError, AttributeError): pass
+            if wt: break
+    return rp, br, wt
+
+
+def normalize_ticket_key(raw: str | None, repo: str = "") -> str:
+    t = str(raw or "").strip()
+    if not t or t.upper() == UNTRACKED_TICKET: return UNTRACKED_TICKET
+    if (m := _CANON_TICKET_RE.match(t)) or (m := _ISSUE_URL_RE.search(t)): return f"{m.group(1)}#{m.group(2)}"
+    return f"{nr}#{m.group(1)}" if ((m := _LOCAL_TICKET_RE.match(t)) and (nr := _norm_repo(repo))) else UNTRACKED_TICKET
+
+
+def resolve_ticket_key(*, explicit: str = "", task: str = "", branch: str = "", workdir: str | Path | None = None, repo: str = "") -> str:
+    gr, gb, wt = _read_git_meta(workdir); er = _norm_repo(repo) or gr
+    for c in (explicit, os.environ.get("CHAOS_ENGINE_TICKET", ""), wt):
+        if (tk := normalize_ticket_key(c, er)) != UNTRACKED_TICKET: return tk
+    if task and NAME_RE.match(task):
+        for r in reversed(entries(task)):
+            if (tk := normalize_ticket_key(str(r.get("ticket_key") or ""), er)) != UNTRACKED_TICKET: return tk
+    return f"{er}#{m.group(1)}" if ((m := _BRANCH_TICKET_RE.search(branch or gb)) and er) else UNTRACKED_TICKET
+
+
+def inherit_subagent_ticket(parent_id: str = "", *, session_id: str = "", workdir: str | Path | None = None, task: str = "", ticket: str = "", repo: str = "", state_dir: Path | None = None) -> str:
+    p = (Path(state_dir) if state_dir is not None else tasks_root()) / "session-tickets.json"
+    try: tbl = {str(k): str(v) for k, v in json.loads(p.read_text(encoding="utf-8")).items() if isinstance(v, str)} if p.is_file() else {}
+    except (OSError, json.JSONDecodeError, AttributeError): tbl = {}
+    er = _norm_repo(repo) or _read_git_meta(workdir)[0]
+    tk = normalize_ticket_key(ticket, er) if ticket else (normalize_ticket_key(tbl.get(parent_id, ""), er) if parent_id else UNTRACKED_TICKET)
+    if tk == UNTRACKED_TICKET and parent_id and tasks_root().is_dir():
+        for lp in sorted(tasks_root().glob("*.jsonl")):
+            if (hit := next((t for r in reversed(entries(lp.stem)) if str(r.get("session_id") or "") == parent_id and (t := normalize_ticket_key(str(r.get("ticket_key") or ""), er)) != UNTRACKED_TICKET), "")): tk = hit; break
+    if tk == UNTRACKED_TICKET: tk = resolve_ticket_key(task=task, workdir=workdir, repo=er)
+    if session_id and tk != UNTRACKED_TICKET and tbl.get(session_id) != tk:
+        tbl[session_id] = tk
+        try: p.parent.mkdir(parents=True, exist_ok=True); tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp"); tmp.write_text(json.dumps(tbl, sort_keys=True) + "\n", encoding="utf-8"); os.replace(tmp, p)
+        except OSError: pass
+    return tk
 
 
 def tasks_root(project: Path | None = None) -> Path:
@@ -154,17 +232,10 @@ def tasks_root(project: Path | None = None) -> Path:
 
 def _continuation_gate():
     """Load hooks/continuation_gate.py cleanly from source or installed layout."""
-    import importlib.util
-
     name = "chaos_engine_continuation_gate"
-    module = sys.modules.get(name)
-    if module is not None:
-        return module
+    if (module := sys.modules.get(name)) is not None: return module
     path = Path(__file__).resolve().parents[1] / "hooks" / "continuation_gate.py"
-    if not path.is_file():
-        return None
-    module = _ce_load_module(name, path, cache=True)
-    return module
+    return _ce_load_module(name, path, cache=True) if path.is_file() else None
 
 
 def _resolve_workdir(name: str, given: str = "") -> Path:
@@ -211,18 +282,8 @@ def _sync_scratchpad(name: str) -> None:
     if not current_item:
         current_item = str(last_field(rows, "step") or "none")
     try:
-        cg.write_scratchpad_atomic(
-            tasks_root(),
-            name,
-            goal=goal,
-            current_item=current_item,
-            decisions=decisions,
-            files_touched=files_touched,
-            last_check_tail=last_tail,
-            next_action=next_action,
-        )
-    except OSError:
-        pass
+        cg.write_scratchpad_atomic(tasks_root(), name, goal=goal, current_item=current_item, decisions=decisions, files_touched=files_touched, last_check_tail=last_tail, next_action=next_action)
+    except OSError: pass
 
 
 def ledger(name: str) -> Path:
@@ -246,70 +307,42 @@ def entries(name: str) -> list[dict]:
 
 def _resolve_env_session_id(explicit: str = "") -> str:
     text = str(explicit or "").strip()
-    if text:
-        return text
+    if text: return text
     up_path = Path(__file__).resolve().with_name("user_paths.py")
     if up_path.is_file():
-        import importlib.util
-
         try:
-            mod = _ce_load_module("_ce_task_ledger_user_paths", up_path)
-            resolver = getattr(mod, "resolve_env_session_id", None)
-            if callable(resolver):
+            if callable(resolver := getattr(_ce_load_module("_ce_task_ledger_user_paths", up_path), "resolve_env_session_id", None)):
                 return resolver(explicit)
-        except (OSError, ImportError, AttributeError, RuntimeError, ValueError, TypeError):
-            pass
-    for key in ("CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID"):
-        val = os.environ.get(key, "").strip()
-        if val:
-            return val
-    return ""
+        except (OSError, ImportError, AttributeError, RuntimeError, ValueError, TypeError): pass
+    return next((v for k in ("CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID") if (v := os.environ.get(k, "").strip())), "")
 
 
 def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action: str = "",
            start: bool = False, now: float | None = None, spec: str = "", kind: str = "",
            workdir: str = "", head: str = "", prereqs: list[str] | None = None,
-           triage: str = "", full_check: dict | None = None, session_id: str = "") -> dict:
+           triage: str = "", full_check: dict | None = None, session_id: str = "", ticket: str = "") -> dict:
     sid = _resolve_env_session_id(session_id)
     row: dict = {"t": round(now if now is not None else time.time()), "step": step}
-    for key, value in (("branch", branch), ("pr", pr), ("next", next_action), ("spec", spec), ("kind", kind),
-                       ("workdir", workdir), ("head", head), ("triage", triage), ("session_id", sid)):
-        if value:
-            row[key] = value
-    if prereqs:
-        row["prereq"] = list(prereqs)
-    if full_check:
-        row["full_check"] = dict(full_check)
-    if start:
-        row["start"] = True
-    path = ledger(name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row, separators=(",", ":")) + "\n")
-    _sync_scratchpad(name)
-    return row
+    for key, value in (("branch", branch), ("pr", pr), ("next", next_action), ("spec", spec), ("kind", kind), ("workdir", workdir), ("head", head), ("triage", triage), ("session_id", sid)):
+        if value: row[key] = value
+    if (tk := resolve_ticket_key(explicit=ticket, task=name, branch=branch, workdir=workdir)) != UNTRACKED_TICKET: row["ticket_key"] = tk
+    if prereqs: row["prereq"] = list(prereqs)
+    if full_check: row["full_check"] = dict(full_check)
+    if start: row["start"] = True
+    path = ledger(name); path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle: handle.write(json.dumps(row, separators=(",", ":")) + "\n")
+    _sync_scratchpad(name); return row
 
 
 ITEM_STATUSES = ("todo", "in-progress", "pr", "merged", "blocked", "skipped", "done", "dropped")
 
 
 def record_item(
-    name: str,
-    item: str,
-    *,
-    group: str = "",
-    status: str = "todo",
-    note: str = "",
-    now: float | None = None,
-    files: list[str] | None = None,
-    goal: str = "",
-    check: str = "",
-    touched: list[str] | None = None,
-    owner_note: str = "",
-    split_from: str = "",
-    check_result: dict | None = None,
-    workdir: str = "",
-    session_id: str = "",
+    name: str, item: str, *, group: str = "", status: str = "todo", note: str = "",
+    now: float | None = None, files: list[str] | None = None, goal: str = "",
+    check: str = "", touched: list[str] | None = None, owner_note: str = "",
+    split_from: str = "", check_result: dict | None = None, workdir: str = "",
+    session_id: str = "", ticket: str = "",
 ) -> dict:
     head = status.split(" ", 1)[0].split(":", 1)[0].casefold()
     if head not in ITEM_STATUSES:
@@ -375,43 +408,21 @@ def record_item(
     if cg is not None and effective_touched and effective_files:
         scope_violations = cg.check_scope_violations(effective_touched, effective_files)
     row: dict = {"t": round(now if now is not None else time.time()), "item": item, "status": status}
-    if wd:
-        row["workdir"] = str(wd)
-    if group:
-        row["group"] = group
-    if note:
-        row["note"] = note
-    if files is not None:
-        row["files"] = list(files)
-    if goal:
-        row["goal"] = goal
-    if check:
-        row["check"] = check
-    if touched is not None:
-        row["files_touched"] = list(touched)
-    if owner_note:
-        row["owner_note"] = owner_note
-    if split_from:
-        row["parent_item"] = split_from
-    if split_depth:
-        row["split_depth"] = split_depth
-    if check_result is not None:
-        row["last_check"] = dict(check_result)
+    if wd: row["workdir"] = str(wd)
+    for k, v in (("group", group), ("note", note), ("goal", goal), ("check", check), ("owner_note", owner_note), ("parent_item", split_from)):
+        if v: row[k] = v
+    if files is not None: row["files"] = list(files)
+    if touched is not None: row["files_touched"] = list(touched)
+    if split_depth: row["split_depth"] = split_depth
+    if check_result is not None: row["last_check"] = dict(check_result)
     if failed_checks or check_result is not None:
-        row["failed_checks"] = failed_checks
-        row["same_fail_hash_count"] = same_fail_hash_count
-        row["last_fail_hash"] = last_fail_hash
-    if scope_violations or touched is not None:
-        row["scope_violations"] = scope_violations
-    sid = _resolve_env_session_id(session_id)
-    if sid:
-        row["session_id"] = sid
-    path = ledger(name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row, separators=(",", ":")) + "\n")
-    _sync_scratchpad(name)
-    return row
+        row["failed_checks"] = failed_checks; row["same_fail_hash_count"] = same_fail_hash_count; row["last_fail_hash"] = last_fail_hash
+    if scope_violations or touched is not None: row["scope_violations"] = scope_violations
+    if (sid := _resolve_env_session_id(session_id)): row["session_id"] = sid
+    if (tk := resolve_ticket_key(explicit=ticket or item, task=name, workdir=wd)) != UNTRACKED_TICKET: row["ticket_key"] = tk
+    path = ledger(name); path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle: handle.write(json.dumps(row, separators=(",", ":")) + "\n")
+    _sync_scratchpad(name); return row
 
 
 def items(name: str) -> dict[str, dict]:
@@ -492,13 +503,7 @@ def wip_gate(*, doing: int, branches: int, open_prs: int, waiver: str = "") -> d
 def wip_from_ledger(document: object, *, waiver: str = "") -> dict:
     """Machine-checked WIP view plus the fail-closed gate."""
     counts = ledger_wip(document)
-    gate = wip_gate(
-        doing=counts["items"],
-        branches=counts["branches"],
-        open_prs=counts["openPrs"],
-        waiver=waiver,
-    )
-    return {**counts, **gate}
+    return {**counts, **wip_gate(doing=counts["items"], branches=counts["branches"], open_prs=counts["openPrs"], waiver=waiver)}
 
 
 def _seconds(value: object) -> int | None:
@@ -601,93 +606,38 @@ def test_run_cmd_matches(cmd: str | None) -> bool:
 
 
 def test_run_proof_ok(
-    *,
-    task_cmd: str | None = None,
-    command: str | None = None,
-    cmd: str | None = None,
-    ledger_has_test_cmd: bool = False,
-    test_run_proof: bool = False,
-    suite_id: str | None = None,
+    *, task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
+    ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
 ) -> bool:
-    """L80: 90-minute test-run budget requires a recorded test-runner command.
-
-    Boolean flags (``ledger_has_test_cmd``, ``test_run_proof``, ``suite_id``)
-    never grant 90 alone — a matching cmd string is mandatory.
-    """
-    del ledger_has_test_cmd, test_run_proof, suite_id  # flags alone are not proof
-    return bool(
-        test_run_cmd_matches(task_cmd)
-        or test_run_cmd_matches(command)
-        or test_run_cmd_matches(cmd)
-    )
+    """L80: 90-minute test-run budget requires a recorded test-runner command."""
+    del ledger_has_test_cmd, test_run_proof, suite_id
+    return bool(test_run_cmd_matches(task_cmd) or test_run_cmd_matches(command) or test_run_cmd_matches(cmd))
 
 
 def evaluate_test_run_kind(obs: dict | None) -> dict:
     """Fail-closed policy for kind=test-run budget claims."""
-    if obs is None or not isinstance(obs, dict):
-        return {"ok": False, "hits": ["missing-input"], "error": "obs required"}
-    hits: list[str] = []
-    kind = str(obs.get("kind") or "").strip().casefold()
-    if kind not in KIND_BUDGET_MINUTES:
-        return {"ok": True, "hits": [], "error": None}
-    task_class = str(obs.get("task_class") or obs.get("class") or "").strip().casefold()
-    if task_class in TEST_RUN_ABUSE_CLASSES:
-        hits.append("test-run-kind-abuse")
-    if not test_run_proof_ok(
-        task_cmd=obs.get("task_cmd") or obs.get("command") or obs.get("cmd"),
-        ledger_has_test_cmd=bool(obs.get("ledger_has_test_cmd")),
-        test_run_proof=bool(obs.get("test_run_proof")),
-        suite_id=obs.get("suite_id"),
-    ):
+    if not isinstance(obs, dict): return {"ok": False, "hits": ["missing-input"], "error": "obs required"}
+    if str(obs.get("kind") or "").strip().casefold() not in KIND_BUDGET_MINUTES: return {"ok": True, "hits": [], "error": None}
+    hits = ["test-run-kind-abuse"] if str(obs.get("task_class") or obs.get("class") or "").strip().casefold() in TEST_RUN_ABUSE_CLASSES else []
+    if not test_run_proof_ok(task_cmd=obs.get("task_cmd") or obs.get("command") or obs.get("cmd"), ledger_has_test_cmd=bool(obs.get("ledger_has_test_cmd")), test_run_proof=bool(obs.get("test_run_proof")), suite_id=obs.get("suite_id")):
         hits.append("test-run-missing-proof")
-    return {
-        "ok": not hits,
-        "hits": hits,
-        "error": None if not hits else "L80 test-run budget gate failed",
-    }
+    return {"ok": not hits, "hits": hits, "error": None if not hits else "L80 test-run budget gate failed"}
 
 
 def resolve_budget_minutes(
-    *,
-    kind: str | None = None,
-    minutes: float | None = None,
-    explicit: bool = False,
-    task_cmd: str | None = None,
-    command: str | None = None,
-    cmd: str | None = None,
-    ledger_has_test_cmd: bool = False,
-    test_run_proof: bool = False,
-    suite_id: str | None = None,
+    *, kind: str | None = None, minutes: float | None = None, explicit: bool = False,
+    task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
+    ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
     task_class: str | None = None,
 ) -> float:
-    """Pick session budget: explicit minutes win; else kind override; else 35.
-
-    *explicit* is True when the caller passed ``--minutes`` / ``--budget`` with
-    a non-default value, or any ``--budget N``.
-
-    L80: ``kind=test-run`` only yields 90 minutes when test-runner proof is
-    present (task cmd matches mvn/gradle/pytest/… or ledger-recorded proof).
-    Abuse classes (cleanup/pr/design/…) always keep the default 35.
-    """
-    if explicit and minutes is not None:
-        return float(minutes)
+    """Pick session budget: explicit minutes win; else kind override (with proof); else 35."""
+    if explicit and minutes is not None: return float(minutes)
     override = kind_budget_minutes(kind)
     if override is not None:
         abuse = str(task_class or "").strip().casefold() in TEST_RUN_ABUSE_CLASSES
-        proof = test_run_proof_ok(
-            task_cmd=task_cmd,
-            command=command,
-            cmd=cmd,
-            ledger_has_test_cmd=ledger_has_test_cmd,
-            test_run_proof=test_run_proof,
-            suite_id=suite_id,
-        )
-        if abuse or not proof:
-            return float(DEFAULT_BUDGET_MINUTES)
-        return float(override)
-    if minutes is not None:
-        return float(minutes)
-    return float(DEFAULT_BUDGET_MINUTES)
+        proof = test_run_proof_ok(task_cmd=task_cmd, command=command, cmd=cmd, ledger_has_test_cmd=ledger_has_test_cmd, test_run_proof=test_run_proof, suite_id=suite_id)
+        return float(DEFAULT_BUDGET_MINUTES) if (abuse or not proof) else float(override)
+    return float(minutes) if minutes is not None else float(DEFAULT_BUDGET_MINUTES)
 
 
 def ledger_kind(name: str) -> str | None:
@@ -732,43 +682,25 @@ def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str
 
 def _handoff():
     """Load the handoff writer by path so a spec-loaded ledger still finds it."""
-    import importlib.util
-
     name = "chaos_engine_handoff_receipt"
-    module = sys.modules.get(name)
-    if module is not None:
-        return module
-    path = Path(__file__).resolve().parent / "handoff_receipt.py"
-    module = _ce_load_module(name, path, cache=True)
-    return module
+    if (module := sys.modules.get(name)) is not None: return module
+    return _ce_load_module(name, Path(__file__).resolve().parent / "handoff_receipt.py", cache=True)
 
 
 def _save_handoff(name: str) -> None:
     """Write the one handoff object from ledger fields. A newer file is left untouched."""
-    module = _handoff()
-    merged: dict = {}
+    module, merged = _handoff(), {}
     for row in entries(name):
-        if "step" in row:
-            merged.update(row)
-    payload = module.from_step(
-        task=name,
-        head=str(merged.get("head") or "unknown"),
-        branch=str(merged.get("branch") or ""),
-        pr=str(merged.get("pr") or ""),
-        next_step=str(merged.get("next") or "unknown"),
-    )
-    try:
-        module.write(tasks_root(), name, payload)
-    except module.NewerReceiptError:
-        print(f"{name}: newer handoff left untouched", file=sys.stderr)
+        if "step" in row: merged.update(row)
+    payload = module.from_step(task=name, head=str(merged.get("head") or "unknown"), branch=str(merged.get("branch") or ""), pr=str(merged.get("pr") or ""), next_step=str(merged.get("next") or "unknown"))
+    try: module.write(tasks_root(), name, payload)
+    except module.NewerReceiptError: print(f"{name}: newer handoff left untouched", file=sys.stderr)
 
 
 def _handoff_brief(name: str) -> str:
     module = _handoff()
     receipt = module.read(tasks_root(), name)
-    if not receipt:
-        return ""
-    return module.resume_from_receipt(receipt).rstrip("\n")
+    return module.resume_from_receipt(receipt).rstrip("\n") if receipt else ""
 
 
 def collapse_planned_stops(rows: list[dict]) -> list[dict]:
@@ -1329,7 +1261,7 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
                     )
                     return 2
     head = getattr(ns, "head", "") or git_head(workdir or last_field(entries(ns.task), "workdir") or "")
-    record(ns.task, ns.step, branch=ns.branch, pr=ns.pr, next_action=ns.next_action, start=ns.start, spec=str(spec) if ns.spec and spec else "", kind=kind, workdir=workdir, head=head if ns.step != DONE else "", prereqs=getattr(ns, "prereq", None) or None, triage=getattr(ns, "triage", "") or "", full_check=full_check_result, session_id=getattr(ns, "session_id", "") or "")
+    record(ns.task, ns.step, branch=ns.branch, pr=ns.pr, next_action=ns.next_action, start=ns.start, spec=str(spec) if ns.spec and spec else "", kind=kind, workdir=workdir, head=head if ns.step != DONE else "", prereqs=getattr(ns, "prereq", None) or None, triage=getattr(ns, "triage", "") or "", full_check=full_check_result, session_id=getattr(ns, "session_id", "") or "", ticket=getattr(ns, "ticket", "") or "")
     _save_handoff(ns.task)
     _sync_plan_checkpoint(task=ns.task, step=ns.step, next_action=ns.next_action, workdir=str(wd_path), session_id=getattr(ns, "session_id", "") or "")
     if ns.step != DONE and not ns.next_action:
@@ -1578,49 +1510,36 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                 raise SystemExit(2)
 
         parser = _CheckpointParser(prog="tool.py checkpoint")
-        parser.add_argument("task")
-        parser.add_argument("step", nargs="?")
-        parser.add_argument("--branch", default="")
-        parser.add_argument("--pr", default="")
+        parser.add_argument("task"); parser.add_argument("step", nargs="?")
+        parser.add_argument("--branch", default=""); parser.add_argument("--pr", default="")
         parser.add_argument("--next", dest="next_action", default="")
         parser.add_argument("--start", action="store_true", help="mark a new session start")
         parser.add_argument("--spec", default="", help="the task's spec file; required before a non-done step")
-        # `--budget 40` and `--budget --minutes 40` both work (#6990).
-        parser.add_argument(
-            "--budget", nargs="?", const=0.0, default=None, type=float, metavar="MINUTES",
-            help="exit 3 once the session budget (MINUTES, default --minutes) is spent",
-        )
+        parser.add_argument("--budget", nargs="?", const=0.0, default=None, type=float, metavar="MINUTES", help="exit 3 once the session budget (MINUTES, default --minutes) is spent")
         parser.add_argument("--minutes", type=float, default=DEFAULT_BUDGET_MINUTES)
         parser.add_argument("--kind", default="", help="task kind (L80: test-run → 90 min budget)")
         parser.add_argument("--item", help="delivery-ledger item (issue/PR/task id)")
         parser.add_argument("--group", default="", help="target PR group for --item")
         parser.add_argument("--status", default="", help="todo|in-progress|pr #N|merged|blocked: why")
-        parser.add_argument("--note", default="")
-        parser.add_argument("--workdir", default="", help="durable work root (#8065; /tmp and /dev/shm refused)")
+        parser.add_argument("--note", default=""); parser.add_argument("--workdir", default="", help="durable work root (#8065)")
         parser.add_argument("--allow-volatile", action="store_true", help="accept a volatile --workdir")
         parser.add_argument("--head", default="", help="head SHA (default: the work root's git HEAD)")
-        parser.add_argument("--prereq", action="append", default=[],
-                            help="re-checked on resume: swap, disk:GiB, mem:GiB (repeatable)")
-        parser.add_argument("--verify", action="store_true",
-                            help="exit 7 when the work root's pushed HEAD has no checkpoint (#8065 R2)")
-        parser.add_argument("--files", action="append", default=[],
-                            help="comma-separated or repeated item file paths (#495 REQ-2)")
+        parser.add_argument("--prereq", action="append", default=[], help="swap, disk:GiB, mem:GiB (repeatable)")
+        parser.add_argument("--verify", action="store_true", help="exit 7 when pushed HEAD lacks checkpoint (#8065 R2)")
+        parser.add_argument("--files", action="append", default=[], help="item file paths (#495 REQ-2)")
         parser.add_argument("--goal", default="", help="one-line item goal (#495 REQ-2)")
         parser.add_argument("--check", dest="check_cmd", default="", help="Check command for item/task (#495 REQ-2/3)")
-        parser.add_argument("--run-check", action="store_true",
-                            help="execute Check command via harness and record fingerprint/tail (#495 REQ-3)")
+        parser.add_argument("--run-check", action="store_true", help="run Check command via harness (#495 REQ-3)")
         parser.add_argument("--check-rc", type=int, default=None, help="explicit check return code (for fixtures)")
         parser.add_argument("--check-tail", default="", help="explicit check tail lines (for fixtures)")
-        parser.add_argument("--touched", action="append", default=[],
-                            help="files touched during item step for scope check (#495 REQ-3)")
-        parser.add_argument("--owner-note", default="",
-                            help="required when rewording/dropping an existing item (#495 REQ-2)")
-        parser.add_argument("--split", dest="split_from", default="",
-                            help="parent item id when splitting after failed Checks (#495 REQ-2)")
+        parser.add_argument("--touched", action="append", default=[], help="files touched during item step (#495 REQ-3)")
+        parser.add_argument("--owner-note", default="", help="required when rewording/dropping an item (#495 REQ-2)")
+        parser.add_argument("--split", dest="split_from", default="", help="parent item id when splitting (#495 REQ-2)")
         parser.add_argument("--triage", default="", help="triage mode e.g. multi-file (#495 REQ-2)")
-        parser.add_argument("--session-id", default="", help="optional session scope for continuation (#495 REQ-5)")
-        parser.add_argument("--dismiss", action="store_true", help="retire a stale checkpoint without deleting history (#864)")
-        parser.add_argument("--archive", action="store_true", help="archive a stale checkpoint without deleting history (#864)")
+        parser.add_argument("--session-id", default="", help="optional session scope (#495 REQ-5)")
+        parser.add_argument("--ticket", default="", help="canonical ticket key (#1085)")
+        parser.add_argument("--dismiss", action="store_true", help="retire a stale checkpoint (#864)")
+        parser.add_argument("--archive", action="store_true", help="archive a stale checkpoint (#864)")
         ns = parser.parse_args(args)
         if ns.dismiss or ns.archive:
             state_step = "archived" if ns.archive else "dismissed"
@@ -1662,7 +1581,7 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
                     "self_reported": True,
                 }
             eff_status = ns.status or str(prev_item.get("status") or "todo")
-            record_item(ns.task, ns.item, group=ns.group, status=eff_status, note=ns.note, files=parsed_files if parsed_files else None, goal=ns.goal, check=ns.check_cmd, touched=parsed_touched if parsed_touched else None, owner_note=ns.owner_note, split_from=ns.split_from, check_result=check_res, workdir=ns.workdir, session_id=ns.session_id)
+            record_item(ns.task, ns.item, group=ns.group, status=eff_status, note=ns.note, files=parsed_files if parsed_files else None, goal=ns.goal, check=ns.check_cmd, touched=parsed_touched if parsed_touched else None, owner_note=ns.owner_note, split_from=ns.split_from, check_result=check_res, workdir=ns.workdir, session_id=ns.session_id, ticket=ns.ticket)
             _sync_plan_checkpoint(task=ns.task, item_id=ns.item, status=eff_status, goal=ns.goal, workdir=str(wd), session_id=ns.session_id)
             print(items_table(ns.task))
             return 0
