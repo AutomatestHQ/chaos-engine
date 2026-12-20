@@ -6,14 +6,17 @@ from typing import Any, Mapping, Sequence
 
 GOOGLE_AGENT_USER_AGENT = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 GITHUB_HARD_BODY_LIMIT = 65536
+GITHUB_EPIC_BODY_LIMIT = 59000
 _SECRET_RE = re.compile(r"(gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,})")
 _EVIDENCE_RE = re.compile(r"(^##\s+Evidence\s+Pack\b[\s\S]*?)(?=^##\s+|\Z)", re.IGNORECASE | re.MULTILINE)
+_COAUTHOR_RE = re.compile(r"^\s*Co-authored-by:\s*(?P<name>[^<\r\n]+?)\s*<(?P<email>[^>\s]+)>\s*$", re.IGNORECASE | re.MULTILINE)
 
 
 class GitHubBatchError(RuntimeError): pass
 class GitHubConfigError(GitHubBatchError): pass
 class BodyLengthValidationError(GitHubBatchError): pass
 class ActivePullRequestLockError(GitHubBatchError): pass
+class ProtectedIssueError(GitHubBatchError): pass
 
 
 class GitHubAPIError(GitHubBatchError):
@@ -51,6 +54,46 @@ def validate_body_length(body: str, max_chars: int = GITHUB_HARD_BODY_LIMIT) -> 
     if len(body or "") > max_chars:
         raise BodyLengthValidationError(f"Body {len(body)} > {max_chars} chars.")
     return len(body or "")
+
+
+def validate_epic_body_length(body: str, max_chars: int = GITHUB_EPIC_BODY_LIMIT) -> int:
+    return validate_body_length(body, max_chars=max_chars)
+
+
+def _label_names(doc: Mapping[str, Any]) -> list[str]:
+    out: list[str] = []
+    for raw in doc.get("labels") or ():
+        name = raw.get("name") if isinstance(raw, Mapping) else raw if isinstance(raw, str) else ""
+        if isinstance(name, str) and name.strip():
+            out.append(name.strip().casefold())
+    return out
+
+
+def check_issue_mutable(doc: Mapping[str, Any], *, allow_pr: bool = False, allow_protected: bool = False) -> None:
+    if "pull_request" in doc and not allow_pr:
+        raise ActivePullRequestLockError(f"#{doc.get('number')} is a PR.")
+    if allow_protected:
+        return
+    for lbl in _label_names(doc):
+        if lbl == "blocked":
+            raise ProtectedIssueError(f"#{doc.get('number')} is protected by 'blocked' pin-hold.")
+        if lbl.startswith("nightly-failure:"):
+            raise ProtectedIssueError(f"#{doc.get('number')} is protected by '{lbl}'.")
+
+
+def harvest_coauthors(messages: Sequence[str], *, exclude_emails: Sequence[str] = ()) -> list[str]:
+    seen = {e.strip().casefold() for e in exclude_emails if e and e.strip()}
+    trailers: list[str] = []
+    for msg in messages:
+        for m in _COAUTHOR_RE.finditer(msg or ""):
+            email = m.group("email").strip()
+            key = email.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            name = " ".join(m.group("name").split())
+            trailers.append(f"Co-authored-by: {name} <{email}>")
+    return trailers
 
 
 def extract_evidence_pack(existing_body: str) -> str | None:
@@ -109,18 +152,18 @@ class GitHubBatchClient:
         if "pull_request" in doc and not allow_pr:
             raise ActivePullRequestLockError(f"#{doc.get('number')} is a PR.")
 
-    def create_epic(self, repo: str, title: str, body: str, labels: Sequence[str] = ()) -> dict[str, Any]:
-        validate_body_length(body)
+    def create_epic(self, repo: str, title: str, body: str, labels: Sequence[str] = (), *, max_chars: int = GITHUB_EPIC_BODY_LIMIT) -> dict[str, Any]:
+        validate_epic_body_length(body, max_chars=max_chars)
         o, n = parse_repo(repo)
         return self._req("POST", f"/repos/{o}/{n}/issues", {"title": title, "body": body, **({"labels": list(labels)} if labels else {})})
 
-    def edit_body_in_place(self, repo: str, num: int, body: str, *, title: str | None = None, preserve_evidence: bool = True) -> dict[str, Any]:
+    def edit_body_in_place(self, repo: str, num: int, body: str, *, title: str | None = None, preserve_evidence: bool = True, allow_protected: bool = False, max_chars: int = GITHUB_EPIC_BODY_LIMIT) -> dict[str, Any]:
         o, n = parse_repo(repo)
         cur = self.get_issue(repo, num)
-        self.check_active_pr_lock(cur)
+        check_issue_mutable(cur, allow_protected=allow_protected)
         ev = extract_evidence_pack(str(cur.get("body") or "")) if (preserve_evidence and "## Evidence Pack" not in body) else None
         final = (body.rstrip() + "\n\n" + ev + "\n") if ev else body
-        validate_body_length(final)
+        validate_epic_body_length(final, max_chars=max_chars)
         return self._req("PATCH", f"/repos/{o}/{n}/issues/{num}", {"body": final, **({"title": title} if title else {})})
 
     def set_labels(self, repo: str, num: int, labels: Sequence[str]) -> Any:
@@ -130,9 +173,9 @@ class GitHubBatchClient:
     def set_issue_type_graphql(self, node_id: str, type_id: str) -> dict[str, Any]:
         return self.graphql("mutation($id:ID!,$tid:ID!){updateIssue(input:{id:$id,issueTypeId:$tid}){issue{id number}}}", {"id": node_id, "tid": type_id})
 
-    def close_consolidated(self, repo: str, num: int, ref: str) -> dict[str, Any]:
+    def close_consolidated(self, repo: str, num: int, ref: str, *, allow_protected: bool = False) -> dict[str, Any]:
         o, n = parse_repo(repo)
-        self.check_active_pr_lock(self.get_issue(repo, num))
+        check_issue_mutable(self.get_issue(repo, num), allow_protected=allow_protected)
         self._req("POST", f"/repos/{o}/{n}/issues/{num}/comments", {"body": f"Consolidated into {ref}."})
         return self._req("PATCH", f"/repos/{o}/{n}/issues/{num}", {"state": "closed", "state_reason": "not_planned"})
 

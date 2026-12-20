@@ -337,6 +337,42 @@ class TestWave3GrokSkillsHorsemenAndBatchApi(unittest.TestCase):
         self.assertEqual("", guard.merge_before_ready_reason("gh pr merge 8300 --delete-branch=false", probe=fake_probe))
         self.assertIn("BLOCKED", guard.merge_before_ready_reason("gh pr merge 8300 -ds", probe=fake_probe))
 
+    def test_gh_batch_api_epic_cap_immutability_and_coauthors(self):
+        ghb = _load(ROOT / "scripts/maint/gh_batch_api.py", "ce_ghb_1038")
+        self.assertEqual(59000, ghb.GITHUB_EPIC_BODY_LIMIT)
+        self.assertEqual(59000, ghb.validate_epic_body_length("x" * 59000))
+        with self.assertRaises(ghb.BodyLengthValidationError):
+            ghb.validate_epic_body_length("x" * 59001)
+
+        mutability_cases = (
+            ({"number": 1, "labels": [{"name": "bug"}]}, False, None),
+            ({"number": 2, "pull_request": {}, "labels": []}, False, ghb.ActivePullRequestLockError),
+            ({"number": 3, "labels": [{"name": "blocked"}]}, False, ghb.ProtectedIssueError),
+            ({"number": 4, "labels": ["Blocked"]}, False, ghb.ProtectedIssueError),
+            ({"number": 5, "labels": [{"name": "nightly-failure:win"}]}, False, ghb.ProtectedIssueError),
+            ({"number": 6, "labels": [{"name": "blocked"}]}, True, None),
+        )
+        for doc, allow_protected, expected in mutability_cases:
+            with self.subTest(number=doc["number"], allow_protected=allow_protected):
+                if expected is None:
+                    ghb.check_issue_mutable(doc, allow_protected=allow_protected)
+                else:
+                    with self.assertRaises(expected):
+                        ghb.check_issue_mutable(doc, allow_protected=allow_protected)
+
+        msgs = [
+            "feat: one\n\nCo-authored-by: Alice  Dev <alice@example.invalid>\n",
+            "feat: two\n\nco-authored-by: Alice Duplicate <ALICE@example.invalid>\nCo-authored-by: Bob <bob@example.invalid>\n",
+            "feat: three\n\nCo-authored-by: Primary <lead@example.invalid>\n",
+        ]
+        self.assertEqual(
+            [
+                "Co-authored-by: Alice Dev <alice@example.invalid>",
+                "Co-authored-by: Bob <bob@example.invalid>",
+            ],
+            ghb.harvest_coauthors(msgs, exclude_emails=["Lead@example.invalid"]),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
