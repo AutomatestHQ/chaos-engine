@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -230,27 +231,48 @@ def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> Non
     assert "FILE_CAP" not in HYGIENE_PATH.read_text(encoding="utf-8")
 
 
+def _valid_timeout(timeout: object) -> bool:
+    return (isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0) or (
+        isinstance(timeout, str) and bool(re.fullmatch(r"\$\{\{\s*[^}]+\s*\}\}", timeout.strip()))
+    )
+
+
+def _valid_permissions(perms: object) -> bool:
+    return isinstance(perms, dict) or perms in ("read-all", "write-all")
+
+
+def _valid_skip(raw: object, expected_skip: set[str]) -> bool:
+    return isinstance(raw, list) and len(raw) == len(expected_skip) and set(raw) == expected_skip
+
+
 def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
     import yaml
 
+    assert all(not _valid_timeout(bad) for bad in ("abc", "0", "-5", True, False, 0, -5))
+    assert _valid_timeout(15) and _valid_timeout("${{ matrix.timeout }}")
+    assert _valid_permissions({}) and _valid_permissions("read-all") and not _valid_permissions(123)
     expected_skip = hygiene._HEAVY_SKIP_EXACT | {p + "**" for p in hygiene._HEAVY_SKIP_PREFIXES}
+    sample_skip = sorted(expected_skip)
+    assert _valid_skip(sample_skip, expected_skip) and not _valid_skip(sample_skip + [sample_skip[0]], expected_skip)
     workflows = ROOT / ".github" / "workflows"
     for name in ("installer-contract.yml", "install-windows.yml"):
         doc = yaml.safe_load((workflows / name).read_text(encoding="utf-8"))
-        triggers = doc.get(True, doc.get("on", {}))
-        assert set(triggers["pull_request"]["paths-ignore"]) == expected_skip, name
-    for wf in sorted(workflows.glob("*.yml")):
+        triggers = doc.get(True) if True in doc else doc.get("on")
+        assert isinstance(triggers, dict), name
+        assert _valid_skip(triggers["pull_request"]["paths-ignore"], expected_skip), name
+    for wf in sorted((*workflows.glob("*.yml"), *workflows.glob("*.yaml"))):
         doc = yaml.safe_load(wf.read_text(encoding="utf-8"))
+        triggers = doc.get(True) if True in doc else doc.get("on")
+        assert isinstance(triggers, dict), wf.name
+        if wf.name == "installer-macos.yml":
+            assert set(triggers) == {"workflow_dispatch"}
         jobs = doc.get("jobs") or {}
         assert jobs, wf.name
         top_perms = doc.get("permissions")
         for job_name, job in jobs.items():
-            assert top_perms or job.get("permissions"), f"{wf.name}:{job_name} missing permissions"
-            timeout = job.get("timeout-minutes")
-            ok_timeout = (isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0) or (
-                isinstance(timeout, str) and bool(timeout.strip())
-            )
-            assert ok_timeout, f"{wf.name}:{job_name} missing timeout-minutes"
+            perms = job.get("permissions") if "permissions" in job else top_perms
+            assert _valid_permissions(perms), f"{wf.name}:{job_name} invalid permissions"
+            assert _valid_timeout(job.get("timeout-minutes")), f"{wf.name}:{job_name} invalid timeout-minutes"
     mac_text = (workflows / "installer-macos.yml").read_text(encoding="utf-8")
     assert "./.github/actions/setup-py" in mac_text
     assert "pip install" not in mac_text
