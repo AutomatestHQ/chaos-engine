@@ -18,7 +18,7 @@ def judge1_expectation_grade(m: dict[str, Any], s: dict[str, Any]) -> dict[str, 
  p = [f"{k}={m.get(k)}!={s[k]}" for k in ("width","height") if k in s and m.get(k)!=s[k]]
  if "fps" in s and abs(float(m.get("fps",0))-float(s["fps"]))>0.01: p.append(f"fps={m.get('fps')}!={s['fps']}")
  if "duration_s" in s and abs(float(m.get("duration_s",0))-float(s["duration_s"]))>float(s.get("duration_tol_s",0.5)): p.append(f"duration_s={m.get('duration_s')}")
- if s.get("require_rec709",True) and m.get("rec709") is False: p.append("rec709 fail")
+ if s.get("require_rec709",True) and m.get("rec709") is not True: p.append("rec709 fail")
  if float(m.get("stillness_pct",0))>float(s.get("max_stillness_pct",1.0)): p.append("stillness")
  if "loop_seam_ratio" in m and float(m["loop_seam_ratio"])>float(s.get("max_loop_seam_ratio",1.5)): p.append("loop_seam")
  if "lufs" in m and "target_lufs" in s and abs(float(m["lufs"])-float(s["target_lufs"]))>float(s.get("lufs_tol",1.0)): p.append("lufs")
@@ -26,11 +26,13 @@ def judge1_expectation_grade(m: dict[str, Any], s: dict[str, Any]) -> dict[str, 
  return {"judge":"J1_expectation","passed":not p,"problems":p}
 def evaluate_4judge_contract(j1: dict[str, Any], j2: dict[str, Any], j3: dict[str, Any], j4: dict[str, Any]) -> dict[str, Any]:
  p = [] if j1.get("passed") else ["J1 failed"]
+ hb: list[Any] = []
  for lbl, j in (("J2",j2),("J3",j3),("J4",j4)):
   if j.get("saw_source_or_notes"): p.append(f"{lbl}: blind violation")
-  if (ms:=[d for d in JUDGE_DIMENSIONS if d not in (j.get("scores") or {})]): p.append(f"{lbl}: missing {ms}")
- hb = list(j3.get("hard_ban_hits") or [])
- if hb: p.append(f"J3: HB {hb}")
+  sc = j.get("scores") or {}
+  if (ms:=[d for d in JUDGE_DIMENSIONS if d not in sc or isinstance(sc[d], bool) or not isinstance(sc[d], (int, float))]): p.append(f"{lbl}: invalid/missing {ms}")
+  jh = list(j.get("hard_ban_hits") or [])
+  if jh: hb.extend(jh); p.append(f"{lbl}: HB {jh}")
  return {"passed":not p,"dimensions":list(JUDGE_DIMENSIONS),"hard_ban_hits":hb,"problems":p}
 def pairwise_order_swapped_gate(ab_winner: str, ba_winner: str, *, hb_hits_candidate: int = 0, margin_tie: bool = False) -> dict[str, Any]:
  ab, ba = ab_winner.strip().upper(), ba_winner.strip().upper()

@@ -21,8 +21,9 @@ def _rel(raw: str) -> str:
  n = raw.replace("\\", "/")
  if n.startswith("/") or re.match(r"^[A-Za-z]:", n): raise ValueError(f"absolute path: {raw}")
  p = PurePosixPath(n)
- if ".." in p.parts or n in ("", "."): raise ValueError(f"path traversal: {raw}")
- return p.as_posix()
+ norm = p.as_posix()
+ if ".." in p.parts or norm in ("", "."): raise ValueError(f"path traversal: {raw}")
+ return norm
 def _check_links(allowed: dict[str, bytes]) -> None:
  cache: dict[str, tuple[set[str], int]] = {}
  for rel, raw in allowed.items():
@@ -46,11 +47,13 @@ def verify_zip_against_sources(zp: Path, exp: dict[str, bytes], man: dict[str, s
  with zipfile.ZipFile(zp, "r") as zf:
   if zf.namelist() != sorted(exp): raise ValueError("zip entry mismatch")
   for n in zf.namelist():
+   if zf.getinfo(n).file_size != len(exp[n]): raise ValueError(f"zip size mismatch: {n}")
    got = zf.read(n)
    if got != exp[n] or hashlib.sha256(got).hexdigest() != man[n]: raise ValueError(f"zip mismatch: {n}")
 def build_verified_pack(src_dir: Path, allowlist: list[str], out_path: Path, *, tamper_hook: Any = None) -> dict[str, Any]:
+ if src_dir.is_symlink(): raise ValueError(f"symlink rejected: {src_dir}")
  root = src_dir.resolve()
- if root.is_symlink() or not root.is_dir(): raise ValueError(f"bad src: {src_dir}")
+ if not root.is_dir(): raise ValueError(f"bad src: {src_dir}")
  src, man, perms = {}, {}, {}
  with tempfile.TemporaryDirectory() as ct:
   for entry in sorted(set(allowlist)):
@@ -67,7 +70,7 @@ def build_verified_pack(src_dir: Path, allowlist: list[str], out_path: Path, *, 
     ast.parse(txt, filename=rel)
     py_compile.compile(str(cur), cfile=str(Path(ct)/f"{hashlib.sha256(rel.encode('utf-8')).hexdigest()}.pyc"), doraise=True)
    src[rel], man[rel] = data, hashlib.sha256(data).hexdigest()
-   perms[rel] = 0o755 if os.access(cur, os.X_OK) else 0o644
+   perms[rel] = 0o755 if (rel.endswith(".sh") or data.startswith(b"#!")) else 0o644
  _check_links(src)
  out_path.parent.mkdir(parents=True, exist_ok=True)
  with tempfile.TemporaryDirectory(dir=str(out_path.parent)) as sd:
@@ -90,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
  try: res = build_verified_pack(a.src, items, a.out)
  except (OSError, ValueError, SyntaxError, UnicodeDecodeError, py_compile.PyCompileError) as e:
   print(json.dumps({"status":"fail","error":str(e)}, sort_keys=True)); return 1
- if a.manifest_out: a.manifest_out.write_text(json.dumps(res["manifest"], indent=2, sort_keys=True)+"\n", encoding="utf-8")
+ if a.manifest_out:
+  a.manifest_out.parent.mkdir(parents=True, exist_ok=True)
+  mt = a.manifest_out.with_name(f".{a.manifest_out.name}.{os.getpid()}.tmp")
+  mt.write_text(json.dumps(res["manifest"], indent=2, sort_keys=True)+"\n", encoding="utf-8")
+  os.replace(mt, a.manifest_out)
  print(json.dumps(res, sort_keys=True)); return 0
 if __name__ == "__main__": raise SystemExit(main())

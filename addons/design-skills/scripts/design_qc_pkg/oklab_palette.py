@@ -58,7 +58,10 @@ def bisquare_weights(stops: int = 9) -> list[float]:
  s = sum(raw) or 1.0
  return [round(v/s, 6) for v in raw]
 def check_palette(data: dict[str, Any], *, max_delta: float = 2.0) -> dict[str, Any]:
- pairs = list(data.get("pairs") or [{"name": k, "expected": v, "actual": data["actual"][k]} for k, v in (data.get("expected") or {}).items() if k in (data.get("actual") or {})])
+ exp, act = data.get("expected") or {}, data.get("actual") or {}
+ missing = [k for k in exp if k not in act]
+ if missing: raise ValueError(f"missing actual palette keys: {missing}")
+ pairs = list(data.get("pairs") or [{"name": k, "expected": v, "actual": act[k]} for k, v in exp.items()])
  if not pairs: raise ValueError("palette JSON needs pairs or expected+actual")
  rows, probs = [], []
  for it in pairs:

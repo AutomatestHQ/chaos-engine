@@ -61,11 +61,12 @@ def test_1097_hard_ban_non_downgrade_and_delta_rereview(tmp_path: Path) -> None:
     res = bc.enforce_hard_ban_non_downgrade(
         [
             {"hard_ban_id": "HB1", "severity": "P2", "waived": True, "status": "open"},
-            {"hard_ban_id": "HB2", "severity": "P0", "status": "refuted"},
+            {"hard_ban_id": "HB2", "severity": "P0", "status": "refuted", "evidence": "frame-12 verified"},
+            {"hard_ban_id": "HB3", "severity": "P0", "status": "refuted"},
         ],
-        {"HB1", "HB2"},
+        {"HB1", "HB2", "HB3"},
     )
-    assert res["blocked_downgrades"] == ["HB1"] and res["open_hard_bans"] == ["HB1"]
+    assert res["blocked_downgrades"] == ["HB1"] and res["open_hard_bans"] == ["HB1", "HB3"]
     assert res["findings"][0]["severity"] == "P0" and res["findings"][0]["waived"] is False
     dr = bc.format_delta_rereview_context(["frame_12.png"], ["R1"])
     assert dr["changed_files_or_frames"] == ["frame_12.png"] and dr["fixed_issue_ids"] == ["R1"]

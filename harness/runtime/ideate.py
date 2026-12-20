@@ -43,10 +43,10 @@ def cap_candidates(candidates: list[dict], max_per_category: int = MAX_PER_CATEG
 
 
 def _iter_files(repo: Path) -> list[Path]:
+    root = repo.resolve()
     r = _wl().run_git(repo, "ls-files", timeout=15)
-    if r.returncode == 0 and r.stdout.strip():
-        return [repo / s for s in sorted(r.stdout.splitlines()) if s.strip() and (repo / s.strip()).is_file()]
-    return sorted(p for p in repo.rglob("*") if p.is_file() and not any(x in _SKIP for x in p.parts))
+    cands = [repo / s for s in sorted(r.stdout.splitlines()) if s.strip()] if r.returncode == 0 and r.stdout.strip() else sorted(p for p in repo.rglob("*") if not any(x in _SKIP for x in p.parts))
+    return [p for p in cands if not p.is_symlink() and p.is_file() and p.resolve().is_relative_to(root)]
 
 
 def scan_repo(repo: Path, *, max_per_category: int = MAX_PER_CATEGORY) -> list[dict]:
@@ -84,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--candidates-json", default=""); ap.add_argument("--format", choices=("json", "md"), default="json"); ap.add_argument("--out", default="")
     a = ap.parse_args(argv)
     loaded = json.loads(Path(a.candidates_json).read_text(encoding="utf-8", errors="replace")) if a.candidates_json else None
+    if loaded is not None and not isinstance(loaded, list):
+        raise ValueError("--candidates-json must contain a JSON list")
     sw = run_sweep(Path(a.repo), max_per_category=a.max_per_category, candidates=loaded)
     txt = render_markdown(sw) if a.format == "md" else json.dumps(sw, indent=2) + "\n"
     if a.out: Path(a.out).write_text(txt, encoding="utf-8")

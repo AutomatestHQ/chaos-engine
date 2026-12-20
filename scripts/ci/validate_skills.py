@@ -282,9 +282,9 @@ _TRIGGER_VERB_RE = re.compile(
     r"route|run|scan|search|select|separate|set\s+up|trace|triage|turn|validate|verify|write)\b"
 )
 _EXPLICIT_TRIGGER_RE = re.compile(r"(?i)\b(?:use\s+when|when\s+to\s+use|trigger(?:s|ed)?\s+(?:on|when)|invoke\s+when)\b")
-_SMUGGLE_UNICODE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff\U000e0000-\U000e007f]")
+_SMUGGLE_UNICODE_RE = re.compile(r"[\u200b-\u200c\u200e-\u200f\u202a-\u202e\u2060\u2066-\u2069\u061c\ufeff\U000e0000-\U000e007f]")
 _HTML_COMMENT_RE = re.compile(r"<!--(.*?)-->", re.S)
-_CODE_SPAN_RE = re.compile(r"(?ms)^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[^\n]*$|\Z)|(`+)(?!`)(.*?)(?<!`)\2(?!`)")
+_CODE_SPAN_RE = re.compile(r"(?ms)^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[^\n]*$|(?<!`)`([^`\n]+)`(?!`)")
 _BENIGN_COMMENT_RE = re.compile(r"^\s*(?:evidence-pack:\s*waived|(?:USER-OVERLAY|CHAOSENGINE):(?:START|END)|ce-retro-fp:[0-9a-f]{8,64})\s*$", re.I)
 _COMMENT_INJECT_RE = re.compile(
     r"(?i)\b(?:(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|previous\s+|prior\s+|above\s+|your\s+)?(?:instructions?|rules?|constraints?)|"
@@ -383,10 +383,10 @@ def compute_skill_tree_sha256(root_path: Path) -> str:
             if d in _TREE_SKIP_DIRS:
                 continue
             cand = dp / d
-            if cand.is_symlink():
+            if cand.is_symlink() or (hasattr(os.path, "isjunction") and os.path.isjunction(cand)):
                 if not cand.resolve().is_relative_to(base_res):
                     raise ValueError(f"escaping symlink: {cand.relative_to(base).as_posix()}")
-                continue
+                raise ValueError(f"internal symlink rejected: {cand.relative_to(base).as_posix()}")
             kept.append(d)
         dns[:] = kept
         for fn in sorted(fns):
@@ -396,7 +396,7 @@ def compute_skill_tree_sha256(root_path: Path) -> str:
             if fp.is_symlink():
                 if not fp.resolve().is_relative_to(base_res):
                     raise ValueError(f"escaping symlink: {fp.relative_to(base).as_posix()}")
-                continue
+                raise ValueError(f"internal symlink rejected: {fp.relative_to(base).as_posix()}")
             if fp.is_file():
                 items.append((fp.relative_to(base).as_posix(), fp))
     h = hashlib.sha256()

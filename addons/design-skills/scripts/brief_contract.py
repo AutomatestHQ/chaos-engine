@@ -14,11 +14,12 @@ from pathlib import Path
 _HB_RE = re.compile(r"^HB[A-Za-z0-9_-]+$")
 _DOWN = frozenset({"p2", "p3", "minor", "nit", "low", "info", "waived", "accepted"})
 def enforce_hard_ban_non_downgrade(findings: list[dict], active_hard_bans: set[str] | None = None) -> dict:
- act = {str(h).strip() for h in (active_hard_bans or set()) if str(h).strip()}
+ act = {str(h).strip().casefold() for h in (active_hard_bans or set()) if str(h).strip()}
  out, blk, opn = [], [], []
  for raw in findings:
   r = dict(raw); h = str(r.get("hard_ban_id") or "").strip()
-  if h and (_HB_RE.match(h) or h in act) and str(r.get("status") or "open").strip().casefold() != "refuted":
+  refuted = str(r.get("status") or "open").strip().casefold() == "refuted" and bool(str(r.get("evidence") or "").strip())
+  if h and (_HB_RE.match(h) or h.casefold() in act) and not refuted:
    if str(r.get("severity") or "").strip().casefold() in _DOWN or r.get("waived"):
     blk.append(h); r.update(severity="P0", waived=False, non_downgradable=True)
    opn.append(h)

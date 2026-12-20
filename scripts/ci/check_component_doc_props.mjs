@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // TS Compiler API Markdown JSX prop/export/segment checker (#1099). Exits 4 if `typescript` absent.
-import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
+import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
 const req = createRequire(import.meta.url);
-const loadTs = (b) => { for (const d of [b, process.cwd(), path.dirname(new URL(import.meta.url).pathname)]) { if (!d) continue; try { return req(req.resolve("typescript", { paths: [d] })); } catch {} } return null; };
+const loadTs = (b) => { for (const d of [b, process.cwd(), path.dirname(fileURLToPath(import.meta.url))]) { if (!d) continue; try { return req(req.resolve("typescript", { paths: [d] })); } catch {} } return null; };
 const av = process.argv.slice(2), docs = []; let entry = "";
 for (let i = 0; i < av.length; i++) { if (av[i] === "--entry") entry = av[++i] || ""; else if (av[i] === "--doc") docs.push(av[++i]); else if (!av[i].startsWith("--")) docs.push(av[i]); }
 if (!entry || !docs.length) { console.log(JSON.stringify({ status: "error", error: "usage: --entry <index.ts> <doc.md...>" })); process.exit(2); }

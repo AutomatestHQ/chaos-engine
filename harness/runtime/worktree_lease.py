@@ -6,7 +6,8 @@ from pathlib import Path
 
 SCHEMA_VERSION = 1
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
-_GIT_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+_GIT_KEEP = frozenset({"GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
+_GIT_REF_OK = re.compile(r"^[A-Za-z0-9._/@^{}~:-]+$")
 _LANG = {".py": "py", ".ts": "ts", ".tsx": "ts", ".js": "ts", ".jsx": "ts", ".mjs": "ts", ".cjs": "ts", ".java": "java", ".kt": "java", ".go": "go", ".rs": "rs"}
 _DECL = {
     "ts": re.compile(r"^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:abstract\s+)?(function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)", re.M),
@@ -16,13 +17,21 @@ _DECL = {
 }
 
 
+def _safe_ref(ref: str) -> str:
+    r = str(ref or "").strip()
+    if not r or r.startswith("-") or not _GIT_REF_OK.fullmatch(r):
+        raise ValueError(f"invalid git ref: {ref!r}")
+    return r
+
+
 def _sub(cmd: list[str], cwd: Path, timeout: int = 30) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    for k in _GIT_ENV: env.pop(k, None)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in _GIT_KEEP}
     try:
         return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False)  # nosec B603
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except subprocess.TimeoutExpired as exc:
         return subprocess.CompletedProcess(cmd, 124, "", str(exc))
+    except OSError as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
 
 
 def run_git(cwd: Path, *args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
@@ -63,7 +72,8 @@ def _changed_syms(repo: Path, a: str, b: str, rel: str) -> set[tuple[str, str]]:
 
 def build_lease_payload(repo: Path, base_ref: str, head_ref: str = "HEAD", *, repo_salt: str = "") -> dict:
     repo = Path(repo)
-    base, head = run_git(repo, "rev-parse", base_ref).stdout.strip(), run_git(repo, "rev-parse", head_ref).stdout.strip()
+    br, hr = run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(base_ref)), run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(head_ref))
+    base, head = (br.stdout.strip() if br.returncode == 0 else ""), (hr.stdout.strip() if hr.returncode == 0 else "")
     if not base or not head: raise ValueError(f"unresolved ref: {base_ref!r}/{head_ref!r}")
     mb = run_git(repo, "merge-base", base, head).stdout.strip() or base
     touched = _changed_files(repo, mb, head)
@@ -86,7 +96,8 @@ def _conflicts(res: subprocess.CompletedProcess[str]) -> tuple[str, list[str]]:
 
 def preflight_merge(repo: Path, worktree_head: str = "HEAD", target_ref: str = "main", *, repo_salt: str = "", verify_cmd: list[str] | None = None) -> dict:
     repo = Path(repo)
-    head, tgt = run_git(repo, "rev-parse", worktree_head).stdout.strip(), run_git(repo, "rev-parse", target_ref).stdout.strip()
+    hr, tr = run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(worktree_head)), run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(target_ref))
+    head, tgt = (hr.stdout.strip() if hr.returncode == 0 else ""), (tr.stdout.strip() if tr.returncode == 0 else "")
     if not head or not tgt: return {"ok": False, "reason": "unresolved-ref", "stages": []}
     base = run_git(repo, "merge-base", tgt, head).stdout.strip()
     if not base: return {"ok": False, "reason": "no-merge-base", "stages": []}
@@ -113,11 +124,15 @@ def preflight_merge(repo: Path, worktree_head: str = "HEAD", target_ref: str = "
 
 
 def check_cleanup_allowed(repo: Path, worktree_path: Path, target_branch: str = "main", *, remote_authorized: bool | None = None) -> tuple[bool, str, str]:
-    wt = Path(worktree_path)
-    if not wt.is_dir(): return False, "worktree-missing", ""
+    repo_p, wt = Path(repo), Path(worktree_path)
+    if wt.is_symlink() or not wt.is_dir(): return False, "worktree-missing-or-symlink", ""
+    if wt.resolve() == repo_p.resolve(): return False, "refuse-main-checkout", ""
+    listed = run_git(repo_p, "worktree", "list", "--porcelain")
+    wt_paths = {Path(ln[9:]).resolve() for ln in listed.stdout.splitlines() if ln.startswith("worktree ")} if listed.returncode == 0 else set()
+    if wt.resolve() not in wt_paths: return False, "not-registered-worktree", ""
     hr = run_git(wt, "rev-parse", "HEAD"); head = hr.stdout.strip()
     if hr.returncode != 0 or not head: return False, "unreadable-head", ""
-    if run_git(Path(repo), "merge-base", "--is-ancestor", head, target_branch).returncode != 0: return False, "unmerged-head", head
+    if run_git(repo_p, "merge-base", "--is-ancestor", "--", head, _safe_ref(target_branch)).returncode != 0: return False, "unmerged-head", head
     st = run_git(wt, "status", "--porcelain")  # excludes '!!' gitignored caches
     if st.returncode != 0: return False, "status-failed", head
     if st.stdout.strip(): return False, "dirty-worktree", head
@@ -128,7 +143,7 @@ def cleanup_worktree(repo: Path, worktree_path: Path, target_branch: str = "main
     repo, wt = Path(repo), Path(worktree_path)
     ok, reason, head = check_cleanup_allowed(repo, wt, target_branch, remote_authorized=remote_authorized)
     if not ok: return {"ok": False, "reason": reason, "head_sha": head, "removed": False}
-    res = run_git(repo, "worktree", "remove", "--force", str(wt))  # safe after ancestry + clean porcelain proof
+    res = run_git(repo, "worktree", "remove", str(wt))  # refuse force to avoid TOCTOU dirty wipe
     if res.returncode != 0: return {"ok": False, "reason": res.stderr.strip() or "remove-failed", "head_sha": head, "removed": False}
     run_git(repo, "worktree", "prune")
     return {"ok": True, "reason": "ok", "head_sha": head, "removed": True}

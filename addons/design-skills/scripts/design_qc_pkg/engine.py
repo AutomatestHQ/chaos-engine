@@ -1068,21 +1068,32 @@ def cmd_loudness(args: argparse.Namespace) -> int:
 
 def parse_trace_headers_nclx(t: str) -> dict[str, int]:
     """Parse AVC VUI color flags from `ffmpeg -bsf:v trace_headers`."""
-    return {k: int(m.group(1)) for k in ("colour_primaries", "transfer_characteristics", "matrix_coefficients", "video_full_range_flag") if (m := re.search(rf"\b{k}\b[^=\d]*=\s*(\d+)", t))}
+    return {k: int(m.group(1)) for k in ("colour_primaries", "transfer_characteristics", "matrix_coefficients", "video_full_range_flag") if (m := re.search(rf"\b{k}\b[^=\n]*=\s*(\d+)", t))}
 def compare_container_vs_bitstream(stream: dict, trace: dict[str, int]) -> list[str]:
     """Verify container nclx & AVC VUI both match Rec.709 limited (1,1,1,0)."""
     p = [f"container {k}={stream.get(k)} (want {v})" for k, v in (("color_primaries", "bt709"), ("color_transfer", "bt709"), ("color_space", "bt709"), ("color_range", "tv")) if stream.get(k) != v]
     if not trace: return p + ["bitstream trace_headers missing VUI color flags"]
     if (trace.get("colour_primaries"), trace.get("transfer_characteristics"), trace.get("matrix_coefficients")) == (2, 2, 1): p.append("bitstream VUI unspecified (2,2,1)")
-    return p + [f"bitstream {k}={trace[k]} (want {v})" for k, v in (("colour_primaries", 1), ("transfer_characteristics", 1), ("matrix_coefficients", 1), ("video_full_range_flag", 0)) if k in trace and trace[k] != v]
+    return p + [f"bitstream {k}={trace.get(k)} (want {v})" for k, v in (("colour_primaries", 1), ("transfer_characteristics", 1), ("matrix_coefficients", 1), ("video_full_range_flag", 0)) if trace.get(k) != v]
 def detect_local_flash(frames: list[bytes], fps: float, *, width: int = 96, height: int = 54, delta: float = 40.0) -> dict:
     """96x54 grayscale 4x4 tiled local flash detector (WCAG 2.3.1 >3/s)."""
     if len(frames) < 2 or fps <= 0: return {"ok": True, "max_tile_flashes": 0, "flagged_tiles": []}
-    tw, th = width // 4, height // 4
-    means = [[sum(raw[(ty * th + r) * width + tx * tw + c] for r in range(th) for c in range(tw)) / (tw * th) for ty in range(4) for tx in range(4)] for raw in frames]
+    need = width * height
+    if any(len(raw) < need for raw in frames): raise ValueError(f"frame smaller than {width}x{height}")
+    ys = [(height * r // 4, height * (r + 1) // 4) for r in range(4)]
+    xs = [(width * c // 4, width * (c + 1) // 4) for c in range(4)]
+    means = [[sum(raw[r * width + c] for r in range(y0, y1) for c in range(x0, x1)) / max(1, (y1 - y0) * (x1 - x0)) for y0, y1 in ys for x0, x1 in xs] for raw in frames]
     flagged, worst = [], 0
     for tile in range(16):
-        ev = [i / fps for i in range(1, len(means)) if abs(means[i][tile] - means[i - 1][tile]) >= delta]
+        ev = []
+        last_sign = 0
+        for i in range(1, len(means)):
+            diff = means[i][tile] - means[i - 1][tile]
+            if abs(diff) >= delta:
+                sgn = 1 if diff > 0 else -1
+                if sgn != last_sign:
+                    ev.append(i / fps)
+                    last_sign = sgn
         tm = max((sum(1 for t in ev[i:] if t < s + 1.0) // 2 for i, s in enumerate(ev)), default=0)
         worst = max(worst, tm)
         if tm > 3: flagged.append({"tile": tile, "flashes_per_s": tm})
@@ -1117,6 +1128,8 @@ def cmd_colortags(args: argparse.Namespace) -> int:
     trace: dict[str, int] = {}
     if getattr(args, "color_only", False):
         res = run([need("ffmpeg"), "-hide_banner", "-v", "info", "-i", args.file, "-c", "copy", "-bsf:v", "trace_headers", "-frames:v", "1", "-f", "null", "-"])
+        if res.returncode != 0:
+            return report("colortags", FAIL, problems=[f"ffmpeg trace_headers failed ({res.returncode}): {res.stderr.strip()[:200]}"], color_only=True)
         trace = parse_trace_headers_nclx(res.stderr + "\n" + res.stdout)
         problems = compare_container_vs_bitstream(stream, trace)
     return report("colortags", FAIL if problems else PASS, problems=problems, **({"bitstream_vui": trace, "color_only": True} if getattr(args, "color_only", False) else {}))
@@ -3638,9 +3651,10 @@ def cmd_shortprecheck(args: argparse.Namespace) -> int:
 def _load_pkg_mod(stem: str):
     if __package__:
         return importlib.import_module(f"{__package__}.{stem}")
-    here = str(Path(__file__).resolve().parent)
-    if here not in sys.path:
-        sys.path.insert(0, here)
+    here = Path(__file__).resolve().parent
+    pkg_dir = str(here / "design_qc_pkg" if (here / "design_qc_pkg").is_dir() else here)
+    if pkg_dir not in sys.path:
+        sys.path.insert(0, pkg_dir)
     return importlib.import_module(stem)
 
 

@@ -6,9 +6,10 @@ import statistics
 import sys
 from pathlib import Path
 
-_RUNTIME = Path(__file__).resolve().parents[3] / "runtime"
-if str(_RUNTIME) not in sys.path:
-    sys.path.insert(0, str(_RUNTIME))
+_BASE = Path(__file__).resolve().parents[3]
+for _rt in (_BASE / "runtime", _BASE / "harness" / "runtime"):
+    if _rt.is_dir() and str(_rt) not in sys.path:
+        sys.path.insert(0, str(_rt))
 
 import honesty
 
@@ -106,9 +107,9 @@ def aggregate_critics(critics: list[dict], *, audio_axes: tuple[str, ...] = ("so
   raw[ax], cal[ax], sp[ax] = round(m, 3), round(m + float(calibration_offset), 3), round(d, 3)
   if d > spread_limit: tb.append(ax)
  rev = [v for v in cal.values() if isinstance(v, float)]
- return {"raw_medians": raw, "calibrated_medians": cal, "calibration_offset": float(calibration_offset), "spreads": sp, "needs_tiebreaker": bool(tb), "tiebreaker_axes": tb, "stop_gate_pass": None if target_bar is None else (bool(rev) and all(v >= target_bar for v in rev))}
+ return {"raw_medians": raw, "calibrated_medians": cal, "calibration_offset": float(calibration_offset), "spreads": sp, "needs_tiebreaker": bool(tb), "tiebreaker_axes": tb, "stop_gate_pass": None if target_bar is None else (bool(rev) and all(v >= target_bar for v in rev) and not any(ax in audio_axes and cal.get(ax) == "not reviewed" for ax in axes))}
 def tag_claim_basis(claim: dict) -> str:
- return "measured" if isinstance(claim, dict) and claim.get("ran") is True and (claim.get("howObtained") in honesty.MEASURED or bool(claim.get("evidence_cmd"))) else "eyeballed"
+ return "measured" if isinstance(claim, dict) and claim.get("ran") is True and (claim.get("howObtained") in honesty.MEASURED or (bool(claim.get("evidence_cmd")) and claim.get("exit_code") is not None)) else "eyeballed"
 def select_best_round(rounds: list[dict]) -> dict:
  if not rounds: raise ValueError("rounds list is empty")
  rk = lambda r: (int(int(r.get("hard_ban_hits") or 0) == 0), int(r.get("mechanical_pass") is True), float(r.get("calibrated_score", r.get("score", 0.0))), -int(r.get("round") or 0))

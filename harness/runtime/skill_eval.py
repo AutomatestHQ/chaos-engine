@@ -13,7 +13,11 @@ for _p in (str(_H), str(_R)):
         sys.path.insert(0, _p)
 
 from runtime import context_rot, self_modify, skill_brain_index as sbi, yield_stats  # noqa: E402
-from scripts.ci import validate_skills as vs  # noqa: E402
+try:
+    from scripts.ci import validate_skills as vs  # noqa: E402
+except ImportError:
+    vs = None  # type: ignore[assignment]
+_FALLBACK_SMUGGLE = __import__("re").compile(r"[\u200b-\u200c\u200e\u202a-\u202e\u2060\u2066-\u2069\u061c\ufeff\U000e0000-\U000e007f]")
 
 
 def _load_catalog(root: Path, suite: dict[str, Any]) -> list[dict[str, str]]:
@@ -62,18 +66,21 @@ def _score_tier2(q: str, cat: list[dict[str, str]], k: int, ep: str, model: str)
 
 def _validate_candidate(slug: str, desc: str, wtu: str, cat: list[dict[str, str]], root: Path) -> list[str]:
     errs, txt = [], (f"{desc}\n{wtu}" if wtu else desc)
-    if vs._SMUGGLE_UNICODE_RE.search(txt):
+    smug_re = vs._SMUGGLE_UNICODE_RE if vs is not None else _FALLBACK_SMUGGLE
+    if smug_re.search(txt):
         errs.append("forbidden BOM or smuggling Unicode")
     if not desc.strip() or len(desc) > 1024 or "<" in desc or ">" in desc:
         errs.append("invalid candidate description")
-    errs.extend(vs.check_skill_description_frontload(desc, wtu or None, slug))
+    if vs is not None:
+        errs.extend(vs.check_skill_description_frontload(desc, wtu or None, slug))
     bp, ceil = root / "scripts/ci/agent_guidance_budget.json", 2200
     if bp.is_file():
         try:
             ceil = int(json.loads(bp.read_text(encoding="utf-8")).get("max_skill_listing_chars", 2200))
         except (OSError, ValueError, TypeError):
             pass
-    tot = sum(len(e["slug"]) + len(desc if e["slug"] == slug else e["description"]) for e in cat)
+    cand_desc = f"{desc} {wtu}".strip() if wtu else desc
+    tot = sum(len(e["slug"]) + len(cand_desc if e["slug"] == slug else e["description"]) for e in cat)
     if tot > ceil:
         errs.append(f"listing overflow: {tot}>{ceil}")
     scaf = getattr(context_rot, "_REASONING_SCAFFOLD_RE", None)

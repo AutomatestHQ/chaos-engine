@@ -30,6 +30,7 @@ def ycbcr_chroma_residue(rgba: Any, *, max_dist: float = 55.0) -> float:
 def apparent_pixel_pitch(rgba: Any) -> tuple[int, float]:
  np,_ = _libs()
  a = np.asarray(rgba, dtype=np.uint8)
+ if a.size == 0 or a.ndim < 3 or a.shape[1] == 0: return 1, 0.0
  q = (a[...,:3]//8).astype(np.int32)
  p = np.where(a[...,3]>16, (q[...,0]<<10)|(q[...,1]<<5)|q[...,2], -1)
  runs: Counter[int] = Counter()
@@ -81,7 +82,8 @@ def check_sprite_paths(paths: list[str], *, frame_width: int | None = None, **kw
  _,Image = _libs()
  fs: list[Any] = []
  for raw in paths:
-  im = Image.open(Path(raw)).convert("RGBA")
+  with Image.open(Path(raw)) as _opened:
+   im = _opened.convert("RGBA")
   if frame_width and im.width > frame_width:
    fs.extend(im.crop((x,0,x+frame_width,im.height)) for x in range(0,im.width-frame_width+1,frame_width))
   else: fs.append(im)

@@ -156,6 +156,10 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         from runtime.skill_brain_index import main_brain_skill
 
         return main_brain_skill(rest)
+    if cmd == "skill-eval":
+        from runtime.skill_eval import main_skill_eval
+
+        return main_skill_eval(rest)
     if cmd == "retrieve":
         if "--store=skills" in rest or any(rest[i] == "--store" and i + 1 < len(rest) and rest[i + 1] == "skills" for i in range(len(rest))):
             from runtime.skill_brain_index import main_retrieve_skills

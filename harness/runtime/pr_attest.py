@@ -38,7 +38,7 @@ def parse_diff_hunks(diff_text: str) -> dict[str, set[int]]:
 
 def _safe_file(wt: Path, rel: str) -> tuple[str, Path] | None:
     norm = str(rel or "").replace("\\", "/").strip()
-    if not norm or norm.startswith("/") or ".." in norm.split("/"): return None
+    if not norm or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm) or ".." in norm.split("/"): return None
     root, target = wt.resolve(), wt.resolve() / norm
     if target.is_symlink(): return None
     try: res = target.resolve(); res.relative_to(root)
@@ -51,8 +51,11 @@ def validate_findings(findings: list[dict], diff_lines: dict[str, set[int]], wor
     for it in findings:
         if not isinstance(it, dict) or (it.get("tool") is not None and str(it["tool"]) not in READ_ONLY_TOOLS):
             drop += 1; continue
+        ls_raw, le_raw = it.get("line_start"), it.get("line_end", it.get("line_start"))
+        if isinstance(ls_raw, bool) or isinstance(le_raw, bool):
+            drop += 1; continue
         safe = _safe_file(worktree, str(it.get("path") or ""))
-        try: s, e = int(it.get("line_start")), int(it.get("line_end", it.get("line_start")))
+        try: s, e = int(ls_raw), int(le_raw)
         except (TypeError, ValueError): drop += 1; continue
         if not safe or s < 1 or e < s: drop += 1; continue
         norm, res = safe
@@ -85,8 +88,10 @@ def ephemeral_detached_worktree(repo: Path, head_ref: str) -> Iterator[Path]:
     repo, wl = Path(repo), _wl()
     with tempfile.TemporaryDirectory(prefix="ce-pr-attest-") as td:
         wt = Path(td) / "wt"
-        res = wl.run_git(repo, "worktree", "add", "--detach", str(wt), head_ref)
-        if res.returncode != 0: raise RuntimeError(res.stderr.strip() or "worktree add --detach failed")
+        res = wl.run_git(repo, "worktree", "add", "--detach", str(wt), "--", wl._safe_ref(head_ref))
+        if res.returncode != 0:
+            wl.run_git(repo, "worktree", "prune")
+            raise RuntimeError(res.stderr.strip() or "worktree add --detach failed")
         try: yield wt
         finally:
             wl.run_git(repo, "worktree", "remove", "--force", str(wt))
@@ -95,10 +100,13 @@ def ephemeral_detached_worktree(repo: Path, head_ref: str) -> Iterator[Path]:
 
 def attest_pr(repo: Path, *, pr_number: int, base_ref: str, head_ref: str, policy_etag: str = "default", raw_findings: list[dict] | None = None, runner: Callable[..., list[dict]] | None = None) -> dict:
     repo, wl = Path(repo), _wl()
-    base, head = wl.run_git(repo, "rev-parse", base_ref).stdout.strip(), wl.run_git(repo, "rev-parse", head_ref).stdout.strip()
+    br, hr = wl.run_git(repo, "rev-parse", "--verify", "--end-of-options", wl._safe_ref(base_ref)), wl.run_git(repo, "rev-parse", "--verify", "--end-of-options", wl._safe_ref(head_ref))
+    base, head = (br.stdout.strip() if br.returncode == 0 else ""), (hr.stdout.strip() if hr.returncode == 0 else "")
     if not base or not head: raise ValueError(f"unresolved ref: {base_ref!r}/{head_ref!r}")
     diff = wl.run_git(repo, "diff", "--unified=3", f"{base}..{head}")
-    dtxt = diff.stdout if diff.returncode == 0 else ""
+    if diff.returncode != 0:
+        raise RuntimeError(f"git diff failed ({diff.returncode}): {diff.stderr.strip()}")
+    dtxt = diff.stdout
     with ephemeral_detached_worktree(repo, head) as wt:
         cands = runner(worktree=wt, diff_text=dtxt, lenses=LENSES, allowed_tools=READ_ONLY_TOOLS) if runner else list(raw_findings or [])
         ver, drop = validate_findings(cands, parse_diff_hunks(dtxt), wt)

@@ -14,7 +14,7 @@ _ASYNC = re.compile(r"\bfetch\s*\(|\basync\b|\.then\s*\(|\bsetTimeout\s*\(|\bset
 _TL = re.compile(r"\b(?:gsap\.timeline|fromTo|registerTimeline|window\.__timeline)\b")
 _MED = re.compile(r"\b(?:video|audio|vid|aud|\w+Video|\w+Audio)\s*(?:\.\s*play\s*\(|\.\s*currentTime\s*=)")
 _CLK = re.compile(r"\b(?:Math\.random|Date\.now|performance\.now|requestAnimationFrame)\s*\(")
-_REV = re.compile(r"\b(?:opacity|autoAlpha)\s*:\s*(?!0\b)(?:0?\.\d+|[1-9]\d*(?:\.\d+)?)")
+_REV = re.compile(r"\b(?:opacity|autoAlpha)\s*:\s*(?!0(?:\.0+)?\b)(?:0?\.\d+|[1-9]\d*(?:\.\d+)?)")
 _HID = re.compile(r"\b(?:opacity|autoAlpha)\s*:\s*0(?:\.0+)?\b")
 _XF = re.compile(r"\b(?:x|y|scale|width|height|top|left|transform)\s*:")
 def _call(t: str, i: int) -> str:
@@ -33,8 +33,10 @@ def lint_motion_html(html: str, *, source: str = "<input>") -> dict[str, Any]:
  hidden = {s.strip() for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css) if re.search(r"opacity\s*:\s*0(?:\.0+)?\b|visibility\s*:\s*hidden\b", m.group(2), re.I) for s in m.group(1).split(",") if s.strip()}
  vsels = {"video"} | {f"#{v}" if k.lower()=="id" else f".{c}" for tag in re.findall(r"<video\b[^>]*>", html, re.I) for k, v in re.findall(r"""\b(id|class)\s*=\s*["']([^"']+)["']""", tag, re.I) for c in (v.split() if k.lower()=="class" else [v.strip()])}
  has_cap, seen = bool(_CAP.search(html)), {}
+ def _strip_js_comments(s: str) -> str:
+  return re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: "".join("\n" if c == "\n" else " " for c in m.group(0)), s, flags=re.S)
  for sm in _SCRIPT.finditer(html):
-  body, base = sm.group(1), sm.start(1)
+  body, base = _strip_js_comments(sm.group(1)), sm.start(1)
   for pat, rid, msg in ((_REL,"MS-01","relative tween banned; use .fromTo()"),(_MED,"MS-06","direct media mutation"),(_CLK,"MS-07","non-deterministic clock/RAF")):
    for m in pat.finditer(body):
     if not ok_ln(ln:=ln_of(base+m.start())): add(rid, f"{msg}: {m.group(0).strip()}", ln)
