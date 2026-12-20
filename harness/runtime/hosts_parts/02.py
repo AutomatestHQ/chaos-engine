@@ -357,15 +357,15 @@ TESTING_RULE_SPEC = ScopedRuleSpec(
 
 def render_scoped_rule(spec: ScopedRuleSpec, relative: str) -> str:
     """Render *spec* using the frontmatter syntax required by *relative*'s host."""
-    scope = ",".join(spec.globs)
+    q, scope = json.dumps, ",".join(spec.globs)
     if relative.endswith(f"{spec.slug}.instructions.md"):
-        front = f'---\napplyTo: "{scope}"\n---\n\n'
+        front = f'---\napplyTo: {q(scope)}\n---\n\n'
     elif relative.startswith(".agents/rules/"):
-        front = f'---\ntrigger: glob\nglobs: "{scope}"\ndescription: {spec.description}\n---\n\n'
+        front = f'---\ntrigger: glob\nglobs: {q(scope)}\ndescription: {q(spec.description)}\n---\n\n'
     elif relative.endswith(f"{spec.slug}.md"):
-        front = "---\npaths:\n" + "".join(f'  - "{g}"\n' for g in spec.globs) + "---\n\n"
+        front = "---\npaths:\n" + "".join(f'  - {q(g)}\n' for g in spec.globs) + "---\n\n"
     else:
-        front = f'---\ndescription: {spec.description}\nglobs: "{scope}"\nalwaysApply: false\n---\n\n'
+        front = f'---\ndescription: {q(spec.description)}\nglobs: {q(scope)}\nalwaysApply: false\n---\n\n'
     return front + spec.body
 
 

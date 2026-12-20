@@ -538,7 +538,7 @@ def _pre_rebase_block(event: dict, event_name: str, tool_name: str, commands: tu
     return None
 
 
-_ID_RUNTIME_CACHE: dict[str, object] = {}
+_ID_RUNTIME_CACHE: dict[str, object] = {}; _ID_TLS = __import__("threading").local()
 
 
 def _identity_runtime_mod(name: str):
@@ -566,7 +566,7 @@ def _resolved_identity_state(event: dict, host: str):
     si = _identity_runtime_mod("session_identity")
     if si is None:
         raw_root = str(event.get("session_id") or event.get("sessionId") or "").strip()
-        _ID_RUNTIME_CACHE["_src"] = "payload" if raw_root else "none"
+        _ID_TLS.src = "payload" if raw_root else "none"
         return (_scope_session(event), "T0" if raw_root else "none", not raw_root, ())
     env_raw = os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").strip()
     parsed = si.parse_resolved_env(env_raw) if env_raw else None
@@ -579,7 +579,7 @@ def _resolved_identity_state(event: dict, host: str):
         res = si.resolve_identity(event if isinstance(event, dict) else {}, host=host, env=os.environ)
         raw_fields = tuple(sorted(str(k) for k in raw_keys)) if raw_keys is not None else res.raw_fields
     effective_sid = _scope_session(event) or res.session_id
-    _ID_RUNTIME_CACHE["_src"] = res.source
+    _ID_TLS.src = res.source
     return (effective_sid, res.tier, res.degraded, raw_fields)
 
 
@@ -666,7 +666,7 @@ def _record_identity_health(host: str, event_name: str, tier: str, policy: str, 
         host=host,
         event=event_name,
         tier=tier,
-        source=str(_ID_RUNTIME_CACHE.get("_src") or os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").partition(":")[0] or tier),
+        source=str(getattr(_ID_TLS, "src", "") or os.environ.get("CHAOS_ENGINE_RESOLVED_IDENTITY", "").partition(":")[0] or tier),
         policy=policy,
         decision=decision,
         code=code,
@@ -2201,7 +2201,7 @@ def _guarded_event(event: dict, host: str) -> int:
             return _gemini_before_tool_selection(event)
         if native == "BeforeModel":
             _gemini_prepare_before_model(event)
-    if host == "codex" and event_name in _CODEX_OBSERVE_EVENTS:
+    if (host == "codex" and event_name in _CODEX_OBSERVE_EVENTS) or (host == "claude" and event_name in _CLAUDE_OBSERVE_EVENTS):
         return 0
     if host == "grok" and event_name in _GROK_OBSERVE_EVENTS:
         return 0

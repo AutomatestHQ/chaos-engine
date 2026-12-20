@@ -114,25 +114,13 @@ def _cursor_secret_path_reason(event: dict) -> str:
     return _policy("host_filters").cursor_secret_path_reason(event)
 
 
-_SENS_HINT = frozenset({"envelope", "headers", "metadata", "authorization", "cookie", "identitytoken", "identity_token", "api_key", "x_api_key", "access_token", "token", "secret", "password"})
-
-
-def _evaluate_pretool_policies(event, tool_name, tool_input, raw_commands, commands, cwd) -> str:
-    w2 = _policy("w2_barriers")
-    ev_n = str(event.get("hook_event_name") or event.get("hookEventName") or "") if isinstance(event, dict) else ""
-    if ev_n in {"PreSkillShellCommand", "Monitor"} or str(tool_name or "").casefold() in {"monitor", "powershell", "pwsh"}:
-        if extra := w2.extra_commands(event, tool_name, tool_input):
-            raw_commands = tuple(dict.fromkeys((*raw_commands, *extra)))
-            commands = tuple(dict.fromkeys((*commands, *extra)))
-    return _guard_policies().evaluate_pretool_policies({
-        "scout_taint": lambda: _scout_taint_guard_reason(event, tool_name, tool_input),
-        "w2_pre": lambda: w2.check_pre(event, tool_name, tool_input),
-        "delete_guard": lambda: delete_guard_reason(commands, cwd),
-        "direct_memory_write": lambda: direct_memory_write_reason(tool_name, tool_input, raw_commands),
-        "scope_freeze": lambda: _scope_freeze_guard_reason(tool_name, tool_input, cwd),
-        "anti_bypass": lambda: _anti_bypass_target_reason(tool_name, tool_input, raw_commands, cwd),
-        "w2_barriers": lambda: w2.check_event(event, tool_name, tool_input, raw_commands, cwd),
-    })
+_SENS_HINT=frozenset({"envelope","headers","metadata","authorization","cookie","identitytoken","identity_token","api_key","x_api_key","access_token","token","secret","password"})
+_W2_FK=_SENS_HINT|{"max_approvals","causation_depth","causation_chain","code_answers","attempts","max_attempts"}
+def _evaluate_pretool_policies(event,tool_name,tool_input,raw_commands,commands,cwd)->str:
+ ev_n,tn_cf=(str(event.get("hook_event_name") or event.get("hookEventName") or "") if isinstance(event,dict) else ""),str(tool_name or "").casefold()
+ w2=None if ev_n=="PreToolUse" and tn_cf in {"read","read_file","read_many_files","view","view_file","grep","grep_search","search","glob","list_dir","find_by_name"} and not any(str(k).casefold().replace("-","_") in _W2_FK for s in (event,tool_input) if isinstance(s,dict) for k in s) else _policy("w2_barriers")
+ if w2 and (ev_n in {"PreSkillShellCommand","Monitor"} or tn_cf in {"monitor","powershell","pwsh"}) and (ex:=w2.extra_commands(event,tool_name,tool_input)):raw_commands,commands=tuple(dict.fromkeys((*raw_commands,*ex))),tuple(dict.fromkeys((*commands,*ex)))
+ return _guard_policies().evaluate_pretool_policies({"scout_taint":lambda:_scout_taint_guard_reason(event,tool_name,tool_input),**({"w2_pre":lambda:w2.check_pre(event,tool_name,tool_input)} if w2 else {}),"delete_guard":lambda:delete_guard_reason(commands,cwd),"direct_memory_write":lambda:direct_memory_write_reason(tool_name,tool_input,raw_commands),"scope_freeze":lambda:_scope_freeze_guard_reason(tool_name,tool_input,cwd),"anti_bypass":lambda:_anti_bypass_target_reason(tool_name,tool_input,raw_commands,cwd),**({"w2_barriers":lambda:w2.check_event(event,tool_name,tool_input,raw_commands,cwd)} if w2 else {})})
 
 
 def _json_objects(rendered: str) -> list[dict] | None:
@@ -219,11 +207,14 @@ def _stop_block(event, event_name, tool_name, session_id):
     with contextlib.redirect_stdout(buffer):
         result = _stop_block_previous(event, event_name, tool_name, session_id)
     rendered = buffer.getvalue()
+    allow = None
     if result not in (None, 0):
         allow = _policy("w2_barriers").stop_cron_or_breaker(event, session_id, rendered)
-        if allow is not None:
-            print(json.dumps(allow))
-            return 0
+    elif isinstance(event, dict) and event.get("session_crons"):
+        allow = _policy("w2_barriers").stop_cron_or_breaker(event, session_id)
+    if allow is not None:
+        print(json.dumps(allow))
+        return 0
     if rendered:
         sys.stdout.write(rendered)
     return result
@@ -240,10 +231,9 @@ def _run_event(event, host):
         ev_n = str(event.get("hook_event_name") or event.get("hookEventName") or "")
         sens = any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event)
         sub_s = _subagent_start(event)
-        sub_stop = ev_n.casefold().replace("_", "") == "subagentstop"
+        sub_stop = ev_n.casefold().replace("_", "") == "subagentstop" and any(isinstance(event.get(k), str) and event[k] for k in ("last_assistant_message","lastAssistantMessage","message","summary","output","result","handback"))
         obs = ev_n in {"StopFailure", "PostModelSwitch"}
-        crons = ev_n == "Stop" and bool(event.get("session_crons"))
-        if sens or sub_s or sub_stop or obs or crons:
+        if sens or sub_s or sub_stop or obs:
             w2 = _policy("w2_barriers")
             if sens:
                 w2.strip_event_credentials(event)
@@ -253,9 +243,6 @@ def _run_event(event, host):
                 w2.sanitize_handback(event)
             if obs:
                 w2.handle_observe(event, ev_n)
-            if crons and (allow := w2.stop_cron_or_breaker(event, "")) is not None:
-                print(json.dumps(allow))
-                return 0
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
         result = _run_event_previous(event, host)

@@ -8,11 +8,7 @@ estimate. Never stores model ids, provider names, routes, prompts, or paths.
 from __future__ import annotations
 
 import argparse
-import json
-import os
-import re
-import sys
-import time
+import json,math,os,re,sys,time
 from pathlib import Path
 
 def _atomic_io():
@@ -978,25 +974,24 @@ def usage_table(directory: Path | None = None) -> str:
 
 TELEMETRY_RELPATH=Path(".chaos-engine-state/host-telemetry.json")
 def _f(v):
- try:return None if v is None or isinstance(v,bool) else float(v)
- except (TypeError,ValueError):return None
+ try:return x if(x:=None if v is None or isinstance(v,bool)else float(v))is not None and math.isfinite(x)else None
+ except(TypeError,ValueError):return None
 def _w06(p,s):
- p=Path(p);p.parent.mkdir(parents=True,exist_ok=True);t=p.with_name(f".{p.name}.{os.getpid()}.tmp");fd=os.open(t,os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
- try:os.write(fd,s.encode())
- finally:os.close(fd)
- os.chmod(t,0o600);os.replace(t,p);return p
+ p=Path(p)
+ if p.is_symlink()or p.parent.is_symlink():raise ValueError("sym")
+ _atomic_io().atomic_write_text(p,s,fsync=False);return p
 def parse_statusline_payload(p,*,now=None):
- cx,rc=p.get("context_window") or {},p.get("prompt_cache") or {}
- i,w,u=_f(cx.get("total_input_tokens")) or 0,_f(cx.get("context_window_size")) or 0,cx.get("current_usage") or {}
- cr,cw,ac=_f(u.get("cache_read_input_tokens")) or 0,_f(u.get("cache_creation_input_tokens")) or 0,_f(cx.get("used_percentage"))
- d=cr+cw+(_f(u.get("input_tokens",i)) or 0);ht=round(cr/d,4) if d else _f(rc.get("hit_ratio"))
- return {"schema_version":1,"updated_at":round(now or time.time(),3),"full_window_pct":round(i*100/w,2) if w>0 else None,"autocompact_used_pct":round(ac,2) if ac is not None else None,"prompt_cache":{"warm":bool(ht and ht>=.5 and cr>0),"hit_ratio":ht,"cache_write_tokens":int(cw),"last_miss_cause":str(rc.get("last_miss_cause") or "")[:80] or None}}
+ cx,rc=p.get("context_window")or{},p.get("prompt_cache")or{};i,w,u=_f(cx.get("total_input_tokens"))or 0,_f(cx.get("context_window_size"))or 0,cx.get("current_usage")or{};cr,cw,ac=_f(u.get("cache_read_input_tokens"))or 0,_f(u.get("cache_creation_input_tokens"))or 0,_f(cx.get("used_percentage"));d=cr+cw+(_f(u.get("input_tokens",i))or 0);ht=round(cr/d,4)if d else _f(rc.get("hit_ratio"))
+ return{"schema_version":1,"updated_at":round(now or time.time(),3),"full_window_pct":round(i*100/w,2)if w>0 else None,"autocompact_used_pct":round(ac,2)if ac is not None else None,"prompt_cache":{"warm":bool(ht and ht>=.5 and cr>0),"hit_ratio":ht,"cache_write_tokens":int(cw),"last_miss_cause":str(rc.get("last_miss_cause")or"")[:80]or None}}
 def write_host_telemetry(wd,r):return _w06(Path(wd)/TELEMETRY_RELPATH,json.dumps(r,sort_keys=True)+"\n")
 def read_fresh_host_telemetry(wd,*,max_age_seconds=300.,now=None):
- try:r=json.loads((Path(wd)/TELEMETRY_RELPATH).read_text(encoding="utf-8"))
- except (OSError,ValueError):return None
- return r if isinstance(r,dict) and (ts:=_f(r.get("updated_at"))) is not None and 0<=(now or time.time())-ts<max_age_seconds else None
+ p=Path(wd)/TELEMETRY_RELPATH
+ if p.is_symlink()or p.parent.is_symlink():return None
+ try:r=json.loads(_atomic_io().read_regular_file(p,65536).decode())
+ except(OSError,ValueError):return None
+ return r if isinstance(r,dict)and(ts:=_f(r.get("updated_at")))is not None and 0<=(now or time.time())-ts<max_age_seconds else None
 def statusline_cli(wd,*,raw_stdin="",as_json=False):
+ # statusLine: exit 0 on bad JSON
  r=None
  try:
   if raw_stdin.strip():r=parse_statusline_payload(json.loads(raw_stdin));write_host_telemetry(wd,r)

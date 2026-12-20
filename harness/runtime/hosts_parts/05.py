@@ -755,7 +755,10 @@ def desired_content(
     block = agents_md_block(tree, project=project)
     after["AGENTS.md"] = merge_instruction(before["AGENTS.md"], block, relative="AGENTS.md")
     for relative in TESTING_RULE_PATHS:
-        is_sym = project is not None and relative.startswith(".claude/rules/") and (project / relative).is_symlink()
+        is_sym = False
+        if project is not None and relative.startswith(".claude/rules/"):
+            validate_path(project, (tp := project / relative).parent)
+            if is_sym := tp.is_symlink(): tp.unlink()
         after[relative] = testing_rule_bytes(relative, before.get(relative), keep_edits=keep_edits and not is_sym)
     for relative in IMPORT_POINTER_FILES:
         after[relative] = import_pointer_instruction(before[relative], relative=relative)

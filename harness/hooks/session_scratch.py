@@ -968,20 +968,24 @@ def read_pdca_rounds(project: Path, session_id: str) -> list[dict]:
     return rounds
 
 
+_CAP_SEC=re.compile(r"(?i)(?:eyJ[\w-]{10,}\.eyJ[\w-]{10,}(?:\.[\w-]+)?|(?:AKIA|AIza|xox[abp]-|gh[oprsu]_|github_pat_|sk-)[\w-]{12,}|bearer\s+\S+)")
 def _scrub_capsule(t)->str:
  c=" ".join((json.dumps(t) if isinstance(t,dict) else str(t or "")).split())
  try:
   for p in getattr(_ce_load_module("ce_cr",Path(__file__).resolve().parents[1]/"runtime/context_rot.py"),"PRIVATE",()):c=p.sub("[redacted]",c)
- except Exception:c=_PATH.sub("[path]",_SECRET.sub("[redacted]",c))
- return c[:400].strip()
+ except Exception:pass
+ return _PATH.sub("[path]",_SECRET.sub("[redacted]",_CAP_SEC.sub("[redacted]",c)))[:400].strip()
+_aio=lambda:_ce_load_module("_ce_aio",Path(__file__).resolve().parents[1]/"runtime/atomic_io.py",cache=True)
 def write_precompact_capsule(project:Path,sid:str,text):
- b=_scrub_capsule(text) if sid else ""
- if not b:return None
- p=folder(project,sid)/"precompact-capsule.txt";p.parent.mkdir(parents=True,exist_ok=True);fd=os.open(p,os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
- try:os.write(fd,b.encode())
- finally:os.close(fd)
- return p
-def consume_postcompact_capsule(project:Path,sid:str)->str:
+ if not sid or not (b:=_scrub_capsule(text)):return None
  p=folder(project,sid)/"precompact-capsule.txt"
- if not p.is_file():return ""
- r=p.read_text(encoding="utf-8",errors="replace");p.unlink(missing_ok=True);return _scrub_capsule(r)
+ if p.is_symlink():return None
+ _aio().atomic_write_text(p,b,fsync=False);return p
+def consume_postcompact_capsule(project:Path,sid:str)->str:
+ import threading as _th
+ p=folder(project,sid)/"precompact-capsule.txt"
+ if not sid or not p.exists() or p.is_symlink():return ""
+ cl=p.with_name(f"{p.name}.{os.getpid()}.{_th.get_ident()}.rd")
+ try:os.replace(p,cl);return _scrub_capsule(_aio().read_regular_file(cl,8192).decode("utf-8","replace"))
+ except (OSError,ValueError):return ""
+ finally:cl.unlink(missing_ok=True)

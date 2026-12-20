@@ -99,7 +99,7 @@ _CODEX_OBSERVE_EVENTS = frozenset({
     "PreModelRequest",
     "PostModelRequest",
 })
-# Grok observe events. Not in the shared preventive set. A deny is exit 0 and no output.
+_CLAUDE_OBSERVE_EVENTS = frozenset({"Interrupt"})  # Grok observe: exit 0, no output.
 _GROK_OBSERVE_EVENTS = frozenset({
     "PermissionDenied",
     "StopFailure",

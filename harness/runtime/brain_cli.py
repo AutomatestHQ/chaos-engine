@@ -160,17 +160,16 @@ def main(argv: list[str] | None = None, *, home: Path | None = None) -> int:
         from runtime.skill_eval import main_skill_eval
 
         return main_skill_eval(rest)
-    if cmd == "ecr-merge":
-        import json
-        from runtime.ecr_witness import merge_persona_findings
-
-        src = Path(rest[0]).read_text(encoding="utf-8") if rest else sys.stdin.read()
-        data = json.loads(src or "{}")
-        if not isinstance(data, dict) or not isinstance(data.get("reports"), list):
-            print(json.dumps({"error": "expected object with reports list"}))
-            return 1
-        print(json.dumps(merge_persona_findings(data["reports"], data.get("traces") or ())))
-        return 0
+    if cmd=="ecr-merge":
+        import json;from runtime.atomic_io import read_regular_file;from runtime.ecr_witness import merge_persona_findings;c=4<<20
+        try:
+            b=read_regular_file(rest[0],c)if rest else sys.stdin.read(c+1).encode()
+            if len(b)>c:raise ValueError(">4MiB")
+            d=json.loads(b.decode()or"{}")
+        except(OSError,UnicodeDecodeError,ValueError)as e:print(json.dumps({"error":str(e)}));return 1
+        tr=d.get("traces",[])if isinstance(d,dict)else None
+        if not(isinstance(d,dict)and isinstance(d.get("reports"),list)and isinstance(tr,list)and all(isinstance(t,dict)for t in tr)):print(json.dumps({"error":"bad"}));return 1
+        print(json.dumps(merge_persona_findings(d["reports"],tr)));return 0
     if cmd == "retrieve":
         if "--store=skills" in rest or any(rest[i] == "--store" and i + 1 < len(rest) and rest[i + 1] == "skills" for i in range(len(rest))):
             from runtime.skill_brain_index import main_retrieve_skills

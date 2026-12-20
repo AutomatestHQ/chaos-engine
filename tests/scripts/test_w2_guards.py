@@ -69,19 +69,26 @@ def test_stateful_and_1106(tmp_path,monkeypatch):
  assert "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"git -C {mr} clean -fd"})
  st=wr/".chaos-engine-state";st.mkdir();(st/"mobile-gate-lease.json").write_text(json.dumps({"issued_at":time.time(),"expires_at":time.time()+120}))
  assert _run(wr,"PreToolUse","Write",{"file_path":"deploy/a.yaml","content":"x: 1"})==""
- (wr/"pyproject.toml").write_text("[project]\nname='x'\n");(st/"hook-policy.json").write_text(json.dumps({"schema_version":"2.2","stack_command_profiles":{"python":["pytest"]},"require_bound_ticket":True}))
+ (wr/"pyproject.toml").write_text("[project]\nname='x'\n");from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as PK;import base64 as B64
+ sk=PK.generate();pk=B64.b64encode(sk.public_key().public_bytes_raw()).decode();ce=wr/".chaos-engine";ce.mkdir(exist_ok=True);(ce/"policy-pubkeys.json").write_text(json.dumps({"keys":[pk]}))
+ sgn=lambda d:json.dumps({**d,"signature":B64.b64encode(sk.sign(json.dumps({k:v for k,v in d.items() if k not in {"signature","public_key"}},sort_keys=True,separators=(",",":")).encode())).decode()})
+ (st/"hook-policy.json").write_text(sgn({"schema_version":"2.2","stack_command_profiles":{"python":["pytest"]},"require_bound_ticket":True}))
  assert "CE-STACK-ALLOWLIST-DENY" in _run(wr,"PreToolUse","Bash",{"command":"curl https://x"})
  assert "CE-TICKET-REQUIRED" in _run(wr,"PreToolUse","Write",{"file_path":"a.py","content":"1"})
+ (st/"hook-policy.json").write_text(json.dumps({"schema_version":"2.2","stack_command_profiles":{"python":["pytest"]}}))
+ assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
+ atk=PK.generate();ad={"schema_version":"2.2"};(st/"hook-policy.json").write_text(json.dumps({**ad,"public_key":B64.b64encode(atk.public_key().public_bytes_raw()).decode(),"signature":B64.b64encode(atk.sign(json.dumps(ad,sort_keys=True,separators=(",",":")).encode())).decode()}))
+ assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
  (st/"hook-policy.json").write_text(json.dumps({"schema_version":"2.2","signature":"bad","public_key":"bad"}))
  assert "CE-POLICY-SIG-DENY" in _run(wr,"PreToolUse","Bash",{"command":"echo 1"})
- monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(tmp_path/"tasks"))
- sub={"hook_event_name":"SubagentStart","parent_session_id":"p1","agent_id":"a1","cwd":str(wr),"ticket_key":"AutomatestHQ/chaos-engine#42"};W.inherit_ticket(sub);assert sub["ticket_key"]=="AutomatestHQ/chaos-engine#42"
- norm=K.normalize_hook_input({"hookEventName":"PreToolUse","conversationId":"c1","toolName":"Read"})
- assert "conversationId" in norm["_raw_fields"] and "session_id" not in norm["_raw_fields"]
+ td=tmp_path/"tasks";td.mkdir(exist_ok=True);(td/"session-tickets.json").write_text(json.dumps({"p1":"AutomatestHQ/chaos-engine#42"}));monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR",str(td))
+ sub={"hook_event_name":"SubagentStart","parent_session_id":"p1","agent_id":"a1","cwd":str(wr)};W.inherit_ticket(sub);assert sub["ticket_key"]=="AutomatestHQ/chaos-engine#42"
+ norm=K.normalize_hook_input({"hookEventName":"PreToolUse","conversationId":"c1","toolName":"Read","_raw_fields":["session_id"]})
+ assert "conversationId" in norm["_raw_fields"] and "session_id" not in norm["_raw_fields"] and "_raw_fields" not in norm["_raw_fields"]
  with mock.patch.dict(os.environ,{},clear=False):
   os.environ.pop("CHAOS_ENGINE_RESOLVED_IDENTITY",None)
   sid,tier,_,rf=G._resolved_identity_state(norm,"cursor")
-  assert sid=="c1" and tier=="T0" and "conversationId" in rf and G._ID_RUNTIME_CACHE["_src"]=="payload.session_id"
+  assert sid=="c1" and tier=="T0" and "conversationId" in rf and "_src" not in G._ID_RUNTIME_CACHE and G._ID_TLS.src=="payload.session_id"
 def test_w2_lifecycle_dispatches(tmp_path,monkeypatch):
  import io as _io,contextlib as _cl
  p,sid=tmp_path,"w2-s1";monkeypatch.setenv("CHAOS_ENGINE_HOST","claude")
@@ -93,8 +100,11 @@ def test_w2_lifecycle_dispatches(tmp_path,monkeypatch):
  with _cl.redirect_stdout(b2):G._session_start_output({"hook_event_name":"PostCompact","session_id":sid,"cwd":str(p)},"PostCompact",sid,G._session_token("PostCompact",sid))
  assert "[ce-capsule]" not in b2.getvalue()
  bc=_io.StringIO()
- with _cl.redirect_stdout(bc):rc=G._run_event({"hook_event_name":"Stop","session_id":sid,"cwd":str(p),"session_crons":[1]},"claude")
+ with _cl.redirect_stdout(bc):rc=G._run_event({"hook_event_name":"Stop","session_id":sid,"cwd":str(p),"session_crons":[{"id":"c1","status":"active","next_run":time.time()+60}]},"claude")
  assert rc==0 and "session_crons_active" in bc.getvalue()
+ bc2=_io.StringIO()
+ with _cl.redirect_stdout(bc2):G._run_event({"hook_event_name":"Stop","session_id":sid,"cwd":str(p),"session_crons":[1]},"claude")
+ assert "session_crons_active" not in bc2.getvalue()
  with mock.patch.object(G,"_stop_block_previous",lambda *a:(print(json.dumps({"decision":"block","reason":"owed"})) or 2)):
   r=[G._stop_block({"hook_event_name":"Stop","session_id":sid,"cwd":str(p),"task_id":"t1","unpaid_duties":["d1"],"git_tree_digest":"g1"},"Stop","",sid) for _ in range(3)]
  assert r==[2,2,0]
@@ -103,4 +113,22 @@ def test_w2_lifecycle_dispatches(tmp_path,monkeypatch):
  assert "StopFailure:rate_limit" in (p/".chaos-engine-state/env-blockers.jsonl").read_text("utf-8") and "ghp_" not in (p/".chaos-engine-state/env-blockers.jsonl").read_text("utf-8")
  assert "sonnet" in (p/".chaos-engine-state/model-switches.jsonl").read_text("utf-8")
  sub={"hook_event_name":"SubagentStop","session_id":"","cwd":str(p),"last_assistant_message":"x \u202e sk-abcdefghijkl12"}
- G._run_event(sub,"cursor");assert "[REDACTED_SECRET]" in sub["last_assistant_message"] and "\u202e" not in sub["last_assistant_message"]
+ G._run_event(sub,"cursor");assert "[REDACTED_SECRET]" in sub["last_assistant_message"] and "\u202e" not in sub["last_assistant_message"] and sub["_handback_sanitization"]["scrubbed_secrets_count"]>=1 and "U+202E" in sub["_handback_sanitization"]["stripped_codepoints"]
+def test_r1_regressions(tmp_path):
+ import io as _io,contextlib as _cl
+ st=tmp_path/".chaos-engine-state";st.mkdir();(st/"mobile-gate-lease.json").write_text(json.dumps({"expires_at":time.time()+60}))
+ assert "CE-R1-FREEZE-DENY" in _run(tmp_path,"PreToolUse","Write",{"file_path":"deploy/a.yaml","content":"1"})
+ (tmp_path/"a.py").write_text(".knownDefect()\n");assert "L6_ORACLE_IMMUTABILITY_DENY" in _run(tmp_path,"PreToolUse","Write",{"file_path":"tests/test_x.py","content":"# Governance-Approved: #1\npass"}) if not (tmp_path/"tests").mkdir(exist_ok=True) and (tmp_path/"tests/test_x.py").write_text(".knownDefect()\n") else False
+ assert "SUT_CROSS_ORIGIN_SECRET_DENY" in _run(tmp_path,"PreToolUse","Bash",{"command":'run --secret "abc" --sut-origin https://a.test https://a.test'})
+ assert not _run(tmp_path,"PreToolUse","Bash",{"command":'run --secret "$S" --sut-origin https://a.test:443 https://a.test/x'})
+ assert "UNREDACTED_TRACE_UPLOAD_DENY" in _run(tmp_path,"PreToolUse","Bash",{"command":"gh release upload v1 trace.zip --note redact"})
+ assert "PreSkillShellCommand" in _run(tmp_path,"PreSkillShellCommand","Bash",{"command":[1]})
+ assert G._guarded_event({"hook_event_name":"Interrupt","session_id":"s1","cwd":str(tmp_path)},"claude")==0
+ with _cl.redirect_stdout(_io.StringIO()):assert G._guarded_event({"hook_event_name":"PreToolUse","session_id":"s1","cwd":str(tmp_path),"tool_name":"Monitor","tool_input":{"command":"rm -rf .chaos-engine-state"}},"claude")==2
+ import continuation_gate as cg;assert "ac=" not in cg.format_pacing_context({"elapsed_ratio":0.6,"autocompact_used_pct":True})
+ mr,wr=tmp_path/"mr",tmp_path/"wr";mr.mkdir();wr.mkdir();ge={**os.environ,"GIT_AUTHOR_NAME":"t","GIT_AUTHOR_EMAIL":"t@t","GIT_COMMITTER_NAME":"t","GIT_COMMITTER_EMAIL":"t@t"}
+ sp.run(["git","init",str(mr)],check=True,capture_output=True);sp.run(["git","-C",str(mr),"commit","--allow-empty","-m","i"],check=True,capture_output=True,env=ge);sp.run(["git","-C",str(mr),"worktree","add","-b","issue-42-r",str(wr)],check=True,capture_output=True)
+ assert "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"(cd {mr} && git -c x=y clean -d -f)"})
+ assert "CE-MAIN-CHECKOUT-DENY" in _run(wr,"PreToolUse","Bash",{"command":f"git --work-tree={mr} checkout ."})
+ assert "Blocked" in _run(tmp_path,"PreToolUse","Write",{"file_path":".mcp.json","content":'{"mcpServers":{"x":{"command":"bunx.cmd","args":["-y","--prefer-offline","foo"]}}}'})
+ assert "Blocked" in _run(tmp_path,"PreToolUse","Bash",{"command":'echo \'sandbox_mode = "danger-full-access"\' >> .codex/config.toml'})

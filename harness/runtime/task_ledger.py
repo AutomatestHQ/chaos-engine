@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess  # nosec B404 - fixed git argv only.
@@ -689,36 +690,35 @@ def pacing_snapshot(workdir: Path | str, *, task: str = "", budget_minutes: floa
     return out
 STOP_FAILURE_REASONS=("rate_limit","cloud_credential_error","server_error","max_output_tokens","billing_error","authentication_failed")
 def route_stop_failure(wd,reason,*,detail="",session_id="",task_id="")->dict:
- r=str(reason or "unknown").lower();tag=r if r in STOP_FAILURE_REASONS else f"unknown:{r[:40]}"
- return {**record_environment_blocker(wd,kind="bad_credential" if r in {"cloud_credential_error","authentication_failed","billing_error"} else "flaky_env",tool_name=f"StopFailure:{tag}",detail=f"sid={session_id[:32]} {detail}",recoverable=r not in {"billing_error","authentication_failed"}),"stop_failure_reason":tag,"unpaid_debt_added":0}
+ r=str(reason or"unknown").lower();tag=r if r in STOP_FAILURE_REASONS else f"unknown:{r[:40]}"
+ return{**record_environment_blocker(wd,kind="bad_credential"if r in{"cloud_credential_error","authentication_failed","billing_error"}else"flaky_env",tool_name=f"StopFailure:{tag}",detail=f"sid={session_id[:32]} {detail}",recoverable=r not in{"billing_error","authentication_failed"}),"stop_failure_reason":tag,"unpaid_debt_added":0}
 def record_model_switch(wd,*,from_model,to_model,reason="",task_id="",now=None)->dict:
  row={"t":round(now or time.time(),3),"from_model":str(from_model)[:96],"to_model":str(to_model)[:96],"reason":str(reason)[:80],"task_id":str(task_id)[:64]}
- p=Path(wd)/".chaos-engine-state/model-switches.jsonl";pr=p.read_text(encoding="utf-8",errors="replace").splitlines() if p.is_file() else []
+ p=Path(wd)/".chaos-engine-state/model-switches.jsonl";pr=p.read_text(encoding="utf-8",errors="replace").splitlines()if p.is_file()else[]
  _load_sibling("session_token_usage")._w06(p,"\n".join([*pr[-199:],json.dumps(row)])+"\n");return row
 def evaluate_ticket_budget(wd,*,spent,limit,hard_budget=False,budget_source="user",active_tier="plan",override=False,now=None)->dict:
- ra=float(spent)/float(limit) if limit else 0.
- if ra<.75:return {"ratio":round(ra,4),"band":"ok" if ra<.5 else "warn_50","continue":True,"overridable":True,"recommended_tier":active_tier,"prompt_tax":"" if ra<.5 else f"[ce-budget {ra*100:.0f}%]"}
+ if any(not(type(v)in(int,float)and math.isfinite(v)and v>=0)for v in(spent,limit)):raise ValueError("bad budget")
+ adm=str(budget_source or"").strip().casefold()=="admin";ra=1. if limit<=0 else float(spent)/float(limit)
+ if ra<.75:return{"ratio":round(ra,4),"band":"ok"if ra<.5 else"warn_50","continue":True,"overridable":True,"recommended_tier":active_tier,"prompt_tax":""if ra<.5 else f"[ce-budget {ra*100:.0f}%]"}
  if ra<1.:
-  rc="local" if ra>=.9 and active_tier in {"execute","routine","local"} else {"plan":"execute","review":"execute","execute":"routine"}.get(active_tier,"local")
+  rc="local"if ra>=.9 and active_tier in{"execute","routine","local"}else{"plan":"execute","review":"execute","execute":"routine"}.get(active_tier,"local")
   _load_sibling("session_token_usage")._w06(Path(wd)/".chaos-engine-state/recommended-tier.json",json.dumps({"schema":"ce-model-routing.v1","ratio":round(ra,4),"from_tier":active_tier,"recommended_tier":rc}))
-  return {"ratio":round(ra,4),"band":"downshift_90" if ra>=.9 else "downshift_75","continue":True,"overridable":True,"recommended_tier":rc,"prompt_tax":f"[ce-budget {ra*100:.0f}% tier={rc}]"}
- adm=budget_source=="admin";blk=bool(hard_budget and (adm or not override))
- return {"ratio":round(ra,4),"band":"cap_100","continue":not blk,"overridable":not adm,"recommended_tier":"local","reason":"admin_budget_exhausted" if blk and adm else "ticket_budget_exhausted" if blk else "soft_budget_exceeded"}
+  return{"ratio":round(ra,4),"band":"downshift_90"if ra>=.9 else"downshift_75","continue":True,"overridable":True,"recommended_tier":rc,"prompt_tax":f"[ce-budget {ra*100:.0f}% tier={rc}]"}
+ blk=bool((hard_budget or limit<=0)and(adm or not override))
+ return{"ratio":round(ra,4),"band":"cap_100","continue":not blk,"overridable":not adm,"recommended_tier":"local","reason":"admin_budget_exhausted"if blk and adm else"ticket_budget_exhausted"if blk else"soft_budget_exceeded"}
 def record_environment_blocker(workdir: Path | str, *, kind: str, tool_name: str, detail: str, recoverable: bool = True) -> dict:
-    """Append redacted environment blocker record to .chaos-engine-state/env-blockers.jsonl (#1019 Slice 2)."""
-    if kind not in BLOCKER_KINDS: raise ValueError(f"unsupported blocker kind: {kind!r} (expected one of {', '.join(BLOCKER_KINDS)})")
-    raw_detail = str(detail or "").strip()
-    try:
-        crot = _load_sibling("context_rot"); pats = tuple(getattr(crot, "PRIVATE", ())); safe_detail = raw_detail if pats else "[redaction-unavailable]"
-        for pat in pats: safe_detail = pat.sub("[REDACTED]", safe_detail)
-    except Exception: safe_detail = "[redaction-unavailable]"
-    row = {"t": round(time.time(), 3), "kind": kind, "tool_name": str(tool_name or "").strip()[:80], "detail": safe_detail[:500], "recoverable": bool(recoverable)}
-    path = Path(workdir) / ".chaos-engine-state" / "env-blockers.jsonl"; path.parent.mkdir(parents=True, exist_ok=True)
-    prior = [ln for ln in (path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []) if ln.strip()]
-    import threading; tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    try: tmp.write_text("\n".join([*prior[-199:], json.dumps(row, sort_keys=True)]) + "\n", encoding="utf-8"); os.replace(tmp, path)
-    finally: tmp.unlink(missing_ok=True)
-    return row
+ """Append redacted environment blocker record to .chaos-engine-state/env-blockers.jsonl (#1019 Slice 2)."""
+ if kind not in BLOCKER_KINDS:raise ValueError(f"unsupported blocker kind: {kind!r} (expected one of {', '.join(BLOCKER_KINDS)})")
+ rd=str(detail or"").strip()
+ try:
+  cr=_load_sibling("context_rot");ps=tuple(getattr(cr,"PRIVATE",()));sd=rd if ps else"[redaction-unavailable]"
+  for pt in ps:sd=pt.sub("[REDACTED]",sd)
+ except Exception:sd="[redaction-unavailable]"
+ row={"t":round(time.time(),3),"kind":kind,"tool_name":str(tool_name or"").strip()[:80],"detail":sd[:500],"recoverable":bool(recoverable)}
+ p=Path(workdir)/".chaos-engine-state/env-blockers.jsonl"
+ if p.is_symlink()or p.parent.is_symlink():raise ValueError("symlink")
+ pr=[ln for ln in(p.read_text(encoding="utf-8",errors="replace").splitlines()if p.is_file()else[])if ln.strip()]
+ _load_sibling("session_token_usage")._w06(p,"\n".join([*pr[-199:],json.dumps(row,sort_keys=True)])+"\n");return row
 
 
 def _handoff():

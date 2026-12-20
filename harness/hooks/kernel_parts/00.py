@@ -233,7 +233,7 @@ CLAUDE_EVENTS = (
     "Notification",
     "TaskCreated",
     "TaskCompleted",
-    "StopFailure",
+    "StopFailure", "Interrupt",
     "TeammateIdle",
     "ConfigChange",
     "CwdChanged",
@@ -946,7 +946,7 @@ def normalize_event(raw: Mapping[str, object], host: str | None = None) -> HookE
         tool_input=tool_input,
         stop_hook_active=bool(normalized.get("stop_hook_active")),
         stateful_mutation=_is_mutation(tool_name, tool_input),
-        raw_fields=tuple(sorted(str(key) for key in (raw["_raw_fields"] if isinstance(raw.get("_raw_fields"), (list, tuple)) else raw))),
+        raw_fields=tuple(sorted(str(key) for key in raw if key != "_raw_fields")),
         tool_call_id=str(normalized.get("tool_use_id") or "").strip(),
         phase=str(normalized.get("phase") or "ReadOnly"),
         target_phase=str(normalized.get("target_phase") or ""),
@@ -1017,7 +1017,7 @@ def _extract_last_assistant_from_transcript(path: Path, max_tail_bytes: int = 52
 
 def normalize_hook_input(raw: Mapping[str, object]) -> dict[str, object]:
     """Compatibility projection for existing source callbacks."""
-    event = normalize_event(raw)
+    event = normalize_event({k: v for k, v in raw.items() if k != "_raw_fields"})
     normalized = dict(raw)
     native = ""
     for key in ("hook_event_name", "hookEventName"):
@@ -1087,7 +1087,7 @@ _NO_DECISION_EVENTS = frozenset({"Elicitation", "ElicitationResult"})
 
 # Claude reads additionalContext only inside hookSpecificOutput, and only on
 # these events. PreCompact stdout is the compaction summary. PostCompact has
-# no context channel. hookEventName must be the raw host name: a Claude
+# no context channel (use capsule hook). hookEventName=raw host name; Claude
 # SubagentStart is normalized to SessionStart before this adapter runs.
 _CLAUDE_CONTEXT_EVENTS = frozenset({
     "SessionStart",

@@ -113,7 +113,7 @@ Full text: [settings](../reference/settings.md).
 |`CE_OWNER_NAME`|user|value|`unset`|Expected owner comm…|[owner](../../harness/runtime/commit_identity.py#L193)|
 |`CE_SAME_ROOT_LIMIT`|user|value|`2`|Repeat threshold be…|[owner](../../harness/packs/java/maven_tools.py#L1491)|
 |`CHAOSHUB_ALLOW_LOOPBACK_HTTP`|user|opt-in|`0`|When 1, allow plain…|[owner](../../harness/runtime/chaoshub_sync.py#L17)|
-|`CHAOSHUB_RECORD_MODEL_ID`|user|opt-in|`0`|When 1, allow sessi…|[owner](../../harness/runtime/session_token_usage.py#L29)|
+|`CHAOSHUB_RECORD_MODEL_ID`|user|opt-in|`0`|When 1, allow sessi…|[owner](../../harness/runtime/session_token_usage.py#L25)|
 |`CHAOSHUB_TOKEN_FILE`|user|value|`unset`|Explicit path to a…|[owner](../../harness/runtime/chaoshub_sync.py#L17)|
 |`CHAOSHUB_URL`|user|opt-in|`unset`|Base URL enabling o…|[owner](../../harness/runtime/chaoshub_sync.py#L17)|
 |`CHAOS_ALLOW_MAIN_PUSH`|user|opt-in|`unset`|Allows a direct pus…|[owner](../../harness/runtime/secret_guard.py#L16)|
@@ -161,7 +161,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|user|opt-in|`unset`|Set to 1 to force O…|[owner](../../harness/runtime/user_layer.py#L1366)|
 |`CHAOS_ENGINE_ORG_HUB`|user|opt-out|`unset`|Set to off to disab…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L49)|
 |`CHAOS_ENGINE_OVERWRITE_EDITS`|user|opt-in|`0`|Overwrite user edit…|[owner](../../installer/bootstrap_parts/05.py#L781)|
-|`CHAOS_ENGINE_OWNER_FINISH_GOAL`|user|value|`unset`|Goal string unlocki…|[owner](../../harness/runtime/task_ledger.py#L112)|
+|`CHAOS_ENGINE_OWNER_FINISH_GOAL`|user|value|`unset`|Goal string unlocki…|[owner](../../harness/runtime/task_ledger.py#L113)|
 |`CHAOS_ENGINE_PLAN_TASK`|user|value|`session`|Delegation plan tas…|[owner](../../harness/hooks/delegation_gate_parts/03.py#L128)|
 |`CHAOS_ENGINE_PLATFORM`|user|value|`unset`|Overrides process.p…|[owner](../../harness/hooks/launch.js#L244)|
 |`CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION`|user|value|`unset`|Playwright MCP pack…|[owner](../../harness/runtime/mcp_cli_config.py#L29)|
@@ -180,7 +180,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|user|value|`256000`|Threshold below whi…|[owner](../../harness/runtime/context_budget.py#L61)|
 |`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|user|value|`7200`|Upper wall-clock sa…|[owner](../../harness/runtime/stores_parts/00.py#L1805)|
 |`CHAOS_ENGINE_STORE_WALL_SECONDS`|user|value|`900`|Base wall-clock bud…|[owner](../../harness/runtime/stores_parts/00.py#L1800)|
-|`CHAOS_ENGINE_TICKET`|user|value|`unset`|Explicit ticket key…|[owner](../../harness/runtime/task_ledger.py#L185)|
+|`CHAOS_ENGINE_TICKET`|user|value|`unset`|Explicit ticket key…|[owner](../../harness/runtime/task_ledger.py#L186)|
 |`CHAOS_ENGINE_TOKEN_BUDGET`|user|value|`balanced`|Selects ultra-lean…|[owner](../../harness/hooks/lifecycle.py#L116)|
 |`CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT`|user|value|`900`|Seconds allowed for…|[owner](../../harness/runtime/dependencies_parts/04.py#L1014)|
 |`CHAOS_ENGINE_TRACE`|user|opt-in|`off`|Opt-in local sessio…|[owner](../../harness/runtime/trace_recorder.py#L17)|
