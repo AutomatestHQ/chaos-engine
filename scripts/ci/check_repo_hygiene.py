@@ -40,6 +40,7 @@ from hygiene_checks import (  # noqa: E402
     _relative,
     _step_fence,
     _walk_files,
+    adr_index_failures,
     banned_tracked,
     bare_exec_module,
     dead_modules,
@@ -52,6 +53,7 @@ from hygiene_checks import (  # noqa: E402
     markdown_fragment_failures,
     markdown_prose_counts,
     prose_pin_files,
+    shared_rules_stamp_failures,
     unencoded_file_io,
 )
 
@@ -798,6 +800,8 @@ def main(argv: list[str] | None = None) -> int:
         ("direct_session_env_reads", direct_session_env_reads),
         ("install_ps1_bom", install_ps1_bom_failures),
         ("gitignore_duplicates", gitignore_duplicate_failures),
+        ("shared_rules_stamp", lambda r: shared_rules_stamp_failures(r, include_untracked=arguments.include_untracked)),
+        ("adr_index", lambda r: adr_index_failures(r, include_untracked=arguments.include_untracked)),
         ("markdown_fragment_failures", lambda r: markdown_fragment_failures(r, include_untracked=arguments.include_untracked)),
     ):
         for failure in check(root):

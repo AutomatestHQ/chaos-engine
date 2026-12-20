@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import os
 import re
 import subprocess
@@ -773,3 +774,217 @@ def install_ps1_bom_failures(root: Path) -> list[str]:
     if ps1.read_bytes().startswith(b"\xef\xbb\xbf"):
         return ["install.ps1: utf8-bom present; Windows PowerShell script must remain UTF-8 no BOM"]
     return []
+
+
+_SHARED_RULES_START_RE = re.compile(
+    r"^<!-- ce-shared-rules:start source=([0-9a-f]{40}) sha256=([0-9a-f]{64}) -->$"
+)
+_SHARED_RULES_END = "<!-- ce-shared-rules:end -->"
+_SHARED_RULES_ANY_START_RE = re.compile(r"^<!--\s*ce-shared-rules:start\b")
+_SHARED_RULES_ANY_END_RE = re.compile(r"^<!--\s*ce-shared-rules:end\b")
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_REPO_OVERRIDE_HEADING = "## This repository"
+_ADR_FILE_RE = re.compile(r"^\d{4}-.+\.md$", re.IGNORECASE)
+_ADR_DIRS = ("docs/adrs", "docs/adr", "docs/decisions")
+
+
+def _shared_rules_candidate_paths(root: Path, *, include_untracked: bool = False) -> list[Path]:
+    """Return tracked (and optionally untracked) Markdown files plus root AGENTS.md."""
+    root_path = Path(root)
+    tracked = _git_ls_files(root_path)
+    if tracked is not None:
+        rel_paths = set(tracked)
+        if include_untracked:
+            rel_paths.update(_git_untracked(root_path))
+    else:
+        rel_paths = {rel for rel in _walk_files(root_path) if rel.casefold().endswith(".md")}
+    candidates: list[Path] = []
+    for rel in sorted(rel_paths):
+        if rel.casefold().endswith(".md"):
+            full = root_path / rel
+            if full.is_file():
+                candidates.append(full)
+    agents = root_path / "AGENTS.md"
+    if agents.is_file() and agents not in candidates:
+        candidates.append(agents)
+    return candidates
+
+
+def _is_indented_code_line(line: str) -> bool:
+    return line.startswith("    ") or line.startswith("\t")
+
+
+def shared_rules_stamp_failures(root: Path, *, include_untracked: bool = False) -> list[str]:
+    """Verify optional sha256-stamped shared rules blocks (#1115).
+
+    Blocks use::
+
+        <!-- ce-shared-rules:start source=<40-hex> sha256=<64-hex> -->
+        ...
+        <!-- ce-shared-rules:end -->
+
+    Body lines strictly between the markers are LF-normalized, joined with
+    ``"\\n"`` (plus a trailing ``"\\n"`` when non-empty), and hashed with
+    SHA-256. Any non-blank text outside stamped blocks must appear under a
+    ``## This repository`` section.
+    """
+    root_path = Path(root)
+    failures: list[str] = []
+    for path in _shared_rules_candidate_paths(root_path, include_untracked=include_untracked):
+        rel = _relative(root_path, path)
+        try:
+            raw = path.read_text(encoding="utf-8-sig")
+        except OSError:
+            continue
+        except UnicodeDecodeError:
+            failures.append(f"{rel}:1:invalid_utf8:cannot decode file as UTF-8")
+            continue
+        normalized = raw.replace("\r\n", "\n").replace("\r", "\n")
+        lines = normalized.split("\n")
+        fence: tuple[str, int] | None = None
+        has_marker = False
+        for line in lines:
+            in_fence, fence = _step_fence(line, fence)
+            if in_fence or _is_indented_code_line(line):
+                continue
+            stripped = line.strip()
+            if _SHARED_RULES_ANY_START_RE.match(stripped) or _SHARED_RULES_ANY_END_RE.match(stripped):
+                has_marker = True
+                break
+        if not has_marker:
+            continue
+
+        fence = None
+        in_block = False
+        in_invalid_block = False
+        in_override = False
+        expected_sha = ""
+        start_line = 0
+        body_lines: list[str] = []
+        for lineno, line in enumerate(lines, 1):
+            in_fence, fence = _step_fence(line, fence)
+            if in_block:
+                stripped = line.strip()
+                if not in_fence and _SHARED_RULES_ANY_END_RE.match(stripped):
+                    if stripped != _SHARED_RULES_END:
+                        failures.append(f"{rel}:{lineno}:invalid_shared_rules_end:{stripped}")
+                    else:
+                        body = ("\n".join(body_lines) + "\n") if body_lines else ""
+                        actual_sha = hashlib.sha256(body.encode("utf-8")).hexdigest()
+                        if actual_sha != expected_sha:
+                            failures.append(
+                                f"{rel}:{start_line}:sha256_mismatch:expected={expected_sha} actual={actual_sha}"
+                            )
+                    in_block = False
+                    fence = None
+                    body_lines = []
+                    expected_sha = ""
+                elif not in_fence and _SHARED_RULES_ANY_START_RE.match(stripped):
+                    failures.append(f"{rel}:{lineno}:nested_shared_rules_start")
+                    body_lines.append(line)
+                else:
+                    body_lines.append(line)
+                continue
+
+            if in_invalid_block:
+                stripped = line.strip()
+                if not in_fence and _SHARED_RULES_ANY_END_RE.match(stripped):
+                    in_invalid_block = False
+                    fence = None
+                elif not in_fence and _SHARED_RULES_ANY_START_RE.match(stripped):
+                    failures.append(f"{rel}:{lineno}:nested_shared_rules_start")
+                continue
+
+            if in_fence:
+                if not in_override and line.strip():
+                    failures.append(f"{rel}:{lineno}:unisolated_override:outside '## This repository'")
+                continue
+
+            if _is_indented_code_line(line):
+                if not in_override and line.strip():
+                    failures.append(f"{rel}:{lineno}:unisolated_override:outside '## This repository'")
+                continue
+
+            stripped = line.strip()
+            if _SHARED_RULES_ANY_START_RE.match(stripped):
+                match = _SHARED_RULES_START_RE.fullmatch(stripped)
+                if not match:
+                    failures.append(f"{rel}:{lineno}:invalid_shared_rules_header:{stripped}")
+                    in_invalid_block = True
+                    in_override = False
+                    fence = None
+                    start_line = lineno
+                    continue
+                in_block = True
+                in_override = False
+                fence = None
+                start_line = lineno
+                expected_sha = match.group(2)
+                body_lines = []
+            elif _SHARED_RULES_ANY_END_RE.match(stripped):
+                failures.append(f"{rel}:{lineno}:orphan_shared_rules_end")
+            elif stripped == _REPO_OVERRIDE_HEADING:
+                in_override = True
+            elif stripped and not in_override:
+                failures.append(f"{rel}:{lineno}:unisolated_override:outside '## This repository'")
+
+        if in_block or in_invalid_block:
+            failures.append(f"{rel}:{start_line}:unclosed_shared_rules_block")
+    return failures
+
+
+def _strip_markdown_comments_and_fences(text: str) -> str:
+    """Remove fenced code blocks first, then HTML comments, before ADR index matching."""
+    kept: list[str] = []
+    fence: tuple[str, int] | None = None
+    for line in text.splitlines():
+        in_fence, fence = _step_fence(line, fence)
+        if in_fence:
+            continue
+        kept.append(line)
+    return _HTML_COMMENT_RE.sub(" ", "\n".join(kept))
+
+
+def _adr_name_indexed(name: str, searchable_text: str) -> bool:
+    pattern = re.compile(rf"(?<![A-Za-z0-9_.\-]){re.escape(name)}(?![A-Za-z0-9_.\-])")
+    return pattern.search(searchable_text) is not None
+
+
+def adr_index_failures(root: Path, *, include_untracked: bool = False) -> list[str]:
+    """Ensure every NNNN-*.md ADR file is listed in its directory README.md (#1115)."""
+    root_path = Path(root)
+    failures: list[str] = []
+    tracked = _git_ls_files(root_path)
+    allowed_rels: set[str] | None = None
+    if tracked is not None:
+        allowed_rels = set(tracked)
+        if include_untracked:
+            allowed_rels.update(_git_untracked(root_path))
+
+    for rel_dir in _ADR_DIRS:
+        adr_dir = root_path / rel_dir
+        if not adr_dir.is_dir():
+            continue
+        adrs = sorted(
+            (entry for entry in adr_dir.rglob("*") if entry.is_file() and _ADR_FILE_RE.fullmatch(entry.name)),
+            key=lambda p: _relative(root_path, p),
+        )
+        if allowed_rels is not None:
+            adrs = [entry for entry in adrs if _relative(root_path, entry) in allowed_rels]
+        if not adrs:
+            continue
+        readme = adr_dir / "README.md"
+        if not readme.is_file():
+            failures.append(f"{rel_dir}:missing_adr_index:README.md required for {len(adrs)} ADR file(s)")
+            continue
+        try:
+            index_text = readme.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            failures.append(f"{rel_dir}/README.md:unreadable_adr_index:cannot decode README.md as UTF-8")
+            continue
+        searchable = _strip_markdown_comments_and_fences(index_text)
+        for entry in adrs:
+            rel_entry = _relative(root_path, entry)
+            if not _adr_name_indexed(entry.name, searchable):
+                failures.append(f"{rel_entry}:unindexed_adr:not listed in README.md")
+    return failures
