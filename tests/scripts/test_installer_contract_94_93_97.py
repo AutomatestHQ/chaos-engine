@@ -1001,5 +1001,26 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
             self.assertEqual("account-reinstall", res_fallback["action"])
             fake_ctl.install_account_dependencies.assert_called_once()
 
+    def test_retry_after_and_inline_tail_on_failure(self):
+        cell_spec = importlib.util.spec_from_file_location("ce_contract_cell_k3", CELL)
+        assert cell_spec is not None and cell_spec.loader is not None
+        cell = importlib.util.module_from_spec(cell_spec)
+        cell_spec.loader.exec_module(cell)
+        res_429 = subprocess.CompletedProcess(["mvn"], 1, "", "HTTP Status: 429\nRetry-After: 7\n")
+        self.assertEqual(7, cell._retry_after_seconds(res_429))
+        self.assertEqual(7, cell._retry_delay_seconds(res_429, 60))
+        res_clamped = subprocess.CompletedProcess(["mvn"], 1, "", "HTTP Status: 429\nRetry-After: 999\n")
+        self.assertEqual(180, cell._retry_after_seconds(res_clamped))
+        res_jitter = subprocess.CompletedProcess(["mvn"], 1, "", "HTTP Status: 429\n")
+        d = cell._retry_delay_seconds(res_jitter, 60)
+        self.assertGreaterEqual(d, 60)
+        self.assertLessEqual(d, 70)
+        res_plain = subprocess.CompletedProcess(["curl"], 1, "", "error: 618\n")
+        self.assertEqual(60, cell._retry_delay_seconds(res_plain, 60))
+        wf = _rt(WORKFLOW)
+        self.assertIn("tail -n 120 installer-contract-cell.log", wf)
+        self.assertIn('tail -n 120 "$log"', wf)
+
+
 if __name__ == "__main__":
     unittest.main()

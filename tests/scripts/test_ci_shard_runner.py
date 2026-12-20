@@ -132,6 +132,27 @@ class CiShardRunnerTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual({"tests/scripts/test_alpha.py": 1.25}, parse_junit_durations([xml]))
+            # Classname without file attr rolls up to the owning .py file on disk.
+            fake_root = Path(tmp) / "repo"
+            (fake_root / "tests" / "scripts").mkdir(parents=True)
+            (fake_root / "tests" / "scripts" / "test_big.py").write_text("pass\n", encoding="utf-8")
+            xml_cls = Path(tmp) / "junit_cls.xml"
+            xml_cls.write_text(
+                '<testsuite>'
+                '<testcase classname="tests.scripts.test_big.PartA" time="2.0"/>'
+                '<testcase classname="tests.scripts.test_big.PartB" time="3.5"/>'
+                '</testsuite>\n',
+                encoding="utf-8",
+            )
+            self.assertEqual({"tests/scripts/test_big.py": 5.5}, parse_junit_durations([xml_cls], root=fake_root))
+            # _load_shard_timings rolls up legacy <file>/<Class>.py keys too.
+            timings_file = fake_root / "scripts" / "ci" / "shard_timings.json"
+            timings_file.parent.mkdir(parents=True)
+            timings_file.write_text(
+                '{"tests/scripts/test_big/PartA.py": 2.0, "tests/scripts/test_big/PartB.py": 3.5}\n',
+                encoding="utf-8",
+            )
+            self.assertEqual({"tests/scripts/test_big.py": 5.5}, self.runner._load_shard_timings(fake_root))
 
         self.assertTrue(self.runner.core_shared_changed(["installer/install_parts/00.py"]))
         self.assertFalse(self.runner.core_shared_changed(["harness/hooks/entry_gate.py"]))

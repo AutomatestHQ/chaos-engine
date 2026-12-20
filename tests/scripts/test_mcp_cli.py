@@ -357,3 +357,31 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path: Pa
     assert subprocess.run([sys.executable, str(ctl), "validate-bind", "--url", "http://127.0.0.1:8787/mcp"], capture_output=True, text=True, check=False).returncode == 0
     assert len(json.loads(subprocess.check_output([sys.executable, str(ctl), "skills"], text=True))["skills"]) == 5
 
+
+def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path: Path, monkeypatch) -> None:
+    """User-scoped workspaces keep state out-of-tree even with harness/tool.py or stale .chaos-engine-state/."""
+    sys.path.insert(0, str(ROOT / "harness"))
+    from runtime import mcp_cli_lease, user_paths
+
+    user_state = tmp_path / "user-state"
+    monkeypatch.setenv("CHAOS_ENGINE_HOOK_LAYER", "user")
+    monkeypatch.setenv("XDG_STATE_HOME", str(user_state))
+    repo = tmp_path / "repo"
+    (repo / "harness").mkdir(parents=True)
+    (repo / "harness" / "tool.py").write_text("# source checkout\n", encoding="utf-8")
+    legacy_dir = repo / ".chaos-engine-state" / "mcp-sessions"
+    legacy_dir.mkdir(parents=True)
+    assert user_paths.is_user_scoped_workspace(repo) is True
+    sd = mcp_cli_lease.session_dir(repo)
+    assert sd != legacy_dir
+    assert sd.is_relative_to(user_state)
+    # Legacy lease in .chaos-engine-state is still discovered and cleaned up by lease_status/stop_lease
+    stale = legacy_dir / "old.json"
+    stale.write_text(json.dumps({"pid": 99999999, "port": 1, "token": "t", "idle_timeout_sec": 10}), encoding="utf-8")
+    assert mcp_cli_lease.lease_status(repo) == []
+    assert not stale.exists()
+    # Project-scoped (.chaos-engine/ present) keeps in-tree state
+    (repo / ".chaos-engine").mkdir()
+    assert user_paths.is_user_scoped_workspace(repo) is False
+    assert mcp_cli_lease.session_dir(repo) == legacy_dir
+

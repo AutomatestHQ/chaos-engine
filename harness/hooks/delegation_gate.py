@@ -3503,7 +3503,7 @@ def _role_target(tool_input: object, receipt: dict | None, kind: str) -> tuple[s
 
 
 def _state_dir_dg(root: Path) -> Path:
-    if (root / ".chaos-engine").is_dir() or (root / "harness" / "tool.py").is_file():
+    if (root / ".chaos-engine").is_dir():
         return root / ".chaos-engine-state"
     up = _user_paths_dg()
     if up is not None and hasattr(up, "workspace_state_dir"):

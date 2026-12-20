@@ -110,7 +110,15 @@ def _load_shard_timings(root: Path = ROOT) -> dict[str, float]:
             if isinstance(raw, dict):
                 for key, val in raw.items():
                     if isinstance(key, str) and isinstance(val, (int, float)) and val >= 0:
-                        loaded[key.replace("\\", "/")] = float(val)
+                        norm = key.replace("\\", "/")
+                        if not (resolved / norm).is_file():
+                            parts = Path(norm).parts
+                            for end in range(len(parts) - 1, 0, -1):
+                                cand = Path(*parts[:end]).with_suffix(".py")
+                                if (resolved / cand).is_file():
+                                    norm = cand.as_posix()
+                                    break
+                        loaded[norm] = loaded.get(norm, 0.0) + float(val)
         except (OSError, json.JSONDecodeError):
             loaded = {}
     _TIMINGS_CACHE[resolved] = loaded

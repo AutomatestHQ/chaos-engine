@@ -606,7 +606,7 @@ def _user_paths_launch():
 
 def _workspace_state_dir(root: pathlib.Path) -> pathlib.Path:
     base = root if isinstance(root, pathlib.Path) else pathlib.Path(root)
-    if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file() or (base / ".chaos-engine-state").is_dir():
+    if (base / ".chaos-engine").is_dir():
         return base / ".chaos-engine-state"
     mod = _user_paths_launch()
     if mod is not None and hasattr(mod, "workspace_state_dir"):
