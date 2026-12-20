@@ -49,9 +49,19 @@ def load_module(name: str, path: Path, *, register: bool = True):
     if spec is None or spec.loader is None:
         raise ImportError(path)
     module = importlib.util.module_from_spec(spec)
-    if register:
-        sys.modules[name] = module  # dataclasses resolve their module during exec.
-    spec.loader.exec_module(module)
+    if not register:
+        spec.loader.exec_module(module)
+        return module
+    prev = sys.modules.get(name)
+    sys.modules[name] = module  # dataclasses resolve their module during exec.
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if prev is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = prev
+        raise
     return module
 
 

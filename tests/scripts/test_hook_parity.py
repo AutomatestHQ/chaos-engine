@@ -1604,7 +1604,13 @@ class HookPathIssueTests(unittest.TestCase):
         self.assertEqual("", fn({"session_id": "root-1", "conversationId": "child-1", "rootConversationId": "root-1"}))
         self.assertEqual("", fn({"conversationId": "root-1", "parent_session_id": "root-1"}))
         self.assertEqual("", fn({"conversationId": "child-1", "rootConversationId": 123}))
-        self.assertEqual("parent-1", fn({"parent_session_id": "parent-1"}))
+        self.assertEqual("", fn({"parent_session_id": "parent-1"}))
+        self.assertEqual("", fn({"session_id": "s1", "conversation_id": "c1", "parent_session_id": "c1"}))
+        self.assertEqual("", fn({"session_id": 123, "conversation_id": "c1", "parent_session_id": "123"}))
+        self.assertEqual("", fn({"session_id": "s1", "sessionId": "s2", "parent_session_id": "p1"}))
+        self.assertEqual("", fn({"conversationId": "child-1", "rootConversationId": "root\n1"}))
+        self.assertEqual("", fn({"conversationId": "child-1", "parent_session_id": "p1", "rootConversationId": "r1"}))
+        self.assertEqual("parent-1", fn({"conversationId": "child-1", "parent_session_id": "parent-1"}))
 
 
 if __name__ == "__main__":

@@ -304,24 +304,44 @@ def antigravity_parent_session_id(session_id: str = "", event: dict | None = Non
     """Return Antigravity rootConversationId when event or env proves subagent lineage (#1021, #1033)."""
     import json
 
-    cur = str(session_id or "").strip()
-
     def _s(value: object) -> str:
-        return value.strip() if isinstance(value, str) else ""
+        if not isinstance(value, str):
+            return ""
+        s = value.strip()
+        return s if s and all(32 <= ord(ch) != 127 for ch in s) else ""
+
+    def _pair(d: dict, *keys: str) -> tuple[str, bool]:
+        vs = [d[k] for k in keys if d.get(k) not in (None, "")]
+        if any(not isinstance(v, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in v) for v in vs):
+            return "", True
+        cs = {v.strip() for v in vs if v.strip()}
+        return (next(iter(cs)) if len(cs) == 1 else ""), len(cs) > 1
+
+    cur = _s(session_id)
+    if not cur:
+        return ""
 
     def _valid(conv: object, root: object) -> str:
         c, r = _s(conv), _s(root)
-        return r if c and r and c != r and (not cur or cur == c) else ""
+        if not c or not r or c == r:
+            return ""
+        return r if (cur == c or cur == f"{r}:agent:{c}") else ""
 
     if isinstance(event, dict):
-        ev_conv = _s(event.get("conversationId")) or _s(event.get("conversation_id"))
-        ev_sid = _s(event.get("session_id")) or _s(event.get("sessionId"))
-        if ev_conv and ev_sid and ev_conv != ev_sid:
+        ev_conv, cb = _pair(event, "conversationId", "conversation_id")
+        ev_sid, sb = _pair(event, "session_id", "sessionId")
+        ev_root, rb = _pair(event, "rootConversationId", "root_conversation_id")
+        if cb or sb or rb or (ev_conv and ev_sid and ev_conv != ev_sid):
             return ""
-        has_root = "rootConversationId" in event or "root_conversation_id" in event
-        ev_root = _s(event.get("rootConversationId")) or _s(event.get("root_conversation_id"))
-        if has_root or (ev_conv and isinstance(event.get("tool"), dict)):
-            return _valid(ev_conv or ev_sid, ev_root)
+        ev_cur = ev_conv or ev_sid
+        if "rootConversationId" in event or "root_conversation_id" in event:
+            return _valid(ev_cur, ev_root)
+        if ev_cur:
+            ev_child = cur.split(":agent:", 1)[1] if ":agent:" in cur else cur
+            if ev_cur != cur and ev_cur != ev_child:
+                return ""
+        if ev_conv and isinstance(event.get("tool"), dict):
+            return ""
 
     raw_meta = os.environ.get("ANTIGRAVITY_SOURCE_METADATA", "").strip()
     if raw_meta:

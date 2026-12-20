@@ -1414,14 +1414,14 @@ def _record_identity_health(host: str, event_name: str, tier: str, policy: str, 
 
 
 def _event_parent_session_id(event: dict) -> str:
-    s = next((v.strip() for k in ("session_id", "sessionId") if isinstance(v := event.get(k), str) and v.strip()), "")
-    c = next((v.strip() for k in ("conversation_id", "conversationId") if isinstance(v := event.get(k), str) and v.strip()), "")
-    p = next((v.strip() for k in ("parent_session_id", "parentSessionId", "parent_conversation_id", "parentConversationId") if isinstance(v := event.get(k), str) and v.strip()), "")
-    cur = s or c
-    if p:
-        return p if p != cur else ""
-    r = next((v.strip() for k in ("rootConversationId", "root_conversation_id") if isinstance(v := event.get(k), str) and v.strip()), "")
-    return r if r and cur and (not (s and c) or s == c) and r != cur else ""
+    def _u(ks: tuple[str, ...]) -> tuple[str, bool]:
+        vs = [event[k] for k in ks if event.get(k) not in (None, "")]
+        if any(not isinstance(v, str) or any(ord(ch) < 32 or ord(ch) == 127 for ch in v) for v in vs): return "", True
+        cs = {v.strip() for v in vs if v.strip()}
+        return (next(iter(cs)) if len(cs) == 1 else ""), len(cs) > 1
+    s, sb = _u(("session_id", "sessionId")); c, cb = _u(("conversation_id", "conversationId"))
+    p, pb = _u(("parent_session_id", "parentSessionId", "parent_conversation_id", "parentConversationId")); r, rb = _u(("rootConversationId", "root_conversation_id"))
+    return "" if (sb or cb or pb or rb or (s and c and s != c) or (p and r and p != r)) else ((p or r) if (s or c) and (p or r) and (p or r) != (s or c) else "")
 
 
 def _scope_session(event: dict) -> str:

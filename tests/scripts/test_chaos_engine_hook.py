@@ -1295,10 +1295,6 @@ class LinkedWorktreeStashGuardTest(unittest.TestCase):
         self.assertIn("git worktree add", card)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TokenEconomyWave2HookParityTest(unittest.TestCase):
     """#6173 parity rows: every host runs the same portable gate and locators."""
 
@@ -1352,5 +1348,9 @@ class RetrieveGateScopeTest(unittest.TestCase):
         command = f"cat {path}"
         reason = self.gate.file_read_block_reason(project=self.project, event_name="PreToolUse", tool_name="Bash", tool_input={"command": command}, commands=(command,), session_id="index")
         self.assertIsNone(reason)
+
+
+if __name__ == "__main__":
+    unittest.main()
 
 

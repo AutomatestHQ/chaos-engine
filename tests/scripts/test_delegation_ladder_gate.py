@@ -1618,6 +1618,10 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Pa
     base_env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_")}
     with mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_CONVERSATION_ID": child_sid, "ANTIGRAVITY_ROOT_CONVERSATION_ID": parent_sid}, clear=True):
         assert pa.antigravity_parent_session_id(child_sid) == parent_sid
+        assert pa.antigravity_parent_session_id(f"{parent_sid}:agent:{child_sid}") == parent_sid
+        assert pa.antigravity_parent_session_id(f"other:agent:{child_sid}") == ""
+        assert pa.antigravity_parent_session_id("") == ""
+        assert GATE._has_subagent_lineage("") is False
         assert GATE.writer_block("run_terminal_command", {}, (f"python3 {repo}/scripts/ci/build_bootstrap.py",), repo, session_id=child_sid, now=1_001.0) is None
         assert pa.antigravity_parent_session_id("other-sid") == ""
     with mock.patch.dict(os.environ, {**base_env, "ANTIGRAVITY_CONVERSATION_ID": parent_sid, "ANTIGRAVITY_ROOT_CONVERSATION_ID": parent_sid}, clear=True):
@@ -1630,17 +1634,21 @@ def test_1021_readonly_ci_scripts_docstring_masking_and_agy_lineage(tmp_path: Pa
         assert pa.antigravity_parent_session_id(child_sid, {"conversation_id": child_sid, "root_conversation_id": parent_sid}) == parent_sid
         assert pa.antigravity_parent_session_id(parent_sid, {"conversationId": parent_sid, "rootConversationId": parent_sid}) == ""
         assert pa.antigravity_parent_session_id(child_sid, {"session_id": parent_sid, "conversationId": child_sid, "rootConversationId": parent_sid}) == ""
+        assert pa.antigravity_parent_session_id(child_sid, {"conversationId": child_sid, "conversation_id": "other", "rootConversationId": parent_sid}) == ""
+        assert pa.antigravity_parent_session_id(child_sid, {"conversationId": child_sid, "rootConversationId": f"{parent_sid}\n"}) == ""
     # #1033: writer denial hints include --session-id when session_id is resolved
     denied_no_receipt = GATE.writer_block("Task", {"subagent_type": "coder", "prompt": "edit x.py"}, (), repo, session_id=child_sid, now=1_001.0)
     assert denied_no_receipt is not None and f"--session-id {child_sid}" in denied_no_receipt
     denied_anon = GATE.writer_block("Task", {"subagent_type": "coder", "prompt": "edit x.py"}, (), repo, now=1_001.0)
     assert denied_anon is not None and "--session-id" not in denied_anon
+    denied_ctrl = GATE.writer_block("Task", {"subagent_type": "coder", "prompt": "edit x.py"}, (), repo, session_id="\x1b[31m\n", now=1_001.0)
+    assert denied_ctrl is not None and "--session-id" not in denied_ctrl
     small_repo = tmp_path / "small"
     (small_repo / ".git").mkdir(parents=True)
     (small_repo / ".chaos-engine-state").mkdir()
     _wt(small_repo / ".chaos-engine-state" / "tier.json", json.dumps({"tier": "small"}))
     small_denial = GATE._small_product_reviewer_denial({"subagent_type": "reviewer", "prompt": "fix src/a.py"}, small_repo, session_id="s-rev-1")
-    assert small_denial is not None and "--session-id s-rev-1." in small_denial
+    assert small_denial is not None and "delegation record --session-id s-rev-1 --rung paid" in small_denial
 
 
 def test_1031_ci_scripts_ignore_docstrings_and_system_exit_literals_without_weakening_detection() -> None:

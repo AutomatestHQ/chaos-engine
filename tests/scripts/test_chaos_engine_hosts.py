@@ -3923,10 +3923,6 @@ class ClientCommandNoneOutputTest(unittest.TestCase):
             hosts.client_json("claude", ["plugin", "list", "--json"], Path("."), runner=runner)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TokenEconomyWave2HostsParityTest(unittest.TestCase):
     """#6178 / #6179 parity rows."""
 
@@ -4021,3 +4017,7 @@ class Ws3HostSliceTest(unittest.TestCase):
         self.assertIn('globs: "tests/**,src/test/**,*test*.*"', cursor)
         self.assertIn("invalid partition", copilot)
         self.assertIn(".chaos-engine/references/test-design.md", claude)
+
+
+if __name__ == "__main__":
+    unittest.main()

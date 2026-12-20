@@ -335,9 +335,10 @@ def _parent_session_candidates(session_id: str = "", parent_session_id: str = ""
         env_parent = os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID", "").strip()
         if env_parent and env_parent != raw and env_parent not in out:
             out.append(env_parent)
-    agy_parent = _prompt_ast().antigravity_parent_session_id(raw)
-    if agy_parent and agy_parent != raw and agy_parent not in out:
-        out.append(agy_parent)
+    if raw:
+        agy_parent = _prompt_ast().antigravity_parent_session_id(raw)
+        if agy_parent and agy_parent != raw and agy_parent not in out:
+            out.append(agy_parent)
     return out
 
 
@@ -1574,14 +1575,19 @@ def _readonly_same_host_reviewer(tool_input: object) -> bool:
 
 def _session_id_flag(session_id: str) -> str:
     raw = str(session_id or "").strip()
-    return f" --session-id {shlex.quote(raw)}" if raw and _safe_session_key(raw) else ""
+    if not raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw) or not _safe_session_key(raw):
+        return ""
+    if re.fullmatch(r"[A-Za-z0-9._:-]+", raw):
+        return f" --session-id {raw}"
+    quoted = subprocess.list2cmdline([raw]) if os.name == "nt" else shlex.quote(raw)
+    return f" --session-id {quoted}"
 
 
 def _small_product_reviewer_denial(tool_input: object, cwd: Path, session_id: str = "") -> str | None:
     if _recorded_tier(cwd) != "small" or not _reviewer_changes_product(tool_input):
         return None
     hint = _session_id_flag(session_id)
-    return f"{_SMALL_REVIEWER_EDIT[:-1]}{hint}." if hint else _SMALL_REVIEWER_EDIT
+    return _SMALL_REVIEWER_EDIT.replace("delegation record ", f"delegation record{hint} ", 1) if hint else _SMALL_REVIEWER_EDIT
 
 
 _SCRIPT_READ_MAX = 262144
