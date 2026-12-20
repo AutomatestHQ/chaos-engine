@@ -275,8 +275,8 @@ _REFLECTION_NAMES = frozenset({
     "co_consts", "f_globals", "f_locals", "f_code", "f_builtins",
     "gi_frame", "gi_code", "cr_frame", "cr_code",
     "format", "format_map", "pydoc", "dis",
-    "eval", "exec", "compile", "__import__", "setattr", "getattr",
-    "__getattribute__", "globals", "locals", "vars",
+    "eval", "exec", "compile", "__import__", "setattr", "getattr", "delattr",
+    "__setattr__", "__delattr__", "__getattribute__", "globals", "locals", "vars",
 })
 _READONLY_CI_SCRIPTS = frozenset({
     ("scripts", "ci", "check_repo_hygiene.py"),
@@ -396,6 +396,13 @@ def iter_python_cli_targets(words: list[str], py_bin_re, py_short_c_re) -> list[
 
 
 _SAFE_PARSER_METHODS = frozenset({"add_argument", "parse_args", "parse_known_args"})
+_SAFE_PARSER_ACTIONS = frozenset({"store", "store_true", "store_false", "store_const", "append", "count", "version"})
+_ARGPARSE_BANNED_NAMES = frozenset({
+    "modules", "builtins", "redirect_stdout", "description", "Action",
+    "dup", "dup2", "pipe", "fdopen", "close", "stdout", "__stdout__",
+    "__enter__", "__exit__", "__aexit__", "__setattr__", "__delattr__", "delattr",
+    "settrace", "setprofile", "format_help", "format_usage", "print_help", "print_usage",
+})
 _SAFE_NON_SYSTEM_EXIT_EXCS = frozenset({
     "ArithmeticError", "AssertionError", "AttributeError", "EOFError",
     "FileExistsError", "FileNotFoundError", "ImportError", "IndexError",
@@ -407,17 +414,24 @@ _SAFE_NON_SYSTEM_EXIT_EXCS = frozenset({
 })
 _SAFE_MOD_EXCS = frozenset({("zlib", "error"), ("json", "JSONDecodeError")})
 _EXC_HOOK_NAMES = frozenset({
-    "exc_info", "excepthook", "exception", "last_value", "last_exc",
-    "unraisablehook", "modules", "builtins",
+    "exc_info", "excepthook", "exception", "_exception", "last_value", "last_exc",
+    "unraisablehook", "modules", "builtins", "settrace", "setprofile",
+    "__setattr__", "__delattr__", "delattr", "__enter__", "__exit__", "__aexit__",
+    "ThreadPoolExecutor", "ProcessPoolExecutor", "suppress",
 })
 
 
-def _bound_names_and_imports(tree) -> tuple[set[str], dict[str, int]]:
-    """Collect bound/rebound variable names and plain ``import mod`` counts."""
+def _bound_names_and_imports(tree) -> tuple[set[str], dict[str, int], set[str], bool]:
+    """Collect bound names, plain ``import mod`` counts, imported alias names, and wildcard flag."""
     import ast
 
     bound: set[str] = set()
     plain_imports: dict[str, int] = {}
+    alias_names: set[str] = set()
+    has_wildcard = False
+    match_types = tuple(getattr(ast, n) for n in ("MatchAs", "MatchStar") if hasattr(ast, n))
+    match_map = getattr(ast, "MatchMapping", ())
+    type_param_types = tuple(getattr(ast, n) for n in ("TypeVar", "ParamSpec", "TypeVarTuple") if hasattr(ast, n))
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
             bound.add(node.id)
@@ -427,36 +441,60 @@ def _bound_names_and_imports(tree) -> tuple[set[str], dict[str, int]]:
             bound.add(node.arg)
         elif isinstance(node, ast.ExceptHandler) and node.name:
             bound.add(node.name)
+        elif match_types and isinstance(node, match_types) and node.name:
+            bound.add(node.name)
+        elif match_map and isinstance(node, match_map) and node.rest:
+            bound.add(node.rest)
+        elif type_param_types and isinstance(node, type_param_types) and getattr(node, "name", None):
+            bound.add(node.name)
         elif isinstance(node, ast.Import):
             for alias in node.names:
+                alias_names.add(alias.name)
                 if alias.asname or "." in alias.name:
                     bound.add(alias.asname or alias.name.split(".", 1)[0])
                 else:
                     plain_imports[alias.name] = plain_imports.get(alias.name, 0) + 1
         elif isinstance(node, ast.ImportFrom):
             for alias in node.names:
+                alias_names.add(alias.name)
+                if alias.name == "*":
+                    has_wildcard = True
                 bound.add(alias.asname or alias.name.split(".", 1)[0])
-    return bound, plain_imports
+    return bound, plain_imports, alias_names, has_wildcard
 
 
-def _benign_argparse_doc_node_ids(tree, bound: set[str], plain_imports: dict[str, int]) -> set[int]:
+def _benign_argparse_doc_node_ids(
+    tree,
+    bound: set[str],
+    plain_imports: dict[str, int],
+    alias_names: set[str],
+    has_wildcard: bool,
+) -> set[int]:
     """Allow ``parser = argparse.ArgumentParser(description=__doc__)`` when strictly isolated (#1031)."""
     import ast
 
-    if plain_imports.get("argparse") != 1 or "argparse" in bound:
+    if (
+        has_wildcard
+        or plain_imports.get("argparse") != 1
+        or "argparse" in bound
+        or "builtins" in bound
+        or "builtins" in plain_imports
+        or (alias_names & _ARGPARSE_BANNED_NAMES)
+    ):
         return set()
+    try_types = (ast.With, ast.AsyncWith, ast.Try, *(getattr(ast, n) for n in ("TryStar",) if hasattr(ast, n)))
     doc_ids: set[int] = set()
     parser_vars: dict[str, list] = {}
     store_counts: dict[str, int] = {}
     for node in ast.walk(tree):
-        if isinstance(node, (ast.With, ast.AsyncWith)):
+        if isinstance(node, try_types):
             return set()
-        if isinstance(node, ast.Name) and node.id in {"modules", "builtins", "redirect_stdout"}:
+        if isinstance(node, ast.Name) and node.id in _ARGPARSE_BANNED_NAMES:
             return set()
         if isinstance(node, ast.Attribute):
-            if node.attr in {"modules", "builtins", "redirect_stdout"}:
+            if node.attr in _ARGPARSE_BANNED_NAMES:
                 return set()
-            if isinstance(node.ctx, (ast.Store, ast.Del)) and node.attr in {"ArgumentParser", "stdout"}:
+            if isinstance(node.ctx, (ast.Store, ast.Del)) and node.attr in {"ArgumentParser", "stdout", "description", "Action"}:
                 return set()
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
             store_counts[node.id] = store_counts.get(node.id, 0) + 1
@@ -477,17 +515,27 @@ def _benign_argparse_doc_node_ids(tree, bound: set[str], plain_imports: dict[str
                 var = node.targets[0].id
                 parser_vars.setdefault(var, []).append(call.keywords[0].value)
                 doc_ids.add(id(call.keywords[0].value))
-    if not parser_vars:
-        return set()
-    if "__doc__" in bound:
+    if not parser_vars or "__doc__" in bound:
         return set()
     safe_receivers: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _SAFE_PARSER_METHODS:
             if isinstance(node.func.value, ast.Name) and node.func.value.id in parser_vars:
+                if node.func.attr == "add_argument":
+                    if any(not isinstance(a, ast.Constant) for a in node.args):
+                        return set()
+                    for kw in node.keywords:
+                        if kw.arg is None or not isinstance(kw.value, ast.Constant):
+                            return set()
+                        if kw.arg == "action" and (
+                            not isinstance(kw.value.value, str) or kw.value.value not in _SAFE_PARSER_ACTIONS
+                        ):
+                            return set()
+                elif any(kw.arg not in {"args", "namespace"} for kw in node.keywords):
+                    return set()
                 safe_receivers.add(id(node.func.value))
     for var, doc_nodes in parser_vars.items():
-        if len(doc_nodes) != 1 or store_counts.get(var) != 1:
+        if len(doc_nodes) != 1 or store_counts.get(var) != 1 or var in bound - {var}:
             return set()
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == var:
@@ -502,14 +550,30 @@ def _benign_argparse_doc_node_ids(tree, bound: set[str], plain_imports: dict[str
     return doc_ids
 
 
-def _safe_system_exit_literal_ids(tree, bound: set[str], plain_imports: dict[str, int]) -> set[int]:
+def _safe_system_exit_literal_ids(
+    tree,
+    bound: set[str],
+    plain_imports: dict[str, int],
+    alias_names: set[str],
+    has_wildcard: bool,
+) -> set[int]:
     """Return ``raise SystemExit("...")`` literal node ids when SystemExit cannot be caught (#1031)."""
     import ast
 
-    if "SystemExit" in bound or "SystemExit" in plain_imports or "builtins" in plain_imports:
+    if (
+        has_wildcard
+        or "SystemExit" in bound
+        or "SystemExit" in plain_imports
+        or "SystemExit" in alias_names
+        or "builtins" in bound
+        or "builtins" in plain_imports
+        or (alias_names & _EXC_HOOK_NAMES)
+    ):
         return set()
+    protected_attrs = _SAFE_NON_SYSTEM_EXIT_EXCS | {"error", "JSONDecodeError", "SystemExit"}
+    block_types = (ast.With, ast.AsyncWith, *(getattr(ast, n) for n in ("TryStar",) if hasattr(ast, n)))
     for node in ast.walk(tree):
-        if isinstance(node, (ast.With, ast.AsyncWith)):
+        if isinstance(node, block_types):
             return set()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in {"__exit__", "__aexit__"}:
             return set()
@@ -518,7 +582,7 @@ def _safe_system_exit_literal_ids(tree, bound: set[str], plain_imports: dict[str
         if isinstance(node, ast.Attribute):
             if node.attr in _EXC_HOOK_NAMES:
                 return set()
-            if isinstance(node.ctx, (ast.Store, ast.Del)) and node.attr in {"error", "JSONDecodeError", "SystemExit"}:
+            if isinstance(node.ctx, (ast.Store, ast.Del)) and node.attr in protected_attrs:
                 return set()
         if isinstance(node, ast.ExceptHandler):
             if node.type is None or node.name is not None:
@@ -589,11 +653,11 @@ def non_target_literal_ids(tree) -> set[int]:
 
     if tree is None:
         return set()
-    bound, plain_imports = _bound_names_and_imports(tree)
-    ignore_doc_ids = _benign_argparse_doc_node_ids(tree, bound, plain_imports)
+    bound, plain_imports, alias_names, has_wildcard = _bound_names_and_imports(tree)
+    ignore_doc_ids = _benign_argparse_doc_node_ids(tree, bound, plain_imports, alias_names, has_wildcard)
     if has_reflection_primitive(tree, ignore_node_ids=ignore_doc_ids):
         return set()
-    ids: set[int] = _safe_system_exit_literal_ids(tree, bound, plain_imports)
+    ids: set[int] = _safe_system_exit_literal_ids(tree, bound, plain_imports, alias_names, has_wildcard)
 
     def _mark_docstring(body) -> None:
         if (

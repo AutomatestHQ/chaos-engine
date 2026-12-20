@@ -101,9 +101,9 @@ Full text: [settings](../reference/settings.md).
 | --- | --- | --- | --- | --- | --- |
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|user|opt-in|`unset`|Set to 1 to allow t…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L24)|
 |`CE_HOOKS_DISABLED`|user|opt-out|`unset`|Disable ChaosEngine…|[owner](../../harness/hooks/launch.py#L966)|
-|`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answer…|[owner](../../harness/hooks/hook_daemon.py#L500)|
-|`CE_HOOK_DAEMON_SOCK`|user|value|`unset`|Unix socket path fo…|[owner](../../harness/hooks/hook_daemon.py#L503)|
-|`CE_HOOK_SESSION`|user|value|`unset`|Session id used to…|[owner](../../harness/hooks/hook_daemon.py#L502)|
+|`CE_HOOK_DAEMON`|user|opt-in|`unset`|Set to 1 to answer…|[owner](../../harness/hooks/hook_daemon.py#L1)|
+|`CE_HOOK_DAEMON_SOCK`|user|value|`unset`|Unix socket path fo…|[owner](../../harness/hooks/hook_daemon.py#L515)|
+|`CE_HOOK_SESSION`|user|value|`unset`|Session id used to…|[owner](../../harness/hooks/hook_daemon.py#L514)|
 |`CE_HOOK_TRACE`|user|value|`unset`|Write hook dispatch…|[owner](../../harness/hooks/launch.py#L1010)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|user|value|`unset`|Timeout in millisec…|[owner](../../harness/runtime/hook_surfaces.py#L211)|
 |`CE_OPENCODE_PYTHON`|user|value|`unset`|Explicit Python exe…|[owner](../../harness/runtime/hook_surfaces.py#L217)|
@@ -156,7 +156,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ORG_HUB`|user|opt-out|`unset`|Set to off to disab…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L49)|
 |`CHAOS_ENGINE_OVERWRITE_EDITS`|user|opt-in|`0`|Overwrite user edit…|[owner](../../installer/bootstrap_parts/05.py#L751)|
 |`CHAOS_ENGINE_OWNER_FINISH_GOAL`|user|value|`unset`|Goal string unlocki…|[owner](../../harness/runtime/task_ledger.py#L112)|
-|`CHAOS_ENGINE_PLAN_TASK`|user|value|`session`|Delegation plan tas…|[owner](../../harness/hooks/delegation_gate.py#L3494)|
+|`CHAOS_ENGINE_PLAN_TASK`|user|value|`session`|Delegation plan tas…|[owner](../../harness/hooks/delegation_gate.py#L3468)|
 |`CHAOS_ENGINE_PLATFORM`|user|value|`unset`|Overrides process.p…|[owner](../../harness/hooks/launch.js#L244)|
 |`CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION`|user|value|`unset`|Playwright MCP pack…|[owner](../../harness/runtime/mcp_cli_config.py#L23)|
 |`CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS`|user|value|`30`|Timeout in seconds…|[owner](../../harness/runtime/dependencies_parts/00.py#L87)|
@@ -170,7 +170,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SIGNIFICANCE_CAPTURE`|user|opt-in|`unset`|Set to 1 to capture…|[owner](../../harness/runtime/significance.py#L243)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|user|opt-out|`unset`|Set to 1 to skip fi…|[owner](../../harness/hooks/entry_gate.py#L346)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|user|opt-out|`unset`|Set to 1 to skip un…|[owner](../../harness/hooks/lifecycle.py#L647)|
-|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to skip th…|[owner](../../harness/hooks/delegation_gate.py#L3360)|
+|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|user|opt-in|`unset`|Set to 1 to skip th…|[owner](../../harness/hooks/delegation_gate.py#L3334)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|user|value|`256000`|Threshold below whi…|[owner](../../harness/runtime/context_budget.py#L61)|
 |`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|user|value|`7200`|Upper wall-clock sa…|[owner](../../harness/runtime/stores_parts/00.py#L1805)|
 |`CHAOS_ENGINE_STORE_WALL_SECONDS`|user|value|`900`|Base wall-clock bud…|[owner](../../harness/runtime/stores_parts/00.py#L1800)|
