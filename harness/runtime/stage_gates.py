@@ -10,19 +10,14 @@ import subprocess  # nosec B404 - argv list, never shell=True
 import sys
 import time
 from pathlib import Path
-
 SCHEMA = "chaos-engine/stage-gates/v1"
 LAYERS = ("input", "static", "unit", "smoke", "metric", "review", "final")
 EARLY = LAYERS[:4]
 _ID = re.compile(r"^[a-z0-9][a-z0-9_.-]*\Z")
 _L = lambda v: v if isinstance(v, list) else []  # noqa: E731
 _D = lambda v: v if isinstance(v, dict) else {}  # noqa: E731
-
-
 def _is_id(value: object) -> bool:
     return isinstance(value, str) and bool(_ID.fullmatch(value))
-
-
 def events(spec):
     ev = []
     for st in map(_D, _L(spec.get("stages"))):
@@ -30,8 +25,6 @@ def events(spec):
         ev += [("gate", st.get("id"), g) for g in gs if g.get("when") == "before"] + [("stage", st.get("id"), {})]
         ev += [("gate", st.get("id"), g) for g in gs if g.get("when") != "before"]
     return ev + [("gate", "final", g) for g in _L(_D(spec.get("final_gate")).get("gates")) if isinstance(g, dict)]
-
-
 def validate(spec):
     if not isinstance(spec, dict):
         return ["SG001 spec: must be a JSON object"]
@@ -143,8 +136,6 @@ def validate(spec):
         if h and risks[r] != "minor" and all(s == "final" for s, _ in h):
             bad("SG009", r, "caught only by the final gate; add an earlier layer")
     return out
-
-
 def coverage(spec):
     order = [_D(s).get("id") for s in _L(spec.get("stages"))] + ["final"]
     rows = {_D(r).get("id"): (_D(r).get("severity"), [], []) for r in _L(spec.get("risks")) if isinstance(r, dict) and isinstance(r.get("id"), str)}
@@ -163,8 +154,6 @@ def coverage(spec):
     ratio = (100.0 * early / total) if total else 0.0
     lines += ["", f"Shift-left ratio: {early}/{total} ({ratio:.0f}%) risks caught before final"]
     return "\n".join(lines) + "\n"
-
-
 def run(spec, cwd=".", acked=()):
     res, gates = [], [e for e in events(spec) if e[0] == "gate"]
     for i, (_, sid, g) in enumerate(gates):
@@ -189,8 +178,6 @@ def run(spec, cwd=".", acked=()):
             stop = {"stage": sid, "gate": g.get("id"), "status": status, "fix_hint": g.get("fix_hint"), "skipped": [x[2].get("id") for x in gates[i + 1:]]}
             return {"ok": False, "results": res, "stopped": stop}
     return {"ok": True, "results": res, "stopped": None}
-
-
 def _scan_yaml_quotes(text: str, stop_hash: bool = False, sep: str | None = None) -> tuple[str | None, list[str]]:
     parts, buf, quote, esc, stack = [], [], None, False, []
     pairs = {"]": "[", "}": "{"}
@@ -231,18 +218,12 @@ def _scan_yaml_quotes(text: str, stop_hash: bool = False, sep: str | None = None
         raise ValueError("unclosed quote or bracket")
     parts.append("".join(buf))
     return "".join(buf), parts
-
-
 def _strip_yaml_comment(line: str) -> str:
     stripped, _ = _scan_yaml_quotes(line, stop_hash=True)
     return (stripped or "").rstrip()
-
-
 def _split_top(text: str, sep: str) -> list[str]:
     _, parts = _scan_yaml_quotes(text, stop_hash=False, sep=sep)
     return parts
-
-
 def _split_kv(text: str) -> tuple[str, str] | None:
     parts = _split_top(text, ":")
     for i in range(1, len(parts)):
@@ -251,8 +232,6 @@ def _split_kv(text: str) -> tuple[str, str] | None:
         if not rest or rest[0].isspace():
             return _unquote(key), rest.strip()
     return None
-
-
 def _unquote(raw: str) -> str:
     s = raw.strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] == "'":
@@ -268,8 +247,6 @@ def _unquote(raw: str) -> str:
     if s and s[0] in ("'", '"'):
         raise ValueError("unclosed quote")
     return s
-
-
 def _yaml_scalar(raw: str):
     s = raw.strip()
     if not s:
@@ -304,8 +281,6 @@ def _yaml_scalar(raw: str):
     if re.fullmatch(r"-?\d+\.\d+(?:[eE][+-]?\d+)?", s):
         return float(s)
     return s
-
-
 def _parse_yaml_lite(text: str):
     raw_lines = text.lstrip("\ufeff").splitlines()
     tokens: list[tuple[int, str, int]] = []
@@ -327,7 +302,6 @@ def _parse_yaml_lite(text: str):
                 if nxt.strip() and (len(nxt) - len(nxt.lstrip(" "))) <= indent:
                     break
                 r_idx += 1
-
     def read_block_scalar(idx: int, min_indent: int, chomp: str) -> tuple[str, int]:
         start_raw = (tokens[idx - 1][2] + 1) if idx > 0 else 0
         collected, base, end_raw = [], None, start_raw
@@ -349,7 +323,6 @@ def _parse_yaml_lite(text: str):
             collected.pop()
         rendered = [("" if ind is None else raw_line[base:]) for ind, raw_line in collected]
         return (" ".join(x.strip() or "" for x in rendered).strip() if chomp.startswith(">") else "\n".join(rendered)), idx
-
     def read_val(val_raw: str, idx: int, owner_indent: int, allow_same_seq: bool = False, block_indent: int | None = None):
         if val_raw in ("|", ">", "|-", ">-"):
             return read_block_scalar(idx, owner_indent if block_indent is None else block_indent, val_raw)
@@ -360,7 +333,6 @@ def _parse_yaml_lite(text: str):
             if nxt_ind > owner_indent or (allow_same_seq and nxt_ind == owner_indent and (nxt_txt == "-" or nxt_txt.startswith("- "))):
                 return parse_block(idx)
         return None, idx
-
     def parse_block(idx: int):
         base, txt, _ = tokens[idx]
         if txt == "-" or txt.startswith("- "):
@@ -400,15 +372,12 @@ def _parse_yaml_lite(text: str):
             idx += 1
             mapping[kv[0]], idx = read_val(kv[1], idx, base, allow_same_seq=True)
         return mapping, idx
-
     if not tokens:
         return {}
     doc, end = parse_block(0)
     if end != len(tokens):
         raise ValueError(f"unexpected indentation at {tokens[end][1]!r}")
     return doc
-
-
 def _iter_files(root, suffixes: tuple[str, ...], *, include_untracked: bool = False, names: tuple[str, ...] | None = None) -> list[str]:
     clean_env = {k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}}
     cmd = ["git", "-C", str(root), "ls-files"]
@@ -440,8 +409,6 @@ def _iter_files(root, suffixes: tuple[str, ...], *, include_untracked: bool = Fa
             continue
         out.append(n)
     return out
-
-
 def scan(root):
     out = []
     root_p = Path(root)
@@ -451,8 +418,6 @@ def scan(root):
         except (OSError, ValueError) as exc:
             out.append(f"{n}: unreadable JSON: {exc}")
     return out
-
-
 def audit_qa_tree(root):
     root_p = Path(root)
     if not root_p.is_dir():
@@ -514,8 +479,6 @@ def audit_qa_tree(root):
     lines += ["", f"stage gates audit: {len(files)} files, {len(stages)} stages, {len(gaps)} flagged"]
     report = {"root": str(root_p), "files": files, "stages": stages, "gaps": gaps, "errors": errors}
     return report, "\n".join(lines) + "\n"
-
-
 def workflow_declaration_problems(root=None, *, workflow: str | None = None, spec_path: str | Path | None = None) -> list[str]:
     if root is not None and (not isinstance(root, (str, Path)) or "\x00" in str(root)):
         return ["stage-gates: project_root must be a valid path"]
@@ -580,8 +543,6 @@ def workflow_declaration_problems(root=None, *, workflow: str | None = None, spe
             continue
         out.extend(f"stage-gates: {rel}: {m}" for m in validate(spec))
     return out
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -629,7 +590,5 @@ def main(argv=None):
     s = rep["stopped"]
     print(f"stage gates: pass ({len(rep['results'])} gates)" if not s else f"stage gates: STOP at stage {s['stage']}, gate {s['gate']} ({s['status']}). Fix: {s['fix_hint']}", file=sys.stderr if s else sys.stdout)
     return 0 if not s else 3 if s["status"] == "manual" else 2
-
-
 if __name__ == "__main__":
     sys.exit(main())

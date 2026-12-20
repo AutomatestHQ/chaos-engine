@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Probe host RAM, optional GPU memory, and OS. Recommend a size class or refuse."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -10,15 +8,12 @@ import platform
 import subprocess  # nosec B404 - only a fixed local GPU query is used.
 import sys
 from pathlib import Path
-
 GIB = 1024 ** 3
 REFUSE_RAM_GIB = 8
 MEDIUM_RAM_GIB = 16
 LARGE_RAM_GIB = 32
 MEDIUM_GPU_GIB = 4
 LARGE_GPU_GIB = 8
-
-
 def classify(ram_bytes: int, gpu_bytes: int | None, os_name: str) -> dict:
     """Return a size-class recommendation from measured or injected hardware."""
     ram_gib = ram_bytes / GIB
@@ -42,13 +37,10 @@ def classify(ram_bytes: int, gpu_bytes: int | None, os_name: str) -> dict:
         "recommendation": recommendation,
         "reason": reason,
     }
-
-
 def _ram_bytes() -> int:
     system = platform.system()
     if system == "Windows":
         import ctypes
-
         class MemoryStatusEx(ctypes.Structure):
             _fields_ = [
                 ("dwLength", ctypes.c_ulong),
@@ -61,7 +53,6 @@ def _ram_bytes() -> int:
                 ("ullAvailVirtual", ctypes.c_ulonglong),
                 ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
             ]
-
         status = MemoryStatusEx()
         status.dwLength = ctypes.sizeof(status)
         if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
@@ -82,8 +73,6 @@ def _ram_bytes() -> int:
         )
         return int(output.stdout.strip())
     raise OSError(f"unsupported OS for RAM probe: {system}")
-
-
 def _gpu_bytes() -> int | None:
     try:
         output = subprocess.run(  # nosec B603 B607 - fixed nvidia-smi query.
@@ -107,20 +96,14 @@ def _gpu_bytes() -> int | None:
     if not totals:
         return None
     return int(max(totals))
-
-
 def probe() -> dict:
     """Measure this host and classify it."""
     return classify(_ram_bytes(), _gpu_bytes(), platform.system())
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args(argv)
     json.dump(probe(), sys.stdout, indent=2)
     sys.stdout.write(os.linesep)
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

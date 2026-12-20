@@ -1,9 +1,7 @@
 """INV-03 symbol-hash leases, 6-stage merge-tree pre-flight, ancestry lock, gotcha harvest."""
 from __future__ import annotations
-
 import argparse, ast, datetime as dt, hashlib, json, os, re, shutil, subprocess, sys  # nosec B404
 from pathlib import Path
-
 SCHEMA_VERSION = 1
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _GIT_KEEP = frozenset({"GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
@@ -15,15 +13,11 @@ _DECL = {
     "go": re.compile(r"^(func|type)\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)", re.M),
     "rs": re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?(fn|struct|enum|trait|type)\s+([A-Za-z_]\w*)", re.M),
 }
-
-
 def _safe_ref(ref: str) -> str:
     r = str(ref or "").strip()
     if not r or r.startswith("-") or not _GIT_REF_OK.fullmatch(r):
         raise ValueError(f"invalid git ref: {ref!r}")
     return r
-
-
 def _sub(cmd: list[str], cwd: Path, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in _GIT_KEEP}
     try:
@@ -32,19 +26,13 @@ def _sub(cmd: list[str], cwd: Path, timeout: int = 30) -> subprocess.CompletedPr
         return subprocess.CompletedProcess(cmd, 124, "", str(exc))
     except OSError as exc:
         return subprocess.CompletedProcess(cmd, 127, "", str(exc))
-
-
 def run_git(cwd: Path, *args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     g = shutil.which("git")
     return _sub([g, *args], Path(cwd), timeout) if g else subprocess.CompletedProcess(["git", *args], 127, "", "git not found")
-
-
 def _h(s: str) -> str: return hashlib.sha256(s.encode("utf-8", errors="replace")).hexdigest()
 def _norm(p: str) -> str: return p.replace("\\", "/").lstrip("./")
 def hash_symbol(salt: str, rel: str, kind: str, sym: str) -> str: return _h(f"{salt}\0{_norm(rel)}\0{kind}\0{sym}")
 def hash_path(salt: str, rel: str) -> str: return _h(f"{salt}\0{_norm(rel)}")
-
-
 def _bodies(rel: str, src: str) -> dict[tuple[str, str], str]:
     lang = _LANG.get(Path(rel).suffix.lower(), "")
     if not lang or not src: return {}
@@ -55,21 +43,13 @@ def _bodies(rel: str, src: str) -> dict[tuple[str, str], str]:
                 for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
     ms = list(_DECL[lang].finditer(src))
     return {(m.group(1), m.group(2)): _h(re.sub(r"\s+", " ", src[m.start():ms[i + 1].start() if i + 1 < len(ms) else len(src)]).strip()) for i, m in enumerate(ms)}
-
-
 def extract_symbols(rel: str, src: str) -> list[tuple[str, str]]: return sorted(_bodies(rel, src))
-
-
 def _changed_files(repo: Path, a: str, b: str) -> list[str]:
     r = run_git(repo, "diff", "--name-only", f"{a}..{b}")
     return sorted({_norm(x.strip()) for x in r.stdout.splitlines() if x.strip()}) if r.returncode == 0 else []
-
-
 def _changed_syms(repo: Path, a: str, b: str, rel: str) -> set[tuple[str, str]]:
     ba, bb = (_bodies(rel, r.stdout if r.returncode == 0 else "") for r in (run_git(repo, "show", f"{a}:{rel}"), run_git(repo, "show", f"{b}:{rel}")))
     return {k for k in ba.keys() | bb.keys() if ba.get(k) != bb.get(k)}
-
-
 def build_lease_payload(repo: Path, base_ref: str, head_ref: str = "HEAD", *, repo_salt: str = "") -> dict:
     repo = Path(repo)
     br, hr = run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(base_ref)), run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(head_ref))
@@ -81,8 +61,6 @@ def build_lease_payload(repo: Path, base_ref: str, head_ref: str = "HEAD", *, re
     sh = sorted({hash_symbol(repo_salt, r, k, n) for r in touched for k, n in _changed_syms(repo, mb, head, r)})
     if not all(_HEX64.fullmatch(x) for x in fh + sh): raise RuntimeError("INV-03 digest check failed")
     return {"schema_version": SCHEMA_VERSION, "base_sha": base, "head_sha": head, "file_hashes": fh, "symbol_hashes": sh}
-
-
 def _conflicts(res: subprocess.CompletedProcess[str]) -> tuple[str, list[str]]:
     lines = [x.strip() for x in res.stdout.splitlines() if x.strip()]
     oid = lines[0] if lines else ""
@@ -92,8 +70,6 @@ def _conflicts(res: subprocess.CompletedProcess[str]) -> tuple[str, list[str]]:
         for ln in lines[1:]
         if (ln.startswith(("CONFLICT ", "Auto-merging ")) and " in " in ln) or ("\t" not in ln and " " not in ln and ("/" in ln or "." in ln))
     })
-
-
 def preflight_merge(repo: Path, worktree_head: str = "HEAD", target_ref: str = "main", *, repo_salt: str = "", verify_cmd: list[str] | None = None) -> dict:
     repo = Path(repo)
     hr, tr = run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(worktree_head)), run_git(repo, "rev-parse", "--verify", "--end-of-options", _safe_ref(target_ref))
@@ -121,8 +97,6 @@ def preflight_merge(repo: Path, worktree_head: str = "HEAD", target_ref: str = "
             "conflict_file_hashes": [hash_path(repo_salt, f) for f in cfiles], "collision_hashes": cols,
             "symbol_collision_count": len(cols), "auto_resolvable": auto_ok, "escalate_resolver": not auto_ok,
             "is_ancestor": anc, "verify_rc": vrc, "stages": stages}
-
-
 def check_cleanup_allowed(repo: Path, worktree_path: Path, target_branch: str = "main", *, remote_authorized: bool | None = None) -> tuple[bool, str, str]:
     repo_p, wt = Path(repo), Path(worktree_path)
     if wt.is_symlink() or not wt.is_dir(): return False, "worktree-missing-or-symlink", ""
@@ -137,8 +111,6 @@ def check_cleanup_allowed(repo: Path, worktree_path: Path, target_branch: str = 
     if st.returncode != 0: return False, "status-failed", head
     if st.stdout.strip(): return False, "dirty-worktree", head
     return (False, "remote-receipt-missing", head) if remote_authorized is False else (True, "ok", head)
-
-
 def cleanup_worktree(repo: Path, worktree_path: Path, target_branch: str = "main", *, remote_authorized: bool | None = None) -> dict:
     repo, wt = Path(repo), Path(worktree_path)
     ok, reason, head = check_cleanup_allowed(repo, wt, target_branch, remote_authorized=remote_authorized)
@@ -147,8 +119,6 @@ def cleanup_worktree(repo: Path, worktree_path: Path, target_branch: str = "main
     if res.returncode != 0: return {"ok": False, "reason": res.stderr.strip() or "remove-failed", "head_sha": head, "removed": False}
     run_git(repo, "worktree", "prune")
     return {"ok": True, "reason": "ok", "head_sha": head, "removed": True}
-
-
 def harvest_gotcha(reason: str, *, symbols: list[str] | None = None, conflict_files: list[str] | None = None, strike_count: int = 2, repo_salt: str = "", out_path: Path | None = None) -> dict:
     summary = re.sub(r"\s+", " ", str(reason)).strip()[:240]
     sh = sorted({hash_symbol(repo_salt, "*", "symbol", s) for s in (symbols or []) if s})
@@ -160,8 +130,6 @@ def harvest_gotcha(reason: str, *, symbols: list[str] | None = None, conflict_fi
         t = Path(out_path); t.parent.mkdir(parents=True, exist_ok=True)
         with t.open("a", encoding="utf-8", errors="replace") as f: f.write(json.dumps(cap, sort_keys=True) + "\n")
     return cap
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tool.py worktree")
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -181,7 +149,5 @@ def main(argv: list[str] | None = None) -> int:
     if a.out and a.cmd != "harvest": Path(a.out).write_text(txt + "\n", encoding="utf-8")
     print(txt)
     return 0 if a.cmd in ("lease", "harvest") or res.get("ok") else 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

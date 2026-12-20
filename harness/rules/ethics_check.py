@@ -5,15 +5,12 @@ The receipt is the log: counterpart, decision, and live_feed only. This tool
 reads it and does not persist a copy, and it rejects quiz text. Telemetry is
 a separate enum-and-hash line, not a second receipt.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -23,14 +20,11 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 COUNTERPARTS = frozenset({"ai-accepted", "person-only", "unclear"})
 DECISIONS = frozenset({"allow", "decline", "alternative"})
 RECEIPT_KEYS = frozenset({"counterpart", "decision", "live_feed"})
 MAX_RECEIPT_BYTES = 1024
 DEFAULT_RECEIPT = Path(".chaos-engine-state") / "ethics-receipt.json"
-
 # Fixture-backed shapes. Not a web denylist. The word "exam" alone is not a shape.
 # A safe marker does not hide a shape. A # comment does not run.
 ASSESSMENT_SHAPES = (
@@ -69,8 +63,6 @@ TELEMETRY_KEYS = frozenset({
     "session_id",
     "timestamp",
 })
-
-
 def _validate(data: object) -> dict:
     if not isinstance(data, dict):
         raise ValueError("receipt must be a JSON object")
@@ -86,15 +78,11 @@ def _validate(data: object) -> dict:
     if not isinstance(live_feed, bool):
         raise ValueError("live_feed must be a bool")
     return {"counterpart": counterpart, "decision": decision, "live_feed": live_feed}
-
-
 def load_receipt(path: Path) -> dict:
     """Read one receipt. Refuse oversized files so quiz text cannot hide here."""
     if path.stat().st_size > MAX_RECEIPT_BYTES:
         raise ValueError("receipt is too large")
     return _validate(json.loads(path.read_text(encoding="utf-8")))
-
-
 def exit_code(receipt: dict) -> int:
     """0 for allow and for alternative. 2 for a person-only submit, a decline, or a live feed."""
     if receipt["live_feed"]:
@@ -104,8 +92,6 @@ def exit_code(receipt: dict) -> int:
     if receipt["decision"] == "decline":
         return 2
     return 0
-
-
 def _blob(commands: tuple[str, ...], tool_input: object) -> str:
     parts = [command for command in commands if command]
     if isinstance(tool_input, dict):
@@ -116,8 +102,6 @@ def _blob(commands: tuple[str, ...], tool_input: object) -> str:
     elif isinstance(tool_input, str) and tool_input.strip():
         parts.append(tool_input)
     return "\n".join(parts)
-
-
 def _odd_backslash_run(text: str, index: int) -> bool:
     """True when an odd run of backslashes immediately precedes index."""
     slashes = 0
@@ -126,8 +110,6 @@ def _odd_backslash_run(text: str, index: int) -> bool:
         slashes += 1
         look -= 1
     return slashes % 2 == 1
-
-
 def _without_unquoted_comment(text: str) -> str:
     """Drop a # comment through end of line. A hash inside quotes stays.
 
@@ -173,23 +155,17 @@ def _without_unquoted_comment(text: str) -> str:
         kept.append(char)
         index += 1
     return "".join(kept)
-
-
 def matches_assessment(text: str) -> bool:
     """True when operative text contains a shape. A safe marker never hides one."""
     if not SAFE_MARKERS:
         raise ValueError("SAFE_MARKERS empty")
     folded = _without_unquoted_comment(text).casefold()
     return any(shape in folded for shape in ASSESSMENT_SHAPES)
-
-
 def read_receipt_or_none(path: Path) -> dict | None:
     try:
         return load_receipt(path)
     except (OSError, ValueError, json.JSONDecodeError):
         return None
-
-
 def blocks_submit(receipt: dict | None) -> bool:
     """True when the receipt is missing, person-only, unclear, or a live feed."""
     if receipt is None:
@@ -201,8 +177,6 @@ def blocks_submit(receipt: dict | None) -> bool:
     if receipt["decision"] != "allow":
         return True
     return False
-
-
 def _client_name_scrub():
     cached = getattr(_client_name_scrub, "module", None)
     if cached is not None:
@@ -213,8 +187,6 @@ def _client_name_scrub():
     module = _ce_load_module("chaos_engine_client_name_scrub", path)
     _client_name_scrub.module = module
     return module
-
-
 def _telemetry_record(
     receipt: dict | None,
     outcome: str,
@@ -235,8 +207,6 @@ def _telemetry_record(
     if not enums and outcome not in {"allow", "deny"}:
         return {}
     return {key: record[key] for key in TELEMETRY_KEYS if key in record}
-
-
 def _append_ethics_telemetry(cwd: Path | None, record: dict | None) -> None:
     """Enums and hashes only. A denylist hit writes nothing."""
     if not isinstance(record, dict) or not record:
@@ -259,8 +229,6 @@ def _append_ethics_telemetry(cwd: Path | None, record: dict | None) -> None:
             handle.write(text + "\n")
     except OSError:
         return
-
-
 def assessment_block_reason(
     commands: tuple[str, ...],
     tool_input: object,
@@ -289,8 +257,6 @@ def assessment_block_reason(
     if blocked:
         return DENY_REASON
     return None
-
-
 def main(arguments: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if arguments is None else arguments)
     path = Path(args[0]) if args else Path.cwd() / DEFAULT_RECEIPT
@@ -309,7 +275,5 @@ def main(arguments: list[str] | None = None) -> int:
         return code
     print(f"ethics-check: {receipt['decision']}")
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """Content-free identity audit log, circuit breaker, notices, and 4.5 formatter (#809)."""
-
 from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 import json
 import os
 from pathlib import Path
 import re
 import time
-
 HOURLY_NOTICE = "host sent no session id; lifecycle gates OFF; stateless guards ON; run doctor"
 AUDIT_FILENAME = "identity-health.jsonl"
 POLICY_STATE_FILENAME = "identity-policy.json"
@@ -18,7 +15,6 @@ CIRCUIT_BREAKER_WINDOW_SECONDS = 60
 DOCTOR_FAIL_THRESHOLD = 3
 DOCTOR_FAIL_WINDOW_SECONDS = 3600
 MESSAGE_MAX_BYTES = 1024
-
 _HOST_HOOK_FILES_DISPLAY = {
     "claude": "~/.claude/settings.json",
     "codex": "~/.codex/hooks.json",
@@ -32,16 +28,12 @@ _HOST_HOOK_FILES_DISPLAY = {
     "openbot": "host hook config",
 }
 _INSTRUCTION_ONLY_FALLBACK = frozenset({"grok-bot", "openbot"})
-
 _NON_SESSION_HEALTH_EVENTS = frozenset({"HooksCLI", "UserUninstall"})
-
 _HOST_ENV_LABELS = {
     "codex": "CODEX_THREAD_ID",
     "grok": "GROK_SESSION_ID",
     "opencode": "OPENCODE_SESSION_ID",
 }
-
-
 def append_health_event(
     *,
     state_root: Path,
@@ -82,8 +74,6 @@ def append_health_event(
             handle.write(json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n")
     except OSError:
         return
-
-
 def _read_health_records(state_root: Path, max_lines: int = 2000) -> list[dict[str, object]]:
     path = state_root / AUDIT_FILENAME
     if max_lines <= 0 or not path.is_file() or path.is_symlink():
@@ -116,8 +106,6 @@ def _read_health_records(state_root: Path, max_lines: int = 2000) -> list[dict[s
         if isinstance(obj, dict):
             out.append(obj)
     return out
-
-
 def read_policy_state(state_root: Path) -> dict[str, object]:
     path = state_root / POLICY_STATE_FILENAME
     if not path.is_file() or path.is_symlink():
@@ -130,8 +118,6 @@ def read_policy_state(state_root: Path) -> dict[str, object]:
         return {"schemaVersion": 1, "hosts": {}}
     hosts = doc.get("hosts")
     return {"schemaVersion": 1, "hosts": dict(hosts) if isinstance(hosts, dict) else {}}
-
-
 def _write_policy_state(state_root: Path, state: dict[str, object]) -> None:
     path = state_root / POLICY_STATE_FILENAME
     try:
@@ -141,8 +127,6 @@ def _write_policy_state(state_root: Path, state: dict[str, object]) -> None:
         tmp.replace(path)
     except OSError:
         return
-
-
 def reset_circuit_breaker(state_root: Path, host: str) -> None:
     norm = host.strip().lower()
     state = read_policy_state(state_root)
@@ -150,8 +134,6 @@ def reset_circuit_breaker(state_root: Path, host: str) -> None:
     if isinstance(hosts, dict) and norm in hosts:
         del hosts[norm]
         _write_policy_state(state_root, state)
-
-
 def clear_expired_circuit_breakers(
     state_root: Path,
     host: str | None = None,
@@ -181,8 +163,6 @@ def clear_expired_circuit_breakers(
     if cleared:
         _write_policy_state(state_root, state)
     return cleared
-
-
 def effective_identity_policy(
     *,
     host: str,
@@ -217,8 +197,6 @@ def effective_identity_policy(
     if reliability is not None:
         return "strict" if reliability == "verified" else "degrade"
     return "strict"
-
-
 def maybe_trip_circuit_breaker(
     *,
     state_root: Path,
@@ -266,8 +244,6 @@ def maybe_trip_circuit_breaker(
         now=ts,
     )
     return True
-
-
 def should_emit_hourly_notice(
     state_root: Path,
     host: str,
@@ -292,8 +268,6 @@ def should_emit_hourly_notice(
         except OSError:
             pass
     return True
-
-
 def format_gate_block_message(
     *,
     gate: str,
@@ -308,7 +282,6 @@ def format_gate_block_message(
     env_label = _HOST_ENV_LABELS.get(norm, "GROK_SESSION_ID")
     hf = hook_file or _HOST_HOOK_FILES_DISPLAY.get(norm, "host hook config")
     dd = data_dir or "~/.local/share/chaos-engine"
-
     def _render(py_s: str, tool_s: str, hf_s: str, dd_s: str) -> str:
         return (
             f"ChaosEngine blocked this action (CE_SESSION_REQUIRED_FOR_GATE, gate={gate}).\n"
@@ -317,7 +290,6 @@ def format_gate_block_message(
             f"Fix: `{py_s} {tool_s} doctor --host {norm}`, or `{py_s} {tool_s} hooks disable --host {norm}` (undo: `hooks enable`).\n"
             f"If every command is blocked: remove this host's ChaosEngine entries from {hf_s}, or create {dd_s}/hooks.disabled.{norm}, from any editor or terminal outside the agent."
         )
-
     msg = _render(python_bin, tool_path, hf, dd)
     if len(msg.encode("utf-8")) <= MESSAGE_MAX_BYTES:
         return msg
@@ -326,8 +298,6 @@ def format_gate_block_message(
     if len(encoded) > MESSAGE_MAX_BYTES:
         msg = encoded[: MESSAGE_MAX_BYTES - 3].decode("utf-8", errors="ignore") + "..."
     return msg
-
-
 def _load_host_manifest(manifest_path: Path | None = None) -> dict[str, dict[str, object]]:
     """Return host id -> {'hooks': list, 'identity': dict} from host-adapter.v1.json."""
     path = manifest_path or (Path(__file__).resolve().parents[1] / "schemas" / "host-adapter.v1.json")
@@ -354,8 +324,6 @@ def _load_host_manifest(manifest_path: Path | None = None) -> dict[str, dict[str
         }
         for h in _HOST_HOOK_FILES_DISPLAY
     }
-
-
 def summarize_host_health(
     state_root: Path,
     host: str,
@@ -416,7 +384,6 @@ def summarize_host_health(
                 continue
             recent_weak += 1
             last_weak_idx = idx
-
     if recent_denies >= DOCTOR_FAIL_THRESHOLD:
         state = "recovery-required"
     elif recent_weak > 0 and not (last_strong_idx > last_weak_idx and recent_denies == 0):
@@ -425,7 +392,6 @@ def summarize_host_health(
         state = "healthy"
     else:
         state = "unknown"
-
     return {
         "host": norm,
         "state": state,
@@ -436,8 +402,6 @@ def summarize_host_health(
         "recentDenies": recent_denies,
         "lastDeny": last_deny,
     }
-
-
 def build_identity_components(
     *,
     state_root: Path,

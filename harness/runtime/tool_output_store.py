@@ -17,9 +17,7 @@ does not fit the budget is omitted, and the preview then keeps one pointer.
 ``output-purge`` asks delete-check before it unlinks the database. A refusal
 leaves the file in place.
 """
-
 from __future__ import annotations
-
 import contextlib
 import runpy
 import shlex
@@ -27,18 +25,13 @@ import sqlite3
 import sys
 import time
 from pathlib import Path
-
 TRIGGER_BYTES = 32768
 DUMP_TRIGGER_BYTES = 8192
 DUMP_SUFFIXES = (".xml", ".html", ".log", ".har")
 BUDGETS = {"ultra-lean": 1024, "balanced": 4096, "deep": 8192}
 _LOADED: dict[str, dict] = {}
-
-
 def db_path(project: Path) -> Path:
     return project.resolve() / ".chaos-engine-state" / "tool-output" / "output.db"
-
-
 def has_row(project: Path | None = None) -> bool:
     """True when the store file exists and has a row. Does not create the file."""
     path = db_path(project or Path.cwd())
@@ -51,14 +44,10 @@ def has_row(project: Path | None = None) -> bool:
     except sqlite3.Error:
         return False
     return row is not None
-
-
 def trigger_for(name: str) -> int:
     if Path(name).suffix.lower() in DUMP_SUFFIXES:
         return DUMP_TRIGGER_BYTES
     return TRIGGER_BYTES
-
-
 def _module(filename: str) -> dict:
     loaded = _LOADED.get(filename)
     if loaded is None:
@@ -66,8 +55,6 @@ def _module(filename: str) -> dict:
         loaded = runpy.run_path(str(path), run_name="_ce_" + filename.removesuffix(".py"))
         _LOADED[filename] = loaded
     return loaded
-
-
 def secret_labels(text: str) -> list[str]:
     """Labels from secret_guard, never the secret value itself."""
     return list(
@@ -75,8 +62,6 @@ def secret_labels(text: str) -> list[str]:
             "tool-output.txt", text.encode("utf-8"), set(), []
         )
     )
-
-
 def _receipt(text: str, labels: list[str]) -> str:
     listed = ", ".join(labels) if labels else "secret-shaped"
     return (
@@ -84,8 +69,6 @@ def _receipt(text: str, labels: list[str]) -> str:
         f"findings: {listed}\n"
         f"bytes: {len(text.encode('utf-8'))}\n"
     )
-
-
 def fts5_available() -> bool:
     """True when this sqlite build can create an FTS5 table. Otherwise LIKE."""
     with contextlib.closing(sqlite3.connect(":memory:")) as probe:
@@ -94,8 +77,6 @@ def fts5_available() -> bool:
             return True
         except sqlite3.OperationalError:
             return False
-
-
 def connect(project: Path) -> sqlite3.Connection:
     path = db_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -116,15 +97,11 @@ def connect(project: Path) -> sqlite3.Connection:
         conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS outputs_fts USING fts5(body)")
     conn.commit()
     return conn
-
-
 def _engine(conn: sqlite3.Connection) -> str:
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='outputs_fts'"
     ).fetchone()
     return "fts5" if row else "like"
-
-
 def store_text(text: str, *, name: str, project: Path | None = None, redacted: bool = False) -> tuple[int, str]:
     """Persist text. A secret-shaped body is replaced with a redaction receipt."""
     labels = [] if redacted else secret_labels(text)
@@ -149,16 +126,12 @@ def store_text(text: str, *, name: str, project: Path | None = None, redacted: b
         raise
     finally:
         conn.close()
-
-
 def index_if_over_trigger(text: str, *, name: str = "tool-output.txt", project: Path | None = None) -> int | None:
     """Store text only when it is over the trigger. Return the row id or None."""
     if len(text.encode("utf-8")) <= trigger_for(name):
         return None
     row_id, _stored = store_text(text, name=name, project=project)
     return row_id
-
-
 def _boundary(text: str, index: int) -> bool:
     nxt = index + 1
     if nxt >= len(text):
@@ -166,15 +139,11 @@ def _boundary(text: str, index: int) -> bool:
     if text[nxt].isdigit():
         return False
     return text[nxt].isspace()
-
-
 def _frame_line(line: str) -> bool:
     stripped = line.strip()
     if stripped.startswith('File "') and '", line ' in stripped and ", in " in stripped:
         return True
     return stripped.startswith("at ") and "(" in stripped and stripped.endswith(")")
-
-
 def _traceback_end(text: str, start: int) -> int:
     newline = text.find("\n", start)
     if newline < 0:
@@ -190,8 +159,6 @@ def _traceback_end(text: str, start: int) -> int:
             continue
         return index
     return index
-
-
 def _sentence_end(text: str, start: int) -> int:
     index = start
     size = len(text)
@@ -210,8 +177,6 @@ def _sentence_end(text: str, start: int) -> int:
             return max(index, start + 1)
         index += 1
     return size
-
-
 def units(text: str) -> list[str]:
     """Sentences, fenced blocks, and stack frames. Never a partial unit."""
     parts: list[str] = []
@@ -244,8 +209,6 @@ def units(text: str) -> list[str]:
         parts.append(text[index:end])
         index = end
     return parts
-
-
 def build_preview(text: str, budget: int, pointer: str) -> str:
     """Fit whole units into ``budget`` bytes. Omit the rest and keep one pointer."""
     pointer_size = len(pointer.encode("utf-8"))
@@ -262,8 +225,6 @@ def build_preview(text: str, budget: int, pointer: str) -> str:
             continue
         return "".join(kept) + pointer
     return "".join(kept)
-
-
 def replacement_preview(
     text: str,
     *,
@@ -282,8 +243,6 @@ def replacement_preview(
         return build_preview(text, limit, f" [tool-output id={row_id}]")
     except (sqlite3.Error, OSError):
         return text
-
-
 def compact_head_preview(
     text: str,
     *,
@@ -306,13 +265,9 @@ def compact_head_preview(
         return f"{head}\n[tool-output id={row_id} db={store_db} retrieve: tool.py output-resume {row_id}]"
     except (sqlite3.Error, OSError):
         return "\n".join(lines[:max_head_lines])
-
-
 def _project(flags: dict[str, str]) -> Path:
     raw = flags.get("project")
     return Path(raw).resolve() if raw else Path.cwd().resolve()
-
-
 def _flags(arguments: list[str]) -> tuple[dict[str, str], list[str]] | str:
     flags: dict[str, str] = {}
     rest: list[str] = []
@@ -330,8 +285,6 @@ def _flags(arguments: list[str]) -> tuple[dict[str, str], list[str]] | str:
     if flags.get("budget") and flags["budget"] not in BUDGETS:
         return "budget must be ultra-lean, balanced, or deep"
     return flags, rest
-
-
 def _matching_lines(body: str, query: str) -> list[str]:
     lines = body.splitlines()
     direct = [line for line in lines if query in line]
@@ -341,13 +294,9 @@ def _matching_lines(body: str, query: str) -> list[str]:
     if not tokens:
         return []
     return [line for line in lines if all(token in line for token in tokens)]
-
-
 def _like_pattern(query: str) -> str:
     escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
-
-
 def _search_rows(conn: sqlite3.Connection, query: str) -> list[tuple[int, str]]:
     if _engine(conn) == "fts5":
         phrase = '"' + query.replace('"', '""') + '"'
@@ -368,8 +317,6 @@ def _search_rows(conn: sqlite3.Connection, query: str) -> list[tuple[int, str]]:
             (_like_pattern(query),),
         )
     )
-
-
 def _open(project: Path) -> sqlite3.Connection:
     path = db_path(project)
     if not path.is_file():
@@ -377,8 +324,6 @@ def _open(project: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=5)
     conn.execute("PRAGMA busy_timeout=5000")
     return conn
-
-
 def _cmd_search(project: Path, query: str) -> int:
     try:
         conn = _open(project)
@@ -398,8 +343,6 @@ def _cmd_search(project: Path, query: str) -> int:
         print("output-search: no match", file=sys.stderr)
         return 1
     return 0
-
-
 def _cmd_resume(project: Path, raw_id: str) -> int:
     try:
         row_id = int(raw_id)
@@ -420,8 +363,6 @@ def _cmd_resume(project: Path, raw_id: str) -> int:
         return 1
     sys.stdout.write(row[0])
     return 0
-
-
 def _cmd_stats(project: Path) -> int:
     path = db_path(project)
     if not path.is_file():
@@ -445,8 +386,6 @@ def _cmd_stats(project: Path) -> int:
     print(f"bytes: {total}")
     print(f"redacted: {redacted}")
     return 0
-
-
 def _cmd_purge(project: Path) -> int:
     path = db_path(project)
     targets = [item for item in (path, Path(str(path) + "-wal"), Path(str(path) + "-shm")) if item.exists()]
@@ -463,8 +402,6 @@ def _cmd_purge(project: Path) -> int:
         item.unlink()
     print("output-purge: removed")
     return 0
-
-
 def main(arguments: list[str] | None = None, tool: str | None = None) -> int:
     """Dispatch one output-* verb. ``tool`` is the tool.py verb name."""
     arguments = list(sys.argv[1:] if arguments is None else arguments)
@@ -497,7 +434,5 @@ def main(arguments: list[str] | None = None, tool: str | None = None) -> int:
         file=sys.stderr,
     )
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -6,9 +6,7 @@ The embedder in that file is the palace identity (MiniLM unless the drawers
 were built with another model). This module never switches a palace onto
 EmbeddingGemma 2 and never downloads a model.
 """
-
 from __future__ import annotations
-
 import ast
 import json
 import os
@@ -18,21 +16,16 @@ import stat
 import threading
 import time
 from pathlib import Path
-
 PALACE_EMBEDDERS = frozenset(
     {"minilm", "embeddinggemma", "embeddinggemma2", "openai-compat"}
 )
 _DRAWERS_KEY = "embedder_model:mempalace_drawers"
-
-
 def mempalace_project_config_dir(cwd: Path) -> Path:
     """Directory retrieve exports as ``MEMPALACE_CONFIG_DIR``."""
     common = resolve_common_dir(cwd)
     if common is not None:
         return common / "chaos-engine" / "mempalace-config"
     return Path(cwd).resolve() / "chaos-engine" / "mempalace-config"
-
-
 def palace_embedder_identity(palace: Path) -> str | None:
     """Embedder recorded on the drawers collection, or None when it is absent."""
     database = Path(palace) / "sqlite_exact.sqlite3"
@@ -60,16 +53,12 @@ def palace_embedder_identity(palace: Path) -> str | None:
     if chosen not in PALACE_EMBEDDERS:
         return None
     return chosen
-
-
 def _read_config(path: Path) -> dict[str, object]:
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         return {}
     return loaded if isinstance(loaded, dict) else {}
-
-
 def ensure_mempalace_project_config(cwd: Path) -> dict[str, object]:
     """Write backend and embedder so they match the palace. Palace identity wins.
 
@@ -94,8 +83,6 @@ def ensure_mempalace_project_config(cwd: Path) -> dict[str, object]:
     temporary.write_text(json.dumps(updated, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, path)
     return {"status": "aligned", "embeddingModel": identity, "wrote": True}
-
-
 def mempalace_config_gap(cwd: Path) -> str | None:
     """``missing`` or ``disagree`` when the project config does not match the palace.
 
@@ -113,17 +100,11 @@ def mempalace_config_gap(cwd: Path) -> str | None:
     if backend != resolve_palace_backend(cwd) or model != identity:
         return "disagree"
     return None
-
-
 _LOOPBACK_BINDS = frozenset({"127.0.0.1", "::1", "localhost"})
 _PUBLIC_BINDS = frozenset({"0.0.0.0", "::", "*"})
-
-
 def brain_config_path(home: Path) -> Path:
     """User brain config. Absent means the node is off."""
     return Path(home) / ".config" / "chaos-engine" / "brain.json"
-
-
 def _brain_word(document: object) -> str:
     if not isinstance(document, dict):
         return "error"
@@ -136,8 +117,6 @@ def _brain_word(document: object) -> str:
     if not host or host in _PUBLIC_BINDS:
         return "error"
     return "remote"
-
-
 def brain_status(home: Path | None = None) -> str:
     """Print ``off``, ``local``, ``remote``, or ``error``. No socket when unconfigured."""
     root = _user_home() if home is None else Path(home)
@@ -153,8 +132,6 @@ def brain_status(home: Path | None = None) -> str:
     word = _brain_word(document)
     print(word)
     return word
-
-
 def _loopback_bind(host: str) -> str:
     text = str(host or "").strip().lower()
     if text == "localhost":
@@ -162,11 +139,8 @@ def _loopback_bind(host: str) -> str:
     if text not in {"127.0.0.1", "::1"}:
         raise ValueError("fact bank binds to localhost only")
     return text
-
-
 class FactBank:
     """One in-process fact bank bound to a loopback address."""
-
     def __init__(self, host: str, port: int) -> None:
         family = socket.AF_INET6 if host == "::1" else socket.AF_INET
         self._server = socket.socket(family, socket.SOCK_STREAM)
@@ -186,7 +160,6 @@ class FactBank:
         self._server.settimeout(0.2)
         self._thread = threading.Thread(target=self._accept, name="fact-bank", daemon=True)
         self._thread.start()
-
     def close(self) -> None:
         self._closed = True
         try:
@@ -194,7 +167,6 @@ class FactBank:
         except OSError:
             pass
         self._thread.join(timeout=2)
-
     def _accept(self) -> None:
         while not self._closed:
             try:
@@ -207,7 +179,6 @@ class FactBank:
                 pass
             finally:
                 conn.close()
-
     def _handle(self, conn: socket.socket) -> None:
         conn.settimeout(2)
         data = b""
@@ -228,7 +199,6 @@ class FactBank:
             return
         response = self._dispatch(request)
         conn.sendall((json.dumps(response, separators=(",", ":")) + "\n").encode("utf-8"))
-
     def _dispatch(self, request: dict[str, object]) -> dict[str, object]:
         project = str(request.get("project") or "")
         if request.get("op") == "save":
@@ -260,13 +230,9 @@ class FactBank:
                 hits.append(row)
             return {"ok": True, "hits": hits}
         return {"ok": False}
-
-
 def serve_fact_bank(host: str = "127.0.0.1", port: int = 0) -> FactBank:
     """Listen on loopback only. ``0.0.0.0`` and other public hosts are refused."""
     return FactBank(_loopback_bind(host), port)
-
-
 def _fact_call(bank: FactBank, payload: dict[str, object]) -> dict[str, object]:
     sock = socket.create_connection((bank.host, bank.port), timeout=2)
     try:
@@ -284,8 +250,6 @@ def _fact_call(bank: FactBank, payload: dict[str, object]) -> dict[str, object]:
     if not isinstance(document, dict):
         raise RuntimeError("fact bank returned a non-object")
     return document
-
-
 def fact_save(bank: FactBank, project: Path, scope: str, text: str) -> None:
     response = _fact_call(bank, {
         "op": "save",
@@ -295,8 +259,6 @@ def fact_save(bank: FactBank, project: Path, scope: str, text: str) -> None:
     })
     if not response.get("ok"):
         raise RuntimeError("fact save failed")
-
-
 def fact_retrieve(
     bank: FactBank, project: Path, query: str, scope: str | None = None,
 ) -> list[dict[str, str]]:
@@ -313,8 +275,6 @@ def fact_retrieve(
     if not response.get("ok") or not isinstance(hits, list):
         raise RuntimeError("fact retrieve failed")
     return hits
-
-
 def graph_edges(cwd: Path) -> list[dict[str, object]]:
     """Edges in this repository's Graphify graph. Other repositories are invisible."""
     path = resolve_graph_out(cwd) / "graph.json"
@@ -330,8 +290,6 @@ def graph_edges(cwd: Path) -> list[dict[str, object]]:
     if not isinstance(edges, list):
         return []
     return [edge for edge in edges if isinstance(edge, dict)]
-
-
 def write_graph_edge(cwd: Path, edge: dict[str, object]) -> None:
     """Append one edge atomically while preserving the full graph.json envelope."""
     out = resolve_graph_out(cwd)
@@ -361,8 +319,6 @@ def write_graph_edge(cwd: Path, edge: dict[str, object]) -> None:
     temporary = out / f".graph.json.{os.getpid()}.tmp"
     temporary.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, path)
-
-
 def _init_knowledge_graph_db(palace: Path) -> Path:
     """Initialize full KG SQLite schema (nodes, triples, tunnels), indexes, WAL, and busy_timeout."""
     palace.mkdir(parents=True, exist_ok=True)
@@ -375,8 +331,6 @@ def _init_knowledge_graph_db(palace: Path) -> Path:
     finally:
         connection.close()
     return path
-
-
 def _open_refresh_log(cwd: Path, max_bytes: int = 256 * 1024):
     """Open bounded logs/stores-refresh.log under workspace state dir for background refresh output."""
     log_path = _stores_state_dir(cwd) / "logs" / "stores-refresh.log"
@@ -389,16 +343,12 @@ def _open_refresh_log(cwd: Path, max_bytes: int = 256 * 1024):
         return open(log_path, "ab")
     except OSError:
         return None
-
-
 _DELTA_CODE_DEF_RE = re.compile(
     r"^\s*(?:export\s+)?(?:public\s+|private\s+|protected\s+)?(?:async\s+)?(?:class|interface|struct|enum|trait|record|function|func|fn|def)\s+([A-Za-z_][A-Za-z0-9_]*)",
     re.MULTILINE,
 )
 _DELTA_MD_HEADING_RE = re.compile(r"^#{1,3}\s+(.+?)\s*$", re.MULTILINE)
 _DELTA_WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
-
-
 def _safe_delta_rel(root: Path, raw: object) -> str:
     rel = str(raw or "").strip().replace("\\", "/")
     while rel.startswith("./"):
@@ -417,8 +367,6 @@ def _safe_delta_rel(root: Path, raw: object) -> str:
     except OSError:
         return ""
     return rel
-
-
 def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
     """Build a lightweight AST/doc/code graph delta overlay for changed and deleted worktree files."""
     root, nodes, edges = Path(cwd).resolve(), [], []
@@ -482,8 +430,6 @@ def _write_worktree_graph_delta(cwd: Path, kept: list[str]) -> Path:
     tmp.write_text(json.dumps({"schemaVersion": 1, "updatedAt": int(time.time()), "files": safe_kept, "nodes": nodes, "edges": edges}, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, delta_path)
     return delta_path
-
-
 def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None = None) -> dict[str, object]:
     """Refresh diff-scoped Graphify delta & staleness metadata without requiring the graphify CLI."""
     root = Path(cwd).resolve()
@@ -505,8 +451,6 @@ def refresh_graph_staleness_metadata(cwd: Path, changed_paths: list[str] | None 
     tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, stale_path)
     return payload
-
-
 KMW_EXCLUDE_START = "# CHAOSENGINE-KMW:START"
 KMW_EXCLUDE_END = "# CHAOSENGINE-KMW:END"
 KMW_EXCLUDE_PATTERNS = (
@@ -524,8 +468,6 @@ _KMW_MEMORY_SCHEMAS = (
     "event.schema.json",
     "patch.schema.json",
 )
-
-
 def _is_protected_kmw_checkout(project: Path) -> bool:
     items = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
     if not items:
@@ -545,8 +487,6 @@ def _is_protected_kmw_checkout(project: Path) -> bool:
         if resolved == cand_resolved or cand_resolved in resolved.parents:
             return True
     return False
-
-
 def _is_kmw_link(path: Path) -> bool:
     try:
         if path.is_symlink():
@@ -556,8 +496,6 @@ def _is_kmw_link(path: Path) -> bool:
         return False
     except OSError:
         return True
-
-
 def _has_link_ancestor(path: Path, stop: Path) -> bool:
     cur = path
     stop_abs = Path(os.path.normpath(os.path.abspath(str(stop))))
@@ -567,8 +505,6 @@ def _has_link_ancestor(path: Path, stop: Path) -> bool:
         if Path(os.path.normpath(os.path.abspath(str(cur)))) == stop_abs or cur.parent == cur:
             return False
         cur = cur.parent
-
-
 def _resolve_kmw_git_roots(root: Path) -> tuple[Path | None, Path | None, str]:
     if "GIT_DIR" in os.environ or "GIT_WORK_TREE" in os.environ:
         return None, None, "git-env"
@@ -590,8 +526,6 @@ def _resolve_kmw_git_roots(root: Path) -> tuple[Path | None, Path | None, str]:
     if resolved == common_resolved or resolved.is_relative_to(common_resolved):
         return None, None, "bare"
     return wt_root, common_resolved, "ok"
-
-
 def _norm_exclude_entry(line: str) -> tuple[str, bool]:
     text = line.strip()
     if not text or text.startswith("#"):
@@ -600,8 +534,6 @@ def _norm_exclude_entry(line: str) -> tuple[str, bool]:
     if negated:
         text = text[1:].strip()
     return text.strip("/"), negated
-
-
 def _parse_marked_blocks(text: str, start: str, end: str) -> tuple[str, list[str], bool]:
     kept: list[str] = []
     inner: list[str] = []
@@ -626,8 +558,6 @@ def _parse_marked_blocks(text: str, start: str, end: str) -> tuple[str, list[str
     if in_block:
         return text, [], True
     return "".join(kept), inner, False
-
-
 def _atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     existing_mode: int | None = None
@@ -659,12 +589,8 @@ def _atomic_write_text(path: Path, text: str) -> None:
         except OSError:
             pass
         raise
-
-
 def _load_kmw_overlay_mod():
     return _ce_load_module("_ce_user_overlay_kmw", Path(__file__).resolve().with_name("user_overlay.py"))
-
-
 def ensure_kmw_exclude(
     project: Path,
     *,
@@ -723,8 +649,6 @@ def ensure_kmw_exclude(
         return {"status": "ok", "wrote": True, "path": str(excl), "added": missing}
     except OSError as exc:
         return {"status": "skipped", "reason": "readonly", "detail": str(exc)}
-
-
 def remove_kmw_exclude(project: Path) -> bool:
     """Remove only well-formed ``CHAOSENGINE-KMW`` blocks from local git ``info/exclude``."""
     proj = Path(project)
@@ -752,8 +676,6 @@ def remove_kmw_exclude(project: Path) -> bool:
     except (OSError, UnicodeError, ValueError) as exc:
         sys.stderr.write(f"warning: kmw exclude cleanup skipped: {exc}\n")
         return False
-
-
 def _ensure_kmw_kg(project: Path) -> dict[str, object]:
     try:
         for var in ("CHAOS_ENGINE_MEMPALACE", "SHA" + "FT_MEMPALACE"):
@@ -774,16 +696,12 @@ def _ensure_kmw_kg(project: Path) -> dict[str, object]:
         return {"status": "ok", "wrote": True, "path": str(kg_path)}
     except (OSError, sqlite3.Error, ImportError, RuntimeError, ValueError) as exc:
         return {"status": "skipped", "reason": "error", "detail": str(exc)}
-
-
 def _memory_schema_dir() -> Path | None:
     base = Path(__file__).resolve().parents[1]
     for cand in (base / "schemas" / "memory-v5", base / "assets" / "memory-v5"):
         if cand.is_dir() and all((cand / name).is_file() for name in _KMW_MEMORY_SCHEMAS):
             return cand
     return None
-
-
 def _ensure_kmw_memory_config(project: Path) -> dict[str, object]:
     mem_dir = project / ".memory"
     cfg = mem_dir / "config.json"
@@ -838,8 +756,6 @@ def _ensure_kmw_memory_config(project: Path) -> dict[str, object]:
             except OSError:
                 pass
         return {"status": "skipped", "reason": "readonly", "detail": str(exc)}
-
-
 def _ensure_kmw_wiki(project: Path, *, overlay_mod=None) -> dict[str, object]:
     try:
         raw_env = os.environ.get("CHAOS_ENGINE_USER_OVERLAY", "").strip()
@@ -865,8 +781,6 @@ def _ensure_kmw_wiki(project: Path, *, overlay_mod=None) -> dict[str, object]:
         return {"status": "ok", "wrote": index_path.is_file(), "path": str(index_path)}
     except (OSError, ImportError, RuntimeError, ValueError, TypeError) as exc:
         return {"status": "skipped", "reason": "error", "detail": str(exc)}
-
-
 def _is_tracked_adopter(wt_root: Path) -> bool:
     try:
         cm = _ce_load_module("_ce_consumer_kmw", Path(__file__).resolve().with_name("consumer_mode.py"))
@@ -882,8 +796,6 @@ def _is_tracked_adopter(wt_root: Path) -> bool:
         return "CHAOSENGINE-RUNTIME:START" in gi.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return False
-
-
 def ensure_kmw_bootstrap(
     project: Path,
     *,

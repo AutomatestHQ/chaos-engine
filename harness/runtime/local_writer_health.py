@@ -1,14 +1,9 @@
 """Local writer health gate. Fixture checks do no network (#576)."""
-
 from __future__ import annotations
-
-
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
-
-
 def _swap_fraction(value: object) -> float | None:
     number = _number(value)
     if number is None:
@@ -16,21 +11,15 @@ def _swap_fraction(value: object) -> float | None:
     if number > 1:
         return number / 100.0
     return number
-
-
 def _metric(value: object) -> str:
     number = _number(value)
     if number is None:
         return str(value)
     text = f"{number:.4f}".rstrip("0").rstrip(".")
     return text or "0"
-
-
 def _paid(metric: str) -> dict[str, str]:
     reason = f"local-degraded({metric})"
     return {"rung": "paid", "reason": reason, "log": f"rung=paid reason={reason}"}
-
-
 def select_rung(fixture: dict) -> dict[str, str]:
     """Paid when generation is under half the benchmark or swap free is under 10 percent.
 

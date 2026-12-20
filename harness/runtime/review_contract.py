@@ -4,10 +4,7 @@ A skipped refusal is text the old path refused and the new path allows.
 That case is a regression fail even when the brief does not name the text.
 Any other unnamed example is a residual and not a fail.
 """
-
 from __future__ import annotations
-
-
 def classify_unbound_example(
     *,
     old_refused: bool,

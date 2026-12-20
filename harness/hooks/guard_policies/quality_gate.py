@@ -1,22 +1,15 @@
 """Pure-stdlib test quality gate policy adapter for guard."""
-
 from __future__ import annotations
-
 from collections.abc import Mapping
 from pathlib import Path
-
 _G: dict = {}
 QUALITY_TOOLS = frozenset({"Write", "Edit", "apply_patch"})
 GAP_EXIT2_HOSTS = frozenset({"copilot", "cursor", "opencode"})
-
-
 def quality_tool_name(tool_name: str) -> str:
     try:
         return str(_G["_kernel"]._tool_name(tool_name) or "")
     except Exception:
         return str(tool_name or "")
-
-
 def quality_existing_text(event: dict, path: str) -> str | None:
     if not path:
         return None
@@ -30,8 +23,6 @@ def quality_existing_text(event: dict, path: str) -> str | None:
     except (OSError, UnicodeError):
         return None
     return None
-
-
 def quality_reason(report: dict) -> str:
     parts = [f"{h.get('code')}@{h.get('line')}: {h.get('detail')}" for h in (report.get("hits") or [])[:8] if isinstance(h, dict)]
     detail = "; ".join(parts) or "test quality gate"
@@ -41,15 +32,11 @@ def quality_reason(report: dict) -> str:
         "`assert-justified: <reason>` above the test or annotation, or inside the test body "
         "(`// assert-justified: <reason>` for Java/Kotlin, `# assert-justified: <reason>` for Python)."
     )
-
-
 def append_gap_exit2(host: str, reason: str) -> str:
     if host not in GAP_EXIT2_HOSTS or "GAP-EXIT2" in reason:
         return reason
     sentence = str(getattr(_G["_kernel"], "GAP_EXIT2_SENTENCE", "") or "")
     return f"{reason} {sentence}" if sentence else reason
-
-
 def quality_edit_report(module, path: str, payload, existing: str | None):
     recognized = [chunk for chunk in payload.chunks if chunk.recognized]
     if recognized:
@@ -71,8 +58,6 @@ def quality_edit_report(module, path: str, payload, existing: str | None):
     if old_string is None and new_string is None:
         return None
     return module.evaluate_edit(path, "" if old_string is None else old_string, "" if new_string is None else new_string, existing)
-
-
 def test_quality_block(event: dict, event_name: str, tool_name: str, tool_input: object, host: str) -> int | None:
     """PreToolUse Write/Edit/apply_patch on a test path. Missing gate fails open."""
     if not _G["_preventive_event"](event_name) or quality_tool_name(tool_name) not in QUALITY_TOOLS:

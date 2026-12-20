@@ -3,13 +3,10 @@
 high-risk (payments, auth, secrets) wins over size. A near-empty repo plus a
 one-sentence request is small. A large repo is normal. Over-budget is a warning.
 """
-
 from __future__ import annotations
-
 import json
 import re
 from pathlib import Path
-
 TIERS = ("small", "normal", "high-risk")
 NEAR_EMPTY_LOC = 300
 LARGE_LOC = 2000
@@ -18,11 +15,9 @@ SMALL_LINES = 300
 CALL_BUDGET = {"small": 6, "normal": 15}
 CHAR_BUDGET = {"small": 20000, "normal": 60000}
 REF_BUDGET = {"small": 2}
-
 _SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".chaos-engine", "dist", "build"}
 _SUFFIXES = {".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".rb", ".c", ".h", ".css", ".html"}
 _INTEGRATIONS = ("postgres", "postgresql", "kafka", "redis", "kubernetes", "graphql", "firebase", "dynamodb")
-
 # Same path tokens and suffixes as runtime/review_packet.py. Keywords stay request-only.
 _MONEY_PATHS = (
     "payment", "payments", "billing", "invoice", "invoices", "checkout",
@@ -45,12 +40,8 @@ _RISK = (
     ("secrets", _SECRET_PATHS, _SECRET_WORDS),
 )
 _RISK_SUFFIXES = (".env.local", ".env", ".pem", ".p12", ".key")
-
-
 def _whole_word(text: str, token: str) -> bool:
     return re.search(rf"(?i)(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", text or "") is not None
-
-
 def product_loc(root: Path, *, stop_at: int = LARGE_LOC) -> int:
     """Non-blank product lines. Stops at the large-repo threshold."""
     base = Path(root)
@@ -75,8 +66,6 @@ def product_loc(root: Path, *, stop_at: int = LARGE_LOC) -> int:
             if total >= stop_at:
                 return total
     return total
-
-
 def _path_names(path: str) -> set[str]:
     """Path segments plus the filename stem, matching review_packet."""
     normalized = str(path or "").replace("\\", "/").strip()
@@ -88,8 +77,6 @@ def _path_names(path: str) -> set[str]:
         if stem:
             names.add(stem.casefold())
     return names
-
-
 def _risk_reasons(request: str, paths: list[str]) -> list[str]:
     found: set[str] = set()
     blob = request or ""
@@ -111,28 +98,20 @@ def _risk_reasons(request: str, paths: list[str]) -> list[str]:
     if not found:
         return []
     return [f"high-risk signals: {', '.join(sorted(found))}"]
-
-
 def _one_sentence(request: str) -> bool:
     text = (request or "").strip()
     if not text:
         return False
     chunks = [part for part in re.split(r"[.!?]+", text) if part.strip()]
     return len(chunks) <= 1 and len(text.split()) <= 30
-
-
 def _integration(request: str) -> bool:
     return any(_whole_word(request or "", token) for token in _INTEGRATIONS)
-
-
 def _planned_small(planned_files: int | None, planned_lines: int | None) -> bool | None:
     if planned_files is None and planned_lines is None:
         return None
     files = 0 if planned_files is None else planned_files
     lines = 0 if planned_lines is None else planned_lines
     return files <= SMALL_FILES and lines <= SMALL_LINES
-
-
 def classify_task(
     request: str,
     root: Path | None = None,
@@ -162,12 +141,8 @@ def classify_task(
     if small:
         return {"tier": "small", "reasons": small}
     return {"tier": "normal", "reasons": ["request is not a one-sentence near-empty task"]}
-
-
 def tier_path(root: Path) -> Path:
     return Path(root) / ".chaos-engine-state" / "tier.json"
-
-
 def load_tier(root: Path) -> dict | None:
     path = tier_path(root)
     try:
@@ -180,8 +155,6 @@ def load_tier(root: Path) -> dict | None:
     if not isinstance(reasons, list):
         reasons = []
     return {"tier": payload["tier"], "reasons": [str(item) for item in reasons]}
-
-
 def record_tier(root: Path, decision: dict) -> Path:
     """Write the tier and reasons once the classifier has decided."""
     path = tier_path(root)
@@ -189,8 +162,6 @@ def record_tier(root: Path, decision: dict) -> Path:
     payload = {"tier": decision.get("tier"), "reasons": list(decision.get("reasons") or [])}
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return path
-
-
 def small_entry_text() -> str:
     """Compact entry for a small tier. Stays under 4000 characters."""
     return (
@@ -214,8 +185,6 @@ def small_entry_text() -> str:
         "Pre-done records ceremony.tier, ceremony.harnessCalls, ceremony.harnessChars, "
         "and ceremony.references. Over budget warns and does not block.\n"
     )
-
-
 def ceremony_receipt(obs: dict) -> dict:
     """Receipt fields ceremony.tier, harnessCalls, harnessChars, and references."""
     raw = obs.get("ceremony") if isinstance(obs, dict) and isinstance(obs.get("ceremony"), dict) else {}
@@ -238,8 +207,6 @@ def ceremony_receipt(obs: dict) -> dict:
         "harnessChars": chars,
         "references": references,
     }
-
-
 def ceremony_warnings(obs: dict) -> list[str]:
     """Over budget on small or normal warns. It does not belong in the fail list."""
     receipt = ceremony_receipt(obs)

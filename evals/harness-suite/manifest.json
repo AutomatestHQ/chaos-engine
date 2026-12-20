@@ -317,6 +317,14 @@
       "module": "tests.scripts.test_guard_dotenv_and_holdout_hillclimb",
       "k": 1,
       "runner": "pytest"
-    }
+    },
+    {"id":"cu_stale_scene_revision_nack","set":"regression","area":"hooks","source_issue":1075,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"cu_reviewing_no_synthetic_bypass","set":"regression","area":"hooks","source_issue":1075,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"cu_silent_mic_offline_strict","set":"regression","area":"hooks","source_issue":1075,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"cu_vram_spdx_worker_selection","set":"regression","area":"hooks","source_issue":1075,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"wat_witness_replay_false_alarm_gate","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"wat_l6_oracle_mutation_refusal","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"wat_cross_origin_secret_and_payment_deny","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"},
+    {"id":"wat_unredacted_trace_upload_deny","set":"regression","area":"hooks","source_issue":1079,"module":"tests.scripts.test_w2_evals","k":1,"runner":"unittest"}
   ]
 }

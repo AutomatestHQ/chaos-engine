@@ -1,7 +1,5 @@
 """Single-source-of-truth install planner, project guardrail, and scoped backup/rollback (#857)."""
-
 from __future__ import annotations
-
 import json
 import os
 import shutil
@@ -11,7 +9,6 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-
 from runtime.upgrade_manifest import (
     ManifestDiff,
     atomic_write_text,
@@ -23,10 +20,8 @@ from runtime.upgrade_manifest import (
     user_manifest_path,
 )
 from runtime.user_paths import data_dir, home_dir, state_dir
-
 DEFAULT_BACKUP_MAX_MB = 50.0
 MIN_FREE_MARGIN_BYTES = 64 * 1024 * 1024
-
 PROJECT_MARKERS = frozenset({
     ".git", ".chaos-engine", ".chaos-engine-user", ".chaos-engine.toml", ".chaos-engine.local.toml",
     "package.json", "pyproject.toml", "pom.xml", "build.gradle", "build.gradle.kts",
@@ -40,25 +35,17 @@ _LEGACY_USER_SKILL_HOSTS = tuple(
     f"{p}/skills/chaos-engine-user"
     for p in (".claude", ".agents", ".cursor", ".copilot", ".grok", ".gemini", ".opencode", ".gemini/config")
 )
-
-
 class ProjectCheckError(ValueError):
     """Raised when ``Check project`` refuses the target directory or downgrade."""
-
     def __init__(self, message: str, *, fix_next: str, exit_code: int = 2) -> None:
         self.fix_next = fix_next
         self.exit_code = exit_code
         super().__init__(message)
-
-
 class BackupGuardError(RuntimeError):
     """Raised when ``Back up`` fails free-space or size-cap checks before copying."""
-
     def __init__(self, message: str, *, fix_next: str) -> None:
         self.fix_next = fix_next
         super().__init__(message)
-
-
 @dataclass
 class ProjectCheckResult:
     project: Path
@@ -71,8 +58,6 @@ class ProjectCheckResult:
     user_commit: str = ""
     is_upgrade: bool = False
     warning: str = ""
-
-
 @dataclass
 class PlanEntry:
     path: str
@@ -84,8 +69,6 @@ class PlanEntry:
     sha256_before: str = ""
     reason: str = ""
     pinned_previous: bool = False
-
-
 @dataclass
 class InstallPlan:
     project: Path
@@ -99,21 +82,16 @@ class InstallPlan:
     kept_edited: tuple[str, ...] = ()
     retired_paths: tuple[str, ...] = ()
     pinned_payload: str = ""
-
     def backup_candidates(self) -> list[PlanEntry]:
         return [e for e in self.entries if e.op in {"modify", "delete"} and e.existed and not e.pinned_previous and e.kind not in {"git-config", "registry"} and e.path != "graphify-out"]
-
     def summary_counts(self) -> dict[str, int]:
         counts = {"create": 0, "modify": 0, "delete": 0, "keep_edited": 0, "unchanged": 0}
         for e in self.entries:
             if e.op in counts: counts[e.op] += 1
         return counts
-
     def dry_run_rows(self) -> list[dict[str, object]]:
         op_map = {"create": "add", "modify": "update", "delete": "remove", "keep_edited": "edited", "unchanged": "unchanged"}
         return [{"path": e.path, "scope": e.scope, "op": e.op, "action": op_map.get(e.op, e.op), "kind": e.kind, "existed": e.existed, "reason": e.reason} for e in self.entries]
-
-
 @dataclass
 class InstallBackup:
     backup_dir: Path
@@ -121,8 +99,6 @@ class InstallBackup:
     file_count: int
     total_bytes: int
     pinned_payload: str = ""
-
-
 @dataclass
 class RollbackReport:
     backup_dir: Path
@@ -136,8 +112,6 @@ class RollbackReport:
     python_kept: bool = True
     backup_removed: bool = False
     restore_command: str = ""
-
-
 def _read_version_file(root: Path) -> str:
     vf = root / "VERSION"
     if vf.is_file() and not vf.is_symlink():
@@ -146,8 +120,6 @@ def _read_version_file(root: Path) -> str:
         except OSError:
             pass
     return ""
-
-
 def _read_project_core_info(project: Path) -> tuple[str, str]:
     core = project / ".chaos-engine"
     version = _read_version_file(core)
@@ -162,8 +134,6 @@ def _read_project_core_info(project: Path) -> tuple[str, str]:
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             pass
     return version, commit
-
-
 def _read_user_layer_info(data_root: Path) -> tuple[str, str]:
     receipt_path = data_root / "user-receipt.json"
     if not receipt_path.is_file() or receipt_path.is_symlink():
@@ -173,26 +143,18 @@ def _read_user_layer_info(data_root: Path) -> tuple[str, str]:
     if not isinstance(doc, dict): return "", ""
     commit = str(doc.get("commit") or "")
     return (_read_version_file(data_root / "payload" / commit) if commit else ""), commit
-
-
 def _is_fs_or_drive_root(resolved: Path) -> bool:
     if resolved == resolved.parent: return True
     try: return os.path.ismount(resolved)
     except OSError: return False
-
-
 def _is_system_dir(resolved: Path) -> bool:
     raw = str(resolved)
     return raw.rstrip("\\/").casefold() in _SYSTEM_DIRS_WIN if os.name == "nt" else raw in _SYSTEM_DIRS_POSIX
-
-
 def _run_git(project: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
     git = shutil.which("git")
     if not git: return None
     try: return subprocess.run([git, "-C", str(project), *args], capture_output=True, text=True, check=False, timeout=10)  # nosec B603 B607
     except (OSError, subprocess.TimeoutExpired): return None
-
-
 def _git_toplevel(project: Path) -> tuple[bool, Path | None, Path | None]:
     top = _run_git(project, "rev-parse", "--show-toplevel")
     if top is None or top.returncode != 0 or not top.stdout.strip():
@@ -205,16 +167,12 @@ def _git_toplevel(project: Path) -> tuple[bool, Path | None, Path | None]:
         cand = Path(common.stdout.strip())
         cdir = cand if cand.is_absolute() else (project / cand).resolve()
     return True, toplevel, cdir
-
-
 def _find_project_markers(project: Path) -> list[str]:
     found = [n for n in sorted(PROJECT_MARKERS) if (project / n).exists()]
     for pattern in PROJECT_MARKER_GLOBS:
         matches = sorted(project.glob(pattern))
         if matches: found.append(matches[0].name)
     return found
-
-
 def check_project_target(
     project: Path,
     *,
@@ -249,8 +207,6 @@ def check_project_target(
     if enforce_markers and not allow_non_project and not is_git and not markers:
         raise ProjectCheckError(f"{resolved} is not a project (no git repo or project files)", fix_next="cd into your project folder and rerun, or pass --allow-non-project")
     return ProjectCheckResult(project=resolved, scope=scope, is_git_repo=is_git, markers=tuple(markers), project_version=project_version, user_version=user_version, project_commit=project_commit, user_commit=user_commit, is_upgrade=bool(project_commit or project_version or (scope == "both" and user_commit)), warning=warning)
-
-
 def _entry_size(path: Path) -> int:
     if path.is_symlink(): return 0
     if path.is_file():
@@ -263,12 +219,8 @@ def _entry_size(path: Path) -> int:
             try: total += child.stat().st_size
             except OSError: pass
     return total
-
-
 def _add(entries, seen, path_str, disk_path, scope, op_exists, op_missing, kind, reason="", pinned_previous=False):
     _add_path_entry(entries, seen, path_str=path_str, disk_path=disk_path, scope=scope, op_if_exists=op_exists, op_if_missing=op_missing, kind=kind, reason=reason, pinned_previous=pinned_previous)
-
-
 def _add_path_entry(entries: list[PlanEntry], seen: set[tuple[str, str]], *, path_str: str, disk_path: Path, scope: str, op_if_exists: str, op_if_missing: str, kind: str, reason: str = "", pinned_previous: bool = False) -> None:
     key = (scope, path_str)
     if key in seen: return
@@ -281,8 +233,6 @@ def _add_path_entry(entries: list[PlanEntry], seen: set[tuple[str, str]], *, pat
         try: sha_before = sha256_file(disk_path)
         except OSError: pass
     entries.append(PlanEntry(path=path_str, scope=scope, op=op, kind=kind, existed=existed, size_before=size_before, sha256_before=sha_before, reason=reason, pinned_previous=pinned_previous))
-
-
 def _collect_project_entries(
     entries: list[PlanEntry],
     seen: set[tuple[str, str]],
@@ -293,7 +243,6 @@ def _collect_project_entries(
 ) -> tuple[list[str], list[str]]:
     from runtime import hosts as hosts_mod
     from runtime.hook_surfaces import CURSOR_HOOKS, OPENCODE_PLUGIN, _OPENCODE_LEGACY_PLUGIN
-
     kept_edited: list[str] = []
     retired_paths: list[str] = []
     overwrite_edits = bool(options.get("overwrite_edits", False))
@@ -301,7 +250,6 @@ def _collect_project_entries(
     target_version = _read_version_file(source) if source is not None else ""
     if not target_version and source is not None:
         target_version = _read_version_file(source / "harness")
-
     managed_all = list(hosts_mod.managed_paths())
     for extra in (CURSOR_HOOKS, OPENCODE_PLUGIN, ".graphifyignore"):
         if extra not in managed_all:
@@ -313,7 +261,6 @@ def _collect_project_entries(
     merged_block_set = set(hosts_mod.MARKER_POLICY_FILES)
     merged_entry_set = {".gitignore", ".gitattributes", ".graphifyignore", ".mcp.json", ".gemini/settings.json", ".codex/config.toml", ".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json", ".grok/hooks/lifecycle.json", ".github/hooks/chaos-engine.json", ".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json", CURSOR_HOOKS}
     prev_entries = {str(i["path"]): i for i in (prev_manifest.get("entries") or () if isinstance(prev_manifest, dict) else ()) if isinstance(i, dict) and i.get("path")}
-
     for rel in managed:
         disk = project / rel
         kind = "merged-block" if rel in merged_block_set else ("merged-entry" if rel in merged_entry_set else "owned-file")
@@ -325,7 +272,6 @@ def _collect_project_entries(
                 except OSError: live_sha = ""
                 if live_sha and live_sha != prev_row.get("sha256") and not overwrite_edits: op_exists = "keep_edited"; kept_edited.append(rel)
         _add(entries, seen, rel, disk, "project", op_exists, "create", kind, "host adapter")
-
     # Core .chaos-engine tree + receipts + user overlay
     if (project / ".chaos-engine").exists(): _add(entries, seen, ".chaos-engine", project / ".chaos-engine", "project", "modify", "create", "dir", "core tree")
     elif source is not None and ((source / "install.py").is_file() or (source / "harness" / "install.py").is_file()):
@@ -337,11 +283,9 @@ def _collect_project_entries(
     for receipt_rel, reason in ((".chaos-engine-hosts.json", "hosts receipt"), (".chaos-engine-dependencies.json", "dependencies receipt"), (".chaos-engine-runtime.lock", "runtime lock"), (".chaos-engine-state/install-manifest.json", "install manifest"), (".chaos-engine-state/upgrade-report.md", "upgrade report"), (".chaos-engine-state/hook-python", "hook python pointer")):
         _add(entries, seen, receipt_rel, project / receipt_rel, "project", "modify", "create", "owned-file", reason)
     if (project / ".chaos-engine-user").exists(): _add(entries, seen, ".chaos-engine-user", project / ".chaos-engine-user", "project", "modify", "create", "dir", "user overlay")
-
     # Graphify outputs
     for g_rel in (".agents/skills/graphify", "graphify-out"):
         if (project / g_rel).exists() or not options.get("without_graphify"): _add(entries, seen, g_rel, project / g_rel, "project", "modify", "create", "dir", "graphify output")
-
     # Git hooks & git config
     is_git, _top, common_dir = _git_toplevel(project)
     if is_git and common_dir is not None:
@@ -350,7 +294,6 @@ def _collect_project_entries(
             hp = hooks_dir / hook_name; _add(entries, seen, str(hp), hp, "project", "modify", "create", "owned-file", "git hooks")
         entries.append(PlanEntry(path="git:core.hooksPath", scope="project", op="modify", kind="git-config", existed=True, reason="git hooks config"))
         entries.append(PlanEntry(path="git:chaosengine.chainedHooksPath", scope="project", op="modify", kind="git-config", existed=True, reason="git hooks chain"))
-
     # Legacy project files + retired receipt paths
     legacy_receipt = project / _OPENCODE_LEGACY_PLUGIN
     if legacy_receipt.exists(): _add(entries, seen, _OPENCODE_LEGACY_PLUGIN, legacy_receipt, "project", "delete", "delete", "owned-file", "legacy opencode plugin"); retired_paths.append(_OPENCODE_LEGACY_PLUGIN)
@@ -367,7 +310,6 @@ def _collect_project_entries(
                 except OSError: live_sha = ""
                 if prev_sha and live_sha != prev_sha and not overwrite_edits: _add(entries, seen, rel, disk, "project", "keep_edited", "unchanged", "owned-file", "retired but user-edited"); kept_edited.append(rel)
                 else: _add(entries, seen, rel, disk, "project", "delete", "delete", "owned-file", "retired upstream"); retired_paths.append(rel)
-
     # setup_optimizer dry-run planned paths
     if not options.get("no_optimize", False) and not options.get("skip_tools", False):
         try:
@@ -389,8 +331,6 @@ def _collect_project_entries(
     if options.get("with_maven_tools"): _add(entries, seen, ".chaos-engine-state/maven-tools.json", project / ".chaos-engine-state" / "maven-tools.json", "project", "modify", "create", "owned-file", "maven tools")
     del commit, target_version
     return kept_edited, retired_paths
-
-
 def _collect_user_entries(
     entries: list[PlanEntry],
     seen: set[tuple[str, str]],
@@ -401,7 +341,6 @@ def _collect_user_entries(
     prev_manifest: dict[str, object] | None,
 ) -> tuple[list[str], str]:
     from runtime import user_layer
-
     kept_edited: list[str] = []
     commit = str(options.get("commit") or "")
     hosts_arg = options.get("user_hosts") or options.get("hosts")
@@ -416,7 +355,6 @@ def _collect_user_entries(
         )
     )
     overwrite_edits = bool(options.get("overwrite_edits", False))
-
     prev_receipt_path = data_root / "user-receipt.json"
     prev_commit = ""
     if prev_receipt_path.is_file():
@@ -425,12 +363,10 @@ def _collect_user_entries(
             prev_commit = str(prev_doc.get("commit") or "")
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             prev_commit = ""
-
     pinned_payload = ""
     if prev_commit and prev_commit != commit and (data_root / "payload" / prev_commit).is_dir():
         pinned_payload = str(data_root / "payload" / prev_commit)
         entries.append(PlanEntry(path=pinned_payload, scope="user", op="unchanged", kind="dir", existed=True, reason="pinned previous payload", pinned_previous=True))
-
     core_user_files = [
         (data_root / "user-receipt.json", "owned-file", "user receipt"),
         (user_manifest_path(data_root), "owned-file", "user manifest"),
@@ -442,10 +378,8 @@ def _collect_user_entries(
     ]
     for path_obj, kind, reason in core_user_files:
         _add(entries, seen, str(path_obj), path_obj, "user", "modify", "create", kind, reason)
-
     if commit:
         _add(entries, seen, str(data_root / "payload" / commit), data_root / "payload" / commit, "user", "modify", "create", "dir", "user payload")
-
     gemini_root = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
     sk = user_layer.CANONICAL_SKILL_NAME
     hd = {h: user_layer._host_dir(home, h) for h in ("codex", "claude", "copilot", "opencode", "grok")}
@@ -471,12 +405,10 @@ def _collect_user_entries(
         "antigravity": ("merged-entry", gemini_root / "config" / "hooks.json", "antigravity user hooks"),
     }
     host_files = [item for h in selected for item in sel_map.get(h, ())] + [hook_map[h] for h in hook_hosts if h in hook_map]
-
     desired_paths: set[str] = {str(p) for p, _, _ in core_user_files}
     for kind, path_obj, reason in host_files:
         desired_paths.add(str(path_obj))
         _add(entries, seen, str(path_obj), path_obj, "user", "modify", "create", kind, reason)
-
     # Legacy user files & skill dirs deleted during install/upgrade (U1)
     for rel in _LEGACY_USER_HOOK_FILES:
         lp = home / rel
@@ -484,7 +416,6 @@ def _collect_user_entries(
     for rel in _LEGACY_USER_SKILL_HOSTS:
         sp = (gemini_root / rel.split(".gemini/", 1)[1]) if rel.startswith(".gemini/") else (home / rel)
         if sp.is_dir() and not sp.is_symlink(): _add(entries, seen, str(sp), sp, "user", "delete", "delete", "dir", "legacy user skill dir")
-
     # Retired / unselected host files from previous user manifest (U6)
     if isinstance(prev_manifest, dict):
         for item in prev_manifest.get("entries") or ():
@@ -500,15 +431,12 @@ def _collect_user_entries(
                 except OSError: live_sha = ""
                 if prev_sha and live_sha != prev_sha and not overwrite_edits: _add(entries, seen, p_str, disk, "user", "keep_edited", "unchanged", "owned-file", "unselected host but user-edited"); kept_edited.append(p_str)
                 else: _add(entries, seen, p_str, disk, "user", "delete", "delete", "owned-file", "unselected host cleanup")
-
     # Store refresh schedule & Windows PATH
     if not options.get("no_store_schedule", False):
         sched_files = ([data_root / "stores-refresh.cmd", home / "AppData/Local/ChaosEngine/stores-refresh.cmd"] if os.name == "nt" else ([home / "Library/LaunchAgents/com.chaosengine.stores.refresh.plist"] if sys.platform == "darwin" else [home / ".config/systemd/user/chaosengine-stores.timer", home / ".config/systemd/user/chaosengine-stores.service"]))
         for sf in sched_files: _add(entries, seen, str(sf), sf, "user", "modify", "create", "scheduled-job", "store refresh schedule")
     if os.name == "nt": entries.append(PlanEntry(path="registry:HKCU\\Environment\\Path", scope="user", op="modify", kind="registry", existed=True, reason="user PATH shim dir"))
     return kept_edited, pinned_payload
-
-
 def plan_install_changes(
     project: Path,
     source: Path | None,
@@ -521,7 +449,6 @@ def plan_install_changes(
     home = Path(opts["home"]).resolve() if opts.get("home") else home_dir()
     data_root = Path(opts["data_root"]).resolve() if opts.get("data_root") else data_dir()
     state_root = Path(opts["state_root"]).resolve() if opts.get("state_root") else state_dir()
-
     proj_ver, proj_commit = _read_project_core_info(project) if scope != "user" else ("", "")
     user_ver, user_commit = _read_user_layer_info(data_root) if scope in {"user", "both"} else ("", "")
     to_ver = (_read_version_file(source) or _read_version_file(source / "harness")) if source is not None else ""
@@ -537,17 +464,12 @@ def plan_install_changes(
     if scope in {"user", "both"}:
         k_user, pinned_payload = _collect_user_entries(entries, seen, home, data_root, state_root, opts, synthesize_legacy_manifest(None, scope="user", home=home, data_root=data_root))
         kept_edited.extend(k_user)
-
     return InstallPlan(project=project, scope=scope, entries=entries, from_version=proj_ver or user_ver, to_version=to_ver, from_commit=proj_commit or user_commit, to_commit=to_commit, kept_edited=tuple(sorted(set(kept_edited))), retired_paths=tuple(sorted(set(retired_paths))), pinned_payload=pinned_payload)
-
-
 def _read_git_config_value(project: Path, key: str) -> str | None:
     if not (project / ".git").exists():
         return None
     done = _run_git(project, "config", "--local", "--get", key)
     return done.stdout.rstrip("\r\n") if done is not None and done.returncode == 0 else None
-
-
 def _write_git_config_value(project: Path, key: str, value: str | None) -> bool:
     if not (project / ".git").exists():
         return False
@@ -556,34 +478,26 @@ def _write_git_config_value(project: Path, key: str, value: str | None) -> bool:
         return done is not None and done.returncode in {0, 5}
     done = _run_git(project, "config", "--local", key, value)
     return done is not None and done.returncode == 0
-
-
 def _read_windows_user_path() -> str | None:
     if os.name != "nt":
         return None
     try:
         import winreg  # type: ignore[import-not-found]
-
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ) as key:
             value, _regtype = winreg.QueryValueEx(key, "Path")
             return str(value)
     except OSError:
         return None
-
-
 def _write_windows_user_path(value: str | None) -> bool:
     if os.name != "nt" or value is None:
         return False
     try:
         import winreg  # type: ignore[import-not-found]
-
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, "Path", 0, winreg.REG_EXPAND_SZ, value)
         return True
     except OSError:
         return False
-
-
 def _resolve_entry_path(project: Path, raw_path: str, *, scope: str = "project") -> Path:
     if not raw_path or "\x00" in raw_path: raise ValueError(f"unsafe entry path: {raw_path!r}")
     candidate = Path(raw_path)
@@ -607,14 +521,10 @@ def _resolve_entry_path(project: Path, raw_path: str, *, scope: str = "project")
         if is_git and common_dir is not None and resolved.is_relative_to(common_dir.resolve()): return candidate
         raise ValueError(f"project backup entry escapes project boundary: {raw_path}")
     return candidate
-
-
 def _probe_disk_usage(target_dir: Path) -> shutil.disk_usage:
     probe = target_dir
     while not probe.exists() and probe != probe.parent: probe = probe.parent
     return shutil.disk_usage(probe)
-
-
 def create_install_backup(plan: InstallPlan, *, backup_dir: Path | None = None, state_root: Path | None = None, max_mb: float | None = None) -> InstallBackup:
     """Copy existing modify/delete plan entries to user state backup dir and write manifest.json."""
     if max_mb is None:
@@ -659,13 +569,10 @@ def create_install_backup(plan: InstallPlan, *, backup_dir: Path | None = None, 
                 _copytree_hardened(src, files_root / rel_backup)
                 record["backupRel"], record["isDir"], copied_count = rel_backup, True, copied_count + 1
         manifest_entries.append(record)
-
     manifest_doc = {"schemaVersion": 1, "project": str(plan.project), "scope": plan.scope, "createdAt": stamp, "fromVersion": plan.from_version, "toVersion": plan.to_version, "fromCommit": plan.from_commit, "toCommit": plan.to_commit, "pinnedPayload": plan.pinned_payload, "entries": manifest_entries}
     manifest_path = target_dir / "manifest.json"
     atomic_write_text(manifest_path, json.dumps(manifest_doc, indent=2, sort_keys=True) + "\n")
     return InstallBackup(backup_dir=target_dir, manifest_path=manifest_path, file_count=copied_count, total_bytes=total_bytes, pinned_payload=plan.pinned_payload)
-
-
 def record_created_hashes(backup_dir: Path, project: Path | None = None) -> None:
     """Record SHA-256 of newly created plan files so rollback detects concurrent external edits."""
     manifest_path = Path(backup_dir) / "manifest.json"
@@ -688,8 +595,6 @@ def record_created_hashes(backup_dir: Path, project: Path | None = None) -> None
                 row["sha256Written"], changed = digest, True
     if changed:
         atomic_write_text(manifest_path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
-
-
 def _restore_file_from_backup(backup_file: Path, dest: Path, mode: int | None) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(f".{dest.name}.restore.{os.getpid()}")
@@ -698,8 +603,6 @@ def _restore_file_from_backup(backup_file: Path, dest: Path, mode: int | None) -
         try: os.chmod(tmp, mode)
         except OSError: pass
     os.replace(tmp, dest)
-
-
 def _copytree_hardened(src: Path, dst: Path) -> None:
     """Copy *src* directory to *dst*, falling back to dereferenced copy on Windows symlink OSError."""
     try:
@@ -709,8 +612,6 @@ def _copytree_hardened(src: Path, dst: Path) -> None:
             shutil.copytree(src, dst, symlinks=False, ignore_dangling_symlinks=True, dirs_exist_ok=True)
         else:
             raise
-
-
 def _rmtree_hardened(target: Path, *, attempts: int = 3) -> bool:
     """Remove *target* clearing read-only bits and retrying transient lock errors (#891)."""
     root = Path(target)
@@ -732,7 +633,6 @@ def _rmtree_hardened(target: Path, *, attempts: int = 3) -> bool:
         except OSError:
             pass
         return not root.exists()
-
     def _on_err(func, path_str, _exc):
         try:
             os.chmod(path_str, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
@@ -742,7 +642,6 @@ def _rmtree_hardened(target: Path, *, attempts: int = 3) -> bool:
             func(path_str)
         except OSError:
             pass
-
     for attempt in range(attempts):
         try:
             shutil.rmtree(root, onexc=_on_err)
@@ -757,13 +656,9 @@ def _rmtree_hardened(target: Path, *, attempts: int = 3) -> bool:
         if attempt + 1 < attempts:
             time.sleep(0.05 * (attempt + 1))
     return not root.exists()
-
-
 def _format_cli_path(path: Path) -> str:
     text = str(path)
     return f'"{text}"' if " " in text else text
-
-
 def restore_install_backup(backup_dir: Path) -> RollbackReport:
     """Restore manifest entries in reverse order without touching foreign paths."""
     backup_root = Path(backup_dir)
@@ -773,13 +668,11 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
         report.failed.append(f"missing backup manifest: {manifest_path}")
         report.restore_command = f"python3 .chaos-engine/install.py rollback --backup {_format_cli_path(backup_root)}"
         return report
-
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
     project = Path(str(doc.get("project") or "."))
     entries = list(doc.get("entries") or ())
     files_root = backup_root / "files"
     dirs_to_prune: list[Path] = []
-
     for row in reversed(entries):
         if not isinstance(row, dict): continue
         op, kind, path_str = str(row.get("op") or ""), str(row.get("kind") or ""), str(row.get("path") or "")
@@ -852,7 +745,6 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
                     report.restored += 1
         except Exception as error:  # noqa: BLE001 - continue best-effort restore and record failure
             report.failed.append(f"{path_str}: {error}")
-
     for directory in sorted(set(dirs_to_prune), key=lambda p: len(p.parts), reverse=True):
         try:
             if directory.is_dir() and not directory.is_symlink() and not any(directory.iterdir()): directory.rmdir()
@@ -863,8 +755,6 @@ def restore_install_backup(backup_dir: Path) -> RollbackReport:
         report.backup_removed = False
         report.restore_command = f"python3 .chaos-engine/install.py rollback --backup {_format_cli_path(backup_root)}"
     return report
-
-
 def cleanup_install_backup(backup_dir: Path, *, keep_backup: bool = False) -> bool:
     """Remove *backup_dir* on success unless *keep_backup* is True. Returns True if removed."""
     target = Path(backup_dir)

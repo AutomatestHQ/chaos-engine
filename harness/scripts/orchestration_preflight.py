@@ -7,9 +7,7 @@ Pure Python 3 stdlib only (zero external dependencies, zero L1 token growth):
 3. Hermetic clean-room consumer handoff preflight.
 4. Positive-only manifest key linting and structured value scanning.
 """
-
 from __future__ import annotations
-
 import argparse
 import ast
 import json
@@ -21,13 +19,11 @@ import tempfile
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Sequence
-
 TAINT_LEVELS: dict[str, int] = {
     "PURE_COMPUTE": 0,
     "PRIVATE_WORKSPACE": 1,
     "UNTRUSTED_WEB": 2,
 }
-
 _HANDOFF_EXTENSIONS = frozenset({".json", ".yaml", ".yml", ".md", ".py", ".ts", ".tsx"})
 _EPHEMERAL_TOKENS = (
     "watermarked_img_",
@@ -45,8 +41,6 @@ _ASSET_EXT_RE = re.compile(
     r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+\.(?:svg|png|jpg|jpeg|webp|mp4|mp3|wav|json|ttf|woff2?))$",
     re.IGNORECASE,
 )
-
-
 def parse_taint(value: int | str) -> int:
     """Resolve taint name or integer level monotonically."""
     if isinstance(value, bool):
@@ -61,8 +55,6 @@ def parse_taint(value: int | str) -> int:
     if raw.isdigit() and int(raw) in TAINT_LEVELS.values():
         return int(raw)
     raise ValueError(f"unknown taint level: {value!r}")
-
-
 def validate_subagent_steering(parent_taint: int | str, worker_taint: int | str) -> dict[str, Any]:
     """Reject steering a less-tainted worker from a more-tainted orchestrator."""
     parent_lvl = parse_taint(parent_taint)
@@ -83,8 +75,6 @@ def validate_subagent_steering(parent_taint: int | str, worker_taint: int | str)
         "worker_taint": worker_lvl,
         "remediation": remediation,
     }
-
-
 def check_workspace_headroom(
     workspace_dir: str | Path,
     min_free_mib: int = 512,
@@ -119,8 +109,6 @@ def check_workspace_headroom(
         "scratch_dir": scratch_dir,
         "reject_binary_file_references": not ok,
     }
-
-
 def _collect_builder_provides(pack_dir: Path) -> set[str]:
     provided: set[str] = set()
     for py_path in sorted(pack_dir.rglob("*.py")):
@@ -141,8 +129,6 @@ def _collect_builder_provides(pack_dir: Path) -> set[str]:
                         if isinstance(val, (list, tuple, set, frozenset)):
                             provided.update(str(x).strip().lstrip("./") for x in val if str(x).strip())
     return provided
-
-
 def _collect_pull_manifest_assets(data: Any) -> set[str]:
     covered: set[str] = set()
     if isinstance(data, dict):
@@ -156,8 +142,6 @@ def _collect_pull_manifest_assets(data: Any) -> set[str]:
         for item in data:
             covered.update(_collect_pull_manifest_assets(item))
     return covered
-
-
 def _extract_referenced_assets(data: Any, key_hint: str = "") -> set[str]:
     refs: set[str] = set()
     if isinstance(data, dict):
@@ -179,8 +163,6 @@ def _extract_referenced_assets(data: Any, key_hint: str = "") -> set[str]:
         elif _ASSET_EXT_RE.match(clean):
             refs.add(clean)
     return refs
-
-
 def verify_hermetic_handoff(pack_dir: str | Path) -> list[str]:
     """Fail when *pack_dir* leaks session-ephemeral paths or references missing assets."""
     root = Path(pack_dir)
@@ -190,7 +172,6 @@ def verify_hermetic_handoff(pack_dir: str | Path) -> list[str]:
     provides = _collect_builder_provides(root)
     pull_covered: set[str] = set()
     referenced: list[tuple[str, str]] = []
-
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix.casefold() not in _HANDOFF_EXTENSIONS:
             continue
@@ -216,15 +197,12 @@ def verify_hermetic_handoff(pack_dir: str | Path) -> list[str]:
             pull_covered.update(_collect_pull_manifest_assets(parsed))
             for ref in sorted(_extract_referenced_assets(parsed)):
                 referenced.append((rel, ref))
-
     for src_rel, asset_rel in referenced:
         norm = asset_rel.lstrip("./")
         if (root / norm).is_file() or norm in pull_covered or norm in provides:
             continue
         findings.append(f"{src_rel}: missing-handoff-asset:{norm}")
     return findings
-
-
 def _negative_keys_in_data(data: Any, prefix: str = "") -> list[str]:
     hits: list[str] = []
     if isinstance(data, dict):
@@ -238,8 +216,6 @@ def _negative_keys_in_data(data: Any, prefix: str = "") -> list[str]:
         for idx, item in enumerate(data):
             hits.extend(_negative_keys_in_data(item, f"{prefix}[{idx}]"))
     return hits
-
-
 def scan_manifest_values(
     data: Any,
     disallowed_tokens: Sequence[str],
@@ -264,8 +240,6 @@ def scan_manifest_values(
             if low in folded:
                 findings.append({"path": path or "$", "token": raw, "value": data})
     return findings
-
-
 def check_positive_manifests(target_dir: str | Path) -> list[str]:
     """Fail when JSON/YAML data manifests embed negative policy keys (forbidden_*/banned_*/disallowed_*)."""
     root = Path(target_dir)
@@ -294,8 +268,6 @@ def check_positive_manifests(target_dir: str | Path) -> list[str]:
                 if match and _NEGATIVE_KEY_RE.match(match.group(1)):
                     findings.append(f"{rel}:{lineno}: negative-manifest-key:{match.group(1)}")
     return findings
-
-
 CE_SUBAGENT_CONTRACT_VERSION = "ce-subagent-contract/v1"
 CE_SUBAGENT_REQUIRED_INVARIANTS = (
     "untainted_vm",
@@ -303,7 +275,6 @@ CE_SUBAGENT_REQUIRED_INVARIANTS = (
     "pre_authorized_full_vm",
     "owner_escalation_and_stall_replacement",
 )
-
 _OFFLINE_BAN_PATTERNS = (
     re.compile(r"\bzero[- ]network(?:\s+calls?)?\b", re.IGNORECASE),
     re.compile(r"\b100%\s+offline\b", re.IGNORECASE),
@@ -328,8 +299,6 @@ _NEGATION_LINE_GUARD = re.compile(
     r"\b(?:never|do\s+not|don't|forbid|forbidden|prohibit|zero|without|0)\b",
     re.IGNORECASE,
 )
-
-
 def lint_subagent_brief(
     brief_text: str,
     *,
@@ -375,8 +344,6 @@ def lint_subagent_brief(
                 }
             )
     return violations
-
-
 def validate_subagent_brief_text(
     brief_text: str,
     *,
@@ -385,7 +352,6 @@ def validate_subagent_brief_text(
     """Validate a subagent delegation brief against all four ce-subagent-contract/v1 invariants."""
     violations = lint_subagent_brief(brief_text, airgapped_fixture_test=airgapped_fixture_test)
     lower = brief_text.lower()
-
     if "untainted" not in lower:
         violations.append(
             {
@@ -432,7 +398,6 @@ def validate_subagent_brief_text(
                 "message": "Brief must specify mid-run owner escalation (Completed Paths, Exact Blocker, 2 Unblock Options).",
             }
         )
-
     return {
         "schema_version": CE_SUBAGENT_CONTRACT_VERSION,
         "valid": len(violations) == 0,
@@ -440,8 +405,6 @@ def validate_subagent_brief_text(
         "invariants_checked": list(CE_SUBAGENT_REQUIRED_INVARIANTS),
         "violations": violations,
     }
-
-
 def validate_subagent_contract(
     contract: dict[str, object],
     *,
@@ -503,7 +466,6 @@ def validate_subagent_contract(
                 "message": "contract['owner_escalation'] cannot be disabled.",
             }
         )
-
     brief_text = contract.get("brief_text")
     if isinstance(brief_text, str) and brief_text.strip():
         text_report = validate_subagent_brief_text(
@@ -511,7 +473,6 @@ def validate_subagent_contract(
             airgapped_fixture_test=airgapped_fixture_test,
         )
         violations.extend(text_report["violations"])  # type: ignore[arg-type]
-
     return {
         "schema_version": CE_SUBAGENT_CONTRACT_VERSION,
         "valid": len(violations) == 0,
@@ -519,8 +480,6 @@ def validate_subagent_contract(
         "invariants_checked": list(CE_SUBAGENT_REQUIRED_INVARIANTS),
         "violations": violations,
     }
-
-
 def emit_subagent_brief(task_title: str) -> str:
     """Emit a canonical ce-subagent-contract/v1 pre-authorized subagent delegation brief."""
     clean_title = task_title.strip() or "Autonomous Subagent Task"
@@ -544,8 +503,6 @@ def emit_subagent_brief(task_title: str) -> str:
         "credential/policy block or >= 50% budget burn without resolution, return immediately with "
         "`(1) Completed & Staged Paths`, `(2) Exact Blocker`, and `(3) 2 Unblock Options`.\n"
     )
-
-
 def _handle_check_subagent_brief_cli(path_arg: str, *, airgapped_fixture_test: bool = False) -> int:
     if path_arg == "-":
         text = sys.stdin.read()
@@ -554,8 +511,6 @@ def _handle_check_subagent_brief_cli(path_arg: str, *, airgapped_fixture_test: b
     report = validate_subagent_brief_text(text, airgapped_fixture_test=airgapped_fixture_test)
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if bool(report["valid"]) else 1
-
-
 def _run_subagent_contract_self_test() -> None:
     emitted = emit_subagent_brief("Verify subagent contract")
     ok_report = validate_subagent_brief_text(emitted)
@@ -582,8 +537,6 @@ def _run_subagent_contract_self_test() -> None:
     )
     if not contract_ok["valid"]:
         raise AssertionError(f"Valid contract dict failed validation: {contract_ok}")
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Orchestration & manifest preflight validators")
     parser.add_argument("--check-steering-taint", action="store_true")
@@ -625,38 +578,31 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "self_test", False):
         _run_subagent_contract_self_test()
         return 0
-
     results: dict[str, Any] = {}
     exit_code = 0
-
     if args.check_steering_taint:
         res = validate_subagent_steering(args.parent_taint, args.worker_taint)
         results["steering_taint"] = res
         if not res["ok"]:
             exit_code = 2
-
     if args.check_workspace_headroom is not None:
         res = check_workspace_headroom(args.check_workspace_headroom, min_free_mib=args.min_free_mib)
         results["workspace_headroom"] = res
         if not res["ok"]:
             exit_code = 2
-
     if args.verify_hermetic_handoff is not None:
         hits = verify_hermetic_handoff(args.verify_hermetic_handoff)
         results["hermetic_handoff"] = {"ok": not hits, "findings": hits}
         if hits:
             exit_code = 2
-
     if args.check_positive_manifests is not None:
         hits = check_positive_manifests(args.check_positive_manifests)
         results["positive_manifests"] = {"ok": not hits, "findings": hits}
         if hits:
             exit_code = 2
-
     if not results:
         parser.print_help()
         return 0
-
     if args.json:
         print(json.dumps(results, sort_keys=True, indent=2))
     else:
@@ -668,7 +614,5 @@ def main(argv: list[str] | None = None) -> int:
             if payload.get("remediation"):
                 print(f"  - {payload['remediation']}", file=sys.stderr)
     return exit_code
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

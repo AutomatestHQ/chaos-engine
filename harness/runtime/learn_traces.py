@@ -7,9 +7,7 @@ Grok TUI workflow. Offline mode fills that contract deterministically for
 scripts/tests; hosts may instead write the same files via Task/subagents.
 Actions target git-tracked overlay paths only — never ~/.grok/skills.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -19,7 +17,6 @@ import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -29,22 +26,16 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SECRET = re.compile(
     r"(?i)(api[_-]?key|token|password|secret|authorization|bearer)\s*[:=]\s*\S+"
 )
 BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]+")
 SK_TOKEN = re.compile(r"\b(?:sk|ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}\b")
-
-
 def redact(text: str) -> str:
     out = SECRET.sub(r"\1=<redacted>", text)
     out = BEARER.sub("Bearer <redacted>", out)
     out = SK_TOKEN.sub("<redacted-token>", out)
     return out
-
-
 def _read_jsonl(path: Path) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     try:
@@ -60,8 +51,6 @@ def _read_jsonl(path: Path) -> list[dict[str, object]]:
     except OSError:
         return []
     return rows
-
-
 def _read_json_or_jsonl(path: Path) -> list[dict[str, object]]:
     if path.suffix.casefold() == ".jsonl":
         return _read_jsonl(path)
@@ -78,8 +67,6 @@ def _read_json_or_jsonl(path: Path) -> list[dict[str, object]]:
     if isinstance(payload, list):
         return [item for item in payload if isinstance(item, dict)]
     return []
-
-
 def _text_blobs(row: dict[str, object]) -> list[str]:
     blobs: list[str] = []
     for key in ("content", "text", "message", "prompt", "input"):
@@ -109,8 +96,6 @@ def _text_blobs(row: dict[str, object]) -> list[str]:
                     if isinstance(text, str):
                         blobs.append(text)
     return blobs
-
-
 _TOOL_RESULT_KINDS = frozenset(
     {
         "tool_result",
@@ -119,8 +104,6 @@ _TOOL_RESULT_KINDS = frozenset(
         "tool_output",
     }
 )
-
-
 def _payload_text(value: object) -> str:
     if isinstance(value, str):
         return value
@@ -134,15 +117,10 @@ def _payload_text(value: object) -> str:
     if value is None:
         return ""
     return str(value)
-
-
 def _block_kind(node: dict[str, object]) -> str:
     return str(node.get("type") or node.get("kind") or "").casefold().replace("-", "_")
-
-
 def iter_tool_result_blocks(row: dict[str, object]) -> list[dict[str, object]]:
     found: list[dict[str, object]] = []
-
     def walk(node: object) -> None:
         if isinstance(node, dict):
             kind = _block_kind(node)
@@ -155,11 +133,8 @@ def iter_tool_result_blocks(row: dict[str, object]) -> list[dict[str, object]]:
         elif isinstance(node, list):
             for item in node:
                 walk(item)
-
     walk(row)
     return found
-
-
 def stamp_tool_result_bytes(rows: list[dict[str, object]]) -> list[int]:
     """Record utf-8 byte size on each tool result. The body is not copied."""
     sizes: list[int] = []
@@ -174,8 +149,6 @@ def stamp_tool_result_bytes(rows: list[dict[str, object]]) -> list[int]:
             block["resultBytes"] = size
             sizes.append(size)
     return sizes
-
-
 def _row_role(row: dict[str, object]) -> str:
     for key in ("role", "type", "kind"):
         value = row.get(key)
@@ -187,8 +160,6 @@ def _row_role(row: dict[str, object]) -> str:
         if isinstance(role, str):
             return role.strip().casefold()
     return ""
-
-
 def classify_session(rows: list[dict[str, object]], *, source: str) -> tuple[str, str]:
     """Return (keep|drop, reason)."""
     if not rows:
@@ -239,14 +210,10 @@ def classify_session(rows: list[dict[str, object]], *, source: str) -> tuple[str
                 return "keep", "human_session"
     del source
     return "drop", "no_human_turn"
-
-
 def session_id_for(path: Path, host: str) -> str:
     stem = path.stem
     safe = re.sub(r"[^A-Za-z0-9._-]+", "_", f"{host}_{stem}")
     return safe[:120] or f"{host}_session"
-
-
 def _redact_value(value: object) -> object:
     if isinstance(value, str):
         return redact(value)
@@ -255,12 +222,8 @@ def _redact_value(value: object) -> object:
     if isinstance(value, dict):
         return {str(key): _redact_value(item) for key, item in value.items()}
     return value
-
-
 def redact_rows(rows: list[dict[str, object]]) -> list[dict[str, object]]:
     return [_redact_value(row) for row in rows if isinstance(row, dict)]  # type: ignore[misc]
-
-
 def iter_session_files(root: Path) -> list[Path]:
     if not root.is_dir():
         return []
@@ -277,11 +240,7 @@ def iter_session_files(root: Path) -> list[Path]:
                 continue
             files.append(path)
     return files
-
-
 SUPPORTED_HOSTS = ("grok", "claude", "codex", "gemini", "opencode", "copilot", "cursor", "antigravity")
-
-
 def host_roots(home: Path) -> list[tuple[str, Path]]:
     return [
         ("grok", os_environ_home(home, "GROK_HOME", ".grok") / "sessions"),
@@ -294,32 +253,20 @@ def host_roots(home: Path) -> list[tuple[str, Path]]:
         ("cursor", os_environ_home(home, "CURSOR_HOME", ".cursor") / "projects"),
         ("antigravity", os_environ_home(home, "ANTIGRAVITY_HOME", ".gemini/antigravity-cli") / "brain"),
     ]
-
-
 def os_environ_home(home: Path, env_name: str, default_name: str) -> Path:
     configured = os.environ.get(env_name)
     if configured:
         return Path(configured)
     return home / ".claude" if env_name == "CLAUDE_CONFIG_DIR" else home / default_name
-
-
 def dedupe_key_for(sid: str, off: int, line: str) -> str:
     return hashlib.sha256(f"{sid}:{off}:{line}".encode("utf-8", errors="replace")).hexdigest()
-
-
 def _ni(v: object) -> int:
     try: return 0 if isinstance(v, bool) or v is None else max(0, int(v))
     except (ValueError, TypeError): return 0
-
-
 _pk = lambda d, *ks: _ni(next((d[k] for k in ks if k in d), 0))
 _TF = ("prompt_tokens", "completion_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens", "cache_read_tokens", "reasoning_tokens")
-
-
 def _mk_ev(h: str, sid: str, dk: str, mode: str, model: str, sub: bool, p: int, o: int, cw5: int, cw1h: int, cr: int, r: int) -> dict[str, object]:
     return dict(host=h, session_id=sid, dedupe_key=dk, input_mode=mode, model=model, is_subagent=sub, **dict(zip(_TF, (max(0, p - cr - cw5 - cw1h) if mode == "INPUT_IS_TOTAL" else max(0, p), o, cw5, cw1h, cr, r))))
-
-
 def iter_jsonl_with_offsets(path: Path, start_offset: int = 0) -> tuple[list[tuple[int, str, dict[str, object]]], int]:
     rows: list[tuple[int, str, dict[str, object]]] = []
     try:
@@ -334,12 +281,8 @@ def iter_jsonl_with_offsets(path: Path, start_offset: int = 0) -> tuple[list[tup
                 if isinstance(obj, dict): rows.append((lo, ln, obj))
     except OSError: return [], start_offset
     return rows, pos
-
-
 def opencode_bridge_esm() -> str:
     return "import { appendFileSync } from 'node:fs';\nexport const recordUsage = (o, e) => appendFileSync(o, JSON.stringify({host:'opencode',session_id:e.sessionID,model:e.modelID,tokens:{input:e.tokens?.input??0,output:e.tokens?.output??0,reasoning:e.tokens?.reasoning??0,cache:{read:e.tokens?.cache?.read??0,write:e.tokens?.cache?.write??0}}})+'\\n');\n"
-
-
 def _extract_claude_file(path: Path, sid: str, start_offset: int, is_sub: bool, up: dict[object, dict[str, object]]) -> int:
     recs, new_off = iter_jsonl_with_offsets(path, start_offset)
     for off, raw, row in recs:
@@ -357,18 +300,12 @@ def _extract_claude_file(path: Path, sid: str, start_offset: int, is_sub: bool, 
             for fk in _TF: ev[fk] = max(_ni(prev.get(fk)), _ni(ev[fk]))
         up[k] = ev
     return new_off
-
-
 def _otlp_attrs(items: object) -> dict[str, object]:
     if isinstance(items, dict): return items
     return {str(it["key"]): (next((it["value"][k] for k in ("intValue", "doubleValue", "stringValue", "boolValue") if k in it["value"]), it["value"]) if isinstance(it.get("value"), dict) else it.get("value")) for it in (items if isinstance(items, list) else []) if isinstance(it, dict) and "key" in it}
-
-
 _SUBAGENT_OFFSETS: dict[tuple[str, str], int] = {}
 _SUBAGENT_OFFSETS_LOCK = threading.Lock()
 _MAX_SUBAGENT_OFFSETS = 4096
-
-
 def read_gemini_otlp(path: Path, *, session_id: str = "", start_offset: int = 0) -> tuple[list[dict[str, object]], int, int]:
     sid, evs, cmp_n = (session_id or session_id_for(path, "gemini")), [], 0
     if path.suffix.casefold() == ".json":
@@ -393,8 +330,6 @@ def read_gemini_otlp(path: Path, *, session_id: str = "", start_offset: int = 0)
                 if isinstance(it, dict): _v(off, raw, it)
     for off, raw, obj in recs: _v(off, raw, obj)
     return evs, cmp_n, new_off
-
-
 def read_host_token_events(path: Path, host: str, *, session_id: str = "", start_offset: int = 0, include_subagents: bool = True, subagent_offsets: dict[str, int] | None = None) -> tuple[list[dict[str, object]], int]:
     h = host.strip().casefold(); sid = session_id or session_id_for(path, h)
     if h == "gemini": evs, _, off = read_gemini_otlp(path, session_id=sid, start_offset=start_offset); return evs, off
@@ -426,8 +361,6 @@ def read_host_token_events(path: Path, host: str, *, session_id: str = "", start
         cnt = (_pk(u, "input_tokens", "prompt_tokens", "input"), _pk(u, "output_tokens", "completion_tokens", "output"), _pk(u, "cache_write_5m_tokens", "cache_creation_input_tokens") or _ni(co.get("write")), _pk(u, "cache_write_1h_tokens"), _pk(u, "cached_input_tokens", "cache_read_input_tokens", "cache_read_tokens") or _ni(co.get("read")), _pk(u, "reasoning_tokens", "reasoning"))
         if sum(cnt): evs.append(_mk_ev(h, sid, dedupe_key_for(sid, lo, raw), "INPUT_IS_TOTAL", str(pl.get("model") or row.get("model") or ""), bool(row.get("isSubagent") or row.get("isSidechain")), *cnt))
     return evs, off
-
-
 def collect(home: Path, out: Path) -> dict[str, object]:
     out.mkdir(parents=True, exist_ok=True)
     sessions_dir = out / "sessions"
@@ -498,10 +431,6 @@ def collect(home: Path, out: Path) -> dict[str, object]:
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
     return manifest
-
-
-
-
 def _empty_pressure() -> dict[str, int]:
     return {
         "tool_results": 0,
@@ -513,16 +442,12 @@ def _empty_pressure() -> dict[str, int]:
         "intermediate_uncached_tokens": 0,
         "usage_events": 0,
     }
-
-
 def _content_blocks(row: dict[str, object]) -> list[dict[str, object]]:
     message = row.get("message")
     content = message.get("content") if isinstance(message, dict) else row.get("content")
     if isinstance(content, list):
         return [block for block in content if isinstance(block, dict)]
     return []
-
-
 def _add_result_bytes(acc: dict[str, int], block: dict[str, object]) -> None:
     stamped = block.get("resultBytes")
     if isinstance(stamped, int):
@@ -532,8 +457,6 @@ def _add_result_bytes(acc: dict[str, int], block: dict[str, object]) -> None:
         size = len(_payload_text(payload).encode("utf-8"))
     acc["tool_result_bytes"] += size
     acc["tool_results"] += 1
-
-
 def score_claude_rows(rows: list[dict[str, object]]) -> dict[str, int]:
     """Claude transcripts: input_tokens is the uncached portion of that request."""
     acc = _empty_pressure()
@@ -543,7 +466,6 @@ def score_claude_rows(rows: list[dict[str, object]]) -> dict[str, int]:
     buffer_id: object = None
     buffer_blocks: list[dict[str, object]] = []
     buffer_usage: dict[str, object] | None = None
-
     def flush() -> None:
         nonlocal buffer_id, buffer_blocks, buffer_usage, pending_one, pending_tools
         if buffer_id is None and not buffer_blocks and buffer_usage is None:
@@ -575,7 +497,6 @@ def score_claude_rows(rows: list[dict[str, object]]) -> dict[str, int]:
         buffer_usage = None
         pending_one = False
         pending_tools = False
-
     for row in rows:
         if not isinstance(row, dict) or row.get("isSidechain") is True:
             continue
@@ -609,8 +530,6 @@ def score_claude_rows(rows: list[dict[str, object]]) -> dict[str, int]:
     if buffer_blocks or buffer_usage is not None:
         flush()
     return acc
-
-
 def score_codex_rows(rows: list[dict[str, object]]) -> dict[str, int]:
     """Codex rollouts. Uncached is input_tokens minus cached_input_tokens on last_token_usage."""
     acc = _empty_pressure()
@@ -651,13 +570,9 @@ def score_codex_rows(rows: list[dict[str, object]]) -> dict[str, int]:
         if pending_outputs:
             acc["intermediate_uncached_tokens"] += uncached
     return acc
-
-
 def _merge_pressure(total: dict[str, int], part: dict[str, int]) -> None:
     for key, value in part.items():
         total[key] = total.get(key, 0) + int(value)
-
-
 def _pressure_report(acc: dict[str, int], *, grok_tool_result_bytes: int, grok_tool_results: int) -> dict[str, object]:
     turns = acc["model_turns"]
     uncached = acc["uncached_tokens"]
@@ -693,11 +608,7 @@ def _pressure_report(acc: dict[str, int], *, grok_tool_result_bytes: int, grok_t
             "and are not converted into a share of uncached tokens."
         ),
     }
-
-
 _MARKDOWN_SECTION = re.compile(r"^## (User|Assistant|Tools)\s*$", re.M)
-
-
 def score_markdown_transcript(text: str) -> dict[str, object]:
     """Zero-LLM share of chained tool sections and intermediate tool-result bytes."""
     parts = _MARKDOWN_SECTION.split(text or "")
@@ -741,14 +652,11 @@ def score_markdown_transcript(text: str) -> dict[str, object]:
         "intermediate_tool_result_share": (intermediate_bytes / tool_bytes) if tool_bytes else None,
         "llm_calls": 0,
     }
-
-
 def format_step0(report: dict[str, object]) -> str:
     def num(value: object) -> str:
         if isinstance(value, float):
             return f"{value:.6f}"
         return "unmeasured"
-
     return (
         "Zero-LLM step 0 over harness-ab transcripts. "
         f"transcripts={report.get('transcripts')}. "
@@ -756,8 +664,6 @@ def format_step0(report: dict[str, object]) -> str:
         f"intermediate tool-result share={num(report.get('intermediate_tool_result_share'))}. "
         f"llm_calls={report.get('llm_calls')}.\n"
     )
-
-
 def harness_ab_step0(root: Path) -> dict[str, object]:
     """Score the frozen harness-ab markdown transcripts. No model call."""
     folder = Path(root)
@@ -782,13 +688,9 @@ def harness_ab_step0(root: Path) -> dict[str, object]:
     }
     report["summary"] = format_step0(report).rstrip("\n")
     return report
-
-
 def code_mode_step0_decision(report: dict[str, object]) -> str:
     decision = report.get("decision")
     return str(decision) if decision in {"keep", "drop", "incomplete"} else "incomplete"
-
-
 def _grok_tool_bytes(path: Path) -> tuple[int, int]:
     count = 0
     size = 0
@@ -799,8 +701,6 @@ def _grok_tool_bytes(path: Path) -> tuple[int, int]:
         content = row.get("content")
         size += len(_payload_text(content).encode("utf-8"))
     return count, size
-
-
 def measure_tool_result_pressure(home: Path) -> dict[str, object]:
     """Score on-disk sessions. Missing sizes or usage leave the share unset."""
     acc = _empty_pressure()
@@ -833,28 +733,17 @@ def measure_tool_result_pressure(home: Path) -> dict[str, object]:
     report["files"] = files
     report["home"] = str(home)
     return report
-
-
 def _load_mrv():
     import importlib.util
-
     path = Path(__file__).resolve().with_name("learn_traces_mrv.py")
     module = _ce_load_module("chaos_engine_learn_traces_mrv", path)
     return module
-
-
 def prepare(run_dir: Path) -> dict[str, object]:
     return _load_mrv().prepare(run_dir)
-
-
 def offline_map_reduce_verify(run_dir: Path) -> dict[str, object]:
     return _load_mrv().offline_map_reduce_verify(run_dir)
-
-
 def finalize(run_dir: Path) -> dict[str, object]:
     return _load_mrv().finalize(run_dir)
-
-
 def learn(
     run_dir: Path,
     *,
@@ -869,17 +758,10 @@ def learn(
         collect_first=collect_first,
         offline=offline,
     )
-
-
 def is_forbidden_target(target: str) -> bool:
     return _load_mrv().is_forbidden_target(target)
-
-
 def is_git_tracked_overlay_target(target: str) -> bool:
     return _load_mrv().is_git_tracked_overlay_target(target)
-
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="learn_traces.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -921,7 +803,6 @@ def main(argv: list[str] | None = None) -> int:
             from runtime.user_paths import home_dir
         except ImportError:
             from user_paths import home_dir
-
         args.home = home_dir()
     if args.cmd == "collect":
         manifest = collect(args.home.expanduser(), args.out)
@@ -953,7 +834,5 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result))
         return 0
     return 2
-
-
 if __name__ == "__main__":
     sys.exit(main())

@@ -2,11 +2,8 @@
 
 Reads that block only. It does not classify the rest of the chat.
 """
-
 from __future__ import annotations
-
 import re
-
 _HEADING = re.compile(r"(?im)^(#{2,4})[ \t]+enhancements[ \t]*:?[ \t]*$")
 _ANY_HEADING = re.compile(r"(?m)^(#{1,6})[ \t]+(.+?)\s*$")
 _NESTED_PACK = re.compile(r"(?i)^evidence[ \t]+pack\b")
@@ -28,8 +25,6 @@ _URL = re.compile(
 )
 _BANNED_EXACT = frozenset({"later"})
 _BANNED_PARTS = ("out of scope", "separate decision")
-
-
 def _block(note: str) -> str | None:
     match = _HEADING.search(note or "")
     if match is None:
@@ -40,14 +35,10 @@ def _block(note: str) -> str | None:
         if len(heading.group(1)) <= level and not _NESTED_PACK.match(heading.group(2)):
             return rest[: heading.start()]
     return rest
-
-
 def _normalize(reason: str) -> str:
     text = reason.casefold().replace("-", " ")
     text = re.sub(r"[^a-z0-9 ]+", " ", text)
     return " ".join(text.split())
-
-
 def _rows(block: str) -> tuple[list[str], list[tuple[str | None, str]]]:
     errors: list[str] = []
     rows: list[tuple[str | None, str]] = []
@@ -87,8 +78,6 @@ def _rows(block: str) -> tuple[list[str], list[tuple[str | None, str]]]:
             errors.append(f"rejected enhancement reason is not a disposition: {rest}")
         rows.append(("rejected", rest))
     return errors, rows
-
-
 def enhancement_errors(note: str) -> list[str]:
     block = _block(note)
     if block is None:
@@ -104,8 +93,6 @@ def enhancement_errors(note: str) -> list[str]:
             "nothing actionable is invalid while a tracked or unmarked enhancement remains"
         )
     return errors
-
-
 _SURFACES = frozenset({"rule", "gate", "playbook", "memory", "memory module"})
 _INLINE_ITEM = re.compile(
     r"(?i)^(?:[-*+]\s*)?(enhancement|prevention)\s*:\s*(.+?)\s*\|\s*proof\s*:\s*(.+?)\s*\|\s*surface\s*:\s*"
@@ -116,13 +103,10 @@ _PROOF_ITEM = re.compile(r"(?i)^(?:[-*+]\s*)?proof\s*:\s*(.+?)\s*$")
 _SURFACE_ITEM = re.compile(
     r"(?i)^(?:[-*+]\s*)?surface\s*:\s*(rule|gate|playbook|memory(?:[ \t]+module)?)\s*$"
 )
-
-
 def abstractable_harness_items(note: str) -> list[dict[str, str]]:
     """Enhancement or prevention rows that name external proof and a harness surface."""
     items: list[dict[str, str]] = []
     current: dict[str, str] | None = None
-
     def finish() -> None:
         nonlocal current
         if current is None:
@@ -136,7 +120,6 @@ def abstractable_harness_items(note: str) -> list[dict[str, str]]:
                 "surface": surface,
             })
         current = None
-
     for raw in (note or "").splitlines():
         line = raw.strip()
         inline = _INLINE_ITEM.match(line)
@@ -165,8 +148,6 @@ def abstractable_harness_items(note: str) -> list[dict[str, str]]:
             current["surface"] = re.sub(r"\s+", " ", surface.group(1).lower())
     finish()
     return items
-
-
 def tracked_urls(note: str) -> list[str]:
     block = _block(note)
     if block is None:

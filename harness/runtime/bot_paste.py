@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic bot paste for hosts without hooks (Grok Bot and OpenBot)."""
-
 from __future__ import annotations
-
 import sys
-
 BLOCK = """ChaosEngine bot entry (host-adapter v1)
 Load first: <python> .chaos-engine/tool.py entry
 Then retrieve with --store mempalace and --store graphify before file reads.
@@ -24,8 +21,6 @@ Working rules:
 Identity truth and principles stay in .chaos-engine/identity.md.
 The canonical router is skills/chaos-engine/SKILL.md.
 """
-
-
 def main(arguments: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if arguments is None else arguments)
     if arguments and arguments[0] in {"-h", "--help"}:
@@ -36,7 +31,5 @@ def main(arguments: list[str] | None = None) -> int:
         return 2
     sys.stdout.write(BLOCK)
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

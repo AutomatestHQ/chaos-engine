@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Strict, anti-spoof validator for exempt ChaosEngine CLI commands (#809 Section 4.4)."""
-
 from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 import hashlib
 import json
@@ -11,7 +9,6 @@ from pathlib import Path
 import re
 import shlex
 import sys
-
 _META_TOKENS = (";", "&", "|", "<", ">", "$(", "`", "\n", "\r", "\x00", "@(", "${env:")
 _ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _DISALLOWED_FLAGS = frozenset({"-c", "--command", "-command", "-encodedcommand", "-enc"})
@@ -20,7 +17,6 @@ _SHELL_TOOLS = frozenset({
     "run_command", "runcommand", "run_terminal_command", "runterminalcommand",
     "execute_command", "executecommand", "terminal",
 })
-
 _EXEMPT_SUBCOMMANDS = frozenset({"doctor", "status", "repair", "hooks", "uninstall", "install"})
 _HOOKS_SUBACTIONS = frozenset({"status", "probe", "disable", "enable"})
 _VALUE_FLAGS = {
@@ -39,8 +35,6 @@ _BOOL_FLAGS = {
     "uninstall": frozenset({"--dry-run", "--json"}),
     "install": frozenset({"--no-user-hooks", "--dry-run"}),
 }
-
-
 def _has_symlink_component(path: Path, stop_at: Path | None = None) -> bool:
     cur = path
     limit = stop_at.resolve() if stop_at is not None else None
@@ -58,8 +52,6 @@ def _has_symlink_component(path: Path, stop_at: Path | None = None) -> bool:
             break
         cur = parent
     return False
-
-
 def _split_command(command: str) -> list[str] | None:
     if not isinstance(command, str) or not command.strip():
         return None
@@ -82,8 +74,6 @@ def _split_command(command: str) -> list[str] | None:
         return shlex.split(command, posix=True)
     except ValueError:
         return None
-
-
 def _default_data_dir() -> Path:
     override = str(os.environ.get("CHAOS_ENGINE_USER_DIR") or "").strip()
     if override:
@@ -99,8 +89,6 @@ def _default_data_dir() -> Path:
     xdg = str(os.environ.get("XDG_DATA_HOME") or "").strip()
     root = Path(os.path.expanduser(xdg)) if xdg else home / ".local" / "share"
     return root / "chaos-engine"
-
-
 def _load_receipt(data_root: Path) -> dict[str, object] | None:
     receipt_path = data_root / "user-receipt.json"
     if not receipt_path.is_file() or receipt_path.is_symlink():
@@ -110,8 +98,6 @@ def _load_receipt(data_root: Path) -> dict[str, object] | None:
     except (OSError, ValueError):
         return None
     return loaded if isinstance(loaded, dict) else None
-
-
 def _receipt_hash_map(receipt: Mapping[str, object], data_root: Path) -> dict[Path, str]:
     out: dict[Path, str] = {}
     hashes = receipt.get("hashes")
@@ -136,8 +122,6 @@ def _receipt_hash_map(receipt: Mapping[str, object], data_root: Path) -> dict[Pa
                 except OSError:
                     continue
     return out
-
-
 def _verify_executable(exec_tok: str, data_root: Path) -> tuple[bool, bool]:
     """Return (valid, is_shim)."""
     if _ENV_ASSIGN_RE.match(exec_tok):
@@ -149,7 +133,6 @@ def _verify_executable(exec_tok: str, data_root: Path) -> tuple[bool, bool]:
         resolved = p.resolve()
     except OSError:
         return False, False
-
     shims = (
         data_root / "bin" / "chaos-engine",
         data_root / "bin" / "chaos-engine.cmd",
@@ -165,7 +148,6 @@ def _verify_executable(exec_tok: str, data_root: Path) -> tuple[bool, bool]:
                     return True, True
             except OSError:
                 continue
-
     managed_pys = [
         cand for cand in (
             data_root / "bin" / "python3",
@@ -193,7 +175,6 @@ def _verify_executable(exec_tok: str, data_root: Path) -> tuple[bool, bool]:
         return False, False
     allowed_pys = {Path(sys.executable).resolve()}
     import shutil as _shutil
-
     for py_name in ("python3", "python3.14", "python"):
         found = _shutil.which(py_name)
         if found:
@@ -204,8 +185,6 @@ def _verify_executable(exec_tok: str, data_root: Path) -> tuple[bool, bool]:
     if resolved not in allowed_pys:
         return False, False
     return True, False
-
-
 def _verify_script(script_tok: str, data_root: Path, receipt: Mapping[str, object]) -> bool:
     p = Path(os.path.expanduser(script_tok))
     if not p.is_absolute() or _has_symlink_component(p, data_root) or not p.is_file():
@@ -241,8 +220,6 @@ def _verify_script(script_tok: str, data_root: Path, receipt: Mapping[str, objec
     except OSError:
         return False
     return actual_sha == expected_sha
-
-
 def _verify_subcommand(
     args: Sequence[str],
     data_root: Path,
@@ -287,7 +264,6 @@ def _verify_subcommand(
             i += 1
             continue
         return False
-
     if sub == "uninstall":
         if parsed_flags.get("--scope") != "user":
             return False
@@ -325,8 +301,6 @@ def _verify_subcommand(
             if src_resolved not in allowed_sources:
                 return False
     return True
-
-
 def is_exempt_command(
     command: str,
     *,
@@ -357,8 +331,6 @@ def is_exempt_command(
     if not _verify_subcommand(sub_args, root, receipt, pinned_commits=pinned_commits):
         return False, "non-exempt-subcommand"
     return True, sub_args[0]
-
-
 def is_exempt_tool_call(
     tool_name: str,
     tool_input: object,

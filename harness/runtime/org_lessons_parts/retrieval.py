@@ -1,38 +1,26 @@
 """Retrieval of synced org lessons + precedence (REQ-14/19). Read-only; no git."""
-
 from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any
-
 from runtime import user_overlay
 from runtime.org_lessons_parts.config import load_config
 from runtime.org_lessons_parts.schema import split_frontmatter
-
 ORIGIN_ORG_HUB = "org-hub"
-
-
 def _org_lessons_root(project: Path) -> Path:
     return user_overlay.project_overlay(Path(project)) / "org-lessons"
-
-
 def _rel_path(project: Path, path: Path) -> str:
     overlay = user_overlay.project_overlay(Path(project))
     try:
         return path.relative_to(overlay).as_posix()
     except ValueError:
         return path.as_posix()
-
-
 def allow_enforce(project: Path) -> bool:
     try:
         cfg = load_config(Path(project))
     except Exception:  # noqa: BLE001 - retrieval must never fail on bad config
         return False
     return bool(cfg and cfg.allowEnforce)
-
-
 def load_org_lessons(project: Path) -> list[dict[str, Any]]:
     """Synced active + deprecated lessons; skip retired (REQ-16/19)."""
     project = Path(project)

@@ -7,9 +7,7 @@ machineId to Task.
 
 Stdlib only. Never starts FreeToken, never installs anything.
 """
-
 from __future__ import annotations
-
 import argparse
 import base64
 import json
@@ -17,14 +15,11 @@ import os
 import socket
 import sys
 from pathlib import Path
-
 # Assembled at runtime so portable forbiddenTokens never appear in this file.
 _ROG_CHECKOUT_B64 = "L21lZGlhL21vaGFiL09TL1VzZXJzL01vaGFiL0lkZWFQcm9qZWN0cy9TSEFGVF9FTkdJTkU="
 ROG_CHECKOUT_ENV = "CE_ROG_CHECKOUT"
 ALLOW_ENV = "CE_ALLOW_BOX_LOCAL_AGENCY"
 FREETOKEN_MODELS_URL = "http://127.0.0.1:1919/v1/models"
-
-
 def rog_checkout_path(environ: dict[str, str] | None = None) -> Path:
     """Operator ROG checkout; override with CE_ROG_CHECKOUT when needed."""
     env = environ if environ is not None else os.environ
@@ -32,14 +27,10 @@ def rog_checkout_path(environ: dict[str, str] | None = None) -> Path:
     if override:
         return Path(override).expanduser()
     return Path(base64.b64decode(_ROG_CHECKOUT_B64).decode("ascii"))
-
-
 def hostname_looks_like_rog(hostname: str | None = None) -> bool:
     """True when the host name suggests the operator ROG laptop."""
     name = (hostname if hostname is not None else socket.gethostname()).strip().lower()
     return "rog" in name
-
-
 def path_is_rog_checkout(
     path: Path | None = None,
     *,
@@ -52,14 +43,10 @@ def path_is_rog_checkout(
         return True
     except (ValueError, OSError):
         return False
-
-
 def allow_box_override(environ: dict[str, str] | None = None) -> bool:
     """CE_ALLOW_BOX_LOCAL_AGENCY=1 opts into box-side local-agency probes."""
     env = environ if environ is not None else os.environ
     return env.get(ALLOW_ENV, "").strip() == "1"
-
-
 def is_rog_bound(
     *,
     hostname: str | None = None,
@@ -74,8 +61,6 @@ def is_rog_bound(
     if path_is_rog_checkout(path, environ=environ):
         return True
     return False
-
-
 def binding_advice(
     *,
     hostname: str | None = None,
@@ -95,8 +80,6 @@ def binding_advice(
         f"(or set {ROG_CHECKOUT_ENV}). "
         "Do not claim FreeToken READY from a box writer (#6021)."
     )
-
-
 def require_rog_bound(
     *,
     hostname: str | None = None,
@@ -125,14 +108,11 @@ def require_rog_bound(
     payload["bound"] = False
     payload["advice"] = binding_advice(hostname=host, path=Path(cwd), environ=environ)
     return payload
-
-
 def _probe_freetoken_state() -> str:
     """Load FreeToken probe and return ABSENT/UNHEALTHY/READY."""
     script_dir = Path(__file__).resolve().parent
     probe_path = script_dir.parents[1] / "local-runtimes/scripts/freetoken/probe.py"
     import importlib.util
-
     spec = importlib.util.spec_from_file_location("freetoken_probe_gate", probe_path)
     if spec is None or spec.loader is None:
         return "ABSENT"
@@ -149,8 +129,6 @@ def _probe_freetoken_state() -> str:
             sys.modules.pop(spec.name, None)
         raise
     return str(module.probe(FREETOKEN_MODELS_URL))
-
-
 def require_prefer_freetoken(
     *,
     hostname: str | None = None,
@@ -162,7 +140,6 @@ def require_prefer_freetoken(
     binding = require_rog_bound(hostname=hostname, path=path, environ=environ)
     if not binding.get("bound"):
         return binding
-
     state = freetoken_state if freetoken_state is not None else _probe_freetoken_state()
     out = dict(binding)
     out["prefer"] = "freetoken"
@@ -178,8 +155,6 @@ def require_prefer_freetoken(
         "Start FreeToken yourself on ROG, or omit --prefer freetoken."
     )
     return out
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -210,8 +185,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="inject probe state for tests (skip live :1919)",
     )
     return parser.parse_args(argv)
-
-
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     path = Path(args.path) if args.path else None
@@ -229,7 +202,5 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(payload, sort_keys=True))
     return 0 if payload.get("state") == "READY" else 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """``tool.py hooks status|probe|disable|enable|promote`` CLI (#809)."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import hmac
@@ -10,17 +8,12 @@ import json
 import os
 from pathlib import Path
 import sys
-
 from runtime import identity_audit, session_identity, user_layer, user_paths
-
-
 def _all_hosts_or_one(host: str | None) -> tuple[str, ...]:
     if host and host.strip():
         norm = user_layer._HOST_ALIASES.get(host.strip().lower(), host.strip().lower())
         return (norm,)
     return user_layer.HOSTS
-
-
 def _hooks_status(host: str | None, *, as_json: bool) -> int:
     data = user_paths.data_dir()
     state = user_paths.state_dir()
@@ -59,8 +52,6 @@ def _hooks_status(host: str | None, *, as_json: bool) -> int:
         for h, row in rows.items():
             print(f"{h}: state={row['state']} policy={row['policy']} wired={row['hooksWired']} disabled={row['disabled']} tiers={row['tiers']}")
     return 0
-
-
 def _hooks_probe(host: str | None, *, as_json: bool) -> int:
     data = user_paths.data_dir()
     payload = user_layer.active_user_payload(data)
@@ -84,8 +75,6 @@ def _hooks_probe(host: str | None, *, as_json: bool) -> int:
         for h, row in res["hosts"].items():
             print(f"probe {h}: {'ok' if row['passed'] else 'FAILED'} {row.get('detail', '')}")
     return 0 if res["passed"] else 1
-
-
 def _verify_owner_confirmation(token: str | None) -> bool:
     env_req = os.environ.get("CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE", "").strip().lower()
     required = env_req in {"1", "true", "yes", "on"}
@@ -110,8 +99,6 @@ def _verify_owner_confirmation(token: str | None) -> bool:
     if env_expected:
         return hmac.compare_digest(supplied, env_expected)
     return False
-
-
 def _hooks_disable(host: str | None, *, token: str | None, as_json: bool) -> int:
     if not _verify_owner_confirmation(token):
         print("CE_OWNER_CODE_REQUIRED: pass owner confirmation token to disable hooks.", file=sys.stderr)
@@ -144,8 +131,6 @@ def _hooks_disable(host: str | None, *, token: str | None, as_json: bool) -> int
     else:
         print(msg)
     return 0
-
-
 def _hooks_enable(host: str | None, *, as_json: bool) -> int:
     data = user_paths.data_dir()
     state = user_paths.state_dir()
@@ -181,8 +166,6 @@ def _hooks_enable(host: str | None, *, as_json: bool) -> int:
     else:
         print(f"ChaosEngine hooks enabled ({target_host})")
     return 0
-
-
 def _hooks_promote(host: str | None, *, as_json: bool) -> int:
     target = user_layer._HOST_ALIASES.get((host or "cursor").strip().lower(), (host or "cursor").strip().lower())
     data = user_paths.data_dir()
@@ -234,8 +217,6 @@ def _hooks_promote(host: str | None, *, as_json: bool) -> int:
     else:
         print(f"Promoted {target} user hooks to failClosed: true")
     return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py hooks")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -249,7 +230,6 @@ def main(argv: list[str] | None = None) -> int:
     sp_dis.add_argument("--scope", default="user")
     sp_dis.add_argument("--code", dest="owner_token", default=None)
     sp_dis.add_argument("--json", action="store_true")
-
     args = parser.parse_args(argv)
     if args.action == "status":
         return _hooks_status(args.host, as_json=args.json)

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Plan and verify ChaosEngine-owned runtime dependencies."""
-
 from __future__ import annotations
-
 import argparse
 from collections.abc import Collection
 from contextlib import ExitStack, closing, contextmanager, nullcontext
@@ -29,7 +27,6 @@ import urllib.request
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
-
 if "_ce_load_module" not in globals():
     try:
         from hooks._part_loader import (
@@ -46,7 +43,6 @@ if "_ce_load_module" not in globals():
             load_module as _ce_load_module,
             load_optional as _ce_load_optional,
         )
-
 def _load_common():
     try:
         import runtime.common as module
@@ -57,10 +53,7 @@ def _load_common():
     here = Path(__file__).resolve()
     path = (here.parents[1] if here.parent.name.endswith("_parts") else here.parent) / "common.py"
     return _ce_load_module(f"_ce_common_{hashlib.sha256(str(path).encode()).hexdigest()[:12]}", path, cache=True)
-
 is_link_or_reparse = _load_common().is_link_or_reparse
-
-
 RECEIPT_SCHEMA = 1
 RUNTIME_CONTRACT_VERSION = 2
 STALE_AFTER = timedelta(hours=24)
@@ -69,12 +62,8 @@ LOCK_MAGIC = b"chaos-engine-dependencies-lock-v1\n"
 UV_TOOLS_LOCK_NAME = ".chaos-engine-uv-tools.lock"
 UV_TOOL_INSTALL_ATTEMPTS = 5
 UV_TOOL_INSTALL_RETRY_SLEEP_S = 0.5
-
-
 def python_cli() -> str:
     return "py -3" if os.name == "nt" else "python3"
-
-
 APP_CONTROL_FIX_NEXT = (
     "Windows Smart App Control / WDAC blocked an unsigned Python child process. "
     "Install a signed python.org CPython 3.14 from "
@@ -82,16 +71,12 @@ APP_CONTROL_FIX_NEXT = (
     "UV_PYTHON_PREFERENCE=only-system, then rerun the ChaosEngine install "
     "one-liner. Do not retry the failed repair in a loop."
 )
-
-
 _PROBE_TIMEOUT_ENV = "CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS"
 _DEFAULT_PROBE_TIMEOUT_SECONDS = 30.0
 _PROBE_SECRET_ASSIGNMENT = re.compile(
     r"(?i)\b(token|secret|password|passwd|api[_-]?key|authorization)\b"
     r"(\s*[=:]\s*)([^\s'\";]+)"
 )
-
-
 def _probe_timeout_seconds(value: object = None) -> float:
     """Bounded positive probe timeout. Invalid input falls back to 30 seconds."""
     raw = os.environ.get(_PROBE_TIMEOUT_ENV) if value is None else value
@@ -104,16 +89,12 @@ def _probe_timeout_seconds(value: object = None) -> float:
     if not math.isfinite(seconds) or seconds <= 0:
         return _DEFAULT_PROBE_TIMEOUT_SECONDS
     return seconds
-
-
 def _probe_text(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, bytes):
         return value.decode("utf-8", "replace")
     return str(value)
-
-
 _PROBE_PROVIDER_TOKEN = re.compile(
     r"\b(?:ghp_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|gho_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b"
 )
@@ -123,8 +104,6 @@ _PROBE_URL_USERINFO = re.compile(r"(https?://)([^/@\s:]+:[^/@\s]+@)")
 _PROBE_PROFILE_PREFIX = re.compile(
     r"(?i)(?:[A-Z]:[/\\]Users[/\\][^/\\\s\"']+|/(?:Users|home)/[^/\s\"']+)"
 )
-
-
 def _redact_probe_text(text: object) -> str:
     """Strip user home paths, tokens, JWTs, and credential assignments from probe text."""
     rendered = _probe_text(text)
@@ -150,8 +129,6 @@ def _redact_probe_text(text: object) -> str:
     rendered = _PROBE_BEARER.sub(r"\1<redacted>", rendered)
     rendered = _PROBE_SECRET_ASSIGNMENT.sub(r"\1\2<redacted>", rendered)
     return rendered
-
-
 def _python_candidate_argv(candidate: object) -> list[str] | None:
     """Normalize a Path, str path, argv tuple/list, or command string into argv."""
     if isinstance(candidate, os.PathLike):
@@ -174,8 +151,6 @@ def _python_candidate_argv(candidate: object) -> list[str] | None:
         values = shlex.split(raw, posix=(os.name != "nt"))
         return values or None
     return None
-
-
 def _probe_python_candidate(argv: list[str]) -> tuple[str | None, str | None]:
     """Return (executable, version) for one interpreter argv, best effort."""
     launcher = argv[0]
@@ -201,8 +176,6 @@ def _probe_python_candidate(argv: list[str]) -> tuple[str | None, str | None]:
     if not Path(executable).is_file():
         executable = launcher
     return (executable if Path(executable).is_file() else None, version)
-
-
 def _python_version_from_name(text: str) -> str | None:
     """Infer a CPython major.minor from a candidate path such as Python314."""
     match = re.search(r"(?<!\d)(\d)\.(\d{1,2})(?!\d)", text)
@@ -212,8 +185,6 @@ def _python_version_from_name(text: str) -> str | None:
     if match:
         return f"{match.group(1)}.{match.group(2)}"
     return None
-
-
 def _signature_status_text(value: object) -> str | None:
     if isinstance(value, dict):
         value = value.get("Status", value.get("status"))
@@ -222,12 +193,8 @@ def _signature_status_text(value: object) -> str | None:
     if value is None:
         return None
     return str(value).strip()
-
-
 _SIGNED_PYTHON_PROBE_ERROR: str | None = None
 _SIGNED_PYTHON_FALLBACK_SERIES = ("3.14",)
-
-
 def _powershell_probe_order() -> list[tuple[str, bool]]:
     """pwsh first. Windows PowerShell 5.1 must not inherit PSModulePath."""
     order: list[tuple[str, bool]] = []
@@ -238,8 +205,6 @@ def _powershell_probe_order() -> list[tuple[str, bool]]:
     if powershell and powershell not in {item[0] for item in order}:
         order.append((powershell, True))
     return order
-
-
 def _powershell_child_env(strip_ps_module_path: bool) -> dict[str, str] | None:
     if not strip_ps_module_path:
         return None
@@ -248,8 +213,6 @@ def _powershell_child_env(strip_ps_module_path: bool) -> dict[str, str] | None:
         for key, value in os.environ.items()
         if key.casefold() != "psmodulepath"
     }
-
-
 def _probe_authenticode_signature(executable: str) -> tuple[str | None, str | None]:
     """Return ``(status, probe_error)``. A failed shell is not an unsigned binary."""
     shells = _powershell_probe_order()
@@ -284,14 +247,10 @@ def _probe_authenticode_signature(executable: str) -> tuple[str | None, str | No
             (result.stderr or result.stdout or f"exit-{result.returncode}").strip()
         )
     return None, (last_error or "Authenticode probe failed")[:500]
-
-
 def _authenticode_signature_status(executable: str) -> str | None:
     """Authenticode status from PowerShell. Missing tooling is not a failure."""
     status, _probe_error = _probe_authenticode_signature(executable)
     return status
-
-
 def _signed_python_candidates(pin_series: str) -> list[object]:
     candidates: list[object] = []
     launcher = shutil.which("py") or shutil.which("py.exe")
@@ -312,8 +271,6 @@ def _signed_python_candidates(pin_series: str) -> list[object]:
         candidates.append(root / f"Python{series_number}" / "python.exe")
     candidates.append(Path(f"C:/Python{series_number}/python.exe"))
     return candidates
-
-
 def find_signed_system_python(
     pin_series: str = "3.14",
     *,
@@ -381,44 +338,33 @@ def find_signed_system_python(
             break
     _SIGNED_PYTHON_PROBE_ERROR = None if saw_status or not probe_errors else probe_errors[-1]
     return None
-
-
 def uv_tools_dir_for(system: str, env: dict[str, str], home: Path) -> Path:
     """uv tool root. Windows uses APPDATA; POSIX uses ~/.local/share."""
     if system == "nt":
         appdata = env.get("APPDATA") or str(Path(home) / "AppData" / "Roaming")
         return Path(appdata) / "uv" / "tools"
     return Path(home) / ".local" / "share" / "uv" / "tools"
-
-
 def uv_tool_executable(tools: Path, package: str, name: str, system: str | None = None) -> Path:
     """Launcher inside a uv tool tree. Windows is Scripts/<name>.exe."""
     system = system or os.name
     if system == "nt":
         return Path(tools) / package / "Scripts" / f"{name}.exe"
     return Path(tools) / package / "bin" / name
-
-
 def _user_home() -> Path:
     """Home from user_paths so the override stays in one module."""
     cached = sys.modules.get("runtime.user_paths")
     if cached is not None and hasattr(cached, "home_dir"):
         return cached.home_dir()
     import importlib.util
-
     path = Path(__file__).resolve().parent / "user_paths.py"
     module = _ce_load_module("chaos_engine_dependencies_user_paths", path, cache=True)
     return module.home_dir()
-
-
 def default_uv_tools_dir() -> Path:
     """Shared account uv tools directory (concurrent bots race here)."""
     override = os.environ.get("UV_TOOL_DIR")
     if override:
         return Path(override).expanduser()
     return uv_tools_dir_for(os.name, dict(os.environ), _user_home())
-
-
 @contextmanager
 def uv_tools_dir_lock(tools_root: Path | None = None):
     """Exclusive lock for account-scoped ``uv tool install`` mutations."""
@@ -444,11 +390,9 @@ def uv_tools_dir_lock(tools_root: Path | None = None):
             try:
                 if os.name == "nt":
                     import msvcrt
-
                     msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
                     import fcntl
-
                     fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 locked = True
                 break
@@ -471,12 +415,9 @@ def uv_tools_dir_lock(tools_root: Path | None = None):
                     msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
                 else:
                     import fcntl
-
                     fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
         finally:
             stream.close()
-
-
 def _uv_tool_race_error(error: BaseException) -> bool:
     """True when uv failed removing a tool env during a concurrent install."""
     blob = f"{error}".casefold()
@@ -485,8 +426,6 @@ def _uv_tool_race_error(error: BaseException) -> bool:
     if hasattr(error, "full_output"):
         blob += f" {getattr(error, 'full_output', '')}".casefold()
     return "directory not empty" in blob or "failed to remove" in blob
-
-
 def is_uv_tool_install_command(command: list[str]) -> bool:
     """True for ``… uv tool install …`` argv (account or project runtime)."""
     lowered = [str(part).casefold() for part in command]
@@ -495,8 +434,6 @@ def is_uv_tool_install_command(command: list[str]) -> bool:
             if lowered[index + 1] == "tool" and lowered[index + 2] == "install":
                 return True
     return False
-
-
 def run_uv_tool_install_with_lock(
     command: list[str],
     project: Path,
@@ -512,7 +449,6 @@ def run_uv_tool_install_with_lock(
     constraint_file: Path | None = None
     if is_mempalace and not prev_constraint:
         import tempfile
-
         fd, raw_path = tempfile.mkstemp(prefix="ce-mempalace-constraint-", suffix=".txt")
         os.close(fd)
         constraint_file = Path(raw_path)
@@ -537,7 +473,6 @@ def run_uv_tool_install_with_lock(
             constraint_file.unlink(missing_ok=True)
     assert last_error is not None
     raise last_error
-
 BUILD_MARKER_MAGIC = "chaos-engine-dependencies-build-v1\n"
 BUILD_MARKER_OWNED_SUFFIX = ".owned"
 POINTER_NAME = ".chaos-engine-runtime-current.json"
@@ -572,10 +507,7 @@ def _specification_path() -> Path:
         root = here.parents[1] if here.parent.name == "runtime" else here.parents[2]
         sys.path.insert(0, str(root))
     from runtime.repo_layout import find_manifest
-
     return find_manifest(here, "dependencies.json")
-
-
 def _load_schema3_tools() -> dict[str, dict[str, object]]:
     """Load the schema v3 tool contract from the dependency file beside this module."""
     path = _specification_path()
@@ -602,8 +534,6 @@ def _load_schema3_tools() -> dict[str, dict[str, object]]:
             for key, value in record.items()
         }
     return loaded
-
-
 SCHEMA3_TOOLS = _load_schema3_tools()
 PINNED_MEMPALACE_PACKAGE = str(SCHEMA3_TOOLS["mempalace"]["package"])
 PINNED_MEMPALACE_WITH = tuple(SCHEMA3_TOOLS["mempalace"]["with"])
@@ -694,8 +624,6 @@ _SECRET_KEY = re.compile(
     r"authorization|credential|password|private.?key|secret|token|api.?key",
     re.IGNORECASE,
 )
-
-
 def version_key(value: str) -> tuple[int, ...]:
     """Return a comparable stable numeric version without accepting prereleases."""
     normalized = value.strip().lstrip("v")
@@ -706,15 +634,11 @@ def version_key(value: str) -> tuple[int, ...]:
     if not parts:
         raise ValueError(f"dependency version is invalid: {value}")
     return tuple(int(part) for part in parts)
-
-
 def version_at_least(actual: str | int, minimum: str | int) -> bool:
     """True when actual is higher than or equal to the supported minimum floor."""
     if isinstance(actual, int) and isinstance(minimum, int):
         return actual >= minimum
     return version_key(str(actual)) >= version_key(str(minimum))
-
-
 def _within_maximum_series(key: tuple[int, ...], maximum_series: str | None) -> bool:
     """True when ``key`` is not newer than a major.minor series such as ``3.14``."""
     if not maximum_series:
@@ -724,8 +648,6 @@ def _within_maximum_series(key: tuple[int, ...], maximum_series: str | None) -> 
     if len(prefix) < len(series):
         prefix = prefix + (0,) * (len(series) - len(prefix))
     return prefix <= series
-
-
 def latest_compatible_stable(
     candidates: list[dict[str, object]], *, minimum: str, maximum_series: str | None = None
 ) -> str:
@@ -745,8 +667,6 @@ def latest_compatible_stable(
     if not accepted:
         raise ValueError("no compatible stable dependency version is available")
     return max(accepted)[1]
-
-
 def dependency_action(
     *,
     installed_version: str | None,
@@ -767,8 +687,6 @@ def dependency_action(
         if installed_version.lstrip("v") == resolved_version.lstrip("v")
         else "upgraded"
     )
-
-
 def graphify_import_action(
     action: str,
     *,
@@ -788,8 +706,6 @@ def graphify_import_action(
     if action == "reused" and extra_import_ok is False and verified:
         return "repaired"
     return action
-
-
 def apply_graphify_extra_repair(actions: dict[str, dict[str, object]]) -> None:
     """Reinstall graphify/mempalace when an extra import failed, even if the registry is down.
 
@@ -805,8 +721,6 @@ def apply_graphify_extra_repair(actions: dict[str, dict[str, object]]) -> None:
         if record.get("action") != "reused":
             continue
         record["action"] = "repaired"
-
-
 def _user_path_publish_enabled() -> bool:
     """Publish during a real install. Unit tests opt in with CHAOS_ENGINE_USER_PATHS=1.
 
@@ -824,22 +738,15 @@ def _user_path_publish_enabled() -> bool:
     if under_test:
         return flag in {"1", "true", "yes", "on"}
     return True
-
-
 def user_data_dir() -> Path:
     """Per-user ChaosEngine directory. Not the project checkout and not a secret store."""
     from runtime.user_paths import data_dir
-
     return data_dir()
-
-
 def account_runtime_root(kind: str) -> Path:
     """Portable Java or Node tree for this user. Installing it does not need admin rights."""
     if kind not in {"java", "node"}:
         raise ValueError(f"unknown account runtime: {kind}")
     return user_data_dir() / kind
-
-
 def account_runtime_roots(kind: str) -> list[Path]:
     """New user-data root, then the older Linux ``~/.local/share`` tree."""
     roots = [account_runtime_root(kind)]
@@ -847,8 +754,6 @@ def account_runtime_roots(kind: str) -> list[Path]:
     if legacy != roots[0]:
         roots.append(legacy)
     return roots
-
-
 def load_greenlit_commands() -> dict[str, str]:
     """Paths the installer recorded. ``name.version`` lines are not commands."""
     path = user_data_dir() / "user.properties"
@@ -873,8 +778,6 @@ def load_greenlit_commands() -> dict[str, str]:
             continue
         commands[key] = value
     return commands
-
-
 def greenlit_version(name: str) -> str | None:
     """Version the installer greenlit. Callers that launch a tool do not compare it."""
     path = user_data_dir() / "user.properties"
@@ -889,8 +792,6 @@ def greenlit_version(name: str) -> str | None:
             version = line[len(prefix):].strip()
             return version or None
     return None
-
-
 def usable_executable(path: str) -> str | None:
     """A regular file the current OS can launch. A directory or a missing path is not."""
     try:
@@ -902,23 +803,17 @@ def usable_executable(path: str) -> str | None:
     except OSError:
         return None
     return str(candidate)
-
-
 def resolve_greenlit_command(name: str) -> str | None:
     """Absolute path from the installer record. No version comparison."""
     recorded = load_greenlit_commands().get(name)
     if not recorded:
         return None
     return usable_executable(recorded)
-
-
 def tool_argv(executable: str, args: list[str]) -> list[str]:
     """Launch ``executable`` without a shell. Windows ``.cmd`` stubs need ``cmd /c``."""
     if os.name == "nt" and executable.lower().endswith((".cmd", ".bat")):
         return ["cmd", "/c", executable, *args]
     return [executable, *args]
-
-
 def _prints_python3(executable: str, runner, prefix: tuple[str, ...]) -> bool:
     try:
         result = runner(
@@ -932,8 +827,6 @@ def _prints_python3(executable: str, runner, prefix: tuple[str, ...]) -> bool:
         return False
     output = f"{getattr(result, 'stdout', '') or ''}\n{getattr(result, 'stderr', '') or ''}"
     return "Python 3" in output
-
-
 def _python3_from_python(which, search_path: str, runner) -> str | None:
     """Use ``python`` or the ``py -3`` launcher when ``python3`` is not a command."""
     for command, prefix in (
@@ -946,15 +839,11 @@ def _python3_from_python(which, search_path: str, runner) -> str | None:
         if isinstance(found, str) and found.strip() and _prints_python3(found, runner, prefix):
             return found
     return None
-
-
 def _which_account_command(command: str, *, which, search_path: str, runner) -> str | None:
     found = which(command, path=search_path)
     if found or command != "python3":
         return found
     return _python3_from_python(which, search_path, runner)
-
-
 def _probe_path(executable_path: str):
     """Pure path for a probe file name.
 
@@ -964,15 +853,11 @@ def _probe_path(executable_path: str):
     if os.name == "nt":
         return PureWindowsPath(executable_path)
     return PurePosixPath(executable_path)
-
-
 def _shim_arguments(target: Path | PurePosixPath | PureWindowsPath) -> tuple[str, ...]:
     """The Windows ``py`` launcher selects Python 3 only with ``-3``."""
     if target.name.lower() in {"py", "py.exe"}:
         return ("-3",)
     return ()
-
-
 def _write_python3_shim(directory: Path, target: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     arguments = _shim_arguments(target)
@@ -994,8 +879,6 @@ def _write_python3_shim(directory: Path, target: Path) -> Path:
         return shim
     shim.symlink_to(target)
     return shim
-
-
 def _write_memory_shim(
     directory: Path, target: Path, *, node: Path | None = None
 ) -> Path:
@@ -1044,8 +927,6 @@ def _write_memory_shim(
         shim.unlink()
     shim.symlink_to(resolved)
     return shim
-
-
 def _prepend_process_path(directories: list[str]) -> None:
     current = os.environ.get("PATH", "")
     parts = [part for part in current.split(os.pathsep) if part]
@@ -1053,8 +934,6 @@ def _prepend_process_path(directories: list[str]) -> None:
         if directory not in parts:
             parts.insert(0, directory)
     os.environ["PATH"] = os.pathsep.join(parts)
-
-
 def _persist_windows_user_path(directories: list[str]) -> None:
     """Prepend tool directories to the user PATH. The process PATH is not copied in."""
     if os.name != "nt":
@@ -1080,8 +959,6 @@ def _persist_windows_user_path(directories: list[str]) -> None:
             )
     except OSError:
         return
-
-
 def publish_user_tool_paths(
     commands: dict[str, str], versions: dict[str, str] | None = None
 ) -> Path | None:
@@ -1130,8 +1007,6 @@ def publish_user_tool_paths(
         _prepend_process_path([str(bindir)])
         _persist_windows_user_path([str(bindir)])
     return destination
-
-
 def discover_executables(names: list[str], *, which=shutil.which) -> dict[str, dict[str, str]]:
     """Resolve every required sibling independently from the invoking user's PATH."""
     result: dict[str, dict[str, str]] = {}
@@ -1158,8 +1033,6 @@ def discover_executables(names: list[str], *, which=shutil.which) -> dict[str, d
             else {"status": "invalid"}
         )
     return result
-
-
 def sanitize_receipt(value: object, *, home: Path | None = None) -> object:
     """Remove credential-shaped fields and replace the account home prefix."""
     lexical_home = home or _user_home()
@@ -1186,17 +1059,12 @@ def sanitize_receipt(value: object, *, home: Path | None = None) -> object:
     if value is None or type(value) in {bool, int, float}:
         return value
     return type(value).__name__
-
-
-
 _CE_UV_TOOL_SHIMS = (
     # launcher name → uv tools package directory name
     ("mempalace", "mempalace"),
     ("mempalace-mcp", "mempalace"),
     ("graphify", "graphifyy"),
 )
-
-
 def dangling_ce_uv_tool_shims(
     *,
     bin_dir: Path | None = None,
@@ -1233,15 +1101,11 @@ def dangling_ce_uv_tool_shims(
         except OSError:
             continue
     return found
-
-
 def _python_series_at_least(version: str, major: int, minor: int) -> bool:
     match = re.match(r"v?(\d+)\.(\d+)", version.strip())
     if match is None:
         return False
     return (int(match.group(1)), int(match.group(2))) >= (major, minor)
-
-
 def _mempalace_interpreter_pin(version: str, host: tuple[str, str]) -> str:
     """MemPalace on macOS x86_64 stays on CPython 3.13 when the pin is 3.14+.
 
@@ -1256,8 +1120,6 @@ def _mempalace_interpreter_pin(version: str, host: tuple[str, str]) -> str:
     if not _python_series_at_least(version, 3, 14):
         return version
     return "3.13"
-
-
 def account_tool_plan(
     project: Path,
     specification: dict[str, object],
@@ -1290,13 +1152,11 @@ def account_tool_plan(
     )
     uv = executables["uv"]
     npm = executables["npm"]
-
     def resolved_package(name: str, package: str, separator: str) -> str:
         version = (resolved_versions or {}).get(name)
         if not version or name == "mempalace":
             return package
         return f"{package.rsplit(separator, 1)[0]}{separator}{version}"
-
     def uv_commands(
         name: str, package: str, extra: tuple[str, ...] = ()
     ) -> list[list[str]]:
@@ -1330,14 +1190,12 @@ def account_tool_plan(
                 resolved_package(name, package, "=="),
             ]]
         return []
-
     def npm_commands(name: str, package: str) -> list[list[str]]:
         return (
             [[npm, "install", "-g", resolved_package(name, package, "@")]]
             if actions.get(name) in {"installed", "upgraded", "repaired"}
             else []
         )
-
     return {
         "mempalace": uv_commands(
             "mempalace", str(specification["tools"]["mempalace"]["package"]),
@@ -1352,8 +1210,6 @@ def account_tool_plan(
         ),
         "context7": npm_commands("context7", "ctx7@latest"),
     }
-
-
 def resolve_account_launcher(
     command: str, *, which=shutil.which, search_path: str | None = None
 ) -> str:
@@ -1387,8 +1243,6 @@ def resolve_account_launcher(
             if selected:
                 return selected
     raise FileNotFoundError(command)
-
-
 def missing_executable_diagnostic(command: str | Path, error: BaseException | None = None) -> str:
     """CE diagnostic naming the missing executable + fix-next for WinError 2 / ENOENT."""
     name = Path(str(command)).name or str(command)
@@ -1403,8 +1257,6 @@ def missing_executable_diagnostic(command: str | Path, error: BaseException | No
         f"(Windows: ensure `.exe`/`.cmd` or the `py`/`powershell` launcher is available), "
         f"then rerun the ChaosEngine install one-liner"
     )
-
-
 def prerequisite_command_plan(
     system: str, provider: str, actions: dict[str, str], *, node_major: int = 22,
     node_version: str | None = None, python_version: str = "3.14.0",
@@ -1430,12 +1282,7 @@ def prerequisite_command_plan(
     if wanted("python"):
         plan["python"] = [["uv", "python", "install", python_version, "--no-progress"]]
     return plan
-
-
-
 UV_PYTHON_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-
-
 def _uv_python_listing(
     uv_command: str, project: Path, series: str | None, *, runner=subprocess.run
 ) -> list[object] | None:
@@ -1449,8 +1296,6 @@ def _uv_python_listing(
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return None
     return entries if isinstance(entries, list) else None
-
-
 def _eligible_uv_python(entries: list[object], requested: str, minimum: str) -> str | None:
     """Newest stable default CPython in ``entries`` within the minimum and the request."""
     candidates = {
@@ -1466,8 +1311,6 @@ def _eligible_uv_python(entries: list[object], requested: str, minimum: str) -> 
         if version_key(version) <= version_key(requested) and version_at_least(version, minimum)
     ]
     return max(eligible, key=version_key) if eligible else None
-
-
 def uv_downloadable_python(
     uv_command: str, requested: str, minimum: str, project: Path, *, runner=subprocess.run
 ) -> str | None:
@@ -1492,8 +1335,6 @@ def uv_downloadable_python(
         return found
     wider = _uv_python_listing(uv_command, project, None, runner=runner)
     return _eligible_uv_python(wider, requested, minimum) if wider else None
-
-
 def clamp_python_to_uv_downloads(
     record: dict[str, object], uv_command: str, project: Path, *, minimum: str,
     runner=subprocess.run,
@@ -1517,9 +1358,6 @@ def clamp_python_to_uv_downloads(
     ):
         record["action"] = "reused"
     return str(record["action"])
-
-
-
 def plan_downloadable_python(
     record: dict[str, object], specification: dict[str, object], uv_command: str,
     project: Path, *, runner=subprocess.run,
@@ -1535,11 +1373,7 @@ def plan_downloadable_python(
         return action, []
     version = str(record.get("resolvedVersion") or "")
     return action, [["uv", "python", "install", version, "--no-progress"]]
-
-
 _GH_CLI_TOKEN: list[str | None] = []
-
-
 def _github_api_token() -> str | None:
     """#6235: same order as bootstrap: GITHUB_TOKEN, GH_TOKEN, bounded `gh auth token`."""
     for key in ("GITHUB_TOKEN", "GH_TOKEN"):
@@ -1564,18 +1398,13 @@ def _github_api_token() -> str | None:
                 token = None
         _GH_CLI_TOKEN.append(token)
     return _GH_CLI_TOKEN[0]
-
-
 NETWORK_ATTEMPTS = 3
 NETWORK_BACKOFF_SECONDS = 2.0
-
-
 def _bootstrap_helpers():
     cached = getattr(_bootstrap_helpers, "module", None)
     if cached is not None:
         return cached
     import importlib.util
-
     here = Path(__file__).resolve()
     # Parts execute with __file__ set to harness/runtime/dependencies.py.
     if here.parent.name == "runtime" and here.parents[1].name == "harness":
@@ -1587,13 +1416,9 @@ def _bootstrap_helpers():
     module = _ce_load_module("ce_dependency_bootstrap", path)
     _bootstrap_helpers.module = module  # type: ignore[attr-defined]
     return module
-
-
 def _with_http_detail(error: urllib.error.HTTPError) -> urllib.error.HTTPError:
     error.msg = _bootstrap_helpers().http_error_detail(error)
     return error
-
-
 def _retry_http_once(opener, target, *, timeout: float, sleeper, error: urllib.error.HTTPError):
     """Retry this request once when ``bootstrap.retry_delay`` would wait.
 
@@ -1624,8 +1449,6 @@ def _retry_http_once(opener, target, *, timeout: float, sleeper, error: urllib.e
         return opener(target, timeout=timeout)
     except urllib.error.HTTPError as again:
         raise _with_http_detail(again) from again
-
-
 def _open_with_retry(opener, target, *, timeout: float, sleeper=None):
     """Open one URL, retrying transient network failures so a single blip cannot fail setup."""
     sleeper = time.sleep if sleeper is None else sleeper
@@ -1648,8 +1471,6 @@ def _open_with_retry(opener, target, *, timeout: float, sleeper=None):
             last_error = error
     assert last_error is not None
     raise last_error
-
-
 def _read_json_url(url: str, *, opener=urllib.request.urlopen) -> object:
     headers = {"Accept": "application/json", "User-Agent": "ChaosEngine-installer"}
     github_token = _github_api_token() if url.startswith("https://api.github.com/") else None
@@ -1664,8 +1485,6 @@ def _read_json_url(url: str, *, opener=urllib.request.urlopen) -> object:
     if len(payload) > MAX_CONTROL_BYTES:
         raise ValueError("stable-channel response exceeds the size limit")
     return json.loads(payload)
-
-
 def resolve_stable_version(
     name: str, contract: dict[str, object], *, opener=urllib.request.urlopen
 ) -> str:
@@ -1734,15 +1553,11 @@ def resolve_stable_version(
     return latest_compatible_stable(
         candidates, minimum=minimum, maximum_series=maximum_series
     )
-
-
 def _version_from_output(output: str) -> str | None:
     if _UNSTABLE_VERSION.search(output):
         return None
     match = re.search(r"(?<!\d)(\d+(?:\.\d+){1,3}(?:[+._-]\d+)?)", output)
     return match.group(1).replace("_", ".") if match else None
-
-
 def _cert_hint() -> str:
     """The macOS certificate command is only a fix on darwin."""
     if sys.platform == "darwin":
@@ -1751,8 +1566,6 @@ def _cert_hint() -> str:
             '"/Applications/Python 3.x/Install Certificates.command", or set SSL_CERT_FILE'
         )
     return " — set SSL_CERT_FILE to a CA bundle this Python trusts"
-
-
 def _cert_verify_failed(error: BaseException) -> bool:
     current: object = error
     for _ in range(5):
@@ -1772,8 +1585,6 @@ def _cert_verify_failed(error: BaseException) -> bool:
             continue
         return False
     return False
-
-
 def _failure_detail(error: BaseException) -> str:
     reason = getattr(error, "reason", None)
     if isinstance(reason, BaseException) and reason is not error:
@@ -1788,8 +1599,6 @@ def _failure_detail(error: BaseException) -> str:
     if detail.startswith(name):
         return detail
     return f"{name}: {detail}"
-
-
 def _failure_text(error: BaseException) -> str:
     """Keep the verifier reason. Name the macOS certificate command only on darwin."""
     detail = _failure_detail(error)

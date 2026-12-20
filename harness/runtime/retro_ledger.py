@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Cross-session behavioral memory, 3-layer retro ledger, PDCA & pending approvals (#787)."""
-
 from __future__ import annotations
-
 import contextlib
 import hashlib
 import json
@@ -13,8 +11,6 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = True, check_mtime: bool = True):
     try:
         from hooks import _part_loader
@@ -24,13 +20,10 @@ def _ce_load_module(module_name: str, path, *, cache: bool = True, check_mtime: 
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 MAX_ACTIVE_EXPERIMENTS = 3
 MAX_MEMORIES = 64
 MAX_WAKE_DIGEST_BYTES = 320
 MAX_INGESTED_KEYS = 500
-
 _ANTONYM_PAIRS: tuple[tuple[str, str], ...] = (
     ("always", "never"),
     ("keep", "stop"),
@@ -46,22 +39,16 @@ _ANTONYM_PAIRS: tuple[tuple[str, str], ...] = (
 _STOPWORDS = frozenset(
     {"the", "a", "an", "and", "or", "to", "of", "in", "on", "for", "with", "when", "is", "are", "be", "do"}
 )
-
-
 def _sibling(name: str):
     path = Path(__file__).resolve().with_name(name)
     mod = _ce_load_module(f"ce_retro_{name[:-3]}", path)
     return mod
-
-
 def _retro_lock(directory: Path, timeout: float = 10.0):
     try:
         aio = _sibling("atomic_io.py")
         return aio.file_lock(directory / ".retro.lock", timeout=timeout)
     except Exception:
         return contextlib.nullcontext(directory / ".retro.lock")
-
-
 def _atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -71,21 +58,15 @@ def _atomic_write_text(path: Path, text: str) -> None:
         tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{time.monotonic_ns()}")
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, path)
-
-
 def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     _atomic_write_text(path, text)
-
-
 def _read_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else dict(default)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return dict(default)
-
-
 def _repo_root_for_retro(project: Path | None) -> Path:
     base = Path(project) if project is not None else Path.cwd()
     try:
@@ -99,12 +80,8 @@ def _repo_root_for_retro(project: Path | None) -> Path:
         except OSError:
             continue
     return base
-
-
 def _proj_tag(project: Path | None) -> str:
     return _repo_root_for_retro(project).name if project is not None else "ws"
-
-
 def _workspace_retro_dir(project: Path | None) -> Path:
     base = _repo_root_for_retro(project)
     try:
@@ -112,12 +89,8 @@ def _workspace_retro_dir(project: Path | None) -> Path:
         return up.workspace_state_dir(base) / "retro"
     except Exception:
         return base / ".chaos-engine-state" / "retro"
-
-
 def _git_tracked_retro_dir(project: Path | None) -> Path:
     return _repo_root_for_retro(project) / ".chaos-engine" / "retro"
-
-
 def _tool_cli_hint(project: Path | None) -> str:
     base = _repo_root_for_retro(project)
     if (base / "harness" / "tool.py").is_file() and not (base / ".chaos-engine" / "tool.py").is_file():
@@ -126,12 +99,8 @@ def _tool_cli_hint(project: Path | None) -> str:
         return _sibling("user_paths.py").tool_cli_for_root(project=base)
     except Exception:
         return ".chaos-engine/tool.py"
-
-
 def _user_retro_dir() -> Path:
     return _sibling("user_paths.py").state_dir() / "retro"
-
-
 def _namespaced_key(item: dict[str, Any], default_proj: str) -> str:
     item_id = str(item.get("id") or "")
     if ":" in item_id:
@@ -139,8 +108,6 @@ def _namespaced_key(item: dict[str, Any], default_proj: str) -> str:
     orig = str(item.get("origin_project") or default_proj)
     local_id = str(item.get("local_id") or item_id)
     return f"{orig}:{local_id}" if orig else local_id
-
-
 def _sync_user_memories(project: Path | None, items: list[dict[str, Any]]) -> None:
     proj_tag = _proj_tag(project)
     udir = _user_retro_dir()
@@ -163,8 +130,6 @@ def _sync_user_memories(project: Path | None, items: list[dict[str, Any]]) -> No
             by_id[key] = {**m, "id": key, "local_id": raw_id, "origin_project": proj_tag}
         user_mem_doc["items"] = _evict_memories(list(by_id.values()))
         _atomic_write_json(udir / "behavioral-memories.json", user_mem_doc)
-
-
 def _sync_user_pending(project: Path | None, items: list[dict[str, Any]]) -> None:
     """Sync workspace pending approvals into user-global store under `{proj_tag}:APR-NNN` keys."""
     proj_tag = _proj_tag(project)
@@ -195,24 +160,16 @@ def _sync_user_pending(project: Path | None, items: list[dict[str, Any]]) -> Non
             up_by_id[key] = {**p, "id": key, "local_id": local_id, "origin_project": orig}
         user_pend["items"] = list(up_by_id.values())[-128:]
         _atomic_write_json(udir / "pending-approvals.json", user_pend)
-
-
 def _tokens(text: str) -> set[str]:
     words = {w for w in re.findall(r"[a-z0-9_]+", str(text or "").casefold()) if len(w) > 1 and w not in _STOPWORDS}
     return words
-
-
 def _strip_polarity_verbs(words: set[str]) -> set[str]:
     verbs = {v for pair in _ANTONYM_PAIRS for v in pair}
     return {w for w in words if w not in verbs}
-
-
 def _jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
-
-
 def _is_antonym_conflict(old_pol: str, new_pol: str, old_text: str, new_text: str) -> bool:
     if {old_pol, new_pol} == {"KEEP", "STOP"} or (old_pol == "START" and new_pol == "STOP") or (old_pol == "STOP" and new_pol == "START"):
         sim = _jaccard(_strip_polarity_verbs(_tokens(old_text)), _strip_polarity_verbs(_tokens(new_text)))
@@ -222,8 +179,6 @@ def _is_antonym_conflict(old_pol: str, new_pol: str, old_text: str, new_text: st
     if any((a in t1 and b in t2) or (b in t1 and a in t2) for a, b in _ANTONYM_PAIRS):
         return _jaccard(_strip_polarity_verbs(t1), _strip_polarity_verbs(t2)) >= 0.5
     return False
-
-
 def _utility_score(item: dict[str, Any]) -> float:
     weight = float(item.get("weight") or 1)
     helpful = float(item.get("helpful_count") or 0)
@@ -231,8 +186,6 @@ def _utility_score(item: dict[str, Any]) -> float:
     quadrant = str(item.get("surprise_quadrant") or "CS")
     mult = 1.5 if quadrant in {"OF", "US"} else 1.0
     return (weight + helpful - 2.0 * harmful) * mult
-
-
 def _next_id(items: list[dict[str, Any]], prefix: str) -> str:
     hi = 0
     for row in items:
@@ -244,29 +197,17 @@ def _next_id(items: list[dict[str, Any]], prefix: str) -> str:
             if tail.isdigit():
                 hi = max(hi, int(tail))
     return f"{prefix}-{hi + 1:03d}"
-
-
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
-
-
 def _content_hash(message: str) -> str:
     normalized = " ".join(str(message or "").split())
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
-
-
 def _empty_memories() -> dict[str, Any]:
     return {"schema_version": 2, "active_experiment_cap": MAX_ACTIVE_EXPERIMENTS, "items": []}
-
-
 def _empty_pending() -> dict[str, Any]:
     return {"schema_version": 3, "items": []}
-
-
 def _empty_ledger() -> dict[str, Any]:
     return {"schema_version": 2, "episodes": [], "day_seq": {}, "ingested_keys": []}
-
-
 def record_prospective_belief(
     project: Path | None,
     *,
@@ -289,8 +230,6 @@ def record_prospective_belief(
     }
     _atomic_write_json(path, payload)
     return path
-
-
 def _classify_surprise(confidence: str, *, failed_or_retried: bool) -> str:
     confident = confidence in {"medium", "high"}
     if confident and not failed_or_retried:
@@ -300,18 +239,12 @@ def _classify_surprise(confidence: str, *, failed_or_retried: bool) -> str:
     if not confident and not failed_or_retried:
         return "US"
     return "AF"
-
-
 def _load_rejected_sigs(rdir: Path) -> set[str]:
     doc = _read_json(rdir / "meta-archive" / "rejected.json", {"signatures": []})
     return {str(s) for s in (doc.get("signatures") or []) if isinstance(s, str)}
-
-
 def _rule_sig(text: str) -> str:
     norm = " ".join(sorted(_tokens(text)))
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
-
-
 def _evict_memories(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if len(items) <= MAX_MEMORIES:
         return items
@@ -325,8 +258,6 @@ def _evict_memories(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         combined.sort(key=_utility_score, reverse=True)
         combined = combined[:MAX_MEMORIES]
     return combined
-
-
 def _bridge_heuristics(project: Path | None, rules: list[dict[str, Any]], session_id: str) -> None:
     """Feed extracted KEEP/STOP/START/WHY rules into heuristics.py without queue.json (#787 BUG-02)."""
     if not rules:
@@ -337,15 +268,12 @@ def _bridge_heuristics(project: Path | None, rules: list[dict[str, Any]], sessio
         heur.extract_from_lessons(texts, limit=min(5, len(texts)), project=project, source=f"retro-{session_id[:16] or 'cli'}")
     except Exception:
         pass
-
-
 def export_git_tracked_retro(project: Path | None) -> dict[str, Path]:
     """Export sanitized active retro rules and episode JSONL to git-tracked `.chaos-engine/retro/`."""
     rdir = _workspace_retro_dir(project)
     tracked_dir = _git_tracked_retro_dir(project)
     rules_path = tracked_dir / "rules.json"
     ledger_jsonl_path = tracked_dir / "ledger.jsonl"
-
     mem_doc = _read_json(rdir / "behavioral-memories.json", _empty_memories())
     active_rules: list[dict[str, Any]] = []
     for item in (mem_doc.get("items") or []):
@@ -373,7 +301,6 @@ def export_git_tracked_retro(project: Path | None) -> dict[str, Path]:
         )
     active_rules.sort(key=lambda r: str(r.get("id") or ""))
     _atomic_write_json(rules_path, {"schema_version": 1, "rules": active_rules})
-
     existing_lines: list[str] = []
     seen_ep_ids: set[str] = set()
     if ledger_jsonl_path.is_file():
@@ -391,7 +318,6 @@ def export_git_tracked_retro(project: Path | None) -> dict[str, Path]:
                     if eid not in seen_ep_ids:
                         seen_ep_ids.add(eid)
                         existing_lines.append(json.dumps(row, sort_keys=True))
-
     ledger_doc = _read_json(rdir / "retro-ledger.json", _empty_ledger())
     for ep in (ledger_doc.get("episodes") or []):
         if not isinstance(ep, dict):
@@ -410,12 +336,9 @@ def export_git_tracked_retro(project: Path | None) -> dict[str, Path]:
             "created_at": str(ep.get("created_at") or ""),
         }
         existing_lines.append(json.dumps(compact, sort_keys=True))
-
     jsonl_text = ("\n".join(existing_lines) + "\n") if existing_lines else ""
     _atomic_write_text(ledger_jsonl_path, jsonl_text)
     return {"rules": rules_path, "ledger": ledger_jsonl_path}
-
-
 def import_git_tracked_retro(project: Path | None) -> dict[str, int]:
     """Hydrate workspace retro state from git-tracked `.chaos-engine/retro/` on fresh clones/worktrees."""
     tracked_dir = _git_tracked_retro_dir(project)
@@ -423,7 +346,6 @@ def import_git_tracked_retro(project: Path | None) -> dict[str, int]:
     ledger_jsonl_path = tracked_dir / "ledger.jsonl"
     if not rules_path.is_file() and not ledger_jsonl_path.is_file():
         return {"rules_imported": 0, "episodes_imported": 0}
-
     rdir = _workspace_retro_dir(project)
     rules_imported = 0
     episodes_imported = 0
@@ -470,7 +392,6 @@ def import_git_tracked_retro(project: Path | None) -> dict[str, int]:
                 if rules_imported:
                     mem_doc["items"] = _evict_memories(items)
                     _atomic_write_json(rdir / "behavioral-memories.json", mem_doc)
-
         if ledger_jsonl_path.is_file():
             ledger_doc = _read_json(rdir / "retro-ledger.json", _empty_ledger())
             episodes: list[dict[str, Any]] = list(ledger_doc.get("episodes") or [])
@@ -495,10 +416,7 @@ def import_git_tracked_retro(project: Path | None) -> dict[str, int]:
             if episodes_imported:
                 ledger_doc["episodes"] = episodes[-200:]
                 _atomic_write_json(rdir / "retro-ledger.json", ledger_doc)
-
     return {"rules_imported": rules_imported, "episodes_imported": episodes_imported}
-
-
 def _is_protected_checkout_retro(root: Path) -> bool:
     items = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
     if not items:
@@ -518,8 +436,6 @@ def _is_protected_checkout_retro(root: Path) -> bool:
         if resolved == cand_resolved or cand_resolved in resolved.parents:
             return True
     return False
-
-
 def _maybe_export_git_tracked(project: Path | None) -> None:
     root = _repo_root_for_retro(project)
     if _is_protected_checkout_retro(root):
@@ -530,8 +446,6 @@ def _maybe_export_git_tracked(project: Path | None) -> None:
     if (root / ".chaos-engine").is_dir():
         with contextlib.suppress(OSError):
             export_git_tracked_retro(project)
-
-
 def _next_episode_id(ledger: dict[str, Any], episodes: list[dict[str, Any]], day_tag: str) -> str:
     """Return monotonic `EP-YYYYMMDD-NN` id immune to 200-cap pruning collisions."""
     prefix = f"EP-{day_tag}-"
@@ -554,8 +468,6 @@ def _next_episode_id(ledger: dict[str, Any], episodes: list[dict[str, Any]], day
             seq_map.pop(old_key, None)
     ledger["day_seq"] = seq_map
     return f"EP-{day_tag}-{day_seq:02d}"
-
-
 def enqueue_pending_approval(
     project: Path | None,
     title: str,
@@ -609,8 +521,6 @@ def enqueue_pending_approval(
     with contextlib.suppress(OSError):
         _sync_user_pending(project, [row])
     return row
-
-
 def _reconcile_rules(items: list[dict[str, Any]], rules: list[dict[str, Any]], *, ep_id: str, commit_sha: str, surprise: str, compilation: str, now: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
     active_experiments = sum(1 for m in items if m.get("polarity") == "START" and m.get("status") == "experimenting")
     persisted_now: list[dict[str, Any]] = []
@@ -639,7 +549,6 @@ def _reconcile_rules(items: list[dict[str, Any]], rules: list[dict[str, Any]], *
                 existing["status"], existing["superseded_by"] = "superseded", new_id
                 supersedes.append(str(existing.get("id")))
                 superseded_now.append(existing)
-
         status = "experimenting" if (pol == "START" and active_experiments < MAX_ACTIVE_EXPERIMENTS) else "active"
         if status == "experimenting":
             active_experiments += 1
@@ -656,8 +565,6 @@ def _reconcile_rules(items: list[dict[str, Any]], rules: list[dict[str, Any]], *
         items.append(new_item)
         persisted_now.append(new_item)
     return persisted_now, superseded_now, active_experiments
-
-
 def commit_confirmed_memories(project: Path | None, rules: list[dict[str, Any]], *, episode_id: str = "", commit_sha: str = "", surprise: str = "CS", compilation: str = "", session_id: str = "") -> dict[str, Any]:
     """Commit owner-confirmed behavioral memories into workspace/user stores & git-tracked retro."""
     if not rules:
@@ -674,8 +581,6 @@ def commit_confirmed_memories(project: Path | None, rules: list[dict[str, Any]],
     _maybe_export_git_tracked(project)
     _bridge_heuristics(project, rules, session_id)
     return {"memories": persisted_now, "superseded": superseded_now, "active_experiments": active_experiments}
-
-
 def ingest_retrospective(
     project: Path | None,
     message: str,
@@ -689,23 +594,19 @@ def ingest_retrospective(
     """Parse retrospective text and stage (default) or persist episode + memories + pending queue (#787)."""
     if os.environ.get("CHAOSENGINE_RETRO_MEMORY", "1").strip() == "0":
         return {"state": "disabled", "memories": [], "staged_memories": [], "pending": [], "superseded": [], "digest_bytes": 0, "stage_only": stage_only}
-
     parser = _sibling("retro_parser.py")
     parsed = parser.parse_retrospective(message)
     if not parsed["valid_sections"]:
         return {"state": "error", "error": "Missing required retrospective sections.", "memories": [], "staged_memories": [], "pending": [], "stage_only": stage_only}
-
     rdir = _workspace_retro_dir(project)
     now = _now_iso()
     sid = str(session_id or "")
     msg_hash = _content_hash(message)
     dedupe_key = f"{sid}:{msg_hash}"
-
     try:
         lock_ctx = _retro_lock(rdir)
     except OSError as exc:
         return {"state": "permission-denied", "error": str(exc), "path": str(rdir), "memories": [], "staged_memories": [], "pending": [], "stage_only": stage_only}
-
     dup_payload: tuple[dict[str, Any], int] | None = None
     try:
         with lock_ctx:
@@ -714,17 +615,14 @@ def ingest_retrospective(
             episodes = list(raw_episodes) if isinstance(raw_episodes, list) else []
             ledger["episodes"] = episodes
             ingested_keys = [str(k) for k in (ledger.get("ingested_keys") or []) if isinstance(k, str)]
-
             existing_ep = next((e for e in reversed(episodes) if isinstance(e, dict) and str(e.get("session_id") or "") == sid and str(e.get("content_hash") or "") == msg_hash), None)
             if existing_ep is not None or dedupe_key in ingested_keys:
                 mem_doc = _read_json(rdir / "behavioral-memories.json", _empty_memories())
                 active_exp = sum(1 for m in (mem_doc.get("items") or []) if isinstance(m, dict) and m.get("polarity") == "START" and m.get("status") == "experimenting")
                 dup_payload = (existing_ep or (episodes[-1] if episodes else {"id": "EP-dup"}), active_exp)
                 raise StopIteration
-
             belief = _read_json(rdir / "prospective-belief.json", {"confidence": "medium"})
             surprise = _classify_surprise(str(belief.get("confidence") or "medium"), failed_or_retried=failed_or_retried)
-
             day_tag = datetime.now(UTC).strftime("%Y%m%d")
             ep_id = _next_episode_id(ledger, episodes, day_tag)
             compilation = " ".join(parsed["sections"]["what_happened"][:2] + parsed["sections"]["why_it_happened"][:2])[:280]
@@ -738,7 +636,6 @@ def ingest_retrospective(
             episodes.append(episode)
             ledger["episodes"], ingested_keys = episodes[-200:], [*ingested_keys, dedupe_key][-MAX_INGESTED_KEYS:]
             ledger["ingested_keys"] = ingested_keys
-
             mem_doc = _read_json(rdir / "behavioral-memories.json", _empty_memories())
             items: list[dict[str, Any]] = list(mem_doc.get("items") or [])
             persisted_now, superseded_now, staged_memories = [], [], []
@@ -748,16 +645,13 @@ def ingest_retrospective(
             else:
                 persisted_now, superseded_now, active_experiments = _reconcile_rules(items, parsed["rules"], ep_id=ep_id, commit_sha=commit_sha, surprise=surprise, compilation=compilation, now=now)
                 mem_doc["items"] = _evict_memories(items)
-
             pend_doc = _read_json(rdir / "pending-approvals.json", _empty_pending())
             pend_doc["schema_version"] = 3
             pend_items: list[dict[str, Any]] = list(pend_doc.get("items") or [])
             rejected_sigs = _load_rejected_sigs(rdir)
             existing_titles = {str(p.get("title") or "").casefold() for p in pend_items if p.get("status") in {"pending", "deferred"}}
             pending_now: list[dict[str, Any]] = []
-
             rt_mod = _sibling("retro_triage.py") if stage_only else None
-
             def _enqueue(title: str, *, origin: str, kind: str, portability: str, loop_depth: str, surfaces: list[str], source_id: str | None) -> None:
                 clean_title = title.strip()
                 if rt_mod is not None and hasattr(rt_mod, "sanitize_finding"):
@@ -774,7 +668,6 @@ def ingest_retrospective(
                 pend_items.append(row)
                 existing_titles.add(clean_title.casefold())
                 pending_now.append(row)
-
             for draft in parsed["awaiting_approval"]:
                 _enqueue(draft, origin="enhancements", kind="explicit-awaiting-approval", portability="upstream-harness", loop_depth=parsed["loop_depth"], surfaces=["harness"], source_id=None)
             for mem in (staged_memories if stage_only else persisted_now):
@@ -791,7 +684,6 @@ def ingest_retrospective(
         return {"state": "default", "duplicate": True, "stage_only": stage_only, "episode": ep_dup, "memories": [], "staged_memories": [], "superseded": [], "pending": [], "active_experiments": active_exp, "digest": digest, "digest_bytes": len(digest.encode("utf-8"))}
     except OSError as exc:
         return {"state": "permission-denied", "error": str(exc), "path": str(rdir), "memories": [], "staged_memories": [], "pending": [], "stage_only": stage_only}
-
     ui_state = "default" if (persisted_now or staged_memories or pending_now) else "empty"
     try:
         if not stage_only:
@@ -799,7 +691,6 @@ def ingest_retrospective(
         _sync_user_pending(project, pend_items)
     except OSError:
         ui_state = "partial"
-
     triage_doc: dict[str, Any] = {}
     if stage_only:
         with contextlib.suppress(Exception):
@@ -809,7 +700,6 @@ def ingest_retrospective(
     else:
         _maybe_export_git_tracked(project)
         _bridge_heuristics(project, parsed["rules"], sid)
-
     digest = wake_up_digest(project, max_bytes=MAX_WAKE_DIGEST_BYTES)
     return {
         "state": ui_state, "duplicate": False, "stage_only": stage_only, "episode": episode,
@@ -817,8 +707,6 @@ def ingest_retrospective(
         "pending": pending_now, "triage": triage_doc, "active_experiments": active_experiments,
         "digest": digest, "digest_bytes": len(digest.encode("utf-8")),
     }
-
-
 def list_memories(
     project: Path | None,
     *,
@@ -830,7 +718,6 @@ def list_memories(
     if not ws_path.is_file() and (_git_tracked_retro_dir(project) / "rules.json").is_file():
         with contextlib.suppress(OSError):
             import_git_tracked_retro(project)
-
     collected: list[dict[str, Any]] = []
     seen_texts: set[str] = set()
     quarantined_texts: set[str] = set()
@@ -861,8 +748,6 @@ def list_memories(
             collected.append(item)
     collected.sort(key=_utility_score, reverse=True)
     return collected
-
-
 def match_memories_for_surfaces(
     project: Path | None,
     surfaces: list[str] | set[str],
@@ -890,33 +775,26 @@ def match_memories_for_surfaces(
             scored.append((0, 0, _utility_score(item), item))
     scored.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
     return [row[3] for row in scored[: max(1, int(limit))]]
-
-
 _PENDING_SCOPE_ALIASES = {
     "workspace": "workspace-local",
     "user": "user-global",
     "upstream": "upstream-harness",
 }
-
-
 def list_pending(project: Path | None, *, kind: str | None = None, scope: str | None = None) -> list[dict[str, Any]]:
     proj_tag = _proj_tag(project)
     ws_doc = _read_json(_workspace_retro_dir(project) / "pending-approvals.json", _empty_pending())
     mapped_scope = _PENDING_SCOPE_ALIASES.get(scope, scope) if scope else None
-
     # Read user-global pending for two-way status reconciliation & cross-repo visibility
     user_items: list[dict[str, Any]] = []
     if scope != "workspace":
         with contextlib.suppress(Exception):
             user_doc = _read_json(_user_retro_dir() / "pending-approvals.json", _empty_pending())
             user_items = [row for row in (user_doc.get("items") or []) if isinstance(row, dict)]
-
     user_status_by_key: dict[str, str] = {}
     for urow in user_items:
         ukey = _namespaced_key(urow, str(urow.get("origin_project") or ""))
         if ukey:
             user_status_by_key[ukey] = str(urow.get("status") or "pending")
-
     out: list[dict[str, Any]] = []
     ws_keys_seen: set[str] = set()
     for item in ws_doc.get("items") or []:
@@ -935,7 +813,6 @@ def list_pending(project: Path | None, *, kind: str | None = None, scope: str | 
         if mapped_scope and item.get("portability_class") != mapped_scope:
             continue
         out.append(item)
-
     if scope != "workspace":
         for urow in user_items:
             ukey = _namespaced_key(urow, str(urow.get("origin_project") or ""))
@@ -948,10 +825,7 @@ def list_pending(project: Path | None, *, kind: str | None = None, scope: str | 
             if mapped_scope and urow.get("portability_class") != mapped_scope:
                 continue
             out.append(urow)
-
     return out
-
-
 def _apply_pending_action(
     found: dict[str, Any],
     action: str,
@@ -998,8 +872,6 @@ def _apply_pending_action(
         found["status"] = "deferred"
         found["defer_sessions"] = max(1, int(sessions))
     found["updated_at"] = now
-
-
 def update_pending_status(
     project: Path | None,
     apr_id: str,
@@ -1014,7 +886,6 @@ def update_pending_status(
     proj_tag = _proj_tag(project)
     now = _now_iso()
     local_candidate = apr_id.split(":", 1)[1] if apr_id.startswith(f"{proj_tag}:") else apr_id
-
     found: dict[str, Any] | None = None
     with _retro_lock(rdir):
         doc = _read_json(rdir / "pending-approvals.json", _empty_pending())
@@ -1034,12 +905,10 @@ def update_pending_status(
                 now=now,
             )
             _atomic_write_json(rdir / "pending-approvals.json", doc)
-
     if found is not None:
         with contextlib.suppress(OSError):
             _sync_user_pending(project, [found])
         return found
-
     # Fallback: resolve cross-repo / namespaced item directly in user-global store
     udir = _user_retro_dir()
     with _retro_lock(udir):
@@ -1063,8 +932,6 @@ def update_pending_status(
         )
         _atomic_write_json(udir / "pending-approvals.json", udoc)
         return ufound
-
-
 def decrement_deferred_sessions(project: Path | None) -> list[dict[str, Any]]:
     """Decrement `defer_sessions` on deferred approvals at SessionStart; resurface at 0."""
     rdir = _workspace_retro_dir(project)
@@ -1091,8 +958,6 @@ def decrement_deferred_sessions(project: Path | None) -> list[dict[str, Any]]:
         with contextlib.suppress(OSError):
             _sync_user_pending(project, changed_items)
     return resurfaced
-
-
 def _apply_feedback(target_item: dict[str, Any], *, outcome: str, note: str) -> None:
     if outcome == "helpful":
         target_item["helpful_count"] = int(target_item.get("helpful_count") or 0) + 1
@@ -1109,8 +974,6 @@ def _apply_feedback(target_item: dict[str, Any], *, outcome: str, note: str) -> 
     if note:
         target_item["last_feedback_note"] = note[:160]
     target_item["last_verified_at"] = _now_iso()
-
-
 def record_memory_feedback(project: Path | None, ret_id: str, *, outcome: str, note: str = "") -> dict[str, Any]:
     """Record Gain/Regression telemetry; auto-quarantine harmful rules and auto-adopt validated START rules (#787 P2/P6)."""
     if outcome not in {"helpful", "harmful"}:
@@ -1118,7 +981,6 @@ def record_memory_feedback(project: Path | None, ret_id: str, *, outcome: str, n
     rdir = _workspace_retro_dir(project)
     proj_tag = _proj_tag(project)
     local_candidate = ret_id.split(":", 1)[1] if ret_id.startswith(f"{proj_tag}:") else ret_id
-
     target_item: dict[str, Any] | None = None
     with _retro_lock(rdir):
         doc = _read_json(rdir / "behavioral-memories.json", _empty_memories())
@@ -1129,14 +991,12 @@ def record_memory_feedback(project: Path | None, ret_id: str, *, outcome: str, n
         if target_item is not None:
             _apply_feedback(target_item, outcome=outcome, note=note)
             _atomic_write_json(rdir / "behavioral-memories.json", doc)
-
     if target_item is not None:
         if target_item.get("scope") == "user-global":
             with contextlib.suppress(OSError):
                 _sync_user_memories(project, [target_item])
         _maybe_export_git_tracked(project)
         return target_item
-
     # Fallback: lookup namespaced memory in user-global store
     udir = _user_retro_dir()
     with _retro_lock(udir):
@@ -1151,8 +1011,6 @@ def record_memory_feedback(project: Path | None, ret_id: str, *, outcome: str, n
         _apply_feedback(utarget, outcome=outcome, note=note)
         _atomic_write_json(udir / "behavioral-memories.json", udoc)
         return utarget
-
-
 def promote_rule(project: Path | None, ret_id: str, *, to: str = "check") -> dict[str, Any]:
     """Promote high-weight rule to executable check or L2 skill draft (#787 P7)."""
     rdir = _workspace_retro_dir(project)
@@ -1181,8 +1039,6 @@ def promote_rule(project: Path | None, ret_id: str, *, to: str = "check") -> dic
             else f"## {ret_id} ({item.get('polarity')})\n\n{item.get('text')}\n"
         ),
     }
-
-
 def compute_meta_kpis(project: Path | None) -> dict[str, Any]:
     """Compute Darwin-Gödel Meta-RSI KPIs (#787 P9)."""
     rdir = _workspace_retro_dir(project)
@@ -1205,8 +1061,6 @@ def compute_meta_kpis(project: Path | None) -> dict[str, Any]:
         "executable_promotion_ratio": round(promoted / max(1, len(mems)), 3),
         "archive_versions": len(archive.get("versions") or []),
     }
-
-
 def rollback_meta(project: Path | None, version_id: str) -> dict[str, Any]:
     rdir = _workspace_retro_dir(project)
     archive = _read_json(rdir / "meta-archive" / "archive.json", {"versions": []})
@@ -1214,8 +1068,6 @@ def rollback_meta(project: Path | None, version_id: str) -> dict[str, Any]:
         if isinstance(ver, dict) and ver.get("id") == version_id:
             return {"rolled_back_to": version_id, "config": ver}
     raise KeyError(f"unknown meta-archive version: {version_id}")
-
-
 def show_episode(project: Path | None, *, episode_id: str | None = None, descend_id: str | None = None) -> dict[str, Any]:
     rdir = _workspace_retro_dir(project)
     ledger = _read_json(rdir / "retro-ledger.json", _empty_ledger())
@@ -1236,8 +1088,6 @@ def show_episode(project: Path | None, *, episode_id: str | None = None, descend
             raise KeyError(f"unknown episode id: {episode_id}")
         return {"episode": ep}
     return {"episode": episodes[-1]}
-
-
 def wake_up_digest(
     project: Path | None,
     *,
@@ -1259,25 +1109,20 @@ def wake_up_digest(
     starts = [m for m in mems if m.get("polarity") == "START"][:1]
     keeps = [m for m in mems if m.get("polarity") == "KEEP"][:1]
     pending = list_pending(project)
-
     rule_parts: list[str] = []
     for m in [*stops, *starts, *keeps]:
         txt = str(m.get("text") or "").strip()
         if len(txt) > 72:
             txt = txt[:69].rstrip() + "..."
         rule_parts.append(f"[{m.get('polarity')}:{m.get('id')}] {txt}")
-
     pending_line = ""
     if pending:
         cli_hint = _tool_cli_hint(project)
         pending_line = f"[retro] {len(pending)} pending -> python3 {cli_hint} retro pending"
-
     if not rule_parts and not pending_line:
         return ""
-
     def _join(rules: list[str], pend: str) -> str:
         return "\n".join([*rules, *([pend] if pend else [])])
-
     out = _join(rule_parts, pending_line)
     # Trim lower-priority non-pending tail rules first (KEEP -> START -> 2nd STOP), preserving top STOP rule.
     while len(out.encode("utf-8")) > max_bytes and len(rule_parts) > 1:

@@ -4,12 +4,8 @@
 A raise that would replace the asked deliverable stops for a yes and does not
 emit the replacement. Missing access is named. A missed measured target is not a pass.
 """
-
 from __future__ import annotations
-
 TRIGGERS = ("raise the bar", "aim higher", "go deeper", "more ambitious")
-
-
 def consider(request: dict) -> dict:
     """Return a plan, a stop-for-yes result, or ``taken: False`` when not asked."""
     if not isinstance(request, dict):

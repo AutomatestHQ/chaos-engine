@@ -2,39 +2,28 @@
 
 Prints the diff before any file is written. Marker-only merge is supported.
 """
-
 from __future__ import annotations
-
 import base64
 import hashlib
 import json
 from pathlib import Path
-
-
 class DiffLine:
     """One planned mutation line: action, path, and optional backup."""
-
     def __init__(self, action: str, path: str, *, backup: str | None = None) -> None:
         self.action = action
         self.path = path
         self.backup = backup
-
     def __str__(self) -> str:
         if self.action == "merge" and self.backup:
             return f"merge {self.path} (backup {self.backup})"
         if self.action == "skip":
             return f"skip  {self.path}"
         return f"create {self.path}"
-
     def __repr__(self) -> str:  # pragma: no cover - debugging
         return f"DiffLine({self.action!r}, {self.path!r}, backup={self.backup!r})"
-
-
 def diff_line(action: str, path: str | Path, *, backup: str | Path | None = None) -> DiffLine:
     """Build one dry-run diff line."""
     return DiffLine(action=str(action), path=str(path), backup=str(backup) if backup is not None else None)
-
-
 def preview_diff(
     lines: list[DiffLine],
     *,
@@ -50,26 +39,18 @@ def preview_diff(
         out.append(f"  {line}")
     out.append("")
     return "\n".join(out) + "\n"
-
-
 def marker_merge_line(path: str | Path, marker_start: str, marker_end: str) -> DiffLine:
     """A marker-only merge: only the CHAOSENGINE marker region is merged."""
     return diff_line("merge", path, backup=f"{path}.backup")
-
-
 STALE_UNINSTALL_PLAN = (
     "uninstall plan is stale; regenerate with uninstall --dry-run --scope project"
 )
 _ACTIVE_MARKERS = (b"chaos-engine", b"chaosengine", b"chaosengine-harness")
-
-
 def _read_json(path: Path) -> object | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         return None
-
-
 def _image_bytes(project: Path, content: object) -> bytes | None:
     if content is None:
         return None
@@ -88,16 +69,12 @@ def _image_bytes(project: Path, content: object) -> bytes | None:
         except (ValueError, TypeError):
             return content.encode("utf-8")
     return None
-
-
 def restored_leaves_chaosengine_active(body: bytes | None) -> bool:
     """True when restored bytes would still turn ChaosEngine on."""
     if not body:
         return False
     folded = body.lower()
     return any(marker in folded for marker in _ACTIVE_MARKERS)
-
-
 def _escapes_project(project: Path, relative: str) -> bool:
     if relative.startswith(("/", "\\")) or ".." in Path(relative).parts:
         return True
@@ -106,8 +83,6 @@ def _escapes_project(project: Path, relative: str) -> bool:
     except ValueError:
         return True
     return False
-
-
 def _blob_refs(node: object, refs: set[str], depth: int = 0) -> None:
     if depth > 8:
         return
@@ -126,8 +101,6 @@ def _blob_refs(node: object, refs: set[str], depth: int = 0) -> None:
     elif isinstance(node, list):
         for item in node:
             _blob_refs(item, refs, depth + 1)
-
-
 def snapshot_retained_blobs(project: Path) -> dict[str, bytes]:
     """Bytes of backup blobs still named by a retained receipt."""
     saved: dict[str, bytes] = {}
@@ -136,8 +109,6 @@ def snapshot_retained_blobs(project: Path) -> dict[str, bytes]:
         if path.is_file() and not path.is_symlink():
             saved[relative] = path.read_bytes()
     return saved
-
-
 def release_uninstalled_blobs(project: Path, raw: bytes) -> None:
     """Delete blobs named by *raw* unless a retained receipt still names them."""
     refs: set[str] = set()
@@ -152,8 +123,6 @@ def release_uninstalled_blobs(project: Path, raw: bytes) -> None:
         path = project / relative
         if path.is_file() and not path.is_symlink():
             path.unlink()
-
-
 def restore_retained_blobs(project: Path, saved: dict[str, bytes]) -> None:
     """Put retained blobs back after uninstall deletes the live receipt's copies."""
     for relative, body in saved.items():
@@ -162,8 +131,6 @@ def restore_retained_blobs(project: Path, saved: dict[str, bytes]) -> None:
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(body)
-
-
 def retained_receipt_blobs(project: Path) -> set[str]:
     """Blob paths named by historical receipts kept under ``.chaos-engine-state/receipts``."""
     refs: set[str] = set()
@@ -177,8 +144,6 @@ def retained_receipt_blobs(project: Path) -> set[str]:
         if parsed is not None:
             _blob_refs(parsed, refs)
     return refs
-
-
 def project_uninstall_plan(project: Path) -> dict[str, object]:
     """Read-only project uninstall plan. Dry-run and real uninstall both call this."""
     project = project.resolve()
@@ -228,16 +193,12 @@ def project_uninstall_plan(project: Path) -> dict[str, object]:
         "retained_blobs": sorted(own_blobs & retained),
         "fingerprint": digest,
     }
-
-
 def refuse_stale_plan(project: Path, reviewed_fingerprint: str) -> dict[str, object]:
     """Stop when the tree no longer matches the reviewed plan."""
     plan = project_uninstall_plan(project)
     if str(plan["fingerprint"]) != str(reviewed_fingerprint):
         raise RuntimeError(STALE_UNINSTALL_PLAN)
     return plan
-
-
 def render_uninstall_preview(plan: dict[str, object]) -> str:
     """Text preview: deletions, restores, outside writes, active-restore flags."""
     lines = [

@@ -4,9 +4,7 @@
 The sticky GitHub mirror is the only network path. It stays off unless
 ``plan.sticky_comment`` is true in the project install config.
 """
-
 from __future__ import annotations
-
 import argparse
 import atexit
 import json
@@ -17,17 +15,14 @@ import signal
 import sys
 import time
 from pathlib import Path
-
 _DIR = str(Path(__file__).resolve().parent)
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
-
 import plan_gate  # noqa: E402
 import plan_model  # noqa: E402
 import plan_pane  # noqa: E402
 import plan_render  # noqa: E402
 import plan_sticky  # noqa: E402
-
 USAGE = """\
 usage: tool.py plan new TASK (--from plan.json | --from-md checklist.md) [--goal TEXT] [--triage TEXT] [--replace]
        tool.py plan show TASK [--format term|md|mermaid|html|json|compact] [--out PATH] [--pr-section]
@@ -46,15 +41,11 @@ usage: tool.py plan new TASK (--from plan.json | --from-md checklist.md) [--goal
 
 exit 0 ok, 1 validation, 2 usage, 4 awaiting, 5 stopped, 6 no plan
 """
-
-
 def _need(task: str) -> dict | None:
     plan = plan_model.load(task)
     if plan is None:
         print("plan: no plan", file=sys.stderr)
     return plan
-
-
 def _write_sink(sink, text: str) -> None:
     try:
         sink.write(text)
@@ -65,8 +56,6 @@ def _write_sink(sink, text: str) -> None:
         except LookupError:
             safe = text.encode("ascii", "replace").decode("ascii")
         sink.write(safe)
-
-
 def _write(text: str, out: str | None) -> int:
     if not out:
         _write_sink(sys.stdout, text)
@@ -75,8 +64,6 @@ def _write(text: str, out: str | None) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return 0
-
-
 def _create(task: str, source: str, markdown: str, goal: str, triage: str, *, replace: bool = False) -> int:
     if plan_model.plan_path(task).is_file():
         existing = plan_model.load(task)
@@ -119,8 +106,6 @@ def _create(task: str, source: str, markdown: str, goal: str, triage: str, *, re
     except (OSError, plan_model.PlanError):
         pass
     return 0
-
-
 def _comments(specs: list[str], plan: dict) -> list[dict]:
     comments = []
     known = {step["id"] for step in plan["steps"]}
@@ -135,8 +120,6 @@ def _comments(specs: list[str], plan: dict) -> list[dict]:
             raise plan_model.PlanError([f"unknown step: {step}"])
         comments.append({"step": step, "text": plan_model.collapse(text)})
     return comments
-
-
 def _scope_tier(triage: str) -> str:
     label = " ".join(triage.strip().casefold().replace("_", " ").replace("-", " ").replace("/", " ").split())
     words = set(label.split())
@@ -147,8 +130,6 @@ def _scope_tier(triage: str) -> str:
     if words & {"big", "vague", "contract"}:
         return "big"
     return ""
-
-
 def materialize_after_scope(
     task: str,
     steps: list,
@@ -171,7 +152,6 @@ def materialize_after_scope(
         else:
             titles.append(str(step))
     import tempfile
-
     handle = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8")
     path = Path(handle.name)
     try:
@@ -185,12 +165,8 @@ def materialize_after_scope(
         return main(argv)
     finally:
         path.unlink(missing_ok=True)
-
-
 def _own_session_task_name(sid: str, *, terminal_key: str = "", root: Path | None = None) -> str:
     return plan_model._sticky_mod().session_plan_slug(sid, terminal_key=terminal_key, root=root)
-
-
 def latest_active_task(
     *,
     root: Path | None = None,
@@ -253,8 +229,6 @@ def latest_active_task(
         if plan and any(step.get("status") not in plan_model.TERMINAL_STATUSES for step in plan.get("steps") or []):
             return task
     return fallback
-
-
 def _watch_mtimes(
     current: str,
     *,
@@ -298,8 +272,6 @@ def _watch_mtimes(
                 continue
         session_ns = plan_model.active_state_mtime_ns(root=root, session_id=session_id, terminal_key=terminal_key)
     return (plan_ns, root_ns, session_ns)
-
-
 def _sleep_watch(
     poll_s: float,
     *,
@@ -334,8 +306,6 @@ def _sleep_watch(
         remaining -= step
         if _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key, session_id=session_id) != baseline:
             return
-
-
 def _plan_elapsed_seconds(plan: dict | None, fallback_started: float, now_mono: float) -> float:
     if isinstance(plan, dict):
         started = plan.get("startedAt") or plan.get("createdAt")
@@ -347,12 +317,8 @@ def _plan_elapsed_seconds(plan: dict | None, fallback_started: float, now_mono: 
                 return max(0.0, float(completed) - float(started))
             return max(0.0, time.time() - float(started))
     return max(0.0, now_mono - fallback_started)
-
-
 _RIGHT_BORDER_RE = re.compile(r"^(.*?)([│|╮┐╯┘+])(\x1b\[0m)?\Z", re.DOTALL)
 _SGR_FIND_RE = re.compile(r"\x1b\[[0-9;]*m")
-
-
 def _anchor_tty_line(ln: str, row: int, col_start: int = 1, width: int | None = None, *, clear_row: bool = True) -> str:
     w = width if width is not None else plan_render.display_width(ln)
     end_col = col_start + max(1, w) - 1
@@ -370,8 +336,6 @@ def _anchor_tty_line(ln: str, row: int, col_start: int = 1, width: int | None = 
         rborder = border_ch
         body = prefix
     return f"{lead}{body}\033[{row};{end_col}H\033[0K{rborder}"
-
-
 def _restore_terminal(sink, *, alt_entered: bool) -> None:
     if not alt_entered:
         return
@@ -380,8 +344,6 @@ def _restore_terminal(sink, *, alt_entered: bool) -> None:
         sink.flush()
     except OSError:
         pass
-
-
 def _format_tty_frame(
     raw_frame: str,
     *,
@@ -399,8 +361,6 @@ def _format_tty_frame(
     if term_rows is None or len(lines) < term_rows:
         parts.append(f"\033[{len(lines) + 1};1H\033[J")
     return f"{prefix}{''.join(parts)}\033[1;1H\033[?7h\033[?2026l"
-
-
 def watch_task(
     task: str,
     *,
@@ -441,21 +401,17 @@ def watch_task(
     winch_fired = [False]
     input_dirty = [False]
     old_handlers: list[tuple[int, object]] = []
-
     wt = plan_pane._WatchTty(sink, is_tty and alt_screen, input_provider, root, sentinel_key=eff_key or None)
-
     def _on_exit_signal(_signum=None, _frame=None) -> None:
         wt.close()
         _restore_terminal(sink, alt_entered=alt_entered)
         if owned:
             _cleanup_sentinel(root, sentinel_token)
         raise SystemExit(0)
-
     def _on_winch(_signum=None, _frame=None) -> None:
         winch_fired[0] = True
         if hasattr(plan_pane, "invalidate_tmux_width_cache"):
             plan_pane.invalidate_tmux_width_cache()
-
     if is_tty and alt_screen:
         try:
             sink.write("\033[?1049h\033[?25l" + wt.enter_seq)
@@ -464,7 +420,6 @@ def watch_task(
             atexit.register(lambda: (wt.close(), _restore_terminal(sink, alt_entered=True)))
         except OSError:
             alt_entered = False
-
     if latest:
         try:
             plan_pane.write_watch_sentinel(root, sentinel_token)
@@ -473,7 +428,6 @@ def watch_task(
             owned = False
         if owned:
             atexit.register(plan_pane.clear_watch_sentinel, root, sentinel_token)
-
     for sig_name in ("SIGTERM", "SIGINT", "SIGHUP", "SIGBREAK"):
         sig = getattr(signal, sig_name, None)
         if sig is None:
@@ -490,7 +444,6 @@ def watch_task(
             signal.signal(winch, _on_winch)
         except (OSError, ValueError):
             pass
-
     try:
         while True:
             if is_tty and loops > 0 and input_provider is None and wt.poll(10, input_dirty):
@@ -543,7 +496,6 @@ def watch_task(
                 except OSError:
                     pass
                 last_heartbeat = now
-
             if is_tty:
                 lw, term_lines = plan_render.live_terminal_size(sink, (int(getattr(chosen, "width", 80) or 80), 24))
                 if not fixed_explicit_caps:
@@ -570,7 +522,6 @@ def watch_task(
                 cur_geom = (80, 24)
                 geom_changed = False
                 force_resize = False
-
             if plan is None:
                 if not latest:
                     print("plan: no plan", file=sys.stderr)
@@ -662,15 +613,11 @@ def watch_task(
                 signal.signal(sig, old)
             except (OSError, ValueError):
                 pass
-
-
 def _cleanup_sentinel(root: Path, key: str | None = None) -> None:
     try:
         plan_pane.clear_watch_sentinel(root, key)
     except OSError:
         return
-
-
 def _cmd_new(ns: argparse.Namespace) -> int:
     if bool(ns.source) == bool(ns.markdown):
         print(USAGE, end="", file=sys.stderr)
@@ -683,8 +630,6 @@ def _cmd_new(ns: argparse.Namespace) -> int:
         ns.triage or "",
         replace=bool(getattr(ns, "replace", False)),
     )
-
-
 def _cmd_clear(ns: argparse.Namespace) -> int:
     task = ns.task or latest_active_task()
     if not task and plan_model.plan_path("session").is_file():
@@ -692,16 +637,12 @@ def _cmd_clear(ns: argparse.Namespace) -> int:
     if task:
         plan_model.reset_plan(task)
     return 0
-
-
 def _cmd_show(ns: argparse.Namespace) -> int:
     plan = _need(ns.task)
     if plan is None:
         return 6
     text = plan_render.render(plan, ns.format, caps=plan_render.caps_for(sys.stdout), pr_section=ns.pr_section)
     return _write(text, ns.out)
-
-
 def _cmd_step(ns: argparse.Namespace) -> int:
     plan = _need(ns.task)
     if plan is None:
@@ -717,8 +658,6 @@ def _cmd_step(ns: argparse.Namespace) -> int:
     plan_model.save(plan)
     plan_sticky.after_change(plan, root=Path.cwd())
     return 0
-
-
 def _cmd_edit(ns: argparse.Namespace) -> int:
     plan = _need(ns.task)
     if plan is None:
@@ -744,8 +683,6 @@ def _cmd_edit(ns: argparse.Namespace) -> int:
     plan_model.save(plan)
     plan_sticky.after_change(plan, root=Path.cwd())
     return 0
-
-
 def _cmd_approve(ns: argparse.Namespace) -> int:
     if not ns.task:
         print(USAGE, end="", file=sys.stderr)
@@ -766,15 +703,11 @@ def _cmd_approve(ns: argparse.Namespace) -> int:
     if code != 0:
         print(f"plan: {message}", file=sys.stderr)
     return code
-
-
 def _cmd_stop(ns: argparse.Namespace) -> int:
     code, message = plan_gate.stop(ns.task)
     if code != 0:
         print(f"plan: {message}", file=sys.stderr)
     return code
-
-
 def _cmd_gate(ns: argparse.Namespace) -> int:
     code = plan_gate.gate(ns.task)
     labels = {0: "approved", 4: "awaiting", 5: "stopped", 6: "no plan"}
@@ -798,8 +731,6 @@ def _cmd_gate(ns: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
     return code
-
-
 def _cmd_watch(ns: argparse.Namespace) -> int:
     if not ns.latest and not ns.task:
         print(USAGE, end="", file=sys.stderr)
@@ -823,8 +754,6 @@ def _cmd_watch(ns: argparse.Namespace) -> int:
         poll_s=1.0,
         alt_screen=not bool(getattr(ns, "no_alt_screen", False)),
     )
-
-
 def _cmd_walk(ns: argparse.Namespace) -> int:
     plan = _need(ns.task)
     if plan is None:
@@ -841,8 +770,6 @@ def _cmd_walk(ns: argparse.Namespace) -> int:
     plan["walkthrough"] = target
     plan_model.save(plan)
     return code
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tool.py plan", add_help=True)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -905,8 +832,6 @@ def _parser() -> argparse.ArgumentParser:
     walk.add_argument("--out")
     walk.set_defaults(func=_cmd_walk)
     return parser
-
-
 def _configure_utf8_streams() -> None:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
@@ -915,8 +840,6 @@ def _configure_utf8_streams() -> None:
                 reconfigure(encoding="utf-8", errors="replace")
             except (AttributeError, OSError, ValueError):
                 pass
-
-
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8_streams()
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -945,7 +868,5 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         print(f"plan: {exc}", file=sys.stderr)
         return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

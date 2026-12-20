@@ -1,12 +1,9 @@
 """ChaosSkills immutability write guard (installed `.chaos-engine/{skills,companions,identity.md}`)."""
-
 from __future__ import annotations
-
 import posixpath
 import re
 import shlex
 from pathlib import Path
-
 _EDIT_TOOL_KINDS = frozenset(
     {
         "write",
@@ -72,8 +69,6 @@ _MUTATION_HINT_RE = re.compile(
     r"(?:>|>>|\bopen\s*\(|\b(?:tee|rm|unlink|mv|cp|truncate|chmod|chown|touch|sed\s+-i|write_text|write_bytes|out-file|set-content|add-content|clear-content)\b)",
     re.I,
 )
-
-
 def _normalize_rel(raw: str, root: Path | None = None) -> str:
     text = str(raw or "").strip().strip("\"'`").replace("\\", "/")
     while text.startswith("./"):
@@ -91,8 +86,6 @@ def _normalize_rel(raw: str, root: Path | None = None) -> str:
         if not text.startswith("/") and normalized != ".":
             return normalized.lstrip("./") if normalized.startswith("./") else normalized
     return text
-
-
 def _protected_match(candidate: str, root: Path | None = None) -> tuple[str, str] | None:
     norm = _normalize_rel(candidate, root)
     m = _PROTECTED_RE.search(norm)
@@ -102,23 +95,17 @@ def _protected_match(candidate: str, root: Path | None = None) -> tuple[str, str
         slug = m.group(1).split("/", 1)[1]
         return norm, slug or "chaos-engine"
     return norm, "chaos-engine"
-
-
 def _denial(relpath: str, slug: str) -> str:
     return (
         f"ChaosSkills immutable: direct edit to {relpath} is denied. "
         f"Use `tool.py dsl override-skill {slug}` to store overrides in "
         ".chaos-engine-user/wiki/dsl/skill-overrides/."
     )
-
-
 def _shell_tokens(cmd: str) -> list[str]:
     try:
         return shlex.split(cmd)
     except ValueError:
         return cmd.split()
-
-
 def _command_protected_target(command: str, root: Path | None = None) -> tuple[str, str] | None:
     if not command or ".chaos-engine/" not in command.replace("\\", "/"):
         return None
@@ -137,8 +124,6 @@ def _command_protected_target(command: str, root: Path | None = None) -> tuple[s
         if (hit := _protected_match(match.group(0), root)) is not None:
             return hit
     return None
-
-
 def chaosskills_write_guard(
     tool_name: str,
     tool_input: object = None,

@@ -1,11 +1,9 @@
 """Counterbalanced ABC-CBA bootstrap benchmark, Peak-RSS & ROG thermal/VRAM gate."""
 from __future__ import annotations
-
 import argparse, glob, itertools, json, math, os, re, shlex, shutil, signal, statistics, subprocess, sys, time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
-
 _res = __import__("resource") if os.name == "posix" else None
 ORDER_SALT, RESAMPLES, MIN_RUNS, DEFAULT_RUNS, DEFAULT_MAX_RUNS, DEFAULT_WARMUP = 3, 2000, 3, 7, 21, 1
 DEFAULT_MIN_GAIN_PCT, DEFAULT_MAX_MEM_GROWTH_PCT, NOISE_FLOOR = 3.0, 15.0, 0.005
@@ -16,7 +14,6 @@ SIDES = ("base", "cand", "control")
 _PERMS = tuple(itertools.permutations((0, 1, 2)))
 LATIN_SQUARE = ((0, 1, 2), (2, 1, 0), (1, 2, 0), (0, 2, 1), (2, 0, 1), (1, 0, 2))
 _DANGER = re.compile(r"(?i)(?:\brm\s+-[a-z]*r[a-z]*f\b|\bsudo\b|\bmkfs\b|\bdd\s+if=|\bcurl\b|\bwget\b|\bchmod\s+777\b|git\s+push\s+(?:--force|-f)\b)")
-
 def _sib(name: str, rel: str | None = None) -> Any | None:
     p = (Path(__file__).resolve().parents[1] / rel) if rel else Path(__file__).resolve().with_name(f"{name}.py")
     if not p.is_file(): return None
@@ -27,31 +24,25 @@ def _sib(name: str, rel: str | None = None) -> Any | None:
         if r not in sys.path: sys.path.insert(0, r)
         from hooks import _part_loader
     return _part_loader.load_optional(f"_ce_bg_{name}", p)
-
 def _nint(name: str, v: Any) -> int:
     ys = _sib("yield_stats")
     if ys and hasattr(ys, "_check_non_negative_int"): return int(ys._check_non_negative_int(name, v))
     if isinstance(v, bool) or not isinstance(v, int) or v < 0: raise ValueError(f"{name} must be non-negative int")
     return v
-
 def _pct(name: str, v: Any, *, lt100: bool = False) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(f := float(v)) or f < 0.0 or (lt100 and f >= 100.0):
         raise ValueError(f"{name} out of range: {v!r}")
     return f
-
 def _pos(vals: Sequence[Any]) -> list[float]:
     return [float(v) for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0.0]
-
 def mix_u32(seed: int, salt: int = ORDER_SALT) -> int:
     x = (int(seed) ^ (int(salt) * 0x9E3779B1)) & 0xFFFFFFFF
     x = ((x ^ (x >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
     x = ((x ^ (x >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
     return (x ^ (x >> 16)) & 0xFFFFFFFF
-
 def build_schedule(rounds: int, seed: int = 0) -> list[tuple[str, str, str]]:
     n, perm = _nint("rounds", rounds), _PERMS[mix_u32(seed, ORDER_SALT) % 6]
     return [tuple(SIDES[perm[s]] for s in LATIN_SQUARE[r % 6]) for r in range(n)]  # type: ignore[misc]
-
 def _unquoted_meta(cmd: str) -> bool:
     q, i, n = None, 0, len(cmd)
     while i < n:
@@ -64,7 +55,6 @@ def _unquoted_meta(cmd: str) -> bool:
         elif c in (";", "|", "`", "&", "\n", "\r") or cmd[i : i + 2] == "$(": return True
         i += 1
     return False
-
 def _split_nt(cmd: str) -> list[str]:
     tokens: list[str] = []
     buf: list[str] = []
@@ -115,13 +105,9 @@ def _split_nt(cmd: str) -> list[str]:
     if in_tok:
         tokens.append("".join(buf))
     return tokens
-
-
 def split_command(cmd: str, *, posix: bool | None = None) -> list[str]:
     use_posix = (os.name != "nt") if posix is None else posix
     return shlex.split(cmd, posix=True) if use_posix else _split_nt(cmd)
-
-
 def validate_command(cmd: str) -> list[str]:
     if not isinstance(cmd, str) or not cmd.strip() or "\x00" in cmd: raise ValueError("command must be non-empty without NUL")
     if _unquoted_meta(cmd) or _DANGER.search(cmd): raise ValueError("command rejected by safety policy")
@@ -130,11 +116,9 @@ def validate_command(cmd: str) -> list[str]:
     argv = split_command(cmd)
     if not argv: raise ValueError("command parsed empty argv")
     return argv
-
 def normalize_ru_maxrss_mib(raw: float, *, platform: str = sys.platform) -> float | None:
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(f := float(raw)) or f <= 0.0: return None
     return f / (1048576.0 if platform in ("darwin", "win32") else 1024.0)
-
 def _win_bind_api(ctypes_mod: Any, wintypes_mod: Any) -> tuple[Any, Any]:
     k32 = ctypes_mod.windll.kernel32
     psapi = getattr(ctypes_mod.windll, "psapi", k32)
@@ -157,8 +141,6 @@ def _win_bind_api(ctypes_mod: Any, wintypes_mod: Any) -> tuple[Any, Any]:
         mem_fn.argtypes = [wintypes_mod.HANDLE, wintypes_mod.LPVOID, wintypes_mod.DWORD]
         mem_fn.restype = wintypes_mod.BOOL
     return k32, mem_fn
-
-
 def _win_job_structs(ctypes_mod: Any, wintypes_mod: Any) -> tuple[type, type]:
     u64, sz, dw, i64 = ctypes_mod.c_uint64, ctypes_mod.c_size_t, wintypes_mod.DWORD, ctypes_mod.c_int64
     class _Io(ctypes_mod.Structure): _fields_ = [(n, u64) for n in "rwobcd"]
@@ -166,8 +148,6 @@ def _win_job_structs(ctypes_mod: Any, wintypes_mod: Any) -> tuple[type, type]:
     class _Ext(ctypes_mod.Structure): _fields_ = [("b", _Bas), ("io", _Io), ("pm", sz), ("jm", sz), ("pp", sz), ("pj", sz)]
     class _Pmc(ctypes_mod.Structure): _fields_ = [("cb", dw), ("pf", dw), ("pws", sz), ("ws", sz), ("qpp", sz), ("qp", sz), ("qnp", sz), ("qn", sz), ("pu", sz), ("ppu", sz)]
     return _Ext, _Pmc
-
-
 def _win_attach_job(handle: int) -> int | None:
     if os.name != "nt" or not handle:
         return None
@@ -181,8 +161,6 @@ def _win_attach_job(handle: int) -> int | None:
         k32.CloseHandle(wintypes.HANDLE(job))
         return None
     return int(job)
-
-
 def _win_close_handle(handle: int | None) -> None:
     if os.name != "nt" or not handle:
         return
@@ -190,8 +168,6 @@ def _win_close_handle(handle: int | None) -> None:
     from ctypes import wintypes
     k32, _ = _win_bind_api(ctypes, wintypes)
     k32.CloseHandle(wintypes.HANDLE(handle))
-
-
 def _win_peak_rss_mib(handle: int, *, job: int | None = None) -> float | None:
     if os.name != "nt" or not handle:
         return None
@@ -226,8 +202,6 @@ def _win_peak_rss_mib(handle: int, *, job: int | None = None) -> float | None:
         if mem_fn(h, ctypes.byref(pmc), pmc.cb):
             return normalize_ru_maxrss_mib(pmc.pws, platform="win32")
     return None
-
-
 def _kill_pg_posix(pid: int) -> int | None:
     rc: int | None = None
     try:
@@ -253,8 +227,6 @@ def _kill_pg_posix(pid: int) -> int | None:
     except ProcessLookupError:
         pass
     return rc
-
-
 def _run_once(argv: Sequence[str], *, cwd: Path | None = None, timeout_s: float = 120.0) -> tuple[float, float | None, int]:
     t0 = time.perf_counter()
     popen_kw: dict[str, Any] = {
@@ -313,16 +285,13 @@ def _run_once(argv: Sequence[str], *, cwd: Path | None = None, timeout_s: float 
         finally:
             _win_close_handle(job)
     return max(time.perf_counter() - t0, 1e-9), rss, int(proc.returncode or 0)
-
 def measure_spawn_overhead(argv: Sequence[str], *, samples: int = 3) -> float:
     head = Path(argv[0]).name.casefold() if argv else ""
     probe = [argv[0], "-c", ""] if head.startswith("python") else (["cmd", "/c", "rem"] if os.name == "nt" else ["sh", "-c", ":"])
     return float(statistics.median(_run_once(probe)[0] for _ in range(max(1, samples))))
-
 def _pctile(vals: Sequence[float], q: float) -> float:
     pos = q * (len(vals) - 1); lo = int(pos); hi = min(len(vals) - 1, lo + 1)
     return vals[lo] * (1.0 - (pos - lo)) + vals[hi] * (pos - lo)
-
 def _boot(base: Sequence[float], other: Sequence[float], seed: int, n_res: int) -> tuple[float, float]:
     nb, no, st = len(base), len(other), mix_u32(seed, 0x517CC1B7)
     draws = sorted(
@@ -331,7 +300,6 @@ def _boot(base: Sequence[float], other: Sequence[float], seed: int, n_res: int) 
         for _ in range(n_res)
     )
     return _pctile(draws, 0.025), _pctile(draws, 0.975)
-
 def evaluate_timings(
     base_s: Sequence[float], cand_s: Sequence[float], control_s: Sequence[float], *,
     base_rss_mib: Sequence[float | None], cand_rss_mib: Sequence[float | None],
@@ -367,7 +335,6 @@ def evaluate_timings(
         "base_rss_mib": round(float(statistics.median(br)), 3) if br else None,
         "cand_rss_mib": round(float(statistics.median(cr)), 3) if cr else None, "win_rate_ci": wci,
     }
-
 def probe_rog_telemetry() -> dict[str, float | None]:
     temps: list[float] = []
     for pat in ("/sys/class/thermal/thermal_zone*/temp", "/sys/class/hwmon/hwmon*/temp*_input"):
@@ -384,7 +351,6 @@ def probe_rog_telemetry() -> dict[str, float | None]:
             if rows: vram, gpu_c = max(x[0] for x in rows), max(x[1] for x in rows)
         except (OSError, ValueError, subprocess.SubprocessError): pass
     return {"cpu_c": max(temps) if temps else None, "gpu_c": gpu_c, "vram_mib": vram}
-
 def _abort_guard(project: Path | None, status: str, detail: str, snap: dict[str, float | None], waited: float) -> dict[str, Any]:
     root, tl = (project or Path.cwd()).resolve(), _sib("task_ledger")
     if tl and hasattr(tl, "record_environment_blocker"):
@@ -394,7 +360,6 @@ def _abort_guard(project: Path | None, status: str, detail: str, snap: dict[str,
         with p.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"t": round(time.time(), 3), "kind": "flaky_env", "tool_name": "bench_gate", "detail": detail[:500], "recoverable": True}, sort_keys=True) + "\n")
     return {"ok": False, "status": status, "reason": detail, "snapshot": snap, "waited_s": round(waited, 3)}
-
 def check_rog_guard(
     *, initial_cpu_c: float | None = None, project: Path | None = None,
     probe_fn: Callable[[], dict[str, float | None]] = probe_rog_telemetry,
@@ -416,7 +381,6 @@ def check_rog_guard(
     if initial_cpu_c is not None and cpu is not None and abs(cpu - initial_cpu_c) > MAX_THERMAL_DRIFT_C:
         return _abort_guard(project, "thermal_drift", f"thermal_drift:delta={cpu - initial_cpu_c:.1f}C>{MAX_THERMAL_DRIFT_C:.1f}C", snap, waited)
     return {"ok": True, "status": "ok", "snapshot": snap, "waited_s": round(waited, 3)}
-
 def run_benchmark(
     base_cmd: str, cand_cmd: str, *, control_cmd: str | None = None, runs: int = DEFAULT_RUNS, max_runs: int = DEFAULT_MAX_RUNS,
     warmup: int = DEFAULT_WARMUP, min_gain_pct: float = DEFAULT_MIN_GAIN_PCT, max_mem_growth_pct: float = DEFAULT_MAX_MEM_GROWTH_PCT,
@@ -429,7 +393,6 @@ def run_benchmark(
     for _ in range(n_warm):
         for s in SIDES: _run_once(cmds[s], cwd=cwd)
     tim: dict[str, list[float]] = {s: [] for s in SIDES}; rss: dict[str, list[float | None]] = {s: [] for s in SIDES}; init_c: float | None = None
-
     def _batch(start: int, count: int) -> dict[str, Any] | None:
         nonlocal init_c
         for r in range(count):
@@ -441,7 +404,6 @@ def run_benchmark(
                 if rc != 0: return {"ok": False, "status": "command_failed", "reason": f"{s}_exit_{rc}"}
                 tim[s].append(max(raw_s - ov, 1e-6)); rss[s].append(peak)
         return None
-
     ov_ms = round(ov * 1000.0, 3)
     if ab := _batch(0, n_runs): return {"verdict": "INCONCLUSIVE", "reason": ab["reason"], "exit_code": EXIT_INCONCLUSIVE, "guard": ab, "spawn_overhead_ms": ov_ms}
     res = evaluate_timings(tim["base"], tim["cand"], tim["control"], base_rss_mib=rss["base"], cand_rss_mib=rss["cand"], min_gain_pct=min_gain_pct, max_mem_growth_pct=max_mem_growth_pct, seed=seed)
@@ -450,7 +412,6 @@ def run_benchmark(
         res = evaluate_timings(tim["base"], tim["cand"], tim["control"], base_rss_mib=rss["base"], cand_rss_mib=rss["cand"], min_gain_pct=min_gain_pct, max_mem_growth_pct=max_mem_growth_pct, seed=seed)
         res["extended_from"] = n_runs
     res["spawn_overhead_ms"] = ov_ms; return res
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     for f, kw in (("--base-cmd", {"required": True}), ("--cand-cmd", {"required": True}), ("--control-cmd", {"default": None}),
@@ -464,6 +425,5 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as e: print(json.dumps({"verdict": "ERROR", "reason": str(e), "exit_code": EXIT_ERROR}, sort_keys=True)); return EXIT_ERROR
     print(json.dumps(out, sort_keys=True) if a.json else f"{out['verdict']} ratio={out.get('median_ratio')} rss_ratio={out.get('rss_ratio')} reason={out.get('reason')}")
     return int(out["exit_code"])
-
 if __name__ == "__main__":
     raise SystemExit(main())

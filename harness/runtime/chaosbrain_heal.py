@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """ChaosBrain 4-pillar self-heal, 3-arm DSL/Wiki auto-heal & retrospective write-back (#891 S3, #892 W2/W3, #897)."""
-
 from __future__ import annotations
-
 import contextlib
 import hashlib
 import importlib.util
@@ -17,14 +15,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
-
 CHAOSBRAIN_STAMP_FILE = "chaosbrain-health.json"
 USER_HOOKS_STAMP_FILE = "user-project-hooks.json"
 WRITEBACK_INDEX_FILE = "chaosbrain-writeback-index.json"
 DEFAULT_STAMP_TTL_S = 3600.0
 _HOOK_HOST_CONFIGS = ("claude", "gemini", "cursor")
-
-
 def _is_protected_checkout(project: Path) -> bool:
     """Return True when `project` is inside a checkout guarded by CHAOS_ENGINE_PROTECTED_CHECKOUTS (#6239)."""
     items = [item for item in os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").split(os.pathsep) if item]
@@ -45,8 +40,6 @@ def _is_protected_checkout(project: Path) -> bool:
         if resolved == cand_resolved or cand_resolved in resolved.parents:
             return True
     return False
-
-
 def _sibling_module(name: str) -> Any | None:
     def _usable(mod: Any) -> bool:
         if mod is None:
@@ -54,7 +47,6 @@ def _sibling_module(name: str) -> Any | None:
         if name == "common":
             return hasattr(mod, "KG_COMPANION_FILES") and hasattr(mod, "is_kg_only_palace")
         return True
-
     try:
         mod = __import__(f"runtime.{name}", fromlist=[name])
         if _usable(mod):
@@ -93,8 +85,6 @@ def _sibling_module(name: str) -> Any | None:
             sys.modules.pop(spec.name, None)
         raise
     return mod if _usable(mod) else None
-
-
 def _stamp_dir(root: Path, *, user_scope: bool = False) -> Path:
     if (root / ".chaos-engine").is_dir():
         return root / ".chaos-engine-state"
@@ -104,8 +94,6 @@ def _stamp_dir(root: Path, *, user_scope: bool = False) -> Path:
             return up.workspace_state_dir(root, user_state_root=up.state_dir())
         return up.workspace_state_dir(root)
     return root / ".chaos-engine-state"
-
-
 def _stamp_fresh(stamp_path: Path, *, expected_key: str = "", ttl_s: float = DEFAULT_STAMP_TTL_S) -> dict[str, Any] | None:
     if not stamp_path.is_file() or stamp_path.is_symlink():
         return None
@@ -123,8 +111,6 @@ def _stamp_fresh(stamp_path: Path, *, expected_key: str = "", ttl_s: float = DEF
     if expected_key and doc.get("key") != expected_key:
         return None
     return doc
-
-
 def _write_stamp(stamp_path: Path, payload: dict[str, Any]) -> None:
     try:
         stamp_path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,8 +119,6 @@ def _write_stamp(stamp_path: Path, payload: dict[str, Any]) -> None:
         os.replace(tmp, stamp_path)
     except OSError:
         return
-
-
 def _resolve_palace_dir(project: Path) -> Path:
     stores = _sibling_module("stores")
     if stores is not None and hasattr(stores, "resolve_palace"):
@@ -143,8 +127,6 @@ def _resolve_palace_dir(project: Path) -> Path:
         except Exception:
             pass
     return project / ".chaos-engine-state" / "mempalace"
-
-
 def _resolve_graph_dir(project: Path) -> Path:
     stores = _sibling_module("stores")
     if stores is not None and hasattr(stores, "resolve_graph_out"):
@@ -153,8 +135,6 @@ def _resolve_graph_dir(project: Path) -> Path:
         except Exception:
             pass
     return project / "graphify-out"
-
-
 def _resolve_wiki_dir(project: Path) -> Path:
     dv = _sibling_module("domain_vault")
     if dv is not None and hasattr(dv, "_kb_wiki_dir"):
@@ -167,8 +147,6 @@ def _resolve_wiki_dir(project: Path) -> Path:
         return overlay_wiki
     committed = project / "docs" / "business-kb"
     return committed if committed.is_dir() else overlay_wiki
-
-
 def _arm_states(project: Path, wiki_dir: Path) -> dict[str, Any]:
     product_ok = (wiki_dir / "product" / "l0-product-map.md").is_file() or (wiki_dir / "domain" / "glossary.md").is_file()
     business_ok = (wiki_dir / "business" / "l0-domain-landscape.md").is_file() or (wiki_dir / "domain" / "glossary.md").is_file()
@@ -189,8 +167,6 @@ def _arm_states(project: Path, wiki_dir: Path) -> dict[str, Any]:
         "technology_stale": tech_stale,
         "manifest_fingerprint": fp,
     }
-
-
 def _pillar_paths(project: Path) -> dict[str, Path]:
     wiki_dir = _resolve_wiki_dir(project)
     palace_dir = _resolve_palace_dir(project)
@@ -203,8 +179,6 @@ def _pillar_paths(project: Path) -> dict[str, Path]:
         "tech_index": wiki_dir / "technology" / "INDEX.md",
         "tech_json": wiki_dir / "technology" / "index.json",
     }
-
-
 def _pillar_states(project: Path) -> tuple[dict[str, bool], dict[str, Any]]:
     wiki_dir = _resolve_wiki_dir(project)
     paths = _pillar_paths(project)
@@ -222,8 +196,6 @@ def _pillar_states(project: Path) -> tuple[dict[str, bool], dict[str, Any]]:
         "dsl": dsl_ok,
     }
     return states, arms
-
-
 def _heal_memory_pillar(project: Path) -> bool:
     """Safely initialize `.memory/` v5 skeleton without overwriting existing events/objects."""
     mem_dir = project / ".memory"
@@ -261,8 +233,6 @@ def _heal_memory_pillar(project: Path) -> bool:
         return cfg.is_file()
     except OSError:
         return False
-
-
 def _heal_mempalace_pillar(project: Path) -> bool:
     """Safely initialize MemPalace `sqlite_exact.sqlite3` + `knowledge_graph.sqlite3` without external CLI."""
     palace = _resolve_palace_dir(project)
@@ -320,8 +290,6 @@ def _heal_mempalace_pillar(project: Path) -> bool:
         return db.is_file()
     except (OSError, sqlite3.Error):
         return False
-
-
 def _heal_graphify_pillar(project: Path) -> bool:
     """Safely initialize `graphify-out/graph.json` without requiring the external graphify CLI."""
     graph_out = _resolve_graph_dir(project)
@@ -347,8 +315,6 @@ def _heal_graphify_pillar(project: Path) -> bool:
         return gjson.is_file()
     except (OSError, ValueError):
         return False
-
-
 def _heal_dsl_pillar(project: Path) -> bool:
     """Safely initialize or rebuild the 3-arm Product + Business + Technology DSL layer inside `project`."""
     wiki_dir = _resolve_wiki_dir(project)
@@ -391,8 +357,6 @@ def _heal_dsl_pillar(project: Path) -> bool:
             return True
         except OSError:
             return False
-
-
 def _cache_still_valid(root: Path, cached: dict[str, Any]) -> bool:
     raw_paths = cached.get("pillarPaths")
     if not isinstance(raw_paths, list) or not raw_paths:
@@ -418,8 +382,6 @@ def _cache_still_valid(root: Path, cached: dict[str, Any]) -> bool:
         if cur_fp != rec_fp:
             return False
     return True
-
-
 def _default_post_pillar_heal(root: Path, report: dict[str, object]) -> dict[str, object]:
     """Ensure ChaosBrain skill index (`chaos_skills` + Graphify `skill:` nodes) stays fresh."""
     mod = _sibling_module("skill_brain_index")
@@ -435,8 +397,6 @@ def _default_post_pillar_heal(root: Path, report: dict[str, object]) -> dict[str
         "skill_count": int(res.get("skill_count", 0) or 0),
         "elapsed_ms": float(res.get("elapsed_ms", 0.0) or 0.0),
     }
-
-
 def probe_and_heal_pillars(
     project: Path,
     *,
@@ -479,7 +439,6 @@ def probe_and_heal_pillars(
             ):
                 out["postPillarHeal"] = _default_post_pillar_heal(root, out)
             return out
-
     states, arms = _pillar_states(root)
     healed: list[str] = []
     if auto_heal and root.is_dir():
@@ -493,7 +452,6 @@ def probe_and_heal_pillars(
             healed.append("dsl")
         if healed:
             states, arms = _pillar_states(root)
-
     status = "healthy" if all(states.values()) else ("partial" if any(states.values()) else "uninitialized")
     paths = _pillar_paths(root)
     dt_mod = _sibling_module("domain_technology")
@@ -531,8 +489,6 @@ def probe_and_heal_pillars(
         if final_stamp != stamp_path:
             _write_stamp(stamp_path, report)
     return report
-
-
 def _normalize_retro_summary(retro_summary: dict[str, Any] | str) -> dict[str, Any]:
     if isinstance(retro_summary, str):
         text = retro_summary.strip()
@@ -586,16 +542,12 @@ def _normalize_retro_summary(retro_summary: dict[str, Any] | str) -> dict[str, A
         "subprojects": list(dict.fromkeys(subprojects)),
         "dependencies": list(dict.fromkeys(dependencies)),
     }
-
-
 def _snapshot_files(paths: list[Path]) -> dict[Path, bytes | None]:
     snap: dict[Path, bytes | None] = {}
     for p in paths:
         if p not in snap:
             snap[p] = p.read_bytes() if p.is_file() else None
     return snap
-
-
 def _restore_snapshot(snap: dict[Path, bytes | None]) -> None:
     for p, content in snap.items():
         try:
@@ -607,8 +559,6 @@ def _restore_snapshot(snap: dict[Path, bytes | None]) -> None:
                 p.write_bytes(content)
         except OSError:
             pass
-
-
 _SIG_FILLER = frozenset({
     "",
     "nothing-durable",
@@ -632,8 +582,6 @@ _SECRET_ASSIGN_RE = re.compile(
     r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
     re.IGNORECASE,
 )
-
-
 def _scrub_secrets(text: str, *, project: Path | None = None) -> str:
     """Redact credential/token patterns and known env secret values before knowledge persistence."""
     cleaned = _SECRET_ASSIGN_RE.sub(r"\1[REDACTED]", _SECRET_TOKEN_RE.sub("[REDACTED]", str(text or "")))
@@ -646,8 +594,6 @@ def _scrub_secrets(text: str, *, project: Path | None = None) -> str:
                 if len(s := raw_val.decode("utf-8", errors="ignore")) >= 8 and s in cleaned:
                     cleaned = cleaned.replace(s, "[REDACTED]")
     return cleaned
-
-
 def _scrub_norm(norm: dict[str, Any], *, project: Path | None = None) -> dict[str, Any]:
     out = dict(norm)
     out["title"] = _scrub_secrets(str(norm.get("title") or ""), project=project)
@@ -663,8 +609,6 @@ def _scrub_norm(norm: dict[str, Any], *, project: Path | None = None) -> dict[st
             })
     out["technology_gotchas"] = scrubbed_tech
     return out
-
-
 def _has_durable_signal(norm: dict[str, Any]) -> bool:
     """Reject empty, placeholder, or trivial summaries to keep ChaosBrain noise-free (#922)."""
     if norm.get("gotchas") or norm.get("domain_rules") or norm.get("technology_gotchas"):
@@ -677,8 +621,6 @@ def _has_durable_signal(norm: dict[str, Any]) -> bool:
         if len(folded) >= 12 and len(words) >= 3:
             return True
     return False
-
-
 def _safe_repo_rel(root: Path, raw: object) -> str:
     rel = str(raw or "").strip().replace("\\", "/")
     while rel.startswith("./"):
@@ -697,8 +639,6 @@ def _safe_repo_rel(root: Path, raw: object) -> str:
     except OSError:
         return ""
     return rel
-
-
 def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
     if not (root / ".git").exists():
         return []
@@ -724,8 +664,6 @@ def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
         return found
     except Exception:
         return []
-
-
 def _load_external_brain_manifest(ext_root: Path) -> dict[str, Any]:
     m = ext_root / "manifest.json"
     if m.is_file() and not m.is_symlink():
@@ -733,8 +671,6 @@ def _load_external_brain_manifest(ext_root: Path) -> dict[str, Any]:
             if isinstance(d := json.loads(m.read_text(encoding="utf-8")), dict):
                 return d
     return {}
-
-
 def _is_client_or_excluded(project: Path | None, ext_root: Path) -> bool:
     if project is None:
         return False
@@ -748,8 +684,6 @@ def _is_client_or_excluded(project: Path | None, ext_root: Path) -> bool:
             if rp == ex or ex in rp.parents:
                 return True
     return False
-
-
 def resolve_external_brain(project: Path | None = None) -> Path | None:
     """Resolve external brain root, enforcing `manifest.json` `excludedPaths` & `hrsd-*` firewall."""
     raw = os.environ.get("CHAOS_ENGINE_EXTERNAL_BRAIN", "").strip()
@@ -766,8 +700,6 @@ def resolve_external_brain(project: Path | None = None) -> Path | None:
         if ext.is_dir() and not _is_client_or_excluded(project, ext):
             return ext
     return None
-
-
 def write_external_brain_lesson(project: Path, item: dict[str, Any] | str, *, confirmed: bool = False, refresh_stores: bool = True) -> dict[str, Any]:
     """Append a confirmed, sanitized cross-repo lesson to `<external-brain>/knowledge/retrospective-lessons.md`."""
     if not confirmed:
@@ -801,8 +733,6 @@ def write_external_brain_lesson(project: Path, item: dict[str, Any] | str, *, co
             rf(ext, components={"mempalace", "graphify", "memory"}, sync_origin=False)
             refreshed = True
     return {"ok": True, "deduplicated": False, "path": str(target), "stores_refreshed": refreshed}
-
-
 def chaosbrain_writeback(
     project: Path,
     retro_summary: dict[str, Any] | str,
@@ -822,7 +752,6 @@ def chaosbrain_writeback(
     if not _has_durable_signal(norm):
         return {"ok": True, "skipped": True, "reason": "insignificant-signal", "episode_id": norm["episode_id"]}
     fp = hashlib.sha256(json.dumps(norm, sort_keys=True).encode("utf-8")).hexdigest()
-
     state_dir = _stamp_dir(root)
     idx_path = state_dir / WRITEBACK_INDEX_FILE
     wb_index: dict[str, Any] = {}
@@ -833,7 +762,6 @@ def chaosbrain_writeback(
                 wb_index = loaded
         except (OSError, ValueError):
             wb_index = {}
-
     recorded = wb_index.setdefault("fingerprints", {})
     if fp in recorded and (root / ".memory" / "events.jsonl").is_file():
         return {
@@ -843,7 +771,6 @@ def chaosbrain_writeback(
             "episode_id": norm["episode_id"],
             "pillars": recorded[fp],
         }
-
     # Ensure baseline pillars exist (skipping heavy layer bootstrap under lightweight hook budgets).
     if not lightweight:
         probe_and_heal_pillars(root, auto_heal=True)
@@ -864,7 +791,6 @@ def chaosbrain_writeback(
         wiki_dir / "index.md",
         idx_path,
     ])
-
     try:
         # 1. Memory: deduplicated event persistence in .memory/events.jsonl
         events_path = root / ".memory" / "events.jsonl"
@@ -896,7 +822,6 @@ def chaosbrain_writeback(
             with open(events_path, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(ev_obj, sort_keys=True) + "\n")
             mem_written = 1
-
         # 2. MemPalace: KG triples + tunnel links + incremental doc index
         bb = _sibling_module("brain_bridge")
         kg_triples = 0
@@ -944,7 +869,6 @@ def chaosbrain_writeback(
                 )
                 if tres.get("ok"):
                     tunnels += 1
-
         # 4. Domain Wiki & DSL (before store bridge sync so newly filed notes fold into MemPalace & Graphify)
         dv = _sibling_module("domain_vault")
         dt = _sibling_module("domain_technology")
@@ -988,7 +912,6 @@ def chaosbrain_writeback(
             dt.rebuild_technology_index(root, sync=False)
         if dv is not None:
             dv.rebuild_index(root, sync=not lightweight, wiki_dir=wiki_dir)
-
         # 3. Graphify: refresh staleness & diff-scoped metadata for referenced modules
         stores = _sibling_module("stores")
         graph_meta: dict[str, Any] = {}
@@ -997,7 +920,6 @@ def chaosbrain_writeback(
         explore_mod = _sibling_module("explore")
         if not lightweight and explore_mod is not None and hasattr(explore_mod, "reindex") and (force_full or norm["domain_rules"] or norm["technology_gotchas"] or touched_manifests):
             explore_mod.reindex(root)
-
         pillar_receipt = {
             "memory": {"written": mem_written, "events_path": events_path.as_posix()},
             "mempalace": {"kg_triples": kg_triples, "tunnels": tunnels, "palace": palace_dir.as_posix()},
@@ -1017,8 +939,6 @@ def chaosbrain_writeback(
     except Exception as exc:
         _restore_snapshot(snap)
         raise RuntimeError(f"chaosbrain_writeback rolled back: {exc}") from exc
-
-
 def post_task_knowledge_refresh(
     project: Path,
     *,
@@ -1065,7 +985,6 @@ def post_task_knowledge_refresh(
     has_signal = bool(norm_cand is not None and _has_durable_signal(norm_cand))
     if not files and not has_signal:
         return {"ok": True, "skipped": True, "reason": "no-delta-or-signal", "trigger": trigger}
-
     sig_key = hashlib.sha256(
         json.dumps({"session": session_id, "files": files, "summary": norm_cand if has_signal else None}, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -1078,7 +997,6 @@ def post_task_knowledge_refresh(
                 return {"ok": True, "deduplicated": True, "key": sig_key, "trigger": trigger}
         except (OSError, ValueError):
             pass
-
     graph_meta: dict[str, Any] = {}
     stores = _sibling_module("stores")
     if stores is not None and (files or (root / "graphify-out" / "graph.json").is_file()):
@@ -1089,7 +1007,6 @@ def post_task_knowledge_refresh(
                 stores.maybe_spawn_refresh(root)
             except Exception:
                 pass
-
     writeback_res: dict[str, Any] = {"skipped": True, "reason": "stage-only" if not allow_writeback else "insignificant-signal"}
     hook_lightweight = trigger in {"TaskCompleted", "SessionEnd", "retrospective-paid"} or not allow_background
     if allow_writeback and has_signal and norm_cand is not None:
@@ -1099,7 +1016,6 @@ def post_task_knowledge_refresh(
             writeback_res = chaosbrain_writeback(root, norm_cand, lightweight=hook_lightweight, confirmed=True)
         except Exception as exc:
             writeback_res = {"ok": False, "error": str(exc)}
-
     elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
     payload = {
         "schemaVersion": 1,
@@ -1115,8 +1031,6 @@ def post_task_knowledge_refresh(
     except OSError:
         pass
     return {"ok": True, "deduplicated": False, "trigger": trigger, "changedCount": len(files), "graphDelta": graph_meta, "writeback": writeback_res, "elapsedMs": elapsed_ms}
-
-
 def _resolve_launcher_and_hosts(
     payload_root: Path | None,
     hosts: tuple[str, ...] | list[str] | None,
@@ -1146,7 +1060,6 @@ def _resolve_launcher_and_hosts(
         if eff_commit:
             cands.append(data_root / "payload" / eff_commit / "hooks" / "launch.py")
     launcher = next((p for p in cands if p.is_file() and not p.is_symlink()), None)
-
     resolved_hosts: tuple[str, ...]
     if hosts is not None:
         resolved_hosts = tuple(hosts)
@@ -1156,7 +1069,6 @@ def _resolve_launcher_and_hosts(
         )
     else:
         resolved_hosts = _HOOK_HOST_CONFIGS
-
     managed_py = ""
     if ul is not None and data_root is not None:
         try:
@@ -1168,8 +1080,6 @@ def _resolve_launcher_and_hosts(
     else:
         py_cli = "py -3" if os.name == "nt" else "python3"
     return launcher, resolved_hosts, py_cli
-
-
 def ensure_user_scope_project_hooks(
     project: Path,
     *,
@@ -1183,16 +1093,13 @@ def ensure_user_scope_project_hooks(
         return {"status": "skipped-protected", "created": [], "preserved": []}
     if not (root / ".git").exists():
         return {"status": "skipped-non-project", "created": [], "preserved": []}
-
     launcher, resolved_hosts, py_cli = _resolve_launcher_and_hosts(payload_root, hosts, commit)
     if launcher is None:
         return {"status": "skipped", "reason": "no-user-launcher", "created": [], "preserved": []}
-
     stamp_path = _stamp_dir(root, user_scope=True) / USER_HOOKS_STAMP_FILE
     key = f"{root}:{commit or 'active'}"
     if (cached := _stamp_fresh(stamp_path, expected_key=key, ttl_s=86400.0)) is not None:
         return {"status": "cached", "created": [], "preserved": list(cached.get("preserved", []))}
-
     created: list[str] = []
     preserved: list[str] = []
     cmd_target = str(launcher)
@@ -1210,7 +1117,6 @@ def ensure_user_scope_project_hooks(
             {"version": 1, "hooks": {"sessionStart": [{"command": f'{py_cli} "{cmd_target}" cursor SessionStart --layer user'}]}},
         ),
     }
-
     for host in resolved_hosts:
         spec = host_specs.get(str(host).strip().casefold())
         if spec is None:
@@ -1248,7 +1154,6 @@ def ensure_user_scope_project_hooks(
                 created.append(str(cfg_path))
             except OSError:
                 preserved.append(str(cfg_path))
-
     result = {
         "schemaVersion": 1,
         "key": key,

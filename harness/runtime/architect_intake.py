@@ -5,9 +5,7 @@ A vague build or refactor prompt is scored from the prompt alone. A score at
 or above BIG_OR_VAGUE marks the session. A later process denies Write, Edit,
 and MultiEdit until a ce-plan/v1 plan for that session is approved.
 """
-
 from __future__ import annotations
-
 import hashlib
 import importlib.util
 import json
@@ -15,31 +13,23 @@ import os
 import re
 import time
 from collections.abc import Mapping
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 from pathlib import Path
 import sys
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -49,8 +39,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 DIRECTIVE = (
     "Architect intake: Rephrase → Respec → Replan → Confirm. "
     "Load codebase-onboarding, architect, and product-discovery before edits. "
@@ -273,15 +261,11 @@ ESCALATION_SUBAGENT_DENY = (
     "with the 2 failed attempt summaries if root cause crosses file scope, or run "
     '`python3 .chaos-engine/tool.py architect replan --rca "<root cause>"`.'
 )
-
-
 def _has_broad_noun(text: str) -> bool:
     return any(
         token.casefold() in _BROAD_NOUNS
         for token in re.findall(r"[A-Za-z][A-Za-z0-9-]*", text)
     )
-
-
 def score(prompt: str) -> int:
     """Pure weighted score for a prompt. No LLM, no network, no state."""
     text = str(prompt or "")
@@ -306,16 +290,12 @@ def score(prompt: str) -> int:
     if any(token in folded for token in _BYPASS) or _SPEC_REF.search(text):
         total -= 4
     return total
-
-
 def intake_required(prompt: str) -> bool:
     """True when the score is big or vague and no bypass phrase overrides it."""
     text = str(prompt or "")
     if any(token in text.casefold() for token in _BYPASS):
         return False
     return score(text) >= BIG_OR_VAGUE
-
-
 def classify_tier(prompt: str) -> str:
     """Classify a prompt as TRIVIAL, SCOPED, or BIG_OR_VAGUE."""
     text = str(prompt or "")
@@ -327,8 +307,6 @@ def classify_tier(prompt: str) -> str:
     if tier1(text):
         return "SCOPED"
     return "TRIVIAL"
-
-
 def tier1(prompt: str) -> bool:
     """True for a scoped prompt naming 2-5 files and a concrete goal."""
     text = str(prompt or "")
@@ -336,8 +314,6 @@ def tier1(prompt: str) -> bool:
     if not 2 <= len(paths) <= 5:
         return False
     return bool(_MEASURABLE.search(text) or _GOAL.search(text) or _NARROW.search(text))
-
-
 def _safe(session_id: str) -> str:
     cleaned = "".join(char for char in str(session_id) if char.isalnum() or char in "-_")
     if not cleaned:
@@ -346,12 +322,8 @@ def _safe(session_id: str) -> str:
         digest = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:16]
         return f"{cleaned[:63]}_{digest}"
     return cleaned
-
-
 def marker_path(project: Path, session_id: str) -> Path:
     return Path(project) / ".chaos-engine-state" / "architect-intake" / _safe(session_id)
-
-
 def tier1_path(project: Path, session_id: str) -> Path:
     return (
         Path(project)
@@ -359,8 +331,6 @@ def tier1_path(project: Path, session_id: str) -> Path:
         / "architect-intake"
         / f"{_safe(session_id)}.tier1"
     )
-
-
 def log_tier1(project: Path, session_id: str) -> None:
     """Append one tier1 line for the session, at most once."""
     if not str(session_id or "").strip():
@@ -370,38 +340,27 @@ def log_tier1(project: Path, session_id: str) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"tier1 {session_id}\n", encoding="utf-8")
-
-
 def mark(project: Path, session_id: str) -> None:
     if not str(session_id or "").strip():
         return
     path = marker_path(project, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("required\n", encoding="utf-8")
-
-
 def marked(project: Path, session_id: str) -> bool:
     if not str(session_id or "").strip():
         return False
     return marker_path(project, session_id).is_file()
-
-
 def _plan_model():
     path = Path(__file__).resolve().parent / "plan_model.py"
     import importlib.util
-
     module = _ce_load_module("_ce_architect_plan_model", path)
     return module
-
-
 def _session_plan_slug(model, session_id: str) -> str:
     clean_sid = model.unwrap_session_id(session_id)
     if not clean_sid:
         return ""
     cleaned = re.sub(r"[^A-Za-z0-9_.-]", "-", f"session-{clean_sid[:12]}")[:96].strip(".-")
     return cleaned if model.task_ledger.NAME_RE.match(cleaned) else ""
-
-
 def _session_matching_targets(model, session_id: str, project: Path | None = None) -> tuple[str, str, str, set[str], list[Path]]:
     raw_sid = str(session_id or "").strip()
     clean_sid = model.unwrap_session_id(raw_sid)
@@ -422,8 +381,6 @@ def _session_matching_targets(model, session_id: str, project: Path | None = Non
             seen.add(resolved)
             dirs.append(Path(candidate))
     return raw_sid, clean_sid, expected_slug, valid_tasks, dirs
-
-
 def approved_for_session(session_id: str, project: Path | None = None) -> bool:
     """True when a stored ce-plan/v1 plan for this session is approved at its revision."""
     if not str(session_id or "").strip():
@@ -449,8 +406,6 @@ def approved_for_session(session_id: str, project: Path | None = None) -> bool:
             if approval.get("state") == "approved" and not model.blocks(plan):
                 return True
     return False
-
-
 def intake_mismatch_detail(session_id: str, project: Path | None = None) -> str:
     """Return diagnostic suffix when stored plans exist but none satisfies this session's intake marker."""
     if not str(session_id or "").strip():
@@ -473,8 +428,6 @@ def intake_mismatch_detail(session_id: str, project: Path | None = None) -> str:
         f" (session={sid_label}, expected task={expected_slug or sid_label}, "
         f"bound={bound_task or 'none'}; approve `{target_hint}` with zero open blocks)"
     )
-
-
 def escalation_path(project: Path, session_id: str) -> Path:
     return (
         Path(project)
@@ -482,8 +435,6 @@ def escalation_path(project: Path, session_id: str) -> Path:
         / "architect-intake"
         / f"{_safe(session_id)}.escalation.json"
     )
-
-
 def _atomic_write_json(path: Path, payload: dict) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -494,8 +445,6 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
     finally:
         if tmp.is_file():
             tmp.unlink(missing_ok=True)
-
-
 def mark_escalation(
     project: Path,
     session_id: str,
@@ -515,8 +464,6 @@ def mark_escalation(
     }
     _atomic_write_json(escalation_path(project, session_id), payload)
     return payload
-
-
 def clear_escalation(project: Path, session_id: str) -> None:
     if not str(session_id or "").strip():
         return
@@ -525,8 +472,6 @@ def clear_escalation(project: Path, session_id: str) -> None:
         path.unlink(missing_ok=True)
     except OSError:
         return
-
-
 def escalation_state(project: Path, session_id: str) -> dict | None:
     if not str(session_id or "").strip():
         return None
@@ -540,8 +485,6 @@ def escalation_state(project: Path, session_id: str) -> dict | None:
     if not isinstance(payload, dict) or not payload.get("active", True):
         return None
     return payload
-
-
 def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
     """Strip POSIX single-quoted literals (respecting unquoted `\\'` escapes) and optional safe double quotes."""
     out: list[str] = []
@@ -584,13 +527,9 @@ def _strip_quoted_literals(text: str, *, strip_safe_double: bool) -> str:
         out.append(ch)
         idx += 1
     return "".join(out)
-
-
 def _single_quoted_stripped(text: str) -> str:
     # Single quotes suppress all escaping and expansion in POSIX sh; unquoted \' is literal '.
     return _strip_quoted_literals(text, strip_safe_double=False)
-
-
 def _has_unescaped_dquote_expansion(body: str) -> bool:
     idx = 0
     n = len(body)
@@ -603,13 +542,9 @@ def _has_unescaped_dquote_expansion(body: str) -> bool:
             return True
         idx += 1
     return False
-
-
 def _strip_safe_double_quotes(text: str) -> str:
     """Strip single-quoted and non-expanding double-quoted literals for architect replan --rca."""
     return _strip_quoted_literals(text, strip_safe_double=True)
-
-
 def _architect_diagnostic_command(command: str) -> bool:
     text = str(command or "").strip()
     if not text:
@@ -628,16 +563,12 @@ def _architect_diagnostic_command(command: str) -> bool:
     if _READ_ONLY_DIAGNOSTIC_CMD.match(visible):
         return True
     return False
-
-
 _SUBAGENT_NEGATED_EDIT = _LazyPattern(
     r"\b(?:do not|don't|does not|never)\s+"
     r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create)\b",
     re.IGNORECASE,
 )
 _PROMPT_AST_MOD: object | None = None
-
-
 def _prompt_ast():
     global _PROMPT_AST_MOD
     if _PROMPT_AST_MOD is not None:
@@ -646,14 +577,10 @@ def _prompt_ast():
     module = _ce_load_module("ce_prompt_and_ast", helper, cache=True)
     _PROMPT_AST_MOD = module
     return module
-
-
 _SUBAGENT_SKIP_META_KEYS = frozenset({
     "subagent_type", "subagentType", "agent_type", "agentType",
     "TypeName", "typeName", "Role", "role", "title", "explanation",
 })
-
-
 def _collect_prompt_strings(value: object, *, skip_meta: bool = False) -> list[str]:
     if isinstance(value, str):
         return [value]
@@ -676,8 +603,6 @@ def _collect_prompt_strings(value: object, *, skip_meta: bool = False) -> list[s
             out.extend(_collect_prompt_strings(item, skip_meta=skip_meta))
         return out
     return [str(value)] if value is not None else []
-
-
 def _is_writer_subagent_dispatch(tool_input: object, commands: tuple[str, ...]) -> bool:
     blob_parts = [item for item in commands if isinstance(item, str)]
     prompt_parts = [item for item in commands if isinstance(item, str)]
@@ -703,8 +628,6 @@ def _is_writer_subagent_dispatch(tool_input: object, commands: tuple[str, ...]) 
     if _SUBAGENT_READONLY_ROLE.search(blob) and not _SUBAGENT_WRITER_HINT.search(cleaned):
         return False
     return True
-
-
 def _escalation_block_reason(
     kind: str,
     *,
@@ -732,8 +655,6 @@ def _escalation_block_reason(
             return ""
         return denial
     return ""
-
-
 def write_block(
     tool_name: str,
     project: Path,
@@ -755,7 +676,6 @@ def write_block(
             up_path = Path(__file__).resolve().parent / "user_paths.py"
             if up_path.is_file():
                 import importlib.util as _ilu
-
                 mod = _ce_load_module("_ce_arch_intake_user_paths", up_path)
                 return mod.rewrite_cli_paths(blocked, project=project)
             return blocked

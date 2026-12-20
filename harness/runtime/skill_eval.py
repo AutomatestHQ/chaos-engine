@@ -1,25 +1,20 @@
 #!/usr/bin/env python3
 """Zero-pollution in-memory skill trigger & paired-delta eval (#1063)."""
 from __future__ import annotations
-
 import argparse, json, sys, urllib.parse, urllib.request
 from pathlib import Path
 from typing import Any
-
 _H = Path(__file__).resolve().parents[1]
 _R = _H.parent
 for _p in (str(_H), str(_R)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-
 from runtime import context_rot, self_modify, skill_brain_index as sbi, yield_stats  # noqa: E402
 try:
     from scripts.ci import validate_skills as vs  # noqa: E402
 except ImportError:
     vs = None  # type: ignore[assignment]
 _FALLBACK_SMUGGLE = __import__("re").compile(r"[\u200b-\u200c\u200e\u202a-\u202e\u2060\u2066-\u2069\u061c\ufeff\U000e0000-\U000e007f]")
-
-
 def _load_catalog(root: Path, suite: dict[str, Any]) -> list[dict[str, str]]:
     if isinstance(suite.get("catalog"), list) and suite["catalog"]:
         return [{"slug": str(x["slug"]).strip().casefold(), "description": str(x.get("description") or "")} for x in suite["catalog"]]
@@ -31,8 +26,6 @@ def _load_catalog(root: Path, suite: dict[str, Any]) -> list[dict[str, str]]:
                 meta, _ = sbi._parse_frontmatter(sm.read_text(encoding="utf-8", errors="replace"))
                 out.append({"slug": str(meta.get("name") or sm.parent.name).strip().casefold(), "description": " ".join(str(meta.get("description") or "").split())})
     return out
-
-
 def _score_tier1(q: str, cat: list[dict[str, str]], k: int) -> list[str]:
     qf, qts = q.strip().casefold(), sbi._tokens(q)
     sc = []
@@ -49,8 +42,6 @@ def _score_tier1(q: str, cat: list[dict[str, str]], k: int) -> list[str]:
         if s > 0 or not qts:
             sc.append((s, slug))
     return [sl for _, sl in sorted(sc, key=lambda p: (-p[0], p[1]))[: max(1, min(k, 10))]]
-
-
 def _score_tier2(q: str, cat: list[dict[str, str]], k: int, ep: str, model: str) -> list[str]:
     u = urllib.parse.urlparse(ep)
     if u.scheme not in {"http", "https"} or not u.netloc:
@@ -62,8 +53,6 @@ def _score_tier2(q: str, cat: list[dict[str, str]], k: int, ep: str, model: str)
         raw = str((((json.loads(resp.read().decode("utf-8")).get("choices") or [{}])[0]).get("message") or {}).get("content") or "[]").strip()
     known = {e["slug"] for e in cat}
     return [str(x).strip().casefold() for x in (json.loads(raw) if raw.startswith("[") else []) if str(x).strip().casefold() in known][:k]
-
-
 def _validate_candidate(slug: str, desc: str, wtu: str, cat: list[dict[str, str]], root: Path) -> list[str]:
     errs, txt = [], (f"{desc}\n{wtu}" if wtu else desc)
     smug_re = vs._SMUGGLE_UNICODE_RE if vs is not None else _FALLBACK_SMUGGLE
@@ -87,12 +76,8 @@ def _validate_candidate(slug: str, desc: str, wtu: str, cat: list[dict[str, str]
     if scaf and scaf.search(txt):
         errs.append("prompt-hobble: explicit-reasoning-scaffold")
     return errs
-
-
 def _run_split(tasks: list[dict[str, Any]], slug: str, cat: list[dict[str, str]], k: int, ep: str | None, model: str) -> tuple[int, int]:
     return sum((slug in (_score_tier2(t["query"], cat, k, ep, model) if ep else _score_tier1(t["query"], cat, k))) == bool(t["should_trigger"]) for t in tasks), len(tasks)
-
-
 def evaluate_suite(suite: dict[str, Any], *, root: Path = _R, top_k: int = 3, min_queries: int = 20, endpoint: str | None = None, model: str = "local") -> dict[str, Any]:
     slug, qs = str(suite.get("skill") or "").strip().casefold(), suite.get("queries") or suite.get("tasks") or suite.get("cases")
     if not slug or not isinstance(qs, list) or len(qs) < min_queries:
@@ -133,8 +118,6 @@ def evaluate_suite(suite: dict[str, Any], *, root: Path = _R, top_k: int = 3, mi
         "holdout_gate": gate, "pre_promotion_errors": pre,
         "paired_assertions": {"total": at, "with_skill_rate": round(aw / at, 4) if at else None, "without_skill_rate": round(ao / at, 4) if at else None, "delta": round((aw - ao) / at, 4) if at else None, "non_discriminating": nd},
     }
-
-
 def main_skill_eval(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tool.py brain skill-eval")
     ap.add_argument("--suite", type=Path, required=True)
@@ -152,10 +135,6 @@ def main_skill_eval(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(rep, indent=2))
     return 0 if rep["ok"] else 1
-
-
 main = main_skill_eval
-
-
 if __name__ == "__main__":
     raise SystemExit(main_skill_eval())

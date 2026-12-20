@@ -3,22 +3,15 @@
 
 Check-only and conversation turns do not count. This module does not add a cap.
 """
-
 from __future__ import annotations
-
 import hashlib
 import os
 from pathlib import Path
-
 _IGNORED_DIRS = {".git", "__pycache__", ".pytest_cache"}
 _COUNTED = {"implement", "fix"}
 _RANK = {"broken": 0, "miss": 1, "close": 2, "match": 3}
-
-
 class UnchangedTurnsError(RuntimeError):
     """Two completed implement or fix turns left the tree fingerprint unchanged."""
-
-
 def fingerprint(root: Path) -> str:
     """Path-plus-sha256 walk. Skips caches and git metadata."""
     base = Path(root)
@@ -34,8 +27,6 @@ def fingerprint(root: Path) -> str:
         digest.update(b"\0")
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()
-
-
 def check_turn(
     state: dict,
     *,
@@ -60,8 +51,6 @@ def check_turn(
             f"{delegate} made {streak} unchanged turns. "
             "Recovery: change the tree or the brief before the next turn."
         )
-
-
 def same_brief_retry(ranks: list[str]) -> str | None:
     """Report a retry that does not improve verdict rank.
 

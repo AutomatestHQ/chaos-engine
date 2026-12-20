@@ -1,14 +1,10 @@
 """Radio-silence SendToUser guard."""
 from __future__ import annotations
-
 import os
 from pathlib import Path
-
 ENV_FLAG = "CHAOS_RADIO_SILENCE"
 STATE_FILE = Path(".chaos-engine-state") / "radio-silence"
 TRUTHY = frozenset({"1", "true", "yes", "on", "full"})
-
-
 def user_send_blocked(
     *,
     environ: dict[str, str] | None = None,
@@ -26,8 +22,6 @@ def user_send_blocked(
         if body in TRUTHY or body == "":
             return True
     return False
-
-
 def status_channel(*, blocked: bool | None = None) -> str:
     """Return the only allowed status plane label."""
     if blocked is None:

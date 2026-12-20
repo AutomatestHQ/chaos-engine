@@ -1,18 +1,11 @@
 """Minimal memory-save template and dry-run. Neither path writes a store."""
-
 from __future__ import annotations
-
 import json
 import sys
-
 _TYPES = frozenset({"project", "feature", "decision", "gotcha", "question"})
 TEMPLATE = '{"type":"decision","title":"session note","body":"record one fact"}\n'
-
-
 def template_text() -> str:
     return TEMPLATE
-
-
 def validate_payload(text: str) -> list[str]:
     try:
         payload = json.loads(text or "")
@@ -31,8 +24,6 @@ def validate_payload(text: str) -> list[str]:
     if not isinstance(body, str) or not body.strip():
         findings.append("memory save dry-run: body is required")
     return findings
-
-
 def intercept(arguments: list[str], stdin: str | None = None) -> tuple[int, str, str] | None:
     """Handle ``save --template`` and ``save --dry-run --stdin``. None lets the external CLI run."""
     if not arguments or arguments[0] != "save":

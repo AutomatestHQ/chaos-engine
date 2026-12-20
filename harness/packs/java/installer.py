@@ -3,9 +3,7 @@ Java pack installer hooks: POM artifact detection and Maven Tools provisioning.
 
 Bound into ``install.py`` by ``pack_binding.bind_pack``.
 """
-
 from __future__ import annotations
-
 import contextlib
 import json
 import os
@@ -17,25 +15,17 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-
 # Core helpers resolved through the install controller namespace after binding.
-
-
 def _core_helper(name: str):
     """Stand-in for a core helper; binding replaces it with the controller's own."""
-
     def unbound(*_args, **_kwargs):
         raise RuntimeError(f"java pack helper {name} is resolved by the controller binding")
-
     unbound.__name__ = name
     return unbound
-
-
 _doctor_python_cli = _core_helper("_doctor_python_cli")
 file_sha256 = _core_helper("file_sha256")
 load_dependency_controller = _core_helper("load_dependency_controller")
 load_installed_controller = _core_helper("load_installed_controller")
-
 __all__ = (
     "MAVEN_TOOLS_CACHE_BUSY_WAIT_SECONDS",
     "MAVEN_TOOLS_CACHE_BUSY_POLL_SECONDS",
@@ -95,36 +85,22 @@ __all__ = (
     "maven_tools_repair_fix_next",
     "repair_maven_tools",
 )
-
-
 MAVEN_TOOLS_CACHE_BUSY_WAIT_SECONDS = 30.0
-
-
 MAVEN_TOOLS_CACHE_BUSY_POLL_SECONDS = 0.2
-
-
 _XML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _XML_TAG = re.compile(
     r"<(/?)(?:[\w.-]+:)?([A-Za-z_][\w.-]*)(?:\s[^>]*)?(/?)>",
     re.DOTALL,
 )
-
-
 _MAX_POM_BYTES = 2_000_000
-
-
 _MAVEN_ID_PARENTS = {
     ("project", "artifactId"),
     ("modules", "module"),
     ("dependency", "artifactId"),
 }
-
-
 def java_pack_enabled(project: Path) -> bool:
     """The java pack enables its tools for a project with a root build file."""
     return (project / "pom.xml").is_file()
-
-
 def maven_coordinate_ids(pom: Path) -> set[str]:
     """Return project, module, and dependency artifact ids from one POM."""
     try:
@@ -159,19 +135,13 @@ def maven_coordinate_ids(pom: Path) -> set[str]:
         if len(stack) >= 2 and (stack[-2], stack[-1]) in _MAVEN_ID_PARENTS:
             pending_parent = stack[-2]
     return ids
-
-
 def project_maven_ids(project: Path) -> set[str]:
     pom = project / "pom.xml"
     if not pom.is_file():
         return set()
     return maven_coordinate_ids(pom)
-
-
 MAVEN_TOOLS_REPOSITORY = "https://github.com/arvindand/maven-tools-mcp.git"
 MAVEN_TOOLS_CLONE_ATTEMPTS = 3
-
-
 def clone_maven_tools_source(runner, git: str, tag: str, source: Path, *, sleep=time.sleep) -> None:
     """
     Shallow-clone the pinned Maven Tools tag into ``source`` (#7170).
@@ -201,8 +171,6 @@ def clone_maven_tools_source(runner, git: str, tag: str, source: Path, *, sleep=
     raise ValueError(
         f"git clone of Maven Tools {tag} failed after {MAVEN_TOOLS_CLONE_ATTEMPTS} attempts ({last_error})"
     )
-
-
 def _maven_tools_docker_runtime(runner, version: str) -> dict[str, str]:
     """Explicit Docker mode: verify a healthy daemon and name the pinned image."""
     docker = shutil.which("docker")
@@ -219,8 +187,6 @@ def _maven_tools_docker_runtime(runner, version: str) -> dict[str, str]:
         "command": str(Path(docker).resolve()),
         "image": f"arvindand/maven-tools-mcp:{version}",
     }
-
-
 def _await_maven_tools_cache(hosts, version: str, reporter):
     """Reuse a healthy cache, wait out a busy one, discard an invalid one; None means build."""
     cache_deadline = time.monotonic() + MAVEN_TOOLS_CACHE_BUSY_WAIT_SECONDS
@@ -260,8 +226,6 @@ def _await_maven_tools_cache(hosts, version: str, reporter):
                 raise ValueError("Maven Tools MCP cache is invalid")
             discard(version)
         return None
-
-
 def _maven_tools_required_major(specification: dict[str, object] | None, source: Path | None = None) -> int:
     """Return the JDK major required to build Maven Tools (pom release, else contract)."""
     major = None
@@ -276,8 +240,6 @@ def _maven_tools_required_major(specification: dict[str, object] | None, source:
             except ValueError:
                 major = None
     return major if isinstance(major, int) and major > 0 else 25
-
-
 def _pom_java_release_major(pom: Path) -> int | None:
     """Best-effort JDK major from a POM release / maven.compiler.release / jdk.version."""
     try:
@@ -301,8 +263,6 @@ def _pom_java_release_major(pom: Path) -> int | None:
             except ValueError:
                 continue
     return None
-
-
 def _windows_jdk_search_roots() -> list[Path]:
     """Common Windows vendor roots under ProgramFiles / LocalAppData."""
     roots: list[Path] = []
@@ -324,8 +284,6 @@ def _windows_jdk_search_roots() -> list[Path]:
             )
         )
     return roots
-
-
 def _posix_jdk_search_roots() -> list[Path]:
     """Common POSIX JDK roots without absolute-path string literals."""
     return [
@@ -335,8 +293,6 @@ def _posix_jdk_search_roots() -> list[Path]:
         Path.home() / ".local/share/chaos-engine/java",
         Path.home() / ".sdkman/candidates/java",
     ]
-
-
 def _jdk_homes_under_root(
     root: Path, *, java_name: str, javac_name: str, seen: set[str], found: list[str], limit: int,
 ) -> bool:
@@ -373,8 +329,6 @@ def _jdk_homes_under_root(
     except OSError:
         return False
     return False
-
-
 def _suggest_jdk_homes() -> list[str]:
     """Return existing candidate JDK homes from common install locations."""
     java_name = "java.exe" if os.name == "nt" else "java"
@@ -388,8 +342,6 @@ def _suggest_jdk_homes() -> list[str]:
         ):
             return found
     return found
-
-
 def maven_tools_java_home_fix_next(*, required_major: int, suggested: list[str] | None = None) -> str:
     """OS-specific commands to set JAVA_HOME/PATH, then reopen the shell and rerun install."""
     suggestions = suggested if suggested is not None else _suggest_jdk_homes()
@@ -422,8 +374,6 @@ def maven_tools_java_home_fix_next(*, required_major: int, suggested: list[str] 
         'echo "$JAVA_HOME"; java -version; javac -version, then rerun the ChaosEngine install.'
         + extra
     )
-
-
 def maven_tools_wrapper_fix_next() -> str:
     """Legacy wording kept for heal-handoff when both wrapper and managed Maven fail."""
     wrapper = "mvnw.cmd" if os.name == "nt" else "mvnw"
@@ -434,8 +384,6 @@ def maven_tools_wrapper_fix_next() -> str:
         "agent prompt so ChaosEngine can repair provisioning locally. "
         "Ask the user before opening or updating an upstream issue or PR, or pushing."
     )
-
-
 def maven_tools_unfixable_fix_next(*, required_major: int) -> str:
     """Fix-next only when JDK/Maven auto-provision truly cannot complete."""
     return (
@@ -445,8 +393,6 @@ def maven_tools_unfixable_fix_next(*, required_major: int) -> str:
         "printed prompt so it can fix the install locally. "
         "Ask the user before opening or updating an upstream issue or PR, or pushing."
     )
-
-
 def _user_env_persist_enabled() -> bool:
     """Persist user JAVA_HOME/PATH during a real install; tests opt in."""
     flag = os.environ.get("CHAOS_ENGINE_USER_PATHS", "").strip().casefold()
@@ -457,8 +403,6 @@ def _user_env_persist_enabled() -> bool:
     if under_test:
         return flag in {"1", "true", "yes", "on"}
     return True
-
-
 def _chaos_user_data_dir() -> Path:
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
     if override:
@@ -470,8 +414,6 @@ def _chaos_user_data_dir() -> Path:
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     return base / "chaos-engine"
-
-
 def _persist_windows_user_jdk(java_home: str, bin_dir: str) -> None:
     try:
         import winreg
@@ -497,8 +439,6 @@ def _persist_windows_user_jdk(java_home: str, bin_dir: str) -> None:
                 )
     except OSError:
         return
-
-
 def _persist_posix_user_jdk(java_home: str, bin_dir: str) -> None:
     """
     Persist JDK env for POSIX users via ChaosEngine user-data ``env.sh`` (L95).
@@ -522,8 +462,6 @@ def _persist_posix_user_jdk(java_home: str, bin_dir: str) -> None:
         )
     except OSError:
         return
-
-
 def apply_jdk_environment(java_home: str, *, persist_user: bool | None = None) -> None:
     """Apply JAVA_HOME + bin on PATH for this process; persist to the user env when enabled."""
     home = str(Path(java_home))
@@ -541,8 +479,6 @@ def apply_jdk_environment(java_home: str, *, persist_user: bool | None = None) -
         _persist_windows_user_jdk(home, bin_dir)
     else:
         _persist_posix_user_jdk(home, bin_dir)
-
-
 def resolve_maven_tools_build_cli(
     source: Path,
     hosts,
@@ -571,8 +507,6 @@ def resolve_maven_tools_build_cli(
         "auto-provision failed. "
         + maven_tools_wrapper_fix_next()
     )
-
-
 def _is_windows_stub_binary(path: Path) -> bool:
     """True for Windows Oracle javapath-style stub/reparse binaries (#7734).
 
@@ -590,12 +524,8 @@ def _is_windows_stub_binary(path: Path) -> bool:
         return False
     # FILE_ATTRIBUTE_REPARSE_POINT
     return bool(attributes & 0x400)
-
-
 # Backward-compatible alias used by older call sites / tests.
 _is_link_or_reparse = _is_windows_stub_binary
-
-
 def _jdk_binaries_usable(home: str | Path) -> bool:
     """True when home/bin has java+javac; reject Windows stub/reparse (#7734)."""
     home_path = Path(home)
@@ -611,15 +541,11 @@ def _jdk_binaries_usable(home: str | Path) -> bool:
     except OSError:
         return False
     return True
-
-
 def _resolve_java_path(java: Path) -> Path:
     try:
         return Path(java).resolve()
     except OSError:
         return Path(java)
-
-
 def _jdk_home_from_standard_layout(resolved_java: Path, java_name: str) -> str | None:
     for candidate in (resolved_java.parent.parent, resolved_java.parent.parent.parent):
         if not (candidate / "bin" / java_name).is_file():
@@ -629,8 +555,6 @@ def _jdk_home_from_standard_layout(resolved_java: Path, java_name: str) -> str |
         except OSError:
             return str(candidate)
     return None
-
-
 def _jdk_home_from_host_probes(hosts, resolved_java: Path, required_major: int) -> str | None:
     """Non-standard layouts: trust hosts major+javac; JAVA_HOME=parent.parent.
 
@@ -651,8 +575,6 @@ def _jdk_home_from_host_probes(hosts, resolved_java: Path, required_major: int) 
         return str(resolved_java.parent.parent.resolve())
     except OSError:
         return str(resolved_java.parent.parent)
-
-
 def _validate_standard_jdk_home(hosts, home: str, required_major: int, fix) -> None:
     java_name = "java.exe" if os.name == "nt" else "java"
     javac_name = "javac.exe" if os.name == "nt" else "javac"
@@ -677,8 +599,6 @@ def _validate_standard_jdk_home(hosts, home: str, required_major: int, fix) -> N
             f"JAVA_HOME java major {observed} is below required {required_major}. "
             + fix()
         )
-
-
 def preflight_maven_tools_jdk(
     hosts,
     java: Path,
@@ -699,7 +619,6 @@ def preflight_maven_tools_jdk(
     """
     fix = lambda: maven_tools_unfixable_fix_next(required_major=required_major)
     java_name = "java.exe" if os.name == "nt" else "java"
-
     def _home_from_java(candidate: Path) -> str | None:
         resolve_home = getattr(hosts, "_jdk_home_from_java_binary", None)
         home: str | None = None
@@ -723,7 +642,6 @@ def preflight_maven_tools_jdk(
             except ValueError:
                 return None
         return home
-
     home = _home_from_java(java)
     if home is None:
         provision = getattr(hosts, "ensure_managed_temurin_jdk", None)
@@ -741,7 +659,6 @@ def preflight_maven_tools_jdk(
             + fix()
         )
     return home
-
 def _maven_tools_build_java(hosts, specification, *, opener, reporter, confirmer) -> Path:
     """Return a JDK (with javac) new enough to build Maven Tools, provisioning Temurin if needed."""
     java_minimum_major = _maven_tools_required_major(specification)
@@ -789,8 +706,6 @@ def _maven_tools_build_java(hosts, specification, *, opener, reporter, confirmer
             + maven_tools_unfixable_fix_next(required_major=java_minimum_major)
         )
     return java
-
-
 def _relay_captured_streams(completed) -> None:
     """Keep a child's stdout off the installer JSON document."""
     if completed is None:
@@ -801,8 +716,6 @@ def _relay_captured_streams(completed) -> None:
         text = chunk if isinstance(chunk, str) else bytes(chunk).decode("utf-8", "replace")
         sys.stderr.write(text if text.endswith("\n") else text + "\n")
     sys.stderr.flush()
-
-
 def _run_captured_build(runner, argv, **kwargs):
     """Capture a Maven build. Success is echoed to stderr for the contract log."""
     kwargs["capture_output"] = True
@@ -810,8 +723,6 @@ def _run_captured_build(runner, argv, **kwargs):
     completed = runner(argv, **kwargs)
     _relay_captured_streams(completed)
     return completed
-
-
 _MAVEN_WRAPPER_NAMES = ("mvnw", "mvnw.cmd")
 _MAVEN_WRAPPER_FETCH_MARKERS = (
     "unable to download",
@@ -854,12 +765,8 @@ _MAVEN_WRAPPER_JAR_MISSING = (
     "no such file",
     "missing",
 )
-
-
 def _is_maven_wrapper_cli(maven_cli: Path) -> bool:
     return maven_cli.name.casefold() in _MAVEN_WRAPPER_NAMES
-
-
 def _is_maven_wrapper_fetch_failure(maven_out: str) -> bool:
     """True for a wrapper download/bootstrap failure, not a later compile error.
 
@@ -917,8 +824,6 @@ def _is_maven_wrapper_fetch_failure(maven_out: str) -> bool:
         ):
             return True
     return False
-
-
 def _fallback_managed_maven_cli(
     hosts,
     specification: dict[str, object] | None,
@@ -936,8 +841,6 @@ def _fallback_managed_maven_cli(
     if managed is not None and Path(managed).is_file():
         return Path(managed)
     return None
-
-
 def _raise_maven_build_failure(
     error: subprocess.CalledProcessError,
     *,
@@ -971,8 +874,6 @@ def _raise_maven_build_failure(
             + maven_tools_unfixable_fix_next(required_major=required_major)
         )
     ) from error
-
-
 def _run_maven_tools_build(
     runner,
     maven_cli: Path,
@@ -1029,8 +930,6 @@ def _run_maven_tools_build(
             java_home=java_home,
             required_major=required_major,
         )
-
-
 def _build_and_publish_maven_tools(
     hosts, runner, java: Path, version: str, tag: str, *, confirmer, reporter,
     specification: dict[str, object] | None = None,
@@ -1109,8 +1008,6 @@ def _build_and_publish_maven_tools(
             receipt = {"version": version, "commit": revision, "jar": jar.name, "sha256": file_sha256(jar)}
             (staging / hosts.MAVEN_TOOLS_MCP_RECEIPT).write_text(json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
             hosts.publish_maven_tools_cache(staging)
-
-
 def maven_tools_install_version(hosts, dependencies, contract, *, opener=None) -> str:
     """Return the reviewed Maven Tools pin when the host controller publishes one.
 
@@ -1123,8 +1020,6 @@ def maven_tools_install_version(hosts, dependencies, contract, *, opener=None) -
         return pinned
     options = {} if opener is None else {"opener": opener}
     return dependencies.resolve_stable_version("maven-tools-mcp", contract, **options)
-
-
 def ensure_maven_tools(
     target: Path, specification: dict[str, object], *, runner=subprocess.run,
     reporter=None, confirmer=None, opener=None, mode: str = "native",
@@ -1182,8 +1077,6 @@ def ensure_maven_tools(
             reason += ": " + detail
         raise ValueError(reason)
     return runtime
-
-
 def maven_tools_repair_fix_next() -> str:
     """Return the targeted repair for a corrupt or missing Maven Tools JAR (#6337)."""
     cli = _doctor_python_cli()
@@ -1192,8 +1085,6 @@ def maven_tools_repair_fix_next() -> str:
         "(discards a corrupt cached JAR, then reuses a healthy cached version or "
         f"reinstalls), then `{cli} .chaos-engine/install.py doctor --project .`."
     )
-
-
 def repair_maven_tools(
     project: Path,
     target: Path,

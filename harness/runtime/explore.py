@@ -2,9 +2,7 @@
 
 No live model call. Fetched bytes are data. This module does not run a shell.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -18,9 +16,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin, urlparse
-
 import runtime.user_overlay as user_overlay
-
 SHINGLE_SIZE = 5
 SHINGLE_THRESHOLD = 0.8
 PAGE_CAP = 20
@@ -64,8 +60,6 @@ MANIFEST_NAMES = {
     "Podfile",
     "Dockerfile",
 }
-
-
 def classify_url(value: str) -> str:
     """One of the twelve source types. Order is most specific first."""
     text = str(value or "").strip()
@@ -95,20 +89,12 @@ def classify_url(value: str) -> str:
     if lowered.startswith("http://") or lowered.startswith("https://"):
         return "web"
     return "other"
-
-
 def connector_name(kind: str) -> str:
     return CONNECTORS.get(kind, "none")
-
-
 def _manifest_path(project: Path) -> Path:
     return user_overlay.project_overlay(project) / "sources" / "manifest.yaml"
-
-
 def _yaml_quote(value: str) -> str:
     return json.dumps(str(value))
-
-
 def add_sources(project: Path, items: list[dict], *, transport: Callable | None = None) -> dict:
     """Write ``sources/manifest.yaml``. A private source with no transport is needs-auth."""
     project = Path(project)
@@ -148,24 +134,17 @@ def add_sources(project: Path, items: list[dict], *, transport: Callable | None 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"path": path.as_posix(), "sources": entries}
-
-
 def secret_hits(text: str) -> list[str]:
     """Value and entropy scan. An OpenAPI password field or Bearer scheme is not a hit."""
     from runtime.secret_guard import findings
-
     data = text.encode("utf-8")
     found = findings("openapi.json", data, set(), [])
     return [item for item in found if item != "generated report or secret file"]
-
-
 def _read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
-
-
 def _pom_items(text: str, evidence: str) -> list[dict]:
     found = []
     for artifact, version in re.findall(
@@ -176,8 +155,6 @@ def _pom_items(text: str, evidence: str) -> list[dict]:
     if "<artifactId>testng</artifactId>" in text and not any(item["name"] == "testng" for item in found):
         found.append({"name": "testng", "version": "", "evidence": evidence})
     return found
-
-
 def _package_items(text: str, evidence: str) -> list[dict]:
     try:
         document = json.loads(text)
@@ -190,8 +167,6 @@ def _package_items(text: str, evidence: str) -> list[dict]:
             for name, version in block.items():
                 found.append({"name": str(name), "version": str(version).lstrip("^~"), "evidence": evidence})
     return found
-
-
 def _requirements(text: str, evidence: str) -> list[dict]:
     found = []
     for line in text.splitlines():
@@ -208,15 +183,11 @@ def _requirements(text: str, evidence: str) -> list[dict]:
                 }
             )
     return found
-
-
 def _pyproject(text: str, evidence: str) -> list[dict]:
     found = []
     for name, version in re.findall(r'([A-Za-z0-9_.-]+)\s*(?:==|>=)\s*([0-9][^"\s]*)', text):
         found.append({"name": name, "version": version, "evidence": evidence})
     return found
-
-
 def inventory(repo: Path, *, file_cap: int = FILE_CAP) -> list[dict]:
     """Languages, frameworks, and tools with version and evidence. Manifests first."""
     repo = Path(repo)
@@ -252,8 +223,6 @@ def inventory(repo: Path, *, file_cap: int = FILE_CAP) -> list[dict]:
     for item in found:
         unique[(item["name"], item["evidence"])] = item
     return list(unique.values())
-
-
 def score_inventory(found: list[dict], labelled: list[dict]) -> dict[str, float]:
     expected = {(item["name"], item.get("evidence", "")) for item in labelled}
     got = {(item["name"], item.get("evidence", "")) for item in found}
@@ -262,8 +231,6 @@ def score_inventory(found: list[dict], labelled: list[dict]) -> dict[str, float]
     recall = len(expected & got) / len(expected)
     precision = len(expected & got) / len(got) if got else 0.0
     return {"recall": recall, "precision": precision}
-
-
 def valid_skill_frontmatter(text: str) -> bool:
     if not text.startswith("---\n"):
         return False
@@ -277,8 +244,6 @@ def valid_skill_frontmatter(text: str) -> bool:
         key, value = line.split(":", 1)
         fields[key.strip()] = value.strip().strip('"')
     return bool(fields.get("name") and fields.get("description"))
-
-
 def citation_errors(text: str) -> list[str]:
     errors = []
     for number, line in enumerate(text.splitlines(), start=1):
@@ -288,8 +253,6 @@ def citation_errors(text: str) -> list[str]:
             continue
         errors.append(f"line {number} has no citation")
     return errors
-
-
 def draft_practice_skill(project: Path, name: str, *, rules: list[str]) -> Path:
     """Draft under ``skills/_drafts``. Not routed until promote."""
     root = user_overlay.project_overlay(project)
@@ -304,8 +267,6 @@ def draft_practice_skill(project: Path, name: str, *, rules: list[str]) -> Path:
     )
     path.write_text(text, encoding="utf-8")
     return path
-
-
 def route_names(project: Path) -> list[str]:
     pointer = Path(project) / user_overlay.POINTER_NAME
     if not pointer.is_file():
@@ -315,8 +276,6 @@ def route_names(project: Path) -> list[str]:
         if line.startswith("skill:"):
             names.append(Path(line.split(":", 1)[1].strip()).parent.name)
     return names
-
-
 def promote(project: Path, name: str, *, verified_by: str, verified_at: str | None = None) -> Path:
     root = user_overlay.project_overlay(project)
     draft = root / "skills" / "_drafts" / name / "SKILL.md"
@@ -334,8 +293,6 @@ def promote(project: Path, name: str, *, verified_by: str, verified_at: str | No
     dest.write_text(text, encoding="utf-8")
     user_overlay.write_pointer(project)
     return dest
-
-
 def infer_industry(text: str, *, override: str = "") -> dict:
     if override:
         return {"industry": override, "confidence": 1.0, "override": True}
@@ -347,8 +304,6 @@ def infer_industry(text: str, *, override: str = "") -> dict:
     industry = max(scores, key=scores.get)
     total = sum(scores.values()) or 1
     return {"industry": industry, "confidence": scores[industry] / total, "override": False}
-
-
 def glossary_missing_sources(text: str) -> list[str]:
     missing = []
     for line in text.splitlines():
@@ -357,8 +312,6 @@ def glossary_missing_sources(text: str) -> list[str]:
         if "source:" not in line.casefold() and "http" not in line:
             missing.append(line)
     return missing
-
-
 def consult(kb: str, questions: list[str]) -> list[dict]:
     """Answer from fixture lines that already carry a source. No model."""
     rows = []
@@ -372,12 +325,8 @@ def consult(kb: str, questions: list[str]) -> list[dict]:
                 break
         rows.append({"question": question, "answer": chosen or "no cited fact", "cited": bool(chosen)})
     return rows
-
-
 def rubric_score(rows: list[dict]) -> int:
     return sum(1 for row in rows if row.get("cited"))
-
-
 def fact_block(fields: dict, body: str) -> str:
     required = ("source_id", "locator", "retrieved_at", "pinned", "trust", "visibility")
     lines = ["---"]
@@ -389,8 +338,6 @@ def fact_block(fields: dict, body: str) -> str:
     lines.append("---")
     lines.append(body.rstrip())
     return "\n".join(lines) + "\n"
-
-
 def lint(project: Path) -> list[str]:
     """Fail when a fact lacks source_id or locator, or a document is missing from INDEX.md."""
     root = user_overlay.project_overlay(project)
@@ -423,8 +370,6 @@ def lint(project: Path) -> list[str]:
         if isinstance(document, dict) and verify_endpoints(project, document) != "verified":
             errors.append("openapi endpoints were not re-derived")
     return errors
-
-
 def openapi_operations(document: dict) -> list[dict]:
     operations = []
     for path, item in (document.get("paths") or {}).items():
@@ -444,15 +389,11 @@ def openapi_operations(document: dict) -> list[dict]:
                 }
             )
     return operations
-
-
 def _endpoint_prose(operation: dict) -> str:
     return (
         f"{operation['method'].upper()} {operation['path']} "
         f"operationId {operation['operationId']} summary {operation.get('summary', '')}"
     )
-
-
 def write_endpoints(project: Path, document: dict, *, source_id: str, pinned: str) -> list[Path]:
     root = user_overlay.project_overlay(project) / "knowledge" / "app" / "endpoints"
     root.mkdir(parents=True, exist_ok=True)
@@ -477,8 +418,6 @@ def write_endpoints(project: Path, document: dict, *, source_id: str, pinned: st
         written.append(path)
     _touch_index(project)
     return written
-
-
 def verify_endpoints(project: Path, document: dict) -> str:
     """Re-derive endpoint prose from the OpenAPI document. Verified only on a match."""
     root = user_overlay.project_overlay(project) / "knowledge" / "app" / "endpoints"
@@ -500,8 +439,6 @@ def verify_endpoints(project: Path, document: dict) -> str:
                 path.write_text(stamped, encoding="utf-8")
             bad = True
     return "quarantined" if bad else "verified"
-
-
 def _touch_index(project: Path) -> None:
     root = user_overlay.project_overlay(project)
     knowledge = root / "knowledge"
@@ -512,8 +449,6 @@ def _touch_index(project: Path) -> None:
         relative = path.relative_to(root).as_posix()
         lines.append(f"- {relative}: purpose reference; when the task needs this document; visibility internal")
     _write_if_changed(knowledge / "INDEX.md", "\n".join(lines) + "\n")
-
-
 def store_untrusted(project: Path, *, source_id: str, locator: str, body: str, kind: str = "web") -> Path:
     suspect = bool(INJECTION.search(body))
     fields = {
@@ -532,24 +467,16 @@ def store_untrusted(project: Path, *, source_id: str, locator: str, body: str, k
     path.write_text(fact_block(fields, body), encoding="utf-8")
     _touch_index(project)
     return path
-
-
 def shell_executes_fetched() -> bool:
     """Fetched content is stored. It is never passed to a shell."""
     return False
-
-
 def _tokens(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]{3,}", text.casefold())
-
-
 def _shingles(text: str) -> set[tuple[str, ...]]:
     words = _tokens(text)
     if len(words) < SHINGLE_SIZE:
         return {tuple(words)} if words else set()
     return {tuple(words[index : index + SHINGLE_SIZE]) for index in range(len(words) - SHINGLE_SIZE + 1)}
-
-
 def near_duplicates(documents: dict[str, str], *, threshold: float = SHINGLE_THRESHOLD) -> list[tuple[str, str, float]]:
     """Stdlib word shingles. Jaccard at or above ``threshold`` (default 0.8) is a duplicate."""
     keys = sorted(documents)
@@ -563,16 +490,12 @@ def near_duplicates(documents: dict[str, str], *, threshold: float = SHINGLE_THR
             if score >= threshold:
                 hits.append((left, right, score))
     return hits
-
-
 def _write_if_changed(path: Path, text: str) -> int:
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return 0
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return len(text.encode("utf-8"))
-
-
 def sync_openapi(project: Path, document: dict, *, source_id: str = "openapi") -> dict:
     """Rewrite only endpoint documents whose bytes changed. A second identical run writes zero bytes."""
     root = user_overlay.project_overlay(project) / "knowledge" / "app" / "endpoints"
@@ -616,8 +539,6 @@ def sync_openapi(project: Path, document: dict, *, source_id: str = "openapi") -
     reindex(project)
     stale = stale_facts(project)
     return {"bytes_written": written, "added": changed, "changed": changed, "stale": stale, "removed": removed}
-
-
 def stale_facts(project: Path, *, now: datetime | None = None) -> list[str]:
     limit = user_overlay.max_age_days(project)
     moment = now or datetime.now(timezone.utc)
@@ -637,8 +558,6 @@ def stale_facts(project: Path, *, now: datetime | None = None) -> list[str]:
         if (moment - stamped).days > limit:
             stale.append(path.relative_to(user_overlay.project_overlay(project)).as_posix())
     return stale
-
-
 def reindex(project: Path) -> dict:
     """Local index of knowledge and skill paths. Rooms match the four layers."""
     project = Path(project)
@@ -678,8 +597,6 @@ def reindex(project: Path) -> dict:
     payload = {"sha256": digest.hexdigest(), "rooms": stamp["rooms"], "count": stamp["count"]}
     _write_if_changed(state / "overlay-index.json", json.dumps(payload, sort_keys=True) + "\n")
     return payload
-
-
 def rank_documents(query: str, documents: dict[str, str], *, limit: int = 3) -> list[str]:
     needed = Counter(_tokens(query))
     scored = []
@@ -689,8 +606,6 @@ def rank_documents(query: str, documents: dict[str, str], *, limit: int = 3) -> 
         scored.append((score, path))
     scored.sort(key=lambda item: (-item[0], item[1]))
     return [path for score, path in scored if score > 0][:limit]
-
-
 def load_kb(root: Path) -> dict[str, str]:
     documents = {}
     base = Path(root)
@@ -701,8 +616,6 @@ def load_kb(root: Path) -> dict[str, str]:
             continue
         documents[path.relative_to(anchor).as_posix()] = path.read_text(encoding="utf-8")
     return documents
-
-
 def retrieve_overlay(project: Path, query: str, *, limit: int = 3, index_stale: bool = False) -> dict:
     root = user_overlay.project_overlay(project)
     documents = {}
@@ -750,26 +663,18 @@ def retrieve_overlay(project: Path, query: str, *, limit: int = 3, index_stale: 
     ordered = ordered[:limit] if limit else ordered
     miss = "" if ordered else "miss"
     return {"hits": ordered, "miss": miss}
-
-
 def _org_lesson_items(project: Path) -> list[dict]:
     try:
         from runtime.org_lessons_parts.retrieval import load_org_lessons
-
         return load_org_lessons(Path(project))
     except Exception:  # noqa: BLE001 - retrieval must never fail on hub problems
         return []
-
-
 def _allow_enforce(project: Path) -> bool:
     try:
         from runtime.org_lessons_parts.retrieval import allow_enforce
-
         return allow_enforce(Path(project))
     except Exception:  # noqa: BLE001
         return False
-
-
 def _rank_org(query: str, items: list[dict], *, limit: int = 3) -> list[dict]:
     if not items:
         return []
@@ -777,8 +682,6 @@ def _rank_org(query: str, items: list[dict], *, limit: int = 3) -> list[dict]:
     ranked = rank_documents(query, documents, limit=limit)
     by_id = {str(item["id"]): item for item in items}
     return [by_id[key] for key in ranked]
-
-
 def _org_hit(item: dict) -> dict:
     return {
         "path": item.get("path"),
@@ -794,12 +697,8 @@ def _org_hit(item: dict) -> dict:
         "supersedes": item.get("supersedes") or [],
         "hub": item.get("hub"),
     }
-
-
 def local_graphify_adapter(documents: dict[str, str], query: str) -> list[str]:
     return rank_documents(query, documents)
-
-
 def local_mempalace_adapter(documents: dict[str, str], query: str) -> dict[str, list[str]]:
     rooms: dict[str, dict[str, str]] = {room: {} for room in ROOMS.values()}
     for path, text in documents.items():
@@ -810,14 +709,11 @@ def local_mempalace_adapter(documents: dict[str, str], query: str) -> dict[str, 
                 break
         rooms[room][path] = text
     return {room: rank_documents(query, docs) for room, docs in rooms.items()}
-
-
 def export_public(project: Path) -> tuple[int, str]:
     """Public documents only. Refuse on a client-name, privacy, or secret hit."""
     from runtime.client_name_scrub import findings_in_text, load_denylist
     from runtime.mempalace_privacy import patterns
     from runtime.secret_guard import findings
-
     project = Path(project)
     root = user_overlay.project_overlay(project)
     chunks = []
@@ -842,8 +738,6 @@ def export_public(project: Path) -> tuple[int, str]:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(body, encoding="utf-8")
     return 0, body
-
-
 class _TextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -852,7 +746,6 @@ class _TextExtractor(HTMLParser):
         self.title = ""
         self._in_title = False
         self.fields: list[str] = []
-
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"script", "style"}:
             self._skip = True
@@ -861,13 +754,11 @@ class _TextExtractor(HTMLParser):
         if tag in {"input", "textarea", "select"}:
             names = dict(attrs)
             self.fields.append(str(names.get("name") or names.get("aria-label") or tag))
-
     def handle_endtag(self, tag: str) -> None:
         if tag in {"script", "style"}:
             self._skip = False
         if tag == "title":
             self._in_title = False
-
     def handle_data(self, data: str) -> None:
         if self._skip:
             return
@@ -876,18 +767,12 @@ class _TextExtractor(HTMLParser):
         text = data.strip()
         if text:
             self.parts.append(text)
-
-
 class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ARG002
         return None
-
-
 def _open_without_redirects():
     """GET does not follow a redirect, so a 302 cannot leave the start origin."""
     return urllib.request.build_opener(_RefuseRedirect).open
-
-
 def crawl(
     start: str,
     project: Path,
@@ -903,13 +788,11 @@ def crawl(
     disallowed: set[str] = set()
     robots_url = f"{origin.scheme}://{origin.netloc}/robots.txt"
     fetch = opener or _open_without_redirects()
-
     def _get(url: str) -> bytes:
         request = urllib.request.Request(url, method="GET")
         log.append({"method": "GET", "url": url})
         with fetch(request, timeout=5) as response:
             return response.read()
-
     try:
         robots = _get(robots_url).decode("utf-8", "replace")
         for line in robots.splitlines():
@@ -952,26 +835,18 @@ def crawl(
             if urlparse(joined).netloc == origin.netloc:
                 queue.append(joined.split("#", 1)[0])
     return {"log": log, "pages": pages}
-
-
 def checkpoint_source(project: Path, source_id: str) -> None:
     """Same ledger ``tool.py checkpoint`` writes, one step per finished source."""
     import runtime.task_ledger as task_ledger
-
     task_ledger.record("explore", f"source:{source_id}", workdir=str(Path(project).resolve()), next_action="resume")
-
-
 def completed_sources() -> set[str]:
     import runtime.task_ledger as task_ledger
-
     done = set()
     for row in task_ledger.entries("explore"):
         step = str(row.get("step") or "")
         if step.startswith("source:"):
             done.add(step.split(":", 1)[1])
     return done
-
-
 def run_sources(project: Path, sources: list[dict], *, fetch: Callable, stop_after: int | None = None) -> dict:
     """Fetch each source once. Resume skips a source already checkpointed."""
     log = []
@@ -992,15 +867,11 @@ def run_sources(project: Path, sources: list[dict], *, fetch: Callable, stop_aft
         checkpoint_source(project, source_id)
         ran += 1
     return {"log": log, "outputs": outputs}
-
-
 def with_summary(text: str, language: str, translator: Callable[[str], str] | None = None) -> dict:
     """Keep the original. Without a translator the English line repeats it."""
     if translator is None:
         return {"text": text, "summary": text, "summary_lang": language}
     return {"text": text, "summary": translator(text), "summary_lang": "en"}
-
-
 def evaluate(tasks: list[dict]) -> dict:
     """Sum the scores recorded on each task. No model call.
 
@@ -1036,15 +907,11 @@ def evaluate(tasks: list[dict]) -> dict:
         "worse": worse,
         "promote": not worse and bool(better),
     }
-
-
 def write_promotion(project: Path, report: dict) -> Path:
     path = Path(project) / "evals" / "explore" / "promotion.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"promote": report["promote"], "better": report["better"], "worse": report["worse"]}, indent=2) + "\n", encoding="utf-8")
     return path
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py explore")
     parser.add_argument("command", choices=("add", "lint", "sync", "export", "promote", "crawl", "inventory", "eval"))
@@ -1105,7 +972,5 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, sort_keys=True))
         return 0
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

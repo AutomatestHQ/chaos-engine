@@ -15,20 +15,17 @@ def known_package_equal_hook(project: Path, relative: str, current: bytes) -> bo
         except OSError:
             continue
     return False
-
-
 def known_legacy_guard(project: Path, current: bytes) -> bool:
     """Accept only an exact installed-core or package-equal guard plugin copy."""
     return known_package_equal_hook(
         project, "plugins/chaos-engine/hooks/guard.py", current
     )
-
-
-def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None:
+def role_adapter_desired(relative: str, *, legacy: bool = False, pre_ccbp: bool = False) -> bytes | None:
     """Return the candidate fully-owned role adapter bytes for one managed path.
 
     Role adapters load the ~2 KB delegate card, not the full router (#6176).
     ``legacy=True`` renders the pre-#6176 router-loading image for upgrades.
+    ``pre_ccbp=True`` renders the pre-#1043 image without Claude hardening keys.
     """
     roles = {
         "orchestrator": (
@@ -98,21 +95,26 @@ def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None
         f"{process_owner} {responsibility}"
     )
     if host in {"claude", "grok"} and kind == "md":
+        hardened = host == "claude" and not (legacy or pre_ccbp)
         if role == "scout":
+            mcp = "mcpServers: []\nomitClaudeMd: true\npermissionMode: plan\n" if hardened else "mcpInheritance: none\n"
             return (
                 f"---\nname: chaos-engine-{role}\ndescription: {responsibility}\n"
                 "tools: WebSearch, WebFetch, web_search, web_fetch\n"
                 "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n"
-                f"mcpInheritance: none\n---\n\n{body}\n"
+                f"{mcp}---\n\n{body}\n"
             ).encode()
         tools = (
             "Read, Grep, Glob, Bash"
             if role == "reviewer"
             else "Read, Grep, Glob, Bash, Write, Edit"
         )
+        extra = ""
+        if hardened and role in {"reviewer", "mechanical-helper"}:
+            extra = "omitClaudeMd: true\n" + ("permissionMode: plan\n" if role == "reviewer" else "")
         return (
             f"---\nname: chaos-engine-{role}\ndescription: {responsibility}\n"
-            f"tools: {tools}\n---\n\n{body}\n"
+            f"tools: {tools}\n{extra}---\n\n{body}\n"
         ).encode()
     if host == "codex" and kind == "toml":
         sandbox = 'sandbox_mode = "read-only"\n' if role in {"reviewer", "scout"} else ""
@@ -123,8 +125,6 @@ def role_adapter_desired(relative: str, *, legacy: bool = False) -> bytes | None
             f"{sandbox}"
         ).encode()
     return None
-
-
 def created_file_residue(original: bytes | None, residue: bytes | None) -> bytes | None:
     """Keep a file ChaosEngine created absent on uninstall when only an empty skeleton remains (#6407)."""
     if original is not None or residue is None:
@@ -136,8 +136,6 @@ def created_file_residue(original: bytes | None, residue: bytes | None) -> bytes
     except (UnicodeDecodeError, json.JSONDecodeError):
         return residue
     return None if isinstance(document, dict) and not any(document.values()) else residue
-
-
 def _recognized_marker_residue(observed: bytes) -> bytes | None:
     """User bytes outside one owned marker, or None when the file is not that shape.
 
@@ -160,8 +158,6 @@ def _recognized_marker_residue(observed: bytes) -> bytes | None:
     if finish < len(existing) and existing[finish] == "\n":
         finish += 1
     return (existing[:begin] + existing[finish:]).encode()
-
-
 def _obsolete_skill_shim(relative: str, observed: bytes | None) -> bool:
     """True for a short managed shim that still points at the source tree.
 
@@ -179,8 +175,6 @@ def _obsolete_skill_shim(relative: str, observed: bytes | None) -> bool:
     if "measure thrice, cut once" in text.casefold():
         return False
     return _LEGACY_SKILL_POINTER.search(text) is not None
-
-
 def upgrade_before_images(
     project: Path,
     before: dict[str, bytes | None],
@@ -248,7 +242,8 @@ def upgrade_before_images(
         if relative in ROLE_ADAPTER_PATHS:
             desired = role_adapter_desired(relative)
             legacy = role_adapter_desired(relative, legacy=True)
-            if isinstance(observed, bytes) and observed in {desired, legacy} - {None}:
+            prior = role_adapter_desired(relative, pre_ccbp=True)
+            if isinstance(observed, bytes) and observed in {desired, legacy, prior} - {None}:
                 continue
             if keep_edits:
                 if kept_edited is not None:
@@ -284,8 +279,6 @@ def upgrade_before_images(
             continue
         raise ValueError(f"ChaosEngine host adapter drift detected: {relative}")
     return restored
-
-
 def preflight(project: Path, *, keep_edits: bool = False) -> dict[str, object]:
     """Authenticate and snapshot an installed host before an installer swaps cores."""
     project = project.resolve()
@@ -308,8 +301,6 @@ def preflight(project: Path, *, keep_edits: bool = False) -> dict[str, object]:
         "before": restored,
         "keptEdited": kept_edited,
     }
-
-
 def retired_receipt_paths(previous_after: dict[str, bytes | None]) -> tuple[str, ...]:
     """Receipt paths this install no longer ships.
 
@@ -329,8 +320,6 @@ def retired_receipt_paths(previous_after: dict[str, bytes | None]) -> tuple[str,
             continue
         found.append(relative)
     return tuple(found)
-
-
 def remove_retired_receipt_files(
     project: Path,
     previous_after: dict[str, bytes | None],
@@ -341,7 +330,6 @@ def remove_retired_receipt_files(
     """Unlink a retired path only when the file still matches the previous receipt."""
     for relative in retired_receipt_paths(previous_after):
         import runtime.user_overlay as user_overlay
-
         if user_overlay.is_overlay_relative(project, relative):
             continue
         path = project / relative
@@ -357,8 +345,6 @@ def remove_retired_receipt_files(
             continue
         atomic_remove(project, path, current)
         removed.append((relative, current))
-
-
 def restore_retired_receipt_files(project: Path, removed: list[tuple[str, bytes]]) -> None:
     """Put back files removed in this upgrade attempt. Leave a path that reappeared."""
     for relative, content in reversed(removed):
@@ -366,11 +352,7 @@ def restore_retired_receipt_files(project: Path, removed: list[tuple[str, bytes]
         if read_file(project, path) is not None:
             continue
         atomic_write(project, path, content, None)
-
-
 _TEXT_SUFFIXES = frozenset({".md", ".json", ".toml", ".yaml", ".yml", ".txt", ".sh", ".ps1", ".py", ".js", ".gitignore"})
-
-
 def _images_match(relative: str, current: bytes | None, expected: bytes | None) -> bool:
     if current == expected:
         return True
@@ -381,8 +363,6 @@ def _images_match(relative: str, current: bytes | None, expected: bytes | None) 
     if not is_text:
         return False
     return current.replace(b"\r\n", b"\n") == expected.replace(b"\r\n", b"\n")
-
-
 def reconcile(  # noqa: MC0001 - one ordered pass retains rollback images for every host.
     project: Path,
     desired: dict[str, bytes | None],
@@ -436,8 +416,6 @@ def reconcile(  # noqa: MC0001 - one ordered pass retains rollback images for ev
         if rollback_errors:
             raise rollback_errors[0] from mutation_error
         raise
-
-
 def _stamp_exact_rollback_fields(
     project: Path,
     receipt: dict[str, object],
@@ -481,8 +459,6 @@ def _stamp_exact_rollback_fields(
         receipt[ROLLBACK_PREVIOUS_MEMPALACE_STATE] = validate_rollback_mempalace_state(
             rollback_mempalace_state
         )
-
-
 def _attach_account_rollback_receipt(
     next_receipt: dict[str, object], rollback_account_receipt: bytes
 ) -> None:
@@ -501,9 +477,6 @@ def _attach_account_rollback_receipt(
     next_receipt[ROLLBACK_PREVIOUS_ACCOUNT_RECEIPT] = base64.b64encode(
         rollback_account_receipt
     ).decode("ascii")
-
-
-
 def _write_project_install_manifest(
     project: Path,
     *,
@@ -567,8 +540,6 @@ def _write_project_install_manifest(
             healed=healed,
             retired_removed=list(retired_removed),
         )
-
-
 def _install_with_existing_receipt(
     project: Path,
     *,
@@ -752,9 +723,6 @@ def _install_with_existing_receipt(
     _record_grok_and_identity(receipt, project)
     _write_project_install_manifest(project, core_commit=core_commit, after=after)
     return receipt
-
-
-
 def install(
     project: Path,
     core_commit: str | None = None,
@@ -796,7 +764,6 @@ def install(
             install_scope=install_scope,
             keep_edits=keep_edits,
         )
-
     before = current_images(project)
     version = plugin_cache_version(core_commit)
     after = ensure_launch_py_after(
@@ -858,8 +825,6 @@ def install(
         if not anchor_existed and anchor_path.exists() and read_file(project, anchor_path) == b"":
             anchor_path.unlink()
         raise
-
-
 def verify(
     project: Path,
     receipt: dict[str, object] | None = None,
@@ -887,13 +852,10 @@ def verify(
         "restartRequired": receipt.get("restartRequired", False),
         "changedHooks": receipt.get("changedHooks", []),
     }
-
-
 def _load_grok_lean_config():
     """Load installer-owned Grok lean-config helper (optional module)."""
     import importlib.util as _ilu
     import sys as _sys
-
     path = Path(__file__).resolve().with_name("grok_lean_config.py")
     if not path.is_file():
         return None
@@ -904,8 +866,6 @@ def _load_grok_lean_config():
     finally:
         _sys.dont_write_bytecode = previous
     return mod
-
-
 def _record_grok_and_identity(
     receipt: dict, project: Path, managed_python: Path | None = None
 ) -> None:
@@ -920,8 +880,6 @@ def _record_grok_and_identity(
         receipt["grokUserPlugin"] = sync_grok_user_plugin(project)
     with contextlib.suppress(Exception):
         receipt["identity"] = ensure_project_identity(project)
-
-
 def sync_grok_user_lean_config(
     project: Path,
     *,
@@ -939,19 +897,13 @@ def sync_grok_user_lean_config(
         lean_skills=lean_skills,
         uninstall=uninstall,
     )
-
-
 GROK_USER_HOOK_NAME = "chaos-engine.json"
 GROK_USER_PLUGIN_NAME = "chaos-engine"
-
-
 def grok_user_home(home: Path | None = None) -> Path:
     configured = os.environ.get("GROK_HOME")
     if configured:
         return Path(configured).expanduser()
     return (home if home is not None else _host_home()) / ".grok"
-
-
 def grok_user_launch_path(project: Path) -> Path | None:
     """Absolute launch.py a user hook can run outside the installing repo."""
     for relative in (
@@ -963,8 +915,6 @@ def grok_user_launch_path(project: Path) -> Path | None:
         if candidate.is_file() and not is_link_or_reparse(candidate):
             return candidate.resolve()
     return None
-
-
 def grok_user_hook_command(launch: Path, *, windows: bool) -> str:
     """One interpreter, or none when this workspace already has a project launcher.
 
@@ -990,8 +940,6 @@ def grok_user_hook_command(launch: Path, *, windows: bool) -> str:
     if unresolved:
         raise ValueError("grok user hook command still requires env vars: " + ", ".join(unresolved))
     return command
-
-
 def grok_user_hooks_document(launch: Path, managed_python: Path | None = None) -> bytes:
     del managed_python
     handler = {
@@ -1002,8 +950,6 @@ def grok_user_hooks_document(launch: Path, managed_python: Path | None = None) -
     }
     document = {"hooks": {"PreToolUse": [{"matcher": PRE_TOOL_MATCHER, "hooks": [handler]}]}}
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode()
-
-
 def sync_grok_user_hooks(
     project: Path,
     *,
@@ -1034,8 +980,6 @@ def sync_grok_user_hooks(
         with contextlib.suppress(FileNotFoundError):
             temporary.unlink()
     return {"status": "healthy", "path": str(path), "changed": True}
-
-
 def sync_grok_user_plugin(
     project: Path,
     *,
@@ -1077,8 +1021,6 @@ def sync_grok_user_plugin(
             "detail": f"grok-plugin-install-failed: {detail[:300]}",
         }
     return {"status": "healthy", "path": str(plugin), "home": env["GROK_HOME"]}
-
-
 def _grok_rules_omit_agents(payload: dict) -> bool:
     rules = payload.get("rules")
     if rules is None:
@@ -1088,8 +1030,6 @@ def _grok_rules_omit_agents(payload: dict) -> bool:
     except (TypeError, ValueError):
         rendered = str(rules)
     return "AGENTS.md" not in rendered
-
-
 def _grok_chaos_event_loaded(payload: dict, event_name: str) -> bool:
     hooks = payload.get("hooks")
     if not isinstance(hooks, list):
@@ -1102,8 +1042,6 @@ def _grok_chaos_event_loaded(payload: dict, event_name: str) -> bool:
         if chaos_hook_command(str(item.get("target") or "")):
             return True
     return False
-
-
 def _grok_event_name(value: str) -> str:
     """Normalize Grok inspect event names to the snake_case set doctor requires."""
     text = value.strip()
@@ -1112,8 +1050,6 @@ def _grok_event_name(value: str) -> str:
     if "_" in text or text.islower():
         return text.casefold()
     return re.sub(r"(?<!^)(?=[A-Z])", "_", text).casefold()
-
-
 def grok_runtime_status(
     project: Path, *, executable: str | None = None, runner=None
 ) -> dict[str, object]:
@@ -1249,11 +1185,7 @@ def grok_runtime_status(
                     "skillDedupe": dedupe,
                 }
     return result  # type: ignore[return-value]
-
-
 _CODEX_HOOKS_DOC = "https://learn.chatgpt.com/docs/hooks"
-
-
 def _codex_features_hooks_disabled(text: str) -> bool:
     """True when a Codex config turns hooks off. Official key is ``hooks``."""
     in_features = False
@@ -1270,8 +1202,6 @@ def _codex_features_hooks_disabled(text: str) -> bool:
         if key in {"hooks", "codex_hooks"} and value.casefold() == "false":
             return True
     return False
-
-
 def codex_hook_status(
     project: Path, *, config_texts: tuple[str, ...] | list[str] | None = None
 ) -> dict[str, object]:
@@ -1336,14 +1266,10 @@ def codex_hook_status(
             "trusted again. See " + _CODEX_HOOKS_DOC
         ),
     }
-
-
 def snapshot(project: Path) -> dict[str, object]:
     project = project.resolve()
     receipt, raw = read_receipt(project)
     return {"receipt": receipt, "raw": raw}
-
-
 def set_rollback_intent(project: Path, desired_commit: str, prior_commit: str) -> None:
     project = project.resolve()
     receipt, raw = read_receipt(project)
@@ -1355,8 +1281,6 @@ def set_rollback_intent(project: Path, desired_commit: str, prior_commit: str) -
         return
     receipt["rollbackIntent"] = wanted
     write_receipt(project, receipt, raw)
-
-
 def clear_rollback_intent(project: Path, desired_commit: str, prior_commit: str) -> None:
     project = project.resolve()
     receipt, raw = read_receipt(project)
@@ -1365,8 +1289,6 @@ def clear_rollback_intent(project: Path, desired_commit: str, prior_commit: str)
         raise ValueError("ChaosEngine host rollback intent drift detected")
     receipt["rollbackIntent"] = None
     write_receipt(project, receipt, raw)
-
-
 def restore_snapshot(project: Path, saved: dict[str, object]) -> None:
     project = project.resolve()
     previous = saved.get("receipt")
@@ -1386,8 +1308,6 @@ def restore_snapshot(project: Path, saved: dict[str, object]) -> None:
         raise ValueError("ChaosEngine host snapshot is invalid")
     reconcile(project, preflight, (current_after, preflight))
     atomic_write(project, project / RECEIPT_NAME, raw, current_raw)
-
-
 def prepare_uninstall(
     project: Path,
     *,
@@ -1425,14 +1345,10 @@ def prepare_uninstall(
         cancel_uninstall(project, runner=runner, which=which)
         raise
     return receipt
-
-
 def _remove_os_metadata(path: Path) -> None:
     for entry in path.iterdir():
         if is_os_metadata(entry) and entry.is_file() and not is_link_or_reparse(entry):
             entry.unlink()
-
-
 def remove_created_directories(project: Path, receipt: dict[str, object]) -> None:
     for relative in reversed(receipt_directories(receipt)):
         path = project / relative
@@ -1473,8 +1389,6 @@ def remove_created_directories(project: Path, receipt: dict[str, object]) -> Non
                     ) from error
                 raise
             claim.unlink()
-
-
 def cancel_uninstall(
     project: Path,
     *,
@@ -1498,8 +1412,6 @@ def cancel_uninstall(
     anchor = host_anchor_path(project)
     if anchor.name.startswith((REMOVING_ANCHOR_PREFIX, STATE_REMOVING_ANCHOR_PREFIX)):
         move_anchor(project, anchor, ACTIVE_ANCHOR_PREFIX)
-
-
 def _walk_receipt_blob_refs(node: object, refs: list[str], depth: int = 0) -> None:
     """Collect backup blob paths, including base64 ``rollbackPreviousReceipt`` bodies."""
     if depth > 8:
@@ -1530,8 +1442,6 @@ def _walk_receipt_blob_refs(node: object, refs: list[str], depth: int = 0) -> No
     elif isinstance(node, list):
         for item in node:
             _walk_receipt_blob_refs(item, refs, depth + 1)
-
-
 def _remove_uninstalled_receipt_blobs(project: Path, raw: bytes) -> None:
     """Delete blob files named by the on-disk receipt, then empty backup dirs."""
     refs: list[str] = []
@@ -1556,8 +1466,6 @@ def _remove_uninstalled_receipt_blobs(project: Path, raw: bytes) -> None:
         backups.rmdir()
     if state.is_dir() and not is_link_or_reparse(state) and not any(state.iterdir()):
         state.rmdir()
-
-
 def assert_host_removal_images(project: Path) -> None:
     project = project.resolve()
     receipt, _ = read_receipt(project)
@@ -1575,8 +1483,6 @@ def assert_host_removal_images(project: Path) -> None:
     }
     if observed != expected:
         raise ValueError("ChaosEngine host removal state drift detected")
-
-
 def finalize_uninstall(project: Path, *, images_confirmed: bool = False) -> None:
     project = project.resolve()
     receipt_path = project / RECEIPT_NAME
@@ -1608,8 +1514,6 @@ def finalize_uninstall(project: Path, *, images_confirmed: bool = False) -> None
     receipt_path.unlink()
     anchor.unlink()
     _remove_uninstalled_receipt_blobs(project, raw)
-
-
 def uninstall(
     project: Path,
     *,

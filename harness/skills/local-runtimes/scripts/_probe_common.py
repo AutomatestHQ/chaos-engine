@@ -1,24 +1,16 @@
 """Shared loopback probe helpers for local-runtimes probe scripts. Stdlib only."""
-
 from __future__ import annotations
-
 import json
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
-
 TIMEOUT_SECONDS = 2
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 STATES = ("ABSENT", "UNHEALTHY", "READY")
-
-
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse redirects so a loopback probe cannot be sent elsewhere."""
-
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
         return None
-
-
 def loopback_models_url(url: str) -> bool:
     """Accept only an http loopback `/v1/models` URL. Reject everything else."""
     parsed = urlsplit(url)
@@ -32,8 +24,6 @@ def loopback_models_url(url: str) -> bool:
     if parsed.query or parsed.fragment:
         return False
     return True
-
-
 def is_models_payload(body: bytes) -> bool:
     """True for a JSON list or an object carrying a models/data array."""
     try:
@@ -45,8 +35,6 @@ def is_models_payload(body: bytes) -> bool:
     if isinstance(value, dict):
         return isinstance(value.get("models"), list) or isinstance(value.get("data"), list)
     return False
-
-
 def fetch_models(url: str, timeout: float = TIMEOUT_SECONDS) -> tuple[bool, bytes]:
     """GET url with proxies and redirects disabled. answered, body."""
     request = urllib.request.Request(
@@ -63,16 +51,12 @@ def fetch_models(url: str, timeout: float = TIMEOUT_SECONDS) -> tuple[bool, byte
         return True, body
     except (urllib.error.URLError, TimeoutError, OSError):
         return False, b""
-
-
 def classify(cli_on_path: bool, answered: bool, payload_ok: bool) -> str:
     if payload_ok:
         return "READY"
     if answered or cli_on_path:
         return "UNHEALTHY"
     return "ABSENT"
-
-
 def parse_model_rows(body: bytes) -> list[dict[str, object]]:
     """Session-only model rows. Echo advertised context_length when present; never invent."""
     value = json.loads(body.decode("utf-8"))
@@ -103,8 +87,6 @@ def parse_model_rows(body: bytes) -> list[dict[str, object]]:
             item["context_length"] = advertised
         out.append(item)
     return out
-
-
 def parse_model_ids(body: bytes) -> list[str]:
     """Extract model ids from a models payload for session stdout only."""
     return [str(item["id"]) for item in parse_model_rows(body) if "id" in item]

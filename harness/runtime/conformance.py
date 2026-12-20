@@ -4,9 +4,7 @@ Reads a fixture tree and pinned hashes. Does not start a vendor CLI and does
 not call a model API. A withheld network or HTTP 5xx is an error or a
 skip-with-warning, never a pass. Live multi-model runs stay future.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import re
@@ -14,24 +12,17 @@ import sys
 import tomllib
 from pathlib import Path
 from typing import Callable
-
 FIXTURE = Path(__file__).resolve().parents[2] / "evals" / "host-doc-conformance.json"
 GOLDEN_CORPUS = Path(__file__).resolve().parents[2] / "evals" / "golden-tasks" / "corpus.json"
 TOOL_IDS = ("claude", "codex", "gemini", "cursor", "grok")
 EXAMPLE_BLOCK = re.compile(r"<!--\s*host-doc-example:\s*(\S+)\s*(.*?)-->", re.DOTALL)
 Fetch = Callable[[str], tuple[int, bytes]]
-
-
 def load_fixture(path: Path | None = None) -> dict:
     """Load the committed host-doc fixture."""
     return json.loads((path or FIXTURE).read_text(encoding="utf-8"))
-
-
 def excerpt_hash(excerpt: str) -> str:
     """SHA-256 of a recorded pin excerpt. Not a live page fetch."""
     return hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
-
-
 _INSTRUCTION_CONFLICT_IDS = (
     "IC-01",
     "IC-02",
@@ -43,8 +34,6 @@ _INSTRUCTION_CONFLICT_IDS = (
     "IC-10",
 )
 _INSTRUCTION_REQUIRED_GLOBS = (".claude/settings.json",)
-
-
 def check_instruction_catalog(
     tree: Path,
     marker_policy_files: tuple[str, ...] | list[str],
@@ -86,8 +75,6 @@ def check_instruction_catalog(
         if required not in ids:
             errors.append(f"instruction conflicts missing {required}")
     return errors
-
-
 def check_layout(tree: Path, fixture: dict | None = None) -> list[str]:
     """Fail a wrong filename, a missing required path, or a disallowed config key."""
     spec = fixture if fixture is not None else load_fixture()
@@ -132,15 +119,11 @@ def check_layout(tree: Path, fixture: dict | None = None) -> list[str]:
                 if path.is_file() and path.suffix == ".md":
                     errors.append(f"cursor: plain markdown rule is ignored: {path.name}")
     return errors
-
-
 def _config_keys(path: Path) -> set[str]:
     data = _load_config(path)
     if not isinstance(data, dict):
         raise ValueError("config is not an object")
     return {str(key) for key in data}
-
-
 def _context_keys(path: Path) -> set[str] | None:
     data = _load_config(path)
     if not isinstance(data, dict):
@@ -149,8 +132,6 @@ def _context_keys(path: Path) -> set[str] | None:
     if not isinstance(context, dict):
         return None
     return {str(key) for key in context}
-
-
 def _load_config(path: Path) -> object:
     text = path.read_text(encoding="utf-8")
     if path.suffix == ".json":
@@ -158,8 +139,6 @@ def _load_config(path: Path) -> object:
     if path.suffix == ".toml":
         return tomllib.loads(text)
     raise ValueError(f"unsupported config type {path.suffix}")
-
-
 def check_docs_drift(pins: list[dict], fetch: Fetch) -> list[dict]:
     """Compare each pin to fetch(url). Fetch failure is never a pass.
 
@@ -173,8 +152,6 @@ def check_docs_drift(pins: list[dict], fetch: Fetch) -> list[dict]:
     for pin in pins:
         results.append(_one_pin(pin, fetch))
     return results
-
-
 def _drift_classification(status: str) -> str:
     """Map a pin result to unchanged, changed, or fetch-failed.
 
@@ -185,8 +162,6 @@ def _drift_classification(status: str) -> str:
     if status == "fail":
         return "changed"
     return "fetch-failed"
-
-
 def _drift_row(label: str, status: str, detail: str) -> dict:
     return {
         "pin": label,
@@ -194,8 +169,6 @@ def _drift_row(label: str, status: str, detail: str) -> dict:
         "classification": _drift_classification(status),
         "detail": detail,
     }
-
-
 def _one_pin(pin: dict, fetch: Fetch) -> dict:
     url = str(pin.get("url") or "")
     expected = str(pin.get("content_sha256") or "")
@@ -220,8 +193,6 @@ def _one_pin(pin: dict, fetch: Fetch) -> dict:
     if actual != expected:
         return _drift_row(label, "fail", f"docs drift for {label}: update the fixture")
     return _drift_row(label, "pass", f"unchanged {label}")
-
-
 def check_tool_layouts(tree: Path, fixture: dict | None = None) -> dict[str, list[str]]:
     """Layout errors for Claude Code, Codex, Gemini CLI, Cursor, and Grok."""
     spec = fixture if fixture is not None else load_fixture()
@@ -234,8 +205,6 @@ def check_tool_layouts(tree: Path, fixture: dict | None = None) -> dict[str, lis
             continue
         found[tool] = check_layout(tree, tool_spec)
     return found
-
-
 def _example_fields(body: str) -> dict[str, str]:
     fields: dict[str, str] = {}
     for line in body.splitlines():
@@ -244,8 +213,6 @@ def _example_fields(body: str) -> dict[str, str]:
         key, value = line.split(":", 1)
         fields[key.strip()] = value.strip()
     return fields
-
-
 def published_example_findings(pages_dir: Path, fixture: dict | None = None) -> list[str]:
     """Fail or warn when a tool-page example disagrees with its pin.
 
@@ -283,8 +250,6 @@ def published_example_findings(pages_dir: Path, fixture: dict | None = None) -> 
             if key not in allowed:
                 findings.append(f"warn: {tool}.md example config key {key} is not in the pin")
     return findings
-
-
 def ledger_check_status(check: dict) -> str:
     """Pass only a check that ran and was measured. Otherwise skipped or unknown."""
     if not isinstance(check, dict):
@@ -299,8 +264,6 @@ def ledger_check_status(check: dict) -> str:
     if outcome == "fail" or check.get("ok") is False:
         return "fail"
     return "unknown"
-
-
 def score_golden_ledger(checks: list[dict]) -> dict:
     """Overall status. An unmeasured or skipped check cannot make the ledger a pass."""
     rows = [
@@ -317,18 +280,12 @@ def score_golden_ledger(checks: list[dict]) -> dict:
     else:
         overall = "pass"
     return {"checks": rows, "overall": overall}
-
-
 def load_golden_corpus(path: Path | None = None) -> dict:
     return json.loads((path or GOLDEN_CORPUS).read_text(encoding="utf-8"))
-
-
 def run_golden_task(task: dict) -> dict:
     """Score one corpus task from its recorded checks. No model and no vendor CLI."""
     checks = task.get("checks") if isinstance(task, dict) else None
     return score_golden_ledger(list(checks or []))
-
-
 # Event tokens a live page may add. A hit that is not in the pin is
 # `drift: review` and is never written back into the fixture.
 _HOOKISH = re.compile(
@@ -350,8 +307,6 @@ _HOOKISH = re.compile(
     r"Stop|stop"
     r")(?![A-Za-z0-9_.])"
 )
-
-
 def _hook_pin_map(pins: list[dict]) -> dict[str, dict]:
     found: dict[str, dict] = {}
     for pin in pins:
@@ -359,8 +314,6 @@ def _hook_pin_map(pins: list[dict]) -> dict[str, dict]:
         if host:
             found[host] = pin
     return found
-
-
 def production_hook_registry() -> dict[str, set[str]]:
     """Native names ChaosEngine registers or aliases, read from the shipped code."""
     root = str(Path(__file__).resolve().parents[1])
@@ -374,7 +327,6 @@ def production_hook_registry() -> dict[str, set[str]]:
         cursor_hooks_document,
     )
     from runtime.hosts import copilot_hooks_document, gemini_hooks_document, lifecycle_hooks_document
-
     documents = {
         "claude": set(json.loads(lifecycle_hooks_document("claude"))["hooks"]),
         "codex": set(json.loads(lifecycle_hooks_document("codex"))["hooks"]),
@@ -391,8 +343,6 @@ def production_hook_registry() -> dict[str, set[str]]:
         aliases = set(capability.event_aliases) if capability is not None else set()
         registry[host] = set(names) | aliases
     return registry
-
-
 NINE_HOST_LABELS = (
     ("claude", "Claude"),
     ("codex", "Codex"),
@@ -405,8 +355,6 @@ NINE_HOST_LABELS = (
     ("grok-bot", "Grok Bot"),
     ("openbot", "OpenBot"),
 )
-
-
 def _locate(root: Path, relative: str) -> Path:
     """Prefer harness/<relative> on a source checkout, then the flat root.
 
@@ -426,8 +374,6 @@ def _locate(root: Path, relative: str) -> Path:
         if parent_legacy.exists():
             return parent_legacy
     return preferred if (root / "harness").is_dir() else legacy
-
-
 def host_parity_score(tree: Path | None = None) -> tuple[int, int]:
     """(ready, 10). Each host needs a guide and a matrix label.
 
@@ -468,8 +414,6 @@ def host_parity_score(tree: Path | None = None) -> tuple[int, int]:
     if not pointers_ok:
         ready = max(0, ready - 1)
     return ready, len(NINE_HOST_LABELS)
-
-
 def check_host_guide_events(registry: dict[str, set[str]], guides: Path | None = None) -> list[str]:
     """Fail when a kernel-registered event name is absent from docs/guides/tools/<host>.md."""
     guide_dir = guides if guides is not None else _locate(
@@ -490,8 +434,6 @@ def check_host_guide_events(registry: dict[str, set[str]], guides: Path | None =
             if event not in text:
                 errors.append(f"{host}: guide omits event {event}")
     return errors
-
-
 def check_hook_event_registry(registry: dict[str, set[str]], pins: list[dict]) -> list[str]:
     """Fail when a registered name or alias key is absent from that host's pin.
 
@@ -510,8 +452,6 @@ def check_hook_event_registry(registry: dict[str, set[str]], pins: list[dict]) -
             if event not in native:
                 errors.append(f"{host}: event {event} is not in pin {url}")
     return errors
-
-
 def check_saved_headings(pins: list[dict]) -> list[str]:
     """Fail when a saved heading is not registered and not an exception.
 
@@ -550,8 +490,6 @@ def check_saved_headings(pins: list[dict]) -> list[str]:
             if name not in heading_set:
                 errors.append(f"{host}: registered {name} is absent from headings")
     return errors
-
-
 def check_hook_event_drift(pins: list[dict], fetch: Fetch) -> list[dict]:
     """Live refresh. A new upstream event is drift: review and is not adopted.
 
@@ -563,8 +501,6 @@ def check_hook_event_drift(pins: list[dict], fetch: Fetch) -> list[dict]:
     for pin in pins:
         results.append(_one_hook_pin(pin, fetch))
     return results
-
-
 def _one_hook_pin(pin: dict, fetch: Fetch) -> dict:
     url = str(pin.get("url") or "")
     host = str(pin.get("host") or url or "hook")
@@ -660,12 +596,9 @@ def _one_hook_pin(pin: dict, fetch: Fetch) -> dict:
         "detail": f"unchanged {label}",
         "adopted": False,
     }
-
-
 def _urlopen_fetch(url: str) -> tuple[int, bytes]:
     import urllib.error
     import urllib.request
-
     try:
         with urllib.request.urlopen(url, timeout=10) as response:  # nosec B310 - pinned docs URL
             status = getattr(response, "status", 200)
@@ -675,11 +608,7 @@ def _urlopen_fetch(url: str) -> tuple[int, bytes]:
         return int(exc.code), payload
     except urllib.error.URLError as exc:
         raise ConnectionError(str(exc.reason)) from exc
-
-
 _CITED_TOKEN = re.compile(r"`([^`\n]+)`|\[[^\]]+\]\(([^)]+)\)")
-
-
 def check_stale_generated_paths(tree: Path, relatives: list[str]) -> list[str]:
     """Every concrete path cited by a generated file must exist in the tree.
 
@@ -708,8 +637,6 @@ def check_stale_generated_paths(tree: Path, relatives: list[str]) -> list[str]:
                 if not (root / cleaned).exists():
                     errors.append(f"stale-path: {cleaned}")
     return errors
-
-
 def main(argv: list[str] | None = None) -> int:
     """Opt-in docs drift fetch. Exit 0 only when every pin passes."""
     args = list(sys.argv[1:] if argv is None else argv)
@@ -724,7 +651,5 @@ def main(argv: list[str] | None = None) -> int:
     if results and all(item["status"] == "pass" for item in results):
         return 0
     return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

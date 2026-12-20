@@ -92,20 +92,14 @@ def merge_documentation_graph(graph_json: Path, indexed: dict) -> dict:
     graph_json.parent.mkdir(parents=True, exist_ok=True)
     graph_json.write_text(json.dumps(graph, indent=2) + "\n", encoding="utf-8")
     return graph
-
-
 def _is_palace_directory(directory: Path) -> bool:
     if directory.name == "mempalace":
         return True
     return (directory / "sqlite_exact.sqlite3").is_file()
-
-
 def _documentation_filing_path(directory: Path) -> Path:
     if _is_palace_directory(directory):
         return palace_documentation_path(directory)
     return directory / "documentation-pages.json"
-
-
 def write_documentation_filing(directory: Path, indexed: dict) -> Path:
     """Record the pages a documentation mine files, including .mdx.
 
@@ -121,8 +115,6 @@ def write_documentation_filing(directory: Path, indexed: dict) -> Path:
         encoding="utf-8",
     )
     return destination
-
-
 def _apply_documentation_index(source: Path, *destinations: Path) -> dict:
     indexed = index_documentation(source)
     for destination in destinations:
@@ -136,16 +128,12 @@ def _apply_documentation_index(source: Path, *destinations: Path) -> dict:
         ):
             write_documentation_filing(destination, indexed)
     return indexed
-
-
 def _indexed_revision(graph_out: Path) -> str | None:
     marker = _read_marker(graph_out)
     indexed = marker.get("indexed_revision") if isinstance(marker, dict) else None
     if isinstance(indexed, str) and len(indexed) == 40:
         return indexed
     return None
-
-
 def _ancestor_revision(snapshot: Path, previous: str | None, revision: str) -> bool:
     """True when ``previous`` is an ancestor of ``revision``. Rewritten history is not."""
     if not previous or previous == revision:
@@ -155,8 +143,6 @@ def _ancestor_revision(snapshot: Path, previous: str | None, revision: str) -> b
     except RuntimeError:
         return False
     return True
-
-
 def _seed_existing_graph(existing: Path, produced: Path) -> bool:
     """Copy the last checkpoint so Graphify's own incremental extract can run."""
     graph = existing / "graph.json"
@@ -174,12 +160,8 @@ def _seed_existing_graph(existing: Path, produced: Path) -> bool:
     if cache.is_dir():
         shutil.copytree(cache, produced / "cache", dirs_exist_ok=True)
     return True
-
-
 _IGNORE_RULE_FILES = frozenset({".gitignore", ".graphifyignore", ".ignore"})
 _DIFF_SCOPED_MAX_FILES = 200
-
-
 def _norm_graph_rel(raw: str, strip_prefix: str = "") -> str:
     norm = str(raw or "").replace("\\", "/").strip()
     if strip_prefix and norm.startswith(strip_prefix):
@@ -187,8 +169,6 @@ def _norm_graph_rel(raw: str, strip_prefix: str = "") -> str:
     while norm.startswith("./"):
         norm = norm[2:]
     return norm
-
-
 def _graphify_git_diff_status(
     snapshot: Path,
     previous: str,
@@ -210,8 +190,6 @@ def _graphify_git_diff_status(
         elif len(parts) >= 2:
             entries.append((status, _norm_graph_rel(parts[1]), None))
     return entries
-
-
 def _manifest_file_count(manifest_path: Path) -> int:
     try:
         doc = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -223,16 +201,12 @@ def _manifest_file_count(manifest_path: Path) -> int:
             return len(files)
         return len(doc)
     return 0
-
-
 def _item_matches_paths(item: dict, touched: set[str], strip_prefix: str = "") -> bool:
     for key in ("source_file", "file", "path"):
         val = item.get(key)
         if isinstance(val, str) and _norm_graph_rel(val, strip_prefix) in touched:
             return True
     return False
-
-
 def _merge_diff_graph(
     base_graph_path: Path,
     delta_graph_path: Path | None,
@@ -291,8 +265,6 @@ def _merge_diff_graph(
     base["nodes"] = base_nodes
     base[edge_key] = base_edges
     base_graph_path.write_text(json.dumps(base, indent=2) + "\n", encoding="utf-8")
-
-
 def _merge_diff_manifest(
     base_manifest_path: Path,
     delta_manifest_path: Path | None,
@@ -315,16 +287,12 @@ def _merge_diff_manifest(
                 if norm_k not in deleted_paths:
                     files_map[norm_k] = value
     base_manifest_path.write_text(json.dumps(base, indent=2) + "\n", encoding="utf-8")
-
-
 def _seed_incremental_graph(snapshot: Path, existing: Path, produced: Path, revision: str) -> bool:
     if not existing.exists():
         return False
     if not _ancestor_revision(snapshot, _indexed_revision(existing), revision):
         return False
     return _seed_existing_graph(existing, produced)
-
-
 def _recorded_tool(name: str) -> str | None:
     """Installer-greenlit executable. A missing record is not a version failure."""
     try:
@@ -335,8 +303,6 @@ def _recorded_tool(name: str) -> str | None:
         return resolve_greenlit_command(name)
     except (OSError, ValueError):
         return None
-
-
 def _store_tool(name: str) -> str:
     """Prefer the path the installer greenlit over an older copy on PATH."""
     recorded = _recorded_tool(name)
@@ -353,15 +319,11 @@ def _store_tool(name: str) -> str:
     raise RuntimeError(
         f"{name} is not recorded by the installer and is not on PATH"
     )
-
-
 def _store_argv(executable: str, args: list[str]) -> list[str]:
     """Cross-platform argv. Windows ``.cmd`` launchers need ``cmd /c``."""
     if os.name == "nt" and executable.lower().endswith((".cmd", ".bat")):
         return ["cmd", "/c", executable, *args]
     return [executable, *args]
-
-
 def _stderr_note(message: str, *, flush: bool = False) -> None:
     """An active installer reporter keeps the line on the step, not above the header."""
     reporter = getattr(sys.stderr, "_reporter", None)
@@ -372,8 +334,6 @@ def _stderr_note(message: str, *, flush: bool = False) -> None:
             trace(message)
         return
     print(message, file=sys.stderr, flush=flush)
-
-
 def _refresh_graphify(
     cwd: Path,
     *,
@@ -421,7 +381,6 @@ def _refresh_graphify(
             except (OSError, RuntimeError, ValueError):
                 pass
             return
-
         changed_paths: set[str] = set()
         deleted_paths: set[str] = set()
         all_touched: set[str] = set()
@@ -449,7 +408,6 @@ def _refresh_graphify(
                 and len(all_touched) * 4 <= manifest_count
             ):
                 diff_scoped_ok = True
-
         ran_diff_scoped = False
         if diff_scoped_ok:
             if not changed_paths:
@@ -487,7 +445,6 @@ def _refresh_graphify(
                         _merge_diff_graph(produced / "graph.json", delta_dir / "graph.json", all_touched, diff_snap)
                         _merge_diff_manifest(produced / "manifest.json", delta_dir / "manifest.json", deleted_paths, diff_snap)
                         ran_diff_scoped = True
-
         if not ran_diff_scoped:
             _stderr_note(
                 f"stores: graphify {'incremental' if incremental else 'full'} extract",
@@ -501,7 +458,6 @@ def _refresh_graphify(
             produced = staging / "graphify-out"
             if not (produced / "graph.json").is_file() or not (produced / "manifest.json").is_file():
                 raise RuntimeError("graphify extract did not write graph.json and manifest.json")
-
         docs_changed = (not incremental) or diff_entries is None or any(p.lower().endswith(".md") for p in all_touched)
         if docs_changed or not (produced / "documentation-pages.json").is_file():
             _apply_documentation_index(snapshot, produced / "graph.json", produced)
@@ -513,7 +469,6 @@ def _refresh_graphify(
         if str(harness) not in sys.path:
             sys.path.insert(0, str(harness))
         from runtime.win_fs import safe_replace, safe_rmtree
-
         if backup.exists():
             safe_rmtree(backup)
         if target.exists():
@@ -535,16 +490,12 @@ def _refresh_graphify(
             pass
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-
-
 def _stores_state_dir(cwd: Path) -> Path:
     try:
         from runtime.user_paths import workspace_state_dir
         return workspace_state_dir(cwd)
     except Exception:
         return Path(cwd) / ".chaos-engine-state"
-
-
 def _write_brain_map(cwd: Path, graph_out: Path, palace: Path) -> Path:
     """Compact god-node and room card. Never larger than 600 bytes."""
     nodes: list[dict] = []
@@ -600,8 +551,6 @@ def _write_brain_map(cwd: Path, graph_out: Path, palace: Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(raw)
     return destination
-
-
 def maybe_spawn_worktree_graph_delta(cwd: Path, changed_paths: list[str]) -> str:
     """Debounced AST-only note. A live refresh keeps the stores lock."""
     kept = [path for path in changed_paths if path and not str(path).startswith("harness/")][:25]
@@ -618,17 +567,11 @@ def maybe_spawn_worktree_graph_delta(cwd: Path, changed_paths: list[str]) -> str
     except OSError:
         return "skipped"
     return "queued"
-
-
 def store_snapshot_path(common: Path) -> Path:
     """Stable detached checkout. MemPalace keys drawers by absolute path."""
     return common / "chaos-engine" / STORE_SNAPSHOT
-
-
 def _snapshot_dirty(snapshot: Path) -> bool:
     return bool(_git(snapshot, "status", "--porcelain"))
-
-
 def _has_symlink_ancestor(path: Path, stop: Path) -> bool:
     """True when *path* or any parent up to *stop* is a symlink."""
     cur = path
@@ -642,8 +585,6 @@ def _has_symlink_ancestor(path: Path, stop: Path) -> bool:
             break
         cur = cur.parent
     return False
-
-
 def _snapshot_lock_paths(common: Path, snapshot: Path) -> list[tuple[Path, Path]]:
     """Candidate (lock_path, stop_dir) pairs for the reused snapshot worktree."""
     candidates: list[tuple[Path, Path]] = [(common / "worktrees" / STORE_SNAPSHOT / "index.lock", common)]
@@ -676,8 +617,6 @@ def _snapshot_lock_paths(common: Path, snapshot: Path) -> list[tuple[Path, Path]
             seen.add(item)
             deduped.append((item, stop))
     return deduped
-
-
 def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
     """True when a live git process (not self) references the snapshot worktree/lock."""
     targets = {STORE_SNAPSHOT, str(snapshot), str(lock_path.parent)}
@@ -735,12 +674,9 @@ def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
         except (OSError, subprocess.SubprocessError):
             pass
     return False
-
-
 def _prune_orphaned_snapshot_locks(common: Path, snapshot: Path) -> list[Path]:
     """Safely remove orphaned snapshot index.lock files under refresh_lock (#771)."""
     import stat
-
     removed: list[Path] = []
     for lock_path, stop in _snapshot_lock_paths(common, snapshot):
         if _has_symlink_ancestor(lock_path, stop):
@@ -759,8 +695,6 @@ def _prune_orphaned_snapshot_locks(common: Path, snapshot: Path) -> list[Path]:
         except OSError:
             continue
     return removed
-
-
 def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
     """Remove and prune the detached ``store-snapshot`` worktree cleanly."""
     snapshot = store_snapshot_path(common)
@@ -784,8 +718,6 @@ def cleanup_store_snapshot(cwd: Path, common: Path) -> bool:
     except RuntimeError:
         pass
     return removed
-
-
 def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
     """Check out ``revision`` in the one reused snapshot.
 
@@ -813,14 +745,10 @@ def ensure_store_snapshot(cwd: Path, common: Path, revision: str) -> Path:
             shutil.rmtree(snapshot)
         _git(cwd, "worktree", "add", "--detach", str(snapshot), revision)
     return snapshot
-
-
 # A project mine checks every file against the palace one query at a time; on a large palace
 # that full pass takes hours. Mine only what changed since the stamped revision (#7465).
 # A large change set stays incremental: never force a full remine solely because many
 # files changed. Full remine only when the stamped revision is missing or not an ancestor.
-
-
 def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) -> list[str] | None:
     """
     Files added or modified since ``previous``, or None when a full mine is required.
@@ -848,8 +776,6 @@ def incremental_mine_paths(snapshot: Path, previous: str | None, revision: str) 
     except RuntimeError:
         return None
     return [line for line in changed.splitlines() if line.strip()]
-
-
 def confine_rules(paths: list[str]) -> list[str]:
     """Anchored ignore rules that keep exactly ``paths``, honoured by git and MemPalace.
 
@@ -863,8 +789,6 @@ def confine_rules(paths: list[str]) -> list[str]:
     for folder in folders:
         rules += [f"!/{folder}/", f"/{folder}/*"]
     return rules + [f"!/{path}" for path in paths]
-
-
 def _mine_only(
     snapshot: Path,
     paths: list[str],
@@ -890,12 +814,9 @@ def _mine_only(
         else:
             ignore.write_bytes(original)
             os.utime(ignore, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-
-
 def _fs_path(value: object) -> Path:
     """Real path. Path() follows os.name, so a POSIX host patched to nt builds WindowsPath."""
     import pathlib
-
     text = os.fspath(value) if isinstance(value, (str, pathlib.PurePath)) else str(value)
     if os.name == "nt":
         try:
@@ -903,8 +824,6 @@ def _fs_path(value: object) -> Path:
         except NotImplementedError:
             return pathlib.PosixPath(text)
     return pathlib.Path(text)
-
-
 def _structural_mine_python(launcher: Path) -> Path | None:
     """Sibling or uv-tool interpreter. Checked before the shebang, including Windows .exe."""
     launcher = _fs_path(launcher)
@@ -920,8 +839,6 @@ def _structural_mine_python(launcher: Path) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
-
-
 def fast_mine_prefix(mempalace: str) -> list[str]:
     """Run the mine through ``mempalace_fast_mine.py`` under MemPalace's interpreter (4.8x faster writes).
 
@@ -941,29 +858,20 @@ def fast_mine_prefix(mempalace: str) -> list[str]:
     if not shim.is_file() or not interpreter or not _fs_path(interpreter).is_file():
         return [mempalace]
     return [interpreter, str(shim)]
-
-
 _HARNESS_EXCLUDES = (
     "chaos-engine/",
     ".chaos-engine/",
     "scripts/ci/harness_pr_gate.py",
     "tests/scripts/test_ce_*.py",
 )
-
-
 def mine_harness_excludes() -> tuple[str, ...]:
     """Product-mine gitignore lines, including the nine host trees."""
     return (*_HARNESS_EXCLUDES, *HOST_EXCLUDE_PREFIXES)
-
-
 def _corpus_split():
     import importlib.util
-
     split_path = Path(__file__).resolve().with_name("corpus_split.py")
     split = _ce_load_module("chaos_engine_corpus_split_mine", split_path)
     return split
-
-
 def _snapshot_files(snapshot: Path) -> list[str]:
     found: list[str] = []
     for path in snapshot.rglob("*"):
@@ -974,8 +882,6 @@ def _snapshot_files(snapshot: Path) -> list[str]:
             continue
         found.append(rel)
     return found
-
-
 def _restore_gitignore(ignore: Path, original: bytes | None, stat: os.stat_result | None) -> None:
     if original is None:
         ignore.unlink(missing_ok=True)
@@ -983,8 +889,6 @@ def _restore_gitignore(ignore: Path, original: bytes | None, stat: os.stat_resul
     ignore.write_bytes(original)
     if stat is not None:
         os.utime(ignore, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-
-
 def _mine_with_collection(
     split,
     collection: str | None,
@@ -1009,8 +913,6 @@ def _mine_with_collection(
                 os.environ.pop(split.COLLECTION_ENV, None)
             else:
                 os.environ[split.COLLECTION_ENV] = previous
-
-
 def _mine_full_tree(
     snapshot: Path,
     invoke,
@@ -1043,8 +945,6 @@ def _mine_full_tree(
     finally:
         _restore_gitignore(ignore, original, stat)
     _mine_with_collection(split, split.HARNESS_COLLECTION, invoke, mine, snapshot, harness, progress_paths=progress_paths)
-
-
 def _refresh_mempalace(
     cwd: Path,
     *,
@@ -1112,11 +1012,7 @@ def _refresh_mempalace(
     _run(invoke, sync, snapshot, progress_paths=palace_watch)
     _apply_documentation_index(snapshot, palace)
     write_palace_marker(palace, store_revision(cwd))
-
-
 _SUPPORTED_COMPONENTS = frozenset({"graphify", "mempalace", "memory"})
-
-
 def _default_branch_name_for_sync(cwd: Path) -> str:
     try:
         symbolic = _git(cwd, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
@@ -1132,8 +1028,6 @@ def _default_branch_name_for_sync(cwd: Path) -> str:
         except RuntimeError:
             continue
     return DEFAULT_BRANCH_FALLBACKS[0]
-
-
 def _ensure_default_branch_synced(cwd: Path) -> None:
     """Fetch origin and fast-forward local default branch before refreshing stores (#488)."""
     try:
@@ -1177,8 +1071,6 @@ def _ensure_default_branch_synced(cwd: Path) -> None:
             f"local {branch} could not fast-forward to origin/{branch}: {exc}. "
             f"fix-next: git fetch origin {branch}\ngit merge --ff-only origin/{branch}"
         ) from exc
-
-
 def _refresh_memory(
     cwd: Path,
     *,
@@ -1204,8 +1096,6 @@ def _refresh_memory(
     _run(invoke, _store_argv(memory, ["sync"]), primary)
     state_root = common if common is not None else (primary / ".chaos-engine-state")
     write_memory_marker(state_root, store_revision(cwd) if common is not None else revision)
-
-
 def _is_multi_repo_parent(root: Path) -> bool:
     """True when a non-git directory directly contains >= 2 non-hidden git checkouts."""
     count = 0
@@ -1224,8 +1114,6 @@ def _is_multi_repo_parent(root: Path) -> bool:
         except OSError:
             continue
     return False
-
-
 def refresh(
     cwd: Path,
     *,
@@ -1265,7 +1153,6 @@ def refresh(
         # #7487: non-git projects bind stores to one content fingerprint.
         def _pending(name: str) -> bool:
             return name in selected and not _component_current(cwd, name)
-
         if not any(_pending(name) for name in ("graphify", "mempalace", "memory")):
             return 0
         invoke = runner or subprocess.run
@@ -1310,7 +1197,6 @@ def refresh(
         return 0
     if common is None:
         raise RuntimeError("store refresh requires a git repository")
-
     if sync_origin and os.environ.get("CHAOS_ENGINE_OFFLINE") != "1":
         try:
             _ensure_default_branch_synced(cwd)
@@ -1318,10 +1204,8 @@ def refresh(
             if not if_stale or "could not fetch origin/" not in str(exc):
                 raise
             _stderr_note(f"stores: origin fetch skipped ({exc}); indexing local default branch", flush=True)
-
     def current() -> bool:
         return all(_component_current(cwd, name) for name in selected)
-
     if current() and not (explicit_components and "memory" in selected):
         return 0
     revision = default_branch_commit(cwd)
@@ -1383,8 +1267,6 @@ def refresh(
             _note_if_stale_failure(common, revision)
         raise
     return 0
-
-
 def _note_if_stale_failure(common: Path, revision: str) -> None:
     """Record one failed --if-stale attempt. A second failure stops retries (#534)."""
     stamp = common / "chaos-engine" / ATTEMPT_STAMP
@@ -1403,8 +1285,6 @@ def _note_if_stale_failure(common: Path, revision: str) -> None:
         stamp.write_text(f"{revision} failed {count}\n", encoding="utf-8")
     except OSError:
         return
-
-
 def _spawn_blocked(text: str, requested: str) -> bool:
     """True when this tip is in flight or its one retry already failed."""
     parts = text.split()
@@ -1417,23 +1297,17 @@ def _spawn_blocked(text: str, requested: str) -> bool:
     except (ValueError, IndexError):
         count = 1
     return count >= 2
-
-
 def _next_attempt_label(text: str, requested: str) -> str:
     parts = text.split()
     if parts and parts[0] == requested and "failed" in parts:
         return f"{requested} 2\n"
     return requested + "\n"
-
-
 def _refresh_already_running(common: Path) -> bool:
     try:
         with refresh_lock(common):
             return False
     except RefreshBusy:
         return True
-
-
 def _spawn_enabled() -> bool:
     """Explicit refresh wins. A repo-guarded test run does not spawn (#6249)."""
     if os.environ.get("CHAOS_ENGINE_TEST_REPO_GUARD", "").strip():
@@ -1444,8 +1318,6 @@ def _spawn_enabled() -> bool:
         return flag.strip().casefold() not in {"", "0", "false", "no", "off"}
     argv = " ".join(sys.argv)
     return not any(token in argv for token in ("unittest", "pytest", "tests/scripts", "/tests/"))
-
-
 def _spawn_stores_current(cwd: Path) -> bool:
     """Graph and palace, plus Memory when ``.memory/config.json`` exists (#534)."""
     if not (_component_current(cwd, "graphify") and _component_current(cwd, "mempalace")):
@@ -1454,8 +1326,6 @@ def _spawn_stores_current(cwd: Path) -> bool:
     if (primary / ".memory" / "config.json").is_file():
         return _component_current(cwd, "memory")
     return True
-
-
 def local_model_generating(slots: dict | None = None) -> bool:
     """True when a fixture says a local slot has ``is_processing`` set."""
     if slots is None:
@@ -1479,8 +1349,6 @@ def local_model_generating(slots: dict | None = None) -> bool:
     if not isinstance(rows, list):
         return False
     return any(isinstance(row, dict) and row.get("is_processing") for row in rows)
-
-
 def refresh_priority_argv(command: list[str]) -> list[str]:
     """nice 19, ionice idle class 3, and at most two cores. Skip a tool the OS lacks."""
     if os.name == "nt":
@@ -1493,8 +1361,6 @@ def refresh_priority_argv(command: list[str]) -> list[str]:
     if shutil.which("taskset"):
         prefix.extend(["taskset", "-c", "0,1"])
     return [*prefix, *command]
-
-
 def maybe_spawn_refresh(cwd: Path, *, popen: Callable[..., object] = subprocess.Popen) -> str:
     """Start one detached refresh when the shared store is behind the local tip.
 
@@ -1551,20 +1417,15 @@ def maybe_spawn_refresh(cwd: Path, *, popen: Callable[..., object] = subprocess.
         if log_fh is not None:
             log_fh.close()
     return "spawned"
-
-
 def _schedule_tool(project: Path) -> Path:
     tool = project / ".chaos-engine" / "tool.py"
     if tool.is_file():
         return tool
     return project / "chaos-engine" / "tool.py"
-
-
 def _registry_refresh_command() -> str:
     """One timer walks the store registry. It is not pinned to one project (#115 F4)."""
     registry = _registry_dir()
     from runtime.user_paths import data_dir
-
     user_tool = str(data_dir() / "current" / "tool.py")
     script = (
         "import json,subprocess,sys\n"
@@ -1591,23 +1452,15 @@ def _registry_refresh_command() -> str:
         "        subprocess.call([sys.executable, str(user_tool), 'stores', 'refresh', '--if-stale', '--project', item])\n"
     )
     return f"{sys.executable} -c {json.dumps(script)} {registry} {json.dumps(user_tool)}"
-
-
 def _xml_text(value: str) -> str:
     return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def launchd_program(argv: list[str]) -> str:
     """One plist ``<string>`` per argument. Spaces stay inside the element."""
     return "\n".join(f"<string>{_xml_text(part)}</string>" for part in argv)
-
-
 def _quote_os_arg(part: str) -> str:
     if part == "" or any(character in part for character in ' \t"'):
         return '"' + part.replace('"', '\\"') + '"'
     return part
-
-
 def systemd_unit(argv: list[str]) -> str:
     """One unit description. Paths with spaces are quoted. Phrase kept for the timer."""
     command = " ".join(_quote_os_arg(part) for part in argv)
@@ -1623,12 +1476,9 @@ def systemd_unit(argv: list[str]) -> str:
         "IOWeight=10\n"
         f"ExecStart={command}\n"
     )
-
-
 def timer_path_doctor(unit_text: str) -> str:
     """Fail when ExecStart names a path that is not on disk. Empty means ok."""
     import shlex
-
     for raw in unit_text.splitlines():
         line = raw.strip()
         if not line.startswith("ExecStart="):
@@ -1645,25 +1495,17 @@ def timer_path_doctor(unit_text: str) -> str:
             if not Path(token).exists():
                 return f"timer ExecStart missing path: {token}"
     return ""
-
-
 def windows_refresh_cmd(argv: list[str]) -> str:
     quoted = " ".join(
         '"' + part.replace('"', '""') + '"' if (" " in part or "\\" in part) else part
         for part in argv
     )
     return "@echo off\r\nREM stores refresh --if-stale\r\n" + quoted + "\r\n"
-
-
 def windows_schedule_destination(root: Path) -> Path:
     return Path(root) / "stores-refresh.cmd"
-
-
 def _schedule_argv() -> list[str]:
     tool = Path(__file__).resolve().parents[1] / "tool.py"
     return [sys.executable, str(tool), "stores", "refresh-registered"]
-
-
 def install_schedule(project: Path, *, home: Path | None = None) -> Path:
     """Write the user-level daily refresh timer. Does not start it."""
     root = (home or _user_home()).resolve()
@@ -1688,7 +1530,6 @@ def install_schedule(project: Path, *, home: Path | None = None) -> Path:
     elif os.name == "nt":
         if home is None:
             from runtime.user_paths import data_dir
-
             destination = windows_schedule_destination(data_dir())
         else:
             destination = root / "AppData/Local/ChaosEngine/stores-refresh.cmd"
@@ -1712,14 +1553,11 @@ def install_schedule(project: Path, *, home: Path | None = None) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(text, encoding="utf-8")
     return destination
-
-
 def _schedule_timer_paths(home: Path | None = None) -> tuple[Path, ...]:
     root = (home or _user_home()).resolve()
     win_paths: list[Path] = []
     if os.name == "nt" and home is None:
         from runtime.user_paths import data_dir
-
         win_paths.append(windows_schedule_destination(data_dir()))
     win_paths.extend((
         root / "AppData/Local/chaos-engine/stores-refresh.cmd",
@@ -1731,13 +1569,9 @@ def _schedule_timer_paths(home: Path | None = None) -> tuple[Path, ...]:
         root / "Library/LaunchAgents/com.chaosengine.stores.refresh.plist",
         *dict.fromkeys(win_paths),
     )
-
-
 def schedule_installed(home: Path | None = None) -> bool:
     """Return whether a user-level timer file is present. Does not query the OS."""
     return any(path.is_file() for path in _schedule_timer_paths(home) if not path.name.endswith(".service"))
-
-
 def prune_registered_root(project: Path) -> bool:
     """Remove *project* from ``store-registry`` records and return True if other installed roots remain (#807)."""
     target_str = str(Path(project).resolve())
@@ -1780,8 +1614,6 @@ def prune_registered_root(project: Path) -> bool:
             except OSError:
                 pass
     return other_active
-
-
 def uninstall_schedule(
     project: Path | None = None,
     *,
@@ -1826,19 +1658,13 @@ def uninstall_schedule(
             except (OSError, subprocess.SubprocessError):
                 pass
     return removed
-
-
 DEFAULT_STALL_SECONDS = 120
 STALL_ENV = "CHAOS_ENGINE_STALL_SECONDS"
 _POLL_SECONDS = 0.5
-
-
 def stall_seconds() -> int:
     """Seconds without progress before a store command counts as stalled (#6377)."""
     raw = os.environ.get(STALL_ENV, "").strip()
     return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_STALL_SECONDS
-
-
 def _descendant_cpu_ticks(pid: int) -> int | None:
     """CPU ticks of a process tree from /proc; None where /proc is unavailable."""
     proc = Path("/proc")
@@ -1857,8 +1683,6 @@ def _descendant_cpu_ticks(pid: int) -> int | None:
         parents.setdefault(int(fields[1]), []).append(child)
         ticks[child] = int(fields[11]) + int(fields[12])
     return _tree_total(pid, parents, ticks)
-
-
 def _tree_total(pid: int, parents: dict[int, list[int]], ticks: dict[int, int]) -> int:
     total, pending = 0, [pid]
     while pending:
@@ -1866,8 +1690,6 @@ def _tree_total(pid: int, parents: dict[int, list[int]], ticks: dict[int, int]) 
         total += ticks.get(current, 0)
         pending.extend(parents.get(current, ()))
     return total
-
-
 def _psutil_cpu_ticks(pid: int) -> int | None:
     """CPU ticks of a process tree via psutil; None when psutil is missing or fails."""
     try:
@@ -1887,8 +1709,6 @@ def _psutil_cpu_ticks(pid: int) -> int | None:
             continue
         total += times.user + times.system
     return int(total * 100)
-
-
 def _clock_ticks(clock: str) -> int | None:
     """``[[dd-]hh:]mm:ss`` from ``ps`` as 1/100 s ticks; None when unparsable."""
     seconds = 0.0
@@ -1898,8 +1718,6 @@ def _clock_ticks(clock: str) -> int | None:
     except ValueError:
         return None
     return int(seconds * 100)
-
-
 def _ps_cpu_ticks(pid: int) -> int | None:
     """CPU ticks of a process tree via POSIX ``ps`` (macOS/BSD); None when unavailable."""
     ps = shutil.which("ps")
@@ -1926,17 +1744,11 @@ def _ps_cpu_ticks(pid: int) -> int | None:
             parents.setdefault(int(fields[1]), []).append(int(fields[0]))
             ticks[int(fields[0])] = value
     return _tree_total(pid, parents, ticks) if pid in ticks else None
-
-
 def windows_spawn_flags() -> int:
     """DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW."""
     return 0x00000008 | 0x00000200 | 0x08000000
-
-
 def windows_stop_command(pid: int) -> list[str]:
     return ["taskkill", "/F", "/T", "/PID", str(pid)]
-
-
 def refresh_spawn_kwargs(*, log_file: object | None = None) -> dict[str, object]:
     """Detached refresh. Windows uses creation flags; POSIX keeps a new session."""
     err_sink = subprocess.DEVNULL if log_file is None else log_file
@@ -1944,8 +1756,6 @@ def refresh_spawn_kwargs(*, log_file: object | None = None) -> dict[str, object]
     if os.name == "nt":
         return {**shared, "creationflags": windows_spawn_flags()}
     return {**shared, "start_new_session": True}
-
-
 def _windows_cpu_ticks(pid: int) -> int | None:
     """Process CPU via GetProcessTimes. None off Windows or when the call fails."""
     if os.name != "nt":
@@ -1972,15 +1782,11 @@ def _windows_cpu_ticks(pid: int) -> int | None:
         kernel.CloseHandle(handle)
         if not ok:
             return None
-
         def _hundred_ns(stamp: object) -> int:
             return (int(stamp.dwHighDateTime) << 32) | int(stamp.dwLowDateTime)
-
         return int((_hundred_ns(user_time) + _hundred_ns(kernel_time)) / 100_000)
     except (AttributeError, OSError, ValueError):
         return None
-
-
 def stop_process_tree(process: subprocess.Popen) -> None:
     """Kill the child and its children. POSIX uses killpg; Windows uses taskkill /T."""
     if os.name == "nt":
@@ -2000,15 +1806,12 @@ def stop_process_tree(process: subprocess.Popen) -> None:
         return
     try:
         import signal
-
         os.killpg(process.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError, OSError):
         try:
             process.kill()
         except OSError:
             return
-
-
 def process_tree_cpu(pid: int) -> int | None:
     """CPU ticks of a process tree: /proc, psutil, Windows, then ``ps``."""
     for probe in (_descendant_cpu_ticks, _psutil_cpu_ticks, _windows_cpu_ticks, _ps_cpu_ticks):
@@ -2016,11 +1819,7 @@ def process_tree_cpu(pid: int) -> int | None:
         if ticks is not None:
             return ticks
     return None
-
-
 OUTPUT_ONLY_STALL_FACTOR = 5
-
-
 def _storage_progress_signal(paths: tuple[Path | str, ...] | list[Path | str] | None) -> tuple[tuple[str, int, int], ...]:
     if not paths:
         return ()
@@ -2044,8 +1843,6 @@ def _storage_progress_signal(paths: tuple[Path | str, ...] | list[Path | str] | 
                 except OSError:
                     continue
     return tuple(sorted(snap))
-
-
 def _terminate_stalled_process(proc: subprocess.Popen, args: list[str], limit_s: float) -> None:
     """Stop a stalled/over-budget process tree cleanly without uncontextualized wait timeouts."""
     stop_process_tree(proc)
@@ -2060,8 +1857,6 @@ def _terminate_stalled_process(proc: subprocess.Popen, args: list[str], limit_s:
         except (subprocess.TimeoutExpired, TypeError, OSError):
             pass
     raise subprocess.TimeoutExpired(args, limit_s)
-
-
 def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, progress_paths: list[Path | str] | tuple[Path | str, ...] | None = None, max_wall_clock_seconds: float | None = None, extend_wall_on_progress: bool = False, **kwargs: Any) -> subprocess.CompletedProcess:
     """Drop-in for subprocess.run tracking stdout, stderr, CPU ticks, and store/WAL growth (#697)."""
     kwargs.pop("timeout", None)
@@ -2106,8 +1901,6 @@ def run_until_stalled(args: list[str], *, stall_seconds: float | None = None, pr
     if check:
         completed.check_returncode()
     return completed
-
-
 def _project_relative(path: str, root: str) -> str:
     """Repository-relative POSIX path. Drive letters compare case-insensitively."""
     text = str(path or "").replace("\\", "/")
@@ -2120,25 +1913,18 @@ def _project_relative(path: str, root: str) -> str:
     if text.casefold().startswith(prefix.casefold()):
         return text[len(prefix):]
     return text
-
-
 def _prune_palace_drawers(cwd: Path) -> None:
     """Drop deleted drawers with the SQLite prune, not a second full mine."""
     import importlib.util
-
     path = Path(__file__).resolve().with_name("dependencies.py")
     module = _ce_load_module("chaos_engine_dependencies_prune", path)
     try:
         module.prune_mempalace_drawers(cwd)
     except (OSError, RuntimeError, sqlite3.Error):
         return
-
-
 def ensure_knowledge_graph(palace: Path) -> Path:
     """Project-local knowledge graph beside the palace drawers database."""
     return _init_knowledge_graph_db(palace)
-
-
 def store_coverage(cwd: Path) -> dict[str, object]:
     """Where the shared stores and the knowledge graph live for this checkout."""
     palace = resolve_palace(cwd)
@@ -2149,8 +1935,6 @@ def store_coverage(cwd: Path) -> dict[str, object]:
         "knowledgeGraph": str(palace / "knowledge_graph.sqlite3"),
         "drawers": palace_drawer_count(palace),
     }
-
-
 def _registered_refresh_roots() -> list[Path]:
     root = _registry_dir()
     found: list[Path] = []
@@ -2167,8 +1951,6 @@ def _registered_refresh_roots() -> list[Path]:
             if isinstance(item, str) and item:
                 found.append(Path(item))
     return found
-
-
 def refresh_registered() -> int:
     """Refresh every registry root. The daily timer calls this once."""
     for root in _registered_refresh_roots():
@@ -2177,8 +1959,6 @@ def refresh_registered() -> int:
         except (OSError, RuntimeError):
             continue
     return 0
-
-
 PALACE_SOURCE_SIDECAR = "mempalace-source-revision.json"
 PALACE_DOCS_SIDECAR = "mempalace-documentation-pages.json"
 HOST_EXCLUDE_PREFIXES = (
@@ -2192,13 +1972,9 @@ HOST_EXCLUDE_PREFIXES = (
     ".opencode/",
     "plugins/",
 )
-
-
 def python_cli() -> str:
     """Interpreter token for repair text. Windows has no python3.exe on PATH."""
     return "py -3" if os.name == "nt" else "python3"
-
-
 def sqlite_ro_uri(database: Path) -> str:
     """Read-only SQLite URI. file: plus mode=ro, valid on Windows and POSIX."""
     return f"{Path(database).resolve().as_uri()}?mode=ro"

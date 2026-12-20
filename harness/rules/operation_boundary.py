@@ -3,15 +3,12 @@
 Callers pass the real command and the project root. Approval is a file on disk,
 not a boolean the caller asserts.
 """
-
 from __future__ import annotations
-
 import hashlib
 import importlib
 import importlib.util
 import sys
 from pathlib import Path
-
 _PKG_DIR = (Path(__file__).resolve().parent / "operation_boundary_pkg").resolve()
 _PKG_TAG = hashlib.sha256(str(_PKG_DIR).encode("utf-8")).hexdigest()[:12]
 _PKG = f"operation_boundary_pkg_{_PKG_TAG}"
@@ -38,7 +35,6 @@ if _PKG not in sys.modules:
             sys.modules.pop(_PKG, None)
         raise
     del _INIT, _SPEC, _MODULE, _had, _prev
-
 try:
     _PARSER = importlib.import_module(f"{_PKG}.parser")
     _POLICY = importlib.import_module(f"{_PKG}.policy")
@@ -48,7 +44,6 @@ except Exception:
             sys.modules.pop(_KEY, None)
     raise
 del _PKG_DIR, _PKG_TAG, _PKG
-
 _FORCE = _PARSER._FORCE
 _REMOTE_ADD = _PARSER._REMOTE_ADD
 _DELETE = _PARSER._DELETE
@@ -100,7 +95,6 @@ _fold_command_syntax = _PARSER._fold_command_syntax
 _is_approve_invocation = _PARSER._is_approve_invocation
 _command_pieces = _PARSER._command_pieces
 strip_heredoc_bodies = _PARSER.strip_heredoc_bodies
-
 _load = _POLICY._load
 _rules = _POLICY._rules
 _pdca = _POLICY._pdca
@@ -149,6 +143,4 @@ _pdca_stage_hits = _POLICY._pdca_stage_hits
 command_blocks = _POLICY.command_blocks
 _watcher_loop_failures = _POLICY._watcher_loop_failures
 disk_blocks = _POLICY.disk_blocks
-
 del _PARSER, _POLICY
-

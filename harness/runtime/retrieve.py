@@ -1,14 +1,10 @@
 """Ordered parts of this module. Edit the part files, not this loader."""
 from __future__ import annotations
-
 import importlib.util
 import sys
 from pathlib import Path
-
 _PARTS = Path(__file__).resolve().parent / "retrieve_parts"
 _HELPER = Path(__file__).resolve().parents[1] / "hooks" / "_part_loader.py"
-
-
 def _load_parts() -> None:
     helper = _HELPER.resolve()
     module = sys.modules.get("_ce_part_loader")
@@ -32,6 +28,4 @@ def _load_parts() -> None:
     globals()["_ce_load_optional"] = module.load_optional
     globals()["_ce_load_cached"] = module.load_cached
     module.load_parts(globals(), _PARTS, __name__)
-
-
 _load_parts()

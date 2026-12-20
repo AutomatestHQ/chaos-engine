@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
 """Bounded zero-LLM counters for learning metrics (#5653 / master plan #1)."""
-
 from __future__ import annotations
-
 import json
 import time
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 COUNTERS_RELATIVE = Path(".chaos-engine-state") / "learning-counters.json"
 MAX_DIGESTS = 32
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -23,12 +18,8 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def counters_path(project: Path | None = None) -> Path:
     return project_root(project) / COUNTERS_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -40,8 +31,6 @@ def _empty() -> dict[str, Any]:
         "deliveryDigests": [],
         "learningSessionDigests": [],
     }
-
-
 def load_counters(project: Path | None = None) -> dict[str, Any]:
     path = counters_path(project)
     if not path.is_file():
@@ -74,8 +63,6 @@ def load_counters(project: Path | None = None) -> dict[str, Any]:
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             base[key] = 0
     return base
-
-
 def save_counters(document: dict[str, Any], project: Path | None = None) -> Path:
     path = counters_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,8 +71,6 @@ def save_counters(document: dict[str, Any], project: Path | None = None) -> Path
     payload["updatedAt"] = int(time.time())
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 def record_session_start_bytes(byte_count: int, project: Path | None = None) -> dict[str, Any]:
     """Record last SessionStart injection size (locator budget evidence)."""
     if not isinstance(byte_count, int) or isinstance(byte_count, bool) or byte_count < 0:
@@ -96,15 +81,11 @@ def record_session_start_bytes(byte_count: int, project: Path | None = None) -> 
     document["sessionStartCount"] = int(document.get("sessionStartCount") or 0) + 1
     save_counters(document, project)
     return document
-
-
 def record_denial(project: Path | None = None) -> dict[str, Any]:
     document = load_counters(project)
     document["denials"] = int(document.get("denials") or 0) + 1
     save_counters(document, project)
     return document
-
-
 def _append_digest(document: dict[str, Any], key: str, digest: str) -> None:
     cleaned = "".join(ch for ch in str(digest).strip() if ch.isalnum() or ch in "-_")[:64]
     if not cleaned:
@@ -116,15 +97,11 @@ def _append_digest(document: dict[str, Any], key: str, digest: str) -> None:
     if cleaned not in values:
         values.append(cleaned)
     document[key] = values[-MAX_DIGESTS:]
-
-
 def record_delivery_digest(digest: str, project: Path | None = None) -> dict[str, Any]:
     document = load_counters(project)
     _append_digest(document, "deliveryDigests", digest)
     save_counters(document, project)
     return document
-
-
 def record_learning_session_digest(digest: str, project: Path | None = None) -> dict[str, Any]:
     document = load_counters(project)
     _append_digest(document, "learningSessionDigests", digest)

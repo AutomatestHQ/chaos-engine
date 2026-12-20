@@ -32,9 +32,7 @@ plugin marketplace round-trip.
 
 Standard library only; runs on Windows, macOS, and Linux.
 """
-
 from __future__ import annotations
-
 import argparse
 import os
 import hashlib
@@ -45,7 +43,6 @@ import subprocess  # nosec B404 - fixed git arguments only.
 import sys
 import time
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -55,8 +52,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 TREE = ".chaos-engine"
 ROUTER = f"{TREE}/skills/chaos-engine/SKILL.md"
 GUARD = f"{TREE}/hooks/guard.py"
@@ -129,12 +124,8 @@ MATERIALIZE_BUDGET_S_PER_WORKTREE = 5.0
 UPGRADE_WITH_PLUGINS_BUDGET_S = 15.0
 # Designer 2026-10-31: designer-workspace 43s > 30s slow mark.
 SLOW_INSTALL_MARK_S = 30.0
-
-
 class OverlayLocalEditError(RuntimeError):
     """Session file diverges from source and from the last materialized hash."""
-
-
 def _git(cwd: Path, *arguments: str) -> str | None:
     git = shutil.which("git")
     if git is None:
@@ -146,15 +137,11 @@ def _git(cwd: Path, *arguments: str) -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return result.stdout.strip() if result.returncode == 0 else None
-
-
 def checkout_root(cwd: Path) -> Path:
     """Top of the checkout that contains `cwd`; `cwd` itself outside git."""
     cwd = Path(cwd).resolve()
     top = _git(cwd, "rev-parse", "--show-toplevel")
     return Path(top).resolve() if top else cwd
-
-
 def primary_checkout(path: Path) -> Path | None:
     """Primary checkout for a linked worktree, or None when `path` is primary or not git."""
     path = Path(path).resolve()
@@ -168,8 +155,6 @@ def primary_checkout(path: Path) -> Path | None:
     if git_dir == common:
         return None
     return common.parent if common.name == ".git" else common
-
-
 def linked_worktree_reason(path: Path) -> str | None:
     """One-line refusal for installing into a linked worktree, or None."""
     primary = primary_checkout(path)
@@ -180,8 +165,6 @@ def linked_worktree_reason(path: Path) -> str | None:
         f"`python3 {_overlay_script(primary)} upgrade-session --primary {primary} "
         f"--session {Path(path).resolve()}`"
     )
-
-
 def _host_reason(root: Path, host: str, primary: Path | None) -> str:
     if not (root / ROUTER).is_file():
         return "missing-overlay"
@@ -195,15 +178,11 @@ def _host_reason(root: Path, host: str, primary: Path | None) -> str:
             if (primary / relative).exists() and not (root / relative).exists():
                 return f"missing-host-file:{relative}"
     return "ok"
-
-
 def verify_ce_loads(cwd: Path) -> dict[str, str]:
     """Per host: "ok" or the first reason a session started at `cwd` would miss CE."""
     root = checkout_root(Path(cwd))
     primary = primary_checkout(root)
     return {host: _host_reason(root, host, primary) for host in HOSTS}
-
-
 def _file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -213,12 +192,8 @@ def _file_sha256(path: Path) -> str:
                 break
             digest.update(chunk)
     return digest.hexdigest()
-
-
 def _manifest_path(session: Path) -> Path:
     return session / MANIFEST_REL
-
-
 def _load_manifest(session: Path) -> dict[str, str]:
     path = _manifest_path(session)
     if not path.is_file():
@@ -231,30 +206,21 @@ def _load_manifest(session: Path) -> dict[str, str]:
     if not isinstance(files, dict):
         return {}
     return {str(key): str(value) for key, value in files.items() if isinstance(value, str)}
-
-
 def _save_manifest(session: Path, files: dict[str, str]) -> None:
     path = _manifest_path(session)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"schema": 1, "files": dict(sorted(files.items()))}
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def _adopted_manifest_path(session: Path) -> Path:
     return Path(session).resolve() / ADOPTED_MANIFEST_REL
-
-
 def _is_adopted_host_rel(rel: str) -> bool:
     norm = _normalize_owned_rel(rel)
     if norm in CONSUMER_EDITABLE:
         return False
     return any(norm.startswith(prefix) for prefix in ADOPTED_HOST_PREFIXES)
-
-
 def _atomic_write_json_compat(path: Path, payload: object) -> None:
     try:
         from runtime import atomic_io
-
         atomic_io.atomic_write_json(path, payload, indent=2, sort_keys=True)
     except Exception:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -265,8 +231,6 @@ def _atomic_write_json_compat(path: Path, payload: object) -> None:
         finally:
             if tmp.exists():
                 tmp.unlink()
-
-
 def _load_adopted_manifest(session: Path) -> dict[str, str]:
     path = _adopted_manifest_path(session)
     if path.is_symlink() or not path.is_file():
@@ -283,8 +247,6 @@ def _load_adopted_manifest(session: Path) -> dict[str, str]:
         if isinstance(key, str) and isinstance(value, str) and value:
             out[_normalize_owned_rel(key)] = value
     return out
-
-
 def _save_adopted_manifest(session: Path, files: dict[str, str]) -> None:
     path = _adopted_manifest_path(session)
     payload = {
@@ -292,8 +254,6 @@ def _save_adopted_manifest(session: Path, files: dict[str, str]) -> None:
         "files": dict(sorted((_normalize_owned_rel(k), v) for k, v in files.items())),
     }
     _atomic_write_json_compat(path, payload)
-
-
 def _record_adopted_from_manifest(session: Path, manifest: dict[str, str]) -> dict[str, str]:
     session_r = Path(session).resolve()
     adopted = _load_adopted_manifest(session_r)
@@ -307,8 +267,6 @@ def _record_adopted_from_manifest(session: Path, manifest: dict[str, str]) -> di
     if adopted:
         _save_adopted_manifest(session_r, adopted)
     return adopted
-
-
 def _safe_within_session(session_r: Path, rel: str) -> Path:
     norm = _normalize_owned_rel(rel)
     if not norm or norm.startswith("/") or ".." in norm.split("/"):
@@ -326,8 +284,6 @@ def _safe_within_session(session_r: Path, rel: str) -> Path:
     if os.path.normcase(str(resolved)).startswith(os.path.normcase(str(session_r))) is False:
         raise OverlayLocalEditError(f"unadopt refused {norm}: case-folded path escape")
     return candidate
-
-
 def _untracked_adopted_host_items(
     session_r: Path,
     tracked: set[str],
@@ -357,8 +313,6 @@ def _untracked_adopted_host_items(
             dirs.add(target.parent)
             candidates.append((rel_item, target))
     return candidates, dirs
-
-
 def _verify_adopted_against_primary(
     candidates: list[tuple[str, Path]],
     primary_r: Path | None,
@@ -388,8 +342,6 @@ def _verify_adopted_against_primary(
             raise OverlayLocalEditError(f"unadopt refused {rel}: modified after adoption")
         raise OverlayLocalEditError(f"unadopt refused {rel}: unrecorded file in adopted directory")
     return verified
-
-
 def unadopt(
     session: Path,
     *,
@@ -443,7 +395,6 @@ def unadopt(
             if not matches:
                 raise OverlayLocalEditError(f"unadopt refused {rel}: modified after adoption")
             verified_targets.append((rel, target))
-
         # Check for unrecorded untracked files inside any adopted directory tree.
         recorded_set = {_normalize_owned_rel(k) for k in entries}
         checked_roots: set[Path] = set()
@@ -467,7 +418,6 @@ def unadopt(
                 if rel_item in recorded_set or rel_item in tracked:
                     continue
                 raise OverlayLocalEditError(f"unadopt refused {rel_item}: unrecorded file in adopted directory")
-
     removed: list[str] = []
     for rel, target in verified_targets:
         if target.exists():
@@ -483,8 +433,6 @@ def unadopt(
             current = current.parent
     manifest_path.unlink(missing_ok=True)
     return removed
-
-
 def _rel_key(session: Path, target: Path) -> str:
     session_r = session.resolve()
     abs_target = target if target.is_absolute() else session_r / target
@@ -493,8 +441,6 @@ def _rel_key(session: Path, target: Path) -> str:
         return abs_target.resolve().relative_to(session_r).as_posix()
     normalized = Path(os.path.normpath(str(abs_target)))
     return normalized.relative_to(session_r).as_posix()
-
-
 def _diff_hint(source: Path, destination: Path, *, limit: int = 12) -> str:
     """Short unified-diff (or hash) hint for a refused consumer edit."""
     try:
@@ -503,7 +449,6 @@ def _diff_hint(source: Path, destination: Path, *, limit: int = 12) -> str:
     except OSError:
         return f"(unreadable; primary={_file_sha256(source)[:12]} session={_file_sha256(destination)[:12]})"
     import difflib
-
     lines = list(
         difflib.unified_diff(
             dst, src, fromfile=f"session/{destination.name}", tofile=f"primary/{source.name}", n=2
@@ -515,8 +460,6 @@ def _diff_hint(source: Path, destination: Path, *, limit: int = 12) -> str:
     if len(lines) > limit:
         body += f"... ({len(lines) - limit} more diff lines)\n"
     return body.rstrip()
-
-
 def _replace_with_copy(source: Path, destination: Path) -> None:
     """
     Write the new bytes beside the destination, then replace it.
@@ -531,8 +474,6 @@ def _replace_with_copy(source: Path, destination: Path) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
-
-
 def _sync_file(
     source: Path,
     destination: Path,
@@ -582,8 +523,6 @@ def _sync_file(
         f"and from the last materialized hash; move it aside or reconcile, then re-run "
         f"materialize / upgrade-session\n--- diff hint ---\n{hint}"
     )
-
-
 def _iter_source_files(source: Path, *, skip_version: bool = False) -> list[Path]:
     if source.is_dir():
         found: list[Path] = []
@@ -601,8 +540,6 @@ def _iter_source_files(source: Path, *, skip_version: bool = False) -> list[Path
             return []
         return [source]
     return []
-
-
 def _copy(source: Path, destination: Path, *, session: Path, manifest: dict[str, str],
           upgraded: list[str], copied: list[str], unchanged: list[str],
           dry_run: bool = False, deferred: list[tuple[Path, Path, str]] | None = None,
@@ -623,8 +560,6 @@ def _copy(source: Path, destination: Path, *, session: Path, manifest: dict[str,
             upgraded=upgraded, copied=copied, unchanged=unchanged,
             dry_run=dry_run, deferred=deferred,
         )
-
-
 def _clean_stale_leftovers(primary: Path, session: Path, manifest: dict[str, str], removed: list[str]) -> None:
     """Remove session overlay files we previously materialized that primary no longer has.
 
@@ -643,17 +578,11 @@ def _clean_stale_leftovers(primary: Path, session: Path, manifest: dict[str, str
                 dest.unlink()
                 removed.append(dest.as_posix())
             del manifest[key]
-
-
 def _materialize_relatives(primary: Path) -> list[str]:
     relatives = [TREE, *SHARED_FILES]
     for files in HOST_FILES.values():
         relatives.extend(files)
     return list(dict.fromkeys(relatives))
-
-
-
-
 def materialize(primary: Path, session: Path, *, transactional: bool = True) -> list[str]:
     """Copy/upgrade the overlay and host files from `primary` into `session`.
 
@@ -674,7 +603,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
     upgraded: list[str] = []
     unchanged: list[str] = []
     removed: list[str] = []
-
     def _pass(*, dry_run: bool, skip_version: bool, deferred=None, man=None) -> None:
         target_manifest = man if man is not None else manifest
         for relative in relatives:
@@ -690,7 +618,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
                 deferred=deferred,
                 skip_version=skip_version,
             )
-
     if not transactional:
         _pass(dry_run=False, skip_version=False)
         _clean_stale_leftovers(primary, session, manifest, removed)
@@ -698,7 +625,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
         _save_manifest(session, manifest)
         _record_adopted_from_manifest(session, manifest)
         return copied + upgraded
-
     # --- transactional path ---
     preflight_deferred: list[tuple[Path, Path, str]] = []
     refusals: list[str] = []
@@ -734,7 +660,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
         raise OverlayLocalEditError(
             "upgrade preflight refused (nothing written):\n" + joined
         )
-
     backup_root = _backup_session_targets(session, preflight_deferred)
     try:
         copied.clear()
@@ -772,8 +697,6 @@ def materialize(primary: Path, session: Path, *, transactional: bool = True) -> 
             _restore_session_backup(session, backup_root)
         raise
     return list(dict.fromkeys(copied + upgraded))
-
-
 def _is_exit0_stub(path: Path) -> bool:
     """True for a short file whose only job is to exit 0.
 
@@ -798,8 +721,6 @@ def _is_exit0_stub(path: Path) -> bool:
     if len(folded) >= 800 or "hook_event_name" in folded or "catastrophic" in folded:
         return False
     return True
-
-
 # guard.py loads these siblings by filename. A copy that omits one crashes
 # the shipped guard with "lifecycle core is unavailable" or the kernel equivalent.
 _REQUIRED_DELEGATE_HOOKS = (
@@ -817,8 +738,6 @@ _REQUIRED_DELEGATE_HOOKS = (
 # session-scoped PreToolUse. Omitting it raises FileNotFoundError, which the
 # lifecycle protocol reports as invalid JSON and blocks the tool.
 _REQUIRED_DELEGATE_ROOTS = ("session_token_usage.py",)
-
-
 def _reject_primary_hook(path: Path) -> None:
     if path.is_symlink():
         raise RuntimeError(f"primary hook is a symlink: {path.name}")
@@ -826,8 +745,6 @@ def _reject_primary_hook(path: Path) -> None:
         raise RuntimeError(f"primary hook is missing: {path.name}")
     if _is_exit0_stub(path):
         raise RuntimeError(f"primary hook is an exit-0 stub: {path.name}")
-
-
 def _overlay_script(primary: Path) -> Path:
     """Prefer ``runtime/worktree_overlay.py``; keep the flat path for older trees."""
     for base in (primary / TREE, primary / "chaos-engine", primary):
@@ -838,16 +755,12 @@ def _overlay_script(primary: Path) -> Path:
         if flat.is_file():
             return flat
     return primary / TREE / "runtime" / "worktree_overlay.py"
-
-
 def _module_file(module_dir: Path, name: str) -> Path:
     """Prefer ``runtime/<name>`` under an overlay; fall back to the flat file."""
     nested = module_dir / "runtime" / name
     if nested.is_file():
         return nested
     return module_dir / name
-
-
 def _delegate_layout(primary: Path) -> tuple[Path, Path]:
     """Return ``(hooks_dir, module_dir)`` for the primary's real hook files.
 
@@ -865,8 +778,6 @@ def _delegate_layout(primary: Path) -> tuple[Path, Path]:
         ):
             return base / "hooks", base
     return primary / "hooks", primary
-
-
 def _delegate_hook_names(hooks: Path) -> tuple[str, ...]:
     """Required hook siblings, plus any other real file in that directory."""
     for name in _REQUIRED_DELEGATE_HOOKS:
@@ -880,8 +791,6 @@ def _delegate_hook_names(hooks: Path) -> tuple[str, ...]:
                 continue
             names.append(path.name)
     return tuple(names)
-
-
 # Doctor host rows require these thin pointers. Same depth, one canonical link.
 _HOST_SKILL_POINTERS = (
     ".agents/skills/chaos-engine/SKILL.md",
@@ -897,8 +806,6 @@ _HOST_SKILL_POINTER = (
     "---\n\n"
     "Follow the [canonical ChaosEngine](../../../.chaos-engine/skills/chaos-engine/SKILL.md).\n"
 ).encode()
-
-
 def _host_skill_pointers(
     primary: Path,
     session: Path,
@@ -931,8 +838,6 @@ def _host_skill_pointers(
         # Same key and sha256 _sync_file records, so a later primary file can replace this.
         manifest[_rel_key(session, destination)] = _file_sha256(destination)
         copied.append(relative)
-
-
 def ensure_delegate_hooks(primary: Path, session: Path) -> list[str]:
     """Copy the primary launcher, guard, and sibling modules as regular files.
 
@@ -1010,8 +915,6 @@ def ensure_delegate_hooks(primary: Path, session: Path) -> list[str]:
     _save_manifest(session, manifest)
     _record_adopted_from_manifest(session, manifest)
     return copied + upgraded
-
-
 def adopt_delegate_hooks(start: Path | None = None) -> int:
     """Locate the primary checkout with git and copy the real launcher and guard.
 
@@ -1037,8 +940,6 @@ def adopt_delegate_hooks(start: Path | None = None) -> int:
         if path.is_symlink() or not path.is_file():
             return 1
     return 0
-
-
 def _backup_session_targets(
     session: Path, deferred: list[tuple[Path, Path, str]]
 ) -> Path | None:
@@ -1058,8 +959,6 @@ def _backup_session_targets(
         encoding="utf-8",
     )
     return root
-
-
 def _restore_session_backup(session: Path, backup_root: Path) -> None:
     """Restore files from an upgrade backup after a mid-write failure."""
     manifest_path = backup_root / "MANIFEST.json"
@@ -1082,12 +981,9 @@ def _restore_session_backup(session: Path, backup_root: Path) -> None:
             continue
         dest = session / key
         _replace_with_copy(src, dest)
-
-
 def _read_version(root: Path) -> str:
     try:
         from runtime.version_resolver import resolve_version
-
         resolved = resolve_version(root)
         if resolved.version and resolved.source != "offline-fallback":
             return resolved.version
@@ -1101,8 +997,6 @@ def _read_version(root: Path) -> str:
     if not path.is_file():
         return resolved.version if resolved is not None else ""
     return path.read_text(encoding="utf-8").strip()
-
-
 def _try_load_hosts(primary: Path):
     """Load hosts.py from the primary overlay (or source tree) for ownership lists."""
     candidates = [
@@ -1123,23 +1017,17 @@ def _try_load_hosts(primary: Path):
         except Exception:  # nosec B110 - ownership helper must not break upgrade
             continue
     return None
-
-
 def _normalize_owned_rel(rel: str) -> str:
     rel = rel.replace("\\", "/")
     while rel.startswith("./"):
         rel = rel[2:]
     return rel
-
-
 def _add_owned_path(owned: list[str], seen: set[str], rel: str) -> None:
     rel = _normalize_owned_rel(rel)
     if rel in seen or rel in CONSUMER_EDITABLE:
         return
     seen.add(rel)
     owned.append(rel)
-
-
 def _add_owned_tree_or_file(
     primary: Path, owned: list[str], seen: set[str], rel: str
 ) -> None:
@@ -1149,8 +1037,6 @@ def _add_owned_tree_or_file(
     elif path.is_dir():
         for item in _iter_source_files(path):
             _add_owned_path(owned, seen, item.relative_to(primary).as_posix())
-
-
 def _collect_receipt_owned(
     primary: Path, owned: list[str], seen: set[str]
 ) -> None:
@@ -1165,8 +1051,6 @@ def _collect_receipt_owned(
             _add_owned_tree_or_file(primary, owned, seen, rel)
     except Exception:  # nosec B110 - ownership helper must not break upgrade
         return
-
-
 def _collect_agent_glob_owned(
     primary: Path, owned: list[str], seen: set[str]
 ) -> None:
@@ -1177,8 +1061,6 @@ def _collect_agent_glob_owned(
         for item in sorted(agents.glob(pattern)):
             if item.is_file():
                 _add_owned_path(owned, seen, item.relative_to(primary).as_posix())
-
-
 def _collect_host_files_owned(
     primary: Path, owned: list[str], seen: set[str]
 ) -> None:
@@ -1187,8 +1069,6 @@ def _collect_host_files_owned(
             if rel in CONSUMER_EDITABLE:
                 continue
             _add_owned_tree_or_file(primary, owned, seen, rel)
-
-
 def _installer_owned_relatives(primary: Path) -> list[str]:
     """Every path CE writes for host adapters + overlay, from installer ownership.
 
@@ -1207,8 +1087,6 @@ def _installer_owned_relatives(primary: Path) -> list[str]:
     _collect_agent_glob_owned(primary, owned, seen)
     _collect_host_files_owned(primary, owned, seen)
     return owned
-
-
 def upgrade_session(
     primary: Path, session: Path, *, repair_plugins: bool | None = None, recover: bool = False
 ) -> dict:
@@ -1271,13 +1149,9 @@ def upgrade_session(
     else:
         result["status"] = "ok"
     return result
-
-
 def recover_session(primary: Path, session: Path) -> dict:
     """Repair a half-applied worktree upgrade (VERSION bumped, hosts/files stuck)."""
     return upgrade_session(primary, session, repair_plugins=True, recover=True)
-
-
 def session_is_half_applied(primary: Path, session: Path) -> bool:
     """True when VERSION matches primary but some CE-owned files still diverge."""
     primary, session = Path(primary).resolve(), Path(session).resolve()
@@ -1297,8 +1171,6 @@ def session_is_half_applied(primary: Path, session: Path) -> bool:
         if _file_sha256(src) != _file_sha256(dest):
             return True
     return False
-
-
 def _managed_checkout_paths(primary: Path) -> list[str]:
     """Tracked CE overlay + host adapter paths safe to reset from primary HEAD."""
     paths = [TREE, *SHARED_FILES]
@@ -1314,8 +1186,6 @@ def _managed_checkout_paths(primary: Path) -> list[str]:
         if (primary / relative).exists():
             ordered.append(relative)
     return ordered
-
-
 def _path_has_local_edit(session: Path, relative: str) -> bool:
     """True when the session worktree has an unstaged/staged edit on ``relative``."""
     diff = _git(session, "diff", "--name-only", "HEAD", "--", relative)
@@ -1326,8 +1196,6 @@ def _path_has_local_edit(session: Path, relative: str) -> bool:
     if cached:
         dirty.update(line for line in cached.splitlines() if line.strip())
     return bool(dirty)
-
-
 def _maybe_checkout_tracked_ce(primary: Path, session: Path) -> list[str]:
     """
     Reset tracked CE/host adapters from primary HEAD when the consumer never edited them.
@@ -1371,8 +1239,6 @@ def _maybe_checkout_tracked_ce(primary: Path, session: Path) -> list[str]:
         if result.returncode == 0:
             restored.append(relative)
     return restored
-
-
 def _is_ce_owned_relative(relative: str) -> bool:
     """True for overlay paths and ChaosEngine host-adapter files upgrade may overwrite."""
     rel = relative.replace("\\", "/")
@@ -1408,12 +1274,6 @@ def _is_ce_owned_relative(relative: str) -> bool:
     }:
         return True
     return False
-
-
-
-
-
-
 def _adopt_ce_owned(primary: Path, session: Path, *, force: bool = False) -> list[str]:
     """Seed the materialize manifest for stale CE-owned session files.
 
@@ -1457,9 +1317,6 @@ def _adopt_ce_owned(primary: Path, session: Path, *, force: bool = False) -> lis
         _save_manifest(session, manifest)
     _record_adopted_from_manifest(session, manifest)
     return adopted
-
-
-
 def _load_install_module(session: Path):
     """Load install.py from the session overlay (or source tree) for doctor/repair."""
     installer = session / TREE / "install.py"
@@ -1472,8 +1329,6 @@ def _load_install_module(session: Path):
     except Exception:  # nosec B110 - upgrade continues with subprocess fallback
         return None
     return module
-
-
 def _doctor_unhealthy_components(document: dict) -> list[tuple[str, dict]]:
     components = document.get("components")
     if not isinstance(components, dict):
@@ -1492,8 +1347,6 @@ def _doctor_unhealthy_components(document: dict) -> list[tuple[str, dict]]:
         if status in {"degraded", "recovery-required", "failed", "broken", "absent", "invalid"}:
             rows.append((name, item))
     return rows
-
-
 def _post_upgrade_no_module_fallback(primary: Path, session: Path) -> dict:
     """CLI or lightweight-hash path when install.py cannot be imported."""
     repaired: list[str] = []
@@ -1517,8 +1370,6 @@ def _post_upgrade_no_module_fallback(primary: Path, session: Path) -> dict:
         "remaining": ["half-applied"] if half else [],
         "mode": "lightweight-hash",
     }
-
-
 def _unhealthy_with_hosts(document: dict) -> list[tuple[str, dict]]:
     """Doctor component failures plus top-level hosts when unhealthy."""
     unhealthy = _doctor_unhealthy_components(document)
@@ -1529,8 +1380,6 @@ def _unhealthy_with_hosts(document: dict) -> list[tuple[str, dict]]:
         if not any(name == "hosts" for name, _ in unhealthy):
             unhealthy.append(("hosts", hosts_top))
     return unhealthy
-
-
 def _repair_choices_for_unhealthy(module: object, unhealthy: list[tuple[str, dict]]) -> list[str]:
     """Map unhealthy doctor rows to unique REPAIRABLE_COMPONENTS choices."""
     choices: list[str] = []
@@ -1545,8 +1394,6 @@ def _repair_choices_for_unhealthy(module: object, unhealthy: list[tuple[str, dic
             seen.add(choice)
             choices.append(choice)
     return choices
-
-
 def _run_repairs(module: object, session: Path, choices: list[str]) -> list[str]:
     repaired: list[str] = []
     for choice in choices:
@@ -1557,8 +1404,6 @@ def _run_repairs(module: object, session: Path, choices: list[str]) -> list[str]
             if _try_repair_component_cli(session, choice):
                 repaired.append(choice)
     return repaired
-
-
 def _blocking_doctor_failures(after: dict) -> list[str]:
     """Required/degraded failures that must fail upgrade-session."""
     remaining = [name for name, _item in _doctor_unhealthy_components(after)]
@@ -1584,8 +1429,6 @@ def _blocking_doctor_failures(after: dict) -> list[str]:
         if "hosts" not in blocking:
             blocking.append("hosts")
     return blocking
-
-
 def _post_upgrade_repair_and_verify(primary: Path, session: Path) -> dict:
     """Repair every degraded doctor component, then re-run doctor (fail closed).
 
@@ -1644,8 +1487,6 @@ def _post_upgrade_repair_and_verify(primary: Path, session: Path) -> dict:
         "mode": "module",
         "doctor_passes": 2,
     }
-
-
 def _try_repair_component_cli(session: Path, component: str) -> bool:
     installer = session / TREE / "install.py"
     if not installer.is_file():
@@ -1661,8 +1502,6 @@ def _try_repair_component_cli(session: Path, component: str) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return result.returncode == 0
-
-
 def _try_doctor_cli_ok(session: Path) -> bool:
     installer = session / TREE / "install.py"
     if not installer.is_file():
@@ -1684,14 +1523,10 @@ def _try_doctor_cli_ok(session: Path) -> bool:
     except json.JSONDecodeError:
         return False
     return str(payload.get("status") or "") == "healthy"
-
-
 def _try_repair_hosts_light(session: Path) -> bool:
     """Copy missing host pointer files only; no marketplace."""
     # materialize already synced HOST_FILES; nothing more required for light path.
     return (session / ROUTER).is_file()
-
-
 def _try_repair_plugins(session: Path) -> bool:
     """Best-effort plugin repair via install.py --component plugins when available."""
     installer = session / TREE / "install.py"
@@ -1708,8 +1543,6 @@ def _try_repair_plugins(session: Path) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return result.returncode == 0
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1800,7 +1633,5 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(f"materialized {len(copied)} file(s)")
     return 0
-
-
 if __name__ == "__main__":
     sys.exit(main())

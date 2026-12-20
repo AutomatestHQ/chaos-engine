@@ -4,9 +4,7 @@
 Derived indexes (graphify-out, mempalace) are not part of the bundle.
 A secret-pattern hit refuses the write. Client-name denylist tokens are scrubbed.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -14,26 +12,19 @@ import subprocess  # nosec B404 - fixed git argv, no shell.
 import sys
 from pathlib import Path
 from typing import Any
-
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
 from runtime.client_name_scrub import load_denylist  # noqa: E402
 from runtime.heuristics import load_index  # noqa: E402
 from runtime.memory_provenance import filter_retrievable  # noqa: E402
 from runtime.secret_guard import ASSIGNMENT, TOKEN  # noqa: E402
-
 SCHEMA_VERSION = 1
 HEURISTICS_RELATIVE = Path(".chaos-engine-state") / "heuristics" / "index.json"
 NOTES_DIRNAME = "repeat-failure-pdca"
 OMITTED = ("graphify-out", "mempalace")
-
-
 class SecretHit(Exception):
     """The bundle matched a secret pattern. Nothing was written."""
-
-
 def _secret_hit(text: str) -> bool:
     data = text.encode("utf-8", errors="replace")
     if TOKEN.search(data):
@@ -42,8 +33,6 @@ def _secret_hit(text: str) -> bool:
         re.search(rb"\d", match.group(2)) and re.search(rb"[A-Za-z]", match.group(2))
         for match in ASSIGNMENT.finditer(data)
     )
-
-
 def _scrub(value: Any, tokens: tuple[str, ...]) -> Any:
     if isinstance(value, str):
         scrubbed = value
@@ -55,12 +44,9 @@ def _scrub(value: Any, tokens: tuple[str, ...]) -> Any:
     if isinstance(value, dict):
         return {str(key): _scrub(item, tokens) for key, item in value.items()}
     return value
-
-
 def _version(project: Path) -> str:
     try:
         from runtime.version_resolver import resolve_version
-
         resolved = resolve_version(project)
         if resolved.version:
             return resolved.version
@@ -72,8 +58,6 @@ def _version(project: Path) -> str:
     if not path.is_file():
         return "unknown"
     return path.read_text(encoding="utf-8").strip() or "unknown"
-
-
 def _source_sha(project: Path) -> str:
     completed = subprocess.run(  # nosec B603
         ["git", "-C", str(project), "rev-parse", "HEAD"],
@@ -85,8 +69,6 @@ def _source_sha(project: Path) -> str:
     if completed.returncode != 0 or not sha:
         return "unknown"
     return sha
-
-
 def _notes(project: Path) -> dict[str, Any]:
     directory = project / ".chaos-engine-state" / NOTES_DIRNAME
     found: dict[str, Any] = {}
@@ -100,8 +82,6 @@ def _notes(project: Path) -> dict[str, Any]:
         if isinstance(document, dict):
             found[path.name] = document
     return found
-
-
 def heuristic_hits(project: Path, query: str) -> list[str]:
     """Retrievable heuristic ids whose text contains query. Quarantine stays out."""
     items = load_index(project).get("items") or []
@@ -111,8 +91,6 @@ def heuristic_hits(project: Path, query: str) -> list[str]:
         if needle in str(item.get("text") or "").casefold():
             hits.append(str(item.get("id") or ""))
     return sorted(item for item in hits if item)
-
-
 def build_bundle(project: Path) -> dict[str, Any]:
     """Learned state only. graphify-out and mempalace are not read."""
     project = Path(project)
@@ -127,8 +105,6 @@ def build_bundle(project: Path) -> dict[str, Any]:
         if name in bundle:
             raise RuntimeError(f"{name} must not be exported")
     return bundle
-
-
 def export_bundle(project: Path, out: Path, *, environ: dict[str, str] | None = None) -> dict[str, Any]:
     bundle = build_bundle(project)
     tokens = load_denylist(project, environ=environ)
@@ -144,8 +120,6 @@ def export_bundle(project: Path, out: Path, *, environ: dict[str, str] | None = 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(payload, encoding="utf-8")
     return scrubbed
-
-
 def import_bundle(project: Path, bundle_path: Path) -> dict[str, Any]:
     """Restore heuristics and notes. Trust is not promoted."""
     text = Path(bundle_path).read_text(encoding="utf-8")
@@ -174,8 +148,6 @@ def import_bundle(project: Path, bundle_path: Path) -> dict[str, Any]:
             raise ValueError("invalid note name")
         (directory / name).write_text(json.dumps(note, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return document
-
-
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -196,7 +168,5 @@ def main(arguments: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 1
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

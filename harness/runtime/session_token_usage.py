@@ -4,24 +4,16 @@
 Stdlib only. Records coarse local vs cloud token counts and a ballpark USD
 estimate. Never stores model ids, provider names, routes, prompts, or paths.
 """
-
 from __future__ import annotations
-
 import argparse
-import json
-import os
-import re
-import sys
-import time
+import json,math,os,re,sys,time
 from pathlib import Path
-
 def _atomic_io():
     try:
         from runtime import atomic_io as _aio
     except ImportError:
         import atomic_io as _aio  # type: ignore[no-redef]
     return _aio
-
 SCHEMA_VERSION = 2
 CACHE_WRITE_5M_MULT = 1.25
 CACHE_WRITE_1H_MULT = 2.0
@@ -58,28 +50,18 @@ _TOKEN_FIELDS = (
     ("cloudPrompt", "cloudPromptTokens"),
     ("cloudCompletion", "cloudCompletionTokens"),
 )
-
-
 def _state_dir(project: Path | None = None) -> Path:
     root = project if project is not None else Path.cwd()
     return root / ".chaos-engine-state" / "session-token-usage"
-
-
 def _safe_session_id(session_id: str) -> str:
     if not isinstance(session_id, str) or not SESSION_ID_RE.fullmatch(session_id.strip()):
         raise ValueError("session id must be 1..128 safe characters")
     return session_id.strip()
-
-
 def _ledger_path(session_id: str, project: Path | None = None) -> Path:
     safe = _safe_session_id(session_id)
     # Avoid path separators; session ids are already constrained.
     return _state_dir(project) / f"{safe}.json"
-
-
 def record_model_id_enabled() -> bool: return os.environ.get(RECORD_MODEL_ID_ENV) == "1"
-
-
 def classify_model_tier(model_id: str | None = None, explicit_tier: str | None = None) -> str:
     if explicit_tier and explicit_tier in MODEL_TIERS and explicit_tier != "unknown": return explicit_tier
     m = str(model_id or "").strip().casefold()
@@ -87,27 +69,19 @@ def classify_model_tier(model_id: str | None = None, explicit_tier: str | None =
     for tier, keys in (("frontier", ("opus", "o1", "o3", "gpt-5", "pro")), ("strong", ("sonnet", "codex", "gpt-4o", "gemini-2.5", "gemini-2.0")), ("fast", ("haiku", "mini", "flash", "lite", "small")), ("local", ("local", "qwen", "llama", "ollama", "gemma", "deepseek-r1"))):
         if any(k in m for k in keys): return tier
     return "balanced" if "-" in m else "unknown"
-
-
 def normalize_input_tokens(raw_input: int, *, cache_read: int = 0, cache_write_5m: int = 0, cache_write_1h: int = 0, host: str = "", input_mode: str = "") -> int:
     mode = (input_mode or "").upper()
     tot = mode == "INPUT_IS_TOTAL" or (not mode and host.casefold() in INPUT_IS_TOTAL_HOSTS)
     v = max(0, int(raw_input))
     return max(0, v - max(0, int(cache_read)) - max(0, int(cache_write_5m)) - max(0, int(cache_write_1h))) if tot else v
-
-
 def compute_event_cost(*, channel: str, prompt_tokens: int, completion_tokens: int, cache_write_5m_tokens: int = 0, cache_write_1h_tokens: int = 0, cache_read_tokens: int = 0, reasoning_tokens: int = 0, model_tier: str = "unknown", input_usd_per_m: float | None = None, output_usd_per_m: float | None = None, subscription: bool = False) -> tuple[float | None, float | None]:
     if channel == "local" and input_usd_per_m is None and output_usd_per_m is None: return 0.0, 0.0
     rate = (input_usd_per_m, output_usd_per_m) if (input_usd_per_m is not None and output_usd_per_m is not None) else TIER_RATES_USD_PER_M.get(model_tier)
     if rate is None: return None, None
     shadow = round(((prompt_tokens + cache_write_5m_tokens * CACHE_WRITE_5M_MULT + cache_write_1h_tokens * CACHE_WRITE_1H_MULT + cache_read_tokens * CACHE_READ_MULT) * float(rate[0]) + (completion_tokens + reasoning_tokens) * float(rate[1])) / 1e6, 8)
     return (0.0 if subscription else shadow), shadow
-
-
 def _empty_ledger(session_id: str) -> dict[str, object]:
     return {"schemaVersion": SCHEMA_VERSION, "sessionId": session_id, "rev": 0, "synced_rev": 0, "events": [], "totals": {"localPromptTokens": 0, "localCompletionTokens": 0, "cloudPromptTokens": 0, "cloudCompletionTokens": 0, "cacheWrite5mTokens": 0, "cacheWrite1hTokens": 0, "cacheReadTokens": 0, "reasoningTokens": 0, "shadowCostUsd": 0.0, "costUsd": None}}
-
-
 def _load(session_id: str, project: Path | None = None) -> dict[str, object]:
     path = _ledger_path(session_id, project)
     if not path.is_file(): return _empty_ledger(_safe_session_id(session_id))
@@ -116,27 +90,19 @@ def _load(session_id: str, project: Path | None = None) -> dict[str, object]:
     if not isinstance(raw, dict) or raw.get("schemaVersion") not in (1, SCHEMA_VERSION): raise ValueError("session token ledger schema mismatch")
     if not isinstance(raw.get("events"), list): raise ValueError("session token ledger events must be a list")
     raw["schemaVersion"] = SCHEMA_VERSION; raw.setdefault("rev", 0); raw.setdefault("synced_rev", 0); return raw
-
-
 def _write(ledger: dict[str, object], project: Path | None = None) -> Path:
     session_id = str(ledger["sessionId"])
     path = _ledger_path(session_id, project)
     _atomic_io().atomic_write_json(path, ledger, indent=2, sort_keys=True)
     return path
-
-
 def _as_nonneg_int(value: object, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{field} must be an int")
     if value < 0 or value > MAX_TOKENS_PER_EVENT:
         raise ValueError(f"{field} out of range")
     return value
-
-
 _TC = ("promptTokens", "completionTokens", "cache_write_5m_tokens", "cache_write_1h_tokens", "cache_read_tokens", "reasoning_tokens")
 _TMAP = (("cache_write_5m_tokens", "cacheWrite5mTokens"), ("cache_write_1h_tokens", "cacheWrite1hTokens"), ("cache_read_tokens", "cacheReadTokens"), ("reasoning_tokens", "reasoningTokens"))
-
-
 def _recompute_totals(events: list[object]) -> dict[str, object]:
     t: dict[str, object] = {"localPromptTokens": 0, "localCompletionTokens": 0, "cloudPromptTokens": 0, "cloudCompletionTokens": 0, **{v: 0 for _, v in _TMAP}, "shadowCostUsd": 0.0, "costUsd": None}
     cs, hc = 0.0, False
@@ -150,8 +116,6 @@ def _recompute_totals(events: list[object]) -> dict[str, object]:
         if isinstance((sc := e.get("shadow_cost_usd")), (int, float)) and not isinstance(sc, bool): t["shadowCostUsd"] = round(float(t["shadowCostUsd"]) + float(sc), 8)
         if isinstance((cu := e.get("cost_usd")), (int, float)) and not isinstance(cu, bool): cs += float(cu); hc = True
     t["costUsd"] = round(cs, 8) if hc else None; return t
-
-
 def record(session_id: str, *, channel: str, prompt_tokens: int, completion_tokens: int, runtime_class: str = "unknown", ticket_key: str = "UNTRACKED", cache_write_5m_tokens: int = 0, cache_write_1h_tokens: int = 0, cache_read_tokens: int = 0, reasoning_tokens: int = 0, model_id: str | None = None, model_tier: str | None = None, subscription: bool = False, is_subagent: bool = False, input_usd_per_m: float | None = None, output_usd_per_m: float | None = None, dedupe_key: str = "", project: Path | None = None) -> dict[str, object]:
     if channel not in CHANNELS: raise ValueError("channel must be local or cloud")
     if runtime_class not in RUNTIME_CLASSES: raise ValueError("unsupported runtime class")
@@ -187,8 +151,6 @@ def record(session_id: str, *, channel: str, prompt_tokens: int, completion_toke
             _cs.request_sync(project)
         except Exception: pass
     return ledger
-
-
 def unsynced_ledgers(project: Path | None = None, *, limit: int = 500) -> list[dict[str, object]]:
     cap, folder, allow_mid, batch = max(1, min(int(limit), 500)), _state_dir(project), record_model_id_enabled(), []
     if not folder.is_dir(): return []
@@ -201,16 +163,12 @@ def unsynced_ledgers(project: Path | None = None, *, limit: int = 500) -> list[d
         batch.append({"sessionId": str(doc.get("sessionId") or path.stem), "schemaVersion": SCHEMA_VERSION, "rev": rev, "synced_rev": sy, "totals": doc.get("totals") or {}, "events": evs})
         if len(batch) >= cap: break
     return batch
-
-
 def mark_synced(session_id: str, synced_rev: int, *, project: Path | None = None) -> dict[str, object]:
     with _atomic_io().file_lock(_ledger_path(session_id, project)):
         ledger = _load(session_id, project)
         ledger["synced_rev"] = max(int(ledger.get("synced_rev") or 0), min(int(synced_rev), int(ledger.get("rev") or 0)))
         _write(ledger, project)
     return ledger
-
-
 def estimate_cost_usd(
     totals: dict[str, object],
     *,
@@ -222,7 +180,6 @@ def estimate_cost_usd(
     def _get(key: str) -> int:
         value = totals.get(key, 0)
         return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
     local_prompt = _get("localPromptTokens")
     local_completion = _get("localCompletionTokens")
     cloud_prompt = _get("cloudPromptTokens")
@@ -245,8 +202,6 @@ def estimate_cost_usd(
         "cloudOutputUsdPerMillion": cloud_output_usd_per_m,
         "localUsdPerMillion": local_usd_per_m,
     }
-
-
 def summarize(session_id: str, project: Path | None = None) -> dict[str, object]:
     """Return privacy-safe totals + cost estimate for Learning Session."""
     ledger = _load(session_id, project)
@@ -278,8 +233,6 @@ def summarize(session_id: str, project: Path | None = None) -> dict[str, object]
             "storesPaths": False,
         },
     }
-
-
 def format_retrospective(summary: dict[str, object]) -> str:
     """Short retrospective paragraph for the Learning Session user summary."""
     cost = summary.get("cost") if isinstance(summary.get("cost"), dict) else {}
@@ -300,24 +253,15 @@ def format_retrospective(summary: dict[str, object]) -> str:
         f"cloud={cloud_tokens} tokens (~${cloud_usd:.4f} ballpark), "
         f"combined~${total_usd:.4f}.{class_note}"
     )
-
-
-
 def receipt_enabled() -> bool:
     """True only when the opt-in tool receipt is explicitly requested."""
     return os.environ.get("CHAOS_ENGINE_RUN_RECEIPT") == "1"
-
-
 def _receipt_path(session_id: str, project: Path | None = None) -> Path:
     return _state_dir(project) / f"{_safe_session_id(session_id)}.tool-receipt.json"
-
-
 def _numeric_seconds(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value)
-
-
 def _load_receipt_tools(session_id: str, project: Path | None) -> dict[str, dict[str, object]]:
     path = _receipt_path(session_id, project)
     if not path.is_file():
@@ -338,8 +282,6 @@ def _load_receipt_tools(session_id: str, project: Path | None) -> dict[str, dict
             "totalSeconds": item.get("totalSeconds", "unknown"),
         }
     return found
-
-
 def _accumulate_tool(tools: dict[str, dict[str, object]], name: str, duration: float | None) -> None:
     current = tools.get(name)
     if current is None:
@@ -352,8 +294,6 @@ def _accumulate_tool(tools: dict[str, dict[str, object]], name: str, duration: f
         return
     previous = _numeric_seconds(current.get("totalSeconds"))
     current["totalSeconds"] = "unknown" if previous is None else previous + duration
-
-
 def _slowest_tool(tools: list[dict[str, object]]) -> str:
     best_name = "unknown"
     best_total: float | None = None
@@ -366,8 +306,6 @@ def _slowest_tool(tools: list[dict[str, object]]) -> str:
             best_total = total
             best_name = name
     return best_name
-
-
 def _unknown_tokens() -> dict[str, str]:
     return {
         "localPrompt": "unknown",
@@ -377,8 +315,6 @@ def _unknown_tokens() -> dict[str, str]:
         "cache": "unknown",
         "reasoning": "unknown",
     }
-
-
 def _tokens_and_cost(session_id: str, project: Path | None) -> tuple[dict[str, object], object]:
     path = _ledger_path(session_id, project)
     if not path.is_file():
@@ -410,8 +346,6 @@ def _tokens_and_cost(session_id: str, project: Path | None) -> tuple[dict[str, o
         }
     )
     return tokens, cost
-
-
 def _tree_root(module_file: Path) -> Path:
     """Harness tree that contains hooks/.
 
@@ -421,20 +355,15 @@ def _tree_root(module_file: Path) -> Path:
     if module_file.parent.name == "runtime":
         return module_file.parents[1]
     return module_file.parent
-
-
 def _elapsed_seconds(session_id: str) -> object:
     root = str(_tree_root(Path(__file__).resolve()))
     if root not in sys.path:
         sys.path.insert(0, root)
     import hooks.reflection as reflection
-
     value = reflection.session_elapsed_seconds(session_id)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return "unknown"
     return value
-
-
 def _receipt_payload(
     session_id: str, project: Path | None, tools: dict[str, dict[str, object]]
 ) -> dict[str, object]:
@@ -452,8 +381,6 @@ def _receipt_payload(
         "slowestTool": _slowest_tool(rows),
         "cost": cost,
     }
-
-
 def _write_receipt(payload: dict[str, object], project: Path | None) -> Path:
     path = _receipt_path(str(payload["sessionId"]), project)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -461,8 +388,6 @@ def _write_receipt(payload: dict[str, object], project: Path | None) -> Path:
     temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     temporary.replace(path)
     return path
-
-
 def note_tool_boundary(
     session_id: str,
     event_name: str,
@@ -493,8 +418,6 @@ def note_tool_boundary(
     tools = _load_receipt_tools(safe, project)
     _accumulate_tool(tools, recorded_name, _numeric_seconds(duration) if duration is not None else None)
     _write_receipt(_receipt_payload(safe, project, tools), project)
-
-
 def _render_receipt(payload: dict[str, object]) -> str:
     tokens = payload.get("tokens")
     token_map = tokens if isinstance(tokens, dict) else {}
@@ -527,8 +450,6 @@ def _render_receipt(payload: dict[str, object]) -> str:
                 f"{tool.get('name')} count={tool.get('count')} totalSeconds={tool.get('totalSeconds')}"
             )
     return "\n".join(lines) + "\n"
-
-
 def format_tool_receipt(session_id: str, *, project: Path | None = None) -> str:
     """Usage text for one persisted tool receipt. Missing file prints nothing."""
     path = _receipt_path(session_id, project)
@@ -538,8 +459,6 @@ def format_tool_receipt(session_id: str, *, project: Path | None = None) -> str:
     if not isinstance(payload, dict):
         return ""
     return _render_receipt(payload)
-
-
 def _receipt_section(directory: Path | None) -> str:
     folder = directory if directory is not None else _state_dir()
     if not folder.is_dir():
@@ -574,8 +493,6 @@ def _receipt_section(directory: Path | None) -> str:
     if not blocks:
         return ""
     return "\n".join(blocks) + "\n"
-
-
 SOFTWARE_WASTES = (
     "partially-done-work",
     "extra-processes",
@@ -585,18 +502,12 @@ SOFTWARE_WASTES = (
     "motion",
     "defects",
 )
-
-
 def _task_state_dir(project: Path | None = None) -> Path:
     root = project if project is not None else Path.cwd()
     return root / ".chaos-engine-state" / "task-routing-usage"
-
-
 def _task_ledger_path(task_id: str, project: Path | None = None) -> Path:
     safe = task_id.replace("/", "_").replace("\\", "_")
     return _task_state_dir(project) / f"{safe}.json"
-
-
 def record_task_usage(
     task_id: str,
     *,
@@ -682,8 +593,6 @@ def record_task_usage(
     tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(path)
     return record
-
-
 def format_task_usage_report(
     task_id: str | None = None,
     *,
@@ -795,8 +704,6 @@ def format_task_usage_report(
     for ca in cache_advisories:
         lines.append(f"  Cache advisory: {ca}")
     return "\n".join(lines) + "\n"
-
-
 def normalize_software_wastes(value: object) -> dict | str:
     """Tag or waive Poppendieck's seven software wastes. Unknown names are dropped."""
     if value is None or value == "unmeasured":
@@ -821,8 +728,6 @@ def normalize_software_wastes(value: object) -> dict | str:
         if key not in tagged:
             tagged.append(key)
     return {"tagged": tagged, "waived": waived}
-
-
 def feedback_receipt(value: object) -> dict | str:
     """Id, accepted, and at. Prompt and transcript text are not a receipt."""
     if not isinstance(value, dict):
@@ -832,8 +737,6 @@ def feedback_receipt(value: object) -> dict | str:
         if key in value:
             kept[key] = value[key]
     return kept or "unmeasured"
-
-
 def _digest_field(value: object) -> int | str:
     """A waste number, or unmeasured. Never a transcript."""
     if value is None or value == "unmeasured":
@@ -841,8 +744,6 @@ def _digest_field(value: object) -> int | str:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return "unmeasured"
     return value
-
-
 def waste_digest(
     *,
     token_waste: int | None = None,
@@ -869,8 +770,6 @@ def waste_digest(
         "cycleTimeSeconds": _digest_field(cycle_time_seconds),
         "source": source if source in {"unmeasured", "digest", "fixture"} else "unmeasured",
     }
-
-
 def fixture_scorecard() -> dict[str, object]:
     """Synthetic scorecard. Not a measured n>=5 campaign."""
     card = waste_digest(
@@ -886,8 +785,6 @@ def fixture_scorecard() -> dict[str, object]:
     )
     card["label"] = "fixture, not a measured n>=5 campaign"
     return card
-
-
 def _row_digests(document: dict) -> dict[str, object]:
     waste = document.get("waste") if isinstance(document.get("waste"), dict) else {}
     wip = document.get("wip") if isinstance(document.get("wip"), dict) else {}
@@ -916,8 +813,6 @@ def _row_digests(document: dict) -> dict[str, object]:
         raw_feedback = None
     digest["feedbackReceipt"] = feedback_receipt(raw_feedback) if raw_feedback is not None else "unmeasured"
     return digest
-
-
 def usage_rows(directory: Path | None = None) -> list[dict[str, object]]:
     """One row per recorded task ledger (#6414): tokens in and out plus ballpark cost."""
     folder = directory if directory is not None else _state_dir()
@@ -949,13 +844,9 @@ def usage_rows(directory: Path | None = None) -> list[dict[str, object]]:
             "feedbackReceipt": digests["feedbackReceipt"],
         })
     return rows
-
-
 def usage_json(directory: Path | None = None) -> str:
     """JSON passthrough of the usage rows."""
     return json.dumps(usage_rows(directory), sort_keys=True)
-
-
 def usage_table(directory: Path | None = None) -> str:
     """Markdown table for usage and repository artifact reports."""
     lines = [
@@ -974,8 +865,32 @@ def usage_table(directory: Path | None = None) -> str:
     if not extra:
         return text
     return text + extra
-
-
+TELEMETRY_RELPATH=Path(".chaos-engine-state/host-telemetry.json")
+def _f(v):
+ try:return x if(x:=None if v is None or isinstance(v,bool)else float(v))is not None and math.isfinite(x)else None
+ except(TypeError,ValueError):return None
+def _w06(p,s):
+ p=Path(p)
+ if p.is_symlink()or p.parent.is_symlink():raise ValueError("sym")
+ _atomic_io().atomic_write_text(p,s,fsync=False);return p
+def parse_statusline_payload(p,*,now=None):
+ cx,rc=p.get("context_window")or{},p.get("prompt_cache")or{};i,w,u=_f(cx.get("total_input_tokens"))or 0,_f(cx.get("context_window_size"))or 0,cx.get("current_usage")or{};cr,cw,ac=_f(u.get("cache_read_input_tokens"))or 0,_f(u.get("cache_creation_input_tokens"))or 0,_f(cx.get("used_percentage"));d=cr+cw+(_f(u.get("input_tokens",i))or 0);ht=round(cr/d,4)if d else _f(rc.get("hit_ratio"))
+ return{"schema_version":1,"updated_at":round(now or time.time(),3),"full_window_pct":round(i*100/w,2)if w>0 else None,"autocompact_used_pct":round(ac,2)if ac is not None else None,"prompt_cache":{"warm":bool(ht and ht>=.5 and cr>0),"hit_ratio":ht,"cache_write_tokens":int(cw),"last_miss_cause":str(rc.get("last_miss_cause")or"")[:80]or None}}
+def write_host_telemetry(wd,r):return _w06(Path(wd)/TELEMETRY_RELPATH,json.dumps(r,sort_keys=True)+"\n")
+def read_fresh_host_telemetry(wd,*,max_age_seconds=300.,now=None):
+ p=Path(wd)/TELEMETRY_RELPATH
+ if p.is_symlink()or p.parent.is_symlink():return None
+ try:r=json.loads(_atomic_io().read_regular_file(p,65536).decode())
+ except(OSError,ValueError):return None
+ return r if isinstance(r,dict)and(ts:=_f(r.get("updated_at")))is not None and 0<=(now or time.time())-ts<max_age_seconds else None
+def statusline_cli(wd,*,raw_stdin="",as_json=False):
+ # statusLine: exit 0 on bad JSON
+ r=None
+ try:
+  if raw_stdin.strip():r=parse_statusline_payload(json.loads(raw_stdin));write_host_telemetry(wd,r)
+  else:r=read_fresh_host_telemetry(wd)
+ except Exception:pass  # nosec B110
+ print(json.dumps(r or {}) if as_json else f"CE ctx={r['full_window_pct']} ac={r['autocompact_used_pct']}" if r else "CE ctx=?");return 0
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
@@ -985,7 +900,6 @@ def main(argv: list[str] | None = None) -> int:
         argv = ["usage"] + argv[1:]
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-
     rec = sub.add_parser("record", help="append a local or cloud usage event")
     rec.add_argument("--session-id", required=True)
     rec.add_argument("--channel", required=True, choices=sorted(CHANNELS))
@@ -997,26 +911,27 @@ def main(argv: list[str] | None = None) -> int:
         choices=sorted(RUNTIME_CLASSES),
         help="coarse runtime class (never a model id)",
     )
-
     summ = sub.add_parser("summarize", help="JSON totals + cost estimate")
     summ.add_argument("--session-id", required=True)
     summ.add_argument("--text", action="store_true", help="print retrospective text instead of JSON")
-
     usage_cmd = sub.add_parser("usage", help="Markdown table of task token usage (#6414)")
     usage_cmd.add_argument("--fixture", type=Path, default=None, help="directory of ledger JSON files")
     usage_cmd.add_argument("--json", action="store_true", help="print rows as JSON")
-
+    usage_cmd.add_argument("--statusline", action="store_true")
+    usage_cmd.add_argument("--project", type=Path, default=Path("."))
     report_cmd = sub.add_parser("report", help="Task routing usage report (REQ-14)")
     report_cmd.add_argument("--task", type=str, default=None, help="specific task ID to report")
     report_cmd.add_argument("--fixture", type=Path, default=None, help="directory of task-routing-usage JSON files")
     report_cmd.add_argument("--json", action="store_true", help="print rows as JSON")
-
     args = parser.parse_args(argv)
     try:
         if args.command == "report":
             print(format_task_usage_report(args.task, fixture_dir=args.fixture))
             return 0
         if args.command == "usage":
+            if args.statusline:
+                raw = sys.stdin.read() if not sys.stdin.isatty() else ""
+                return statusline_cli(args.project, raw_stdin=raw, as_json=args.json)
             print(usage_json(args.fixture) if args.json else usage_table(args.fixture).rstrip("\n"))
             return 0
         if args.command == "record":
@@ -1041,7 +956,5 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

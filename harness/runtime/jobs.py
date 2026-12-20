@@ -16,9 +16,7 @@ mtime or ``pgrep``. A live lease means nobody starts a second worker.
 State lives in ``$CHAOS_ENGINE_JOBS_DIR`` or ``./.chaos-engine-state/jobs/NAME``.
 Stdlib only; the same on every host.
 """
-
 from __future__ import annotations
-
 import argparse
 import contextlib
 import json
@@ -33,7 +31,6 @@ import time
 import uuid
 from pathlib import Path
 from typing import Iterator
-
 SCHEMA_VERSION = 1
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 DEFAULT_HEARTBEAT = 30.0
@@ -47,10 +44,7 @@ PART_SUFFIX = ".part"
 EXIT = {"live": 0, "done": 0, "stale": 3, "stalled": 3, "failed": 4, "stopped": 5, "absent": 6}
 STILL_LIVE = 7  # `wait` timed out while the job is live
 REFUSED = 3
-
-
 # ---------------------------------------------------------------- state files
-
 def jobs_root(root: str | os.PathLike | None = None) -> Path:
     if root:
         return Path(root)
@@ -65,36 +59,26 @@ def jobs_root(root: str | os.PathLike | None = None) -> Path:
         if (folder / ".chaos-engine").is_dir():
             return folder / ".chaos-engine-state" / "jobs"
     return here / ".chaos-engine-state" / "jobs"
-
-
 def job_dir(root: Path, name: str) -> Path:
     if not NAME_RE.match(name):
         raise ValueError(f"invalid job name {name!r}: use letters, digits, '.', '_' or '-'")
     return root / name
-
-
 def write_json(path: Path, payload: dict) -> None:
     """Atomic JSON write: a reader sees the old or the new lease, never half."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with atomic_output(path) as part:
         part.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def read_lease(directory: Path) -> dict | None:
     try:
         payload = json.loads((directory / "lease.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return payload if isinstance(payload, dict) else None
-
-
 def update_lease(directory: Path, **changes) -> dict:
     lease = read_lease(directory) or {}
     lease.update(changes)
     write_json(directory / "lease.json", lease)
     return lease
-
-
 @contextlib.contextmanager
 def atomic_output(path: str | os.PathLike) -> Iterator[Path]:
     """Yield ``<path>.part``; on success flush it and rename it over ``path``.
@@ -113,8 +97,6 @@ def atomic_output(path: str | os.PathLike) -> Iterator[Path]:
     finally:
         with contextlib.suppress(FileNotFoundError):
             part.unlink()
-
-
 def _create_lock(path: Path) -> bool:
     """Create the lock file exclusively; False when another holder has it."""
     try:
@@ -126,8 +108,6 @@ def _create_lock(path: Path) -> bool:
     finally:
         os.close(handle)
     return True
-
-
 @contextlib.contextmanager
 def start_lock(directory: Path, wait: float = 10.0) -> Iterator[None]:
     """Serialize start/resume/stop of one job (two watchdogs firing together)."""
@@ -147,16 +127,11 @@ def start_lock(directory: Path, wait: float = 10.0) -> Iterator[None]:
     finally:
         with contextlib.suppress(FileNotFoundError):
             path.unlink()
-
-
 # ------------------------------------------------------------------ processes
-
 _RUNTIME_DIR = str(Path(__file__).resolve().parent)
 if _RUNTIME_DIR not in sys.path:
     sys.path.insert(0, _RUNTIME_DIR)
 import proc_utils  # noqa: E402
-
-
 def _proc_marker(pid: int) -> str | None:
     """The job run id in a Linux process environment, or None when unreadable."""
     try:
@@ -167,12 +142,8 @@ def _proc_marker(pid: int) -> str | None:
         if item.startswith(RUN_ENV.encode() + b"="):
             return item.split(b"=", 1)[1].decode(errors="replace")
     return ""
-
-
 def _zombie(pid: int) -> bool:
     return proc_utils._posix_zombie(pid)
-
-
 def pid_alive(pid: object, run_id: str | None = None) -> bool:
     """True while ``pid`` runs; on Linux it must also carry ``run_id`` (PID reuse)."""
     if not isinstance(pid, int) or pid <= 0:
@@ -186,12 +157,8 @@ def pid_alive(pid: object, run_id: str | None = None) -> bool:
         if marker is not None and marker != run_id:
             return False
     return True
-
-
 def _windows_pid_alive(pid: int) -> bool:  # pragma: no cover - Windows only
     return proc_utils._windows_pid_alive(pid)
-
-
 def run_members(run_id: str) -> list[int]:
     """Every live process of one run, found by its inherited run id (Linux).
 
@@ -207,13 +174,9 @@ def run_members(run_id: str) -> list[int]:
             if _proc_marker(int(entry.name)) == run_id and not _zombie(int(entry.name)):
                 members.append(int(entry.name))
     return members
-
-
 def _terminate_tree(pid: int, *, pgid: int | None = None, force: bool = False) -> None:
     """Stop a job process tree. Windows has no killpg or SIGKILL."""
     proc_utils.terminate_process(pid, tree=True, pgid=pgid, timeout=0.0, force=force)
-
-
 def kill_run(lease: dict, grace: float = 5.0) -> list[int]:
     """Terminate every surviving process of the lease's run. Returns the PIDs hit."""
     run_id = str(lease.get("run_id") or "")
@@ -247,8 +210,6 @@ def kill_run(lease: dict, grace: float = 5.0) -> list[int]:
     if group_alive:
         _terminate_tree(group, pgid=group, force=True)
     return sorted(targets | ({group} if group_alive else set()))
-
-
 def clean_parts(part_dirs: list[str], cwd: str | None) -> list[str]:
     """Delete ``*.part`` orphans under the job's declared part dirs (worker is dead)."""
     removed = []
@@ -262,10 +223,7 @@ def clean_parts(part_dirs: list[str], cwd: str | None) -> list[str]:
                     part.unlink()
                     removed.append(str(part))
     return removed
-
-
 # ------------------------------------------------------------------- the lease
-
 def classify(lease: dict | None, now: float | None = None) -> str:
     """live | stale | stalled | done | failed | stopped | absent. Never reads a doc mtime."""
     if not lease:
@@ -284,8 +242,6 @@ def classify(lease: dict | None, now: float | None = None) -> str:
     if lease.get("host") not in (None, socket.gethostname()):
         return "live"  # another machine's worker: only its heartbeat can tell
     return "live" if pid_alive(pid, lease.get("run_id")) else "stale"
-
-
 def last_checkpoint(directory: Path) -> dict | None:
     try:
         lines = (directory / "checkpoint.jsonl").read_text(encoding="utf-8").splitlines()
@@ -297,8 +253,6 @@ def last_checkpoint(directory: Path) -> dict | None:
             if isinstance(item, dict):
                 return item
     return None
-
-
 def list_live_jobs(root: Path) -> list[dict]:
     """Metadata for jobs whose lease is live under ``root`` or ``$CHAOS_ENGINE_JOBS_DIR``.
 
@@ -337,8 +291,6 @@ def list_live_jobs(root: Path) -> list[dict]:
                 "command": str(command or ""),
             })
     return found
-
-
 def describe(name: str, directory: Path, now: float | None = None) -> dict:
     lease = read_lease(directory)
     now = time.time() if now is None else now
@@ -364,8 +316,6 @@ def describe(name: str, directory: Path, now: float | None = None) -> dict:
     if checkpoint:
         report["last_checkpoint"] = checkpoint
     return report
-
-
 def status_line(report: dict) -> str:
     parts = [f"job {report['job']}: {report['state']}"]
     if report.get("pid"):
@@ -381,10 +331,7 @@ def status_line(report: dict) -> str:
     if report.get("state") == "stalled" and report.get("stall_reason"):
         line += f" ({report['stall_reason']})"
     return line
-
-
 # ------------------------------------------------------------------ operations
-
 def _spawn_supervisor(root: Path, name: str, run_id: str, cwd: str, log: Path) -> subprocess.Popen:
     environment = dict(os.environ, **{RUN_ENV: run_id, NAME_ENV: name, ROOT_ENV: str(root)})
     options: dict = {}
@@ -397,8 +344,6 @@ def _spawn_supervisor(root: Path, name: str, run_id: str, cwd: str, log: Path) -
             [sys.executable, str(Path(__file__).resolve()), "--root", str(root), "_supervise", name],
             cwd=cwd, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=output, **options,
         )
-
-
 def take_over(directory: Path, lease: dict | None, part_dirs: list[str]) -> dict:
     """Clear a dead run: kill its survivors, then delete its .part orphans."""
     report = {"killed": [], "removed_parts": []}
@@ -409,8 +354,6 @@ def take_over(directory: Path, lease: dict | None, part_dirs: list[str]) -> dict
     else:
         report["removed_parts"] = clean_parts(part_dirs, None)
     return report
-
-
 def launch(root: Path, name: str, command: list[str], *, cwd: str, heartbeat: float, stale: float | None,
            part_dirs: list[str], max_runs: int, runs: int, idle_timeout: float | None = None,
            watch_logs: list[str] | None = None) -> dict:
@@ -442,8 +385,6 @@ def launch(root: Path, name: str, command: list[str], *, cwd: str, heartbeat: fl
             and supervisor.poll() is not None:
         current = update_lease(directory, state="failed", exit_code=supervisor.returncode, ended_at=time.time())
     return current
-
-
 def start(root: Path, name: str, command: list[str], *, cwd: str | None = None,
           heartbeat: float = DEFAULT_HEARTBEAT, stale: float | None = None,
           part_dirs: list[str] | None = None, max_runs: int = DEFAULT_MAX_RUNS,
@@ -464,8 +405,6 @@ def start(root: Path, name: str, command: list[str], *, cwd: str | None = None,
                        max_runs=max_runs, runs=1, idle_timeout=idle_timeout,
                        watch_logs=list(watch_logs or []))
     return 0, _started_text(name, lease, state, cleanup)
-
-
 def resume(root: Path, name: str, *, force: bool = False) -> tuple[int, str]:
     """Watchdog entry point: never starts a second worker."""
     directory = job_dir(root, name)
@@ -491,8 +430,6 @@ def resume(root: Path, name: str, *, force: bool = False) -> tuple[int, str]:
                        idle_timeout=lease.get("idle_timeout_s"),
                        watch_logs=list(lease.get("watch_logs") or []))
     return 0, _started_text(name, lease, state, cleanup)
-
-
 def _started_text(name: str, lease: dict, previous: str, cleanup: dict) -> str:
     text = f"job {name}: started pid {lease.get('pid')} (run {lease.get('runs')}, log {lease.get('log')})"
     if previous not in {"absent"}:
@@ -502,8 +439,6 @@ def _started_text(name: str, lease: dict, previous: str, cleanup: dict) -> str:
     if cleanup.get("removed_parts"):
         text += f"; removed {len(cleanup['removed_parts'])} .part orphan(s)"
     return text
-
-
 def stop(root: Path, name: str) -> tuple[int, str]:
     directory = job_dir(root, name)
     with start_lock(directory):
@@ -520,8 +455,6 @@ def stop(root: Path, name: str) -> tuple[int, str]:
         if (read_lease(directory) or {}).get("run_id") == lease.get("run_id"):
             update_lease(directory, state="stopped")
     return 0, f"job {name}: stopped (killed {killed})"
-
-
 def log_tail(report: dict, lines: int) -> list[str]:
     log = report.get("log")
     if not lines or not log or not Path(log).is_file():
@@ -531,8 +464,6 @@ def log_tail(report: dict, lines: int) -> list[str]:
         handle.seek(max(handle.tell() - 64 * 1024, 0))
         text = handle.read().decode("utf-8", "replace")
     return text.splitlines()[-lines:]
-
-
 def wait(root: Path, name: str, timeout: float, tail: int, poll: float = 2.0) -> tuple[int, str]:
     """Block until the job is not live (or the timeout passes); one compact report instead of polling."""
     directory = job_dir(root, name)
@@ -545,8 +476,6 @@ def wait(root: Path, name: str, timeout: float, tail: int, poll: float = 2.0) ->
         time.sleep(min(poll, remaining))
     code = STILL_LIVE if report["state"] == "live" else EXIT[report["state"]]
     return code, "\n".join([status_line(report), *log_tail(report, tail)])
-
-
 def checkpoint(root: Path, name: str, step: str, note: str = "", check: bool = False) -> tuple[int, str]:
     """Append a finished step, or with ``check`` exit 0 only if it is recorded."""
     directory = job_dir(root, name)
@@ -568,8 +497,6 @@ def checkpoint(root: Path, name: str, step: str, note: str = "", check: bool = F
         handle.flush()
         os.fsync(handle.fileno())
     return 0, ""
-
-
 def _activity_signature(directory: Path, lease: dict[str, object]) -> tuple[tuple[str, int, int], ...]:
     """Size and mtime of output.log, checkpoint.jsonl, and each watched log."""
     cwd = Path(str(lease.get("cwd") or "."))
@@ -586,8 +513,6 @@ def _activity_signature(directory: Path, lease: dict[str, object]) -> tuple[tupl
         else:
             signature.append((str(path), stat.st_size, stat.st_mtime_ns))
     return tuple(signature)
-
-
 def _proc_command(pid: int) -> str:
     try:
         raw = Path(f"/proc/{pid}/cmdline").read_bytes()
@@ -600,8 +525,6 @@ def _proc_command(pid: int) -> str:
         return Path(f"/proc/{pid}/comm").read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
         return ""
-
-
 def capture_process_tree(child_pid: int, run_id: str) -> list[dict[str, object]]:
     """Live child plus run members. ``cmd`` comes from /proc when that directory exists."""
     ordered: list[int] = []
@@ -620,8 +543,6 @@ def capture_process_tree(child_pid: int, run_id: str) -> list[dict[str, object]]
             entry["cmd"] = cmd
         tree.append(entry)
     return tree
-
-
 def supervise(root: Path, name: str) -> int:
     """Detached supervisor: run the command, heartbeat the lease, record the end."""
     directory = job_dir(root, name)
@@ -641,7 +562,6 @@ def supervise(root: Path, name: str) -> int:
         update_lease(directory, pid=os.getpid(), state="failed", exit_code=127, ended_at=time.time())
         return 1
     stopping = {"flag": False}
-
     def on_term(_signum, _frame):
         stopping["flag"] = True
         _terminate_tree(
@@ -649,7 +569,6 @@ def supervise(root: Path, name: str) -> int:
             pgid=None if os.name == "nt" else child.pid,
             force=False,
         )
-
     with contextlib.suppress(ValueError, OSError):
         signal.signal(getattr(signal, "SIGTERM", 15), on_term)
     update_lease(directory, pid=os.getpid(), child_pid=child.pid, pgid=child.pid, heartbeat_at=time.time())
@@ -699,10 +618,7 @@ def supervise(root: Path, name: str) -> int:
             "done" if code == 0 else "failed")
         update_lease(directory, state=state, exit_code=code, ended_at=time.time(), heartbeat_at=time.time())
     return 0
-
-
 # ------------------------------------------------------------------------- CLI
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tool.py job", description="Durable jobs that outlive the agent session.")
     parser.add_argument("--root", help=f"state dir (default ${ROOT_ENV} or ./.chaos-engine-state/jobs)")
@@ -739,8 +655,6 @@ def build_parser() -> argparse.ArgumentParser:
     hidden = commands.add_parser("_supervise")
     hidden.add_argument("name")
     return parser
-
-
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     command: list[str] = []
@@ -776,7 +690,5 @@ def main(argv: list[str] | None = None) -> int:
     if text:
         print(text, file=sys.stderr if code not in (0,) and arguments.action != "resume" else sys.stdout)
     return code
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

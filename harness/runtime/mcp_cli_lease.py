@@ -1,14 +1,10 @@
 """Opt-in per-server lease. Loopback only. The process exits at idle timeout."""
-
 from __future__ import annotations
-
 import sys
 from pathlib import Path
-
 _HARNESS = Path(__file__).resolve().parents[1]
 if str(_HARNESS) not in sys.path:
     sys.path.insert(0, str(_HARNESS))
-
 import contextlib
 import errno
 import hashlib
@@ -37,7 +33,6 @@ from runtime.mcp_cli_config import (
     validate_tool_selectors,
 )
 from runtime.mcp_cli_transport import McpHttpAuthError, open_client
-
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
 BROKER_DEFAULT_TTL = 3600
 BROKER_TOOLS_CACHE_TTL = 60.0
@@ -46,19 +41,13 @@ MAX_BROKER_THREADS = 32
 _ASCII_DIGITS = re.compile(r"^[0-9]+$")
 _SENSITIVE_ARG_RE = re.compile(r"(?i)(token|secret|password|authorization|api[_-]?key|cookie|credential)")
 _STRIP_ENV_RE = re.compile(r"(?i)(token|secret|password|api[_-]?key|authorization|cookie|credential)")
-
-
 def session_dir(project: Path) -> Path:
     return user_paths.workspace_state_dir(Path(project)) / "mcp-sessions"
-
-
 def _same_dir(a: Path, b: Path) -> bool:
     try:
         return a.resolve() == b.resolve()
     except OSError:
         return a == b
-
-
 def _legacy_session_dir(project: Path) -> Path | None:
     root = Path(project)
     state_root = root / ".chaos-engine-state"
@@ -71,8 +60,6 @@ def _legacy_session_dir(project: Path) -> Path | None:
     except OSError:
         return None
     return legacy
-
-
 def _trusted_legacy_lease(path: Path) -> dict | None:
     if path.is_symlink():
         return None
@@ -86,8 +73,6 @@ def _trusted_legacy_lease(path: Path) -> dict | None:
     if not data or not str(data.get("pid_start_token") or "").strip():
         return None
     return data
-
-
 def _read_lease_with_fallback(project: Path, name: str) -> tuple[Path, dict | None]:
     primary = lease_path(project, name)
     data = _read_lease(primary)
@@ -100,28 +85,20 @@ def _read_lease_with_fallback(project: Path, name: str) -> tuple[Path, dict | No
         if data is not None:
             return legacy, data
     return primary, None
-
-
 def lease_path(project: Path, name: str) -> Path:
     safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in name)
     return session_dir(project) / f"{safe}.json"
-
-
 def _ensure_session_dir(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
         with contextlib.suppress(OSError):
             os.chmod(path, 0o700)
-
-
 def _write_lease(path: Path, payload: dict) -> None:
     _ensure_session_dir(path.parent)
     atomic_io.atomic_write_json(path, payload, indent=None)
     if os.name != "nt":
         with contextlib.suppress(OSError):
             os.chmod(path, 0o600)
-
-
 def _pid_alive(pid: object, expected_token: str = "") -> bool:
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         return False
@@ -132,12 +109,8 @@ def _pid_alive(pid: object, expected_token: str = "") -> bool:
         if current != expected_token:
             return False
     return True
-
-
 def _lease_alive(lease: dict) -> bool:
     return _pid_alive(lease.get("pid"), str(lease.get("pid_start_token") or ""))
-
-
 def _lock_owner_stale(lock_path: Path, stale_sec: float) -> bool:
     try:
         raw = lock_path.read_text(encoding="utf-8").strip()
@@ -148,8 +121,6 @@ def _lock_owner_stale(lock_path: Path, stale_sec: float) -> bool:
     if _ASCII_DIGITS.fullmatch(pid_txt):
         return not _pid_alive(int(pid_txt), tok)
     return age >= max(2.0, min(stale_sec, 30.0))
-
-
 def _acquire_spawn_lock(lock_path: Path, stale_sec: float) -> int | None:
     _ensure_session_dir(lock_path.parent)
     for _ in range(2):
@@ -174,8 +145,6 @@ def _acquire_spawn_lock(lock_path: Path, stale_sec: float) -> int | None:
             raise
         return fd
     return None
-
-
 def _release_spawn_lock(fd: int, lock_path: Path) -> None:
     with contextlib.suppress(OSError):
         os.close(fd)
@@ -188,8 +157,6 @@ def _release_spawn_lock(fd: int, lock_path: Path) -> None:
     if pid_txt == str(os.getpid()) and (not tok or not my_tok or tok == my_tok):
         with contextlib.suppress(OSError):
             lock_path.unlink(missing_ok=True)
-
-
 def _read_lease(path: Path) -> dict | None:
     if not path.is_file():
         return None
@@ -198,8 +165,6 @@ def _read_lease(path: Path) -> dict | None:
     except (OSError, json.JSONDecodeError):
         return None
     return data if isinstance(data, dict) else None
-
-
 def serve_lease(project: Path, name: str) -> int:
     servers = load_merged_servers(project)
     entry = servers.get(name)
@@ -219,7 +184,6 @@ def serve_lease(project: Path, name: str) -> int:
     state = {"last": time.monotonic()}
     call_lock = threading.Lock()
     path = lease_path(project, name)
-
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
             if not host_allowed(self.headers.get("Host", ""), entry):
@@ -284,7 +248,6 @@ def serve_lease(project: Path, name: str) -> int:
                     self._reply(error.status_code, {"ok": False, "error": str(error), "http_status": error.status_code})
                 except Exception as error:  # noqa: BLE001 - returned to the caller, not logged
                     self._reply(500, {"ok": False, "error": str(error)})
-
         def _reply(self, code: int, payload: dict) -> None:
             raw = json.dumps(payload).encode("utf-8")
             self.send_response(code)
@@ -292,10 +255,8 @@ def serve_lease(project: Path, name: str) -> int:
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-
         def log_message(self, fmt: str, *args) -> None:
             return None
-
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     port = server.server_address[1]
     _write_lease(
@@ -310,14 +271,12 @@ def serve_lease(project: Path, name: str) -> int:
             "idle_timeout_sec": idle,
         },
     )
-
     def watchdog() -> None:
         while True:
             time.sleep(0.2)
             if time.monotonic() - state["last"] >= idle:
                 server.shutdown()
                 return
-
     threading.Thread(target=watchdog, daemon=True).start()
     try:
         server.serve_forever()
@@ -328,8 +287,6 @@ def serve_lease(project: Path, name: str) -> int:
         if isinstance(current, dict) and current.get("pid") == os.getpid() and current.get("token") == token:
             path.unlink(missing_ok=True)
     return 0
-
-
 def _dispatch(client, body: dict, entry: dict):
     method = body.get("method")
     params = body.get("params") or {}
@@ -343,8 +300,6 @@ def _dispatch(client, body: dict, entry: dict):
     if method == "resources/list":
         return client.list_resources()
     raise RuntimeError(f"unsupported lease method {method}")
-
-
 def _post(lease: dict, body: dict, timeout: float) -> dict:
     request = urllib.request.Request(
         f"http://127.0.0.1:{int(lease['port'])}/",
@@ -354,11 +309,8 @@ def _post(lease: dict, body: dict, timeout: float) -> dict:
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
         return json.loads(response.read().decode("utf-8"))
-
-
 def _spawn(project: Path, name: str) -> None:
     import subprocess
-
     command = [sys.executable, str(Path(__file__).resolve()), "--serve-lease", name, "--project", str(project)]
     kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if os.name == "nt":
@@ -367,14 +319,10 @@ def _spawn(project: Path, name: str) -> None:
     else:
         kwargs["start_new_session"] = True
     subprocess.Popen(command, **kwargs)  # nosec B603
-
-
 def _is_timeout_error(exc: BaseException) -> bool:
     if isinstance(exc, (TimeoutError, socket.timeout)):
         return True
     return isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, (TimeoutError, socket.timeout))
-
-
 def _http_error_detail(exc: urllib.error.HTTPError, fallback: str) -> str:
     try:
         raw = exc.read(4096).decode("utf-8", "replace")
@@ -389,8 +337,6 @@ def _http_error_detail(exc: urllib.error.HTTPError, fallback: str) -> str:
         with contextlib.suppress(Exception):
             exc.close()
     return fallback
-
-
 def _is_connect_failure(exc: Exception) -> bool:
     if isinstance(exc, urllib.error.URLError):
         reason = exc.reason
@@ -399,8 +345,6 @@ def _is_connect_failure(exc: Exception) -> bool:
         if isinstance(reason, OSError) and reason.errno in {errno.ECONNREFUSED, errno.ECONNRESET}:
             return True
     return isinstance(exc, (ConnectionRefusedError, ConnectionResetError))
-
-
 def call_via_lease(project: Path, name: str, entry: dict, method: str, params: dict):
     project = Path(project)
     path = lease_path(project, name)
@@ -484,8 +428,6 @@ def call_via_lease(project: Path, name: str, entry: dict, method: str, params: d
     finally:
         if lock_fd is not None:
             _release_spawn_lock(lock_fd, lock_path)
-
-
 def lease_status(project: Path) -> list[dict]:
     primary = session_dir(project)
     legacy = _legacy_session_dir(project)
@@ -516,8 +458,6 @@ def lease_status(project: Path) -> list[dict]:
                 }
             )
     return rows
-
-
 def stop_lease(project: Path, name: str) -> bool:
     primary = session_dir(project)
     legacy = _legacy_session_dir(project)
@@ -559,34 +499,20 @@ def stop_lease(project: Path, name: str) -> bool:
     if name == "--all":
         stopped = stop_broker(project) or stopped
     return stopped
-
-
 def canonical_args_json(arguments: dict | None) -> str:
     return json.dumps(arguments or {}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
 def canonical_args_sha256(arguments: dict | None) -> str:
     return hashlib.sha256(canonical_args_json(arguments).encode("utf-8")).hexdigest()
-
-
 def _redact_obj(obj):
     if isinstance(obj, dict): return {k: ("[REDACTED]" if _SENSITIVE_ARG_RE.search(str(k)) else _redact_obj(v)) for k, v in obj.items()}
     return [_redact_obj(v) for v in obj] if isinstance(obj, list) else obj
-
-
 def redact_args_preview(arguments: dict | None, limit: int = 240) -> str:
     t = json.dumps(_redact_obj(arguments or {}), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return t if len(t) <= limit else t[: max(0, limit - 3)] + "..."
-
-
 def build_approval_envelope(server: str, tool: str, arguments: dict | None) -> dict:
     return {"server": server, "tool": tool, "args_sha256": canonical_args_sha256(arguments), "args_preview": redact_args_preview(arguments)}
-
-
 def _broker_state_path(project: Path) -> Path:
     return session_dir(project) / ".broker.json"
-
-
 def _broker_sock_path() -> str:
     if os.name == "nt" or not hasattr(socket, "AF_UNIX"): return ""
     uid = os.getuid() if hasattr(os, "getuid") else 0
@@ -607,8 +533,6 @@ def _broker_sock_path() -> str:
     if os.name == "posix" and (stat.S_IMODE(st.st_mode) & 0o077) != 0:
         raise PermissionError(f"unsafe broker socket dir mode {oct(stat.S_IMODE(st.st_mode))}: {base}")
     return str(base / f"broker-{secrets.token_hex(6)}.sock")
-
-
 def evaluate_broker_policy(entry: dict, server: str, tool: str, arguments: dict, *, tools: list[dict] | None = None, approved_digests: set[tuple[str, str]] | None = None, denied_digests: set[tuple[str, str]] | None = None) -> dict | None:
     """Enforce selectors, role split, sticky-deny & canonical arg-digest HITL fencing."""
     digest = canonical_args_sha256(arguments)
@@ -628,8 +552,6 @@ def evaluate_broker_policy(entry: dict, server: str, tool: str, arguments: dict,
     if needs and not (approved_digests and (tool, digest) in approved_digests):
         return {"approval_required": True, **build_approval_envelope(server, tool, arguments)}
     return None
-
-
 def _recv_line(conn: socket.socket, timeout: float = 30.0) -> bytes:
     deadline = time.monotonic() + max(0.05, float(timeout))
     chunks: list[bytes] = []
@@ -648,11 +570,8 @@ def _recv_line(conn: socket.socket, timeout: float = 30.0) -> bytes:
     if total > MAX_REQUEST_BYTES:
         raise ValueError("broker message exceeds size limit")
     return b"".join(chunks)
-
-
 class McpBroker:
     """Turn-scoped secretless UNIX/loopback MCP capability broker (zero Node/NATS)."""
-
     def __init__(self, project: Path, *, ttl: int = BROKER_DEFAULT_TTL, approved_digests: set[tuple[str, str]] | None = None, denied_digests: set[tuple[str, str]] | None = None, dispatch_fn=None, list_tools_fn=None, tools_ttl: float = BROKER_TOOLS_CACHE_TTL) -> None:
         self.project, self.token, self.ttl = Path(project), secrets.token_hex(32), max(1, int(ttl))
         self.expires_at, self.approved_digests, self.denied_digests = time.monotonic() + self.ttl, set(approved_digests or ()), set(denied_digests or ())
@@ -674,12 +593,10 @@ class McpBroker:
         self._srv.listen(16); self._srv.settimeout(0.2)
         self._thread = threading.Thread(target=self._serve, daemon=True); self._thread.start()
         _write_lease(_broker_state_path(self.project), {"pid": os.getpid(), "pid_start_token": proc_utils.pid_start_token(os.getpid()), "endpoint": self.endpoint, "token": self.token, "expires_wall": time.time() + self.ttl})
-
     def child_env(self, base_env: dict[str, str] | None = None) -> dict[str, str]:
         clean = {k: v for k, v in (os.environ if base_env is None else base_env).items() if not _STRIP_ENV_RE.search(k)}
         clean.update({"CHAOS_MCP_BROKER_SOCK": self.endpoint, "CHAOS_MCP_BROKER_TOKEN": self.token})
         return clean
-
     def _fetch_authoritative_tools(self, server: str, entry: dict) -> list[dict]:
         raw_entry = json.dumps(entry, sort_keys=True, separators=(",", ":"))
         env_fp = {k: os.environ.get(k) for k in sorted(set(ENV_RE.findall(raw_entry)))}
@@ -715,7 +632,6 @@ class McpBroker:
                     self._tools_cache.pop(next(iter(self._tools_cache)))
                 self._tools_cache[ck] = (time.monotonic() + self._tools_ttl, tools)
         return tools
-
     def _serve(self) -> None:
         while not self._stop.is_set() and time.monotonic() < self.expires_at:
             try: conn, _ = self._srv.accept()
@@ -729,10 +645,8 @@ class McpBroker:
                 finally: self._conn_sem.release()
             threading.Thread(target=_run_conn, daemon=True).start()
         self._cleanup_files()
-
     def _send(self, conn: socket.socket, payload: dict) -> None:
         conn.sendall((json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8"))
-
     def _handle(self, conn: socket.socket) -> None:
         with conn:
             try: req = json.loads(_recv_line(conn, timeout=30.0).decode("utf-8"))
@@ -779,21 +693,17 @@ class McpBroker:
             except PermissionError as exc: self._send(conn, {"ok": False, "code": 403, "error": str(exc)})
             except McpHttpAuthError as exc: self._send(conn, {"ok": False, "code": exc.status_code, "error": str(exc)})
             except Exception as exc: self._send(conn, {"ok": False, "code": 500, "error": str(exc)})  # noqa: BLE001
-
     def _cleanup_files(self) -> None:
         if self._sock_file:
             with contextlib.suppress(OSError): Path(self._sock_file).unlink(missing_ok=True)
         sp = _broker_state_path(self.project)
         cur = _read_lease(sp)
         if isinstance(cur, dict) and cur.get("token") == self.token: sp.unlink(missing_ok=True)
-
     def close(self) -> None:
         if self._closed: return
         self._closed = True; self._stop.set()
         with contextlib.suppress(OSError): self._srv.close()
         self._thread.join(timeout=2.0); self._cleanup_files()
-
-
 def broker_call(server: str, tool: str, arguments: dict | None = None, *, sock: str | None = None, token: str | None = None, timeout: float = 30.0, method: str = "tools/call"):
     ep = sock if sock is not None else os.environ.get("CHAOS_MCP_BROKER_SOCK", "")
     tok = token if token is not None else os.environ.get("CHAOS_MCP_BROKER_TOKEN", "")
@@ -816,16 +726,12 @@ def broker_call(server: str, tool: str, arguments: dict | None = None, *, sock: 
         if resp.get("approval"): exc.approval = resp["approval"]  # type: ignore[attr-defined]
         raise exc
     raise RuntimeError(err)
-
-
 def broker_status(project: Path) -> dict | None:
     rec = _read_lease(_broker_state_path(project))
     if not rec: return None
     if not _lease_alive(rec) or time.time() >= float(rec.get("expires_wall") or 0):
         _broker_state_path(project).unlink(missing_ok=True); return None
     return {"pid": rec.get("pid"), "endpoint": rec.get("endpoint"), "expires_wall": rec.get("expires_wall")}
-
-
 def stop_broker(project: Path) -> bool:
     sp = _broker_state_path(project); rec = _read_lease(sp)
     if not rec: return False
@@ -834,16 +740,12 @@ def stop_broker(project: Path) -> bool:
         pid = rec.get("pid")
         if isinstance(pid, int) and _lease_alive(rec): proc_utils.terminate_process(pid, tree=True, timeout=0.5)
     sp.unlink(missing_ok=True); return True
-
-
 def serve_broker(project: Path, ttl: int = BROKER_DEFAULT_TTL) -> int:
     b = McpBroker(project, ttl=ttl)
     try:
         while not b._stop.is_set() and time.monotonic() < b.expires_at: time.sleep(0.2)
     finally: b.close()
     return 0
-
-
 def main(argv: list[str]) -> int:
     if len(argv) >= 4 and argv[0] == "--serve-lease":
         name = argv[1]
@@ -854,7 +756,5 @@ def main(argv: list[str]) -> int:
         ttl = int(argv[3]) if len(argv) >= 4 else BROKER_DEFAULT_TTL
         return serve_broker(Path(argv[2]), ttl=ttl)
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

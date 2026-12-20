@@ -1,13 +1,9 @@
 """Append-only task progress log."""
 from __future__ import annotations
-
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-
 ENV_LOG = "CHAOS_PROGRESS_LOG"
-
-
 def resolve_log_path(
     task: str,
     *,
@@ -26,8 +22,6 @@ def resolve_log_path(
         base = Path(configured) if configured else Path.cwd() / "checkpoints"
     safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in task.strip()) or "task"
     return base / f"{safe}-progress.md"
-
-
 def append_step(
     task: str,
     step: str,

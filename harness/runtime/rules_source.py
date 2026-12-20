@@ -3,18 +3,14 @@
 Policy prose stays in hosts.instruction_block(). This module checks that the
 generated files still share that sentence. It does not write host files.
 """
-
 from __future__ import annotations
-
 import re
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
-
 _DIR = str(Path(__file__).resolve().parent)
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
-
 GENERATED_ENTRY_FILES = (
     "AGENTS.md",
     "CLAUDE.md",
@@ -34,17 +30,12 @@ MECHANICAL_FILES = frozenset({
 })
 _POLICY_SENTENCE = "Before every task, follow the canonical"
 _LIST_LINE = re.compile(r"- `([^`]+)`")
-
-
 def router_skill_path() -> str:
     """The installed router path named by the canonical sentence."""
     return ".chaos-engine/skills/chaos-engine/SKILL.md"
-
-
 def entry_writers() -> dict[str, Callable[[], str]]:
     """Generators for the published set. Values call hosts; they do not restate policy."""
     import hosts
-
     return {
         "AGENTS.md": hosts.instruction_block,
         "CLAUDE.md": lambda: hosts.claude_pointer_bytes().decode("utf-8"),
@@ -54,14 +45,10 @@ def entry_writers() -> dict[str, Callable[[], str]]:
         ".codex/hooks.json": lambda: hosts.lifecycle_hooks_document("codex").decode("utf-8"),
         ".grok/hooks/lifecycle.json": lambda: hosts.lifecycle_hooks_document("grok").decode("utf-8"),
     }
-
-
 def generated_entry_bodies() -> dict[str, str]:
     """Fresh bodies for every published entry file."""
     writers = entry_writers()
     return {name: writers[name]() for name in GENERATED_ENTRY_FILES if name in writers}
-
-
 def documented_generated_set(path: Path) -> tuple[str, ...]:
     """Paths listed under the Generated set heading, in order."""
     found: list[str] = []
@@ -78,14 +65,10 @@ def documented_generated_set(path: Path) -> tuple[str, ...]:
         if match:
             found.append(match.group(1))
     return tuple(found)
-
-
 def unlisted_entry_files(paths: Iterable[str]) -> list[str]:
     """Entry paths that are not in the published generated set."""
     known = set(GENERATED_ENTRY_FILES)
     return sorted(path for path in paths if path not in known)
-
-
 def checkout_root() -> Path:
     """Repo root for a flat runtime/ tree or a harness/runtime/ tree."""
     here = Path(__file__).resolve()
@@ -93,8 +76,6 @@ def checkout_root() -> Path:
         if (parent / "AGENTS.md").is_file() and (parent / "tests").is_dir():
             return parent
     return here.parents[1]
-
-
 def policy_drift(files: dict[str, str] | None = None) -> list[str]:
     """Differences from the one live policy sentence.
 
@@ -106,7 +87,6 @@ def policy_drift(files: dict[str, str] | None = None) -> list[str]:
     entry files count only when that path exists on disk.
     """
     import hosts
-
     supplied = files is not None
     if files is None:
         root = checkout_root()

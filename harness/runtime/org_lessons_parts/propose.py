@@ -1,14 +1,11 @@
 """Propose a lesson as PR/MR + dedup (REQ-4/5/6/7). No --force / no --skip-redaction."""
-
 from __future__ import annotations
-
 import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
-
 from runtime.org_lessons_parts import hub_git
 from runtime.org_lessons_parts.config import HubConfig, contribute_allowed
 from runtime.org_lessons_parts.constants import (
@@ -24,28 +21,17 @@ from runtime.org_lessons_parts.schema import (
     split_frontmatter,
     validate_lesson_text,
 )
-
 CONFIRMATION_EVIDENCE = {"kind": "review", "summary": "Confirmed by an independent proposal; confirmations incremented."}
-
-
 def _state(project: Path, name: str) -> Path:
     return Path(project) / ".chaos-engine-state" / "org-hub" / name
-
-
 def outbox_dir(project: Path) -> Path:
     return _state(project, OUTBOX_STATE)
-
-
 def quarantine_dir(project: Path) -> Path:
     return _state(project, QUARANTINE_STATE)
-
-
 def _load_lesson_from_file(path: Path) -> tuple[dict[str, Any], str, str]:
     text = path.read_text(encoding="utf-8")
     errors, fields, body = validate_lesson_text(text)
     return fields, body, text
-
-
 def _quarantine(project: Path, lesson_text: str, findings: list[str], *, name: str) -> Path:
     dest = quarantine_dir(project)
     dest.mkdir(parents=True, exist_ok=True)
@@ -55,8 +41,6 @@ def _quarantine(project: Path, lesson_text: str, findings: list[str], *, name: s
     meta = dest / f"{safe_name}.json"
     meta.write_text(json.dumps({"categories": findings}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return target
-
-
 def _outbox_write(project: Path, lesson_id_value: str, lesson_text: str, *, status: str = "ready") -> Path:
     dest = outbox_dir(project)
     dest.mkdir(parents=True, exist_ok=True)
@@ -65,8 +49,6 @@ def _outbox_write(project: Path, lesson_id_value: str, lesson_text: str, *, stat
     meta = dest / f"{lesson_id_value}.json"
     meta.write_text(json.dumps({"status": status}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return target
-
-
 def _hub_lessons(cache: Path, ref: str) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     lessons_dir = cache / "lessons"
@@ -93,19 +75,14 @@ def _hub_lessons(cache: Path, ref: str) -> list[dict[str, Any]]:
             if fields.get("id"):
                 found.append(fields)
     return found
-
-
 def _last_synced_pack(project: Path, hub_id: str) -> list[dict[str, Any]]:
     from runtime import user_overlay
-
     pack_path = user_overlay.project_overlay(Path(project)) / "org-lessons" / hub_id / "PACK.json"
     try:
         document = json.loads(pack_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         return []
     return document.get("active") if isinstance(document.get("active"), list) else []
-
-
 def _dedup(
     project: Path,
     cfg: HubConfig,
@@ -122,7 +99,6 @@ def _dedup(
         candidates.extend(_hub_lessons(cache, ref))
     # last synced pack
     from runtime import user_overlay
-
     synced_root = user_overlay.project_overlay(Path(project)) / "org-lessons" / cfg.hubId / "lessons"
     if synced_root.is_dir():
         for path in synced_root.glob("*.md"):
@@ -146,8 +122,6 @@ def _dedup(
     if lesson_id_value in pack_ids:
         return "exact-id", {**lesson, "id": lesson_id_value}
     return "new", None
-
-
 def _confirmation_diff(existing: dict[str, Any], body: str, project: Path) -> tuple[dict[str, Any], str]:
     """confirmations + 1 + optional evidence line on existing lesson (REQ-6)."""
     updated = dict(existing)
@@ -164,8 +138,6 @@ def _confirmation_diff(existing: dict[str, Any], body: str, project: Path) -> tu
     # find existing body
     existing_body = ""
     return updated, existing_body
-
-
 def propose(
     project: Path,
     lesson_source: Path | None = None,
@@ -179,20 +151,16 @@ def propose(
     """Validate + redact + dedup + push branch + open PR. NO bypass flags (REQ-4)."""
     project = Path(project)
     from runtime.org_lessons_parts.config import load_config
-
     cfg = cfg or load_config(project)
     if cfg is None:
         return {"ok": False, "state": "off", "reason": "off"}
     if not contribute_allowed(cfg, project):
         return {"ok": False, "state": "opted-out", "reason": "opted-out"}
-
     if flush:
         return flush_outbox(project, cfg=cfg, timeout=timeout, pr_runner=pr_runner)
-
     if lesson_source is None and lesson_text is None:
         return {"ok": False, "state": "error", "reason": "no-lesson"}
     raw_text = lesson_text if lesson_text is not None else Path(lesson_source).read_text(encoding="utf-8")
-
     # REQ-3 schema validation FIRST
     errors, lesson, body = validate_lesson_text(raw_text)
     lesson_id_value = str(lesson.get("id") or "")
@@ -201,12 +169,10 @@ def propose(
         lesson["id"] = lesson_id_value
     if errors:
         return {"ok": False, "state": "error", "reason": "schema", "errors": errors}
-
     # REQ-8 core-gate check
     gate_hits = core_gate_violations(lesson, body)
     if gate_hits:
         return {"ok": False, "state": "error", "reason": "core-gate", "errors": gate_hits}
-
     # REQ-4 mandatory local redaction gate
     canonical_text = emit_lesson(lesson, body)
     findings = scan_lesson(lesson, body, raw_text + "\n" + canonical_text, project=project, allowed_hosts=list(cfg.allowedHosts))
@@ -218,13 +184,11 @@ def propose(
         for line in formatted:
             print(f"  {line}", file=sys.stderr)
         return {"ok": False, "state": "error", "reason": "redaction", "findings": formatted, "quarantined": True}
-
     # contradiction check against hub existing + this lesson is single; checked hub-wide in validate
     # REQ-5 egress: proposed commit touches ONLY lessons/<id>.md with schema fields only
     egress = egress_violations(lesson, [f"lessons/{lesson_id_value}.md"])
     if egress:
         return {"ok": False, "state": "error", "reason": "egress", "errors": egress}
-
     # hub cache + dedup
     try:
         cache = hub_git.ensure_cache(project, cfg, timeout=timeout)
@@ -237,22 +201,18 @@ def propose(
         return {"ok": True, "state": "outbox", "reason": "offline", "path": str(target), "id": lesson_id_value}
     except hub_git.RemoteMismatch as error:
         return {"ok": False, "state": "error", "reason": "remote", "error": str(error)}
-
     ref = hub_git.pack_ref(cache, cfg)
     kind, existing = _dedup(project, cfg, cache, ref, lesson)
     branch_id = str((existing or {}).get("id") or lesson_id_value)
     branch = f"lessons/{hub_git.install_hash8(project)}/{branch_id}"
-
     # REQ-6: re-running with the same lesson creates no second branch or PR
     if hub_git.branch_exists(cache, branch):
         return {"ok": True, "state": "existing", "reason": "already-proposed", "branch": branch, "id": branch_id}
-
     # prepare a detached worktree copy of hub cache for branching without touching host files
     work = cache
     # find base ref to branch from
     base = ref if hub_git.resolve_commit(cache, ref) else (f"origin/{cfg.branch}" if hub_git.resolve_commit(cache, f"origin/{cfg.branch}") else cfg.branch)
     hub_git.run_git(work, "checkout", "-B", branch, base, check=False)
-
     if kind in ("exact-id", "near-dup") and existing:
         target_rel = f"lessons/{branch_id}.md"
         existing_path = work / target_rel
@@ -272,7 +232,6 @@ def propose(
         (work / "lessons").mkdir(parents=True, exist_ok=True)
         (work / target_rel).write_text(canonical_text, encoding="utf-8")
         title = f"lessons: propose {lesson_id_value}"
-
     # stage ONLY lessons/<id>.md ; no credential files
     hub_git.run_git(work, "add", "--", target_rel, check=False)
     staged = hub_git.run_git(work, "diff", "--cached", "--name-only", check=False).stdout.decode("utf-8", errors="replace").split()
@@ -289,7 +248,6 @@ def propose(
     env_commit.setdefault("GIT_COMMITTER_EMAIL", "noreply@localhost")
     commit_msg = title
     hub_git.run_git(work, "-c", "user.name=chaos-engine", "-c", "user.email=noreply@localhost", "commit", "-m", commit_msg, check=False, env=env_commit)
-
     try:
         hub_git.push(work, branch, timeout=timeout)
     except hub_git.NeedsAuth:
@@ -302,16 +260,12 @@ def propose(
         hub_git.run_git(work, "branch", "-D", branch, check=False)
         target = _outbox_write(project, lesson_id_value, canonical_text, status="offline")
         return {"ok": True, "state": "outbox", "reason": "offline", "path": str(target), "id": lesson_id_value}
-
     pr = hub_git.open_pull_request(work, branch, title, commit_msg, runner=pr_runner)
     return {"ok": True, "state": "proposed", "branch": branch, "id": branch_id, "kind": kind, "pr": pr}
-
-
 def flush_outbox(project: Path, *, cfg: HubConfig | None = None, timeout: int = hub_git.GIT_TIMEOUT, pr_runner=None) -> dict:
     """REQ-7 `lessons propose --flush`: retry pushing outbox items."""
     project = Path(project)
     from runtime.org_lessons_parts.config import load_config
-
     cfg = cfg or load_config(project)
     if cfg is None:
         return {"ok": False, "state": "off"}

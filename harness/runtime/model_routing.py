@@ -3,7 +3,6 @@
 Stdlib-only. No vendor SDKs or network calls.
 """
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -11,7 +10,6 @@ import re
 import time
 from pathlib import Path
 from typing import Any
-
 TASK_TIERS = ("plan", "review", "execute", "routine", "bulk")
 ROLE_TO_TIER = {
     "orchestrator": "plan", "architect": "plan",
@@ -35,18 +33,12 @@ VALID_TRANSPORT = {"host", "opencode", "omniroute", "openai-compat", "api"}
 VALID_SERVICE_TIER = {"standard", "flex", "batch", "priority"}
 VALID_DATA_USE = {"no-training", "may-train"}
 VALID_COST_CLASS = {"free", "cheap", "strong"}
-
-
 def tier_for_role(role: str) -> str:
     if role in ROLE_TO_TIER:
         return ROLE_TO_TIER[role]
     raise ValueError(f"unknown role: {role!r}")
-
-
 WRITER_TIER_LADDER = ("low", "medium", "high")
 WRITER_TIER_REASONS = ("initial-low", "escalated-after-fail", "complex-scope")
-
-
 def choose_writer_tier(
     failed_attempts: int = 0,
     *,
@@ -72,13 +64,10 @@ def choose_writer_tier(
     if multi_file:
         return {"tier": "medium", "reason": "complex-scope"}
     return {"tier": "low", "reason": "initial-low"}
-
-
 POST_REPORT_FIXER_REASON = "follows-adv-or-ci-report"
 EPIC_SKIP_REASON = "epic-skips-free"
 EPIC_NO_RETRY_REASON = "epic-no-second-free"
 REVIEWER_TIER = "high"
-
 _COMPLEXITY_MARK = re.compile(
     r"(?im)^[ \t]*complexity:[ \t]*(?:epic|high(?:-| )complexity)[ \t]*$"
 )
@@ -87,8 +76,6 @@ _PATH_TOKEN = re.compile(
 )
 _MECHANICAL_WORD = re.compile(r"(?i)\bmechanical\b")
 _CONTRACT_NAMES = frozenset({"install.py", "install.sh", "install.ps1"})
-
-
 def paths_in_brief(text: str) -> list[str]:
     """Unique slash paths in brief text that end in a source or doc suffix."""
     seen: list[str] = []
@@ -97,8 +84,6 @@ def paths_in_brief(text: str) -> list[str]:
         if token not in seen:
             seen.append(token)
     return seen
-
-
 def _contract_path(path: str) -> bool:
     normalized = str(path or "").replace("\\", "/")
     parts = [part for part in normalized.split("/") if part and part != "."]
@@ -108,8 +93,6 @@ def _contract_path(path: str) -> bool:
     if "hooks" in parts or "installer" in parts:
         return True
     return "scripts/ci/" in normalized or ".github/workflows/" in normalized
-
-
 def classify_brief_complexity(text: str, *, paths: tuple[str, ...] | list[str] = ()) -> str:
     """epic, mechanical, or scoped. Prose that merely says epic is not a mark."""
     body = text or ""
@@ -123,8 +106,6 @@ def classify_brief_complexity(text: str, *, paths: tuple[str, ...] | list[str] =
     if _MECHANICAL_WORD.search(body) and len(found) <= 1:
         return "mechanical"
     return "scoped"
-
-
 def free_rung_decision(complexity: str, *, stalled_once: bool = False) -> dict[str, Any]:
     """Epic briefs never dispatch on the free rung, including a second try."""
     if complexity == "epic":
@@ -134,19 +115,13 @@ def free_rung_decision(complexity: str, *, stalled_once: bool = False) -> dict[s
             "skip_reason": EPIC_NO_RETRY_REASON if stalled_once else EPIC_SKIP_REASON,
         }
     return {"allowed": True, "free": "selected", "skip_reason": ""}
-
-
 def choose_post_report_fixer_tier() -> dict[str, str]:
     """A fixer that follows an adversarial or CI report is always tier high."""
     return {"tier": "high", "reason": POST_REPORT_FIXER_REASON}
-
-
 def reviewer_or_ci_tier(*, quota_miss: bool = False) -> str:
     """Review and CI stay on the high tier (quota miss stays at `high`)."""
     del quota_miss
     return REVIEWER_TIER
-
-
 OVERLAY_TEMPLATES: dict[str, dict[str, Any]] = {
     "strong-plus-free": {
         "plan": [
@@ -242,8 +217,6 @@ OVERLAY_TEMPLATES: dict[str, dict[str, Any]] = {
         ],
     },
 }
-
-
 def _validate_candidate(candidate: dict[str, Any], tier_name: str) -> list[str]:
     errors: list[str] = []
     missing = REQUIRED_CANDIDATE_KEYS - set(candidate.keys())
@@ -274,8 +247,6 @@ def _validate_candidate(candidate: dict[str, Any], tier_name: str) -> list[str]:
     if cooldown is not None and (not isinstance(cooldown, (int, float)) or cooldown < 0):
         errors.append(f"tier={tier_name}: candidate {candidate.get('alias', '?')} invalid cooldown_s")
     return errors
-
-
 def validate_routing_profile(data: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if data.get("schema") != "ce-model-routing.v1":
@@ -334,14 +305,10 @@ def validate_routing_profile(data: dict[str, Any]) -> list[str]:
             if all_free_or_missing and not has_strong:
                 errors.append("tier=review: no strong/cheap candidate present (all free)")
     return errors
-
-
 def ensure_valid_routing_profile(data: dict[str, Any]) -> None:
     errs = validate_routing_profile(data)
     if errs:
         raise ValueError("; ".join(errs))
-
-
 def _load_json(path: Path) -> dict[str, Any] | None:
     if not path.is_file() or path.is_symlink():
         return None
@@ -353,8 +320,6 @@ def _load_json(path: Path) -> dict[str, Any] | None:
         return json.loads(text)
     except (json.JSONDecodeError, UnicodeError):
         return None
-
-
 def load_routing_profile(project: Path | None = None) -> dict[str, Any] | None:
     user_overlay_path: Path | None = None
     try:
@@ -362,12 +327,10 @@ def load_routing_profile(project: Path | None = None) -> dict[str, Any] | None:
         user_overlay_path = user_overlay_mod.user_scope_overlay()
     except (OSError, ImportError):
         user_overlay_path = None
-
     user_file = user_overlay_path / "model-routing.json" if user_overlay_path else None
     user_data = _load_json(user_file)
     if user_data is not None:
         return user_data
-
     if project is not None:
         proj = Path(project)
         for candidate_dir in (proj / ".chaos-engine-user", proj):
@@ -375,10 +338,7 @@ def load_routing_profile(project: Path | None = None) -> dict[str, Any] | None:
             data = _load_json(overlay_file)
             if data is not None:
                 return data
-
     return None
-
-
 def init_routing_profile(
     overlay_dir: Path, *, template: str = "strong-plus-free", overwrite: bool = False,
 ) -> Path:
@@ -395,11 +355,7 @@ def init_routing_profile(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
     return target
-
-
 _refusal_log: dict[tuple[str, str], bool] = {}
-
-
 def _log_refusal(task_id: str | None, alias: str, reason: str, log_dir: Path | None) -> None:
     if task_id is None or log_dir is None:
         return
@@ -414,8 +370,6 @@ def _log_refusal(task_id: str | None, alias: str, reason: str, log_dir: Path | N
         )
     except OSError:
         pass
-
-
 def check_data_use(
     candidate: dict[str, Any],
     *,
@@ -433,8 +387,6 @@ def check_data_use(
             _log_refusal(task_id, candidate.get("alias", ""), reason, log_dir)
             return False, reason
     return True, ""
-
-
 def assemble_prompt(
     *,
     identity_card: str,
@@ -459,8 +411,6 @@ def assemble_prompt(
     prefix = "\n\n".join((s1, s2, s3, s4))
     full_prompt = prefix + "\n\n" + volatile_tail if volatile_tail else prefix
     return {"prefix": prefix, "full_prompt": full_prompt}
-
-
 def prefix_lint_errors(prefix_text: str) -> list[str]:
     errors: list[str] = []
     if re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", prefix_text):
@@ -475,16 +425,12 @@ def prefix_lint_errors(prefix_text: str) -> list[str]:
     if "C:\\Users" in prefix_text:
         errors.append("Windows user path found in prefix")
     return errors
-
-
 def prefix_hash_report(prefix_text: str) -> dict[str, Any]:
     errs = prefix_lint_errors(prefix_text)
     if errs:
         raise ValueError("; ".join(errs))
     raw = prefix_text.encode("utf-8")
     return {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
-
-
 def build_default_prefix_for_kind(
     kind: str, *, project: Path | None = None, role_card: str = "", tools: list[dict] | None = None,
 ) -> str:
@@ -503,11 +449,8 @@ def build_default_prefix_for_kind(
                 parts.append(loc.read_text(encoding="utf-8"))
             except OSError:
                 pass
-
     segments = [role_card] + parts if role_card else parts
     return "\n\n".join(segments)
-
-
 def probe_service_tier(
     candidate: dict[str, Any],
     *,
@@ -530,8 +473,6 @@ def probe_service_tier(
         if response_headers is not None and not has_header:
             return {"status": "unavailable(service-tier)", "allow_fallback_to_standard": False}
     return {"status": "available", "service_tier": st}
-
-
 def run_bulk_lane(
     items: list[dict[str, Any]],
     dispatch_fn,
@@ -551,13 +492,11 @@ def run_bulk_lane(
                 completed_keys = set(saved.get("completed_keys", []))
         except (json.JSONDecodeError, OSError):
             pass
-
     results: list[dict[str, Any]] = []
     remaining = [item for item in items if item.get("key") not in completed_keys]
     candidates_to_try: list[dict[str, Any]] = [candidate]
     if fallback_candidates:
         candidates_to_try.extend(fallback_candidates)
-
     for item in remaining:
         key = item.get("key", "")
         placed = False
@@ -579,15 +518,12 @@ def run_bulk_lane(
                 fallbacks.append(c.get("alias", ""))
         if not placed:
             results.append({"key": key, "error": "unrecoverable"})
-
     state_dir.mkdir(parents=True, exist_ok=True)
     state_file.write_text(
         json.dumps({"completed_keys": sorted(completed_keys)}, indent=2),
         encoding="utf-8",
     )
     return {"results": results, "completed_keys": sorted(completed_keys), "fallbacks": fallbacks}
-
-
 def classify_error(
     status_code: int, body: str = "", *, retry_after: float | None = None,
 ) -> dict[str, Any]:
@@ -605,37 +541,25 @@ def classify_error(
     if status_code in (401, 403):
         return {"category": "auth", "max_retries": 0, "stop": "needs-auth"}
     return {"category": "unknown", "max_retries": 0}
-
-
 _exhausted: dict[str, float] = {}
 _cooldowns: dict[str, float] = {}
-
-
 def mark_exhausted_until_reset(alias: str, reset_at: float | None = None) -> None:
     now = time.monotonic()
     _exhausted[alias] = reset_at or (now + 3600.0)
-
-
 def is_exhausted(alias: str) -> bool:
     reset = _exhausted.get(alias)
     if reset is None:
         return False
     return time.monotonic() < reset
-
-
 def record_canary_failure(alias: str, cooldown_s: float = 600.0, *, now: float | None = None) -> None:
     t = now if now is not None else time.monotonic()
     _cooldowns[alias] = t + cooldown_s
-
-
 def is_in_cooldown(alias: str, *, now: float | None = None) -> bool:
     end = _cooldowns.get(alias)
     if end is None:
         return False
     check = now if now is not None else time.monotonic()
     return check < end
-
-
 def acquire_endpoint_slot(endpoint_key: str, max_concurrency: int, lock_dir: Path) -> bool:
     try:
         lock_dir.mkdir(parents=True, exist_ok=True)
@@ -654,8 +578,6 @@ def acquire_endpoint_slot(endpoint_key: str, max_concurrency: int, lock_dir: Pat
         return True
     except OSError:
         return False
-
-
 def release_endpoint_slot(endpoint_key: str, lock_dir: Path) -> None:
     try:
         fpath = lock_dir / (hashlib.sha256(endpoint_key.encode()).hexdigest() + ".lock")
@@ -673,8 +595,6 @@ def release_endpoint_slot(endpoint_key: str, lock_dir: Path) -> None:
             fpath.write_text(str(count), encoding="utf-8")
     except OSError:
         pass
-
-
 def select_candidate(
     candidates: list[dict[str, Any]],
     *,
@@ -699,8 +619,6 @@ def select_candidate(
             continue
         return dict(c)
     return None
-
-
 def qualify_candidate(
     alias: str, trials: int | list[bool] | tuple[bool, ...], min_k: int = 3, ledger_path: Path | None = None,
 ) -> dict[str, Any]:
@@ -720,8 +638,6 @@ def qualify_candidate(
         except OSError:
             pass
     return result
-
-
 def doctor_routing_summary(project: Path | None = None, *, state_dir: Path | None = None) -> dict[str, Any]:
     profile = load_routing_profile(project) if project is not None else None
     if profile is None:
@@ -735,7 +651,6 @@ def doctor_routing_summary(project: Path | None = None, *, state_dir: Path | Non
             from repo_layout import harness_root as _harness_root
         except ImportError:
             from runtime.repo_layout import harness_root as _harness_root
-
         schema_path = _harness_root(Path(__file__).resolve().parent.parent) / "schemas" / "model-routing.v1.json"
         if schema_path.is_file():
             schema = json.loads(schema_path.read_text(encoding="utf-8"))
@@ -762,8 +677,6 @@ def doctor_routing_summary(project: Path | None = None, *, state_dir: Path | Non
                     if alias not in exhausted:
                         exhausted.append(alias)
     return {"status": "ok" if valid else "invalid", "summary": "routing profile loaded" if valid else "routing profile invalid", "profile": "loaded", "valid": valid, "aliases": aliases, "exhausted": exhausted}
-
-
 def doctor_routing_row(project: Path | None = None, state_dir: Path | None = None) -> list[tuple[str, str]]:
     profile = load_routing_profile(project) if project is not None else None
     rows: list[tuple[str, str]] = []
@@ -791,31 +704,23 @@ def doctor_routing_row(project: Path | None = None, state_dir: Path | None = Non
         if amt is not None:
             rows.append(("routing.allow_may_train", str(amt)))
     return rows
-
-
 def main_routing(arguments: list[str], installed_root: Path) -> int:
     parser = argparse.ArgumentParser(prog="tool.py routing")
     sub = parser.add_subparsers(dest="command")
-
     explain_p = sub.add_parser("explain", help="Show tier routing info")
     explain_p.add_argument("tier", nargs="?", default="execute")
     explain_p.add_argument("--project", type=Path, default=None)
     explain_p.add_argument("--json", action="store_true", default=False)
-
     init_p = sub.add_parser("init", help="Initialize a routing profile")
     init_p.add_argument("--template", default="strong-plus-free")
     init_p.add_argument("--overlay", type=Path, required=True)
-
     validate_p = sub.add_parser("validate", help="Validate a routing file")
     validate_p.add_argument("path", type=Path)
-
     doctor_p = sub.add_parser("doctor", help="Show diagnostic rows")
     doctor_p.add_argument("--project", type=Path, default=None)
     doctor_p.add_argument("--json", action="store_true", default=False)
-
     args = parser.parse_args(arguments)
     cmd = args.command
-
     if cmd == "explain":
         tier = args.tier or "execute"
         profile = load_routing_profile(args.project)
@@ -844,12 +749,10 @@ def main_routing(arguments: list[str], installed_root: Path) -> int:
             for cand in result["candidates"]:
                 print(f"  {cand['alias']} transport={cand['transport']} service_tier={cand['service_tier']} data_use={cand['data_use']} cost_class={cand['cost_class']}")
         return 0
-
     elif cmd == "init":
         p = init_routing_profile(args.overlay, template=args.template)
         print(f"created: {p}")
         return 0
-
     elif cmd == "validate":
         path = args.path
         if not path.is_file():
@@ -867,7 +770,6 @@ def main_routing(arguments: list[str], installed_root: Path) -> int:
             return 1
         print("VALID")
         return 0
-
     elif cmd == "doctor":
         rows = doctor_routing_row(args.project)
         for key, value in rows:
@@ -875,24 +777,18 @@ def main_routing(arguments: list[str], installed_root: Path) -> int:
                 pass
             print(f"{key}={value}")
         return 0
-
     else:
         parser.print_help()
         return 2
-
-
 def main_prompt(arguments: list[str], installed_root: Path) -> int:
     parser = argparse.ArgumentParser(prog="tool.py prompt")
     sub = parser.add_subparsers(dest="command")
-
     ph_p = sub.add_parser("prefix-hash", help="Hash a prefix")
     ph_p.add_argument("--kind", required=True, choices=["brief", "review", "entry"])
     ph_p.add_argument("--project", type=Path, default=None)
     ph_p.add_argument("--json", action="store_true", default=False)
-
     args = parser.parse_args(arguments)
     cmd = args.command
-
     if cmd == "prefix-hash":
         role_card = ""
         prefix_text = build_default_prefix_for_kind(
@@ -905,7 +801,6 @@ def main_prompt(arguments: list[str], installed_root: Path) -> int:
             print(f"sha256: {report['sha256']}")
             print(f"bytes: {report['bytes']}")
         return 0
-
     else:
         parser.print_help()
         return 2

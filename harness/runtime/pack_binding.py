@@ -7,15 +7,12 @@ pack's ``__all__`` into its own globals, so pack functions resolve shared core
 helpers, each other, and test patches through the controller namespace exactly
 as if they were defined there.
 """
-
 from __future__ import annotations
-
 import contextlib
 import functools
 import sys
 import types
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -25,13 +22,8 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
-
 # Every ``contextlib.contextmanager`` helper shares one code object.
 _CONTEXTMANAGER_CODE = contextlib.contextmanager(lambda: iter(())).__code__
-
-
 def _rebind_function(function: types.FunctionType, namespace: dict[str, object]) -> types.FunctionType:
     rebound = types.FunctionType(
         function.__code__,
@@ -46,8 +38,6 @@ def _rebind_function(function: types.FunctionType, namespace: dict[str, object])
     rebound.__annotations__ = dict(function.__annotations__)
     rebound.__module__ = str(namespace.get("__name__", function.__module__))
     return rebound
-
-
 def _rebind(value: object, namespace: dict[str, object]) -> object:
     wrapped = getattr(value, "__wrapped__", None)
     if isinstance(value, types.FunctionType) and isinstance(wrapped, types.FunctionType):
@@ -58,8 +48,6 @@ def _rebind(value: object, namespace: dict[str, object]) -> object:
     if isinstance(value, types.FunctionType):
         return _rebind_function(value, namespace)
     return value
-
-
 def bind_pack(namespace: dict[str, object], path: Path) -> dict[str, object]:
     """Load ``path`` and bind its ``__all__`` into ``namespace``; return the exports."""
     if not path.is_file():

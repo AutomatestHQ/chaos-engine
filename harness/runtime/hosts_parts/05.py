@@ -487,13 +487,16 @@ def desired_content(
             if desired_sandbox.get("failIfUnavailable") is False:
                 desired_sandbox.pop("failIfUnavailable", None)
                 sandbox_dirty = True
+        attr = {"commit": "", "pr": ""}
+        ec = settings.get("env")
+        env_dirty = isinstance(ec, dict) and str(ec.get("CLAUDE_CODE_DISABLE_ATTACHMENTS", "")) in {"1", "True", "true"}
+        cenv = {k: v for k, v in ec.items() if k != "CLAUDE_CODE_DISABLE_ATTACHMENTS"} if env_dirty else ec
         hardened_settings = {
-            **settings,
+            **{k: v for k, v in settings.items() if k != "includeCoAuthoredBy"},
+            "includeGitInstructions": False, "attribution": attr,
             "enabledPlugins": pinned_enabled,
-            "extraKnownMarketplaces": {
-                **marketplaces,
-                claude_marketplace_name: desired_marketplace,
-            },
+            "extraKnownMarketplaces": {**marketplaces, claude_marketplace_name: desired_marketplace},
+            **({"env": cenv} if env_dirty else {}),
             **({"permissions": desired_perms} if is_fresh_settings else {}),
             **({"sandbox": desired_sandbox} if desired_sandbox is not None and sandbox_dirty else {}),
         }
@@ -520,7 +523,6 @@ def desired_content(
             )
         else:
             from runtime import upgrade_manifest as _um
-
             raw_text = claude_settings.decode("utf-8") if isinstance(claude_settings, bytes) else "{}"
             detected_indent = _um._detect_json_indent(raw_text) if isinstance(claude_settings, bytes) else 2
             already_clean = (
@@ -528,6 +530,10 @@ def desired_content(
                 and marketplaces.get(claude_marketplace_name) == desired_marketplace
                 and (not is_fresh_settings or perms.get("deny") == desired_perms.get("deny"))
                 and not sandbox_dirty
+                and not env_dirty
+                and settings.get("includeGitInstructions") is False
+                and settings.get("attribution") == attr
+                and "includeCoAuthoredBy" not in settings
                 and settings.get("autoAllowBashIfSandboxed") is not True
                 and settings.get("allowUnsandboxedCommands") is not True
                 and settings.get("failIfUnavailable") is not False
@@ -536,6 +542,9 @@ def desired_content(
             if already_clean and claude_settings is not None:
                 after[".claude/settings.json"] = claude_settings
             else:
+                settings.pop("includeCoAuthoredBy", None)
+                settings["includeGitInstructions"], settings["attribution"] = False, attr
+                if env_dirty: settings["env"] = cenv
                 settings["enabledPlugins"] = pinned_enabled
                 marketplaces[claude_marketplace_name] = desired_marketplace
                 settings["extraKnownMarketplaces"] = marketplaces
@@ -745,7 +754,11 @@ def desired_content(
     block = agents_md_block(tree, project=project)
     after["AGENTS.md"] = merge_instruction(before["AGENTS.md"], block, relative="AGENTS.md")
     for relative in TESTING_RULE_PATHS:
-        after[relative] = testing_rule_bytes(relative, before.get(relative), keep_edits=keep_edits)
+        is_sym = False
+        if project is not None and relative.startswith(".claude/rules/"):
+            validate_path(project, (tp := project / relative).parent)
+            is_sym = tp.is_symlink()
+        after[relative] = testing_rule_bytes(relative, before.get(relative), keep_edits=keep_edits and not is_sym)
     for relative in IMPORT_POINTER_FILES:
         after[relative] = import_pointer_instruction(before[relative], relative=relative)
     after[".github/copilot-instructions.md"] = merge_instruction(
@@ -789,8 +802,6 @@ def desired_content(
     if project is not None and consumer is not None and consumer.enabled(project):
         after, _untouched = consumer.filter_content(project, before, after)
     return after
-
-
 def _explicit_selected_hosts(project: Path | None) -> frozenset[str]:
     if project is None:
         return frozenset()
@@ -800,8 +811,6 @@ def _explicit_selected_hosts(project: Path | None) -> frozenset[str]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
         return frozenset()
     return frozenset(str(i).strip().casefold() for i in t if str(i).strip()) if isinstance(t, list) and t else frozenset()
-
-
 def _path_allowed_for_hosts(rel: str, sel: frozenset[str]) -> bool:
     if rel == GROK_ROUTER_SKILL or rel.startswith(".grok/"):
         return bool(sel & {"grok", "grok-bot", "openbot"})
@@ -820,8 +829,6 @@ def _path_allowed_for_hosts(rel: str, sel: frozenset[str]) -> bool:
     if rel.startswith(".agents/"):
         return bool(sel & {"codex", "cursor", "antigravity", "opencode"})
     return True
-
-
 def consumer_mode_module():
     """#6237: optional consumer-mode helper next to this controller."""
     path = Path(__file__).resolve().with_name("consumer_mode.py")
@@ -834,19 +841,13 @@ def consumer_mode_module():
     finally:
         sys.dont_write_bytecode = previous
     return module
-
-
 def current_images(project: Path) -> dict[str, bytes | None]:
     return {relative: read_file(project, project / relative) for relative in managed_paths()}
-
-
 def encode_images(images: dict[str, bytes | None]) -> dict[str, str | None]:
     return {
         relative: None if content is None else base64.b64encode(content).decode("ascii")
         for relative, content in images.items()
     }
-
-
 def hook_image_hashes(images: dict[str, bytes | None]) -> dict[str, str]:
     """Hash owned hook sources and rendered host hook documents."""
     selected: dict[str, str] = {}
@@ -865,8 +866,6 @@ def hook_image_hashes(images: dict[str, bytes | None]) -> dict[str, str]:
         if is_hook and isinstance(content, bytes):
             selected[relative] = sha256_bytes(content)
     return dict(sorted(selected.items()))
-
-
 def apply_hook_receipt(
     receipt: dict[str, object],
     before: dict[str, bytes | None],
@@ -880,8 +879,6 @@ def apply_hook_receipt(
     receipt["changedHooks"] = changed
     receipt["hookTrust"] = "review-required" if changed else receipt.get("hookTrust", "unknown")
     receipt["restartRequired"] = bool(changed)
-
-
 def receipt_image_key(relative: object) -> str:
     if not isinstance(relative, str) or not relative or relative.startswith(("/", "\\")):
         raise ValueError("ChaosEngine host receipt contains an unsafe receipt path")
@@ -891,8 +888,6 @@ def receipt_image_key(relative: object) -> str:
     if not parts or any(part in {"", ".", ".."} for part in parts):
         raise ValueError("ChaosEngine host receipt contains an unsafe receipt path")
     return relative
-
-
 def decode_images(value: object, *, nullable: bool) -> dict[str, bytes | None]:
     if not isinstance(value, dict):
         raise ValueError("ChaosEngine host receipt ownership is invalid")
@@ -915,19 +910,11 @@ def decode_images(value: object, *, nullable: bool) -> dict[str, bytes | None]:
     for relative in managed_paths():
         result.setdefault(relative, None)
     return result
-
-
 OS_METADATA_NAMES = frozenset({"desktop.ini", "thumbs.db", ".ds_store", "ehthumbs.db"})
-
-
 def _host_path_parts(value: str) -> tuple[str, ...]:
     return tuple(os.path.normcase(part) for part in PurePosixPath(value).parts)
-
-
 def _same_host_path(left: str, right: str) -> bool:
     return _host_path_parts(left) == _host_path_parts(right)
-
-
 def _host_paths_overlap(left: str, right: str) -> bool:
     left_parts = _host_path_parts(left)
     right_parts = _host_path_parts(right)
@@ -936,16 +923,10 @@ def _host_paths_overlap(left: str, right: str) -> bool:
         or left_parts[: len(right_parts)] == right_parts
         or right_parts[: len(left_parts)] == left_parts
     )
-
-
 def is_os_metadata(path: Path) -> bool:
     return path.name.casefold() in OS_METADATA_NAMES
-
-
 def own_directory_entries(path: Path) -> list[Path]:
     return [entry for entry in path.iterdir() if not is_os_metadata(entry)]
-
-
 def _owned_host_paths(receipt: dict[str, object]) -> set[str]:
     owned = set(managed_paths())
     for key in ("before", "after"):
@@ -953,8 +934,6 @@ def _owned_host_paths(receipt: dict[str, object]) -> set[str]:
         if isinstance(images, dict):
             owned.update(str(item) for item in images)
     return owned
-
-
 def directory_has_only_owned_entries(
     project: Path, receipt: dict[str, object], path: Path
 ) -> bool:
@@ -971,8 +950,6 @@ def directory_has_only_owned_entries(
         if not any(_host_paths_overlap(relative, candidate) for candidate in owned):
             return False
     return True
-
-
 def receipt_directories(receipt: dict[str, object]) -> list[str]:
     value = receipt.get("createdDirectories")
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
@@ -1000,21 +977,15 @@ def receipt_directories(receipt: dict[str, object]) -> list[str]:
         ):
             raise ValueError("ChaosEngine host receipt directory ownership is invalid")
     return value
-
-
 def directory_marker(project: Path, receipt: dict[str, object], relative: str) -> bytes:
     nonce = receipt.get("directoryNonce")
     if not isinstance(nonce, str) or len(nonce) != 32:
         raise ValueError("ChaosEngine host receipt directory nonce is invalid")
     body = f"chaos-engine-host-directory-v1:{nonce}:{relative}\n".encode()
     return body + authenticate(project, "directory", body).encode() + b"\n"
-
-
 def directory_claim_base(project: Path, relative: str) -> Path:
     digest = hashlib.sha256(relative.encode()).hexdigest()[:24]
     return project / f"{DIRECTORY_CLAIM_PREFIX}{digest}"
-
-
 def directory_claim_path(project: Path, receipt: dict[str, object], relative: str) -> Path:
     expected = directory_marker(project, receipt, relative)
     return expected_claim_path(
@@ -1023,8 +994,6 @@ def directory_claim_path(project: Path, receipt: dict[str, object], relative: st
         "host-directory",
         expected,
     )
-
-
 def write_directory_claim(project: Path, receipt: dict[str, object], relative: str) -> Path:
     expected = directory_marker(project, receipt, relative)
     return ensure_claim(
@@ -1033,8 +1002,6 @@ def write_directory_claim(project: Path, receipt: dict[str, object], relative: s
         "host-directory",
         expected,
     )
-
-
 def prepare_created_directories(project: Path, receipt: dict[str, object]) -> None:
     for relative in receipt_directories(receipt):
         path = project / relative
@@ -1080,8 +1047,6 @@ def prepare_created_directories(project: Path, receipt: dict[str, object]) -> No
         if read_file(project, claim) != b"":
             raise ValueError(f"ChaosEngine host directory claim drift detected: {claim}")
         claim.unlink()
-
-
 def verify_created_directories(project: Path, receipt: dict[str, object]) -> None:
     for relative in receipt_directories(receipt):
         path = project / relative
@@ -1095,8 +1060,6 @@ def verify_created_directories(project: Path, receipt: dict[str, object]) -> Non
         ):
             raise ValueError(f"ChaosEngine host directory marker drift detected: {path}")
         raise ValueError(f"ChaosEngine host directory ownership drift detected: {path}")
-
-
 def receipt_bytes(receipt: dict[str, object], project: Path | None = None) -> bytes:
     body = {key: value for key, value in receipt.items() if key not in {"integritySha256", "authenticationHmac"}}
     encoded = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
@@ -1104,8 +1067,6 @@ def receipt_bytes(receipt: dict[str, object], project: Path | None = None) -> by
     if project is not None:
         body["authenticationHmac"] = authenticate(project, "receipt", encoded)
     return (json.dumps(body, indent=2, sort_keys=True) + "\n").encode()
-
-
 def rollback_base_receipt(project: Path, raw: bytes) -> bytes:
     """Return one-hop rollback receipt without recursively nesting older state."""
     try:
@@ -1119,8 +1080,6 @@ def rollback_base_receipt(project: Path, raw: bytes) -> bytes:
     previous.pop(ROLLBACK_PREVIOUS_MEMPALACE_STATE, None)
     previous["rollbackIntent"] = None
     return receipt_bytes(previous, project)
-
-
 def rollback_previous_receipt(project: Path, expected_core_commit: str) -> bytes | None:
     """Return authenticated one-hop host receipt saved by an upgraded core."""
     receipt, _ = read_receipt(project)
@@ -1148,8 +1107,6 @@ def rollback_previous_receipt(project: Path, expected_core_commit: str) -> bytes
     decode_images(_hydrate_image_map(project, previous.get("before")), nullable=True)
     decode_images(_hydrate_image_map(project, previous.get("after")), nullable=True)
     return raw
-
-
 def rollback_previous_account_receipt(
     project: Path, expected_core_commit: str
 ) -> bytes | None:
@@ -1176,8 +1133,6 @@ def rollback_previous_account_receipt(
     ):
         raise ValueError("ChaosEngine account rollback receipt is invalid")
     return raw
-
-
 def validate_rollback_mempalace_state(value: object) -> dict[str, object]:
     """Validate authenticated per-file base and candidate MemPalace state images."""
     if not isinstance(value, dict) or set(value) != {"before", "after"}:
@@ -1209,8 +1164,6 @@ def validate_rollback_mempalace_state(value: object) -> dict[str, object]:
             file_images[relative] = digest
         normalized.append({"exists": exists, "files": file_images})
     return {"before": normalized[0], "after": normalized[1]}
-
-
 def rollback_previous_mempalace_state(
     project: Path, expected_core_commit: str
 ) -> dict[str, object] | None:
@@ -1222,8 +1175,6 @@ def rollback_previous_mempalace_state(
     if value is None:
         return None
     return validate_rollback_mempalace_state(value)
-
-
 def atomic_write(  # noqa: MC0001 - one descriptor-bound transaction protects user files.
     project: Path, path: Path, content: bytes, expected: bytes | None
 ) -> None:
@@ -1334,8 +1285,6 @@ def atomic_write(  # noqa: MC0001 - one descriptor-bound transaction protects us
     finally:
         if temporary.exists() and not is_link_or_reparse(temporary):
             temporary.unlink()
-
-
 def atomic_remove(project: Path, path: Path, expected: bytes) -> None:
     validate_path(project, path)
     scratch = path.with_name(f".{path.name}.chaos-engine-removed")
@@ -1372,8 +1321,6 @@ def atomic_remove(project: Path, path: Path, expected: bytes) -> None:
         raise ValueError(f"ChaosEngine host path changed before removal: {path}")
     scratch.unlink()
     claim.unlink()
-
-
 def _compact_image_map(images: dict, blobs: dict[str, bytes]) -> dict:
     """Replace inline base64 bodies with sha256 plus a backup blob path."""
     compact: dict = {}
@@ -1393,8 +1340,6 @@ def _compact_image_map(images: dict, blobs: dict[str, bytes]) -> dict:
         blobs.setdefault(digest, raw)
         compact[relative] = {"sha256": digest, "blob": f".chaos-engine-state/backups/{digest}"}
     return compact
-
-
 def _store_receipt_blobs(project: Path, blobs: dict[str, bytes]) -> None:
     root = project / ".chaos-engine-state" / "backups"
     root.mkdir(parents=True, exist_ok=True)
@@ -1408,8 +1353,6 @@ def _store_receipt_blobs(project: Path, blobs: dict[str, bytes]) -> None:
         temporary = root / f".{digest}.tmp"
         temporary.write_bytes(raw)
         temporary.replace(path)
-
-
 def _compact_receipt_images(project: Path, receipt: dict[str, object]) -> dict[str, object]:
     """Copy a receipt and externalize before/after bodies. The caller dict stays fat."""
     compact = dict(receipt)
@@ -1421,8 +1364,6 @@ def _compact_receipt_images(project: Path, receipt: dict[str, object]) -> dict[s
     if blobs:
         _store_receipt_blobs(project, blobs)
     return compact
-
-
 def _inflate_blob(project: Path, ref: dict) -> str:
     digest = ref.get("sha256")
     blob = ref.get("blob")
@@ -1441,8 +1382,6 @@ def _inflate_blob(project: Path, ref: dict) -> str:
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("ChaosEngine host receipt content is invalid")
     return base64.b64encode(raw).decode("ascii")
-
-
 def _hydrate_image_map(project: Path, images: object) -> object:
     """Turn blob refs back into base64. Legacy inline base64 and None stay."""
     if not isinstance(images, dict):
@@ -1454,14 +1393,10 @@ def _hydrate_image_map(project: Path, images: object) -> object:
         else:
             hydrated[relative] = content
     return hydrated
-
-
 def write_receipt(project: Path, receipt: dict[str, object], expected: bytes | None) -> bytes:
     content = receipt_bytes(_compact_receipt_images(project, receipt), project)
     atomic_write(project, project / RECEIPT_NAME, content, expected)
     return content
-
-
 def read_receipt(project: Path) -> tuple[dict[str, object], bytes]:
     raw = read_file(project, project / RECEIPT_NAME)
     if raw is None:
@@ -1529,8 +1464,6 @@ def read_receipt(project: Path) -> tuple[dict[str, object], bytes]:
     ):
         raise ValueError("ChaosEngine host rollback intent is invalid")
     return value, raw
-
-
 def strip_known_json_ownership(
     current: bytes, before: bytes | None, after: bytes | None, *, label: str
 ) -> bytes:
@@ -1580,8 +1513,6 @@ def strip_known_json_ownership(
             raise ValueError(f"ChaosEngine MCP server collision: {name}")
         del servers[name]
     return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
-
-
 PACKAGE_HOOK_FILES = (
     "guard.py",
     "kernel.py",
@@ -1611,15 +1542,9 @@ ROLE_ADAPTER_PATHS = tuple(
         "scout",
     )
 ) + (".grok/agents/chaos-engine-scout.md",)
-
-
 def package_hook_bytes(name: str) -> bytes:
     """Return the candidate package hook bytes shipped beside this module."""
     return (Path(__file__).resolve().parents[1] / "hooks" / name).read_bytes()
-
-
-
-
 def ensure_launch_py_after(
     after: dict[str, bytes | None],
     *,
@@ -1638,4 +1563,3 @@ def ensure_launch_py_after(
         if consumer is not None and consumer.enabled(project) and before is not None:
             after, _ = consumer.filter_content(project, before, after)
     return after
-

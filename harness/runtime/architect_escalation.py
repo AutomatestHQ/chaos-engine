@@ -6,9 +6,7 @@ for a session. After two consecutive failures, trips an active Architect
 escalation in ``architect_intake`` that blocks further blind code edits or
 writer/fixer dispatches until ``tool.py architect replan --rca "..."`` clears it.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -16,7 +14,6 @@ import os
 import sys
 import time
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -26,8 +23,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 ESCALATION_DIRECTIVE = (
     "STOP PATCHING (2 consecutive hotfix attempts failed). Step back into Architect mode: "
     "(1) inspect the bigger picture with tool.py brain explain (Graphify), "
@@ -37,7 +32,6 @@ ESCALATION_DIRECTIVE = (
     "(and refresh the plan with tool.py plan new <task> --replace ...) "
     "before making any further code edits."
 )
-
 _IGNORED_FAILURE_CLASSES = frozenset({"env-unavailable", "blocked", "interrupted", "edit-mismatch"})
 _VERIFICATION_MARKERS = (
     "pytest",
@@ -55,8 +49,6 @@ _VERIFICATION_MARKERS = (
 )
 _MAX_FAILURES = 16
 _MAX_TOUCHED = 64
-
-
 def _safe(session_id: str) -> str:
     cleaned = "".join(char for char in str(session_id) if char.isalnum() or char in "-_")
     if not cleaned:
@@ -65,8 +57,6 @@ def _safe(session_id: str) -> str:
         digest = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:16]
         return f"{cleaned[:63]}_{digest}"
     return cleaned
-
-
 def streak_path(project: Path, session_id: str) -> Path:
     return (
         Path(project)
@@ -74,8 +64,6 @@ def streak_path(project: Path, session_id: str) -> Path:
         / "reflection"
         / f"{_safe(session_id)}.patch-streak.json"
     )
-
-
 def _default_state(session_id: str) -> dict:
     return {
         "schemaVersion": 1,
@@ -88,16 +76,12 @@ def _default_state(session_id: str) -> dict:
         "escalatedAt": None,
         "clearedByReplanAt": None,
     }
-
-
 def _sibling_module(name: str, cache_key: str):
     path = Path(__file__).resolve().with_name(name)
     if not path.is_file():
         return None
     module = _ce_load_module(cache_key, path)
     return module
-
-
 def _atomic_write_json(path: Path, payload: dict) -> None:
     atomic = _sibling_module("atomic_io.py", "_ce_arch_esc_atomic_io")
     if atomic is not None and hasattr(atomic, "atomic_write_json"):
@@ -112,12 +96,8 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
     finally:
         if tmp.is_file():
             tmp.unlink(missing_ok=True)
-
-
 def _architect_intake():
     return _sibling_module("architect_intake.py", "_ce_arch_esc_intake")
-
-
 def load_streak(project: Path, session_id: str) -> dict:
     state = _default_state(session_id)
     if not str(session_id or "").strip():
@@ -146,24 +126,16 @@ def load_streak(project: Path, session_id: str) -> dict:
     state["escalatedAt"] = raw.get("escalatedAt")
     state["clearedByReplanAt"] = raw.get("clearedByReplanAt")
     return state
-
-
 def _save_streak(project: Path, session_id: str, state: dict) -> None:
     if not str(session_id or "").strip():
         return
     _atomic_write_json(streak_path(project, session_id), state)
-
-
 def _is_state_path(file_path: str) -> bool:
     norm = str(file_path or "").replace("\\", "/")
     return ".chaos-engine-state/" in norm or norm.startswith(".chaos-engine-state")
-
-
 def _is_verification_command(text: str) -> bool:
     folded = str(text or "").casefold()
     return any(marker in folded for marker in _VERIFICATION_MARKERS)
-
-
 def note_edit(project: Path, session_id: str, file_path: str = "") -> dict:
     """Record a product/code edit for this session."""
     state = load_streak(project, session_id)
@@ -175,8 +147,6 @@ def note_edit(project: Path, session_id: str, file_path: str = "") -> dict:
         state["touchedFiles"] = (state["touchedFiles"] + [cleaned])[-_MAX_TOUCHED:]
     _save_streak(project, session_id, state)
     return state
-
-
 def note_verification_pass(project: Path, session_id: str) -> dict:
     """Reset streak on verification pass, unless an escalation is already active."""
     state = load_streak(project, session_id)
@@ -189,8 +159,6 @@ def note_verification_pass(project: Path, session_id: str) -> dict:
     state["failures"] = []
     _save_streak(project, session_id, state)
     return state
-
-
 def note_verification_failure(
     project: Path,
     session_id: str,
@@ -228,7 +196,6 @@ def note_verification_failure(
             "streak": int(state["consecutiveFailures"]),
             "directive": _escalation_directive(project) if state["escalated"] else "",
         }
-
     now = time.time()
     entry = {
         "t": now,
@@ -260,15 +227,11 @@ def note_verification_failure(
         "streak": int(state["consecutiveFailures"]),
         "directive": _escalation_directive(project) if tripped else "",
     }
-
-
 def _escalation_directive(project: Path | None = None) -> str:
     up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
     if up is not None and hasattr(up, "rewrite_cli_paths"):
         return up.rewrite_cli_paths(ESCALATION_DIRECTIVE, project=project)
     return ESCALATION_DIRECTIVE
-
-
 def _update_plan_note(plan_task: str, rca: str) -> None:
     if not plan_task:
         return
@@ -290,8 +253,6 @@ def _update_plan_note(plan_task: str, rca: str) -> None:
         model.save(plan)
     except Exception:
         return
-
-
 def record_replan(
     project: Path,
     session_id: str,
@@ -322,8 +283,6 @@ def record_replan(
         intake.clear_escalation(project, session_id)
     _update_plan_note(str(plan_task or "").strip(), cleaned_rca)
     return state
-
-
 def _discover_project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -334,8 +293,6 @@ def _discover_project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def _active_escalated_sessions(project: Path) -> list[str]:
     found: list[str] = []
     intake_dir = Path(project) / ".chaos-engine-state" / "architect-intake"
@@ -361,8 +318,6 @@ def _active_escalated_sessions(project: Path) -> list[str]:
                 if sid and sid not in found:
                     found.append(sid)
     return found
-
-
 def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py architect", description=__doc__)
     sub = parser.add_subparsers(dest="subcommand")
@@ -372,7 +327,6 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
     replan.add_argument("--session", default="", help="Session id (defaults to active escalated sessions)")
     replan.add_argument("--project", type=Path, default=None, help="Project root")
     replan.add_argument("--retrieved", nargs="*", default=[], help="Retrieved Graphify/MemPalace/Memory refs")
-
     args = parser.parse_args(argv)
     if args.subcommand != "replan":
         parser.print_help(sys.stderr)
@@ -410,7 +364,5 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
         )
     print(json.dumps({"ok": True, "clearedSessions": sessions, "state": last_state}, sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

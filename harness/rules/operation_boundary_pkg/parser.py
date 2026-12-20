@@ -1,30 +1,21 @@
 """Shell-command parsing for operation-boundary checks."""
-
 from __future__ import annotations
-
 import re
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 # `set +e` is a separate shell statement, so it is not part of the git push
 # statement. Any plus argument on the push statement is a force refspec.
 # A short option cluster that contains f counts only on that statement (#7901).
@@ -62,12 +53,8 @@ _APPROVE_ONLY = _LazyPattern(
     r"^(?:python3?|py(?:\s+-3)?)\s+\S*tool\.py\s+force-push-approve\s+--\s+\S"
 )
 _UNSAFE_ARG = _LazyPattern(r"[$`\\;&|<>\n\r()]")
-
-
 def _normalized(command: str) -> str:
     return " ".join((command or "").split())
-
-
 def _shell_statements(command: str) -> list[str]:
     """Split on unquoted newlines and on ``&&``, ``||``, ``;``, ``|``, and ``&``.
 
@@ -79,7 +66,6 @@ def _shell_statements(command: str) -> list[str]:
     quote = ""
     pending: list[tuple[str, bool]] = []
     index = 0
-
     def append_quoted(mark: str, cursor: int) -> int:
         buf.append(command[cursor])
         cursor += 1
@@ -89,7 +75,6 @@ def _shell_statements(command: str) -> list[str]:
                 return cursor + 1
             cursor += 1
         return cursor
-
     while index < len(command):
         char = command[index]
         if quote:
@@ -190,8 +175,6 @@ def _shell_statements(command: str) -> list[str]:
         index += 1
     parts.append("".join(buf))
     return [part.strip() for part in parts if part.strip()]
-
-
 _GIT_VALUE_FLAGS = frozenset(
     {
         "-C",
@@ -275,12 +258,8 @@ _SHELL_SYNTAX = frozenset(
     }
 )
 _SIMPLE_ASSIGN = _LazyPattern(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
-
-
 def _command_basename(word: str) -> str:
     return word.rsplit("/", 1)[-1]
-
-
 def _shell_c_flag(word: str) -> bool:
     """True when a short option cluster carries ``c``, the script flag."""
     return (
@@ -289,8 +268,6 @@ def _shell_c_flag(word: str) -> bool:
         and not word.startswith("--")
         and "c" in word[1:]
     )
-
-
 def _strip_heredoc_closer(body: str, delim: str) -> str:
     for ending in ("\r\n", "\n", "\r"):
         tail = delim + ending
@@ -299,8 +276,6 @@ def _strip_heredoc_closer(body: str, delim: str) -> str:
     if body.endswith(delim):
         return body[: -len(delim)]
     return body
-
-
 def _skip_redirection(text: str, index: int) -> int:
     """Index after an unquoted redirection. ``<(`` and ``>(`` stay for the caller."""
     while index < len(text) and text[index] in "<>":
@@ -317,8 +292,6 @@ def _skip_redirection(text: str, index: int) -> int:
             continue
         index += 1
     return index
-
-
 def _command_words(text: str, heredocs: list[str] | None = None) -> list[str]:
     """Dequoted words of one statement.
 
@@ -411,8 +384,6 @@ def _command_words(text: str, heredocs: list[str] | None = None) -> list[str]:
     if started:
         words.append("".join(buf))
     return words
-
-
 def _embedded_code(text: str) -> list[str]:
     """Bodies of ``$()``, process substitutions, and backticks in one statement."""
     code: list[str] = []
@@ -460,8 +431,6 @@ def _embedded_code(text: str) -> list[str]:
             continue
         index += 1
     return code
-
-
 _SHORT_VALUE = {
     "env": "uCS",
     "flock": "wEc",
@@ -477,8 +446,6 @@ _SHORT_COMMAND = {
     "env": "S",
     "flock": "c",
 }
-
-
 def _env_split_words(text: str) -> list[str]:
     """Split one GNU env -S operand. Outside quotes, backslash-underscore separates arguments."""
     args: list[str] = []
@@ -551,14 +518,10 @@ def _env_split_words(text: str) -> list[str]:
     if buf:
         args.append("".join(buf))
     return args
-
-
 def _env_script_is_push(script: str, depth: int) -> bool:
     """True when an env -S operand runs the push subcommand, including leading env options."""
     words = _env_split_words(script)
     return bool(words) and _head_is_git_push(["env", *words], depth + 1)
-
-
 def _short_option(wrapper, word, words, index, depth):
     """Read one single-dash cluster. Long options are not handled here."""
     if word == "-":
@@ -593,8 +556,6 @@ def _short_option(wrapper, word, words, index, depth):
             return ("next", rest_index)
         return ("next", rest_index)
     return ("next", index + 1)
-
-
 def _head_is_git_push(
     words: list[str], depth: int, heredocs: list[str] | None = None
 ) -> bool:
@@ -695,8 +656,6 @@ def _head_is_git_push(
             return False
         return False
     return False
-
-
 def _has_git_push(text: str, depth: int = 0) -> bool:
     """True when a statement really executes ``git push``, not just mentions it."""
     if depth > 4:
@@ -709,8 +668,6 @@ def _has_git_push(text: str, depth: int = 0) -> bool:
             if _has_git_push(code, depth + 1):
                 return True
     return False
-
-
 def _unquoted_code(text: str) -> str:
     """Blank quoted payloads while keeping every other character in place."""
     out: list[str] = []
@@ -732,8 +689,6 @@ def _unquoted_code(text: str) -> str:
         out.append(char)
         index += 1
     return "".join(out)
-
-
 def _strip_unquoted_comment(part: str) -> str:
     """Drop a bash comment through the end of its line.
 
@@ -764,15 +719,11 @@ def _strip_unquoted_comment(part: str) -> str:
         out.append(char)
         index += 1
     return "".join(out).strip()
-
-
 def _hash_starts_comment(part: str, index: int) -> bool:
     """A hash starts a comment only at the beginning of a word."""
     if part[index] != "#":
         return False
     return index == 0 or part[index - 1] in " \t\n\r"
-
-
 def _escaped(text: str, index: int) -> bool:
     """True when an odd run of backslashes precedes index."""
     count = 0
@@ -781,8 +732,6 @@ def _escaped(text: str, index: int) -> bool:
         count += 1
         cursor -= 1
     return count % 2 == 1
-
-
 def _skip_line_body(part: str, index: int, delim: str, strip_tabs: bool = False) -> int:
     """Index after the here-document body that starts at index."""
     line: list[str] = []
@@ -800,8 +749,6 @@ def _skip_line_body(part: str, index: int, delim: str, strip_tabs: bool = False)
             continue
         line.append(char)
     return index
-
-
 def _comment_is_open(part: str) -> bool:
     """True when a word-starting hash is still open on the current line."""
     quote = ""
@@ -848,8 +795,6 @@ def _comment_is_open(part: str) -> bool:
             comment = True
         index += 1
     return comment
-
-
 def _heredoc_delimiter(text: str, index: int) -> tuple[str, int] | None:
     """Return the delimiter and the index after ``<<word`` when one starts here."""
     if not text.startswith("<<", index) or text.startswith("<<<", index):
@@ -908,8 +853,6 @@ def _heredoc_delimiter(text: str, index: int) -> tuple[str, int] | None:
             cursor += 1
     delim = "".join(parts)
     return (delim, cursor) if delim else None
-
-
 def _advance_past_heredoc(text: str, index: int) -> int | None:
     """Index after a here-document that starts at index, else None."""
     found = _heredoc_delimiter(text, index)
@@ -925,8 +868,6 @@ def _advance_past_heredoc(text: str, index: int) -> int | None:
             and text[cursor + 1] == "\n"
         )
     return _skip_line_body(text, cursor, delim, text.startswith("<<-", index))
-
-
 def _consume_heredoc(text: str, index: int, delim: str, buf: list[str], strip_tabs: bool = False) -> int:
     """Append one here-document body. ``index`` is the first body character."""
     line: list[str] = []
@@ -946,13 +887,9 @@ def _consume_heredoc(text: str, index: int, delim: str, buf: list[str], strip_ta
             continue
         line.append(char)
     return index
-
-
 def _matching_brace(text: str, index: int) -> int:
     """Index after the ``${...}`` that starts at ``index``. Unclosed runs to the end."""
     return _scan_braces(text, index + 1)
-
-
 def _scan_braces(text: str, open_brace: int) -> int:
     """``open_brace`` points at ``{``. Return the index after the matching ``}``."""
     depth = 1
@@ -1002,8 +939,6 @@ def _scan_braces(text: str, open_brace: int) -> int:
             continue
         cursor += 1
     return cursor
-
-
 def _continued_dollar(text: str, index: int) -> tuple[str, int, int] | None:
     """Join a backslash-newline between ``$`` and ``{`` or ``(``.
 
@@ -1026,15 +961,11 @@ def _continued_dollar(text: str, index: int) -> tuple[str, int, int] | None:
     if text[cursor] == "(":
         return "$(", cursor + 1, 1
     return None
-
-
 def _keep_assignment_flag(text: str, index: int, step: int, buf: list[str]) -> None:
     """Keep a continued ``+ref`` or short flag visible after ``name=``."""
     nxt = index + step
     if buf and buf[-1] == "=" and nxt < len(text) and text[nxt] in "+-":
         buf.append(" ")
-
-
 def _fold_command_syntax(
     text: str,
     index: int,
@@ -1091,8 +1022,6 @@ def _fold_command_syntax(
             buf.clear()
         return index
     return None
-
-
 def _is_approve_invocation(part: str) -> bool:
     """True only for a literal approval command. Shell syntax still runs a push."""
     code = _strip_unquoted_comment(part).strip()
@@ -1102,8 +1031,6 @@ def _is_approve_invocation(part: str) -> bool:
     if marker < 0:
         return False
     return _UNSAFE_ARG.search(code[marker + 4 :]) is None
-
-
 def _raw_command_pieces(command: str) -> list[str]:
     """Split on unquoted newlines while keeping each heredoc with its opener line."""
     text = command or ""
@@ -1176,21 +1103,15 @@ def _raw_command_pieces(command: str) -> list[str]:
         index += 1
     pieces.append("".join(buf))
     return pieces
-
-
 def _command_pieces(command: str) -> list[str]:
     """One shell statement per piece."""
     statements: list[str] = []
     for piece in _raw_command_pieces(command):
         statements.extend(_shell_statements(piece))
     return statements
-
-
 def _heredoc_delim_quoted(raw_slice: str) -> bool:
     cleaned = raw_slice.replace("\\\r\n", "").replace("\\\n", "").replace("\\\r", "")
     return any(mark in cleaned for mark in ("'", '"', "\\"))
-
-
 def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False) -> str:
     """Strip here-document bodies while keeping opener lines and surrounding syntax."""
     if "<<" not in text or ("\n" not in text and "\r" not in text):
@@ -1260,4 +1181,3 @@ def strip_heredoc_bodies(text: str, *, keep_unquoted_substitutions: bool = False
         out.append(char)
         index += 1
     return "".join(out)
-

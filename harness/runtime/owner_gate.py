@@ -1,10 +1,7 @@
 """One unverifiable owner gate ends the goal. It does not poll."""
-
 from __future__ import annotations
-
 import json
 from pathlib import Path
-
 _ARTIFACTS = (
     "rendered proof",
     "rendered-proof",
@@ -13,17 +10,11 @@ _ARTIFACTS = (
     "visual sign off",
     "visually accept",
 )
-
-
 def _norm(text: str) -> str:
     return " ".join((text or "").casefold().replace("-", " ").split())
-
-
 def _owner_only(blocker: str) -> bool:
     folded = _norm(blocker)
     return any(_norm(name) in folded for name in _ARTIFACTS)
-
-
 def decide_owner_gate(
     *,
     blocker: str,
@@ -53,8 +44,6 @@ def decide_owner_gate(
         "ask": "",
         "poll": False,
     }
-
-
 def _recorded_blocker(state_path: Path) -> str:
     try:
         payload = json.loads(state_path.read_text(encoding="utf-8"))
@@ -63,8 +52,6 @@ def _recorded_blocker(state_path: Path) -> str:
     if not isinstance(payload, dict):
         return ""
     return str(payload.get("blocker") or "")
-
-
 def record_unverifiable_gate(state_path: Path, *, issue_id: str, reason: str) -> dict[str, object]:
     """Record `blocking: unverifiable` once for an issue. Does not fabricate sign-off."""
     path = Path(state_path)
@@ -112,8 +99,6 @@ def record_unverifiable_gate(state_path: Path, *, issue_id: str, reason: str) ->
         "sign_off": False,
         "poll": False,
     }
-
-
 def apply_owner_gate(
     state_path: Path,
     *,

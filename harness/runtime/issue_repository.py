@@ -4,21 +4,15 @@ A ChaosEngine harness defect is filed on AutomatestHQ/chaos-engine.
 A SHAFT_ENGINE product defect is filed on AutomatestHQ/shaft.
 Naming the other repository as the destination does not move the defect.
 """
-
 from __future__ import annotations
-
 import re
-
 HARNESS_REPO = "AutomatestHQ/chaos-engine"
 SHAFT_REPO = "AutomatestHQ/shaft"
-
 _DESTINATION = re.compile(
     r"\bon\s+(?:the\s+)?(?:shaft engine|chaosengine harness|chaos engine)\b"
 )
 _HARNESS = ("chaosengine harness", "chaos engine", "chaosengine")
 _SHAFT = ("shaft engine",)
-
-
 def choose_issue_repository(subject: str) -> str:
     """Return the one repo that owns this defect.
 

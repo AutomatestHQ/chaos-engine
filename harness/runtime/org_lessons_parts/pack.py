@@ -1,21 +1,14 @@
 """Deterministic pack manifest PACK.json (REQ-9)."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 from pathlib import Path
-
 from runtime.org_lessons_parts.constants import SCHEMA_VERSION
 from runtime.org_lessons_parts.schema import split_frontmatter, validate_lesson_dict
-
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
-
-
 def harness_version() -> str:
     try:
         from runtime.version_resolver import resolve_version
-
         resolved = resolve_version(HARNESS_ROOT.parent, allow_remote=True)
         if resolved.version:
             return resolved.version
@@ -30,16 +23,10 @@ def harness_version() -> str:
         except OSError:
             pass
     return "0.0.0"
-
-
 def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def _canonical(obj: object) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
 def build_pack(hub_dir: Path, *, pack_version: str | None = None, harness_min_version: str | None = None) -> dict:
     hub_dir = Path(hub_dir)
     lessons_dir = hub_dir / "lessons"
@@ -86,12 +73,8 @@ def build_pack(hub_dir: Path, *, pack_version: str | None = None, harness_min_ve
         "retired": retired,
     }
     return pack
-
-
 def pack_json_bytes(pack: dict) -> bytes:
     return (json.dumps(pack, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
-
-
 def write_pack(hub_dir: Path, **kwargs) -> dict:
     pack = build_pack(hub_dir, **kwargs)
     out = Path(hub_dir) / "PACK.json"

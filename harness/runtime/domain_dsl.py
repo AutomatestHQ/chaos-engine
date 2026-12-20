@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Executable Business DSL Studio, Scout Syllabus, Graphify/MemPalace Bridge, Resident PO Skill & 4-Tier BAU Eval."""
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -12,11 +10,9 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
-
 for _p in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
-
 from runtime import brain_bridge, deep_research, domain_technology, domain_vault, explore, user_overlay  # noqa: E402
 from runtime.domain_layers import (  # noqa: E402
     _ID_RE,
@@ -31,8 +27,6 @@ from runtime.domain_layers import (  # noqa: E402
     ensure_git_excluded,
     reconcile_truth,
 )
-
-
 def init_dsl_spec(project: Path, *, overwrite: bool = False) -> dict[str, Any]:
     """Scaffold editable <overlay>/wiki/dsl/spec.json for custom Business DSL & lexical firewall authoring."""
     project = Path(project).resolve()
@@ -47,8 +41,6 @@ def init_dsl_spec(project: Path, *, overwrite: bool = False) -> dict[str, Any]:
     }
     domain_vault._atomic_write(sp, json.dumps(doc, indent=2, sort_keys=True) + "\n")
     return {"spec_path": sp.as_posix(), "created": True, "contexts": len(ctxs)}
-
-
 def build_dsl(project: Path) -> dict[str, Any]:
     """Compile spec.json + AST into Contextive YAML glossaries, Strategic Context Map CML, and DSL rule cards."""
     project = Path(project).resolve()
@@ -71,7 +63,6 @@ def build_dsl(project: Path) -> dict[str, Any]:
         body="## Strategic Context Map\n\n" + "\n".join(cml) + "\n\nEdit `wiki/dsl/spec.json` and run `tool.py kb build-dsl` + `tool.py kb lint-dsl` (`DETECT -> PROPOSE -> DECIDE -> RECORD -> RENAME`).",
         links=["product/l0-product-map", "domain/glossary"], tags=["dsl-layer", "context-map"], sources=["dsl/spec.json"],
     ))
-
     rule_links: list[str] = []
     for ctx in contexts:
         cid = ctx["id"]
@@ -90,7 +81,6 @@ def build_dsl(project: Path) -> dict[str, Any]:
         grel = f"dsl/{cid}-glossary.yaml"
         domain_vault._atomic_write(wiki / grel, "\n".join(yml) + "\n")
         written.append(grel)
-
         dsl_b = [
             "```dsl", f"BOUNDED_CONTEXT {cid} {{", f'  PATH "{ctx["path"]}"', f'  DOMAIN "{ctx["domain_id"]}"',
             f"  CANONICAL_TERMS [{', '.join(ctx['ubiquitous_terms'][:10])}]",
@@ -116,8 +106,6 @@ def build_dsl(project: Path) -> dict[str, Any]:
         written.append(f"{rrel}.md")
     domain_vault.rebuild_index(project, sync=False, wiki_dir=wiki)
     return {"dsl_dir": (wiki / "dsl").as_posix(), "contexts": len(contexts), "written": written, "rule_notes": rule_links}
-
-
 def _read_glossary(path: Path) -> dict[str, Any]:
     out: dict[str, Any] = {"context": path.stem.removesuffix("-glossary"), "paths": [], "avoidAliases": [], "dslVerbs": [], "consumerGlobs": [], "forbidPatterns": [], "terms": []}
     sec = ""
@@ -135,8 +123,6 @@ def _read_glossary(path: Path) -> dict[str, Any]:
             out["terms"].append(s.split(":", 1)[1].strip().strip("\"'"))
     out["paths"] = out["paths"] or ["."]
     return out
-
-
 def lint_dsl(project: Path, *, update_ratchet: bool = False) -> dict[str, Any]:
     """Computational DSL sensor checking Bounded-Context avoidAliases + layer-encapsulation forbidPatterns."""
     project = Path(project).resolve()
@@ -146,7 +132,6 @@ def lint_dsl(project: Path, *, update_ratchet: bool = False) -> dict[str, Any]:
         build_dsl(project)
         glossaries = sorted(dsl_dir.glob("*-glossary.yaml"))
     specs = sorted((_read_glossary(g) for g in glossaries), key=lambda sp: max((len(p) for p in sp["paths"]), default=0), reverse=True)
-
     violations: list[dict[str, str]] = []
     for fp in domain_vault._iter_product_files(project):
         rel = fp.relative_to(project).as_posix()
@@ -197,7 +182,6 @@ def lint_dsl(project: Path, *, update_ratchet: bool = False) -> dict[str, Any]:
                             "bounded_context_rule": f"`{sp['context']}` forbids `{pstr}` in consumer/workflow files.",
                             "canonical_replacement": f"Call Business DSL operation ({vh}).",
                         })
-
     rpath = project / ".chaos-engine-state" / "dsl-ratchet.json"
     base = None
     if rpath.is_file():
@@ -211,8 +195,6 @@ def lint_dsl(project: Path, *, update_ratchet: bool = False) -> dict[str, Any]:
         base = len(violations)
     allowed = 0 if base is None else base
     return {"ok": len(violations) <= allowed, "violations_count": len(violations), "ratchet_ceiling": allowed, "violations": violations[:50]}
-
-
 def build_syllabus(project: Path, *, seed_scouts: bool = False, breadth: int = 4) -> dict[str, Any]:
     """Compile ce-learning-syllabus/v1 JSON & Markdown manifest driving isolated Deep Research Scouts."""
     project = Path(project).resolve()
@@ -220,7 +202,6 @@ def build_syllabus(project: Path, *, seed_scouts: bool = False, breadth: int = 4
     overlay = user_overlay.project_overlay(project)
     wiki = domain_vault._kb_wiki_dir(project)
     contexts = discover_contexts(project)["bounded_contexts"]
-
     gaps: dict[str, list[str]] = {}
     if (rtm_p := wiki / "traceability-matrix.json").is_file():
         try:
@@ -232,7 +213,6 @@ def build_syllabus(project: Path, *, seed_scouts: bool = False, breadth: int = 4
                     gaps.setdefault(bc, []).append(f"Ambiguity ({rec['requirement_id']}): {oq}")
         except (OSError, ValueError):
             pass
-
     syl_p = wiki / "business" / "learning-syllabus.json"
     prev_v: dict[str, str] = {}
     if syl_p.is_file():
@@ -243,7 +223,6 @@ def build_syllabus(project: Path, *, seed_scouts: bool = False, breadth: int = 4
                         prev_v[str(tr["track_id"])] = str(tr.get("verified_sha256") or "")
         except (OSError, ValueError):
             pass
-
     domains: dict[str, dict[str, Any]] = {}
     n_tracks = 0
     for ctx in contexts:
@@ -289,7 +268,6 @@ def build_syllabus(project: Path, *, seed_scouts: bool = False, breadth: int = 4
                 tr_obj["verified_sha256"] = prev_v[tid]
             ent["tracks"].append(tr_obj)
             n_tracks += 1
-
     syllabus = {
         "schema": "ce-learning-syllabus/v1", "schemaVersion": 1,
         "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "project": project.name,
@@ -316,8 +294,6 @@ def build_syllabus(project: Path, *, seed_scouts: bool = False, breadth: int = 4
     domain_vault.rebuild_index(project, sync=False, wiki_dir=wiki)
     seeded = deep_research.from_syllabus(syl_p, overlay / "raw" / "research-runs", breadth=breadth) if seed_scouts else {}
     return {"syllabus_json": syl_p.as_posix(), "domains": len(syllabus["domains"]), "tracks": n_tracks, "seeded_scouts": seeded}
-
-
 def pin_domain_source(project: Path, *, slug: str, url: str, content: str, domain_id: str = "", verified_by: str = "domain-research") -> dict[str, Any]:
     """Pin an immutable external domain research snapshot into <overlay>/raw/domain-sources/ with SHA-256 provenance."""
     project = Path(project).resolve()
@@ -338,8 +314,6 @@ def pin_domain_source(project: Path, *, slug: str, url: str, content: str, domai
     ))
     domain_vault._append_log(overlay, f"pin-source `raw/domain-sources/{cslug}.md` sha256={dig[:12]}")
     return {"path": target.as_posix(), "source_id": cslug, "sha256": dig, "trust": trust}
-
-
 def ingest_scout_report(project: Path, *, track_id: str, url: str, content: str) -> dict[str, Any]:
     """Verify and pin a completed Deep Research Scout report, updating learning-syllabus.json & Business L0-L2."""
     project = Path(project).resolve()
@@ -364,8 +338,6 @@ def ingest_scout_report(project: Path, *, track_id: str, url: str, content: str)
     build_business_kb(project)
     link_bidirectional(project)
     return {"track_id": track_id, "status": target_tr["status"], "pinned_source": pinned, "bridges": domain_vault.sync_bridges(project)}
-
-
 def build_business_kb(project: Path) -> dict[str, Any]:
     """Compile the OKF v0.3 L0 -> L1 -> L2 Business/Domain Knowledge tree grounded in pinned sources & syllabus."""
     project = Path(project).resolve()
@@ -385,7 +357,6 @@ def build_business_kb(project: Path) -> dict[str, Any]:
                 "sha256": m.get("sha256", "")[:12], "trust": m.get("trust", "quarantined"),
                 "excerpt": " ".join(b.strip().split())[:340],
             })
-
     written: list[str] = []
     l1_links: list[str] = []
     l0_rows = ["| Business Domain | Target Audience | Contexts | Pinned Sources | L1 Node |", "| :--- | :--- | :--- | :---: | :--- |"]
@@ -429,7 +400,6 @@ def build_business_kb(project: Path) -> dict[str, Any]:
         ))
         written.append(f"{l1_rel}.md")
         l0_rows.append(f"| `{did}` | {dom['audience']} | {', '.join(f'`{c}`' for c in dom['contexts'])} | {len(pins)} | [[{l1_rel}]] |")
-
     domain_vault._atomic_write(wiki / "business" / "l0-domain-landscape.md", _okf_note(
         title=f"Business L0 - {project.name} Domain Landscape", note_type="domain", note_id="bus.l0.landscape",
         layer="business", tier="L0", bounded_context="monorepo",
@@ -441,8 +411,6 @@ def build_business_kb(project: Path) -> dict[str, Any]:
     written.append("business/l0-domain-landscape.md")
     domain_vault.rebuild_index(project, sync=False, wiki_dir=wiki)
     return {"kb_root": wiki.as_posix(), "domains": len(syllabus["domains"]), "written": written}
-
-
 def _set_fm(text: str, key: str, vals: list[str]) -> str:
     enc, lines = _jlist(vals), text.splitlines()
     end = next((i for i in range(1, len(lines)) if lines[i].strip() in {"---", "..."}), None) if lines and lines[0].strip() == "---" else None
@@ -454,8 +422,6 @@ def _set_fm(text: str, key: str, vals: list[str]) -> str:
             return "\n".join(lines) + "\n"
     lines.insert(end, f"{key}: {enc}")
     return "\n".join(lines) + "\n"
-
-
 def link_bidirectional(project: Path) -> dict[str, Any]:
     """Enforce symmetric Business <-> Product YAML frontmatter tags and [[wikilinks]] across L1/L2 nodes."""
     project = Path(project).resolve()
@@ -466,7 +432,6 @@ def link_bidirectional(project: Path) -> dict[str, Any]:
     b2p: dict[str, set[str]] = {}
     c2b: dict[str, set[str]] = {}
     c2p: dict[str, set[str]] = {}
-
     for p in pnotes:
         rel = p.relative_to(wiki).with_suffix("").as_posix()
         m, _ = domain_vault._parse_frontmatter(p.read_text(encoding="utf-8", errors="replace"))
@@ -491,7 +456,6 @@ def link_bidirectional(project: Path) -> dict[str, Any]:
                 if "/l1-" in br or "/l1-" in pr:
                     p2b.setdefault(pr, set()).add(br)
                     b2p.setdefault(br, set()).add(pr)
-
     updated = edges = 0
     for notes, fmap, fkey in ((pnotes, p2b, "business_domains"), (bnotes, b2p, "product_capabilities")):
         for n in notes:
@@ -512,8 +476,6 @@ def link_bidirectional(project: Path) -> dict[str, Any]:
                 updated += 1
     domain_vault.rebuild_index(project, sync=False, wiki_dir=wiki)
     return {"updated_notes": updated, "bidirectional_edges": edges}
-
-
 def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
     """Fold untracked <overlay>/wiki/ L0/L1/L2 + DSL trees into Graphify graph.json and MemPalace KG/tunnels."""
     project = Path(project).resolve()
@@ -521,12 +483,10 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
     if not wiki.is_dir():
         return {"ok": True, "overlay_pages": 0, "graph_edges": 0, "kg_triples": 0, "tunnels": 0}
     import runtime.stores as stores
-
     tracked = stores.index_documentation(project)
     tpaths = {str(pg.get("path")) for pg in (tracked.get("pages") or []) if isinstance(pg, dict)}
     oraw = stores.index_documentation(wiki)
     wpref = wiki.relative_to(project).as_posix() if project in wiki.resolve().parents else f"{user_overlay.overlay_rel(project).strip('/')}/wiki"
-
     opages: list[dict[str, Any]] = []
     cedges: list[dict[str, str]] = []
     triples: list[tuple[str, str, str, str, str]] = []
@@ -549,7 +509,6 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
             if (tmd := wiki / f"{wl.strip()}.md").is_file():
                 mlinks.append(os.path.relpath(tmd, wiki / ndir).replace("\\", "/"))
         opages.append({**pg, "path": frel, "links": list(dict.fromkeys(mlinks))})
-
         dnid = f"docs:{frel}"
         layer = meta.get("layer") or (rw.split("/", 1)[0] if "/" in rw else "domain")
         wing = f"kb_{layer}" if layer in {"product", "business", "dsl", "technology"} else "kb_domain"
@@ -584,7 +543,6 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
             triples.append((stem, "defines_ubiquitous_term", tm, wing, room))
         for av in _pfield(meta, "avoid_aliases"):
             triples.append((stem, "bans_alias", av, wing, room))
-
     combined = {"pages": [*(tracked.get("pages") or []), *opages]}
     gout = stores.resolve_graph_out(project)
     gjson = gout / "graph.json"
@@ -593,7 +551,6 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
     mgraph[ekey] = [e for e in (mgraph.get(ekey) or []) if not (isinstance(e, dict) and e.get("kind") in {"anchors_code", "uses_technology"})] + cedges
     gjson.write_text(json.dumps(mgraph, indent=2) + "\n", encoding="utf-8")
     stores.write_documentation_filing(gout, combined)
-
     palace = stores.resolve_palace(project)
     palace.mkdir(parents=True, exist_ok=True)
     stores.write_documentation_filing(palace, combined)
@@ -614,8 +571,6 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
         "palace_filing": stores.palace_documentation_path(palace).as_posix(),
         "graph_edges": len(cedges), "kg_triples": len(set(triples)), "tunnels": len(set(tunnels)),
     }
-
-
 def generate_resident_skill(project: Path, *, skill_name: str = "") -> dict[str, Any]:
     """Generate and promote the monorepo's Resident Product Owner, Business Consultant & DSL Steward skill."""
     project = Path(project).resolve()
@@ -640,8 +595,6 @@ def generate_resident_skill(project: Path, *, skill_name: str = "") -> dict[str,
     ))
     user_overlay.write_pointer(project)
     return {"skill_name": slug, "skill_path": sp.as_posix(), "pointer_file": (project / user_overlay.POINTER_NAME).as_posix(), "contexts_covered": len(contexts)}
-
-
 def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
     """Compile a Pre-Code Domain & DSL Impact Brief combining Business, Product, DSL, Open Deltas, and Code Blast Radius."""
     project = Path(project).resolve()
@@ -655,7 +608,6 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
         or any(t.casefold() in toks for t in c["ubiquitous_terms"]) or any(v.casefold() in toks for v in c["dsl_verbs"])
         or any(tk in c["domain_id"] for tk in toks)
     ] or contexts[:1]
-
     bus, prod, tech, dsl, deltas, preqs = [], [], [], [], [], []
     if wiki.is_dir():
         for note in sorted(wiki.rglob("*.md")):
@@ -703,8 +655,6 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
         "open_bau_deltas": deltas[:10], "planned_unimplemented_requirements": preqs[:10],
         "code_entrypoints": imp["code_entrypoints"], "existing_tests": imp["existing_tests"],
     }
-
-
 def bau_delta(project: Path, *, title: str, context_id: str = "", summary: str = "", ticket_ref: str = "", archive: bool = False) -> dict[str, Any]:
     """Create or archive an OpenSpec-style BAU spec-anchored delta under <overlay>/wiki/changes/."""
     project = Path(project).resolve()
@@ -728,8 +678,6 @@ def bau_delta(project: Path, *, title: str, context_id: str = "", summary: str =
     ))
     domain_vault.rebuild_index(project, sync=True, wiki_dir=wiki)
     return {"delta_path": dpath.as_posix(), "slug": slug, "lifecycle": lc, "status": st}
-
-
 def eval_comprehension(project: Path) -> dict[str, Any]:
     """Run the 4-tier deterministic Domain Comprehension, DSL Conformance & Knowledge Graph Integrity Gate."""
     project = Path(project).resolve()
@@ -757,7 +705,6 @@ def eval_comprehension(project: Path) -> dict[str, Any]:
                 asym.append(f"{prel}: missing {bd}.md")
             elif "/l1-" in prel and prel not in _pfield(domain_vault._parse_frontmatter(bp.read_text(encoding="utf-8", errors="replace"))[0], "product_capabilities"):
                 asym.append(f"{bd}: missing reverse link to {prel}")
-
     t1 = not v_find and dsl_c["ok"] and not asym and not unanc
     cchecks = []
     for c in contexts:
@@ -788,8 +735,6 @@ def eval_comprehension(project: Path) -> dict[str, Any]:
             "tier4_planned_delta_quarantine": {"ok": t4, "leaks": leaks},
         },
     }
-
-
 def bootstrap_layers(project: Path, *, skill_name: str = "", ratchet_dsl: bool = True, seed_scouts: bool = True) -> dict[str, Any]:
     """End-to-end built-in pipeline automating Product L0-L2, Technology L0-L2, DSL Studio, Reconciliation, Scout Syllabus, Business L0-L2, Skill & Eval."""
     project = Path(project).resolve()

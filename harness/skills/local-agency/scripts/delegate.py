@@ -5,7 +5,6 @@ Stdlib only. Never installs OpenCode/runtimes, never starts servers, never write
 durable OpenCode or Grok configs, and never persists model/provider IDs in reports.
 """
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -17,7 +16,6 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Callable
-
 # Stable exit constants
 EXIT_PASS = 0
 EXIT_RUNTIME_DOWN = 10
@@ -26,7 +24,6 @@ EXIT_NO_CHANGE = 12
 EXIT_SCOPE_VIOLATION = 13
 EXIT_AGENT_TIMEOUT = 14
 EXIT_QUOTA_OR_AUTH = 15
-
 EXIT_NAMES: dict[int, str] = {
     0: "PASS",
     10: "RUNTIME_DOWN",
@@ -36,8 +33,6 @@ EXIT_NAMES: dict[int, str] = {
     14: "AGENT_TIMEOUT",
     15: "QUOTA_OR_AUTH",
 }
-
-
 def _import_dispatch():
     """Import dispatch.py by path (stdlib only, avoids relative import issues)."""
     _script_dir = Path(__file__).resolve().parent
@@ -58,8 +53,6 @@ def _import_dispatch():
             sys.modules.pop(spec.name, None)
         raise
     return mod
-
-
 def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
     """User-configured acceptance command. Shell syntax stays in this helper."""
     needs_shell = any(token in command for token in ("|", "&&", ";", ">", "<", "`"))
@@ -83,12 +76,9 @@ def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int) -> sub
         text=True,
         timeout=timeout,
     )
-
-
 # ---------------------------------------------------------------------------
 # REQ-4 Worktree handoff
 # ---------------------------------------------------------------------------
-
 def prepare_worktree(
     repo_root: Path,
     *,
@@ -109,8 +99,6 @@ def prepare_worktree(
         timeout=30,
     )
     return worktree_dir
-
-
 def cleanup_worktree(repo_root: Path, worktree_dir: Path) -> None:
     """Remove a delegate worktree cleanly (REQ-4)."""
     repo_root = Path(repo_root).resolve()
@@ -128,8 +116,6 @@ def cleanup_worktree(repo_root: Path, worktree_dir: Path) -> None:
     if worktree_dir.exists():
         import shutil
         shutil.rmtree(worktree_dir, ignore_errors=True)
-
-
 def stage_brief(
     worktree_dir: Path,
     brief_text: str,
@@ -139,26 +125,19 @@ def stage_brief(
     path = Path(worktree_dir) / filename
     path.write_text(brief_text, encoding="utf-8")
     return path
-
-
 # ---------------------------------------------------------------------------
 # REQ-9 Error classification
 # ---------------------------------------------------------------------------
-
 _SECRET_PATTERNS = [
     r"(?:sk-[a-zA-Z0-9]{20,})",
     r"(?:ghp_[a-zA-Z0-9]{36})",
     r"(?:Bearer\s+[a-zA-Z0-9\-._~+/]+=*)",
 ]
-
-
 def _scrub_secrets(text: str) -> str:
     import re
     for pat in _SECRET_PATTERNS:
         text = re.sub(pat, "[REDACTED]", text)
     return text
-
-
 def classify_cloud_error(
     status_code: int,
     body: str,
@@ -186,12 +165,9 @@ def classify_cloud_error(
     if status_code in (401, 403):
         return {"error_class": "auth", "retry": False, "status_code": status_code, "message": body}
     return {"error_class": "unknown", "retry": True, "status_code": status_code, "message": body}
-
-
 # ---------------------------------------------------------------------------
 # REQ-8 Fallback ladder
 # ---------------------------------------------------------------------------
-
 def next_fallback_action(
     *,
     writer_mode: str,
@@ -210,19 +186,15 @@ def next_fallback_action(
         if cloud_authorized:
             return {"action": "escalate_cloud", "skip_local_retry": True}
         return {"action": "orchestrator_takeover", "retry": False}
-
     # cloud mode
     if error_class in ("spend-cap", "quota-daily", "auth") or cloud_attempts >= 1:
         return {"action": "orchestrator_takeover", "retry": False}
     if error_class in ("rate-limit", "capacity") and cloud_attempts < 1:
         return {"action": "retry_cloud", "retry": True}
     return {"action": "orchestrator_takeover", "retry": False}
-
-
 # ---------------------------------------------------------------------------
 # REQ-6 Review gate
 # ---------------------------------------------------------------------------
-
 def record_review_receipt(
     report_dir: Path,
     *,
@@ -242,8 +214,6 @@ def record_review_receipt(
     report_dir.mkdir(parents=True, exist_ok=True)
     receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return receipt_path
-
-
 def apply_reviewed_diff(repo_root: Path, report_dir: Path) -> dict[str, object]:
     """Apply diff.patch only after verifying review-receipt.json exists with approved=True (REQ-6)."""
     report_dir = Path(report_dir)
@@ -268,12 +238,9 @@ def apply_reviewed_diff(repo_root: Path, report_dir: Path) -> dict[str, object]:
     if result.returncode != 0:
         return {"applied": False, "error": result.stderr.strip()}
     return {"applied": True}
-
-
 # ---------------------------------------------------------------------------
 # REQ-5 & REQ-7 run_delegate + CLI
 # ---------------------------------------------------------------------------
-
 def _loopback_ready(url: str) -> bool:
     """Check if a loopback runtime is ready via /v1/models or /health."""
     from urllib.request import urlopen
@@ -286,8 +253,6 @@ def _loopback_ready(url: str) -> bool:
         except (URLError, OSError, Exception):
             pass
     return False
-
-
 def _strip_sensitive(report: dict[str, object]) -> dict[str, object]:
     """Strip model/provider IDs from report keys and values."""
     sensitive_keys = {"model", "provider_id", "model_id", "provider"}
@@ -302,8 +267,6 @@ def _strip_sensitive(report: dict[str, object]) -> dict[str, object]:
         else:
             cleaned[k] = v
     return cleaned
-
-
 def run_delegate(
     *,
     repo_root: Path,
@@ -333,17 +296,14 @@ def run_delegate(
     if report_dir is None:
         report_dir = Path(tempfile.mkdtemp(prefix="ce-report-"))
     report_dir.mkdir(parents=True, exist_ok=True)
-
     base_ref = subprocess.run(
         ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
         capture_output=True,
         text=True,
         timeout=10,
     ).stdout.strip()
-
     worktree_dir = prepare_worktree(repo_root, base_ref=base_ref)
     stage_brief(worktree_dir, brief_text)
-
     changed_files: list[str] = []
     scope_violations: list[str] = []
     result_name = "PASS"
@@ -354,7 +314,6 @@ def run_delegate(
     elapsed_seconds = 0.0
     retries = 0
     fallbacks = 0
-
     try:
         # Check target path readiness
         if writer_mode == "local":
@@ -380,22 +339,18 @@ def run_delegate(
                 _write_report(report_dir, report)
                 cleanup_worktree(repo_root, worktree_dir)
                 return _strip_sensitive(report)
-
         start_time = time.time()
-
         # Run the agent
         if agent_runner is not None:
             # Wrap agent_runner in a subprocess so timeout works properly.
             import threading
             _agent_result: list[int] = []
             _agent_err: list[Exception] = []
-
             def _run():
                 try:
                     _agent_result.append(agent_runner(worktree_dir))
                 except Exception as exc:
                     _agent_err.append(exc)
-
             _t = threading.Thread(target=_run)
             _t.start()
             _t.join(timeout=float(agent_timeout))
@@ -424,7 +379,6 @@ def run_delegate(
             else:
                 chosen = {"opencode_model": model_spec or "local/example"}
                 argv = _dispatch_mod.opencode_argv(chosen, prompt=prompt, workdir=str(worktree_dir), auto=auto, pure=pure, variant=variant)
-
             proc = subprocess.run(
                 argv,
                 cwd=str(worktree_dir),
@@ -434,9 +388,7 @@ def run_delegate(
                 env={**os.environ},
             )
             agent_exit = proc.returncode
-
         elapsed_seconds = time.time() - start_time
-
     except subprocess.TimeoutExpired:
         # Kill process group (proc may not exist for agent_runner paths)
         elapsed_seconds = time.time() - start_time
@@ -456,7 +408,6 @@ def run_delegate(
         )
         cleanup_worktree(repo_root, worktree_dir)
         return _strip_sensitive(_read_report(report_dir))
-
     # Collect changed files
     _INFRA_FILES = {".ce-brief.md"}
     try:
@@ -465,7 +416,6 @@ def run_delegate(
             capture_output=True, text=True, timeout=10,
         )
         changed_files = [f for f in diff_result.stdout.strip().split("\n") if f and f not in _INFRA_FILES]
-
         untracked = subprocess.run(
             ["git", "-C", str(worktree_dir), "ls-files", "--others", "--exclude-standard"],
             capture_output=True, text=True, timeout=10,
@@ -476,10 +426,8 @@ def run_delegate(
                 changed_files.append(uf)
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
         pass
-
     # Generate diff.patch
     _generate_diff(worktree_dir, repo_root, base_ref, report_dir)
-
     # Scope check – allowed_files are relative paths inside the repo tree.
     # In a worktree, changed_files are already relative to the worktree root,
     # so we just check whether each path starts with one of the allowed prefixes.
@@ -492,7 +440,6 @@ def run_delegate(
             )
             if not matched:
                 scope_violations.append(cf)
-
     if scope_violations:
         result_name = "SCOPE_VIOLATION"
         exit_code = EXIT_SCOPE_VIOLATION
@@ -502,7 +449,6 @@ def run_delegate(
     else:
         result_name = "PASS"
         exit_code = EXIT_PASS
-
     # Acceptance check
     if acceptance_cmd and exit_code == EXIT_PASS:
         try:
@@ -519,7 +465,6 @@ def run_delegate(
             acceptance_exit = -1
             result_name = "TEST_FAIL"
             exit_code = EXIT_TEST_FAIL
-
     report = {
         "schema": "ce-delegate-report.v1",
         "result": result_name,
@@ -538,18 +483,12 @@ def run_delegate(
     _write_report(report_dir, report)
     cleanup_worktree(repo_root, worktree_dir)
     return _strip_sensitive(report)
-
-
 def _write_report(report_dir: Path, report: dict[str, object]) -> None:
     path = Path(report_dir) / "report.json"
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-
-
 def _read_report(report_dir: Path) -> dict[str, object]:
     path = Path(report_dir) / "report.json"
     return json.loads(path.read_text(encoding="utf-8"))
-
-
 def _write_diff_and_report(
     report_dir: Path, repo_root: Path, base_ref: str, worktree_dir: Path,
     result_name: str, exit_code: int, agent_exit: int | None, acceptance_exit: int | None,
@@ -572,8 +511,6 @@ def _write_diff_and_report(
         "reviewed": False,
     }
     _write_report(report_dir, report)
-
-
 def _generate_diff(worktree_dir: Path, repo_root: Path, base_ref: str, report_dir: Path) -> None:
     diff_path = Path(report_dir) / "diff.patch"
     try:
@@ -599,12 +536,9 @@ def _generate_diff(worktree_dir: Path, repo_root: Path, base_ref: str, report_di
         diff_path.write_text(diff_content, encoding="utf-8")
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError):
         diff_path.write_text("", encoding="utf-8")
-
-
 # ---------------------------------------------------------------------------
 # REQ-10 Sibling Gemini CLI helper
 # ---------------------------------------------------------------------------
-
 def build_gemini_headless_invocation(
     prompt: str,
     *,
@@ -621,12 +555,9 @@ def build_gemini_headless_invocation(
     argv = ["gemini", "--model", model, "--yolo", "-p", prompt]
     env_updates: dict[str, str] = {"GEMINI_CLI_TRUST_WORKSPACE": "1"}
     return argv, env_updates
-
-
 # ---------------------------------------------------------------------------
 # CLI entry point
 # ---------------------------------------------------------------------------
-
 def main(argv: list[str] | None = None) -> int:
     import argparse as _argparse
     parser = _argparse.ArgumentParser(description="ChaosEngine delegate runner")
@@ -646,7 +577,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-pure", action="store_true", help="omit --pure from opencode argv")
     parser.add_argument("--variant", default="high", choices=["low", "medium", "high", "max"], help="OpenCode variant")
     args = parser.parse_args(argv)
-
     brief_text = ""
     report = run_delegate(
         repo_root=Path(args.repo_root),
@@ -668,7 +598,5 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(json.dumps(report, indent=2))
     return report.get("exit_code", 2)
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

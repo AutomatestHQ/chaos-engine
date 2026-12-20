@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """ERL-style evolving playbook — retrieve once per task (#5656 / #6532)."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -11,7 +9,6 @@ import time
 from pathlib import Path
 from typing import Any
 import sys
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -21,34 +18,24 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 def _provenance():
     import importlib.util as _ilu
-
     path = Path(__file__).resolve().with_name("memory_provenance.py")
     mod = _ce_load_module("chaos_engine_memory_provenance", path)
     return mod
-
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "heuristics" / "index.json"
 MAX_STORE = 32
 DEFAULT_TOP = 3
 MAX_TEXT = 160
 FEEDBACK_OUTCOMES = frozenset({"helpful", "harmful"})
-
-
 def _net_score(item: dict[str, Any]) -> int:
     return _counter(item, "helpful") - _counter(item, "harmful")
-
-
 def _counter(item: dict[str, Any], key: str) -> int:
     value = item.get(key, 0)
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         return 0
     return value
-
-
 def _find_item(document: dict[str, Any], item_id: str) -> dict[str, Any]:
     cleaned = str(item_id or "").strip()
     if not cleaned:
@@ -60,7 +47,6 @@ def _find_item(document: dict[str, Any], item_id: str) -> dict[str, Any]:
         if isinstance(item, dict) and item.get("id") == cleaned:
             return item
     raise ValueError(f"unknown heuristic id: {cleaned}")
-
 # Privacy: reject secrets, paths, URLs, transcripts while preserving technical backticks/flags (#787 BUG-08).
 PRIVATE = (
     re.compile(r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)[A-Za-z0-9_:=./+\-]{8,}"),
@@ -69,8 +55,6 @@ PRIVATE = (
     re.compile(r"(?i)\b(?:raw\s+)?(?:system\s+)?prompt\b|\btranscript\b|\btraceback\b"),
     re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -81,26 +65,19 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def index_path(project: Path | None = None) -> Path:
     root = project_root(project)
     up_path = Path(__file__).resolve().with_name("user_paths.py")
     if up_path.is_file():
         try:
             import importlib.util as _ilu
-
             mod = _ce_load_module("ce_heur_user_paths", up_path)
             return mod.workspace_state_dir(root) / "heuristics" / "index.json"
         except Exception:
             pass
     return root / ".chaos-engine-state" / "heuristics" / "index.json"
-
-
 def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "updatedAt": 0, "items": []}
-
-
 def _sanitize_text(value: str) -> str:
     cleaned = re.sub(r"\s+", " ", str(value or "").strip())
     if not cleaned or len(cleaned) > MAX_TEXT:
@@ -108,8 +85,6 @@ def _sanitize_text(value: str) -> str:
     if any(pattern.search(cleaned) for pattern in PRIVATE):
         raise ValueError("heuristic privacy gate rejected text")
     return cleaned
-
-
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -122,8 +97,6 @@ def load_index(project: Path | None = None) -> dict[str, Any]:
         return _empty()
     document["schemaVersion"] = SCHEMA_VERSION
     return document
-
-
 def _evict_by_utility(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     if len(items) <= MAX_STORE:
         return items
@@ -134,8 +107,6 @@ def _evict_by_utility(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
     kept_indices = sorted(idx for idx, _ in ranked[:MAX_STORE])
     return [items[idx] for idx in kept_indices]
-
-
 def save_index(document: dict[str, Any], project: Path | None = None) -> Path:
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -148,29 +119,18 @@ def save_index(document: dict[str, Any], project: Path | None = None) -> Path:
     payload["items"] = _evict_by_utility([i for i in items if isinstance(i, dict)])
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 MAX_EPOCH_HISTORY = 8
 MAX_EXPOSED_KEYS = 256
-
-
 def _yield_stats():
     from runtime import yield_stats
-
     return yield_stats
-
-
 def _hash_task_key(task_key: str) -> str:
     return hashlib.sha256(str(task_key or "").strip().encode("utf-8")).hexdigest()[:24]
-
-
 def _exposed_list(item: dict[str, Any]) -> list[str]:
     raw = item.get("exposedTaskKeys")
     if not isinstance(raw, list):
         return []
     return [x for x in raw if isinstance(x, str)]
-
-
 def _record_exposed_key(item: dict[str, Any], tk_hash: str) -> bool:
     """Pin exposed task keys without FIFO-evicting author/dev keys; overflow fails closed."""
     exposed = _exposed_list(item)
@@ -183,8 +143,6 @@ def _record_exposed_key(item: dict[str, Any], tk_hash: str) -> bool:
     exposed.append(tk_hash)
     item["exposedTaskKeys"] = exposed
     return True
-
-
 def add_heuristic(
     text: str,
     *,
@@ -231,8 +189,6 @@ def add_heuristic(
     document["items"] = _evict_by_utility(items)
     save_index(document, project)
     return item
-
-
 def extract_from_lessons(
     lessons: list[str],
     *,
@@ -255,8 +211,6 @@ def extract_from_lessons(
         except ValueError:
             continue
     return added
-
-
 def record_feedback(
     item_id: str,
     outcome: str,
@@ -283,8 +237,6 @@ def record_feedback(
                 item["revalidationRequired"] = False
     save_index(document, project)
     return item
-
-
 def apply_delta(
     item_id: str,
     *,
@@ -317,8 +269,6 @@ def apply_delta(
     item["harmful"] = _counter(item, "harmful")
     save_index(document, project)
     return item
-
-
 def retrieve_top(top: int = DEFAULT_TOP, project: Path | None = None) -> list[dict[str, Any]]:
     """Return ≤top retrievable playbook items by net score, then recency (#6520 / #6532)."""
     if top < 1:
@@ -337,8 +287,6 @@ def retrieve_top(top: int = DEFAULT_TOP, project: Path | None = None) -> list[di
         reverse=True,
     )
     return retrievable[:top]
-
-
 def session_start_locator(project: Path | None = None) -> str:
     """Locator only — never inject heuristic prose into SessionStart."""
     items = load_index(project).get("items") or []
@@ -349,8 +297,6 @@ def session_start_locator(project: Path | None = None) -> str:
         f"Heuristics: `.chaos-engine-state/heuristics/` ({count} stored; "
         "retrieve once/task via `retrieve.py heuristics --top 3`; no prose dump)."
     )
-
-
 def doctor_heuristics_summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     items = document.get("items") or []
@@ -378,8 +324,6 @@ def doctor_heuristics_summary(project: Path | None = None) -> dict[str, Any]:
         "helpfulTotal": sum(_counter(item, "helpful") for item in item_list if isinstance(item, dict)),
         "harmfulTotal": sum(_counter(item, "harmful") for item in item_list if isinstance(item, dict)),
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -439,7 +383,5 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(str(error), file=__import__("sys").stderr)
         return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

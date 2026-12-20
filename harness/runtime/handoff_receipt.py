@@ -4,24 +4,18 @@
 The timings ledger stays ``tool.py usage``. This file stores ``usageRef`` and
 one outcome line, not a second meter. Resume text comes from the receipt alone.
 """
-
 from __future__ import annotations
-
 import re
 import sys
 import uuid
 from pathlib import Path
-
 _DIR = str(Path(__file__).resolve().parent)
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
-
 import honesty  # noqa: E402
 import session_token_usage  # noqa: E402
-
 SCHEMA_VERSION = honesty.SCHEMA_VERSION
 NewerReceiptError = honesty.NewerReceiptError
-
 _INVISIBLE_RE = re.compile(r"[\ufeff\u200b\u200c\u200d\u2060\u00ad\u200e\u200f]+")
 _PLACEHOLDER_RE = re.compile(
     r"^(?:[\(\[\"'<`*{_]\s*)*(?:tbd|pending|not verified|unverified|should work|should pass|"
@@ -29,16 +23,12 @@ _PLACEHOLDER_RE = re.compile(
     r"(?:$|[\s,;:!?\"\'\)\]>}`*]|(?:_|\.{2,}|\u2026)(?:$|[\s,;:!?\)\]>}\"'`*])|[.\u2026]+(?:\s|$|[\)\]>}\"'`*]))",
     re.I,
 )
-
-
 def _validate_delivery_id(delivery_id: str | None) -> str | None:
     if delivery_id is None:
         return None
     if not isinstance(delivery_id, str):
         raise ValueError("delivery_id must be a UUID string")
     return str(uuid.UUID(delivery_id))
-
-
 def _validate_event_ids(event_ids: list[int] | None) -> list[int] | None:
     if event_ids is None:
         return None
@@ -50,8 +40,6 @@ def _validate_event_ids(event_ids: list[int] | None) -> list[int] | None:
             raise ValueError("event_ids must contain positive ints only")
         cleaned.add(val)
     return sorted(cleaned)
-
-
 def normalize_and_validate_evidence(text: object, *, max_chars: int = 400) -> str:
     """Normalize/truncate evidence and reject empty or leading placeholders pre- and post-truncation."""
     if not isinstance(text, str):
@@ -65,16 +53,12 @@ def normalize_and_validate_evidence(text: object, *, max_chars: int = 400) -> st
     if _PLACEHOLDER_RE.match(full_norm) or _PLACEHOLDER_RE.match(norm):
         raise ValueError(f"placeholder evidence rejected: {norm!r}")
     return norm
-
-
 def is_placeholder_evidence(text: object, *, max_chars: int = 400) -> bool:
     try:
         normalize_and_validate_evidence(text, max_chars=max_chars)
         return False
     except ValueError:
         return True
-
-
 def verify_delivery(
     receipt: dict | None,
     *,
@@ -107,8 +91,6 @@ def verify_delivery(
         if not isinstance(got, list) or not all(type(v) is int and v > 0 for v in got) or got != want:
             return {"ok": False, "uncertain_delivery": True, "reason": "event_ids_mismatch"}
     return {"ok": True, "uncertain_delivery": False, "reason": "acked"}
-
-
 def build(
     *,
     task: str,
@@ -185,16 +167,12 @@ def build(
     if uncertain_delivery:
         receipt["uncertainDelivery"] = True
     return receipt
-
-
 def _digest_number(value: object) -> int | str:
     if value is None or value == "unmeasured":
         return "unmeasured"
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError("digest fields are non-negative ints or unmeasured")
     return value
-
-
 def _digest_waste(waste: dict | None) -> dict:
     body = waste if isinstance(waste, dict) else {}
     return {
@@ -214,8 +192,6 @@ def _digest_waste(waste: dict | None) -> dict:
             else "unmeasured"
         ),
     }
-
-
 def _digest_wip(wip: dict | None) -> dict:
     body = wip if isinstance(wip, dict) else {}
     return {
@@ -223,8 +199,6 @@ def _digest_wip(wip: dict | None) -> dict:
         "branches": _digest_number(body.get("branches")),
         "openPrs": _digest_number(body.get("openPrs", body.get("open_prs"))),
     }
-
-
 def from_step(
     *,
     task: str,
@@ -244,18 +218,12 @@ def from_step(
         outcome="unknown",
         usage_ref="",
     )
-
-
 def path_for(directory: Path, task: str) -> Path:
     return Path(directory) / f"{task}.handoff.json"
-
-
 def write(directory: Path, task: str, receipt: dict) -> Path:
     target = path_for(directory, task)
     honesty.save(target, receipt)
     return target
-
-
 def read(directory: Path, task: str) -> dict | None:
     target = path_for(directory, task)
     if target.is_symlink():
@@ -263,8 +231,6 @@ def read(directory: Path, task: str) -> dict | None:
     if not target.is_file():
         return None
     return honesty.load(target)
-
-
 def verification_status(receipt: dict) -> str:
     """Partial coverage and any unknown stay unknown. Never a guessed pass."""
     if not isinstance(receipt, dict):
@@ -284,8 +250,6 @@ def verification_status(receipt: dict) -> str:
         if item.get("exit") not in (0, "0"):
             return "failed"
     return "passed"
-
-
 def _assumption_lines(receipt: dict) -> list[str]:
     rows = receipt.get("rows")
     if not isinstance(rows, list):
@@ -298,8 +262,6 @@ def _assumption_lines(receipt: dict) -> list[str]:
         if text:
             lines.append(f"assumption: {text}")
     return lines or ["assumptions: none"]
-
-
 def resume_from_receipt(receipt: dict) -> str:
     """SHA, open step, verification, outcome, and assumption rows. No token meter."""
     if not isinstance(receipt, dict):

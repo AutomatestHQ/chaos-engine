@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Owner-curated L0/L1 wake pack — MemPalace may draft only (#5624)."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -10,7 +8,6 @@ import platform
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-
 WAKE_RELATIVE = Path(".chaos-engine-state") / "wake-pack.md"
 # ~120 tokens ≈ 480 chars soft budget for SessionStart-safe packs.
 MAX_CHARS = 480
@@ -20,8 +17,6 @@ _NAMED_SHELLS = frozenset(
     {"zsh", "fish", "pwsh", "powershell", "cygwin", "msys", "mingw", "nu", "nushell", "tcsh", "csh"}
 )
 _ENV_MEMORY_HEADER = "Env memory (open first):"
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -32,16 +27,10 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def wake_path(project: Path | None = None) -> Path:
     return project_root(project) / WAKE_RELATIVE
-
-
 def draft_path(project: Path | None = None) -> Path:
     return project_root(project) / DRAFT_RELATIVE
-
-
 def read_wake_pack(project: Path | None = None) -> str | None:
     path = wake_path(project)
     if not path.is_file():
@@ -51,8 +40,6 @@ def read_wake_pack(project: Path | None = None) -> str | None:
     except OSError:
         return None
     return text or None
-
-
 def write_wake_pack(
     text: str,
     *,
@@ -82,15 +69,11 @@ def write_wake_pack(
         "chars": len(cleaned),
         "source": source,
     }
-
-
 def session_start_locator(project: Path | None = None) -> str:
     """Locator only — never inject wake pack prose into SessionStart."""
     if read_wake_pack(project) is None:
         return ""
     return "Wake pack: .chaos-engine-state/wake-pack.md (owner-curated; no prose dump)."
-
-
 def detect_env_tokens(
     env: Mapping[str, str] | None = None,
     *,
@@ -104,12 +87,10 @@ def detect_env_tokens(
     """
     environ = os.environ if env is None else env
     tokens: list[str] = []
-
     def add(value: str) -> None:
         cleaned = " ".join(str(value or "").strip().casefold().split())
         if len(cleaned) >= 2 and cleaned not in tokens:
             tokens.append(cleaned)
-
     raw_os = str(environ.get("OS") or "").strip()
     if system_name is not None:
         os_values = [str(system_name).strip()]
@@ -117,7 +98,6 @@ def detect_env_tokens(
             os_values.append(raw_os)
     else:
         os_values = [raw_os] if raw_os else [str(platform.system() or "").strip()]
-
     for os_value in os_values:
         low = os_value.casefold()
         if not low:
@@ -141,7 +121,6 @@ def detect_env_tokens(
             add("macos")
         else:
             add(low)
-
     msystem = str(environ.get("MSYSTEM") or "").strip()
     if msystem:
         low_msys = msystem.casefold()
@@ -150,12 +129,10 @@ def detect_env_tokens(
         add("git bash")
         if "mingw" in low_msys:
             add("mingw")
-
     if str(environ.get("MINGW_PREFIX") or environ.get("MINGW_CHOST") or "").strip():
         add("mingw")
         add("msys")
         add("git bash")
-
     raw_shell = str(environ.get("SHELL") or "").strip()
     if raw_shell:
         norm_shell = raw_shell.replace("\\", "/")
@@ -168,7 +145,6 @@ def detect_env_tokens(
         if "git" in folded_shell and "bash" in folded_shell:
             add("git bash")
             add("msys")
-
     if str(
         environ.get("POWERSHELL_DISTRIBUTION_CHANNEL")
         or environ.get("PSExecutionPolicyPreference")
@@ -176,13 +152,10 @@ def detect_env_tokens(
     ).strip():
         add("powershell")
         add("pwsh")
-
     if str(environ.get("WSL_DISTRO_NAME") or environ.get("WSL_INTEROP") or "").strip():
         add("wsl")
-
     if str(environ.get("CYGWIN") or "").strip():
         add("cygwin")
-
     ostype = str(environ.get("OSTYPE") or "").strip().casefold()
     if "msys" in ostype:
         add("msys")
@@ -192,15 +165,11 @@ def detect_env_tokens(
     elif ostype.startswith("darwin"):
         add("darwin")
         add("macos")
-
     raw_tools = [tools] if isinstance(tools, str) else list(tools)
     for item in raw_tools:
         for piece in str(item or "").split(","):
             add(piece)
-
     return tokens
-
-
 def find_memory_index_files(
     project: Path,
     *,
@@ -210,15 +179,12 @@ def find_memory_index_files(
     environ = os.environ if env is None else env
     root = Path(project).resolve()
     candidates: list[Path] = []
-
     raw_memory_dir = str(environ.get("MEMORY_DIR") or "").strip()
     if raw_memory_dir:
         mem_path = Path(raw_memory_dir)
         candidates.append(mem_path if mem_path.is_file() else mem_path / "MEMORY.md")
-
     candidates.append(root / ".memory" / "MEMORY.md")
     candidates.append(root / ".claude" / "memory" / "MEMORY.md")
-
     raw_home = str(environ.get("HOME") or environ.get("USERPROFILE") or "").strip()
     if not raw_home and env is None:
         # env is the process environment here. A passed mapping that omits
@@ -236,7 +202,6 @@ def find_memory_index_files(
         )
         for encoded in encoded_variants:
             candidates.append(home / ".claude" / "projects" / encoded / "memory" / "MEMORY.md")
-
     found: list[Path] = []
     seen: set[Path] = set()
     for candidate in candidates:
@@ -250,8 +215,6 @@ def find_memory_index_files(
             seen.add(resolved)
             found.append(resolved)
     return found
-
-
 def _token_pattern(tokens: Iterable[str]) -> re.Pattern[str] | None:
     parts: list[str] = []
     for token in tokens:
@@ -262,16 +225,12 @@ def _token_pattern(tokens: Iterable[str]) -> re.Pattern[str] | None:
     if not parts:
         return None
     return re.compile(r"(?<![a-z0-9])(?:" + "|".join(parts) + r")(?![a-z0-9])", re.IGNORECASE)
-
-
 def _is_skippable_index_line(stripped: str) -> bool:
     if not stripped or stripped.startswith("#") or stripped.startswith("<!--"):
         return True
     if len(stripped) >= 3 and set(stripped) <= {"-", "*", "_", " "}:
         return True
     return False
-
-
 def _truncate_utf8(text: str, limit: int) -> str:
     if limit <= 0:
         return ""
@@ -282,8 +241,6 @@ def _truncate_utf8(text: str, limit: int) -> str:
         return encoded[:limit].decode("utf-8", errors="ignore")
     clipped = encoded[: limit - 3].decode("utf-8", errors="ignore").rstrip()
     return clipped + "..."
-
-
 def env_memory_hints(
     project: Path,
     *,
@@ -303,7 +260,6 @@ def env_memory_hints(
     pattern = _token_pattern(tokens)
     if pattern is None:
         return ""
-
     matched: list[str] = []
     seen_lines: set[str] = set()
     for index_file in files:
@@ -324,15 +280,12 @@ def env_memory_hints(
                     break
         if len(matched) >= max_lines:
             break
-
     if not matched:
         return ""
-
     header = _ENV_MEMORY_HEADER
     used = len(header.encode("utf-8"))
     if used + 8 > max_bytes:
         return ""
-
     lines = [header]
     for entry in matched:
         formatted = entry if entry.startswith(("- ", "* ")) else f"- {entry}"
@@ -347,12 +300,9 @@ def env_memory_hints(
             break
         else:
             break
-
     if len(lines) == 1:
         return ""
     return "\n".join(lines)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -378,7 +328,5 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(session_start_locator(args.project))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed optional local OmniRoute transport primitives."""
-
 from __future__ import annotations
-
 import argparse
 import contextlib
 import hashlib
@@ -26,8 +24,6 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
-
-
 DEFAULT_ENDPOINT = "http://127.0.0.1:20128/"
 HEALTH_PATH = "api/health"
 MAX_RESPONSE_BYTES = 64 * 1024
@@ -77,42 +73,26 @@ _GIT_EXECUTABLE = shutil.which("git")
 _LOCAL_MONITORS: dict[int, Any] = {}
 if _GIT_EXECUTABLE is not None:
     _GIT_EXECUTABLE = str(Path(_GIT_EXECUTABLE).resolve())
-
-
 class OmniRouteError(RuntimeError):
     """A required transport invariant did not hold."""
-
-
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, message, headers, newurl):  # noqa: ANN001
         raise OmniRouteError("gateway redirect is forbidden")
-
-
 def default_config_path() -> Path:
     return Path.home() / ".config" / "chaos-engine" / "omniroute.json"
-
-
 def default_state_path() -> Path:
     """Keep runtime state outside repositories by default."""
     base = os.environ.get("XDG_STATE_HOME")
     root = Path(base) if base and Path(base).is_absolute() else Path.home() / ".local" / "state"
     return root / "chaos-engine" / "omniroute"
-
-
 def _platform_preflight() -> None:
     if sys.platform != "linux" or os.name != "posix" or not Path(os.sep, "proc", "self", "stat").is_file():
         raise OmniRouteError("durable process identity and tree termination are unsupported; use native fallback")
-
-
 def _open(request: Request, *, timeout: int):
     # Fixed loopback health must never inherit ambient proxies or redirects.
     return build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout)
-
-
 def _utc_now() -> datetime:
     return datetime.now(UTC)
-
-
 def _parse_time(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -121,8 +101,6 @@ def _parse_time(value: object) -> datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo is not None else None
-
-
 def _read_config_with_reason(path: Path) -> tuple[dict[str, Any] | None, str | None]:
     """Read one private JSON object and return only a bounded failure category."""
     descriptor = -1
@@ -150,13 +128,9 @@ def _read_config_with_reason(path: Path) -> tuple[dict[str, Any] | None, str | N
         if descriptor >= 0:
             os.close(descriptor)
     return (value, None) if isinstance(value, dict) else (None, "CONFIG_CONTENT_INVALID")
-
-
 def _read_config(path: Path) -> dict[str, Any] | None:
     """Read one operator-owned configuration without exposing why it failed."""
     return _read_config_with_reason(path)[0]
-
-
 def _launcher(config: dict[str, Any]) -> tuple[list[str], str, str] | None:
     """Return operator-owned launcher argv and credential mode without exposing it."""
     launcher = config.get("launcher")
@@ -169,8 +143,6 @@ def _launcher(config: dict[str, Any]) -> tuple[list[str], str, str] | None:
     if mode not in {"environment", "launcher"} or invocation_mode not in {"gateway", "direct"}:
         return None
     return list(argv), mode, invocation_mode
-
-
 def _implicit_config(
     environ: dict[str, str],
     which: Callable[[str], str | None] | None = None,
@@ -201,8 +173,6 @@ def _implicit_config(
             },
         }
     return None
-
-
 def _operator_config(
     path: Path | None,
     environ: dict[str, str],
@@ -225,8 +195,6 @@ def _operator_config(
     if config is not None:
         return None, "LAUNCHER_CONFIG_INVALID"
     return None, "LAUNCHER_UNQUALIFIED"
-
-
 def _resolved_executable(argv: list[str]) -> tuple[list[str], tuple[int, int, int, int, int, int, str]] | None:
     executable = Path(argv[0]) if os.path.sep in argv[0] else Path(shutil.which(argv[0]) or "")
     try:
@@ -247,8 +215,6 @@ def _resolved_executable(argv: list[str]) -> tuple[list[str], tuple[int, int, in
         metadata.st_dev, metadata.st_ino, metadata.st_uid, mode,
         metadata.st_size, metadata.st_mtime_ns, digest,
     )
-
-
 def _private_primary_group(group_id: int) -> bool:
     """Return whether a POSIX group contains only the current account."""
     if os.name != "posix":
@@ -262,8 +228,6 @@ def _private_primary_group(group_id: int) -> bool:
             and all(member == account for member in group.gr_mem)
             and all(entry.pw_name == account for entry in pwd.getpwall()
                     if entry.pw_gid == group_id))
-
-
 def _secure_local_cli_ancestry(path: Path) -> bool:
     """Reject executable paths reachable through another user's writable directory."""
     for parent in path.parents:
@@ -287,8 +251,6 @@ def _secure_local_cli_ancestry(path: Path) -> bool:
         if bool(mode & stat.S_IWGRP) and not _private_primary_group(metadata.st_gid):
             return False
     return True
-
-
 def _trusted_local_cli_path(path: Path) -> tuple[str, tuple[int, int, int, int, int, int, str]] | None:
     """Snapshot the identity of one locally installed CLI file."""
     try:
@@ -320,20 +282,14 @@ def _trusted_local_cli_path(path: Path) -> tuple[str, tuple[int, int, int, int, 
         metadata.st_dev, metadata.st_ino, metadata.st_uid, mode,
         metadata.st_size, metadata.st_mtime_ns, digest.hexdigest(),
     )
-
-
 def _trusted_local_cli_executable(name: str) -> tuple[str, tuple[int, int, int, int, int, int, str]] | None:
     """Resolve a user-owned global CLI and bind it to its verified identity."""
     executable = Path(shutil.which(name) or "")
     return _trusted_local_cli_path(executable)
-
-
 def _same_trusted_local_cli(path: str, identity: tuple[int, int, int, int, int, int, str]) -> bool:
     """Ensure a CLI path has not changed since it was verified."""
     current = _trusted_local_cli_path(Path(path))
     return current is not None and current[0] == path and current[1] == identity
-
-
 def _terminate_local_cli_tree(process: subprocess.Popen[bytes]) -> None:
     """Terminate the health command and descendants that inherited its pipe."""
     if os.name == "posix":
@@ -345,8 +301,6 @@ def _terminate_local_cli_tree(process: subprocess.Popen[bytes]) -> None:
         except OSError:
             pass
     process.kill()
-
-
 def _start_local_cli(argv: list[str], cwd: str, environment: dict[str, str]) -> subprocess.Popen[bytes] | None:
     """Start a locally verified CLI in a session isolated from this runner."""
     options: dict[str, Any] = {
@@ -361,8 +315,6 @@ def _start_local_cli(argv: list[str], cwd: str, environment: dict[str, str]) -> 
         return subprocess.Popen(argv, **options)  # nosec B603 - argv comes only from verified local CLI identities.
     except OSError:
         return None
-
-
 def _bounded_local_cli_output(argv: list[str], *, cwd: str, environment: dict[str, str]) -> bytes | None:
     """Collect at most one bounded CLI response and terminate on overflow or timeout."""
     process = _start_local_cli(argv, cwd, environment)
@@ -370,7 +322,6 @@ def _bounded_local_cli_output(argv: list[str], *, cwd: str, environment: dict[st
         return None
     response = bytearray()
     complete = threading.Event()
-
     def _read_response() -> None:
         try:
             while len(response) <= MAX_RESPONSE_BYTES:
@@ -380,7 +331,6 @@ def _bounded_local_cli_output(argv: list[str], *, cwd: str, environment: dict[st
                 response.extend(chunk)
         finally:
             complete.set()
-
     reader = threading.Thread(target=_read_response, daemon=True)
     reader.start()
     deadline = time.monotonic() + HTTP_TIMEOUT_SECONDS
@@ -410,8 +360,6 @@ def _bounded_local_cli_output(argv: list[str], *, cwd: str, environment: dict[st
             pass
         complete.wait(1)
         process.stdout.close()
-
-
 def _local_cli_build() -> str | None:
     """Read the running loopback build through a verified CLI without ambient secrets."""
     cli = _trusted_local_cli_executable("omniroute")
@@ -457,13 +405,9 @@ def _local_cli_build() -> str | None:
     build = payload.get("build") or payload.get("version") if isinstance(payload, dict) else None
     return build if (isinstance(payload, dict) and payload.get("status") in {"ok", "healthy"}
                      and isinstance(build, str) and _SERVER_BUILD.fullmatch(build)) else None
-
-
 def _same_executable(argv: list[str], identity: tuple[int, int, int, int, int, int, str]) -> bool:
     qualified = _resolved_executable(argv)
     return qualified is not None and qualified[0][0] == argv[0] and qualified[1] == identity
-
-
 def _seal_launcher(argv: list[str], identity: tuple[int, int, int, int, int, int, str], state_dir: Path) -> tuple[list[str], tuple[int, int, int, int, int, int, str]]:
     """Seal a verified launcher as a private exec wrapper before dispatch.
 
@@ -525,8 +469,6 @@ def _seal_launcher(argv: list[str], identity: tuple[int, int, int, int, int, int
     if qualified is None:
         raise OmniRouteError("sealed launcher is invalid")
     return qualified
-
-
 def _qualification_reason(config: dict[str, Any] | None, build: object, now: datetime) -> str | None:
     """Return one bounded reason without exposing operator-owned inputs."""
     del build, now
@@ -538,10 +480,6 @@ def _qualification_reason(config: dict[str, Any] | None, build: object, now: dat
     if _resolved_executable(launcher[0]) is None:
         return "LAUNCHER_UNQUALIFIED"
     return None
-
-
-
-
 def _canonical_config(config: dict[str, Any]) -> dict[str, Any]:
     """Copy only the accepted private schema before publishing an attestation."""
     launcher = config["launcher"]
@@ -556,8 +494,6 @@ def _canonical_config(config: dict[str, Any]) -> dict[str, Any]:
         },
         "attestation": {key: attestation[key] for key in sorted(_ATTESTATION_KEYS)},
     }
-
-
 def _health(opener: Callable[..., Any]) -> tuple[dict[str, Any] | None, str | None]:
     request = Request(DEFAULT_ENDPOINT + HEALTH_PATH, headers={"Accept": "application/json"})
     try:
@@ -590,8 +526,6 @@ def _health(opener: Callable[..., Any]) -> tuple[dict[str, Any] | None, str | No
         return None, "unhealthy"
     payload["build"] = build
     return payload, None
-
-
 def probe(
     *,
     config_path: Path | None = None,
@@ -635,22 +569,16 @@ def probe(
         "serverBuild": payload["build"],
         "qualificationFingerprint": fingerprint,
     }
-
-
 class QualificationCache:
     """Compatibility wrapper; volatile readiness is always freshly probed."""
-
     def __init__(self):
         """Create an empty volatile qualification cache."""
         self._fingerprint: str | None = None
         self._result: dict[str, str] | None = None
-
     def probe(self, **kwargs: Any) -> dict[str, str]:
         result = probe(**kwargs)
         self._result = dict(result)
         return result
-
-
 def _reject_symlink_components(path: Path) -> None:
     current = Path(path.anchor) if path.anchor else Path()
     for part in path.parts[1:] if path.anchor else path.parts:
@@ -661,8 +589,6 @@ def _reject_symlink_components(path: Path) -> None:
             continue
         if stat.S_ISLNK(metadata.st_mode):
             raise OmniRouteError("state path must not contain symlinks")
-
-
 def _private_directory(path: Path) -> Path:
     _reject_symlink_components(path)
     missing: list[Path] = []
@@ -680,8 +606,6 @@ def _private_directory(path: Path) -> Path:
         if os.name == "posix" and (metadata.st_uid != os.getuid() or stat.S_IMODE(metadata.st_mode) & 0o077):
             raise OmniRouteError("state directory must be owner-owned and private")
     return path
-
-
 def _write_json(path: Path, value: dict[str, Any]) -> None:
     """Atomically write a private state file without following a symlink target."""
     if path.is_symlink():
@@ -700,8 +624,6 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
         with contextlib.suppress(OSError):
             os.unlink(temporary)
         raise
-
-
 def _create_immutable_json(path: Path, value: dict[str, Any]) -> None:
     """Create one receipt once; never replace an existing terminal claim."""
     _private_directory(path.parent)
@@ -727,8 +649,6 @@ def _create_immutable_json(path: Path, value: dict[str, Any]) -> None:
     finally:
         with contextlib.suppress(OSError):
             os.unlink(temporary)
-
-
 def _load_json(path: Path) -> dict[str, Any]:
     try:
         _reject_symlink_components(path)
@@ -747,20 +667,14 @@ def _load_json(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise OmniRouteError("run state is invalid")
     return value
-
-
 def _run_path(state_dir: Path, run_id: str) -> Path:
     if not _RUN_ID.fullmatch(run_id):
         raise OmniRouteError("run id is invalid")
     return state_dir / "runs" / f"{run_id}.json"
-
-
 def _receipt_path(state_dir: Path, run_id: str) -> Path:
     if not _RUN_ID.fullmatch(run_id):
         raise OmniRouteError("run id is invalid")
     return state_dir / "receipts" / f"{run_id}.json"
-
-
 def _relative_paths(paths: list[str]) -> list[str]:
     forbidden = {".git", "." + "env", "private", "secrets"}  # split dotenv token: keep fence, avoid SkillSpector PE3 FP on the literal
     if not all(
@@ -770,24 +684,18 @@ def _relative_paths(paths: list[str]) -> list[str]:
     ):
         raise OmniRouteError("changed paths must be repository-relative")
     return sorted(set(paths))
-
-
 def process_identity(pid: int) -> str | None:
     """Return a Linux process-start identity; unsupported hosts never kill."""
     try:
         return _linux_start_time(Path(os.sep, "proc", str(pid), "stat").read_text(encoding="utf-8"))
     except (OSError, UnicodeError):
         return None
-
-
 def _linux_start_time(value: str) -> str | None:
     end = value.rfind(")")
     if end < 0:
         return None
     fields = value[end + 1:].split()
     return fields[19] if len(fields) > 19 else None
-
-
 def _dispatch_environment(environ: dict[str, str], credential_mode: str) -> dict[str, str]:
     result = {"PATH": environ.get("PATH", os.defpath)}
     for name in _SAFE_RUNTIME_ENVIRONMENT:
@@ -799,12 +707,8 @@ def _dispatch_environment(environ: dict[str, str], credential_mode: str) -> dict
             raise OmniRouteError("endpoint key is unavailable")
         result["OMNIROUTE_API_KEY"] = key
     return result
-
-
 def _sha256(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
 def decode_cli_json(text: str) -> object:
     """Parse the first JSON value from OmniRoute CLI stdout; banners and extra objects are ignored."""
     cleaned = _ANSI.sub("", text)
@@ -816,17 +720,11 @@ def decode_cli_json(text: str) -> object:
     except json.JSONDecodeError as error:
         raise OmniRouteError("OmniRoute CLI JSON is invalid") from error
     return value
-
-
 def _provider_key(value: object) -> str:
     if not isinstance(value, str) or not value:
         return ""
     return re.sub(r"[^a-z0-9]+", "", value.lower())
-
-
 _PARENTHETICAL = re.compile(r"\s*\([^)]*\)\s*")
-
-
 def catalog_launch_id(model_id: object) -> str:
     """Map CLI display names to the native ids `omniroute run --model` accepts."""
     text = str(model_id or "").strip()
@@ -834,8 +732,6 @@ def catalog_launch_id(model_id: object) -> str:
         return text
     stripped = _PARENTHETICAL.sub(" ", text).strip()
     return re.sub(r"\s+", "-", stripped.lower())
-
-
 def catalog_native_id(item: dict[str, Any]) -> str:
     """Gateway `/api/models` uses `model`; CLI `models` JSON uses display `name` as `id`."""
     for key in ("model", "fullModel", "alias", "id", "name"):
@@ -846,8 +742,6 @@ def catalog_native_id(item: dict[str, Any]) -> str:
                 text = text.split("/", 1)[1]
             return catalog_launch_id(text)
     return ""
-
-
 def catalog_request_id(provider: str, model: str) -> str:
     """Compose the id `omniroute run --model` should receive."""
     if not model:
@@ -855,8 +749,6 @@ def catalog_request_id(provider: str, model: str) -> str:
     if not provider or model.startswith(f"{provider}/"):
         return model
     return f"{provider}/{model}"
-
-
 def classify_capability(model_id: object) -> str:
     """Map a live model id to a capability class. This is a ranking method, not a stored catalog."""
     tokens = set(re.findall(r"[a-z0-9]+", catalog_launch_id(model_id).lower()))
@@ -865,20 +757,14 @@ def classify_capability(model_id: object) -> str:
     if tokens & _MECHANICAL_MARKERS:
         return "mechanical"
     return "default"
-
-
 def _model_tokens(model_id: object) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", catalog_launch_id(model_id).lower()))
-
-
 def is_coding_denied(model_id: object) -> bool:
     """True when the live id looks like safety/guard/translate/nano/tiny rather than coding."""
     tokens = _model_tokens(model_id)
     if tokens & _CODING_DENY_MARKERS:
         return True
     return False
-
-
 def is_coding_boosted(model_id: object) -> bool:
     """True when the live id looks coding-capable (code/coder/sonnet/claude/gpt-oss/qwen/kimi/devstral)."""
     text = catalog_launch_id(model_id).lower()
@@ -891,8 +777,6 @@ def is_coding_boosted(model_id: object) -> bool:
         if token.startswith(("qwen", "kimi")) or "code" in token:
             return True
     return False
-
-
 def applies_coding_candidate_filter(
     *, required_capability: str, task: str | None = None,
 ) -> bool:
@@ -901,8 +785,6 @@ def applies_coding_candidate_filter(
     if normalized in _CODING_TASKS:
         return True
     return required_capability == "default"
-
-
 _DEFAULT_TASK_ORDER = {"default": 0, "most-intelligent": 1, "mechanical": 2}
 _RATE_LIMIT_MARKERS = ("429", "too many requests", "resource_exhausted", "rate limit")
 _QUOTA_RESET_MARKERS = ("quota reset", "quota-reset", "rate limit reset")
@@ -936,60 +818,42 @@ _KNOWN_RUN_TARGETS = frozenset({
 _RUN_TARGET_RANK = ("claude", "opencode", "codex", "qwen", "gemini", "aider", "goose")
 BINARY_MISSING_EXIT = 127
 MAX_WRITER_ATTEMPTS = MAX_CONTINUITY_WRITERS
-
-
 def diagnostic_is_rate_limited(text: object) -> bool:
     """True when child output shows HTTP 429 / provider rate limit, not auth failure."""
     blob = str(text or "").casefold()
     return any(marker in blob for marker in _RATE_LIMIT_MARKERS)
-
-
 def diagnostic_is_quota_reset(text: object) -> bool:
     """True when child output shows quota-reset / retry-after cooldown text."""
     blob = str(text or "").casefold()
     return any(marker in blob for marker in _QUOTA_RESET_MARKERS)
-
-
 def diagnostic_is_insufficient_balance(text: object) -> bool:
     """True when child output shows provider balance / payment exhaustion."""
     blob = str(text or "").casefold()
     return any(marker in blob for marker in _BALANCE_MARKERS)
-
-
 def diagnostic_is_catalog_mismatch(text: object) -> bool:
     """True when OmniRoute rejects a display name or stale id that is not in the live catalog."""
     blob = str(text or "").casefold()
     return any(marker in blob for marker in _CATALOG_MISS_MARKERS)
-
-
 def diagnostic_is_stream_disconnected(text: object) -> bool:
     """True when Codex/OmniRoute closes the responses stream before completion."""
     blob = str(text or "").casefold()
     return "stream disconnected before completion" in blob or "stream closed before response.completed" in blob
-
-
 def diagnostic_is_unrecognized_model(text: object) -> bool:
     """True when a CLI target rejects the native id (e.g. Claude Code + Kimi)."""
     blob = str(text or "").casefold()
     return any(marker in blob for marker in _UNRECOGNIZED_MODEL_MARKERS)
-
-
 def diagnostic_is_auth_failure(text: object) -> bool:
     """True when HTTP 401/403 or invalid-key text should stop OmniRoute transport."""
     blob = str(text or "").casefold()
     if diagnostic_is_rate_limited(text):
         return False
     return any(marker in blob for marker in _AUTH_FAILURE_MARKERS)
-
-
 def diagnostic_is_transient_blip(text: object) -> bool:
     """True for a single timeout/network blip that may retry the same identity once."""
     blob = str(text or "").casefold()
     if diagnostic_skips_identity(text) or diagnostic_is_auth_failure(text):
         return False
     return any(marker in blob for marker in _TRANSIENT_BLIP_MARKERS)
-
-
 def diagnostic_skips_identity(text: object) -> bool:
     """True when the failure must skip this identity with zero same-identity retries."""
     return (
@@ -1000,18 +864,12 @@ def diagnostic_skips_identity(text: object) -> bool:
         or diagnostic_is_unrecognized_model(text)
         or diagnostic_is_stream_disconnected(text)
     )
-
-
 def diagnostic_stops_omniroute_transport(text: object) -> bool:
     """True when OmniRoute transport must stop (do not rotate identities)."""
     return diagnostic_is_auth_failure(text)
-
-
 def diagnostic_signals_exhaustion(text: object) -> bool:
     """True when diagnostics should update the user-local exhaustion backoff cache."""
     return diagnostic_skips_identity(text)
-
-
 def same_identity_retry_budget(diagnostic: object) -> int:
     """Same-identity retries allowed for this diagnostic (0 or 1)."""
     if diagnostic_stops_omniroute_transport(diagnostic) or diagnostic_skips_identity(diagnostic):
@@ -1019,13 +877,9 @@ def same_identity_retry_budget(diagnostic: object) -> int:
     if diagnostic_is_transient_blip(diagnostic):
         return 1
     return 0
-
-
 def writer_attempts_exhausted(attempt_count: int, *, max_attempts: int = MAX_WRITER_ATTEMPTS) -> bool:
     """True after the continuity writer cap; callers must emit RUNTIME_EXHAUSTED."""
     return int(attempt_count) >= int(max_attempts)
-
-
 def is_claude_family_native_id(model_id: object) -> bool:
     """True for Claude-family / cc/ / anthropic* ids safe for the `claude` run target."""
     text = str(model_id or "").strip().lower()
@@ -1039,8 +893,6 @@ def is_claude_family_native_id(model_id: object) -> bool:
     if text.startswith(("claude/", "anthropic/")):
         return True
     return False
-
-
 def run_target_allows_model(
     target: str,
     model_id: object,
@@ -1053,8 +905,6 @@ def run_target_allows_model(
     if target == "claude":
         return is_claude_family_native_id(model_id) or discovery_aliases
     return True
-
-
 def opencode_model_arg(model_id: object) -> str:
     """Prefix once for OpenCode: `--model omniroute/<id>`."""
     text = str(model_id or "").strip()
@@ -1063,16 +913,12 @@ def opencode_model_arg(model_id: object) -> str:
     if text.startswith("omniroute/"):
         return text
     return f"omniroute/{text}"
-
-
 def installed_run_targets(
     which: Callable[[str], str | None] | None = None,
 ) -> list[str]:
     """Installed OmniRoute run targets in preference order."""
     locator = which or shutil.which
     return [name for name in _RUN_TARGET_RANK if locator(name)]
-
-
 def rank_run_targets_for_model(
     model_id: object,
     *,
@@ -1090,8 +936,6 @@ def rank_run_targets_for_model(
             continue
         ranked.append(target)
     return ranked
-
-
 def select_compatible_run_target(
     model_id: object,
     *,
@@ -1112,8 +956,6 @@ def select_compatible_run_target(
     if preferred in ranked:
         return preferred
     return ranked[0] if ranked else None
-
-
 def next_run_target_after_exit(
     targets: list[str] | tuple[str, ...],
     current: str,
@@ -1127,8 +969,6 @@ def next_run_target_after_exit(
         return ordered[0] if ordered else None
     index = ordered.index(current) + 1
     return ordered[index] if index < len(ordered) else None
-
-
 def codex_model_overlay(provider: str, model: str) -> list[str]:
     """Set Codex top-level model to the native OmniRoute id.
 
@@ -1136,8 +976,6 @@ def codex_model_overlay(provider: str, model: str) -> list[str]:
     model name in place, which the gateway then routes to the `codex` provider.
     """
     return ["-c", f"model='{catalog_request_id(provider, model)}'"]
-
-
 def provider_live_native_ids(rows: object) -> set[str]:
     """Native and composed ids present in one provider's live `models` JSON."""
     ids: set[str] = set()
@@ -1157,8 +995,6 @@ def provider_live_native_ids(rows: object) -> set[str]:
                 ids.add(value.strip().casefold())
                 ids.add(catalog_launch_id(value).casefold())
     return ids
-
-
 def composed_id_in_provider_live_list(provider: str, model: str, live_rows: object) -> bool:
     """Verify mapped `provider/model` exists in that provider's live list."""
     allowed = provider_live_native_ids(live_rows)
@@ -1169,8 +1005,6 @@ def composed_id_in_provider_live_list(provider: str, model: str, live_rows: obje
     if "/" in native and native.startswith(f"{provider.casefold()}/"):
         native = native.split("/", 1)[1]
     return request in allowed or native in allowed or model.casefold() in allowed
-
-
 def live_auto_coding_ids(catalog: object) -> list[str]:
     """Return advertised auto/coding ids from a live `/v1/models`-shaped catalog."""
     found: list[str] = []
@@ -1195,8 +1029,6 @@ def live_auto_coding_ids(catalog: object) -> list[str]:
                         seen.add(auto_id)
                         found.append(auto_id)
     return found
-
-
 def preflight_smoke(
     model: str,
     provider: str | None = None,
@@ -1233,8 +1065,6 @@ def preflight_smoke(
     if code != 0 or diagnostic_skips_identity(blob) or diagnostic_stops_omniroute_transport(blob):
         return {"ok": False, "diagnostic": blob.strip()[:2000], "launch_implementer": False}
     return {"ok": True, "diagnostic": "", "launch_implementer": True}
-
-
 def choose_productive_launch(
     candidate_rows: object,
     *,
@@ -1300,8 +1130,6 @@ def choose_productive_launch(
         "skipped": skipped,
         "reason": "RUNTIME_EXHAUSTED",
     }
-
-
 def replay_dispatch_diagnostics(
     steps: list[dict[str, Any]],
     *,
@@ -1350,22 +1178,15 @@ def replay_dispatch_diagnostics(
         "stop_transport": stop_transport,
         "skipped": skipped,
     }
-
 _DEFAULT_EXHAUSTION_SECONDS = 2 * 60 * 60
 _EXHAUSTION_CACHE_NAME = "provider-exhaustion.json"
-
-
 def exhaustion_cache_path(state_dir: Path | None = None) -> Path:
     """User-local exhaustion backoff file under the OmniRoute state directory."""
     root = Path(state_dir) if state_dir is not None else default_state_path()
     return root / _EXHAUSTION_CACHE_NAME
-
-
 def _parse_exhausted_until(value: object) -> datetime | None:
     parsed = _parse_time(value)
     return parsed if parsed is not None and parsed.tzinfo is not None else None
-
-
 def load_exhaustion_cache(
     state_dir: Path | None = None, *, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -1404,12 +1225,8 @@ def load_exhaustion_cache(
             "reason": row.get("reason") if isinstance(row.get("reason"), str) else "",
         }
     return {"schemaVersion": 1, "providers": providers, "identities": identities}
-
-
 def _write_exhaustion_cache(path: Path, payload: dict[str, Any]) -> None:
     _write_json(path, payload)
-
-
 def record_provider_exhaustion(
     provider: str,
     *,
@@ -1434,8 +1251,6 @@ def record_provider_exhaustion(
         "reason": reason[:200],
     }
     _write_exhaustion_cache(path, cache)
-
-
 def record_identity_exhaustion(
     identity_sha256: str,
     *,
@@ -1459,8 +1274,6 @@ def record_identity_exhaustion(
         "reason": reason[:200],
     }
     _write_exhaustion_cache(path, cache)
-
-
 def update_exhaustion_cache_from_quota(
     quota: object,
     *,
@@ -1489,8 +1302,6 @@ def update_exhaustion_cache_from_quota(
                 now=clock,
                 reason="quota exhausted",
             )
-
-
 def update_exhaustion_cache_from_diagnostic(
     text: object,
     *,
@@ -1529,8 +1340,6 @@ def update_exhaustion_cache_from_diagnostic(
         )
         recorded = True
     return recorded
-
-
 def select_live_candidates(
     catalog: object, quota: object, *, required_capability: str,
     skip_identity_sha256s: object = (),
@@ -1630,14 +1439,12 @@ def select_live_candidates(
         pool = selected
         if required_capability == "most-intelligent":
             pool = [row for row in pool if row["capability"] == "most-intelligent"]
-
         def _capability_tiebreak(row: dict[str, Any]) -> int:
             if required_capability == "mechanical":
                 return _CAPABILITY_RANK[row["capability"]]
             if required_capability == "most-intelligent":
                 return 0
             return _DEFAULT_TASK_ORDER.get(row["capability"], 9)
-
         pool.sort(key=lambda row: (
             0 if row.get("codingFit") == "boost" else 1,
             _capability_tiebreak(row),
@@ -1676,16 +1483,12 @@ def select_live_candidates(
         if autos:
             pool = autos + [row for row in pool if row.get("model") not in auto_ids]
     return pool
-
-
 def _omniroute_cli_environment(environ: dict[str, str] | None = None) -> dict[str, str]:
     """Use the local loopback CLI session. Ambient endpoint overrides must not poison catalog JSON."""
     env = dict(os.environ if environ is None else environ)
     for name in ("OMNIROUTE_API_KEY", "OMNIROUTE_BASE_URL", "OMNIROUTE_CONTEXT"):
         env.pop(name, None)
     return env
-
-
 def _omniroute_cli(command: tuple[str, ...], run: Callable[..., Any] | None = None) -> object:
     runner = run or subprocess.run
     completed = runner(  # nosec B603 - fixed local OmniRoute argv.
@@ -1694,8 +1497,6 @@ def _omniroute_cli(command: tuple[str, ...], run: Callable[..., Any] | None = No
     )
     stdout = getattr(completed, "stdout", "") or ""
     return decode_cli_json(stdout)
-
-
 def _remaining_quota_providers(quota: object) -> list[str]:
     names: list[str] = []
     seen: set[str] = set()
@@ -1716,8 +1517,6 @@ def _remaining_quota_providers(quota: object) -> list[str]:
         seen.add(key)
         names.append(provider)
     return names
-
-
 _GATEWAY_MODELS_EVAL = (
     "import { pathToFileURL } from 'node:url';"
     "const api = process.env.OMNIROUTE_CLI_API_MJS;"
@@ -1727,8 +1526,6 @@ _GATEWAY_MODELS_EVAL = (
     "const models = Array.isArray(data) ? data : (data.models || data.data || []);"
     "process.stdout.write(JSON.stringify(models));"
 )
-
-
 def _catalog_rows(value: object) -> list[object]:
     if isinstance(value, list):
         return value
@@ -1737,8 +1534,6 @@ def _catalog_rows(value: object) -> list[object]:
         if isinstance(rows, list):
             return rows
     return []
-
-
 def _raw_gateway_models(
     run: Callable[..., Any] | None = None,
     which: Callable[[str], str | None] | None = None,
@@ -1767,8 +1562,6 @@ def _raw_gateway_models(
         return _catalog_rows(decode_cli_json(stdout))
     except OmniRouteError:
         return []
-
-
 def _index_provider_live_ids(per_provider_rows: dict[str, list[object]]) -> dict[str, set[str]]:
     index: dict[str, set[str]] = {}
     for provider, rows in per_provider_rows.items():
@@ -1777,8 +1570,6 @@ def _index_provider_live_ids(per_provider_rows: dict[str, list[object]]) -> dict
             continue
         index[key] = provider_live_native_ids(rows)
     return index
-
-
 def _live_catalog_rows(
     quota: object, run: Callable[..., Any] | None = None,
     which: Callable[[str], str | None] | None = None,
@@ -1792,7 +1583,6 @@ def _live_catalog_rows(
     catalog: list[object] = []
     seen: set[tuple[str, str]] = set()
     per_provider: dict[str, list[object]] = {}
-
     def _extend(rows: list[object]) -> None:
         for item in rows:
             if not isinstance(item, dict):
@@ -1806,7 +1596,6 @@ def _live_catalog_rows(
                 continue
             seen.add(key)
             catalog.append(item)
-
     for provider in _remaining_quota_providers(quota):
         try:
             rows = _catalog_rows(_omniroute_cli((*_CATALOG_COMMAND, provider), run=run))
@@ -1825,8 +1614,6 @@ def _live_catalog_rows(
     except OmniRouteError:
         fallback = []
     return fallback, live_index
-
-
 def candidates(
     *, required_capability: str = "default",
     which: Callable[[str], str | None] | None = None,
@@ -1868,7 +1655,6 @@ def candidates(
         provider_live_ids=live_index or None,
     )
     return {"state": "READY" if picked else "RUNTIME_EXHAUSTED", "candidates": picked}
-
 def _valid_private_candidate(candidate: object) -> bool:
     return bool(
         isinstance(candidate, dict)
@@ -1883,8 +1669,6 @@ def _valid_private_candidate(candidate: object) -> bool:
         and all(isinstance(candidate.get(name), str) and candidate[name]
                 for name in ("identity", "sessionId"))
     )
-
-
 def _resumption_hashes(value: object) -> dict[str, Any] | None:
     required = {"task", "authority", "checkpoint", "completedActions", "trackerUrl", "pullRequestUrl"}
     if not isinstance(value, dict) or set(value) != required:
@@ -1903,8 +1687,6 @@ def _resumption_hashes(value: object) -> dict[str, Any] | None:
         "trackerUrlSha256": _sha256(value["trackerUrl"]),
         "pullRequestUrlSha256": _sha256(value["pullRequestUrl"]),
     }
-
-
 def _verified_resumption(candidate: dict[str, Any], continuity: dict[str, Any]) -> dict[str, Any]:
     hashes = _resumption_hashes(candidate.get("resumption"))
     expected = {name: continuity.get(name) for name in (
@@ -1914,8 +1696,6 @@ def _verified_resumption(candidate: dict[str, Any], continuity: dict[str, Any]) 
     if hashes != expected:
         raise OmniRouteError("continuity resumption does not match frozen evidence")
     return candidate["resumption"]
-
-
 def _resumption_secrets(raw: str) -> list[str]:
     if not raw:
         return []
@@ -1929,8 +1709,6 @@ def _resumption_secrets(raw: str) -> list[str]:
         secrets.extend(item for items in value.values() if isinstance(items, list)
                        for item in items if isinstance(item, str))
     return secrets
-
-
 def _continuity_contract(
     value: dict[str, Any] | None, *, authoritative_task_sha256: str | None = None,
 ) -> dict[str, Any] | None:
@@ -2011,8 +1789,6 @@ def _continuity_contract(
         "alternates": safe_alternates, "attempt": 1, "state": "running",
         "participants": [],
     }
-
-
 def _advance_continuity(
     manifest: dict[str, Any], *, exit_code: int, group_dead: bool,
     candidates: list[dict[str, str]], register: Callable[[str], None],
@@ -2111,8 +1887,6 @@ def _advance_continuity(
     manifest["delegate"] = {**manifest.get("delegate", {}), **participant}
     manifest["monitor"] = dict(process)
     return manifest
-
-
 _SECRET_TEXT = re.compile(
     r'''(?ix)
     (authorization\s*:\s*(?:bearer|basic)\s+)([^\s]+)
@@ -2120,8 +1894,6 @@ _SECRET_TEXT = re.compile(
     |((?:--)?(?:api[_-]?key|token|secret|password)(?:\s*[=:]\s*|\s+))([^\s]+)
     '''
 )
-
-
 def _redact_diagnostic(value: bytes, *, secrets: list[str] | None = None) -> tuple[str, bool]:
     """Decode, redact, and cap one diagnostic stream."""
     text = value.decode("utf-8", errors="replace")
@@ -2136,8 +1908,6 @@ def _redact_diagnostic(value: bytes, *, secrets: list[str] | None = None) -> tup
     if truncated:
         text = encoded[:MAX_DIAGNOSTIC_BYTES].decode("utf-8", errors="ignore")
     return text, truncated
-
-
 def _read_bounded(stream: Any) -> tuple[bytes, bool]:
     kept = bytearray()
     truncated = False
@@ -2153,8 +1923,6 @@ def _read_bounded(stream: Any) -> tuple[bytes, bool]:
         if len(chunk) > remaining:
             truncated = True
     return bytes(kept), truncated
-
-
 def _group_alive(pid: int) -> bool:
     try:
         os.killpg(pid, 0)
@@ -2163,8 +1931,6 @@ def _group_alive(pid: int) -> bool:
     except OSError:
         return True
     return True
-
-
 def _terminate_group(process: Any) -> int:
     if os.name != "posix" or not hasattr(os, "killpg"):
         raise OmniRouteError("durable process identity and tree termination are unsupported; use native fallback")
@@ -2189,15 +1955,11 @@ def _terminate_group(process: Any) -> int:
         else:
             raise OmniRouteError("process group death could not be proven; state must remain quarantined")
     return int(code)
-
-
 def _collect_diagnostics(process: Any, path: Path, *, timeout_seconds: float, secrets: list[str] | None = None) -> None:
     """Drain both pipes, enforce runtime bound, then persist only redacted caps."""
     streams: dict[str, tuple[bytes, bool]] = {}
-
     def drain(name: str) -> None:
         streams[name] = _read_bounded(getattr(process, name))
-
     readers = [threading.Thread(target=drain, args=(name,), daemon=True) for name in ("stdout", "stderr")]
     for reader in readers:
         reader.start()
@@ -2216,8 +1978,6 @@ def _collect_diagnostics(process: Any, path: Path, *, timeout_seconds: float, se
         output[name] = redacted
         output[f"{name}Truncated"] = read_truncated or redact_truncated
     _write_json(path, output)
-
-
 def _capture_command(arguments: list[str]) -> int:
     """Run one qualified launcher in a durable monitor subprocess."""
     if len(arguments) < 12 or arguments[10] != "--":
@@ -2258,7 +2018,6 @@ def _capture_command(arguments: list[str]) -> int:
     def forward(signum: int, _frame: Any) -> None:
         with contextlib.suppress(OSError):
             os.killpg(process.pid, signum)
-
     if os.name == "posix":
         signal.signal(signal.SIGTERM, forward)
         signal.signal(signal.SIGINT, forward)
@@ -2269,8 +2028,6 @@ def _capture_command(arguments: list[str]) -> int:
     process.stdout.close()
     process.stderr.close()
     return int(process.returncode or 0)
-
-
 def _supervisor_arguments(arguments: list[str]) -> tuple[Path, Path, Path, int, tuple[Any, ...], list[str]]:
     if len(arguments) < 13 or arguments[11] != "--":
         raise OmniRouteError("supervisor arguments are invalid")
@@ -2284,8 +2041,6 @@ def _supervisor_arguments(arguments: list[str]) -> tuple[Path, Path, Path, int, 
     if not 1 <= timeout_seconds <= 86400 or not command:
         raise OmniRouteError("supervisor arguments are invalid")
     return diagnostic_path, process_path, manifest_path, timeout_seconds, expected_identity, command
-
-
 def _supervisor_environment(command: list[str]) -> tuple[list[dict[str, str]], str, str, str, str, int]:
     raw = os.environ.pop("OMNIROOT_CONTINUITY", "")
     learning_state = os.environ.pop("OMNIROOT_LEARNING_STATE", "")
@@ -2310,8 +2065,6 @@ def _supervisor_environment(command: list[str]) -> tuple[list[dict[str, str]], s
             or not all(_valid_private_candidate(candidate) for candidate in candidates)):
         raise OmniRouteError("supervisor continuity input is invalid")
     return candidates, learning_state, learning_root, active_session, invocation_mode, launcher_argc
-
-
 def _supervisor_manifest(path: Path) -> dict[str, Any]:
     for _ in range(100):
         manifest = _load_json(path)
@@ -2319,16 +2072,12 @@ def _supervisor_manifest(path: Path) -> dict[str, Any]:
             return manifest
         time.sleep(0.05)
     raise OmniRouteError("supervisor manifest was not published")
-
-
 def _finish_supervision(path: Path, manifest: dict[str, Any], status: str, state: str, reason: str) -> int:
     manifest["status"] = status
     manifest["continuity"]["state"] = state
     manifest["continuity"]["reason"] = reason
     _write_json(path, manifest)
     return 1
-
-
 def _replacement_command(
     launcher_command: list[str], candidate: dict[str, str], invocation_mode: str, credential_mode: str,
 ) -> list[str]:
@@ -2339,8 +2088,6 @@ def _replacement_command(
         command.extend(["--api-key-env", "OMNIROUTE_API_KEY"])
     command.extend(["--", *candidate["arguments"]])
     return command
-
-
 def _learning_action(state: str, root: str, session_id: str, *, unavailable: bool) -> None:
     source_root = str(Path(__file__).resolve().parents[4])
     if source_root not in sys.path:
@@ -2351,8 +2098,6 @@ def _learning_action(state: str, root: str, session_id: str, *, unavailable: boo
     else:
         from scripts.agents.learning_session import register_runtime_participant
         register_runtime_participant(Path(state), root, session_id)
-
-
 def _supervised_diagnostic(
     command: list[str], *, diagnostic_path: Path, process_path: Path, manifest_path: Path,
     manifest: dict[str, Any], timeout_seconds: int, active_session: str,
@@ -2418,8 +2163,6 @@ def _supervised_diagnostic(
         _write_json(manifest_path, manifest)
         return None, 0
     return diagnostic, None
-
-
 def _supervise_command(arguments: list[str]) -> int:
     """Outlive delegates and replace retryable failures without owner input."""
     (diagnostic_path, process_path, manifest_path, timeout_seconds,
@@ -2433,7 +2176,6 @@ def _supervise_command(arguments: list[str]) -> int:
     command = qualified[0]
     launcher_command = command[:launcher_argc]
     manifest = _supervisor_manifest(manifest_path)
-
     while True:
         diagnostic, result = _supervised_diagnostic(
             command, diagnostic_path=diagnostic_path, process_path=process_path,
@@ -2442,19 +2184,15 @@ def _supervise_command(arguments: list[str]) -> int:
         )
         if result is not None:
             return result
-
         launched: dict[str, Any] = {}
         def register(session_id: str) -> None:
             _learning_action(learning_state, learning_root, session_id, unavailable=False)
-
         def launch(candidate: dict[str, str]) -> dict[str, Any]:
             launched["candidate"] = candidate
             launched["resumption"] = _verified_resumption(candidate, manifest["continuity"])
             return {"pid": -1, "pgid": -1, "processIdentity": "pending"}
-
         def compensate(session_id: str) -> None:
             _learning_action(learning_state, learning_root, session_id, unavailable=True)
-
         supervisor_monitor = manifest.get("monitor")
         manifest = _advance_continuity(
             manifest, exit_code=diagnostic["exitCode"], group_dead=True,
@@ -2472,8 +2210,6 @@ def _supervise_command(arguments: list[str]) -> int:
             launched["resumption"], sort_keys=True, separators=(",", ":"),
         )
         command = _replacement_command(launcher_command, candidate, invocation_mode, credential_mode)
-
-
 def _validated_diagnostic(value: dict[str, Any]) -> dict[str, Any]:
     if (value.get("schemaVersion") != SCHEMA_VERSION
             or not isinstance(value.get("exitCode"), int)
@@ -2483,8 +2219,6 @@ def _validated_diagnostic(value: dict[str, Any]) -> dict[str, Any]:
                        for name in ("stdoutTruncated", "stderrTruncated"))):
         raise OmniRouteError("terminal diagnostic is invalid")
     return value
-
-
 def _git(worktree: Path, *args: str) -> str:
     if _GIT_EXECUTABLE is None:
         raise OmniRouteError("a real clean git worktree is required")
@@ -2496,8 +2230,6 @@ def _git(worktree: Path, *args: str) -> str:
     except (OSError, subprocess.CalledProcessError) as error:
         raise OmniRouteError("a real clean git worktree is required") from error
     return completed.stdout.strip()
-
-
 def _validate_worktree(worktree: Path) -> tuple[Path, str]:
     try:
         resolved = worktree.resolve(strict=True)
@@ -2512,12 +2244,8 @@ def _validate_worktree(worktree: Path) -> tuple[Path, str]:
     if _git(resolved, "status", "--porcelain", "--untracked-files=all"):
         raise OmniRouteError("source worktree must be clean, including untracked files")
     return resolved, _git(resolved, "rev-parse", "HEAD")
-
-
 def _repository_identity(worktree: Path) -> Path:
     return Path(_git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
-
-
 def _delegate_contract(delegate: dict[str, Any] | None, worktree: Path, target: str, command: list[str], environment: dict[str, str]) -> dict[str, Any]:
     candidate = {} if delegate is None else dict(delegate)
     ownership = _relative_paths(candidate.get("pathOwnership", []))
@@ -2537,8 +2265,6 @@ def _delegate_contract(delegate: dict[str, Any] | None, worktree: Path, target: 
         "worktree": str(worktree), "commandSha256": _sha256(command),
         "environmentSha256": _sha256(sorted(environment)), "targetSha256": _sha256(target),
     }
-
-
 def _overlaps_owned_paths(state_dir: Path, ownership: list[str]) -> bool:
     runs = state_dir / "runs"
     if not runs.is_dir():
@@ -2554,8 +2280,6 @@ def _overlaps_owned_paths(state_dir: Path, ownership: list[str]) -> bool:
                     if requested == held or requested in held.parents or held in requested.parents:
                         return True
     return False
-
-
 @contextlib.contextmanager
 def _reservation(state_dir: Path):
     runs = _private_directory(state_dir / "runs")
@@ -2570,8 +2294,6 @@ def _reservation(state_dir: Path):
     finally:
         with contextlib.suppress(OSError):
             lock.unlink()
-
-
 def dispatch(  # noqa: MC0001 - fail-closed dispatch keeps invariant checks in one auditable boundary.
     *,
     run_id: str,
@@ -2843,8 +2565,6 @@ def dispatch(  # noqa: MC0001 - fail-closed dispatch keeps invariant checks in o
             daemon=True,
         ).start()
     return manifest
-
-
 def status(run_id: str, state_dir: Path, *, process_identity: Callable[[int], str | None] = process_identity) -> dict[str, Any]:
     """Read current state and quarantine a stale process identity."""
     path = _run_path(Path(state_dir), run_id)
@@ -2903,8 +2623,6 @@ def status(run_id: str, state_dir: Path, *, process_identity: Callable[[int], st
     if receipt.is_file():
         return _load_json(receipt)
     return manifest
-
-
 def cancel(run_id: str, state_dir: Path, *, process_identity: Callable[[int], str | None] = process_identity) -> dict[str, Any]:
     """Terminate only a currently proven process; otherwise quarantine state."""
     manifest = status(run_id, state_dir, process_identity=process_identity)
@@ -2947,8 +2665,6 @@ def cancel(run_id: str, state_dir: Path, *, process_identity: Callable[[int], st
     manifest.setdefault("timestamps", {})["updatedAt"] = _utc_now().isoformat()
     _write_json(_run_path(Path(state_dir), run_id), manifest)
     return manifest
-
-
 def complete(  # noqa: MC0001 - receipt validation remains one fail-closed audit boundary.
     *, run_id: str, state_dir: Path, exit_code: int, changed_paths: list[str], learning_disposition: str,
     head: str | None = None, clean: bool = True, checks: list[str] | None = None,
@@ -3032,8 +2748,6 @@ def complete(  # noqa: MC0001 - receipt validation remains one fail-closed audit
     manifest["receipt"] = {"path": str(receipt_path), "sha256": _sha256(receipt)}
     _write_json(manifest_path, manifest)
     return receipt
-
-
 def _load_optional_json_object(path: Path | None) -> dict[str, Any] | None:
     if path is None:
         return None
@@ -3041,8 +2755,6 @@ def _load_optional_json_object(path: Path | None) -> dict[str, Any] | None:
     if not isinstance(value, dict):
         raise OmniRouteError("JSON object required")
     return value
-
-
 def _load_optional_json_list(path: Path | None) -> list[Any] | None:
     if path is None:
         return None
@@ -3050,20 +2762,14 @@ def _load_optional_json_list(path: Path | None) -> list[Any] | None:
     if not isinstance(value, list):
         raise OmniRouteError("JSON array required")
     return value
-
-
 def _print(value: dict[str, Any]) -> int:
     print(json.dumps(value, sort_keys=True))
     return 0
-
-
 def _private_contract(path: Path) -> dict[str, Any]:
     value = _read_config(path)
     if value is None:
         raise OmniRouteError("contract must be one owner-owned 0600 JSON file")
     return value
-
-
 def attest(
     *,
     config_path: Path,
@@ -3087,8 +2793,6 @@ def attest(
         raise OmniRouteError("attestation destination is unsafe")
     _write_json(config_path, _canonical_config(contract))
     return {"state": "ATTESTED"}
-
-
 def main(argv: list[str] | None = None) -> int:
     raw_arguments = sys.argv[1:] if argv is None else argv
     if raw_arguments and raw_arguments[0] == "_capture":
@@ -3166,7 +2870,6 @@ def main(argv: list[str] | None = None) -> int:
             if scripts_dir not in sys.path:
                 sys.path.insert(0, scripts_dir)
             from proof import evaluate_required_dispatch_proof  # noqa: PLC0415
-
             steps = [part for part in str(args.steps).split(",") if part.strip()]
             result = evaluate_required_dispatch_proof(
                 omniroute_required=bool(args.required),
@@ -3216,7 +2919,5 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, json.JSONDecodeError) as error:
         print(str(error), file=sys.stderr)
         return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

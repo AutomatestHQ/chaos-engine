@@ -3,39 +3,28 @@
 
 Does not call a model. A missing second CLI stays on the active host and spawns nothing.
 """
-
 from __future__ import annotations
-
 import os
 import re
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 import stat
 import subprocess
 from pathlib import Path
-
 from runtime.review_contract import classify_unbound_example
-
 CHECKLIST = (
     "missing tests",
     "hidden scope",
@@ -47,7 +36,6 @@ _PLAN = _LazyPattern(r"(?m)^##\s+Plan\b")
 _REASONING = _LazyPattern(r"(?i)author reasoning|chain of thought|inner monologue|tool transcript")
 _DIFF = _LazyPattern(r"(?m)^(diff --git|## Diff\b)")
 _BLOCK = ("wrong", "unsafe", "untruthful")
-
 # A token matches a path segment or a filename stem, case-insensitively.
 # Diff keywords match whole words. Category names are the classifier result.
 MONEY_PATH_TOKENS = (
@@ -71,8 +59,6 @@ _RISK_TABLE = (
     ("auth", AUTH_PATH_TOKENS, AUTH_KEYWORDS),
     ("secrets", SECRETS_PATH_TOKENS, SECRETS_KEYWORDS),
 )
-
-
 def _path_names(path: str) -> set[str]:
     normalized = str(path or "").replace("\\", "/").strip()
     parts = [part for part in normalized.split("/") if part not in {"", "."}]
@@ -83,26 +69,18 @@ def _path_names(path: str) -> set[str]:
         if stem:
             names.add(stem.casefold())
     return names
-
-
 def _whole_word(text: str, token: str) -> bool:
     return re.search(
         rf"(?i)(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])",
         text or "",
     ) is not None
-
-
 def _secrets_suffix(path: str) -> bool:
     normalized = str(path or "").replace("\\", "/")
     filename = normalized.rsplit("/", 1)[-1].casefold()
     return any(filename.endswith(suffix) for suffix in SECRETS_SUFFIXES)
-
-
 def _secret_guard_path(path: str) -> bool:
     normalized = str(path or "").replace("\\", "/").casefold()
     return "runtime/secret_guard.py" in normalized
-
-
 def risk_categories(paths: object = None, diff: str = "") -> frozenset[str]:
     """Money, auth, or secrets. Empty when no token hits."""
     if paths is None:
@@ -124,8 +102,6 @@ def risk_categories(paths: object = None, diff: str = "") -> frozenset[str]:
         if any(_whole_word(body, token) for token in keywords):
             found.add(category)
     return frozenset(found)
-
-
 PROMPT_PARTS = (
     "role",
     "context",
@@ -134,8 +110,6 @@ PROMPT_PARTS = (
     "constraints",
     "output_format",
 )
-
-
 def lint_structured_prompt(packet: dict) -> dict:
     """CT-GenAI structured prompt: six parts plus model, version, and sampling."""
     body = packet if isinstance(packet, dict) else {}
@@ -153,8 +127,6 @@ def lint_structured_prompt(packet: dict) -> dict:
         if value == "unrecorded":
             reasons.append(f"missing-{key}")
     return {"ok": not reasons, "missing": missing, "metadata": metadata, "reasons": reasons}
-
-
 def lint_packet(text: str) -> list[str]:
     """Fail a packet that carries a plan section or author reasoning."""
     reasons = []
@@ -164,8 +136,6 @@ def lint_packet(text: str) -> list[str]:
     if _REASONING.search(body):
         reasons.append("packet contains author reasoning")
     return reasons
-
-
 def required_reviews(
     *,
     public_contract: bool = False,
@@ -179,8 +149,6 @@ def required_reviews(
     if public_contract or irreversible or outbound or sensitive:
         return 2
     return 1
-
-
 def review_sequence(rounds: int) -> tuple[str, ...]:
     """Adversarial review 1 starts with the self-accept push, beside CI.
 
@@ -198,8 +166,6 @@ def review_sequence(rounds: int) -> tuple[str, ...]:
         steps.extend(("develop", "test", "accept"))
     steps.append("finalize")
     return tuple(steps)
-
-
 def is_pass(review: dict) -> bool:
     """LGTM without the checklist and a SHA is not a PASS.
 
@@ -235,8 +201,6 @@ def is_pass(review: dict) -> bool:
     if not all(item in folded for item in CHECKLIST):
         return False
     return not regression
-
-
 def bounded_round(
     packet: str,
     *,
@@ -267,8 +231,6 @@ def bounded_round(
         "diff_scoped": bool(_DIFF.search(packet or "")) and not found,
     })
     return result
-
-
 def resolve_reviewer(
     name: str | None, *, binary_present: bool, host: str | None = None
 ) -> dict:
@@ -278,8 +240,6 @@ def resolve_reviewer(
         return {"reviewer": active, "log": "second lens unavailable", "spawned": False}
     reviewer = name if (name and binary_present) else active
     return {"reviewer": reviewer, "log": None, "spawned": False}
-
-
 def budget(
     files: int,
     lines: int,
@@ -317,8 +277,6 @@ def budget(
             "blast": blast,
         },
     }
-
-
 def normalize_review_record(review: object) -> dict:
     """Carry reviewer_model, same_model_as_writer, and verified. Do not read host logs."""
     body = dict(review) if isinstance(review, dict) else {}
@@ -341,8 +299,6 @@ def normalize_review_record(review: object) -> dict:
     body["same_model_as_writer"] = same
     body["verified"] = verified
     return body
-
-
 def review_model_problems(text: str, review: object) -> list[str]:
     """Fail an unrecorded model, a same-model report without its label, or 'independent' unless the models differ."""
     record = normalize_review_record(review)
@@ -356,20 +312,14 @@ def review_model_problems(text: str, review: object) -> list[str]:
         if re.search(r"(?i)(?<![A-Za-z0-9_])independent(?![A-Za-z0-9_])", text or ""):
             reasons.append("independent requires same_model_as_writer false")
     return reasons
-
-
 def blocks_at_max(finding: str, *, at_max: bool) -> bool:
     """At MAX, only a wrong, unsafe, or untruthful finding still blocks."""
     if not at_max:
         return True
     folded = finding.casefold()
     return any(word in folded for word in _BLOCK)
-
-
 def latest_verdict_path(project: Path) -> Path:
     return Path(project) / ".chaos-engine-state" / "review-verdict.txt"
-
-
 def residual_merge_reason(project: Path, verdict: str | None = None) -> str:
     """Deny gh pr merge while a residual is neither filed nor accepted by the owner."""
     if verdict is None:
@@ -405,8 +355,6 @@ def residual_merge_reason(project: Path, verdict: str | None = None) -> str:
         "ChaosEngine refused gh pr merge: residual is neither filed nor "
         f"accepted by the owner: {open_text}"
     )
-
-
 def reviewer_head(snapshot: Path) -> str:
     completed = subprocess.run(
         ["git", "-C", str(snapshot), "rev-parse", "HEAD"],
@@ -415,14 +363,10 @@ def reviewer_head(snapshot: Path) -> str:
         check=False,
     )
     return completed.stdout.strip()
-
-
 def _readonly(root: Path) -> None:
     for path in sorted(root.rglob("*"), reverse=True):
         path.chmod(path.stat().st_mode & ~stat.S_IWUSR & ~stat.S_IWGRP & ~stat.S_IWOTH)
     root.chmod(root.stat().st_mode & ~stat.S_IWUSR & ~stat.S_IWGRP & ~stat.S_IWOTH)
-
-
 def pin_reviewer_snapshot(repo: Path, sha: str, dest: Path) -> Path:
     """Detach dest at sha. Writers cannot commit or edit that path."""
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -453,22 +397,15 @@ def pin_reviewer_snapshot(repo: Path, sha: str, dest: Path) -> Path:
     )
     _readonly(dest)
     return dest
-
-
 FINDING_TIERS = ("important", "nit", "pre_existing")
-
-
 def compute_finding_class_key(rule_id: str, file_path: str, bug_class: str) -> str:
     """Deterministic fingerprint for suppressing closed findings across re-review rounds (#1019 Slice 3)."""
     import hashlib
-
     fp = str(file_path or "").replace(chr(92), "/").strip()
     while fp.startswith("./"):
         fp = fp[2:]
     norm = f"{str(rule_id or '').strip().casefold()}|{fp.casefold()}|{str(bug_class or '').strip().casefold()}"
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
-
-
 def scope_rereview_round(
     round_index: int,
     findings: list[dict] | tuple[dict, ...],
@@ -502,8 +439,6 @@ def scope_rereview_round(
         "suppressed": suppressed,
         "converged": not blocking,
     }
-
-
 def strong_tier_review_problems(
     *,
     writer_cost_class: str | None,
@@ -520,3 +455,16 @@ def strong_tier_review_problems(
         if writer_alias and reviewer_alias and writer_alias == reviewer_alias and not owner_opt_in_ref.strip():
             problems.append("same-alias review rejected without owner_opt_in_ref")
     return problems
+def filter_and_cap_findings(fs,*,compiler_diagnostics=(),max_important=32)->dict:
+ dn=[str(d).casefold() for d in compiler_diagnostics if d];imp,dem,sk,adv=[],[],[],[]
+ for it in fs:
+  if any(d in f"{it.get('message','')} {it.get('rule_id','')}".casefold() for d in dn):sk+=[it];continue
+  if str(it.get("tier","important")).casefold()!="important":adv+=[it];continue
+  s=str(it.get("failure_scenario","")).strip()
+  bad=not s or s.casefold() in {"n/a","na","none","style","nit","tbd","todo","-"} or len(s)<10 or len(imp)>=max_important
+  (dem if bad else imp).append({**it,"tier":"nit"} if bad else it)
+ return {"important":imp,"demoted":dem,"skipped_compiler":sk,"advisory":adv}
+def check_model_switch_drift(rev,*,writer_models=(),switches=())->dict:
+ sn={str(m).casefold() for m in writer_models if m}|{str(s.get(k)).casefold() for s in switches for k in ("from_model","to_model") if s.get(k)}
+ return {"same_model_as_writer":str(rev or "").casefold() in sn,"writer_models":sorted(sn)}
+from runtime.review_backtest import dispatch_staggered_wave

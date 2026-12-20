@@ -29,9 +29,7 @@ started_at + preexist inventory); CE-managed
 dirt is restored via ``git checkout <primary-sha> -- <paths>`` in the current
 worktree only (never deleted, never other worktrees). Never-touch stays locked.
 """
-
 from __future__ import annotations
-
 import ast
 import contextvars
 import glob
@@ -55,7 +53,6 @@ from pathlib import Path
 from typing import Callable
 import urllib.error
 import urllib.request
-
 STATE_DIR = ".chaos-engine-state"
 ALLOW_FILE = "delete-allow.txt"
 # Per-session created-paths manifest (scoped temp). Exact paths listed here may be
@@ -168,12 +165,8 @@ _SHELL_KEYWORDS_END = frozenset({"fi", "done", "esac", "}"})
 _PATH_CTORS = frozenset({"Path", "PosixPath", "WindowsPath", "PurePath", "PurePosixPath", "PureWindowsPath"})
 _OS_DELETE_FUNCS = frozenset({"remove", "unlink", "rmdir", "removedirs"})
 _PATH_DELETE_METHODS = frozenset({"unlink", "rmdir", "rmtree"})
-
-
 class Unsure(ValueError):
     """The command deletes something the parser cannot pin down."""
-
-
 _TIME_FLAG_OPTIONS = frozenset({"-p", "-v", "-a", "-q", "-l"})
 _TIME_ARG_OPTIONS = frozenset({"-o", "-f"})
 _TIME_LONG_FLAGS = ("--verbose", "--portability", "--append", "--quiet")
@@ -210,8 +203,6 @@ _CAT_STDIN_FLAGS = frozenset({"-", "--", "-u", "-s", "--squeeze-blank"})
 _ECHO_OPTION = re.compile(r"^-[neE]+$")
 _PRINTF_STRING_FORMATS = frozenset({"%s", "%s\n", r"%s\n"})
 _NOT_LITERAL = object()
-
-
 def _match_long_option(arg: str, flag_opts: tuple[str, ...], value_opts: tuple[str, ...]) -> str | None:
     """Resolve a GNU ``getopt_long`` unique prefix.
 
@@ -224,10 +215,8 @@ def _match_long_option(arg: str, flag_opts: tuple[str, ...], value_opts: tuple[s
     name, sep, _attached = arg[2:].partition("=")
     if not name:
         return None
-
     def hits(options: tuple[str, ...]) -> list[str]:
         return [opt for opt in options if opt.startswith("--") and opt[2:].startswith(name)]
-
     flag_hits = hits(flag_opts)
     value_hits = hits(value_opts)
     if len(flag_hits) + len(value_hits) != 1:
@@ -235,8 +224,6 @@ def _match_long_option(arg: str, flag_opts: tuple[str, ...], value_opts: tuple[s
     if flag_hits or sep:
         return "flag"
     return "value"
-
-
 def _time_short_cluster(token: str) -> str | None:
     """Classify a GNU ``time`` short cluster such as ``-pv`` or ``-o/tmp/t``."""
     if len(token) <= 2 or not token.startswith("-") or token.startswith("--"):
@@ -249,8 +236,6 @@ def _time_short_cluster(token: str) -> str | None:
             return "attached" if body[offset + 1 :] else "need-arg"
         return None
     return "flags"
-
-
 def _skip_time_options(arguments: list[str], index: int) -> int:
     """Skip POSIX ``-p`` and GNU ``time`` options so the timed command is visible.
 
@@ -291,8 +276,6 @@ def _skip_time_options(arguments: list[str], index: int) -> int:
             continue
         break
     return index
-
-
 def _skip_stdbuf_options(arguments: list[str], index: int) -> int:
     """Skip ``stdbuf`` ``-i``/``-o``/``-e`` and long-option prefixes, plus each mode.
 
@@ -324,8 +307,6 @@ def _skip_stdbuf_options(arguments: list[str], index: int) -> int:
             continue
         break
     return index
-
-
 def _head(arguments: list[str]) -> tuple[str, list[str]]:
     index = 0
     while index < len(arguments):
@@ -373,8 +354,6 @@ def _head(arguments: list[str]) -> tuple[str, list[str]]:
             continue
         return head, arguments[index + 1 :]
     return "", []
-
-
 def _computed_command_head(head: str) -> bool:
     """True when the basename `_head` returns still contains `$` or a backtick.
 
@@ -383,8 +362,6 @@ def _computed_command_head(head: str) -> bool:
     A proven literal such as `$(echo ls)` is rewritten to `ls` before this check.
     """
     return "$" in head or "`" in head
-
-
 _SIMPLE_VAR_HEAD = re.compile(r"^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$")
 _ASSIGNMENT_WORD = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)(?P<append>\+?=)(?P<value>.*)$")
 _EVAL_WORD = re.compile(r"(?:^|[^\w.-])eval\b")
@@ -393,8 +370,6 @@ _DELETE_STEM_TOKEN = re.compile(
     r"^(?:rm|del|delete|unlink|shred|clean|cleanup|wipe|purge|erase|remove|rmtree)$",
     re.IGNORECASE,
 )
-
-
 def _has_delete_stem(text: str) -> bool:
     """True when any identifier/camelCase segment of *text* is a delete verb stem."""
     for chunk in re.split(r"[^A-Za-z0-9]+", text or ""):
@@ -413,21 +388,15 @@ _COMMAND: contextvars.ContextVar[str] = contextvars.ContextVar("ce_delete_comman
 _CWD: contextvars.ContextVar[Path | None] = contextvars.ContextVar("ce_delete_cwd", default=None)
 _PY_RE = re.compile(r"python(?:3(?:\.\d+)?)?(?:\.exe)?")
 _PY_FLAGS = frozenset({"-B", "-E", "-I", "-O", "-OO", "-q", "-s", "-S", "-u"})
-
-
 def _note_span(words: list[str]) -> None:
     text = " ".join(words).strip()
     if len(text) > 160:
         text = text[:157] + "..."
     if text:
         _SPAN.set(text)
-
-
 def _gh_is_body_args(rest: list[str]) -> bool:
     pos = [tok for tok in rest if not tok.startswith("-")]
     return len(pos) >= 2 and pos[0] in {"issue", "pr"} and pos[1] in {"create", "comment", "edit", "close"}
-
-
 def _command_has_delete_hint(command: str) -> bool:
     """True when the full command text builds or names a delete."""
     if not command:
@@ -475,15 +444,11 @@ def _command_has_delete_hint(command: str) -> bool:
         or _PS_DELETE_HINT.search(t)
         for t in texts
     )
-
-
 def _simple_head_name(head: str) -> str | None:
     """Name expanded by a single plain ``$VAR`` / ``${VAR}`` command head."""
     if not _SIMPLE_VAR_HEAD.fullmatch(head):
         return None
     return head[2:-1] if head.startswith("${") else head[1:]
-
-
 def _literal_executable(value: str, mask: str) -> bool:
     """Whether an assignment value is a proven literal executable path."""
     if not value:
@@ -506,8 +471,6 @@ def _literal_executable(value: str, mask: str) -> bool:
     if DELETE_WORD.search(value) or _has_delete_stem(Path(value).name):
         return False
     return Path(value).name not in _INDIRECT_LAUNCHERS
-
-
 def _computed_head_assignment_safe(command: str, name: str) -> bool:
     """Only permit literal assignments to a computed command-head variable.
 
@@ -566,8 +529,6 @@ def _computed_head_assignment_safe(command: str, name: str) -> bool:
             if not _literal_executable(match.group("value"), value_mask):
                 return False
     return True
-
-
 def _command_sub_piece(inner: str) -> str | None:
     """Literal text printed by one ``echo`` or ``printf %s`` inside a joined head."""
     try:
@@ -584,8 +545,6 @@ def _command_sub_piece(inner: str) -> str | None:
     if fmt.replace("%s", "") == "" and fmt.count("%s") == len(parts[2:]):
         return "".join(parts[2:])
     return None
-
-
 def _joined_expansion_is_delete(head: str, command: str) -> bool:
     """True when $A$B or $(printf) pieces spell a delete, including Remove-Item."""
     if not re.fullmatch(
@@ -611,13 +570,9 @@ def _joined_expansion_is_delete(head: str, command: str) -> bool:
         pieces.append(match.group(1).strip("'\""))
     folded = "".join(pieces).casefold()
     return bool(_DELETE_STEM.fullmatch(folded) or folded == "remove-item")
-
-
 _PY_UNSAFE_MODS = frozenset({"subprocess", "importlib", "ctypes", "pty", "popen2"})
 _PY_UNSAFE_NAMES = frozenset({"system", "popen", "eval", "exec", "__import__", "compile", "getattr"})
 _PY_UNSAFE_PREFIXES = ("exec", "spawn", "popen")
-
-
 def _py_src_has_dynamic_exec(tree: ast.AST) -> bool:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import) and any(a.name.split(".")[0] in _PY_UNSAFE_MODS for a in node.names):
@@ -637,8 +592,6 @@ def _py_src_has_dynamic_exec(tree: ast.AST) -> bool:
         ):
             return True
     return False
-
-
 def _safe_var_py(
     cmd: str,
     name: str,
@@ -732,8 +685,6 @@ def _safe_var_py(
         except (OSError, UnicodeDecodeError, SyntaxError, ValueError, Unsure):
             return False
     return True
-
-
 def _refuse_computed_head(
     head: str,
     words: list[str],
@@ -780,15 +731,11 @@ def _refuse_computed_head(
         return
     _note_span(words)
     raise Unsure(f"computed command head ({head})")
-
-
 def _matched_clause(command: str) -> str:
     span = _SPAN.get() or " ".join(command.split())
     if len(span) > 180:
         span = span[:177] + "..."
     return f"matched `{span}`."
-
-
 def _collapse_leading_slashes(path: str) -> str:
     """``//dev/stdin`` and ``///dev/stdin`` are both ``/dev/stdin`` on Linux.
 
@@ -797,8 +744,6 @@ def _collapse_leading_slashes(path: str) -> str:
     if path.startswith("//"):
         return "/" + path.lstrip("/")
     return path
-
-
 def _is_stdin_script_path(path: str, cwd: Path | None = None) -> bool:
     """True when ``source`` / ``.`` would read the script from this process's stdin.
 
@@ -824,8 +769,6 @@ def _is_stdin_script_path(path: str, cwd: Path | None = None) -> bool:
         except OSError:
             continue
     return False
-
-
 def _dot_script_operand(arguments: list[str]) -> str | None:
     """Filename operand of ``source`` / ``.`` after an optional ``--``."""
     index = 0
@@ -834,15 +777,11 @@ def _dot_script_operand(arguments: list[str]) -> str | None:
     if index >= len(arguments):
         return None
     return arguments[index]
-
-
 def _relative_shell_operand(operand: str) -> bool:
     """True when ``source`` / ``.`` resolves ``operand`` against the shell cwd."""
     if not operand or "$" in operand or "`" in operand:
         return False
     return not os.path.isabs(os.path.expanduser(operand))
-
-
 def _pure_command_sub_body(word: str) -> str | None:
     """Inner script when ``word`` is exactly one ``$(...)`` or backtick command."""
     if word.startswith("$(") and not word.startswith("$(("):
@@ -862,8 +801,6 @@ def _pure_command_sub_body(word: str) -> str | None:
             return None
         return inner
     return None
-
-
 def _windows_system_root(system_root: str | None) -> str:
     """``SystemRoot`` on Windows. Tests on other hosts pass ``system_root``."""
     if system_root is not None:
@@ -871,8 +808,6 @@ def _windows_system_root(system_root: str | None) -> str:
     if os.name == "nt":
         return os.environ.get("SystemRoot", r"C:\Windows")
     return r"C:\Windows"
-
-
 def _windows_printed_head_is_safe(token: str, system_root: str | None) -> bool:
     """True when a drive path's parent is exactly ``System32`` and the base is safe.
 
@@ -901,8 +836,6 @@ def _windows_printed_head_is_safe(token: str, system_root: str | None) -> bool:
     if not base or not re.fullmatch(r"[A-Za-z0-9._+-]+", base):
         return False
     return base in _SAFE_LITERAL_HEADS
-
-
 def _printed_head_is_safe(token: str, *, system_root: str | None = None) -> bool:
     """True when ``token`` is a read-only command in a trusted location.
 
@@ -933,8 +866,6 @@ def _printed_head_is_safe(token: str, *, system_root: str | None = None) -> bool
     if not base or base in {".", ".."} or not re.fullmatch(r"[A-Za-z0-9._+-]+", base):
         return False
     return base in _SAFE_LITERAL_HEADS
-
-
 def _literal_stdio_command(inner: str) -> str | None:
     """Word printed by one literal ``echo`` or ``printf``, with no other syntax.
 
@@ -973,8 +904,6 @@ def _literal_stdio_command(inner: str) -> str | None:
     if "\\" in token or "%" in token:
         return None
     return token
-
-
 def _trusted_command_sub_head(word: str) -> str | None:
     """Read-only command name printed by ``$(echo ls)`` / ``$(printf echo)``, else None.
 
@@ -989,22 +918,16 @@ def _trusted_command_sub_head(word: str) -> str | None:
     if printed is None or not _printed_head_is_safe(printed):
         return None
     return printed
-
-
 def _echo_escape_option(token: str) -> bool:
     """True when ``token`` is an ``echo`` cluster that includes ``-e`` or ``-E``.
 
     ``-ne`` and ``-en`` count. ``-n`` alone does not.
     """
     return bool(_ECHO_OPTION.fullmatch(token) and any(char in "eE" for char in token[1:]))
-
-
 def _active_brace_operand(command: _SimpleCommand, arguments: list[str]) -> bool:
     """True when an argument still has an unquoted brace expansion."""
     masks = _suffix_masks(command.words, arguments, command.word_masks)
     return any(_brace_expansion_is_active(item, mask) for item, mask in _zip_masks(arguments, masks))
-
-
 def _literal_echo_printf_text(command: _SimpleCommand) -> str | object | None:
     """Stdout of one ``echo`` or ``printf``, when a pipe feeds it to a shell.
 
@@ -1045,19 +968,13 @@ def _literal_echo_printf_text(command: _SimpleCommand) -> str | object | None:
                 return "".join(printed)
             return "\n".join(printed)
     return _NOT_LITERAL
-
-
 def _is_process_sub_word(word: str) -> bool:
     return word.startswith("<(") or word.startswith(">(")
-
-
 def _zip_masks(arguments: list[str], masks: list[str] | None) -> list[tuple[str, str | None]]:
     """Pair each argument with its quote mask. A missing mask fails closed later."""
     if masks is None or len(masks) != len(arguments):
         return [(item, None) for item in arguments]
     return list(zip(arguments, masks))
-
-
 def _suffix_masks(arguments: list[str], rest: list[str], masks: list[str] | None) -> list[str] | None:
     """Quote masks for ``rest`` when it is a tail of ``arguments``."""
     if masks is None or len(masks) != len(arguments):
@@ -1066,15 +983,11 @@ def _suffix_masks(arguments: list[str], rest: list[str], masks: list[str] | None
     if arguments[start:] != rest:
         return None
     return masks[start:]
-
-
 def _rm_targets(arguments: list[str], masks: list[str] | None = None) -> list[tuple[str, str | None]]:
     targets = _operands(arguments, masks)
     if not targets:
         raise Unsure("rm without a target")
     return targets
-
-
 def _find_targets(arguments: list[str], masks: list[str] | None = None) -> list[tuple[str, str | None]]:
     deletes = "-delete" in arguments or any(
         item == "-exec" and index + 1 < len(arguments) and os.path.basename(arguments[index + 1]) in {"rm", "rmdir", "unlink", "shred"}
@@ -1088,8 +1001,6 @@ def _find_targets(arguments: list[str], masks: list[str] | None = None) -> list[
             break
         roots.append((item, mask))
     return roots or [(".", None)]
-
-
 def _drop_git_options(
     arguments: list[str], masks: list[str] | None = None
 ) -> list[tuple[str, str | None]]:
@@ -1104,8 +1015,6 @@ def _drop_git_options(
             continue
         kept.append((item, mask))
     return kept
-
-
 def _git_clean_targets(
     arguments: list[tuple[str, str | None]],
 ) -> list[tuple[str, str | None]] | None:
@@ -1120,8 +1029,6 @@ def _git_clean_targets(
         tail = arguments[flat.index("--") + 1 :]
         return tail or [(".", None)]
     return words[1:] or [(".", None)]
-
-
 def _git_worktree_remove_targets(
     arguments: list[tuple[str, str | None]],
 ) -> tuple[list[tuple[str, str | None]], bool]:
@@ -1144,8 +1051,6 @@ def _git_worktree_remove_targets(
         tail = arguments[flat.index("--") + 1 :]
         return tail, forced
     return words[2:], forced
-
-
 def _git_branch_force_delete_targets(
     arguments: list[tuple[str, str | None]],
 ) -> list[str]:
@@ -1168,12 +1073,8 @@ def _git_branch_force_delete_targets(
         flat = [item for item, _mask in arguments]
         return [item for item, _mask in arguments[flat.index("--") + 1 :]]
     return words[1:]
-
-
 def _is_python(head: str) -> bool:
     return head == "py" or head.startswith("python")
-
-
 def _python_code_from_args(arguments: list[str]) -> str | None:
     """Return the inline source string from python ``-c`` args, or None."""
     index = 0
@@ -1193,8 +1094,6 @@ def _python_code_from_args(arguments: list[str]) -> str | None:
             continue
         return None
     return None
-
-
 def _shell_c_script(arguments: list[str]) -> str | None:
     """Return the inline script string from ``sh/bash -c`` (including combined flags like ``-ec``)."""
     index = 0
@@ -1214,8 +1113,6 @@ def _shell_c_script(arguments: list[str]) -> str | None:
             continue
         return None
     return None
-
-
 def _cd_target(arguments: list[str]) -> str:
     """First path operand to ``cd`` / ``pushd``, skipping standard flags."""
     options = True
@@ -1229,8 +1126,6 @@ def _cd_target(arguments: list[str]) -> str:
             continue
         return item
     return "~"
-
-
 def _needs_computed_cwd(raw_paths: list[str]) -> bool:
     """True when a delete operand is resolved against the shell's current directory.
 
@@ -1245,8 +1140,6 @@ def _needs_computed_cwd(raw_paths: list[str]) -> bool:
         if not os.path.isabs(expanded):
             return True
     return False
-
-
 def _git_effective_cwd(arguments: list[str], cwd: Path, cwd_computed: bool) -> tuple[Path, bool]:
     """Resolve ``git -C <dir>`` locally without leaking cwd changes to later commands."""
     eff_cwd, eff_computed = cwd, cwd_computed
@@ -1275,16 +1168,12 @@ def _git_effective_cwd(arguments: list[str], cwd: Path, cwd_computed: bool) -> t
             break
         index += 1
     return eff_cwd, eff_computed
-
-
 def _ast_is_path_ctor(func: ast.AST, path_ctors: set[str], pathlib_mods: set[str]) -> bool:
     if isinstance(func, ast.Name):
         return func.id in path_ctors
     if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
         return func.value.id in pathlib_mods and func.attr in _PATH_CTORS
     return False
-
-
 def _ast_literal_path(node: ast.AST, path_ctors: set[str], pathlib_mods: set[str]) -> str | None:
     """Resolve a literal string or literal Path(...) expression in Python AST."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -1305,8 +1194,6 @@ def _ast_literal_path(node: ast.AST, path_ctors: set[str], pathlib_mods: set[str
         if left is not None and right is not None:
             return os.path.join(left, right)
     return None
-
-
 def _call_path_arg(node: ast.Call) -> ast.AST | None:
     if node.args:
         return node.args[0]
@@ -1314,8 +1201,6 @@ def _call_path_arg(node: ast.Call) -> ast.AST | None:
         if kw.arg == "path":
             return kw.value
     return None
-
-
 def _fold_joined_str(node: ast.JoinedStr) -> str | None:
     parts: list[str] = []
     for value in node.values:
@@ -1331,8 +1216,6 @@ def _fold_joined_str(node: ast.JoinedStr) -> str | None:
             return None
         parts.append(folded)
     return "".join(parts)
-
-
 def _fold_join_call(node: ast.Call) -> str | None:
     """Fold ``''.join([...])`` and ``str.join('', [...])`` of constant strings."""
     if node.keywords:
@@ -1363,8 +1246,6 @@ def _fold_join_call(node: ast.Call) -> str | None:
             return None
         parts.append(piece)
     return sep.join(parts)
-
-
 def _apply_simple_format(fmt: str, args: list[str]) -> str | None:
     """Fold ``'{}'.format('remove')`` when every placeholder is ``{}`` or ``{index}``."""
     out: list[str] = []
@@ -1401,8 +1282,6 @@ def _apply_simple_format(fmt: str, args: list[str]) -> str | None:
         out.append(args[slot])
         index = end + 1
     return "".join(out)
-
-
 def _fold_format_call(node: ast.Call) -> str | None:
     func = node.func
     if node.keywords or not isinstance(func, ast.Attribute) or func.attr != "format":
@@ -1419,8 +1298,6 @@ def _fold_format_call(node: ast.Call) -> str | None:
             return None
         args.append(piece)
     return _apply_simple_format(fmt, args)
-
-
 def _apply_percent_s(fmt: str, args: list[str]) -> str | None:
     """Fold ``'%s%s' % ('rem', 'ove')``. Any conversion other than ``%s`` / ``%%`` fails."""
     out: list[str] = []
@@ -1447,8 +1324,6 @@ def _apply_percent_s(fmt: str, args: list[str]) -> str | None:
     if arg_index != len(args):
         return None
     return "".join(out)
-
-
 def _fold_percent(node: ast.BinOp) -> str | None:
     fmt = _fold_const_str(node.left)
     if fmt is None:
@@ -1464,8 +1339,6 @@ def _fold_percent(node: ast.BinOp) -> str | None:
             return None
         args.append(piece)
     return _apply_percent_s(fmt, args)
-
-
 def _fold_const_str(node: ast.AST) -> str | None:
     """Fold a constant string expression. None means it is not a proven string."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -1486,8 +1359,6 @@ def _fold_const_str(node: ast.AST) -> str | None:
             return folded
         return _fold_format_call(node)
     return None
-
-
 def _getattr_arg(node: ast.Call, index: int, keyword: str) -> ast.AST | None:
     if len(node.args) > index:
         return node.args[index]
@@ -1495,13 +1366,9 @@ def _getattr_arg(node: ast.Call, index: int, keyword: str) -> ast.AST | None:
         if kw.arg == keyword:
             return kw.value
     return None
-
-
 def _is_plain_attr_lookup(node: ast.AST) -> bool:
     """A variable lookup, not a constructed string. ``getattr(obj, key)`` is plain."""
     return isinstance(node, (ast.Name, ast.Attribute, ast.Subscript))
-
-
 def _is_known_py_delete_receiver(
     node: ast.AST,
     os_mods: set[str],
@@ -1515,13 +1382,9 @@ def _is_known_py_delete_receiver(
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
         return node.value.id in pathlib_mods and node.attr in _PATH_CTORS
     return isinstance(node, ast.Call) and _ast_is_path_ctor(node.func, path_ctors, pathlib_mods)
-
-
 def _is_getattr_call(func: ast.AST, getattr_names: set[str], builtin_mods: set[str]) -> bool:
     """Bare ``getattr``, ``builtins.getattr``, or an import alias of either."""
     return _is_getattr_value(func, getattr_names, builtin_mods)
-
-
 def _is_object_getattribute(node: ast.AST, builtin_mods: set[str]) -> bool:
     """``object.__getattribute__`` or ``builtins.object.__getattribute__``.
 
@@ -1538,8 +1401,6 @@ def _is_object_getattribute(node: ast.AST, builtin_mods: set[str]) -> bool:
         and isinstance(value.value, ast.Name)
         and value.value.id in builtin_mods
     )
-
-
 def _is_getattr_value(node: ast.AST, getattr_names: set[str], builtin_mods: set[str]) -> bool:
     """True when ``node`` is ``getattr`` or a simple alias such as ``g = getattr``."""
     if isinstance(node, ast.Name):
@@ -1552,8 +1413,6 @@ def _is_getattr_value(node: ast.AST, getattr_names: set[str], builtin_mods: set[
         and isinstance(node.value, ast.Name)
         and node.value.id in builtin_mods
     )
-
-
 def _is_vars_value(
     node: ast.AST,
     vars_names: set[str],
@@ -1617,8 +1476,6 @@ def _is_vars_value(
         and isinstance(node.value, ast.Name)
         and node.value.id in builtin_mods
     )
-
-
 def _is_indirect_getattr_delete(
     node: ast.Call,
     os_mods: set[str],
@@ -1651,11 +1508,7 @@ def _is_indirect_getattr_delete(
     ):
         return True
     return not _is_plain_attr_lookup(attr)
-
-
 _DICT_LOOKUP_ATTRS = frozenset({"get", "pop", "setdefault", "__getitem__"})
-
-
 def _module_dict_subscript(func: ast.AST, os_mods: set[str], shutil_mods: set[str]) -> tuple[str, ast.AST] | None:
     """``os.__dict__[key]`` / ``shutil.__dict__[key]``, including import aliases."""
     if not isinstance(func, ast.Subscript):
@@ -1671,16 +1524,12 @@ def _module_dict_subscript(func: ast.AST, os_mods: set[str], shutil_mods: set[st
     if base.id in shutil_mods:
         return "shutil", func.slice
     return None
-
-
 def _module_kind_name(name: str, os_mods: set[str], shutil_mods: set[str]) -> str | None:
     if name in os_mods:
         return "os"
     if name in shutil_mods:
         return "shutil"
     return None
-
-
 def _vars_invocation_shape(
     node: ast.Call,
     os_mods: set[str],
@@ -1707,8 +1556,6 @@ def _vars_invocation_shape(
     ):
         return "plain"
     return "ambiguous"
-
-
 def _ambiguous_vars_lookup(
     node: ast.AST,
     os_mods: set[str],
@@ -1735,8 +1582,6 @@ def _ambiguous_vars_lookup(
         )
         == "ambiguous"
     )
-
-
 def _vars_or_getattr_module_dict(
     node: ast.AST,
     os_mods: set[str],
@@ -1765,8 +1610,6 @@ def _vars_or_getattr_module_dict(
     if not isinstance(receiver, ast.Name) or _fold_const_str(attr) != "__dict__":
         return None
     return _module_kind_name(receiver.id, os_mods, shutil_mods)
-
-
 def _dict_object_kind(
     node: ast.AST,
     os_mods: set[str],
@@ -1790,8 +1633,6 @@ def _dict_object_kind(
     if not isinstance(base, ast.Name):
         return None
     return _module_kind_name(base.id, os_mods, shutil_mods)
-
-
 def _dict_key_arg(node: ast.Call) -> ast.AST | None:
     """Positional key, otherwise the ``key=`` keyword. ``.get(key='getcwd')`` counts."""
     if node.args:

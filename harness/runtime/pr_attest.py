@@ -1,27 +1,19 @@
 """Detached read-only 4-lens PR attester and diff line-anchor validator."""
 from __future__ import annotations
-
 import argparse, contextlib, json, re, sys, tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
-
 SCHEMA_VERSION = 1
 READ_ONLY_TOOLS = ("Read", "Grep", "Glob")
 LENSES = ("security", "logic", "quality", "codebase_fit")
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
-
-
 def _wl():
     d = str(Path(__file__).resolve().parent)
     if d not in sys.path: sys.path.insert(0, d)
     import worktree_lease
     return worktree_lease
-
-
 def attestation_key(pr_number: int, head_sha: str, policy_etag: str = "default") -> str:
     return _wl()._h(f"{int(pr_number)}\0{head_sha.strip()}\0{policy_etag.strip()}")
-
-
 def parse_diff_hunks(diff_text: str) -> dict[str, set[int]]:
     out, cur, ln, inside = {}, "", 0, False
     for line in diff_text.splitlines():
@@ -34,8 +26,6 @@ def parse_diff_hunks(diff_text: str) -> dict[str, set[int]]:
         elif (m := _HUNK.match(line)) and cur: ln, inside = int(m.group(1)), True
         elif inside and cur and line.startswith(("+", " ")): out[cur].add(ln); ln += 1
     return out
-
-
 def _safe_file(wt: Path, rel: str) -> tuple[str, Path] | None:
     norm = str(rel or "").replace("\\", "/").strip()
     if not norm or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm) or ".." in norm.split("/"): return None
@@ -44,8 +34,6 @@ def _safe_file(wt: Path, rel: str) -> tuple[str, Path] | None:
     try: res = target.resolve(); res.relative_to(root)
     except (OSError, ValueError): return None
     return (norm.lstrip("./"), res) if res.is_file() else None
-
-
 def validate_findings(findings: list[dict], diff_lines: dict[str, set[int]], worktree: Path) -> tuple[list[dict], int]:
     ok, drop, counts = [], 0, {}
     for it in findings:
@@ -66,8 +54,6 @@ def validate_findings(findings: list[dict], diff_lines: dict[str, set[int]], wor
         ok.append({"lens": lens if lens in LENSES else "quality", "path": norm, "line_start": s, "line_end": e,
                    "severity": str(it.get("severity") or "medium"), "message": str(it.get("message") or "").strip()[:300]})
     return ok, drop
-
-
 def corroborate_findings(findings: list[dict]) -> list[dict]:
     grp: dict[tuple[str, int, int], dict] = {}
     for it in findings:
@@ -81,8 +67,6 @@ def corroborate_findings(findings: list[dict]) -> list[dict]:
         [{**e, "lenses": sorted(e["lenses"]), "corroborated": len(e["lenses"]) >= 2, "confidence_boost": 0.25 if len(e["lenses"]) >= 2 else 0.0} for e in grp.values()],
         key=lambda r: (not r["corroborated"], r["path"], r["line_start"]),
     )
-
-
 @contextlib.contextmanager
 def ephemeral_detached_worktree(repo: Path, head_ref: str) -> Iterator[Path]:
     repo, wl = Path(repo), _wl()
@@ -96,8 +80,6 @@ def ephemeral_detached_worktree(repo: Path, head_ref: str) -> Iterator[Path]:
         finally:
             wl.run_git(repo, "worktree", "remove", "--force", str(wt))
             wl.run_git(repo, "worktree", "prune")
-
-
 def attest_pr(repo: Path, *, pr_number: int, base_ref: str, head_ref: str, policy_etag: str = "default", raw_findings: list[dict] | None = None, runner: Callable[..., list[dict]] | None = None) -> dict:
     repo, wl = Path(repo), _wl()
     br, hr = wl.run_git(repo, "rev-parse", "--verify", "--end-of-options", wl._safe_ref(base_ref)), wl.run_git(repo, "rev-parse", "--verify", "--end-of-options", wl._safe_ref(head_ref))
@@ -117,8 +99,6 @@ def attest_pr(repo: Path, *, pr_number: int, base_ref: str, head_ref: str, polic
         "permission_mode": "plan", "mcp_servers": [], "allowed_tools": list(READ_ONLY_TOOLS), "lenses": list(LENSES),
         "dropped_unverified_anchors": drop, "corroborated_count": sum(1 for r in cor if r["corroborated"]), "findings": cor,
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tool.py pr-attest")
     ap.add_argument("--repo", default="."); ap.add_argument("--pr", type=int, required=True)
@@ -130,7 +110,5 @@ def main(argv: list[str] | None = None) -> int:
     if a.out: Path(a.out).write_text(txt + "\n", encoding="utf-8")
     print(txt)
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

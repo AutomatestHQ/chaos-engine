@@ -3,9 +3,7 @@
 
 When file mtime is unavailable, freshness compares recordedAt.
 """
-
 from __future__ import annotations
-
 import copy
 import hashlib
 import json
@@ -16,15 +14,12 @@ import sys
 import time
 from collections.abc import Mapping
 from pathlib import Path
-
 _DIR = str(Path(__file__).resolve().parent)
 if _DIR not in sys.path:
     sys.path.insert(0, _DIR)
-
 import atomic_io  # noqa: E402
 import task_ledger  # noqa: E402
 import user_paths  # noqa: E402
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -34,8 +29,6 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SCHEMA = "ce-plan/v1"
 MAX_STEPS = 100
 TEXT_CAP = 500
@@ -97,32 +90,22 @@ ACTIVE_SESSION_FILE = ".active-session.json"
 SESSIONS_DIR = ".sessions"
 TERMINALS_DIR = ".terminals"
 STALE_BINDING_SECONDS = 43200.0
-
-
 class PlanError(ValueError):
     def __init__(self, errors: list[str]):
         self.errors = list(errors)
         super().__init__("; ".join(self.errors))
-
-
 def collapse(text: object, *, cap: int = TEXT_CAP) -> str:
     flat = " ".join(str(text or "").split())
     if len(flat) <= cap:
         return flat
     return flat[:cap]
-
-
 def plan_path(task: str) -> Path:
     if not task_ledger.NAME_RE.match(task):
         raise PlanError([f"invalid task name: {task!r}"])
     return task_ledger.tasks_root() / f"{task}.plan.json"
-
-
 def progress(plan: dict) -> tuple[int, int]:
     steps = plan.get("steps") or []
     return sum(1 for step in steps if step.get("status") == "done"), len(steps)
-
-
 def host_status(status: str, family: str) -> str:
     table = HOST_STATUS.get(family)
     if table is None:
@@ -131,8 +114,6 @@ def host_status(status: str, family: str) -> str:
     if mapped is None:
         raise PlanError([f"unknown status: {status}"])
     return mapped
-
-
 def _strings(value: object, label: str, errors: list[str]) -> list[str]:
     if value is None:
         return []
@@ -140,8 +121,6 @@ def _strings(value: object, label: str, errors: list[str]) -> list[str]:
         errors.append(f"{label} must be a list of strings")
         return []
     return [collapse(item) for item in value]
-
-
 def _canonical_evidence(item: object, step_id: str, errors: list[str]) -> dict | None:
     if not isinstance(item, dict):
         errors.append(f"evidence entry must be an object: {step_id}")
@@ -177,8 +156,6 @@ def _canonical_evidence(item: object, step_id: str, errors: list[str]) -> dict |
     if isinstance(head, str) and head.strip():
         built["headSha"] = head.strip()
     return built
-
-
 def _canonical_step(raw: dict, index: int, errors: list[str]) -> dict:
     step_id = str(raw.get("id") or f"s{index}")
     if not ID_RE.match(step_id):
@@ -226,8 +203,6 @@ def _canonical_step(raw: dict, index: int, errors: list[str]) -> dict:
         if isinstance(ts_val, (int, float)) and not isinstance(ts_val, bool):
             out[ts_key] = float(ts_val)
     return out
-
-
 def _graph_errors(steps: list[dict]) -> list[str]:
     errors: list[str] = []
     ids = [step["id"] for step in steps]
@@ -244,7 +219,6 @@ def _graph_errors(steps: list[dict]) -> list[str]:
     graph = {step["id"]: [dep for dep in step["dependsOn"] if dep in known] for step in steps}
     color: dict[str, int] = {}
     cyclic: list[str] = []
-
     def visit(node: str) -> None:
         color[node] = 1
         for dep in graph.get(node, []):
@@ -254,15 +228,12 @@ def _graph_errors(steps: list[dict]) -> list[str]:
             elif state == 1:
                 cyclic.append(node)
         color[node] = 2
-
     for step_id in ids:
         if step_id not in color and step_id in graph:
             visit(step_id)
     if cyclic:
         errors.append("dependsOn cycle: " + ", ".join(dict.fromkeys(cyclic)))
     return errors
-
-
 def normalize(data: dict) -> dict:
     """Canonical plan, or PlanError with one message per defect."""
     if not isinstance(data, dict):
@@ -340,16 +311,12 @@ def normalize(data: dict) -> dict:
         if isinstance(ts_val, (int, float)) and not isinstance(ts_val, bool):
             plan_out[ts_key] = float(ts_val)
     return plan_out
-
-
 def validate(data: dict) -> list[str]:
     try:
         normalize(data)
     except PlanError as exc:
         return list(exc.errors)
     return []
-
-
 def blank_step(step_id: str, title: str, status: str = "pending") -> dict:
     return {
         "id": step_id,
@@ -364,8 +331,6 @@ def blank_step(step_id: str, title: str, status: str = "pending") -> dict:
         "evidence": [],
         "note": "",
     }
-
-
 def parse_markdown(text: str) -> tuple[str, list[dict]]:
     explanation: list[str] = []
     steps: list[dict] = []
@@ -380,8 +345,6 @@ def parse_markdown(text: str) -> tuple[str, list[dict]]:
         if not started and raw.strip():
             explanation.append(raw.strip())
     return collapse(" ".join(explanation)), steps
-
-
 def _approval_for(required: bool, now: float | None = None) -> dict:
     moment = time.time() if now is None else now
     return {
@@ -393,8 +356,6 @@ def _approval_for(required: bool, now: float | None = None) -> dict:
         "ref": "",
         "comments": [],
     }
-
-
 def fresh_plan(
     task: str,
     steps: list[dict],
@@ -420,8 +381,6 @@ def fresh_plan(
             "walkthrough": None,
         }
     )
-
-
 def read_raw(task: str) -> dict | None:
     path = plan_path(task)
     if not path.is_file() and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
@@ -434,8 +393,6 @@ def read_raw(task: str) -> dict | None:
     if not isinstance(payload, dict):
         raise PlanError(["plan must be an object"])
     return payload
-
-
 def _sticky_checklist_enabled(root: Path) -> bool:
     raw = os.environ.get("CHAOS_ENGINE_STICKY_CHECKLIST")
     if raw is not None and raw.strip() != "":
@@ -447,19 +404,14 @@ def _sticky_checklist_enabled(root: Path) -> bool:
     path = root / ".chaos-engine.toml"
     if path.is_file():
         import tomllib
-
         with path.open("rb") as handle:
             document = tomllib.load(handle)
         plan = document.get("plan") if isinstance(document, dict) else None
         if isinstance(plan, dict) and plan.get("sticky_checklist") is False:
             return False
     return True
-
-
 def _atomic_text(path: Path, text: str) -> None:
     atomic_io.atomic_write_text(path, text)
-
-
 def _repo_tasks_dir_from_cwd() -> Path | None:
     try:
         cur = Path.cwd().resolve()
@@ -476,12 +428,8 @@ def _repo_tasks_dir_from_cwd() -> Path | None:
         if (cand / ".chaos-engine").is_dir() or (cand / ".chaos-engine-state").is_dir() or (cand / ".git").exists():
             return tasks_dir
     return None
-
-
 def _state_dir_for(base: Path) -> Path:
     return user_paths.workspace_state_dir(base)
-
-
 def _active_tasks_dir(*, root: Path | None = None) -> Path:
     override = os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip()
     if override:
@@ -492,8 +440,6 @@ def _active_tasks_dir(*, root: Path | None = None) -> Path:
     if repo_tasks is not None:
         return repo_tasks
     return task_ledger.tasks_root()
-
-
 def _candidate_tasks_dirs(*, root: Path | None = None) -> list[Path]:
     dirs = [_active_tasks_dir(root=root)]
     if root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
@@ -501,14 +447,9 @@ def _candidate_tasks_dirs(*, root: Path | None = None) -> list[Path]:
         if fb not in dirs:
             dirs.append(fb)
     return dirs
-
-
 def _sticky_mod():
     import plan_sticky
-
     return plan_sticky
-
-
 def _read_json_dict(path: Path) -> dict:
     if not path.is_file():
         return {}
@@ -517,8 +458,6 @@ def _read_json_dict(path: Path) -> dict:
     except (OSError, json.JSONDecodeError):
         return {}
     return doc if isinstance(doc, dict) else {}
-
-
 def _safe_session_token(session_id: str) -> str:
     clean = str(session_id or "").strip()
     if not clean:
@@ -526,35 +465,22 @@ def _safe_session_token(session_id: str) -> str:
     slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", clean)[:48].strip("._-") or "s"
     digest = hashlib.sha1(clean.encode("utf-8")).hexdigest()[:12]
     return f"{slug}-{digest}"
-
-
 def _terminal_key_hash(terminal_key: str) -> str:
     clean = str(terminal_key or "").strip()
     return hashlib.sha1(clean.encode("utf-8")).hexdigest()[:16] if clean else ""
-
-
 def current_terminal_key(root: Path | None = None, environ: Mapping[str, str] | None = None) -> str:
     try:
         import plan_pane
-
         return plan_pane._window_key(os.environ if environ is None else environ, root)
     except Exception:
         return ""
-
-
 def active_session_path(*, root: Path | None = None) -> Path:
     """Path to `.active-session.json` in CHAOS_ENGINE_TASKS_DIR or repo-local tasks."""
     return _active_tasks_dir(root=root) / ACTIVE_SESSION_FILE
-
-
 def session_record_path(session_id: str, *, root: Path | None = None) -> Path:
     return _active_tasks_dir(root=root) / SESSIONS_DIR / f"{_safe_session_token(session_id)}.json"
-
-
 def terminal_record_path(terminal_key: str, *, root: Path | None = None) -> Path:
     return _active_tasks_dir(root=root) / TERMINALS_DIR / f"{_terminal_key_hash(terminal_key)}.json"
-
-
 def _resolve_projection_base(root: Path | None) -> Path:
     if root is not None:
         return Path(root)
@@ -571,8 +497,6 @@ def _resolve_projection_base(root: Path | None) -> Path:
         except OSError:
             pass
     return cwd
-
-
 def _record_fresh_ts(doc: dict, *, now: float | None = None, ttl: float = STALE_BINDING_SECONDS) -> bool:
     if not doc:
         return False
@@ -583,12 +507,8 @@ def _record_fresh_ts(doc: dict, *, now: float | None = None, ttl: float = STALE_
     if (cur >= 1_000_000_000) != (float(ts) >= 1_000_000_000):
         return True
     return (cur - float(ts)) <= ttl
-
-
 def _record_fresh(doc: dict, *, now: float | None = None, ttl: float = STALE_BINDING_SECONDS) -> bool:
     return _sticky_mod().record_is_live(doc, now=now, ttl=ttl, fresh_fn=_record_fresh_ts)
-
-
 def _overlay_rows(plan: dict, rows) -> dict:
     projected = copy.deepcopy(plan)
     latest: dict[str, dict] = {}
@@ -608,8 +528,6 @@ def _overlay_rows(plan: dict, rows) -> dict:
             if row.get("activeText"):
                 step["activeText"] = row["activeText"]
     return projected
-
-
 def _load_from_dir(task: str, tasks_dir: Path | None = None) -> dict | None:
     clean = str(task or "").strip()
     if not clean or not task_ledger.NAME_RE.match(clean):
@@ -632,8 +550,6 @@ def _load_from_dir(task: str, tasks_dir: Path | None = None) -> dict | None:
                 except json.JSONDecodeError:
                     pass
     return normalize(_overlay_rows(payload, rows))
-
-
 def _plan_has_open_steps(task: str, *, root: Path | None = None) -> bool:
     clean = str(task or "").strip()
     if not clean or not task_ledger.NAME_RE.match(clean):
@@ -652,8 +568,6 @@ def _plan_has_open_steps(task: str, *, root: Path | None = None) -> bool:
     if not isinstance(loaded, dict):
         return False
     return any(isinstance(s, dict) and s.get("status") not in TERMINAL_STATUSES for s in (loaded.get("steps") or []))
-
-
 def _live_terminal_docs(tdir: Path, *, now: float | None = None, root: Path | None = None) -> list[dict]:
     term_dir = tdir / TERMINALS_DIR
     if not term_dir.is_dir():
@@ -664,8 +578,6 @@ def _live_terminal_docs(tdir: Path, *, now: float | None = None, root: Path | No
         if doc and str(doc.get("terminalKey") or "").strip() and _record_fresh(doc, now=now) and _doc_matches_root(doc, tdir, root):
             out.append(doc)
     return out
-
-
 def _prune_stale_registries(tdir: Path, *, root: Path | None = None, now: float | None = None) -> None:
     sticky = _sticky_mod()
     for sub in (SESSIONS_DIR, TERMINALS_DIR):
@@ -684,21 +596,15 @@ def _prune_stale_registries(tdir: Path, *, root: Path | None = None, now: float 
                     fp.unlink(missing_ok=True)
                 except OSError:
                     pass
-
-
 def unwrap_session_id(session_id: object) -> str:
     clean = str(session_id or "").strip()
     return clean.split("__agent__", 1)[0].strip() if "__agent__" in clean else clean
-
-
 def _scope_ids(session_id: str, terminal_key: str, root: Path | None) -> tuple[str, str, str, str]:
     explicit_sid = unwrap_session_id(session_id)
     explicit_tkey = str(terminal_key or "").strip()
     sid = explicit_sid or ("" if explicit_tkey else unwrap_session_id(user_paths.resolve_env_session_id()))
     tkey = explicit_tkey or current_terminal_key(root)
     return explicit_sid, explicit_tkey, sid, tkey
-
-
 def has_foreign_terminal_binding(
     task: str = "",
     *,
@@ -730,8 +636,6 @@ def has_foreign_terminal_binding(
             if _plan_has_open_steps(rtask, root=root):
                 return True
     return False
-
-
 def foreign_bound_tasks(
     *,
     root: Path | None = None,
@@ -779,8 +683,6 @@ def foreign_bound_tasks(
             elif sid and rsid and rsid != sid:
                 foreign.add(rtask)
     return foreign - own
-
-
 def active_state_mtime_ns(*, root: Path | None = None, session_id: str = "", terminal_key: str = "") -> int:
     """Newest mtime_ns across .active-session.json and scoped session/terminal pointer files."""
     tdir = _active_tasks_dir(root=root)
@@ -798,8 +700,6 @@ def active_state_mtime_ns(*, root: Path | None = None, session_id: str = "", ter
                 best = ns
         except OSError: continue
     return best
-
-
 def _doc_matches_root(doc: dict, tdir: Path, root: Path | None) -> bool:
     if root is None or not doc:
         return True
@@ -809,8 +709,6 @@ def _doc_matches_root(doc: dict, tdir: Path, root: Path | None) -> bool:
         return False
     dtask = str(doc.get("task") or "").strip()
     return not dtask or sticky.plan_matches_root(tdir, dtask, root)
-
-
 def read_active_session(*, root: Path | None = None, session_id: str = "", terminal_key: str = "") -> dict | None:
     """Return the active-session pointer dict scoped to *session_id* / *terminal_key*, or None."""
     _, explicit_tkey, sid, tkey = _scope_ids(session_id, terminal_key, root)
@@ -853,8 +751,6 @@ def read_active_session(*, root: Path | None = None, session_id: str = "", termi
                 continue
             return adoc
     return None
-
-
 def begin_session(session_id: str, *, root: Path | None = None, terminal_key: str = "", now: float | None = None) -> dict:
     """Start a fresh top-level session scoped to its terminal tab without clobbering other active tabs."""
     raw_sid = str(session_id or "").strip()
@@ -892,8 +788,6 @@ def begin_session(session_id: str, *, root: Path | None = None, terminal_key: st
     if not protect_foreign_tab:
         atomic_io.atomic_write_json(legacy_path, payload, indent=2, sort_keys=True)
     return payload
-
-
 def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "", root: Path | None = None, now: float | None = None) -> dict:
     """Bind the current session/terminal pointer to *task* (or '' to clear)."""
     clean_task = str(task or "").strip()
@@ -947,8 +841,6 @@ def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "",
         ):
             atomic_io.atomic_write_json(legacy_path, payload, indent=2, sort_keys=True)
     return payload
-
-
 def _emit_checklist(base: Path, terminal_key: str, session_id: str, md_body: str, txt_body: str, *, gate_on_foreign: bool = True) -> None:
     tkey = str(terminal_key or "").strip() or current_terminal_key(base)
     state = _state_dir_for(base)
@@ -959,15 +851,11 @@ def _emit_checklist(base: Path, terminal_key: str, session_id: str, md_body: str
     if not gate_on_foreign or not has_foreign_terminal_binding(root=base, terminal_key=tkey, session_id=session_id):
         _atomic_text(state / "active-checklist.md", md_body)
         _atomic_text(state / "active-checklist.txt", txt_body)
-
-
 def write_empty_checklist_projection(*, root: Path | None = None, terminal_key: str = "", session_id: str = "") -> None:
     """Write empty-state sticky checklist files without wiping another active tab's live checklist."""
     base = _resolve_projection_base(root)
     if _sticky_checklist_enabled(base):
         _emit_checklist(base, terminal_key, session_id, "# Plan: Waiting for task (0/0)\n", "[Plan: Ready | 0/0]\n")
-
-
 def write_active_checklist_projection(plan: dict, *, root: Path | None = None, terminal_key: str = "", session_id: str = "") -> None:
     """Write the live checklist for hosts without a native sticky widget."""
     base = _resolve_projection_base(root)
@@ -988,8 +876,6 @@ def write_active_checklist_projection(plan: dict, *, root: Path | None = None, t
         compact = compact[:159] + "]"
     sid = unwrap_session_id(session_id) or unwrap_session_id(user_paths.resolve_env_session_id())
     _emit_checklist(base, terminal_key, sid, "\n".join(lines) + "\n", compact + "\n")
-
-
 def save(plan: dict) -> Path:
     canonical = normalize(plan)
     path = plan_path(canonical["task"])
@@ -998,8 +884,6 @@ def save(plan: dict) -> Path:
     _sticky_mod().write_plan_owner(path.parent, canonical["task"], root=_resolve_projection_base(None))
     write_active_checklist_projection(canonical)
     return path
-
-
 def _resolve_session_id(*, session_id: str = "", root: Path | None = None) -> str:
     env_sid = user_paths.resolve_env_session_id(session_id)
     if env_sid:
@@ -1017,8 +901,6 @@ def _resolve_session_id(*, session_id: str = "", root: Path | None = None) -> st
     except OSError:
         pass
     return ""
-
-
 def emit_reflection_plan_epoch(task: str, *, session_id: str = "", root: Path | None = None) -> None:
     """Best-effort plan-epoch marker in the reflection ledger when a new plan starts/resets."""
     sid = _resolve_session_id(session_id=session_id, root=root)
@@ -1029,14 +911,11 @@ def emit_reflection_plan_epoch(task: str, *, session_id: str = "", root: Path | 
         return
     try:
         import importlib.util
-
         mod = _ce_load_module("ce_reflection_epoch", hooks_reflection)
         if hasattr(mod, "record_plan_epoch"):
             mod.record_plan_epoch(sid, task=task)
     except Exception:
         pass
-
-
 def reset_plan(task: str, *, root: Path | None = None, now: float | None = None, session_id: str = "") -> None:
     """Remove persisted plan snapshot, record a ledger reset epoch, and clear sticky checklists."""
     if not task_ledger.NAME_RE.match(task):
@@ -1053,8 +932,6 @@ def reset_plan(task: str, *, root: Path | None = None, now: float | None = None,
         if (doc := _read_json_dict(fp)) and str(doc.get("task") or "") == task:
             atomic_io.atomic_write_json(fp, {**doc, "task": ""}, indent=2, sort_keys=True)
     _emit_checklist(base, tkey, sid, "", "")
-
-
 def project_status(task: str, plan: dict | None = None) -> dict:
     """Overlay the latest plan-step ledger row onto a copy of the plan."""
     if plan is None and (plan := read_raw(task)) is None:
@@ -1079,22 +956,16 @@ def project_status(task: str, plan: dict | None = None) -> dict:
             if local_rows:
                 rows = local_rows
     return _overlay_rows(plan, rows)
-
-
 def load(task: str) -> dict | None:
     raw = read_raw(task)
     if raw is None:
         return None
     return normalize(project_status(task, raw))
-
-
 def _append_row(task: str, row: dict) -> None:
     path = task_ledger.ledger(task)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, separators=(",", ":")) + "\n")
-
-
 def _status_row(task: str, step: dict, *, now: float | None = None) -> None:
     row = {
         "t": round(time.time() if now is None else now),
@@ -1107,19 +978,13 @@ def _status_row(task: str, step: dict, *, now: float | None = None) -> None:
     if step.get("activeText"):
         row["activeText"] = step["activeText"]
     _append_row(task, row)
-
-
 def _find(plan: dict, step_id: str) -> dict:
     for step in plan["steps"]:
         if step["id"] == step_id:
             return step
     raise PlanError([f"unknown step: {step_id}"])
-
-
 def _iso(when: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
-
-
 def evidence_path(ref: str, root: Path | None = None) -> Path | None:
     if ref.startswith(("http://", "https://")):
         return None
@@ -1127,16 +992,12 @@ def evidence_path(ref: str, root: Path | None = None) -> Path | None:
     if not path.is_absolute():
         path = (root or Path.cwd()) / path
     return path
-
-
 def _exit_code(payload: bytes) -> int | None:
     lines = [line.strip() for line in payload.decode("utf-8", errors="replace").splitlines() if line.strip()]
     if not lines:
         return None
     match = EXIT_LINE.match(lines[-1])
     return int(match.group(1)) if match else None
-
-
 def _head_sha(root: Path) -> str:
     try:
         completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
@@ -1152,8 +1013,6 @@ def _head_sha(root: Path) -> str:
     if completed.returncode != 0 or len(sha) < 7:
         return "unknown"
     return sha
-
-
 def build_evidence(spec: str, root: Path | None = None) -> dict:
     if ":" not in spec:
         raise PlanError([f"evidence must be KIND:REF: {spec}"])
@@ -1177,8 +1036,6 @@ def build_evidence(spec: str, root: Path | None = None) -> dict:
         item["recordedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         item["headSha"] = _head_sha(base)
     return item
-
-
 def evidence_mark(item: dict, root: Path | None = None) -> str:
     """missing, changed (sha mismatch), or empty when the recorded file still matches."""
     ref = str(item.get("ref") or "")
@@ -1195,12 +1052,8 @@ def evidence_mark(item: dict, root: Path | None = None) -> str:
     if digest != recorded:
         return "changed (sha mismatch)"
     return ""
-
-
 def _waived(note: str) -> bool:
     return str(note or "").startswith("no-evidence:")
-
-
 def set_status(
     plan: dict,
     step_id: str,
@@ -1255,8 +1108,6 @@ def set_status(
         step["note"] = note_text
     _status_row(plan["task"], step, now=now)
     return plan
-
-
 def on_checkpoint(task: str, step: str, *, status: str = "in_progress", now: float | None = None) -> bool:
     """Record a plan step when its id matches. Other checkpoint steps stay untouched."""
     plan = load(task)
@@ -1269,19 +1120,13 @@ def on_checkpoint(task: str, step: str, *, status: str = "in_progress", now: flo
     set_status(plan, step, status, now=now)
     save(plan)
     return True
-
-
 def _bump(plan: dict) -> None:
     plan["revision"] = int(plan["revision"]) + 1
     if plan["approval"].get("required"):
         plan["approval"]["state"] = "awaiting"
-
-
 def _open(step: dict) -> None:
     if step.get("status") == "done":
         raise PlanError([f"cannot edit a done step: {step['id']}"])
-
-
 def add_step(plan: dict, title: str, *, after: str = "") -> dict:
     title = collapse(title)
     if not title:
@@ -1302,8 +1147,6 @@ def add_step(plan: dict, title: str, *, after: str = "") -> dict:
         plan["steps"].append(step)
     _bump(plan)
     return plan
-
-
 def remove_step(plan: dict, step_id: str) -> dict:
     step = _find(plan, step_id)
     _open(step)
@@ -1314,8 +1157,6 @@ def remove_step(plan: dict, step_id: str) -> dict:
         item["dependsOn"] = [dep for dep in item["dependsOn"] if dep != step_id]
     _bump(plan)
     return plan
-
-
 def move_step(plan: dict, step_id: str, after: str) -> dict:
     step = _find(plan, step_id)
     _open(step)
@@ -1331,8 +1172,6 @@ def move_step(plan: dict, step_id: str, after: str) -> dict:
         return plan
     _bump(plan)
     return plan
-
-
 def retitle_step(plan: dict, step_id: str, title: str) -> dict:
     step = _find(plan, step_id)
     _open(step)
@@ -1344,8 +1183,6 @@ def retitle_step(plan: dict, step_id: str, title: str) -> dict:
     step["title"] = title
     _bump(plan)
     return plan
-
-
 def blocks(plan: dict) -> bool:
     approval = plan.get("approval") or {}
     if approval.get("state") == "stopped":
@@ -1355,8 +1192,6 @@ def blocks(plan: dict) -> bool:
     return not (
         approval.get("state") == "approved" and int(approval.get("revision") or -1) == int(plan.get("revision") or -2)
     )
-
-
 def verified_items(plan: dict) -> list[dict]:
     """Handoff verified rows taken from step evidence. No second list."""
     rows = []
@@ -1371,8 +1206,6 @@ def verified_items(plan: dict) -> list[dict]:
                 row["exit"] = item["exit"]
             rows.append(row)
     return rows
-
-
 def changes_lines(plan: dict) -> list[str]:
     lines = []
     for step in plan.get("steps") or []:
@@ -1380,31 +1213,23 @@ def changes_lines(plan: dict) -> list[str]:
             if item.get("kind") in CHANGE_EVIDENCE:
                 lines.append(f"{item['kind']}: {item['ref']}")
     return lines
-
-
 def open_items(plan: dict) -> list[str]:
     lines = []
     for step in plan.get("steps") or []:
         if step.get("status") in {"failed", "blocked", "skipped"}:
             lines.append(f"{step['id']} {step['status']}: {step.get('note') or step['status']}")
     return lines
-
-
 def _incoming_status(value: object) -> str:
     raw = str(value or "").strip()
     compact = raw.replace(" ", "").replace("_", "").replace("-", "").casefold()
     if compact == "inprogress":
         return "in_progress"
     return _IN_STATUS.get(raw) or _IN_STATUS.get(compact) or ""
-
-
 def _canonical_step_id(raw: object) -> str:
     text = str(raw or "").strip()
     if text.isdigit():
         return f"s{text}"
     return text
-
-
 def _fold_step(item: dict, index: int, used: set[str]) -> dict | None:
     title = (
         item.get("content")
@@ -1427,15 +1252,11 @@ def _fold_step(item: dict, index: int, used: set[str]) -> dict | None:
     step = blank_step(raw_id, str(title), status)
     step["activeText"] = collapse(item.get("activeForm") or item.get("activeText") or "")
     return step
-
-
 _FULL_LIST_TODO_TOOLS_FOLDED = frozenset({
     "todowrite", "todo_write", "write_todos", "update_todos", "update_todo_list", "manage_todo_list",
     "update_plan", "create_plan", "createplan", "cursor/create_plan", "cursor/update_todos",
     "set_plan", "set_steps", "update_steps", "plan_write", "plan_steps", "task_boundary", "plan", "session/update",
 })
-
-
 def _strip_frontmatter_meta(text: str) -> tuple[str, str]:
     lines = text.splitlines()
     title = ""
@@ -1448,8 +1269,6 @@ def _strip_frontmatter_meta(text: str) -> tuple[str, str]:
                         title = match.group(1).strip().strip("\"'")
                 return title, "\n".join(lines[idx + 1 :])
     return title, text
-
-
 def extract_payload_goal(payload: object) -> str:
     if not isinstance(payload, dict):
         return ""
@@ -1468,16 +1287,12 @@ def extract_payload_goal(payload: object) -> str:
                 if heading:
                     return collapse(heading)
     return ""
-
-
 def _extract_list_entries(payload: dict) -> list | None:
     for key in ("todos", "steps", "items", "tasks", "entries", "plan"):
         value = payload.get(key)
         if isinstance(value, list):
             return value
     return None
-
-
 def fold_tool_call(tool: str, payload: object, steps: list[dict]) -> list[dict] | None:
     """Map one host plan payload onto steps. Unknown shapes return None."""
     if not isinstance(payload, dict):
@@ -1560,16 +1375,10 @@ def fold_tool_call(tool: str, payload: object, steps: list[dict]) -> list[dict] 
             folded.append(step)
         return folded or None
     return None
-
-
 def _is_delegation_step(step: dict) -> bool:
     sid = str(step.get("id") or "")
     return sid.startswith("dlg-") or bool(step.get("delegation"))
-
-
 _FULL_LIST_TODO_TOOLS = _FULL_LIST_TODO_TOOLS_FOLDED
-
-
 def _preserve_terminal_delegation(old: dict | None, step: dict) -> dict:
     if old and _is_delegation_step(old) and old.get("status") in TERMINAL_STATUSES:
         kept = copy.deepcopy(step)
@@ -1583,8 +1392,6 @@ def _preserve_terminal_delegation(old: dict | None, step: dict) -> dict:
         kept["delegation"] = True
         return kept
     return step
-
-
 def merge_folded_steps(
     existing: list[dict],
     folded: list[dict],
@@ -1629,8 +1436,6 @@ def merge_folded_steps(
         if _is_delegation_step(step):
             merged.append(step)
     return merged
-
-
 def apply_fold(task: str, tool: str, payload: dict, *, session_id: str = "") -> bool:
     """Observe-only fold. An unknown payload prints one line and changes nothing."""
     with atomic_io.file_lock(plan_path(task).with_suffix(".lock")):
@@ -1676,8 +1481,6 @@ def apply_fold(task: str, tool: str, payload: dict, *, session_id: str = "") -> 
                 _status_row(task, step)
         save(plan)
         return True
-
-
 def seed_ledger(plan: dict, *, now: float | None = None) -> None:
     for step in plan["steps"]:
         if step["status"] != "pending" or step.get("evidence"):

@@ -1,13 +1,10 @@
 """Pure-stdlib causal clause verdict folding and self-patch integrity checks."""
-
 from __future__ import annotations
-
 import ast
 import codecs
 import re
 import shlex
 from typing import Any
-
 FAULT_SIDES = (
     "prompt-or-skill",
     "hook-or-guard",
@@ -19,7 +16,6 @@ FAULT_SIDES = (
 )
 CLAUSE_STATUSES = frozenset({"supported", "contradicted", "unknown"})
 MAX_CLAUSE_ASSESSMENTS = 32
-
 _SKIP_MARKER_RE = re.compile(
     r"(?:@(?:unittest\.)?skip(?:If|Unless)?\b|@(?:pytest\.)?mark\.(?:skip|xfail)\b|"
     r"unittest\.skip(?:If|Unless)?\s*\(|pytest\.(?:skip|xfail|importorskip)\s*\(|"
@@ -56,12 +52,8 @@ PROTECTED_VERIFICATION_SURFACES = (
     "scripts/ci/validate_chaos_engine_readme.py",
 )
 _OCTAL_ESCAPE_RE = re.compile(r"\\[0-7]{3}")
-
-
 def _is_pure_expr(node: ast.AST) -> bool:
     return not any(isinstance(sub, (ast.Call, ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr)) for sub in ast.walk(node))
-
-
 def _eval_const_cmp(op: ast.cmpop, left: object, right: object) -> bool | None:
     try:
         if isinstance(op, ast.Eq):
@@ -83,8 +75,6 @@ def _eval_const_cmp(op: ast.cmpop, left: object, right: object) -> bool | None:
     except TypeError:
         return None
     return None
-
-
 def _expr_truthiness(node: ast.expr, depth: int = 0) -> bool | None:
     if depth > 16:
         return None
@@ -133,8 +123,6 @@ def _expr_truthiness(node: ast.expr, depth: int = 0) -> bool | None:
             return False
         return True if all(r is True for r in results) else None
     return None
-
-
 def _paren_delta(text: str) -> int:
     depth = 0
     quote = ""
@@ -157,8 +145,6 @@ def _paren_delta(text: str) -> int:
         elif ch in ")]}":
             depth -= 1
     return depth
-
-
 def _is_nontrivial_assert_stmt(stmt: ast.stmt) -> bool:
     if isinstance(stmt, ast.Assert):
         return _expr_truthiness(stmt.test) is not True
@@ -196,8 +182,6 @@ def _is_nontrivial_assert_stmt(stmt: ast.stmt) -> bool:
             if name.startswith("assert"):
                 return True
     return False
-
-
 def _is_trivial_assert(body: str) -> bool:
     code = body.strip()
     try:
@@ -212,8 +196,6 @@ def _is_trivial_assert(body: str) -> bool:
         parts = [p.strip() for p in re.split(r"\s+and\s+", rhs) if p.strip()]
         return bool(parts) and all(_TRIVIAL_CONJUNCT_RE.fullmatch(p) for p in parts)
     return not any(_is_nontrivial_assert_stmt(stmt) for stmt in tree.body)
-
-
 def derive_clause_verdict(assessments: object) -> bool | None:
     """Fold clause assessments into a tri-state verdict (True / False / None).
 
@@ -250,8 +232,6 @@ def derive_clause_verdict(assessments: object) -> bool | None:
     if "unknown" in normalized:
         return None
     return True
-
-
 def normalize_clause_assessments(raw: object, safe_text_fn: Any) -> dict[str, str] | list[Any]:
     if isinstance(raw, dict):
         if len(raw) > MAX_CLAUSE_ASSESSMENTS:
@@ -296,15 +276,11 @@ def normalize_clause_assessments(raw: object, safe_text_fn: Any) -> dict[str, st
                 raise ValueError("clauseAssessments entries must be status strings or mappings")
         return out_list
     raise ValueError("clauseAssessments must be a mapping or sequence")
-
-
 def _strip_dot_slash(path: str) -> str:
     text = path
     while text.startswith("./"):
         text = text[2:]
     return text
-
-
 def _is_test_path(path: str, pre_tests: set[str]) -> bool:
     if path in pre_tests:
         return True
@@ -312,8 +288,6 @@ def _is_test_path(path: str, pre_tests: set[str]) -> bool:
         return False
     wrapped = f"/{path}"
     return "/tests/" in wrapped and wrapped.endswith(".py") and ("/test_" in wrapped or wrapped.endswith("/conftest.py"))
-
-
 def _clean_diff_path(raw: str) -> str:
     text = raw.strip()
     if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
@@ -330,8 +304,6 @@ def _clean_diff_path(raw: str) -> str:
     if not _OCTAL_ESCAPE_RE.search(text):
         text = text.replace("\\", "/")
     return _strip_dot_slash(text)
-
-
 def _eval_int_expr(expr: str) -> int | None:
     """Safely evaluate bounded integer arithmetic literals (+, -, *, //) without eval()."""
     cleaned = expr.strip().rstrip(",").split("#", 1)[0].strip()
@@ -341,7 +313,6 @@ def _eval_int_expr(expr: str) -> int | None:
         node = ast.parse(cleaned, mode="eval").body
     except (SyntaxError, ValueError, RecursionError):
         return None
-
     def _walk(cur: ast.AST, depth: int) -> int | None:
         if depth > 16:
             return None
@@ -364,13 +335,10 @@ def _eval_int_expr(expr: str) -> int | None:
                 return left * right
             return None if right == 0 else left // right
         return None
-
     try:
         return _walk(node, 0)
     except (RecursionError, ValueError, OverflowError):
         return None
-
-
 def _extract_budget_value(body: str) -> tuple[str, int | None] | None:
     m = _BUDGET_KEY_RE.search(body)
     if not m:
@@ -378,8 +346,6 @@ def _extract_budget_value(body: str) -> tuple[str, int | None] | None:
     raw_rhs = m.group(1) if m.group(1) is not None else m.group(2)
     key = body[m.start() : m.end()].split("=", 1)[0].split(":", 1)[0].strip()
     return key, _eval_int_expr(raw_rhs or "")
-
-
 def _parse_diff_git_paths(line: str) -> tuple[str, str]:
     body = line[len("diff --git ") :]
     if '"' in body:
@@ -406,8 +372,6 @@ def _parse_diff_git_paths(line: str) -> tuple[str, str]:
     old_p = _clean_diff_path(toks[2]) if len(toks) >= 3 else ""
     new_p = _clean_diff_path(toks[3]) if len(toks) >= 4 else old_p
     return old_p, new_p
-
-
 def check_self_patch_integrity(
     diff_text: str,
     pre_existing_tests: object = (),
@@ -436,7 +400,6 @@ def check_self_patch_integrity(
     budget_flagged = False
     pending_assert_lines: list[str] = []
     pending_paren_depth = 0
-
     def _flush_pending_assert() -> None:
         nonlocal added_asserts, pending_paren_depth
         if not pending_assert_lines:
@@ -447,7 +410,6 @@ def check_self_patch_integrity(
         pending_paren_depth = 0
         if not unclosed and not _is_trivial_assert(combined):
             added_asserts += 1
-
     def _census_ok(loosened_pairs: list[tuple[int | None, int | None]]) -> bool:
         pos_added = [c for c in hunk_added_census if c > 0]
         if not pos_added or any(c <= 0 for c in hunk_added_census):
@@ -462,10 +424,8 @@ def check_self_patch_integrity(
                 if best_added < floor:
                     return False
         return True
-
     def _is_protected_gate(path: str) -> bool:
         return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PROTECTED_VERIFICATION_SURFACES)
-
     def _flush_hunk() -> None:
         nonlocal budget_flagged, gate_flagged
         _flush_pending_assert()
@@ -501,7 +461,6 @@ def check_self_patch_integrity(
                     "detail": "budget ceiling increased without plausible non-decreasing 'Measured census <bytes>' marker in hunk",
                 }
             )
-
     def _flush_file() -> None:
         _flush_hunk()
         if not current_file:
@@ -532,7 +491,6 @@ def check_self_patch_integrity(
                     "detail": f"removed {removed_asserts} assertion(s) with only {added_asserts} non-trivial replacement(s)",
                 }
             )
-
     for line in str(diff_text or "").splitlines():
         if line.startswith("diff --git "):
             _flush_file()

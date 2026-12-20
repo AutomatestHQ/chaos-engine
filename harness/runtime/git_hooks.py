@@ -13,7 +13,6 @@ A hooks setup that already existed is chained, not replaced:
 Set ``CHAOS_ENGINE_SECRET_GUARD=0`` (or pass ``--no-secret-guard`` to install.py, which sets it) to skip.
 """
 from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -24,7 +23,6 @@ import subprocess  # nosec B404 - runs git only, with a resolved path and no she
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-
 HOOKS_DIRECTORY = "chaos-engine-hooks"
 ADOPTER_PRE_PUSH_CONFIG_REL = ".chaos-engine/pre-push.json"
 CHAIN_KEY = "chaosengine.chainedHooksPath"
@@ -200,8 +198,6 @@ if [ -n "$refs" ]; then
   done || exit 1
 fi
 """
-
-
 def _git(project: Path, *args: str, missing_ok: bool = False) -> str:
     """Run git in ``project``; with ``missing_ok`` any failure reads as empty output."""
     executable = shutil.which("git")
@@ -220,8 +216,6 @@ def _git(project: Path, *args: str, missing_ok: bool = False) -> str:
     if completed.returncode not in (0, 1) and not missing_ok:
         raise subprocess.CalledProcessError(completed.returncode, args, completed.stderr)
     return completed.stdout.strip() if completed.returncode == 0 else ""
-
-
 def _real_hooks(directory: Path) -> list[str]:
     if not directory.is_dir():
         return []
@@ -229,13 +223,9 @@ def _real_hooks(directory: Path) -> list[str]:
         path.name for path in directory.iterdir()
         if path.is_file() and not path.name.endswith(".sample") and os.access(path, os.X_OK)
     )
-
-
 def _write_executable(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
     path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
-
 def hook_text(name: str, *, backstop: bool = False) -> str:
     """Script text for one hook; ``backstop`` adds the #448 opt-out host layer."""
     template = {
@@ -249,8 +239,6 @@ def hook_text(name: str, *, backstop: bool = False) -> str:
         if layer:
             text = text.replace('if [ -n "$chained" ]', layer + 'if [ -n "$chained" ]', 1)
     return text
-
-
 def install_backstop(project: Path, hosts: tuple[str, ...] | list[str] | set[str]) -> dict[str, object]:
     """Write the #448 opt-out backstop into the guard's hook directory."""
     if not hosts:
@@ -267,8 +255,6 @@ def install_backstop(project: Path, hosts: tuple[str, ...] | list[str] | set[str
     if status != "pass":
         raise RuntimeError(f"installed host backstop is broken: {reason}")
     return {"status": "installed", "hooksPath": str(target), "hosts": sorted(hosts)}
-
-
 def doctor_line(project: Path) -> str:
     """Doctor row for the opt-out backstop layer and optional adopter pre-push config."""
     current = _git(project, "config", "--get", "core.hooksPath", missing_ok=True)
@@ -286,31 +272,21 @@ def doctor_line(project: Path) -> str:
         active = False
     base = "git-hooks: active" if active else "git-hooks: inactive"
     return base + (adopter_suffix if cfg.is_file() else "")
-
-
 def lock_is_stale(age_seconds: float, limit: float | None = 30.0) -> bool:
     """True when a lock older than ``limit`` may be cleared after a stale-lock timeout."""
     return limit is not None and age_seconds >= limit
-
-
 def _absolute(project: Path, value: str) -> Path:
     path = Path(value).expanduser()
     return (path if path.is_absolute() else project / path).resolve()
-
-
 def _git_dir_marker(project: Path) -> Path | None:
     """Return the ``.git`` file or directory when present (possibly broken)."""
     marker = Path(project) / ".git"
     return marker if marker.exists() else None
-
-
 def _git_objects_healthy(common_dir: Path) -> bool:
     """True when the common git dir has the usual objects/refs layout."""
     objects = common_dir / "objects"
     refs = common_dir / "refs"
     return objects.is_dir() and refs.is_dir()
-
-
 def _owned_common_dir(marker: Path) -> Path | None:
     """Common dir named by this project's own ``.git`` marker.
 
@@ -340,8 +316,6 @@ def _owned_common_dir(marker: Path) -> Path | None:
     if marker.is_dir():
         return marker.resolve()
     return None
-
-
 def _husk_failure(common_dir: Path) -> dict[str, object]:
     return {
         "status": "failed",
@@ -350,8 +324,6 @@ def _husk_failure(common_dir: Path) -> dict[str, object]:
             "git-husk: restore the clone using references/box-durability.md"
         ),
     }
-
-
 def install_secret_guard(project: Path, guard_source: Path) -> dict[str, object]:
     """Wire the guard into the clone at ``project``; return what was done."""
     if os.environ.get("CHAOS_ENGINE_SECRET_GUARD", "1").strip().casefold() in {"0", "false", "no", "off"}:
@@ -412,8 +384,6 @@ def install_secret_guard(project: Path, guard_source: Path) -> dict[str, object]
     if status != "pass":
         raise RuntimeError(f"installed secret guard is broken: {reason}")
     return {"status": "installed", "hooksPath": str(target), "chained": chained or None, "shims": shims}
-
-
 def guard_health(project: Path) -> tuple[str, str]:
     """#7323: doctor row. ``fail`` when hooks point at a guard that does not compile (every commit fails)."""
     current = _git(project, "config", "--get", "core.hooksPath", missing_ok=True)
@@ -439,14 +409,10 @@ def guard_health(project: Path) -> tuple[str, str]:
         if installed != expected:
             return "fail", "secret_guard.py differs from the canonical guard"
     return "pass", ""
-
-
 _CLOSING_KEYWORD_RE = re.compile(
     r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*"
     r"(?:(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#([1-9][0-9]*)|https://github\.com/[^\s)]+/issues/([1-9][0-9]*))"
 )
-
-
 def _resolve_within_project(project: Path, rel_or_abs: str) -> Path | None:
     root = Path(project).resolve()
     raw = Path(str(rel_or_abs or "").strip())
@@ -458,8 +424,6 @@ def _resolve_within_project(project: Path, rel_or_abs: str) -> Path | None:
     if resolved != root and root not in resolved.parents:
         return None
     return resolved
-
-
 def branch_aware_patch_coverage(report_path: Path) -> tuple[float | None, dict[str, int]]:
     """Compute strict branch-aware coverage ``hits / (hits + partials + misses) * 100`` (#831).
 
@@ -519,8 +483,6 @@ def branch_aware_patch_coverage(report_path: Path) -> tuple[float | None, dict[s
         return None, counts
     pct = round(counts["hits"] * 100.0 / denom, 2)
     return pct, counts
-
-
 def _validate_str_list(raw: object, reason: str, reasons: list[str]) -> list[str]:
     """Validate optional JSON string list config, failing closed on non-list or non-str items."""
     if raw is None:
@@ -529,8 +491,6 @@ def _validate_str_list(raw: object, reason: str, reasons: list[str]) -> list[str
         reasons.append(reason)
         return []
     return [item for item in raw if item]
-
-
 def validate_pr_closing_keywords(
     body_text: str,
     *,
@@ -568,8 +528,6 @@ def validate_pr_closing_keywords(
         if token and token not in (body_text or ""):
             reasons.append(f"missing-pr-section:{token}")
     return reasons
-
-
 def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
     """Evaluate optional ``.chaos-engine/pre-push.json`` adopter hygiene gates (#831)."""
     root = Path(project).resolve()
@@ -582,10 +540,8 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
         return {"configured": True, "ok": False, "reasons": [f"invalid-pre-push-config:{type(exc).__name__}"], "details": {}}
     if not isinstance(config, dict):
         return {"configured": True, "ok": False, "reasons": ["invalid-pre-push-config:not-object"], "details": {}}
-
     reasons: list[str] = []
     details: dict[str, object] = {}
-
     cov_cfg = config.get("coverage")
     if cov_cfg is not None and not isinstance(cov_cfg, dict):
         reasons.append("invalid-pre-push-config:coverage")
@@ -615,7 +571,6 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
                         reasons.append("invalid-pre-push-config:base_percent")
                     elif patch_pct is None or patch_pct < float(base_pct):
                         reasons.append(f"coverage-ratchet:{patch_pct}<{float(base_pct)}")
-
     ck_cfg = config.get("closing_keywords")
     if ck_cfg is not None and not isinstance(ck_cfg, dict):
         reasons.append("invalid-pre-push-config:closing_keywords")
@@ -656,7 +611,6 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
             )
             details["closing_keywords"] = {"reasons": ck_reasons}
             reasons.extend(ck_reasons)
-
     qp_cfg = config.get("quality_preflight")
     if qp_cfg is not None and not isinstance(qp_cfg, dict):
         reasons.append("invalid-pre-push-config:quality_preflight")
@@ -694,10 +648,7 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
                 for tok in required_tokens:
                     if tok not in content:
                         reasons.append(f"missing-token:{raw_path}:{tok}")
-
     return {"configured": True, "ok": not reasons, "reasons": reasons, "details": details}
-
-
 def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> int:
     """Wire ChaosEngine project parity (including git hooks) into the current workspace."""
     if arguments and arguments[0] in {"--help", "-h", "help"}:
@@ -731,7 +682,6 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
     if scope == "user":
         try:
             from runtime import setup_optimizer as _so
-
             orphan_healed = _so.heal_orphaned_project_hooks(project)
         except Exception:
             orphan_healed = []
@@ -747,8 +697,6 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
         detail = f" ({result['reason']})" if status in {"skipped", "failed"} and result.get("reason") else ""
         print(f"self-heal ({scope}): git-hooks={status}{detail} project={project}")
     return 1 if status == "failed" else 0
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="ChaosEngine git hooks & adopter pre-push helper")
     parser.add_argument("--adopter-pre-push", type=Path, default=None)
@@ -764,7 +712,5 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

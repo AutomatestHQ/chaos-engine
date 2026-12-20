@@ -4,23 +4,17 @@ owner 2026-10-31: trainee count is ``600+ trainees`` / ``أكتر من 600 مت�
 Supersedes 484 everywhere in CE facts/fixtures.
 """
 from __future__ import annotations
-
 import re
 from typing import Any
-
 TRAINEE_COUNT_PUBLIC = "600+ trainees"
 TRAINEE_COUNT_AR = "أكتر من 600 متدرب"
 SUPERSEDED_TRAINEE_COUNTS = frozenset({"484", "484 trainees", "٤٨٤"})
-
 # Public founding year (portable). Wrong years in asserted copy FAIL; superseded denylist.
 FOUNDED_YEAR_PUBLIC = 2016
 SUPERSEDED_FOUNDED_YEARS = frozenset({"2015", "2014", "2017", "2018"})
-
 _LEGACY_FOUNDED = re.compile(
     r"(?<!\d)(2014|2015|2017|2018)(?!\d)",
 )
-
-
 def founded_year_hits(text: str) -> list[str]:
     """Return hits when copy asserts a superseded founding year as current."""
     hits: list[str] = []
@@ -41,18 +35,12 @@ def founded_year_hits(text: str) -> list[str]:
     ):
         pass  # already covered by loop
     return hits
-
-
 _LEGACY_484 = re.compile(
     r"(?<!\d)484(\s*\+?\s*trainees?)?(?!\d)",
     re.IGNORECASE,
 )
-
-
 _PUBLIC_TRAINEE_FORMS = frozenset({TRAINEE_COUNT_PUBLIC, "600+", TRAINEE_COUNT_AR, "600+ trainees"})
 _ASSERT_TRAINEE_FORMS = frozenset({TRAINEE_COUNT_PUBLIC, "600+", TRAINEE_COUNT_AR})
-
-
 def _trainee_figure_hits(figure: str, text: str, obs: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     if figure:
@@ -67,8 +55,6 @@ def _trainee_figure_hits(figure: str, text: str, obs: dict[str, Any]) -> list[st
     if obs.get("assert_public_trainee_figure") is True and figure not in _ASSERT_TRAINEE_FORMS:
         hits.append("public-trainee-figure-not-600-plus")
     return hits
-
-
 def _founded_year_obs_hits(year: object, text: str, obs: dict[str, Any]) -> list[str]:
     hits: list[str] = []
     if year is not None:
@@ -80,8 +66,6 @@ def _founded_year_obs_hits(year: object, text: str, obs: dict[str, Any]) -> list
     if text:
         hits.extend(founded_year_hits(text))
     return hits
-
-
 def _identity_pack_hits(figure: str, year: object, obs: dict[str, Any], hits: list[str]) -> list[str]:
     extra: list[str] = []
     if obs.get("assert_identity_pack") is not True:
@@ -95,8 +79,6 @@ def _identity_pack_hits(figure: str, year: object, obs: dict[str, Any], hits: li
         if "founded-year-mismatch" not in hits and "superseded-founded-year" not in hits:
             extra.append("founded-year-mismatch")
     return extra
-
-
 def evaluate(obs: dict[str, Any] | None) -> dict[str, Any]:
     """FAIL when a fixture still presents 484 as the current public trainee figure."""
     if obs is None or not isinstance(obs, dict):

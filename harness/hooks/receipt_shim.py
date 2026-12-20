@@ -11,9 +11,7 @@ or `exempt(harness)`, and the Learning Session keeps flagging a pending one.
 
 The installer wires these automatically for detected hosts (#6230).
 """
-
 from __future__ import annotations
-
 import argparse
 import importlib.util
 import json
@@ -21,7 +19,6 @@ import os
 import sys
 import time
 from pathlib import Path
-
 def _ce_loader_mod():
     try:
         from hooks import _part_loader
@@ -39,16 +36,11 @@ def _ce_loader_mod():
                 sys.path.insert(0, _h)
             import _part_loader
             return _part_loader
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 def _load_instruction_only_hosts() -> tuple[str, ...]:
     """Derive instruction-only host ids via AST from canonical ``runtime/install_options.py`` (#846)."""
     import ast
-
     here = Path(__file__).resolve()
     for path in (
         here.parents[1] / "runtime" / "install_options.py",
@@ -74,8 +66,6 @@ def _load_instruction_only_hosts() -> tuple[str, ...]:
             except Exception:
                 continue
     return ("grok-bot", "openbot")
-
-
 SINK = ".chaos-engine-state/research-receipt.md"
 SHIM_HOSTS = ("cursor", "opencode", "antigravity")
 # Copilot cloud has no project hook file; its setup-steps job runs `ensure` (#6218).
@@ -94,12 +84,8 @@ STEPS = (
     "Compare approaches; steelman the rejected one.",
     "Plan and deferred consolidated proof commands.",
 )
-
-
 def _python_command() -> str:
     return "py -3" if os.name == "nt" else "python3"
-
-
 def receipt_template(host: str, opened: str) -> str:
     lines = ["# Research receipt", "", f"host: {host}", f"opened: {opened}", ""]
     lines += [f"{index}. [ ] {step}" for index, step in enumerate(STEPS, start=1)]
@@ -110,8 +96,6 @@ def receipt_template(host: str, opened: str) -> str:
         "",
     ]
     return "\n".join(lines)
-
-
 def ensure_receipt(project: Path, host: str) -> bool:
     """Create the pending receipt when absent. Returns True when it was created."""
     sink = project / SINK
@@ -125,8 +109,6 @@ def ensure_receipt(project: Path, host: str) -> bool:
     except FileExistsError:
         return False
     return True
-
-
 def _project_from_payload(raw: str, fallback: Path) -> Path:
     try:
         payload = json.loads(raw) if raw.strip() else {}
@@ -136,8 +118,6 @@ def _project_from_payload(raw: str, fallback: Path) -> Path:
     if isinstance(roots, list) and roots and isinstance(roots[0], str):
         return Path(roots[0])
     return fallback
-
-
 def cursor_hooks(existing: dict[str, object]) -> dict[str, object]:
     """Merge the shim into a Cursor hooks document without touching other hooks."""
     command = f"{_python_command()} {SHIM_RELATIVE} ensure --host cursor"
@@ -151,8 +131,6 @@ def cursor_hooks(existing: dict[str, object]) -> dict[str, object]:
         hooks[event] = entries
     document["hooks"] = hooks
     return document
-
-
 def _load_surfaces():
     """Load the sibling surface writer while the core tree is still on disk.
 
@@ -164,15 +142,9 @@ def _load_surfaces():
     path = root / "runtime" / "hook_surfaces.py"
     module = _ce_load_module("ce_receipt_shim_surfaces", path)
     return module
-
-
 _SURFACES = _load_surfaces()
-
-
 def _surfaces():
     return _SURFACES
-
-
 def install(project: Path, host: str) -> Path:
     """Write the shared-guard surface. Cursor, OpenCode, and Antigravity."""
     surfaces = _surfaces()
@@ -181,12 +153,8 @@ def install(project: Path, host: str) -> Path:
     if host == "antigravity":
         return surfaces.install_antigravity(project)
     return surfaces.install_opencode(project)
-
-
 def _is_shim_entry(entry: object) -> bool:
     return isinstance(entry, dict) and "receipt_shim.py" in str(entry.get("command", ""))
-
-
 def uninstall(project: Path, host: str) -> bool:
     """Remove only what `install` wrote (#6230). Returns True when something changed."""
     surfaces = _surfaces()
@@ -195,8 +163,6 @@ def uninstall(project: Path, host: str) -> bool:
     if host == "antigravity":
         return surfaces.uninstall_antigravity(project)
     return surfaces.uninstall_cursor(project)
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("ensure", "install"))
@@ -225,7 +191,5 @@ def main(argv: list[str] | None = None) -> int:
     if host == "cursor":
         print(json.dumps({"permission": "allow"}))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

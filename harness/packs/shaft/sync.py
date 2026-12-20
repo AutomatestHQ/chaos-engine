@@ -1,7 +1,5 @@
 """Install SHAFT skills with the per-file plan, cache, and kept-edits rules."""
-
 from __future__ import annotations
-
 import contextlib
 import hashlib
 import importlib.util
@@ -20,13 +18,9 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-
 import bootstrap
-
-
 def _load_detect():
     import sys
-
     path = Path(__file__).resolve().parent / "detect.py"
     spec = importlib.util.spec_from_file_location("ce_shaft_detect", path)
     if spec is None or spec.loader is None:
@@ -44,10 +38,7 @@ def _load_detect():
             sys.modules.pop(spec.name, None)
         raise
     return module
-
-
 detect = _load_detect()
-
 REPOSITORY = "AutomatestHQ/shaft"
 TREE_PREFIX = "shaft-skills"
 USER = detect.USER
@@ -71,8 +62,6 @@ ADDON_JSON = {
         "distribution": "repository",
     },
 }
-
-
 _ALLOWED_REMOTE_HOSTS = frozenset(
     {
         "api.github.com",
@@ -83,8 +72,6 @@ _ALLOWED_REMOTE_HOSTS = frozenset(
         "repo1.maven.org",
     }
 )
-
-
 def _enforce_allowed_url(url: str, *, environ: Mapping[str, str] | None = None) -> str:
     env = os.environ if environ is None else environ
     fixture = str(env.get("CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN") or "").strip().rstrip("/")
@@ -100,8 +87,6 @@ def _enforce_allowed_url(url: str, *, environ: Mapping[str, str] | None = None) 
     if scheme != "https" or host not in _ALLOWED_REMOTE_HOSTS:
         raise ValueError(f"CE-INSTALL-FAILED: disallowed shaft origin {url}")
     return url
-
-
 def _origin(url: str, *, environ: Mapping[str, str] | None = None) -> str:
     env = os.environ if environ is None else environ
     origin = str(env.get("CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN") or "").strip().rstrip("/")
@@ -116,12 +101,8 @@ def _origin(url: str, *, environ: Mapping[str, str] | None = None) -> str:
         if url.startswith(prefix):
             return _enforce_allowed_url(origin + url[len(prefix) :], environ=env)
     return _enforce_allowed_url(url, environ=env)
-
-
 def _shaft_shared_cache_root(environ: Mapping[str, str] | None = None) -> Path:
     return detect.shared_cache_root(environ)
-
-
 def _safe_cache_child(root: Path, relative: str) -> Path:
     rel = Path(relative)
     if rel.is_absolute() or ".." in rel.parts:
@@ -140,16 +121,12 @@ def _safe_cache_child(root: Path, relative: str) -> Path:
     if not Path(cur_real).is_relative_to(Path(root_real)):
         raise ValueError(f"CE-INSTALL-FAILED: escaped cache path {relative}")
     return cur
-
-
 def _safe_mkdir(path: Path) -> None:
     cur = Path(os.path.abspath(path))
     for anc in (*reversed(cur.parents), cur):
         if anc.is_symlink():
             raise ValueError(f"CE-INSTALL-FAILED: symlink cache dir refused: {anc}")
     cur.mkdir(parents=True, exist_ok=True)
-
-
 def _read_lock_token(lock_path: Path) -> str:
     try:
         st = lock_path.lstat()
@@ -162,8 +139,6 @@ def _read_lock_token(lock_path: Path) -> str:
         return str(doc.get("token") or "") if isinstance(doc, dict) else ""
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return ""
-
-
 @contextlib.contextmanager
 def _shaft_cache_lock(
     name: str = "provision",
@@ -221,8 +196,6 @@ def _shaft_cache_lock(
         with contextlib.suppress(OSError, ValueError):
             if _read_lock_token(lock_path) == lock_token:
                 lock_path.unlink(missing_ok=True)
-
-
 def _atomic_write_bytes(target: Path, content: bytes) -> None:
     if target.is_symlink():
         raise ValueError(f"CE-INSTALL-FAILED: symlink target refused: {target}")
@@ -234,8 +207,6 @@ def _atomic_write_bytes(target: Path, content: bytes) -> None:
     finally:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
-
-
 def _read(opener, url: str, *, environ: Mapping[str, str] | None = None) -> bytes:
     """Fetch one SHAFT URL.
 
@@ -248,8 +219,6 @@ def _read(opener, url: str, *, environ: Mapping[str, str] | None = None) -> byte
     if str(env.get("CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN") or "").strip():
         return bootstrap._read_url_bytes(opener, _origin(url, environ=env), rewrite=False)
     return bootstrap._read_url_bytes(opener, url, rewrite=False)
-
-
 def _read_conditional(
     opener,
     url: str,
@@ -280,7 +249,6 @@ def _read_conditional(
         checked = cached_meta.get("checkedAt")
         if isinstance(checked, (int, float)) and (time.time() - float(checked)) <= ttl_s:
             return cached_bytes, False
-
     headers: dict[str, str] = {"Accept": "application/vnd.github+json", "User-Agent": "ChaosEngine-shaft-sync"}
     host = (urllib.parse.urlsplit(target).hostname or "").casefold()
     if host in getattr(bootstrap, "GITHUB_TOKEN_HOSTS", ()):
@@ -294,7 +262,6 @@ def _read_conditional(
             headers["If-None-Match"] = str(cached_meta["etag"])
         if isinstance(cached_meta.get("lastModified"), str) and cached_meta["lastModified"]:
             headers["If-Modified-Since"] = str(cached_meta["lastModified"])
-
     req = urllib.request.Request(target, headers=headers)
     active_opener = opener
     if (
@@ -324,7 +291,6 @@ def _read_conditional(
                 _atomic_write_bytes(meta_path, (json.dumps(cached_meta, sort_keys=True) + "\n").encode("utf-8"))
             return cached_bytes, False
         raise urllib.error.HTTPError(target, exc.code, f"{exc.reason} ({target})", exc.headers, exc.fp) from exc
-
     digest = hashlib.sha256(payload).hexdigest()
     meta_doc = {
         "url": target,
@@ -337,24 +303,18 @@ def _read_conditional(
         _atomic_write_bytes(body_path, payload)
         _atomic_write_bytes(meta_path, (json.dumps(meta_doc, sort_keys=True) + "\n").encode("utf-8"))
     return payload, True
-
-
 def _json(opener, url: str, *, environ: Mapping[str, str] | None = None, conditional: bool = False) -> dict:
     raw = _read_conditional(opener, url, environ=environ)[0] if conditional else _read(opener, url, environ=environ)
     document = json.loads(raw.decode("utf-8"))
     if not isinstance(document, dict):
         raise ValueError("CE-INSTALL-FAILED: SHAFT response is invalid")
     return document
-
-
 def _refuse(ref: str) -> None:
     if ref in {"", "latest", "main"} or detect.TAG.fullmatch(ref):
         if ref and not bootstrap.valid_branch(ref):
             raise ValueError(f"CE-INSTALL-FAILED: unsafe shaft ref {ref}")
         return
     raise ValueError(f"CE-INSTALL-FAILED: unsafe shaft ref {ref}")
-
-
 def _refused_version(version: str) -> bool:
     """Path traversal and a dotted ``10.4.x`` ref are refused. SNAPSHOT and ranges are not."""
     if not version:
@@ -362,8 +322,6 @@ def _refused_version(version: str) -> bool:
     if ".." in version or "\\" in version or version.startswith(("/", "-")) or "//" in version:
         return True
     return re.fullmatch(r"\d+\.\d+\.x", version, flags=re.IGNORECASE) is not None
-
-
 def _latest_tag(opener, *, environ: Mapping[str, str] | None = None) -> str:
     document = _json(
         opener,
@@ -376,8 +334,6 @@ def _latest_tag(opener, *, environ: Mapping[str, str] | None = None) -> str:
     if not detect.TAG.fullmatch(tag):
         raise ValueError("CE-INSTALL-FAILED: releases/latest is not a SHAFT tag")
     return tag
-
-
 def _warn_latest(version: str, tag: str, *, stream=None) -> None:
     out = sys.stdout if stream is None else stream
     print(
@@ -386,8 +342,6 @@ def _warn_latest(version: str, tag: str, *, stream=None) -> None:
         file=out,
         flush=True,
     )
-
-
 def _stored(project: Path) -> dict:
     path = project / ".chaos-engine" / "addons" / USER / "receipt.json"
     try:
@@ -395,8 +349,6 @@ def _stored(project: Path) -> dict:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}
     return document if isinstance(document, dict) else {}
-
-
 def doctor_note(project: Path) -> dict[str, str] | None:
     """Warn on a user-project version mismatch, or when skills were never installed.
 
@@ -406,8 +358,6 @@ def doctor_note(project: Path) -> dict[str, str] | None:
     ``install.py`` loads ``detect.doctor_note``; this is the same warning.
     """
     return detect.doctor_note(Path(project))
-
-
 def resolve_pin(
     project: Path,
     info: dict[str, object],
@@ -453,8 +403,6 @@ def resolve_pin(
             raise ValueError(f"CE-INSTALL-FAILED: SHAFT tag {tag} does not resolve")
         tag = fallback
     return tag, commit
-
-
 def _commit_for(opener, tag: str, *, environ: Mapping[str, str] | None = None) -> str | None:
     if tag == "main":
         url = f"https://api.github.com/repos/{REPOSITORY}/git/ref/heads/main"
@@ -478,8 +426,6 @@ def _commit_for(opener, tag: str, *, environ: Mapping[str, str] | None = None) -
     if bootstrap.COMMIT.fullmatch(sha) is None:
         raise ValueError("CE-INSTALL-FAILED: SHAFT commit is invalid")
     return sha
-
-
 def _tree(opener, sha: str, *, environ: Mapping[str, str] | None = None) -> list[dict]:
     if "recursive=1" in sha:
         raise ValueError("CE-INSTALL-FAILED: recursive root listing is not used")
@@ -493,8 +439,6 @@ def _tree(opener, sha: str, *, environ: Mapping[str, str] | None = None) -> list
         if isinstance(entry, dict):
             rows.append(entry)
     return rows
-
-
 def _walk(opener, sha: str, prefix: str, *, environ: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for entry in _tree(opener, sha, environ=environ):
@@ -511,12 +455,8 @@ def _walk(opener, sha: str, prefix: str, *, environ: Mapping[str, str] | None = 
         else:
             raise ValueError(f"CE-INSTALL-FAILED: unsupported shaft entry {relative}")
     return found
-
-
 # The consumer offer lives beside the generated addon manifest, not in the skill tree.
 USER_POST_INSTALL = "ce-addons/shaft-engine-users/post-install.json"
-
-
 def _classify(relative: str, *, core: bool) -> tuple[str, str] | None:
     """Return ``(addon, installed path)``. Core checkouts do not get the consumer offer."""
     if relative == USER_POST_INSTALL:
@@ -527,8 +467,6 @@ def _classify(relative: str, *, core: bool) -> tuple[str, str] | None:
     if name is None:
         return None
     return name, relative
-
-
 def _addon_for(relative: str) -> str | None:
     if relative.endswith("/post-install.json") or relative == "post-install.json":
         return None
@@ -540,8 +478,6 @@ def _addon_for(relative: str) -> str | None:
     if name.startswith("shaft-") or relative.startswith("references/"):
         return USER
     return None
-
-
 def _local_rows(project: Path) -> list[tuple[str, str, bytes]]:
     root = project / TREE_PREFIX
     rows = []
@@ -557,12 +493,8 @@ def _local_rows(project: Path) -> list[tuple[str, str, bytes]]:
             continue
         rows.append((relative, "", path.read_bytes()))
     return rows
-
-
 def _manifest_cache_path(commit: str, *, environ: Mapping[str, str] | None = None) -> Path:
     return _shaft_shared_cache_root(environ) / "manifests" / f"{commit}.json"
-
-
 def _remote_rows(opener, commit: str, *, environ: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
     if bootstrap.COMMIT.fullmatch(commit):
         mpath = _manifest_cache_path(commit, environ=environ)
@@ -587,8 +519,6 @@ def _remote_rows(opener, commit: str, *, environ: Mapping[str, str] | None = Non
                 (json.dumps({"commit": commit, "entries": [[r, b] for r, b in found]}, sort_keys=True) + "\n").encode("utf-8"),
             )
     return found
-
-
 def _installed_index(project: Path, name: str) -> tuple[dict[str, str], dict[str, str]]:
     root = project / ".chaos-engine" / "addons" / name
     receipt = _stored(project) if name == USER else {}
@@ -607,25 +537,17 @@ def _installed_index(project: Path, name: str) -> tuple[dict[str, str], dict[str
             continue
         local[relative] = bootstrap.payload_sha256(path.read_bytes())
     return base, local
-
-
 def _shaft_cache(blob_sha: str) -> Path:
     return bootstrap.core_blob_cache_root().parent / f"shaft-{blob_sha}"
-
-
 def _shared_shaft_blob(blob_sha: str, *, environ: Mapping[str, str] | None = None) -> Path:
     if not re.fullmatch(r"[0-9a-fA-F]{40,64}", blob_sha or ""):
         raise ValueError(f"CE-INSTALL-FAILED: invalid blob digest {blob_sha}")
     return _shaft_shared_cache_root(environ) / "blobs" / blob_sha.lower()
-
-
 def _allow_legacy_core_blob_cache(environ: Mapping[str, str] | None = None) -> bool:
     env = os.environ if environ is None else environ
     if str(env.get("CHAOS_ENGINE_CACHE_DIR") or "").strip():
         return True
     return not (str(env.get("CHAOS_ENGINE_USER_HOME") or "").strip() or str(env.get("CHAOS_ENGINE_USER_DIR") or "").strip())
-
-
 def _cached_shaft(blob_sha: str, *, environ: Mapping[str, str] | None = None) -> bytes | None:
     candidates: list[Path] = []
     with contextlib.suppress(ValueError):
@@ -643,8 +565,6 @@ def _cached_shaft(blob_sha: str, *, environ: Mapping[str, str] | None = None) ->
         if bootstrap.git_blob_sha1(content) == blob_sha or bootstrap.git_blob_sha1(bootstrap.normalize_payload(content)) == blob_sha:
             return content
     return None
-
-
 def _store_shaft(blob_sha: str, content: bytes, *, environ: Mapping[str, str] | None = None) -> None:
     targets = [_shared_shaft_blob(blob_sha, environ=environ)]
     if _allow_legacy_core_blob_cache(environ):
@@ -653,15 +573,11 @@ def _store_shaft(blob_sha: str, content: bytes, *, environ: Mapping[str, str] | 
         if path.exists():
             continue
         _atomic_write_bytes(path, content)
-
-
 def _matches_blob(content: bytes, blob_sha: str) -> bool:
     return blob_sha in {
         bootstrap.git_blob_sha1(content),
         bootstrap.git_blob_sha1(bootstrap.normalize_payload(content)),
     }
-
-
 def _fetch_blob(
     opener,
     commit: str,
@@ -683,8 +599,6 @@ def _fetch_blob(
     _store_shaft(blob_sha, content, environ=environ)
     bootstrap.store_cached_blob(bootstrap.payload_sha256(content), content)
     return content, True
-
-
 def _copy_previous(project: Path, source: Path, names: tuple[str, ...]) -> None:
     for name in names:
         root = project / ".chaos-engine" / "addons" / name
@@ -701,8 +615,6 @@ def _copy_previous(project: Path, source: Path, names: tuple[str, ...]) -> None:
             target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
-
-
 def _keep_edited(project: Path, names: tuple[str, ...]) -> None:
     stamp = bootstrap.time.strftime("%Y%m%dT%H%M%SZ", bootstrap.time.gmtime())
     for name in names:
@@ -714,8 +626,6 @@ def _keep_edited(project: Path, names: tuple[str, ...]) -> None:
             source_path = root / relative
             if source_path.is_file():
                 bootstrap._copy_kept(project, stamp, f"addons/{name}/{relative}", source_path)
-
-
 def _write_addon(source: Path, name: str, files: dict[str, bytes], receipt: dict[str, object]) -> None:
     root = source / "addons" / name
     root.mkdir(parents=True, exist_ok=True)
@@ -726,13 +636,9 @@ def _write_addon(source: Path, name: str, files: dict[str, bytes], receipt: dict
     (root / "addon.json").write_text(json.dumps(ADDON_JSON[name], indent=2) + "\n", encoding="utf-8")
     if name == USER:
         (root / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def _quiet(*, environ: Mapping[str, str] | None = None) -> bool:
     env = os.environ if environ is None else environ
     return str(env.get("CHAOS_ENGINE_QUIET") or "") == "1" or str(env.get("CHAOS_ENGINE_JSON") or "") == "1"
-
-
 def prepare(project: Path, source: Path, opener, *, requested: set[str] | None = None, removed: set[str] | None = None) -> dict[str, object]:
     """Put selected SHAFT add-ons into ``source/addons`` before the core publish."""
     project = Path(project)
@@ -771,8 +677,6 @@ def prepare(project: Path, source: Path, opener, *, requested: set[str] | None =
         print(f"warning: SHAFT skills were not updated ({error}). The previous add-on tree was kept.", flush=True)
         _copy_previous(project, source, detect.NAMES)
         return {"status": "kept", "offline": True, "error": str(error), "downloads": int(getattr(prepare, "downloads", 0))}
-
-
 def _install_into(project, source, opener, info, *, dry_run: bool, offline: bool) -> dict[str, object]:
     override = (os.environ.get("CHAOS_ENGINE_SHAFT_SKILLS_VERSION") or "").strip()
     local = info["kind"] == "core"
@@ -891,8 +795,6 @@ def _install_into(project, source, opener, info, *, dry_run: bool, offline: bool
         "receipt": receipt,
         "compliance": compliance,
     }
-
-
 _LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 _FRONTMATTER_RE = re.compile(r"(?ms)^---\n(.*?)\n---(?:\n|$)")
 _CONTRADICTION_PATTERNS = (
@@ -911,8 +813,6 @@ _HOST_CLIENT_MARKERS = (
     ("copilot", (".github/copilot-instructions.md", ".github/hooks")),
     ("vscode", (".vscode",)),
 )
-
-
 def _valid_skill_frontmatter(text: str) -> bool:
     match = _FRONTMATTER_RE.match(text)
     if match is None:
@@ -921,8 +821,6 @@ def _valid_skill_frontmatter(text: str) -> bool:
     has_name = bool(re.search(r"(?m)^name:\s*\S+", block))
     has_desc = bool(re.search(r"(?m)^description:\s*\S+", block))
     return has_name and has_desc
-
-
 def validate_synced_skills(addons_root: Path, *, max_ref_bytes: int = 16384) -> dict[str, object]:
     """Validate synced SHAFT skill trees for frontmatter, size cap, links, and CE coherence."""
     addons_root = Path(addons_root)
@@ -973,11 +871,7 @@ def validate_synced_skills(addons_root: Path, *, max_ref_bytes: int = 16384) -> 
         "broken_links": broken_links,
         "rule_contradictions": rule_contradictions,
     }
-
-
 _SUPPORTED_AGENTIC_CLIENTS = {item[0] for item in _HOST_CLIENT_MARKERS} | {"antigravity"}
-
-
 def _user_host_skill_roots(env: Mapping[str, str]) -> list[tuple[str, Path]]:
     home_raw = str(env.get("CHAOS_ENGINE_USER_HOME") or "").strip()
     user_home = Path(home_raw).expanduser() if home_raw else Path.home()
@@ -1001,8 +895,6 @@ def _user_host_skill_roots(env: Mapping[str, str]) -> list[tuple[str, Path]]:
     if (user_home / ".config" / "opencode").is_dir():
         roots.append(("opencode", user_home / ".config" / "opencode" / "skills"))
     return roots
-
-
 def prepare_user_scope(
     project: Path,
     opener,
@@ -1136,8 +1028,6 @@ def prepare_user_scope(
         return {"status": "failed", "error": str(error), "downloads": 0}
     except (OSError, TimeoutError, urllib.error.URLError) as error:
         return {"status": "offline", "offline": True, "error": str(error), "downloads": 0}
-
-
 def merge_mcp_server_config(
     config_path: Path,
     root_property: str,
@@ -1169,8 +1059,6 @@ def merge_mcp_server_config(
     existing[root_property] = servers_map
     _atomic_write_bytes(config_path, (json.dumps(existing, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     return True
-
-
 def _detect_host_clients(
     project: Path, env: Mapping[str, str], *, clients: tuple[str, ...] | list[str] | None = None
 ) -> list[str]:
@@ -1232,18 +1120,12 @@ def _detect_host_clients(
             if any((user_home / m).exists() for m in markers) and cid not in user_found:
                 user_found.append(cid)
     return user_found
-
-
-
-
 def _in_ci_or_no_input(env: Mapping[str, str]) -> bool:
     if str(env.get("CHAOS_ENGINE_SHAFT_AUTO_TOOLS", "")).strip() == "1":
         return False
     if any(bool(env.get(name)) for name in ("CI", "GITHUB_ACTIONS", "TF_BUILD", "BUILDKITE", "JENKINS_URL")):
         return True
     return False
-
-
 def _manual_tools_command(client: str | None, tag: str) -> str:
     launcher = (
         "scripts/mcp/install-shaft-agentic-tools.ps1"
@@ -1256,8 +1138,6 @@ def _manual_tools_command(client: str | None, tag: str) -> str:
     if detect.TAG.fullmatch(tag):
         parts.extend(["--version", tag])
     return " ".join(parts)
-
-
 def _tree_blob_sha(
     opener,
     commit: str,
@@ -1284,12 +1164,8 @@ def _tree_blob_sha(
             return None
         sha = matched_sha
     return sha
-
-
 def _is_windows() -> bool:
     return os.name == "nt"
-
-
 def provision_agentic_tools(
     project: Path,
     opener,
@@ -1341,7 +1217,6 @@ def provision_agentic_tools(
         if not _quiet(environ=env_dict):
             print(f"SHAFT agentic tools skipped (non-interactive/CI). Run: {manual_cmd}", file=stream, flush=True)
         return {"status": "skipped", "reason": "ci"}
-
     readiness = detect.doctor_readiness(project, environ=env_dict) or {}
     cli_ok = (readiness.get("shaft-cli") or {}).get("status") == "healthy"
     mcp_row = readiness.get("shaft-mcp") or {}
@@ -1355,7 +1230,6 @@ def provision_agentic_tools(
         mcp_ok = mcp_healthy
     if cli_ok and mcp_ok:
         return {"status": "unchanged", "version": tag or "current"}
-
     base_argv = ["--install-shaft-cli", "--skip-shaft-skills", "--json"]
     if _quiet(environ=env_dict) or quiet_stdout:
         base_argv.append("--quiet")
@@ -1363,7 +1237,6 @@ def provision_agentic_tools(
     if detect.TAG.fullmatch(tag):
         base_argv.extend(["--version", tag])
     invocations = [[*base_argv, "--client", c] for c in (pending_clients or target_clients)] or [base_argv]
-
     local_script = project / "scripts" / "mcp" / "install_shaft_agentic_tools.py"
     if local_script.is_file() and not local_script.is_symlink():
         for argv_tail in invocations:

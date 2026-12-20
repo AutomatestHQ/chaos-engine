@@ -1,7 +1,5 @@
 """Five-tier ChaosEngine version resolution. Stdlib only."""
-
 from __future__ import annotations
-
 import datetime as dt
 import json
 import os
@@ -12,18 +10,13 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import NamedTuple
-
 _COMMIT_VERSION_RE = re.compile(r"^[1-9]\d*\.\d{8}\.\d+$")
 _DERIVED_VERSION_ENV = "CHAOS_ENGINE_DERIVED_VERSION"
 _DEFAULT_REPOSITORY = "AutomatestHQ/chaos-engine"
-
-
 class VersionResolution(NamedTuple):
     version: str
     source: str
     is_fallback: bool
-
-
 def valid_commit_version(value: object) -> bool:
     if not isinstance(value, str):
         return False
@@ -35,14 +28,10 @@ def valid_commit_version(value: object) -> bool:
     except ValueError:
         return False
     return True
-
-
 def format_display_version(res: VersionResolution) -> str:
     if res.is_fallback:
         return f"{res.version} (offline-fallback)"
     return res.version
-
-
 def _git(root: Path, *arguments: str) -> tuple[int, str]:
     git = shutil.which("git")
     if git is None:
@@ -59,8 +48,6 @@ def _git(root: Path, *arguments: str) -> tuple[int, str]:
     except (OSError, subprocess.TimeoutExpired):
         return 1, ""
     return completed.returncode, (completed.stdout or "").strip()
-
-
 def _directory_is_git_root(root: Path) -> bool:
     status, shown = _git(root, "rev-parse", "--show-toplevel")
     if status != 0 or not shown:
@@ -69,8 +56,6 @@ def _directory_is_git_root(root: Path) -> bool:
         return Path(shown).resolve() == Path(root).resolve()
     except OSError:
         return False
-
-
 def _repo_is_shallow(root: Path) -> bool:
     git_path = Path(root) / ".git"
     try:
@@ -86,8 +71,6 @@ def _repo_is_shallow(root: Path) -> bool:
     except OSError:
         return False
     return False
-
-
 def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> str:
     if major < 1:
         raise ValueError("major must be >= 1")
@@ -116,8 +99,6 @@ def derive_commit_version(root: Path, *, major: int = 1, ref: str = "HEAD") -> s
     if index < 0:
         raise ValueError(f"no commit on {target_day} for {ref}")
     return f"{major}.{target_day}.{index}"
-
-
 def _manifest_stamp(root: Path) -> str:
     for path in (Path(root) / "manifest.json", Path(root) / ".chaos-engine" / "manifest.json"):
         try:
@@ -129,8 +110,6 @@ def _manifest_stamp(root: Path) -> str:
         if valid_commit_version(version):
             return str(version).strip()
     return ""
-
-
 def _version_file(root: Path) -> str:
     for relative in ("VERSION", ".chaos-engine/VERSION", "chaos-engine/VERSION"):
         path = Path(root) / relative
@@ -141,8 +120,6 @@ def _version_file(root: Path) -> str:
         if text:
             return text
     return ""
-
-
 def _iso_day(value: object) -> str | None:
     if not isinstance(value, str) or not value:
         return None
@@ -153,8 +130,6 @@ def _iso_day(value: object) -> str | None:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=dt.timezone.utc)
     return f"{moment.astimezone(dt.timezone.utc):%Y%m%d}"
-
-
 def _commit_stamp(commit: object) -> str | None:
     if not isinstance(commit, dict):
         return None
@@ -163,8 +138,6 @@ def _commit_stamp(commit: object) -> str | None:
         if isinstance(actor, dict) and isinstance(actor.get("date"), str) and actor.get("date"):
             return str(actor["date"])
     return None
-
-
 def github_request_headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github+json",
@@ -174,15 +147,11 @@ def github_request_headers() -> dict[str, str]:
     if token:
         headers["Authorization"] = f"Bearer {token}"
     return headers
-
-
 def _next_link(header: str) -> str:
     for part in header.split(","):
         if 'rel="next"' in part:
             return part.split(";", 1)[0].strip().strip("<>")
     return ""
-
-
 def derive_remote_commit_version(
     repository: str = _DEFAULT_REPOSITORY,
     ref: str = "main",
@@ -195,7 +164,6 @@ def derive_remote_commit_version(
         return None
     opener = urllib.request.urlopen if fetcher is None else fetcher
     headers = github_request_headers()
-
     def load(url: str) -> tuple[object, str]:
         request = urllib.request.Request(url, headers=headers)
         with opener(request, timeout=5) as response:
@@ -207,7 +175,6 @@ def derive_remote_commit_version(
             if not link and callable(getattr(response, "getheader", None)):
                 link = response.getheader("Link") or ""
         return json.loads(payload.decode("utf-8")), str(link)
-
     try:
         base = f"https://api.github.com/repos/{repository}"
         document, _ignored = load(f"{base}/commits/{urllib.parse.quote(ref, safe='')}")
@@ -246,8 +213,6 @@ def derive_remote_commit_version(
         return value if valid_commit_version(value) else None
     except Exception:
         return None
-
-
 def _count_same_day(listing: list[object], sha: str, day: str) -> int | None:
     entries = [item for item in listing if isinstance(item, dict) and isinstance(item.get("sha"), str)]
     by_sha = {str(item["sha"]): item for item in entries}
@@ -274,8 +239,6 @@ def _count_same_day(listing: list[object], sha: str, day: str) -> int | None:
         else:
             break
     return count
-
-
 def resolve_version(
     root: Path,
     *,

@@ -1,11 +1,8 @@
 """Fail-closed helpers for observation gates."""
 from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any
-
-
 def require_file(path: Path | str | None, *, hit: str = "missing-input") -> list[str]:
     """Return ``[hit]`` when path is missing or not a file."""
     if path is None or str(path).strip() == "":
@@ -13,8 +10,6 @@ def require_file(path: Path | str | None, *, hit: str = "missing-input") -> list
     if not Path(str(path)).is_file():
         return [hit]
     return []
-
-
 def require_observations(
     path: Path | str | None,
     *,
@@ -32,16 +27,12 @@ def require_observations(
     if not isinstance(raw, dict) or len(raw) == 0:
         return None, [missing_hit if not isinstance(raw, dict) or raw == {} else bad_hit]
     return raw, []
-
-
 def fail_hits(*groups: list[str]) -> list[str]:
     """Flatten hit groups preserving order."""
     out: list[str] = []
     for group in groups:
         out.extend(group)
     return out
-
-
 # Must-hold rules are PreToolUse deny (references/hook-trigger-map.md).
 # Cursor failClosed and the OpenCode bridge timeout follow this set only.
 _HOOK_FAIL_CLOSED = frozenset({
@@ -53,8 +44,6 @@ _HOOK_FAIL_CLOSED = frozenset({
     "beforeShellExecution",
     "beforeReadFile",
 })
-
-
 def hook_event_fail_closed(event: str) -> bool:
     """True when a guard crash or timeout on this event must block the tool."""
     return event in _HOOK_FAIL_CLOSED

@@ -6,23 +6,19 @@ A candidate is accepted only when a suite report shows this regression task at
 pass@k 1.0 and the suite itself passed. Accepted text stays under
 .chaos-engine-state and does not edit shipped skills.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
 import re
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "prompt-evolution" / "index.json"
 EVAL_TASK_ID = "reg-prompt-evolution-6518"
 EVAL_MODULE = "tests.scripts.test_chaos_engine_prompt_evolution_6518"
 KINDS = ("prompt", "skill")
 MAX_TEXT = 240
-
 PRIVATE = (
     re.compile(
         r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
@@ -32,8 +28,6 @@ PRIVATE = (
     re.compile(r"(?i)https?://"),
     re.compile(r"`"),
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -44,16 +38,10 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def index_path(project: Path | None = None) -> Path:
     return project_root(project) / INDEX_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "candidates": []}
-
-
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -63,14 +51,10 @@ def load_index(project: Path | None = None) -> dict[str, Any]:
         raise ValueError("prompt evolution index schema is unsupported")
     document.setdefault("candidates", [])
     return document
-
-
 def _save(document: dict[str, Any], project: Path | None) -> None:
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def _check_text(value: str, *, label: str, limit: int) -> str:
     text = " ".join(value.split())
     if not text or len(text) > limit:
@@ -79,12 +63,9 @@ def _check_text(value: str, *, label: str, limit: int) -> str:
         if pattern.search(text):
             raise ValueError(f"{label} contains private text")
     return text
-
-
 def manifest_lists_task(manifest: Path | None = None) -> bool:
     if manifest is None:
         from runtime.repo_layout import harness_suite_manifest
-
         found = harness_suite_manifest(Path(__file__))
         manifest = found if found.is_file() else None
     if manifest is None or not Path(manifest).is_file():
@@ -100,8 +81,6 @@ def manifest_lists_task(manifest: Path | None = None) -> bool:
         and task.get("set") == "regression"
         for task in tasks
     )
-
-
 def propose(
     kind: str,
     name: str,
@@ -130,15 +109,11 @@ def propose(
     document["candidates"] = kept[-64:]
     _save(document, project)
     return item
-
-
 def _find(document: dict[str, Any], candidate_id: str) -> dict[str, Any]:
     for row in document["candidates"]:
         if isinstance(row, dict) and row.get("id") == candidate_id:
             return row
     raise ValueError("candidate id is unknown")
-
-
 def score_candidate(
     candidate_id: str,
     report_path: Path,
@@ -186,8 +161,6 @@ def score_candidate(
     chosen["accepted"] = False
     _save(document, project)
     return chosen
-
-
 def accept_candidate(
     candidate_id: str,
     *,
@@ -221,8 +194,6 @@ def accept_candidate(
     chosen["accepted"] = True
     _save(document, project)
     return destination
-
-
 def summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     rows = [row for row in document.get("candidates") or [] if isinstance(row, dict)]
@@ -234,8 +205,6 @@ def summary(project: Path | None = None) -> dict[str, Any]:
         "evalGateOpen": manifest_lists_task(),
         "status": "healthy" if rows else "absent",
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -293,7 +262,5 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(json.dumps(summary(args.project), sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

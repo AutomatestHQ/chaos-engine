@@ -4,9 +4,7 @@
 The agent workspace is a copy of environment/ only. tests/ is copied in after
 the handed-back tree is cloned, so edits under tests/ cannot change the reward.
 """
-
 from __future__ import annotations
-
 import os
 import re
 import shutil
@@ -15,7 +13,6 @@ import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
-
 CANARY_RE = re.compile(r"canary:\s*([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
 ALLOWED_SECTIONS = {
     "task": frozenset(),
@@ -42,16 +39,12 @@ ASSIGNMENT = re.compile(
     rb"([A-Za-z0-9._~+/=-]{16,})(?!\s*\()"
 )
 MATRIX_STATUSES = frozenset({"pass", "fail", "skipped", "unknown"})
-
-
 def _authored_files(task: Path) -> list[Path]:
     found = [task / relative for relative in REQUIRED_FILES]
     environment = task / "environment"
     if environment.is_dir():
         found.extend(path for path in environment.rglob("*") if path.is_file())
     return found
-
-
 def _canary_in(path: Path) -> str | None:
     try:
         text = path.read_text(encoding="utf-8")
@@ -59,8 +52,6 @@ def _canary_in(path: Path) -> str | None:
         return None
     match = CANARY_RE.search(text)
     return match.group(1).lower() if match else None
-
-
 def validate_task(task: Path) -> list[str]:
     """Reject unknown keys, missing files, a missing canary, and tier-ceiling breaches."""
     defects: list[str] = []
@@ -135,14 +126,10 @@ def validate_task(task: Path) -> list[str]:
     if canaries and len(set(canaries)) != 1:
         defects.append("canary GUID differs across authored files")
     return defects
-
-
 def _verifier_timeout(task: Path) -> int:
     document = tomllib.loads((task / "task.toml").read_text(encoding="utf-8"))
     timeout = document.get("verifier", {}).get("timeout_sec", 20)
     return int(timeout) if isinstance(timeout, int) else 20
-
-
 def agent_workspace(task: Path, dest: Path) -> None:
     """Copy environment/ only. Verifier and oracle files stay out."""
     dest.mkdir(parents=True, exist_ok=True)
@@ -156,8 +143,6 @@ def agent_workspace(task: Path, dest: Path) -> None:
         shutil.copy2(path, target)
     if (dest / "tests").exists() or (dest / "solution").exists():
         raise RuntimeError("verifier or oracle leaked into the agent workspace")
-
-
 def _read_reward(path: Path) -> tuple[str, float | None]:
     if not path.is_file():
         return "verifier-error", None
@@ -168,8 +153,6 @@ def _read_reward(path: Path) -> tuple[str, float | None]:
         return "scored", float(text)
     except ValueError:
         return "verifier-error", None
-
-
 def _resolve_bash() -> str:
     """Return a bash executable, or a Windows remediation error instead of FileNotFoundError."""
     found = shutil.which("bash")
@@ -180,8 +163,6 @@ def _resolve_bash() -> str:
         if git_bash.is_file():
             return str(git_bash)
     raise RuntimeError("live_task requires bash (install Git for Windows or WSL on Windows)")
-
-
 def grade(task: Path, handed_back: Path, *, env: dict[str, str] | None = None) -> dict[str, Any]:
     """Clone the handed-back tree, then copy tests/ in, then read reward.txt."""
     with tempfile.TemporaryDirectory(prefix="ce-live-grade-") as tmp:
@@ -210,8 +191,6 @@ def grade(task: Path, handed_back: Path, *, env: dict[str, str] | None = None) -
             "copied_after_clone": True,
             "returncode": completed.returncode,
         }
-
-
 def _prepare(task: Path, *, solve: bool, env: dict[str, str] | None = None) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="ce-live-work-") as tmp:
         work = Path(tmp) / "work"
@@ -227,8 +206,6 @@ def _prepare(task: Path, *, solve: bool, env: dict[str, str] | None = None) -> d
                 check=False,
             )
         return grade(task, work, env=env)
-
-
 def prove(task: Path) -> dict[str, Any]:
     """Oracle must score 1 and the untouched environment must score 0."""
     oracle = _prepare(task, solve=True)
@@ -240,16 +217,12 @@ def prove(task: Path) -> dict[str, Any]:
         and nop.get("reward") == 0.0
     )
     return {"ok": ok, "oracle": oracle, "nop": nop}
-
-
 def scrubbed_environ(home: Path, base: dict[str, str] | None = None) -> dict[str, str]:
     source = os.environ if base is None else base
     env = {key: source[key] for key in ENV_ALLOW if source.get(key)}
     env["PATH"] = source.get("PATH", "")
     env["HOME"] = str(home)
     return env
-
-
 def scan_secrets(root: Path) -> list[str]:
     """Return secret-pattern hits. The matched value is not included."""
     findings: list[str] = []
@@ -268,8 +241,6 @@ def scan_secrets(root: Path) -> list[str]:
         ):
             findings.append(f"secret assignment in {path.name}")
     return findings
-
-
 def measure_numstat(repo: Path, base: str = "HEAD") -> dict[str, int]:
     """files and added+deleted lines from git diff --numstat."""
     try:
@@ -291,12 +262,8 @@ def measure_numstat(repo: Path, base: str = "HEAD") -> dict[str, int]:
         if parts[0].isdigit() and parts[1].isdigit():
             lines += int(parts[0]) + int(parts[1])
     return {"files": files, "lines": lines}
-
-
 def bound_exceeded(stats: dict[str, int], *, max_files: int, max_lines: int) -> bool:
     return stats["files"] > max_files or stats["lines"] > max_lines
-
-
 def run_trial(task: Path, mode: str = "nop") -> dict[str, Any]:
     """Throwaway git repo, allowlisted environment, secret scan afterwards."""
     defects = validate_task(task)
@@ -328,8 +295,6 @@ def run_trial(task: Path, mode: str = "nop") -> dict[str, Any]:
             "secret_findings": scan_secrets(root),
             "verifier_in_workspace": (work / "tests").exists(),
         }
-
-
 def validate_conformance_matrix(document: dict[str, Any], hosts: list[str]) -> list[str]:
     """skipped and unknown are not pass. A pass without a driven client is a defect."""
     defects: list[str] = []
@@ -367,8 +332,6 @@ def validate_conformance_matrix(document: dict[str, Any], hosts: list[str]) -> l
     if missing:
         defects.append("missing hosts: " + ", ".join(missing))
     return defects
-
-
 def matrix_counts(document: dict[str, Any]) -> dict[str, int]:
     counts = {name: 0 for name in sorted(MATRIX_STATUSES)}
     for row in document.get("hosts") or []:

@@ -5,9 +5,7 @@ Reflexion (2303.11366) and Huang et al. (2310.01798): a note is kept only when
 its ground is tests, CI, or doctor. Self-report and model-only judgment are
 refused. This store does not edit shipped skills.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -15,13 +13,11 @@ import re
 import time
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 INDEX_RELATIVE = Path(".chaos-engine-state") / "external-reflection" / "index.json"
 SIGNALS = ("tests", "ci", "doctor")
 OUTCOMES = ("pass", "fail")
 MAX_SUMMARY = 160
-
 PRIVATE = (
     re.compile(
         r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
@@ -31,8 +27,6 @@ PRIVATE = (
     re.compile(r"(?i)https?://"),
     re.compile(r"`"),
 )
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -43,16 +37,10 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def index_path(project: Path | None = None) -> Path:
     return project_root(project) / INDEX_RELATIVE
-
-
 def _empty() -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "updatedAt": 0, "reflections": []}
-
-
 def load_index(project: Path | None = None) -> dict[str, Any]:
     path = index_path(project)
     if not path.is_file():
@@ -62,15 +50,11 @@ def load_index(project: Path | None = None) -> dict[str, Any]:
         raise ValueError("external reflection index schema is unsupported")
     document.setdefault("reflections", [])
     return document
-
-
 def _save(document: dict[str, Any], project: Path | None) -> None:
     path = index_path(project)
     path.parent.mkdir(parents=True, exist_ok=True)
     document["updatedAt"] = int(time.time())
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 def _check_summary(value: str) -> str:
     text = " ".join(value.split())
     if not text or len(text) > MAX_SUMMARY:
@@ -79,8 +63,6 @@ def _check_summary(value: str) -> str:
         if pattern.search(text):
             raise ValueError("summary contains private text")
     return text
-
-
 def record_reflection(
     signal: str,
     outcome: str,
@@ -109,8 +91,6 @@ def record_reflection(
     document["reflections"] = kept[-128:]
     _save(document, project)
     return item
-
-
 def retrieve(query: str, *, top: int = 3, project: Path | None = None) -> list[dict[str, Any]]:
     needle = _check_summary(query).casefold()
     document = load_index(project)
@@ -123,8 +103,6 @@ def retrieve(query: str, *, top: int = 3, project: Path | None = None) -> list[d
             matched.append(row)
     matched.sort(key=lambda row: (0 if row.get("outcome") == "fail" else 1, str(row.get("id"))))
     return matched[:top]
-
-
 def summary(project: Path | None = None) -> dict[str, Any]:
     document = load_index(project)
     rows = [row for row in document.get("reflections") or [] if isinstance(row, dict)]
@@ -136,8 +114,6 @@ def summary(project: Path | None = None) -> dict[str, Any]:
         "bySignal": counts,
         "status": "healthy" if rows else "absent",
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -168,7 +144,5 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(json.dumps(summary(args.project), sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

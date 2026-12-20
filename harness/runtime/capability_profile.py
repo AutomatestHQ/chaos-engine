@@ -1,8 +1,5 @@
 """On-demand cited host caps. Unknown and missing hosts keep triage defaults."""
-
 from __future__ import annotations
-
-
 def _blocks(text: str) -> list[list[str]]:
     blocks: list[list[str]] = []
     current: list[str] = []
@@ -15,12 +12,8 @@ def _blocks(text: str) -> list[list[str]]:
     if current:
         blocks.append(current)
     return blocks
-
-
 def _cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
-
-
 def _tables(text: str) -> list[list[dict[str, str]]]:
     tables: list[list[dict[str, str]]] = []
     for block in _blocks(text):
@@ -33,21 +26,15 @@ def _tables(text: str) -> list[list[dict[str, str]]]:
             rows.append(dict(zip(header, cells)))
         tables.append(rows)
     return tables
-
-
 def _source(row: dict[str, str]) -> str:
     for key, value in row.items():
         if key.casefold() == "source":
             return value.strip()
     return ""
-
-
 def _cited(source: str) -> bool:
     if not source or source.casefold() == "unknown":
         return False
     return "http://" in source or "https://" in source or "/" in source or "." in source
-
-
 def unsourced_numbers(text: str) -> list[str]:
     """Numeric cells with no source pin. `unknown` is not a number."""
     bad: list[str] = []
@@ -60,8 +47,6 @@ def unsourced_numbers(text: str) -> list[str]:
                 if any(character.isdigit() for character in value) and not _cited(source):
                     bad.append(f"{key}={value}")
     return bad
-
-
 def _cap_rows(text: str) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for table in _tables(text):
@@ -70,8 +55,6 @@ def _cap_rows(text: str) -> list[dict[str, str]]:
             if "id" in keys and "hard_cap_bytes" in keys:
                 rows.append({key.casefold(): value for key, value in row.items()})
     return rows
-
-
 def brief_fits(text: str, host: str, brief_bytes: int) -> dict:
     """Reject a brief over a cited hard cap. Unknown caps do not invent one."""
     matched = next((row for row in _cap_rows(text) if row.get("id") == host), None)

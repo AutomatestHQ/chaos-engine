@@ -700,6 +700,50 @@ def check_prompt_hobbles(root: Path = ROOT) -> list[str]:
     ]
 
 
+_AK=frozenset({"name","description","tools","disallowedTools","model","permissionMode","maxTurns","autoCompactWindow","skills","mcpServers","hooks","memory","background","omitClaudeMd","effort","isolation","color","initialPrompt","experimental"})
+def _rfm(p):
+ t=p.read_text("utf-8","replace").lstrip("\ufeff")
+ return _parse_yaml_frontmatter_strict(t)[0::2] if t.startswith("---") else (None,None)
+def validate_host_agents_and_hooks(root: Path = ROOT) -> list[str]:
+ o,dr,cd,ad=[],[],root/".claude",root/".claude/agents"
+ if cd.is_symlink():return["hook:.claude:symlink"]
+ if ad.is_symlink():o+=["agent:.claude/agents:symlink"]
+ else:
+  for p in sorted(ad.glob("*.md"))if ad.is_dir()else():
+   if p.is_symlink():o+=[f"agent:{p.name}:symlink"];continue
+   if not p.is_file():continue
+   fm,e=_rfm(p)
+   if e:o+=[f"agent:{p.name}:{e}"];continue
+   o+=[f"agent:{p.name}:use 'tools' not 'allowedTools'"if k=="allowedTools"else f"agent:{p.name}:unknown {k!r}"for k in fm or()if k not in _AK]
+   dv=(fm or{}).get("disallowedTools")
+   if any("("in str(x)for x in(dv if isinstance(dv,list)else([dv]if dv else()))):o+=[f"agent:{p.name}:disallowedTools '('"]
+   if isinstance(ds:=(fm or{}).get("description"),str):dr+=[(-(-len(ds)//4),p.name)]
+ if sum(x for x,_ in dr)>15000:o+=[f"agent:desc {sum(x for x,_ in dr)}>15000 {sorted(dr,reverse=True)[:5]}"]
+ for p in sorted(cd.glob("settings*.json"))if cd.is_dir()else():
+  if p.is_symlink():o+=[f"hook:{p.name}:symlink"];continue
+  if not p.is_file():continue
+  try:hk=json.loads(p.read_text("utf-8")).get("hooks")or{}
+  except(OSError,ValueError,AttributeError)as e:o+=[f"hook:{p.name}:{e}"];continue
+  for ev,gs in hk.items()if isinstance(hk,dict)else():
+   for g in gs if isinstance(gs,list)else():
+    for h in g.get("hooks",())if isinstance(g,dict)and isinstance(g.get("hooks"),list)else():
+     if isinstance(h,dict)and isinstance(t:=h.get("timeout"),(int,float))and not isinstance(t,bool)and(t>600 or t<=0):o+=[f"hook:{p.name}:{ev}:timeout {t}"]
+     if isinstance(h,dict)and h.get("once")is True:o+=[f"hook:{p.name}:{ev}:once"]
+ return o
+def validate_scoped_rules(root: Path = ROOT) -> list[str]:
+ o,cd,rd=[],root/".claude",root/".claude/rules"
+ if cd.is_symlink():return["rule:.claude:symlink"]
+ if rd.is_symlink():return["rule:.claude/rules:symlink"]
+ for p in sorted(rd.rglob("*"))if rd.is_dir()else():
+  rel=p.relative_to(rd).as_posix()
+  if p.is_symlink():o+=[f"rule:{rel}:symlink"];continue
+  if p.suffix!=".md"or not p.is_file():continue
+  if len(p.read_text("utf-8","replace").splitlines())>=80:o+=[f"rule:{rel}:>=80"]
+  fm,e=_rfm(p)
+  o+=[f"rule:{rel}:{e or'no fm'}"]if e or fm is None else[f"rule:{rel}:unknown {k!r}"for k in fm if k!="paths"]
+ return o
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args not in (["--check"], ["--check", "--single-agent"]):
@@ -715,6 +759,8 @@ def main(argv: list[str] | None = None) -> int:
         *check_portable_skill_path_hygiene(),
         *check_no_fork_context_skills(single_agent="--single-agent" in args),
         *check_prompt_hobbles(ROOT),
+        *validate_host_agents_and_hooks(ROOT),
+        *validate_scoped_rules(ROOT),
     ]
     for item in findings:
         print(item, file=sys.stderr)

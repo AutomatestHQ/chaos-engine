@@ -1,7 +1,5 @@
 """Windows filesystem helpers. Stdlib only. POSIX uses the direct call."""
-
 from __future__ import annotations
-
 import os
 import shutil
 import stat
@@ -9,22 +7,15 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
 _RETRYABLE = {5, 32, 145}
-
-
 def _winerror(error: BaseException) -> int | None:
     code = getattr(error, "winerror", None)
     return code if isinstance(code, int) else None
-
-
 def _clear_readonly(path: str) -> None:
     try:
         os.chmod(path, stat.S_IWRITE)
     except OSError:
         return
-
-
 def _onexc(function, path, exc) -> None:  # noqa: ANN001
     error = exc[1] if isinstance(exc, tuple) and len(exc) > 1 else exc
     if isinstance(error, BaseException) and _winerror(error) in {5, 32}:
@@ -32,8 +23,6 @@ def _onexc(function, path, exc) -> None:  # noqa: ANN001
         function(path)
         return
     raise error if isinstance(error, BaseException) else OSError(path)
-
-
 def safe_rmtree(path: Path, *, retries: int = 5) -> None:
     target = Path(path)
     delay = 0.1
@@ -57,8 +46,6 @@ def safe_rmtree(path: Path, *, retries: int = 5) -> None:
         delay *= 2
     if last is not None:
         raise last
-
-
 def safe_replace(src: Path, dst: Path, *, retries: int = 5) -> None:
     delay = 0.1
     last: BaseException | None = None
@@ -78,8 +65,6 @@ def safe_replace(src: Path, dst: Path, *, retries: int = 5) -> None:
         delay *= 2
     if last is not None:
         raise last
-
-
 def safe_link(target: Path, link_path: Path) -> str:
     target = Path(target)
     link_path = Path(link_path)

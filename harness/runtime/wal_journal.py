@@ -5,7 +5,6 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TypeVar
-
 T = TypeVar("T")
 _NS = uuid.UUID("7f3b5c1a-4b92-5d0e-9a44-2c8e1d7f0001")
 SCHEMA_SQL = (
@@ -25,31 +24,24 @@ SCHEMA_SQL = (
     "status TEXT NOT NULL CHECK(status IN('PENDING','COMMITTED')),result_digest TEXT,updated_at TEXT NOT NULL,"
     "PRIMARY KEY(activation_id,step_seq,tool_call_sha256));"
 )
-
 class StaleVersionError(RuntimeError):
     """Raised when optimistic expected_version CAS fencing rejects a write."""
-
 class AmbiguousEffectError(RuntimeError):
     """Raised when an interrupted PENDING mutating effect needs reconciliation."""
-
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
-
 def handled_label(namespace: str, table: str = "ledger_aggregates") -> str:
     ns, tbl = str(namespace).strip(), str(table).strip()
     if not ns or not tbl:
         raise ValueError("namespace and table must be non-empty")
     return f"{ns}:{tbl}"
-
 def derived_event_id(source: str, cause_id: str, event_type: str, ordinal: int) -> str:
     if not source or not cause_id or not event_type or isinstance(ordinal, bool) or ordinal < 0:
         raise ValueError("invalid derived_event_id inputs")
     return str(uuid.uuid5(_NS, f"{source}\n{cause_id}\n{event_type}\n{ordinal}"))
-
 def tool_call_digest(tool_name: str, args: Any) -> str:
     raw = json.dumps({"tool": tool_name, "args": args}, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
-
 def open_journal(db_path: Path | str) -> sqlite3.Connection:
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -59,14 +51,12 @@ def open_journal(db_path: Path | str) -> sqlite3.Connection:
         conn.execute(f"PRAGMA {p}")
     conn.executescript(SCHEMA_SQL)
     return conn
-
 def reserve_aggregate(conn: sqlite3.Connection, key: str, req_id: str, state: Mapping[str, Any] | None = None) -> bool:
     cur = conn.execute(
         "INSERT OR IGNORE INTO ledger_aggregates VALUES(?,?,0,0,1,?,?)",
         (key, req_id, json.dumps(dict(state or {}), sort_keys=True), _now()),
     )
     return cur.rowcount == 1
-
 def commit_activation_atomic(
     conn: sqlite3.Connection, *, namespace: str, aggregate_key: str, event_id: str,
     new_state: Mapping[str, Any], request_event_id: str | None = None,
@@ -122,7 +112,6 @@ def commit_activation_atomic(
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
-
 def run_with_cas_retry(
     fn: Callable[[], T], *, max_retries: int = 5, max_jitter_s: float = 0.1,
     sleep_fn: Callable[[float], None] = time.sleep, rng: random.Random | None = None,
@@ -136,7 +125,6 @@ def run_with_cas_retry(
                 raise
             sleep_fn(gen.uniform(0.0, max(0.0, max_jitter_s)))
     raise AssertionError("unreachable")
-
 def begin_mutating_effect(conn: sqlite3.Connection, act_id: str, step_seq: int, call_sha: str) -> dict[str, Any]:
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -156,7 +144,6 @@ def begin_mutating_effect(conn: sqlite3.Connection, act_id: str, step_seq: int, 
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
-
 def complete_mutating_effect(conn: sqlite3.Connection, act_id: str, step_seq: int, call_sha: str, digest: str) -> None:
     cur = conn.execute(
         "UPDATE effect_receipts SET status='COMMITTED',result_digest=?,updated_at=? "
@@ -165,7 +152,6 @@ def complete_mutating_effect(conn: sqlite3.Connection, act_id: str, step_seq: in
     )
     if cur.rowcount != 1:
         raise AmbiguousEffectError(f"missing PENDING effect {act_id}:{step_seq}:{call_sha[:12]}")
-
 def query_committed_view(conn: sqlite3.Connection, *, after_seq: int = 0, aggregate_key: str | None = None) -> list[dict[str, Any]]:
     sql = "SELECT * FROM ledger_aggregates WHERE version>0 AND commit_seq>?"
     params: list[Any] = [after_seq]
@@ -173,10 +159,8 @@ def query_committed_view(conn: sqlite3.Connection, *, after_seq: int = 0, aggreg
         sql += " AND aggregate_key=?"
         params.append(aggregate_key)
     return [{**dict(r), "state": json.loads(r["state_json"])} for r in conn.execute(sql + " ORDER BY commit_seq ASC", params).fetchall()]
-
 def mark_outbox_dispatched(conn: sqlite3.Connection, event_id: str) -> bool:
     return conn.execute("UPDATE outbox_events SET dispatched_at=? WHERE event_id=? AND dispatched_at IS NULL", (_now(), event_id)).rowcount == 1
-
 def assert_nothing_lost(conn: sqlite3.Connection, *, require_dispatched: bool = False) -> dict[str, int]:
     checks = (
         ("negative aggregate version", "SELECT COUNT(*) FROM ledger_aggregates WHERE version<0"),
@@ -198,8 +182,6 @@ def assert_nothing_lost(conn: sqlite3.Connection, *, require_dispatched: bool = 
         "pending_effects": 0,
         "undispatched_outbox": undisp,
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     import sys
     args = list(sys.argv[1:] if argv is None else argv)

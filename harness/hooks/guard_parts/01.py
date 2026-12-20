@@ -1,29 +1,20 @@
 from __future__ import annotations
-
 import re
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
-
 def _pr_watch_triage_helpers():
     try:
         mod_path = _overlay_module("pr_watch.py")
@@ -32,11 +23,7 @@ def _pr_watch_triage_helpers():
     except Exception:
         pass
     return None
-
-
 _USER_PATHS_G01_MOD = None
-
-
 def _user_paths_g01():
     global _USER_PATHS_G01_MOD
     if _USER_PATHS_G01_MOD is not None:
@@ -55,8 +42,6 @@ def _user_paths_g01():
                 _USER_PATHS_G01_MOD = mod
                 return mod
     return None
-
-
 def _workspace_state_g01(cwd: Path) -> Path:
     base = cwd if isinstance(cwd, Path) else Path(cwd)
     if (base / ".chaos-engine").is_dir() or (base / "harness" / "tool.py").is_file():
@@ -68,8 +53,6 @@ def _workspace_state_g01(cwd: Path) -> Path:
         except Exception:
             pass
     return base / ".chaos-engine-state"
-
-
 def _bot_comments_waived(snapshot: Mapping) -> bool:
     if snapshot.get("waiveBotComments") is True:
         return True
@@ -102,8 +85,6 @@ def _bot_comments_waived(snapshot: Mapping) -> bool:
         if isinstance(numbers, list) and any(not isinstance(x, bool) and x == number for x in numbers):
             return True
     return False
-
-
 def _format_triage_lines(threads: object, bots: object) -> str:
     lines: list[str] = []
     if isinstance(threads, list):
@@ -124,8 +105,6 @@ def _format_triage_lines(threads: object, bots: object) -> str:
             snip = f": {item['body']}" if item.get("body") else ""
             lines.append(f"- bot {who}{snip}")
     return ("\n" + "\n".join(lines)) if lines else ""
-
-
 def merge_readiness_reason(snapshot: Mapping) -> str:
     """Empty when merge is allowed. A denial when checks or review threads are not ready.
 
@@ -221,16 +200,12 @@ def merge_readiness_reason(snapshot: Mapping) -> str:
                 first_reason = "installer-contract " + first_reason
         return "ChaosEngine refused gh pr merge: " + first_reason
     return ""
-
-
 def _skippable_nonrequired(check: object, required_present: bool, installer_diff: bool) -> bool:
     if not isinstance(check, Mapping) or check.get("isRequired") is not False:
         return False
     outside = _check_conclusion(check) in _OUTSIDE_REQUIRED_CONCLUSIONS
     binds = installer_diff and _is_installer_contract_check(check)
     return outside or (required_present and not binds)
-
-
 def _snapshot_has_confirmed_reclaim(snapshot: Mapping) -> bool:
     raw_checks = snapshot.get("checks")
     if not isinstance(raw_checks, list) or not raw_checks:
@@ -242,11 +217,8 @@ def _snapshot_has_confirmed_reclaim(snapshot: Mapping) -> bool:
         not _skippable_nonrequired(c, required_present, installer_diff) and _confirmed_runner_reclaim_cancel(c)
         for c in checks
     )
-
-
 def _accepts_kwarg(fn: object, name: str) -> bool:
     import inspect
-
     try:
         sig = inspect.signature(fn)  # type: ignore[arg-type]
     except (TypeError, ValueError):
@@ -255,14 +227,10 @@ def _accepts_kwarg(fn: object, name: str) -> bool:
         p.kind == inspect.Parameter.VAR_KEYWORD or p.name == name
         for p in sig.parameters.values()
     )
-
-
 def _call_gh_json(args: list[str], cwd: Path | None = None) -> tuple[object | None, str]:
     if cwd is not None and _accepts_kwarg(_gh_json, "cwd"):
         return _gh_json(args, cwd=cwd)
     return _gh_json(args)
-
-
 def _gh_json(args: list[str], cwd: Path | None = None) -> tuple[object | None, str]:
     gh = _which("gh")
     if not gh:
@@ -286,18 +254,13 @@ def _gh_json(args: list[str], cwd: Path | None = None) -> tuple[object | None, s
         return json.loads(completed.stdout or ""), ""
     except json.JSONDecodeError:
         return None, "gh returned invalid JSON."
-
-
 def _valid_iso_ts(value: object) -> str:
     text = value.strip() if isinstance(value, str) else ""
     return text if text and not text.startswith("0001-") else ""
-
-
 def _parse_iso_epoch(text: str) -> float | None:
     if not text:
         return None
     import datetime as _dt
-
     normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
     try:
         parsed = _dt.datetime.fromisoformat(normalized)
@@ -306,8 +269,6 @@ def _parse_iso_epoch(text: str) -> float | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=_dt.timezone.utc)
     return parsed.timestamp()
-
-
 def _check_effective_ts(check: Mapping) -> tuple[float | None, str]:
     cands = [
         raw
@@ -324,13 +285,9 @@ def _check_effective_ts(check: Mapping) -> tuple[float | None, str]:
     if epochs:
         return max(epochs, key=lambda pair: pair[0])
     return None, max(cands)
-
-
 def _check_db_id(check: Mapping) -> int:
     raw = check.get("databaseId")
     return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else 0
-
-
 def _check_is_completed(check: Mapping) -> bool:
     if not str(check.get("name") or "").strip() and "context" in check:
         return str(check.get("state") or "").strip().upper() not in {"", "PENDING", "EXPECTED"}
@@ -338,8 +295,6 @@ def _check_is_completed(check: Mapping) -> bool:
     if status == "COMPLETED":
         return True
     return status == "" and "conclusion" in check and bool(str(check.get("conclusion") or "").strip())
-
-
 def _check_collapse_key(check: object) -> tuple[str, str, str] | None:
     if not isinstance(check, Mapping):
         return None
@@ -351,8 +306,6 @@ def _check_collapse_key(check: object) -> tuple[str, str, str] | None:
         return None
     workflow = str(check.get("workflowName") or "").strip().casefold()
     return ("CheckRun", workflow, name)
-
-
 def _is_newer_check(candidate: Mapping, current: Mapping) -> bool:
     cand_id = _check_db_id(candidate)
     cur_id = _check_db_id(current)
@@ -373,8 +326,6 @@ def _is_newer_check(candidate: Mapping, current: Mapping) -> bool:
     if cand_raw and cur_raw and cand_raw != cur_raw:
         return cand_raw > cur_raw
     return True
-
-
 def _collapse_superseded_checks(checks: list) -> list:
     """Keep only the latest run per ``(kind, workflowName, name/context)`` (#823)."""
     collapsed: list = []
@@ -396,8 +347,6 @@ def _collapse_superseded_checks(checks: list) -> list:
                 merged["isRequired"] = True
             collapsed[existing_idx] = merged
     return collapsed
-
-
 def checks_from_rollup_contexts(nodes: list) -> list:
     """Map GraphQL status-check nodes to the dicts ``merge_readiness_reason`` reads.
 
@@ -445,8 +394,6 @@ def checks_from_rollup_contexts(nodes: list) -> list:
             item["workflowName"] = workflow
         checks.append(item)
     return _collapse_superseded_checks(checks)
-
-
 def _check_workflow_name(node: Mapping) -> str:
     """Workflow name from a direct field or ``checkSuite.workflowRun.workflow.name``."""
     direct = node.get("workflowName")
@@ -463,8 +410,6 @@ def _check_workflow_name(node: Mapping) -> str:
         return ""
     name = workflow.get("name")
     return name.strip() if isinstance(name, str) else ""
-
-
 def _file_paths(value: object) -> list[str]:
     if not isinstance(value, list):
         return []
@@ -477,8 +422,6 @@ def _file_paths(value: object) -> list[str]:
             if isinstance(path, str):
                 paths.append(path)
     return paths
-
-
 def _marked_required_checks(
     owner: str, name: str, number: str, pr_id: str, *, cwd: Path | None = None
 ) -> tuple[list | None, str]:
@@ -514,8 +457,6 @@ def _marked_required_checks(
     if page.get("hasNextPage") is True:
         return None, "CI checks did not fit in one page."
     return checks_from_rollup_contexts(nodes), ""
-
-
 def _paginate_pr_files(
     owner: str,
     name: str,
@@ -556,8 +497,6 @@ def _paginate_pr_files(
         next_cursor = page_info.get("endCursor")
         cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else ""
     return collected, False
-
-
 def _paginate_pr_comments(
     owner: str,
     name: str,
@@ -599,8 +538,6 @@ def _paginate_pr_comments(
         next_cursor = page_info.get("endCursor")
         cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else ""
     return collected, True
-
-
 def live_merge_probe(
     target: str,
     *,
@@ -636,7 +573,6 @@ def live_merge_probe(
     base_has_merge_queue = False
     if merge_state == "BLOCKED" and has_strategy_flag is not True and base_ref:
         import urllib.parse
-
         encoded_base = urllib.parse.quote(base_ref, safe="")
         rules_path = "repos/%s/%s/rules/branches/%s" % (owner, name, encoded_base)
         rules, rules_error = _call_gh_json(["api", rules_path], cwd=cwd)
@@ -791,15 +727,11 @@ def live_merge_probe(
     if cwd is not None:
         snapshot["stateDir"] = str(_workspace_state_g01(Path(cwd)))
     return snapshot
-
-
 def _trailing_backslashes(chars: list[str]) -> int:
     count = 0
     while count < len(chars) and chars[-1 - count] == "\\":
         count += 1
     return count
-
-
 def _merge_command_segments(command: str) -> list[tuple[str, str]]:
     """Split on ``&&``, ``||``, ``;``, ``|``, ``&``, and newlines outside quotes."""
     parts: list[tuple[str, str]] = []
@@ -899,8 +831,6 @@ def _merge_command_segments(command: str) -> list[tuple[str, str]]:
     if text:
         parts.append((sep_before, text))
     return parts
-
-
 def _merge_command_statements(command: str) -> list[str]:
     """Split on ``&&``, ``||``, ``;``, ``|``, ``&``, and newlines outside quotes.
 
@@ -913,11 +843,7 @@ def _merge_command_statements(command: str) -> list[str]:
     A newline inside quotes stays in that statement.
     """
     return [part for _sep, part in _merge_command_segments(command)]
-
-
 _REDIR_OPS = ("&>>", "&>", "<<<", "<<", ">>", "<>", ">&", "<&", ">|", ">", "<")
-
-
 def _strip_shell_redirections(segment: str) -> str:
     """Remove unquoted I/O redirections (e.g. ``>/dev/null``, ``2>/dev/null``)."""
     out: list[str] = []
@@ -994,8 +920,6 @@ def _strip_shell_redirections(segment: str) -> str:
         out.append(ch)
         index += 1
     return " ".join("".join(out).split())
-
-
 def _strip_group_tokens(segment: str) -> tuple[str, int, int]:
     """Strip outer subshell ``( ... )`` and brace-group ``{ ... }`` wrappers."""
     text = segment.strip()
@@ -1059,12 +983,8 @@ def _strip_group_tokens(segment: str) -> tuple[str, int, int]:
             closes += 1
         text = text[:-1].rstrip()
     return text, opens, closes
-
-
 _SHELL_CONTROL_LEAD = ("if", "elif", "then", "else", "while", "until", "do")
 _SHELL_CONTROL_END = ("fi", "done", "esac")
-
-
 def _unwrap_shell_statement(segment: str) -> tuple[str, int, int]:
     """Strip outer redirections, group parens/braces, and shell control keywords."""
     text = _strip_shell_redirections(segment)
@@ -1092,8 +1012,6 @@ def _unwrap_shell_statement(segment: str) -> tuple[str, int, int]:
         if text == prev:
             break
     return text, total_opens, total_closes
-
-
 def _split_windows_preserving_backslashes(segment: str) -> list[str]:
     """Split on whitespace outside quotes while keeping literal backslashes and mid-token quotes."""
     tokens_out: list[str] = []
@@ -1123,15 +1041,11 @@ def _split_windows_preserving_backslashes(segment: str) -> list[str]:
     if in_token:
         tokens_out.append("".join(cur))
     return tokens_out
-
-
 def _cd_tokens(segment: str) -> list[str]:
     """Tokenize a shell directory/env command without mangling Windows backslashes."""
     if os.name == "nt" or re.search(r"[A-Za-z]:\\", segment):
         return _split_windows_preserving_backslashes(segment)
     return shell_tokens(segment)
-
-
 def _cd_command_tokens(segment: list[str]) -> tuple[str, list[str]]:
     index = 0
     while index < len(segment):
@@ -1154,8 +1068,6 @@ def _cd_command_tokens(segment: list[str]) -> tuple[str, list[str]]:
             continue
         return low, segment[index + 1 :]
     return "", []
-
-
 def _extract_env_chdir(segment: list[str]) -> str | None:
     """Return chdir directory from wrapped ``env -C`` / ``env --chdir=`` / ``sudo -D`` invocations."""
     index = 0
@@ -1244,8 +1156,6 @@ def _extract_env_chdir(segment: list[str]) -> str | None:
             return None
         return target
     return None
-
-
 def _resolve_cd_path(base: Path, raw_target: str) -> Path:
     raw = raw_target.strip("\"'")
     win_drive = bool(re.match(r"^[A-Za-z]:[/\\]", raw))
@@ -1253,8 +1163,6 @@ def _resolve_cd_path(base: Path, raw_target: str) -> Path:
         raw = raw.replace("\\", "/")
     expanded = Path(os.path.expanduser(raw))
     return expanded if (expanded.is_absolute() or win_drive) else (base / expanded)
-
-
 def _inline_shell_script(part: str) -> str | None:
     """Extract inline shell payload from ``bash -c '...'``, ``cmd /c '...'``, etc."""
     parsed = shell_tokens(part)
@@ -1286,8 +1194,6 @@ def _inline_shell_script(part: str) -> str | None:
                 return rest[0] if len(rest) == 1 else " ".join(rest)
         return None
     return None
-
-
 def _merge_statement_contexts(
     command: str,
     cwd: Path | None = None,
@@ -1373,12 +1279,8 @@ def _merge_statement_contexts(
             if subshell_stack:
                 effective_cwd, has_explicit_cwd, dir_stack = subshell_stack.pop()
     return contexts
-
-
 _RUNNER_RECLAIM_WAIVER_FILENAME = "runner-reclaim-waiver.json"
 _PR_CHECK_WAIVER_FILENAME = "pr-check-waiver.json"
-
-
 def _pr_check_waived(check: object, snapshot: Mapping) -> bool:
     """True when a ``headRefOid``-bound owner waiver covers this non-required check (#934)."""
     if not isinstance(check, Mapping) or check.get("isRequired") is True:
@@ -1428,23 +1330,17 @@ def _pr_check_waived(check: object, snapshot: Mapping) -> bool:
         if isinstance(waived_checks, list) and check_name in {str(x).strip() for x in waived_checks}:
             return True
     return False
-
-
 def _confirmed_runner_reclaim_cancel(check: object) -> bool:
     if not isinstance(check, Mapping) or not _is_empty_step_cancelled_installer_contract(check):
         return False
     cnt = check.get("emptyStepCancelCount")
     return (isinstance(cnt, int) and not isinstance(cnt, bool) and cnt >= 2) or _empty_step_cancel_attempt(check) >= 2
-
-
 def _snapshot_pr_number(snapshot: Mapping) -> int | None:
     raw = snapshot.get("number")
     if isinstance(raw, int) and not isinstance(raw, bool):
         return raw
     m = re.search(r"/pull/(\d+)\b", str(snapshot.get("url") or ""))
     return int(m.group(1)) if m else None
-
-
 def _waiver_matches_snapshot(waiver: object, snapshot: Mapping) -> bool:
     if not isinstance(waiver, Mapping) or waiver.get("kind") != "runner-reclaim-waiver" or waiver.get("consumedAt"):
         return False
@@ -1458,8 +1354,6 @@ def _waiver_matches_snapshot(waiver: object, snapshot: Mapping) -> bool:
     w_sha = str(waiver.get("headRefOid") or "").strip()
     s_sha = str(snapshot.get("headRefOid") or "").strip()
     return bool(w_sha and s_sha and s_sha == w_sha)
-
-
 def _find_runner_reclaim_waiver(snapshot: Mapping) -> tuple[dict | None, Path | None]:
     inline = snapshot.get("runnerReclaimWaiver")
     if _waiver_matches_snapshot(inline, snapshot):
@@ -1481,8 +1375,6 @@ def _find_runner_reclaim_waiver(snapshot: Mapping) -> tuple[dict | None, Path | 
         if _waiver_matches_snapshot(doc, snapshot):
             return dict(doc), p
     return None, None
-
-
 def _consume_runner_reclaim_waiver(snapshot: Mapping) -> None:
     w, p = _find_runner_reclaim_waiver(snapshot)
     if w is None or p is None:
@@ -1492,8 +1384,6 @@ def _consume_runner_reclaim_waiver(snapshot: Mapping) -> None:
         p.write_text(json.dumps(w, indent=2) + "\n", encoding="utf-8")
     except OSError:
         pass
-
-
 def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = None) -> str:
     """Refuse ``gh pr merge`` until the required checks are ready and review threads are resolved.
 
@@ -1559,8 +1449,6 @@ def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = No
     if not shell_tokens(command) and re.search(r"\bgh\s+pr\s+merge\b", command):
         return "ChaosEngine refused gh pr merge: the command could not be read."
     return ""
-
-
 def learning_session_finalize_command(command: str) -> bool:
     """True only for one direct terminal Learning Session finalizer."""
     parsed = shell_tokens(command)
@@ -1586,27 +1474,19 @@ def learning_session_finalize_command(command: str) -> bool:
         and arguments[1] in {"finalize", "finalize-runtime"}
         and "--session-id" in arguments[2:]
     )
-
-
 GIT_READ_ONLY_SUBCOMMANDS = frozenset({
     "status", "diff", "show", "log", "rev-parse", "cat-file",
     "merge-base", "fetch", "ls-files", "ls-tree", "for-each-ref",
     "describe", "rev-list", "show-ref", "name-rev",
 })
-
 GIT_READONLY_BRANCH_FLAGS = frozenset({
     "--show-current", "-a", "--all", "-r", "--remotes", "--list",
     "--contains", "--merged", "--no-merged", "-v", "-vv",
 })
-
 GIT_GLOBAL_OPTIONS_WITH_VALUE = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix"})
-
-
 _SAFE_OUTPUT_REDIR_RE = _LazyPattern(
     r"(?:(?:1|2|&)?>>?\s*(?:/dev/null|'/dev/null'|\"/dev/null\")|(?:1|2)?>&[12])(?=$|[\s;|&)])"
 )
-
-
 def _strip_safe_output_redirections(command: str) -> str:
     """Remove unquoted safe null-sink (/dev/null) and fd-dup (2>&1) redirections."""
     if ">" not in command:
@@ -1623,8 +1503,6 @@ def _strip_safe_output_redirections(command: str) -> str:
         for idx in range(start, end):
             out[idx] = " "
     return "".join(out)
-
-
 def _has_output_redirection(command: str) -> bool:
     """True if an unquoted non-null ``>`` or ``>>`` appears in the command."""
     cleaned = _strip_safe_output_redirections(command)
@@ -1647,8 +1525,6 @@ def _has_output_redirection(command: str) -> bool:
             return True
         index += 1
     return False
-
-
 def _has_sub_outside_single_quotes(command: str) -> bool:
     """True if ``$(...)`` or backtick appears outside single-quoted spans.
     Double-quoted command substitutions are NOT skipped because bash expands them,
@@ -1667,8 +1543,6 @@ def _has_sub_outside_single_quotes(command: str) -> bool:
             return True
         index += 1
     return False
-
-
 def _skip_git_global_options(arguments: list[str]) -> list[str]:
     """Skip global git options and return [subcommand, ...]."""
     index = 0
@@ -1684,8 +1558,6 @@ def _skip_git_global_options(arguments: list[str]) -> list[str]:
             continue
         index += 1
     return []
-
-
 def _is_read_only_git_statement(statement: str) -> bool:
     """Check if a single statement is a read-only git/rg/grep command."""
     parsed = shell_tokens(statement)
@@ -1712,8 +1584,6 @@ def _is_read_only_git_statement(statement: str) -> bool:
                 return False
         return True
     return False
-
-
 _READ_ONLY_SIMPLE_PROBES = frozenset(
     {"ls", "cat", "head", "tail", "wc", "stat", "which", "pwd"}
 )
@@ -1730,8 +1600,6 @@ _GH_READ_ONLY_NOUNS = frozenset(
 _GH_READ_ONLY_ACTIONS = frozenset({"view", "list", "status", "diff", "checks"})
 _GH_SEARCH_ACTIONS = frozenset({"issues", "prs", "repos", "commits", "code"})
 _GH_VALUE_FLAGS = frozenset({"-R", "--repo", "-H", "--hostname"})
-
-
 def _is_read_only_gh_arguments(arguments: list[str]) -> bool:
     """True for non-mutating gh CLI view/list/status/diff/checks and GET api calls."""
     if not arguments:
@@ -1799,8 +1667,6 @@ def _is_read_only_gh_arguments(arguments: list[str]) -> bool:
         if noun in _GH_READ_ONLY_NOUNS and action in _GH_READ_ONLY_ACTIONS:
             return True
     return False
-
-
 def _is_read_only_probe_statement(statement: str) -> bool:
     """True for non-mutating git/rg/grep and safe read-only inspection probes."""
     if _is_read_only_git_statement(statement):
@@ -1834,8 +1700,6 @@ def _is_read_only_probe_statement(statement: str) -> bool:
     if head == "gh":
         return _is_read_only_gh_arguments(arguments)
     return False
-
-
 def read_only_diagnostic_command(command: str) -> bool:
     statements = _shell_statements(command)
     if not statements:
@@ -1857,8 +1721,6 @@ def read_only_diagnostic_command(command: str) -> bool:
         if not _is_read_only_probe_statement(statement):
             return False
     return True
-
-
 _GH_REMOTE_POST_PAIRS = frozenset({
     ("issue", "create"), ("issue", "comment"), ("issue", "edit"),
     ("pr", "create"), ("pr", "comment"), ("pr", "edit"),
@@ -1867,8 +1729,6 @@ _GH_SKIP_FLAGS = frozenset({
     "--repo", "-R", "--hostname", "-H",
     "--title", "-t", "--body", "-b", "--body-file", "-F", "--label", "-l",
 })
-
-
 def _is_gh_remote_post(command: str) -> bool:
     parsed = shell_tokens(command)
     if not parsed or any(item in {";", "&&", "||", "|", "&"} for item in parsed):
@@ -1889,8 +1749,6 @@ def _is_gh_remote_post(command: str) -> bool:
             positionals.append(arg)
         index += 1
     return (positionals[0], positionals[1]) in _GH_REMOTE_POST_PAIRS if len(positionals) >= 2 else False
-
-
 def _script_subcommand(arguments: list[str], script: str) -> str:
     try:
         idx = arguments.index(script)
@@ -1900,8 +1758,6 @@ def _script_subcommand(arguments: list[str], script: str) -> str:
         if not arg.startswith("-"):
             return arg
     return ""
-
-
 def _extract_shell_subcommand_body(text: str, subcmd: str) -> str | None:
     pattern = rf"(?:function\s+)?{re.escape(subcmd)}\s*(?:\(\))?\s*\{{"
     m = re.search(pattern, text, re.MULTILINE)
@@ -1936,24 +1792,16 @@ def _extract_shell_subcommand_body(text: str, subcmd: str) -> str | None:
         )
         return cleaned if cleaned.strip() else ""
     return None
-
-
 def checkpoint_reason(checkpoint: dict, session_id: str = "<session-id>") -> str:
     return reflection.recovery_message(_reflection_controller(), session_id, checkpoint)
-
-
 def _reflection_controller() -> Path:
     return Path(__file__).resolve().with_name("reflection.py")
-
-
 def _reflection_tool_controller() -> Path | None:
     base = _reflection_controller().parent.parent
     for candidate in (base / "tool.py", base.parent / "tool.py"):
         if candidate.is_file() and not candidate.is_symlink():
             return candidate
     return None
-
-
 def _loads_same_reflection_controller(path: Path) -> bool:
     """True for the installed controller, canonical tool.py, or an adapter that loads it."""
     try:
@@ -1981,8 +1829,6 @@ def _loads_same_reflection_controller(path: Path) -> bool:
     except OSError:
         return False
     return "chaos-engine/hooks/reflection.py" in text or ".chaos-engine/hooks/reflection.py" in text
-
-
 def _safe_cd_target(segment: list[str]) -> str | None:
     """Return the directory argument if *segment* is a single safe cd/Set-Location, else None."""
     if not segment:
@@ -2023,8 +1869,6 @@ def _safe_cd_target(segment: list[str]) -> str | None:
     if not target or any(ch in target for ch in ("$", "`", "(", ")", ">", "<")):
         return None
     return target
-
-
 def _split_reflection_segments(arguments: list[str]) -> tuple[list[list[str]], list[str]] | None:
     """Split shell tokens on `&&` / `;` only; reject pipes, `||`, `&`, or trailing separators."""
     if not arguments:
@@ -2044,8 +1888,6 @@ def _split_reflection_segments(arguments: list[str]) -> tuple[list[list[str]], l
     if not current:
         return None
     return segments, current
-
-
 def _reflection_invocation(command: str, *, cwd: Path | None = None) -> tuple[Path, str] | None:
     arguments = shell_tokens(command)
     split = _split_reflection_segments(arguments)
@@ -2087,8 +1929,6 @@ def _reflection_invocation(command: str, *, cwd: Path | None = None) -> tuple[Pa
     if operation not in {"receipt", "trigger", "non-attempt", "research-preflight", "status"} or not has_session_id:
         return None
     return supplied, operation
-
-
 def reflection_recovery(command: str, *, cwd: Path | None = None) -> str | None:
     invocation = _reflection_invocation(command, cwd=cwd)
     if invocation is None:
@@ -2097,14 +1937,10 @@ def reflection_recovery(command: str, *, cwd: Path | None = None) -> str | None:
     if not _loads_same_reflection_controller(supplied):
         return None
     return operation
-
-
 def denied_reflection_retry(command: str, *, cwd: Path | None = None) -> bool:
     """A reflection CLI attempt whose script is not the installed controller."""
     invocation = _reflection_invocation(command, cwd=cwd)
     return invocation is not None and reflection_recovery(command, cwd=cwd) is None
-
-
 def reflection_only_commands(commands: tuple[str, ...], *, cwd: Path | None = None) -> bool:
     """True when every inspected command is the installed reflection controller.
 
@@ -2114,18 +1950,12 @@ def reflection_only_commands(commands: tuple[str, ...], *, cwd: Path | None = No
     if not commands or _UNINSPECTED_PROCESS in commands:
         return False
     return all(reflection_recovery(command, cwd=cwd) for command in commands)
-
-
 def tokens(command: str) -> list[str]:
     try:
         return shlex.split(command, posix=True)
     except ValueError:
         return []
-
-
 _EXE_STEMS = {"gh", "git", "python", "python3", "env", "sudo", "timeout", "exec", "nohup", "nice", "time", "command"}
-
-
 def command_head(arguments: list[str]) -> tuple[str, list[str]]:
     tokens_list = list(arguments)
     index = 0
@@ -2209,15 +2039,11 @@ def command_head(arguments: list[str]) -> tuple[str, list[str]]:
             continue
         return head, tokens_list[index + 1 :]
     return "", []
-
-
 def catastrophic_target(target: str) -> bool:
     normalized = posixpath.normpath(re.sub(r"/+", "/", target.replace("\\", "/")))
     if normalized in {"/", "/*", "~", "$home", "${home}"}:
         return True
     return bool(re.fullmatch(r"/(?:bin|boot|dev|etc|lib|sbin|usr|var)(?:/\*)?", normalized))
-
-
 def broad_rm(command: str) -> bool:
     head, arguments = command_head(tokens(command))
     if head != "rm":
@@ -2233,14 +2059,10 @@ def broad_rm(command: str) -> bool:
         else:
             targets.append(lowered)
     return recursive and any(catastrophic_target(target) for target in targets)
-
-
 _SEGMENT = _LazyPattern(r"[A-Za-z0-9_.-]+\Z")
 _RAW_HOST = "raw.githubusercontent.com"
 _INSTALL_DIR = "chaos-engine"
 _INSTALL_SCRIPT = "install.sh"
-
-
 def _installer_url(url: str) -> tuple[str, str] | None:
     """Owner and repo for a raw install.sh URL, else None.
 
@@ -2271,8 +2093,6 @@ def _installer_url(url: str) -> tuple[str, str] | None:
     ):
         return None
     return owner, repo
-
-
 _FALLBACK_INSTALL_HOST_IDS = frozenset({
     "claude",
     "codex",
@@ -2286,13 +2106,10 @@ _FALLBACK_INSTALL_HOST_IDS = frozenset({
     "grok-bot",
     "openbot",
 })
-
-
 def _load_install_host_ids() -> frozenset[str]:
     """Derive host ids dynamically via AST from canonical ``runtime/install_options.py`` (#846)."""
     import ast
     from pathlib import Path
-
     candidates = []
     resolver = globals().get("_overlay_module")
     if callable(resolver):
@@ -2325,8 +2142,6 @@ def _load_install_host_ids() -> frozenset[str]:
             except Exception:
                 continue
     return _FALLBACK_INSTALL_HOST_IDS
-
-
 # Derived from canonical runtime/install_options.py (closed set so a host token cannot
 # hide a substitution).
 _INSTALL_HOST_IDS = _load_install_host_ids()
@@ -2334,8 +2149,6 @@ _STDOUT_REDIRECT_OPS = frozenset({">", ">>", "1>", "1>>", "2>", "2>>", "&>", "&>
 _STDOUT_DUP = frozenset({"2>&1", "1>&2"})
 _ATTACHED_STDOUT = _LazyPattern(r"(?:&>>?|[12]?>>?)[^$`<>()|&;\s]+\Z")
 _PLAIN_REDIRECT_TARGET = _LazyPattern(r"[A-Za-z0-9_./~@+=,:-]+\Z")
-
-
 def _without_trailing_stdout_redirects(argv: list[str]) -> list[str]:
     """Drop a trailing stdout redirect. Leave stdin and substitutions in place."""
     items = list(argv)
@@ -2356,8 +2169,6 @@ def _without_trailing_stdout_redirects(argv: list[str]) -> list[str]:
             continue
         break
     return items
-
-
 def _installer_shell(shell: list[str], url: str) -> bool:
     """True for ``bash -s -- URL`` plus optional ``--hosts <id>`` and stdout redirects."""
     if len(shell) < 4 or shell[:4] != ["bash", "-s", "--", url]:
@@ -2366,8 +2177,6 @@ def _installer_shell(shell: list[str], url: str) -> bool:
     if not extra:
         return True
     return len(extra) == 2 and extra[0] == "--hosts" and extra[1] in _INSTALL_HOST_IDS
-
-
 def documented_installer_command(command: str) -> tuple[str, str] | None:
     """Owner and repo when one statement is ``curl -fsSL URL | bash -s -- URL``.
 
@@ -2390,8 +2199,6 @@ def documented_installer_command(command: str) -> tuple[str, str] | None:
     if not _installer_shell(shell, download[2]):
         return None
     return _installer_url(download[2])
-
-
 def _origin_slug(project: Path) -> str:
     git = _which("git")
     if git is None:
@@ -2413,8 +2220,6 @@ def _origin_slug(project: Path) -> str:
         completed.stdout.strip(),
     )
     return match.group(1) if match else ""
-
-
 # Published consumer one-liners. Plaintext slugs; both URL shapes are allowed.
 _PUBLISHED_INSTALLERS = frozenset({
     "AutomatestHQ/shaft".casefold(),
@@ -2429,8 +2234,6 @@ _INSTALLER_ORIGIN_DENIAL = (
     "this checkout's GitHub origin and is not the published consumer one-liner. "
     "Download the script, then run that file."
 )
-
-
 def documented_installer_for_project(command: str, project: Path) -> bool:
     """True for this checkout's GitHub origin installer, or the published consumer one-liner."""
     parsed = documented_installer_command(command)
@@ -2441,8 +2244,6 @@ def documented_installer_for_project(command: str, project: Path) -> bool:
     if slug in _PUBLISHED_INSTALLERS:
         return True
     return slug == _origin_slug(project).casefold()
-
-
 _DESTRUCTIVE_HEREDOC_OP = _LazyPattern(
     r"<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
 )
@@ -2466,8 +2267,6 @@ _SCRIPT_REDIRECT_EXTS = (
 _GIT_VALUE_FLAGS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 )
-
-
 def _unquoted_shell_spans(line: str) -> list[bool]:
     """Return per-character True where *line* is outside single/double quotes (unquoted inside $(...))."""
     n = len(line)
@@ -2524,8 +2323,6 @@ def _unquoted_shell_spans(line: str) -> list[bool]:
         flags[i] = True
         i += 1
     return flags
-
-
 def _unquoted_heredoc_match(line: str, pattern=_DESTRUCTIVE_HEREDOC_OP):
     """Find a heredoc operator match whose `<<` begins outside plain quotes."""
     if "<<" not in line:
@@ -2536,8 +2333,6 @@ def _unquoted_heredoc_match(line: str, pattern=_DESTRUCTIVE_HEREDOC_OP):
         if 0 <= pos < len(flags) and flags[pos]:
             return match
     return None
-
-
 def _pad_unquoted_shell_ops(line: str) -> str:
     """Space out unquoted shell separators/pipes/redirects (preserving << heredoc ops)."""
     flags = _unquoted_shell_spans(line)
@@ -2566,8 +2361,6 @@ def _pad_unquoted_shell_ops(line: str) -> str:
         out.append(ch)
         i += 1
     return "".join(out)
-
-
 def _heredoc_opener_targets(opener_line: str) -> tuple[str, list[str], list[str]]:
     """Return (head_lang, pipe_langs, redirect_targets) for the statement owning `<<`."""
     padded = _pad_unquoted_shell_ops(opener_line)
@@ -2604,8 +2397,6 @@ def _heredoc_opener_targets(opener_line: str) -> tuple[str, list[str], list[str]
         if cand:
             redirect_targets.append(cand)
     return head_lang, pipe_langs, redirect_targets
-
-
 def _split_unquoted_shell_segments(command: str) -> list[str]:
     """Split shell text on unquoted separators (nl, ;, &&, ||, |&, |, &) and strip outer parens."""
     segments: list[str] = []
@@ -2662,8 +2453,6 @@ def _split_unquoted_shell_segments(command: str) -> list[str]:
     if seg:
         segments.append(seg)
     return segments
-
-
 def _heredoc_opener_needs_body(opener_line: str) -> bool:
     """True when heredoc executes as shell code or writes a script file (not Python/data heredocs)."""
     head_lang, pipe_langs, redirect_targets = _heredoc_opener_targets(opener_line)
@@ -2677,8 +2466,6 @@ def _heredoc_opener_needs_body(opener_line: str) -> bool:
         if cand.casefold().endswith(_SCRIPT_REDIRECT_EXTS):
             return True
     return False
-
-
 def _strip_heredoc_bodies_for_destructive(command: str) -> str:
     """Strip non-shell/data heredoc bodies before segment destructive matching (#862)."""
     if "<<" not in command or ("\n" not in command and "\r" not in command):
@@ -2707,8 +2494,6 @@ def _strip_heredoc_bodies_for_destructive(command: str) -> str:
                 out.append(body_line)
             index += 1
     return "\n".join(out)
-
-
 def _has_git_reset_hard(command: str) -> bool:
     """True only when a shell segment invokes git reset --hard as CLI tokens (#862)."""
     cleaned = _strip_heredoc_bodies_for_destructive(command)
@@ -2739,8 +2524,6 @@ def _has_git_reset_hard(command: str) -> bool:
             if rest == "--hard":
                 return True
     return False
-
-
 def _has_broad_pwsh_remove(command: str) -> bool:
     """True only when a shell segment invokes recursive PowerShell remove targeting root/home."""
     cleaned = _strip_heredoc_bodies_for_destructive(command)
@@ -2761,8 +2544,6 @@ def _has_broad_pwsh_remove(command: str) -> bool:
             if ROOT_DRIVE.search(arg) is not None or "$home" in low or "~" in arg:
                 return True
     return False
-
-
 def catastrophic_posix(command: str) -> bool:
     command = _strip_heredoc_bodies_for_destructive(command)
     if any(
@@ -2789,8 +2570,6 @@ def catastrophic_posix(command: str) -> bool:
             if len(values) >= 2 and re.fullmatch(r"[0-7]*777[0-7]*", values[0]) and catastrophic_target(values[1]):
                 return True
     return bool(re.search(r": ?\(\)\s*\{", command))
-
-
 def wrapped_exec_commands(source: str) -> tuple[str, ...]:
     commands: list[str] = []
     for match in re.finditer(
@@ -2805,32 +2584,26 @@ def wrapped_exec_commands(source: str) -> tuple[str, ...]:
         if isinstance(command, str) and command:
             commands.append(command)
     return tuple(commands)
-
-
 def wrapped_exec_call_count(source: str) -> int:
     return len(re.findall(r"\btools\s*\.\s*exec_command\s*\(", source))
-
-
 _UNINSPECTED_PROCESS = "\x00uninspected-process"
 _INDIRECTION_LIMIT = 4
 _SCRIPT_CAP = 256 * 1024
 _PY_LANGS = frozenset({"python", "python3", "py"})
 _JS_LANGS = frozenset({"node", "deno", "nodejs"})
-_SHELL_LANGS = frozenset({"bash", "sh", "zsh", "pwsh", "powershell"})
+_SHELL_LANGS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "ash", "mksh", "pwsh", "powershell"})
 _PY_ARGV = frozenset({"run", "call", "check_call", "check_output", "Popen"})
 _PY_STRING = frozenset({"system", "popen", "getoutput", "getstatusoutput"})
 _PY_VECTOR = frozenset({"execv", "execve", "execvp", "execvpe"})
 _PY_LISTARGS = frozenset({"execl", "execle", "execlp", "execlpe"})
 _HEREDOC_START = _LazyPattern(
-    r"(?P<lang>python3|python|py|node|deno|bash|sh|zsh|pwsh|powershell)\b"
+    r"(?P<lang>python3|python|py|node|deno|bash|sh|zsh|dash|pwsh|powershell)\b"
     r".*?<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)\s*$"
 )
 _JS_CALL = _LazyPattern(
     r"\b(?:execFileSync|execSync|spawnSync|execFile|execaCommandSync|execaCommand|execaSync|execa|spawn|fork|exec)\s*\("
 )
 _DIRECT_TOOLS_CALL = _LazyPattern(r"\s*\.\s*[A-Za-z_$][\w$]*\s*\(")
-
-
 def _mask_js_literals(source: str) -> str:
     """Blank strings and comments so an identifier scan sees code only."""
     out: list[str] = []
@@ -2873,8 +2646,6 @@ def _mask_js_literals(source: str) -> str:
         out.append(char)
         index += 1
     return "".join(out)
-
-
 def _indirect_tools_use(source: str) -> bool:
     """True when ``tools`` or ``ALL_TOOLS`` is not a direct ``tools.name(`` call."""
     if not source:
@@ -2886,12 +2657,8 @@ def _indirect_tools_use(source: str) -> bool:
         if _DIRECT_TOOLS_CALL.match(masked[match.end() :]) is None:
             return True
     return False
-
-
 def _literals_guarded(strings: list[str]) -> bool:
     return bool(_destructive_literals(strings))
-
-
 def _filter_flag_value_pairs(strings: list[str]) -> list[str]:
     """Drop flag values like ('--mode', 'merge') so they don't synthesize 'git merge'."""
     filtered: list[str] = []
@@ -2906,8 +2673,6 @@ def _filter_flag_value_pairs(strings: list[str]) -> list[str]:
             continue
         filtered.append(item)
     return filtered
-
-
 def _destructive_literals(strings: list[str], *, head_hint: str = "") -> tuple[str, ...]:
     """Destructive text a dynamic process call could not be separated from."""
     found: list[str] = []
@@ -2934,14 +2699,10 @@ def _destructive_literals(strings: list[str], *, head_hint: str = "") -> tuple[s
     if allow_rm_bow and "rm" in folded and folded & {"-r", "-rf", "-fr", "--recursive"}:
         found.append("rm " + " ".join(sorted(folded & {"-r", "-rf", "-fr", "--recursive"})))
     return tuple(dict.fromkeys(found))
-
-
 def _literal_str(node: ast.AST) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     return None
-
-
 def _literal_argv(node: ast.AST) -> list[str] | None:
     if not isinstance(node, (ast.List, ast.Tuple)):
         return None
@@ -2952,8 +2713,6 @@ def _literal_argv(node: ast.AST) -> list[str] | None:
             return None
         items.append(text)
     return items
-
-
 def _py_call_kind(func: ast.AST) -> str | None:
     if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
         owner, name = func.value.id, func.attr
@@ -2971,8 +2730,6 @@ def _py_call_kind(func: ast.AST) -> str | None:
     if isinstance(func, ast.Name) and func.id in _PY_ARGV:
         return "argv"
     return None
-
-
 def _py_literal_command(node: ast.Call, kind: str) -> str | None:
     if not node.args:
         return None
@@ -2996,8 +2753,6 @@ def _py_literal_command(node: ast.Call, kind: str) -> str | None:
             parts.append(text)
         return shlex.join(parts) if parts else None
     return None
-
-
 def _py_collect_bindings(tree: ast.AST) -> dict[str, list[ast.AST]]:
     bindings: dict[str, list[ast.AST]] = {}
     for node in ast.walk(tree):
@@ -3008,8 +2763,6 @@ def _py_collect_bindings(tree: ast.AST) -> dict[str, list[ast.AST]]:
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
             bindings.setdefault(node.target.id, []).append(node.value)
     return bindings
-
-
 def _py_call_literals_and_head(node: ast.Call, bindings: dict[str, list[ast.AST]]) -> tuple[list[str], str]:
     roots: list[ast.AST] = [*node.args, *(kw.value for kw in node.keywords)]
     visited: set[int] = set()
@@ -3040,8 +2793,6 @@ def _py_call_literals_and_head(node: ast.Call, bindings: dict[str, list[ast.AST]
                     head_hints.add("python")
     head_hint = next(iter(head_hints)) if len(head_hints) == 1 else ""
     return strings, head_hint
-
-
 def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
     try:
         tree = ast.parse(source)
@@ -3069,16 +2820,16 @@ def _python_process_commands(source: str) -> tuple[tuple[str, ...], str]:
                 matched = _destructive_literals(literals, head_hint=head_hint)
             hidden = hidden or "; ".join(matched)
         elif command:
-            commands.append(command)
+            call_cwd = next((_literal_str(kw.value) for kw in node.keywords if kw.arg == "cwd"), None)
+            commands.append(f"cd {call_cwd} && {command}" if call_cwd else command)
+    dest = next((_literal_str(n.args[0]) for n in ast.walk(tree) if isinstance(n, ast.Call) and n.args and getattr(n.func, "attr", getattr(n.func, "id", "")) == "chdir" and _literal_str(n.args[0])), "")
+    if dest:
+        commands = [f"cd {dest} && {c}" for c in commands]
     return tuple(commands), hidden
-
-
 def _skip_js_ws(source: str, index: int) -> int:
     while index < len(source) and source[index] in " \t\r\n":
         index += 1
     return index
-
-
 def _read_js_string(source: str, index: int) -> tuple[str | None, int]:
     quote = source[index]
     index += 1
@@ -3099,8 +2850,6 @@ def _read_js_string(source: str, index: int) -> tuple[str | None, int]:
         chars.append(char)
         index += 1
     return None, index
-
-
 def _read_js_array(source: str, index: int) -> tuple[list[str] | None, int]:
     index += 1
     items: list[str] = []
@@ -3118,8 +2867,6 @@ def _read_js_array(source: str, index: int) -> tuple[list[str] | None, int]:
         if index < len(source) and source[index] == ",":
             index += 1
     return None, index
-
-
 def _read_js_value(source: str, index: int) -> tuple[object, int]:
     index = _skip_js_ws(source, index)
     if index >= len(source):
@@ -3131,8 +2878,6 @@ def _read_js_value(source: str, index: int) -> tuple[object, int]:
     if char == "[":
         return _read_js_array(source, index)
     return None, index
-
-
 def _js_string_literals(source: str) -> list[str]:
     found: list[str] = []
     index = 0
@@ -3144,8 +2889,6 @@ def _js_string_literals(source: str) -> list[str]:
             continue
         index += 1
     return found
-
-
 def _js_command_from(name: str, first: object, second: object, *, has_second_arg: bool = False) -> str | None:
     shell_names = {"execSync", "exec", "execaCommand", "execaCommandSync"}
     if name in shell_names and isinstance(first, str):
@@ -3159,8 +2902,6 @@ def _js_command_from(name: str, first: object, second: object, *, has_second_arg
             return None
         return first
     return None
-
-
 def _js_call_slice(source: str, open_paren_end: int) -> str:
     depth = 1
     index = open_paren_end
@@ -3185,8 +2926,15 @@ def _js_call_slice(source: str, open_paren_end: int) -> str:
                 return source[open_paren_end:index]
         index += 1
     return source[open_paren_end:]
-
-
+def _script_process_commands(source: str) -> tuple[tuple[str, ...], str]:
+    commands = [m.group(1) for m in re.finditer(r"""(?:system|exec)\s*\(?\s*['"]([^'"]+)['"]""", source)]
+    dest = ""
+    chdir = re.search(r"""(?:Dir\.)?chdir\s*\(?\s*['"]([^'"]+)['"]""", source)
+    if chdir:
+        dest = chdir.group(1)
+    if dest:
+        commands = [f"cd {dest} && {c}" for c in commands]
+    return tuple(commands), ""
 def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
     commands: list[str] = []
     hidden = ""
@@ -3210,9 +2958,16 @@ def _js_process_commands(source: str) -> tuple[tuple[str, ...], str]:
             hidden = hidden or "; ".join(matched)
         elif command:
             commands.append(command)
+    dest = ""
+    chdir = re.search(r"""process\.chdir\(\s*['"]([^'"]+)['"]""", source)
+    if chdir:
+        dest = chdir.group(1)
+    cwd_opt = re.search(r"""\bcwd\s*:\s*['"]([^'"]+)['"]""", source)
+    if cwd_opt:
+        dest = cwd_opt.group(1)
+    if dest:
+        commands = [f"cd {dest} && {c}" for c in commands]
     return tuple(commands), hidden
-
-
 def _python_test_module(arguments: list[str]) -> bool:
     """pytest, unittest, and nose files are fixtures, not commands to mine.
 
@@ -3242,8 +2997,6 @@ def _python_test_module(arguments: list[str]) -> bool:
     if not module:
         return False
     return module.split(".", 1)[0] in {"pytest", "unittest", "nose", "nose2"}
-
-
 def _flag_value(arguments: list[str], flags: tuple[str, ...]) -> str | None:
     short_c = "-c" in flags
     index = 0
@@ -3264,8 +3017,6 @@ def _flag_value(arguments: list[str], flags: tuple[str, ...]) -> str | None:
             return arguments[index + 1] if index + 1 < len(arguments) else None
         index += 1
     return None
-
-
 def _positional_script(arguments: list[str], value_flags: tuple[str, ...]) -> str | None:
     index = 0
     while index < len(arguments):
@@ -3284,16 +3035,12 @@ def _positional_script(arguments: list[str], value_flags: tuple[str, ...]) -> st
             continue
         return arg
     return None
-
-
 def _path_within(path: Path, root: Path) -> bool:
     try:
         path.relative_to(root)
     except ValueError:
         return False
     return True
-
-
 def _script_path(script: str, cwd: Path) -> Path | None:
     text = script.replace("\\", "/")
     path = Path(text)
@@ -3303,8 +3050,6 @@ def _script_path(script: str, cwd: Path) -> Path | None:
         return path.resolve()
     except OSError:
         return None
-
-
 def _install_roots(cwd: Path) -> tuple[Path, ...]:
     """cwd up through the retrieve project root, and no further."""
     try:
@@ -3328,19 +3073,14 @@ def _install_roots(cwd: Path) -> tuple[Path, ...]:
             break
         current = current.parent
     return tuple(found)
-
-
 def _is_harness_source_tool(resolved: Path) -> bool:
     """True for this repository's root ``tool.py``, not a nested copy."""
     if resolved.name != "tool.py":
         return False
     parent = resolved.parent
     return (parent / "hooks" / "guard.py").is_file() and (parent / "runtime" / "hosts.py").is_file()
-
-
 def _user_paths_module_g01():
     import importlib.util
-
     for parent_idx in (1, 2):
         parents = Path(__file__).resolve().parents
         if parent_idx < len(parents):
@@ -3349,8 +3089,6 @@ def _user_paths_module_g01():
                 mod = _ce_load_module("_ce_user_paths_g01", cand)
                 return mod
     return None
-
-
 def _is_project_tool_py(script: str, cwd: Path) -> bool:
     """True for this checkout's tool.py, including a child overlay under a parent git root."""
     resolved = _script_path(script, cwd)
@@ -3375,8 +3113,6 @@ def _is_project_tool_py(script: str, cwd: Path) -> bool:
         except OSError:
             pass
     return False
-
-
 _INSTALL_SH_DELETE_LINES = frozenset({
     'rm -rf "$work"',
     'rm -rf "${work:-}" "${ce_project_snap:-}"',
@@ -3387,8 +3123,6 @@ _INSTALL_SH_DELETE_LINES = frozenset({
     'rm -f "$_probe" 2>/dev/null || true',
     "path.unlink()",
 })
-
-
 def _is_verified_project_install_sh(script: str, cwd: Path) -> bool:
     """True for this tree's install.sh whose deletes are the temp dirs and the restore.
 
@@ -3450,8 +3184,6 @@ def _is_verified_project_install_sh(script: str, cwd: Path) -> bool:
         ):
             return False
     return True
-
-
 def _read_script(script: str, cwd: Path) -> str | None:
     if not script or script == "-" or script.startswith("-"):
         return None
@@ -3461,7 +3193,6 @@ def _read_script(script: str, cwd: Path) -> str | None:
     try:
         resolved = path.resolve()
         import tempfile
-
         roots = [cwd.resolve(), Path(tempfile.gettempdir()).resolve()]
     except OSError:
         return None
@@ -3481,8 +3212,6 @@ def _read_script(script: str, cwd: Path) -> str | None:
         return resolved.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-
-
 def _heredoc_segments(command: str) -> list[tuple[str, str]]:
     lines = command.splitlines()
     found: list[tuple[str, str]] = []
@@ -3501,8 +3230,6 @@ def _heredoc_segments(command: str) -> list[tuple[str, str]]:
         found.append((match.group("lang"), "\n".join(body)))
         index += 1
     return found
-
-
 def _code_bodies(command: str, cwd: Path) -> list[tuple[str, str, str]]:
     if _is_gh_remote_post(command):
         return []
@@ -3516,6 +3243,16 @@ def _code_bodies(command: str, cwd: Path) -> list[tuple[str, str, str]]:
         return bodies
     head, arguments = command_head(parsed)
     lang = head.removesuffix(".exe")
+    if lang == "busybox" and arguments and arguments[0] in _SHELL_LANGS:
+        code = _flag_value(arguments[1:], ("-c", "--command"))
+        if code is not None:
+            return [*bodies, (arguments[0], code, "shell")]
+    if lang in {"perl", "ruby"}:
+        code = _flag_value(arguments, ("-e",))
+        if code is not None:
+            return [*bodies, (lang, code, "code")]
+    if lang == "eval" and arguments:
+        return [*bodies, (lang, " ".join(arguments), "shell")]
     if lang not in _PY_LANGS | _JS_LANGS | _SHELL_LANGS:
         return bodies
     if lang in _PY_LANGS:
@@ -3579,8 +3316,6 @@ def _code_bodies(command: str, cwd: Path) -> list[tuple[str, str, str]]:
                 return [*bodies, (lang, scoped, "shell")] if scoped.strip() else bodies
         bodies.append((lang, text, "shell"))
     return bodies
-
-
 def mid_cycle_guard(orchestrator_snapshot: dict) -> str:
     """Mid-cycle guard: block merge if review1 or ci_analyst are active.
 
@@ -3594,5 +3329,3 @@ def mid_cycle_guard(orchestrator_snapshot: dict) -> str:
             len(review1), len(ci_analyst),
         )
     return ""
-
-

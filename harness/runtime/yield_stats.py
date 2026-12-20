@@ -2,18 +2,14 @@
 
 Clean-room Python implementation using only stdlib (`math`, `hashlib`, `re`, `dataclasses`).
 """
-
 from __future__ import annotations
-
 import dataclasses
 import hashlib
 import math
 import re
 from typing import Any
-
 DEFAULT_Z = 1.959963984540054
 DEFAULT_PI0 = 0.30
-
 _FREQ_HEDGE_RE = re.compile(
     r"\b(?:often\s+because|usually\s+when|sometimes\s+if|mostly\s+when|typically\s+because)\b",
     re.IGNORECASE,
@@ -36,12 +32,9 @@ _BEHAVIORAL_ANCHOR_RE = re.compile(
     re.IGNORECASE,
 )
 _WS_RE = re.compile(r"\s+")
-
-
 @dataclasses.dataclass(frozen=True)
 class YieldEvaluation:
     """Structured yield summary for a 2x2 verification confusion matrix."""
-
     tp: int
     fp: int
     fn: int
@@ -58,7 +51,6 @@ class YieldEvaluation:
     ppv_pi0: float | None
     tier: str
     status: str
-
     def to_dict(self) -> dict[str, Any]:
         return {
             "tp": self.tp,
@@ -78,8 +70,6 @@ class YieldEvaluation:
             "tier": self.tier,
             "status": self.status,
         }
-
-
 def _check_non_negative_int(name: str, value: Any) -> int:
     if isinstance(value, bool):
         raise ValueError(f"{name} must be a non-negative integer, not bool")
@@ -90,8 +80,6 @@ def _check_non_negative_int(name: str, value: Any) -> int:
     if not isinstance(value, int) or value < 0:
         raise ValueError(f"{name} must be a non-negative integer")
     return value
-
-
 def _check_pi0(pi0: float) -> float:
     if isinstance(pi0, bool) or not isinstance(pi0, (int, float)):
         raise ValueError("pi0 must be a finite float strictly in (0, 1)")
@@ -99,8 +87,6 @@ def _check_pi0(pi0: float) -> float:
     if not math.isfinite(val) or not (0.0 < val < 1.0):
         raise ValueError("pi0 must lie strictly in (0, 1)")
     return val
-
-
 def wilson_interval(k: int, n: int, z: float = DEFAULT_Z) -> tuple[float, float] | None:
     """Wilson score confidence interval for binomial proportion k/n."""
     k_i = _check_non_negative_int("k", k)
@@ -118,17 +104,11 @@ def wilson_interval(k: int, n: int, z: float = DEFAULT_Z) -> tuple[float, float]
     center = (p + z2 / (2.0 * n_i)) / denom
     margin = (z_f / denom) * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n_i)) / n_i)
     return (max(0.0, center - margin), min(1.0, center + margin))
-
-
 def _log_comb(n: int, k: int) -> float:
     return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
-
-
 def _log_hypergeom_pmf(k: int, n_fail: int, n_pass: int, col_pos: int) -> float:
     total = n_fail + n_pass
     return _log_comb(n_fail, k) + _log_comb(n_pass, col_pos - k) - _log_comb(total, col_pos)
-
-
 def fisher_exact_two_sided(tp: int, fp: int, fn: int, tn: int) -> float | None:
     """Exact two-sided Fisher test p-value via log-space hypergeometric PMF."""
     tp_i = _check_non_negative_int("tp", tp)
@@ -155,8 +135,6 @@ def fisher_exact_two_sided(tp: int, fp: int, fn: int, tn: int) -> float | None:
     except (OverflowError, ValueError):
         return None
     return min(1.0, total_p)
-
-
 def haldane_anscombe_or(tp: int, fp: int, fn: int, tn: int) -> float | None:
     """Odds ratio with Haldane-Anscombe +0.5 correction computed in log space."""
     tp_i = _check_non_negative_int("tp", tp)
@@ -175,8 +153,6 @@ def haldane_anscombe_or(tp: int, fp: int, fn: int, tn: int) -> float | None:
         return math.exp(log_or)
     except (OverflowError, ValueError):
         return None
-
-
 def ppv_at_pi0(tp: int, fp: int, fn: int, tn: int, pi0: float = DEFAULT_PI0) -> float | None:
     """Bayes-adjusted positive predictive value at base failure rate ``pi0``."""
     tp_i = _check_non_negative_int("tp", tp)
@@ -194,8 +170,6 @@ def ppv_at_pi0(tp: int, fp: int, fn: int, tn: int, pi0: float = DEFAULT_PI0) -> 
     if denom == 0.0:
         return None
     return (pi0_f * recall) / denom
-
-
 def evaluate_yield(
     tp: int,
     fp: int,
@@ -232,7 +206,6 @@ def evaluate_yield(
             tier="INSUFFICIENT_DATA",
             status="unavailable",
         ).to_dict()
-
     recall = tp_i / n_fail
     fpr = fp_i / n_pass
     r_ci = wilson_interval(tp_i, n_fail)
@@ -240,7 +213,6 @@ def evaluate_yield(
     fisher_p = fisher_exact_two_sided(tp_i, fp_i, fn_i, tn_i)
     or_val = haldane_anscombe_or(tp_i, fp_i, fn_i, tn_i)
     ppv = ppv_at_pi0(tp_i, fp_i, fn_i, tn_i, pi0=pi0_f)
-
     if dft < 2 or n_fail < 2:
         tier = "INSUFFICIENT_DATA"
     elif ppv is not None and ppv >= 0.70 and fisher_p is not None and fisher_p < 0.05 and fpr <= 0.15:
@@ -249,7 +221,6 @@ def evaluate_yield(
         tier = "OK"
     else:
         tier = "WEAK"
-
     return YieldEvaluation(
         tp=tp_i,
         fp=fp_i,
@@ -268,8 +239,6 @@ def evaluate_yield(
         tier=tier,
         status="available",
     ).to_dict()
-
-
 def _eg_paren_spans(text: str) -> list[tuple[int, int, bool]]:
     """Return ``(start, end, balanced)`` spans for ``(e.g. ...)`` / ``(for example ...)`` / ``(such as ...)``."""
     raw = str(text or "")
@@ -293,8 +262,6 @@ def _eg_paren_spans(text: str) -> list[tuple[int, int, bool]]:
             break
         pos = idx
     return spans
-
-
 def _strip_eg_parens(text: str) -> str:
     """Remove balanced ``(e.g. ...)`` / ``(for example ...)`` / ``(such as ...)`` spans."""
     raw = str(text or "")
@@ -310,22 +277,16 @@ def _strip_eg_parens(text: str) -> str:
         pos = end
     out.append(raw[pos:])
     return "".join(out)
-
-
 def strip_non_universal_clauses(text: str) -> str:
     """Strip balanced parenthetical examples and non-conditional hedging before hashing a claim."""
     cleaned = _strip_eg_parens(text)
     cleaned = _CLAIM_STRIP_HEDGE_RE.sub("", cleaned)
     cleaned = _WS_RE.sub(" ", cleaned).strip()
     return re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
-
-
 def compute_claim_hash(text: str) -> str:
     """Stable SHA-256[:24] digest over canonicalized universal claim text."""
     canon = strip_non_universal_clauses(text).casefold()
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()[:24]
-
-
 def lint_heuristic_predicate(text: str) -> list[str]:
     """Flag shallow proxy-only predicates, parenthetical examples, and frequency hedging."""
     raw = str(text or "")

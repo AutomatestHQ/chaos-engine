@@ -1,13 +1,10 @@
 """org-lesson.v1 schema: stdlib YAML frontmatter, validation, id, dedup (REQ-3)."""
-
 from __future__ import annotations
-
 import json
 import re
 from datetime import date
 from pathlib import Path
 from typing import Any
-
 from runtime.org_lessons_parts.constants import (
     CONFIDENCE_LEVELS,
     ENFORCEMENT_LEVELS,
@@ -24,80 +21,54 @@ from runtime.org_lessons_parts.constants import (
     SCOPE_FIELDS,
     SCOPE_LEVELS,
 )
-
 ID_RE_FULL = re.compile(r"^ol-[0-9a-f]{8}$")
 SOURCE_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 CREATED_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHINGLE_SIZE = 5
 SHINGLE_THRESHOLD = 0.8
-
 # ---------------------------------------------------------------------------
 # Normalization + deterministic id
 # ---------------------------------------------------------------------------
-
-
 def normalize_text(value: object) -> str:
     """LF-normalized, stripped, lowercased, whitespace-collapsed. Cross-platform."""
     text = str(value or "")
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"\s+", " ", text).strip().lower()
     return text
-
-
 def normalize_trigger(value: object) -> str:
     return normalize_text(value)
-
-
 def lesson_id(rule: object, trigger: object) -> str:
     """``ol-`` + first 8 hex of sha256(normalized rule + LF + normalized trigger)."""
     import hashlib
-
     payload = normalize_text(rule) + "\n" + normalize_text(trigger)
     return ID_RE + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:8]
-
-
 def source_hash(text: object) -> str:
     import hashlib
-
     normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     return "sha256:" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-
-
 def _tokens(text: str) -> list[str]:
     """Word tokens for shingling; punctuation stripped, no minimum length."""
     return re.findall(r"[a-z0-9]+", normalize_text(text))
-
-
 def shingles(text: object, size: int = SHINGLE_SIZE) -> set[tuple[str, ...]]:
     words = _tokens(str(text or ""))
     if len(words) < size:
         return {tuple(words)} if words else set()
     return {tuple(words[index : index + size]) for index in range(len(words) - size + 1)}
-
-
 def jaccard(left: set, right: set) -> float:
     union = left | right
     if not union:
         return 0.0
     return len(left & right) / len(union)
-
-
 def dedup_text(trigger: object, rule: object) -> str:
     """Normalized ``trigger + rule`` for 5-word shingling (REQ-6)."""
     return normalize_text(str(trigger or "")) + " " + normalize_text(str(rule or ""))
-
-
 def is_near_duplicate(left_trigger: object, left_rule: object, right_trigger: object, right_rule: object, *, threshold: float = SHINGLE_THRESHOLD) -> bool:
     left = shingles(dedup_text(left_trigger, left_rule))
     right = shingles(dedup_text(right_trigger, right_rule))
     return jaccard(left, right) >= threshold
-
-
 # ---------------------------------------------------------------------------
 # Minimal stdlib YAML (subset sufficient for frontmatter; PyYAML used if present)
 # ---------------------------------------------------------------------------
-
-
 def _stdlib_scalar(text: str) -> Any:
     text = text.strip()
     if not text:
@@ -142,8 +113,6 @@ def _stdlib_scalar(text: str) -> Any:
                 result[_stdlib_scalar(key.strip())] = _stdlib_scalar(value.strip())
         return result
     return text
-
-
 def _split_flow(text: str) -> list[str]:
     parts: list[str] = []
     depth = 0
@@ -171,13 +140,10 @@ def _split_flow(text: str) -> list[str]:
     if current:
         parts.append("".join(current))
     return parts
-
-
 def _stdlib_yaml(text: str) -> Any:
     """Small indentation-based YAML-subset parser (no external dependency)."""
     lines = [line.replace("\t", "    ") for line in text.split("\n")]
     pos = 0
-
     def parse_block(indent: int) -> Any:
         nonlocal pos
         # Determine list vs map vs scalar at this indent.
@@ -275,7 +241,6 @@ def _stdlib_yaml(text: str) -> Any:
         if mode == "map":
             return mapping
         return None
-
     def _has_child(indent: int, lines: list[str], pos: int) -> bool:
         for raw in lines[pos:]:
             stripped = raw.strip()
@@ -284,10 +249,7 @@ def _stdlib_yaml(text: str) -> Any:
             cur = len(raw) - len(raw.lstrip(" "))
             return cur >= indent
         return False
-
     return parse_block(0)
-
-
 def _is_key_value(text: str) -> bool:
     if ":" not in text:
         return False
@@ -298,8 +260,6 @@ def _is_key_value(text: str) -> bool:
     if key[0] in ("'", '"'):
         return True
     return not key.startswith(("http", "https"))
-
-
 def parse_yaml(text: str) -> Any:
     """Parse YAML; prefer PyYAML when available, else stdlib subset."""
     try:
@@ -313,13 +273,9 @@ def parse_yaml(text: str) -> Any:
             return _stdlib_yaml(text)
         except Exception:
             raise error
-
-
 # ---------------------------------------------------------------------------
 # Frontmatter
 # ---------------------------------------------------------------------------
-
-
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str, str]:
     """Return (fields, body, raw_frontmatter_text)."""
     raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
@@ -344,8 +300,6 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str, str]:
     if not isinstance(fields, dict):
         return {}, body, fm_text
     return fields, body, fm_text
-
-
 def emit_lesson(lesson: dict[str, Any], body: str = "") -> str:
     """Canonical markdown: ``---`` + JSON-scalar YAML + body."""
     lines = ["---"]
@@ -359,17 +313,11 @@ def emit_lesson(lesson: dict[str, Any], body: str = "") -> str:
     lines.append("---")
     body_text = (body or "").replace("\r\n", "\n").replace("\r", "\n").strip("\n")
     return "\n".join(lines) + "\n" + (body_text + "\n" if body_text else "")
-
-
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
-
-
 def _err(errors: list[str], category: str, field: str, message: str) -> None:
     errors.append(f"{category}: {field}: {message}")
-
-
 def _check_fenced_blocks(body: str, errors: list[str]) -> None:
     in_fence = False
     fence_len = 0
@@ -390,8 +338,6 @@ def _check_fenced_blocks(body: str, errors: list[str]) -> None:
             fence_len += 1
     if in_fence and fence_len > MAX_FENCED_BLOCK_LINES:
         _err(errors, "schema", "body", f"fenced code block exceeds {MAX_FENCED_BLOCK_LINES} lines")
-
-
 def _validate_string_list(value: object, field: str, errors: list[str]) -> None:
     if not isinstance(value, list):
         _err(errors, "schema", field, "must be a list")
@@ -399,8 +345,6 @@ def _validate_string_list(value: object, field: str, errors: list[str]) -> None:
     for item in value:
         if not isinstance(item, str):
             _err(errors, "schema", field, "entries must be strings")
-
-
 def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = True) -> list[str]:
     """Return category-prefixed error strings. Never echoes matched values."""
     errors: list[str] = []
@@ -506,14 +450,10 @@ def validate_lesson_dict(lesson: object, body: str = "", *, check_id: bool = Tru
         _err(errors, "schema", "body", f"exceeds {MAX_BODY_CHARS} chars")
     _check_fenced_blocks(body, errors)
     return errors
-
-
 def validate_lesson_text(text: str, *, check_id: bool = True) -> tuple[list[str], dict[str, Any], str]:
     fields, body, _raw = split_frontmatter(text)
     errors = validate_lesson_dict(fields, body, check_id=check_id)
     return errors, fields, body
-
-
 def validate_lesson_file(path: str | Path, *, check_id: bool = True) -> list[str]:
     """Validate one lesson markdown file. Returns category-prefixed errors, never values."""
     p = Path(path)

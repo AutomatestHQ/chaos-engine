@@ -1,37 +1,27 @@
 #!/usr/bin/env python3
 """Zero-LLM machine phase ledger under `.chaos-engine-state/` (#5623)."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
-
 class _LazyPattern:
     """Compile this pattern on first use so other rule groups stay unbuilt."""
-
     __slots__ = ("_pattern", "_flags", "_compiled")
-
     def __init__(self, pattern, flags=0):
         self._pattern = pattern
         self._flags = flags
         self._compiled = None
-
     def _get(self):
         compiled = self._compiled
         if compiled is None:
             compiled = re.compile(self._pattern, self._flags)
             self._compiled = compiled
         return compiled
-
     def __getattr__(self, name):
         return getattr(self._get(), name)
-
-
 import time
 from pathlib import Path
 from typing import Any
-
 SCHEMA_VERSION = 1
 LEDGER_RELATIVE = Path(".chaos-engine-state") / "phase-ledger.json"
 PHASES = (
@@ -43,8 +33,6 @@ PHASES = (
 )
 TRIAGE_VALUES = frozenset({"one-file", "one-module", "public-contract"})
 SESSION_ID_RE = _LazyPattern(r"^[A-Za-z0-9_.:-]{1,128}$")
-
-
 def project_root(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for candidate in (here, *here.parents):
@@ -55,27 +43,19 @@ def project_root(start: Path | None = None) -> Path:
         ):
             return candidate
     return here
-
-
 def ledger_path(project: Path | None = None) -> Path:
     return project_root(project) / LEDGER_RELATIVE
-
-
 def _empty_ledger() -> dict[str, Any]:
     return {
         "schemaVersion": SCHEMA_VERSION,
         "updatedAt": 0,
         "sessions": {},
     }
-
-
 LEDGER_NAME = ".chaos-engine-state/phase-ledger.json"
 LEDGER_CORRUPT = (
     f"{LEDGER_NAME} is corrupt. "
     "Remove the corrupt file so the harness can write a fresh one."
 )
-
-
 def corrupt_reason(project: Path | None = None) -> str | None:
     """Deny text when the ledger file exists but is not a JSON object.
 
@@ -93,8 +73,6 @@ def corrupt_reason(project: Path | None = None) -> str | None:
     if "sessions" in document and not isinstance(document.get("sessions"), dict):
         return LEDGER_CORRUPT
     return None
-
-
 def load_ledger(project: Path | None = None) -> dict[str, Any]:
     path = ledger_path(project)
     if not path.is_file() or corrupt_reason(project):
@@ -110,8 +88,6 @@ def load_ledger(project: Path | None = None) -> dict[str, Any]:
         document["sessions"] = {}
     document["schemaVersion"] = SCHEMA_VERSION
     return document
-
-
 def save_ledger(document: dict[str, Any], project: Path | None = None) -> Path:
     reason = corrupt_reason(project)
     if reason:
@@ -123,8 +99,6 @@ def save_ledger(document: dict[str, Any], project: Path | None = None) -> Path:
     document["updatedAt"] = int(time.time())
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
-
-
 def normalize_triage(value: str | None) -> str | None:
     if value is None:
         return None
@@ -140,8 +114,6 @@ def normalize_triage(value: str | None) -> str | None:
     }
     raw = aliases.get(raw, raw)
     return raw if raw in TRIAGE_VALUES else None
-
-
 def record_phase(
     session_id: str,
     phase: str,
@@ -188,8 +160,6 @@ def record_phase(
             sessions.pop(key, None)
     save_ledger(document, project)
     return entry
-
-
 def session_entry(session_id: str, project: Path | None = None) -> dict[str, Any]:
     document = load_ledger(project)
     sessions = document.get("sessions")
@@ -197,18 +167,12 @@ def session_entry(session_id: str, project: Path | None = None) -> dict[str, Any
         return {}
     entry = sessions.get(session_id)
     return entry if isinstance(entry, dict) else {}
-
-
 def session_triage(session_id: str, project: Path | None = None) -> str | None:
     entry = session_entry(session_id, project)
     return normalize_triage(entry.get("triage") if isinstance(entry, dict) else None)
-
-
 def research_required_for_triage(triage: str | None) -> bool:
     """Hard-to-reverse / public-contract triage auto-enforces research gate."""
     return normalize_triage(triage) == "public-contract"
-
-
 def doctor_phase_ledger_summary(project: Path | None = None) -> dict[str, Any]:
     """Bounded summary for doctor / Stop hooks (no secrets)."""
     document = load_ledger(project)
@@ -221,8 +185,6 @@ def doctor_phase_ledger_summary(project: Path | None = None) -> dict[str, Any]:
         "status": "healthy" if sessions else "absent",
         "updatedAt": document.get("updatedAt"),
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -253,7 +215,5 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print(json.dumps(doctor_phase_ledger_summary(args.project), sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

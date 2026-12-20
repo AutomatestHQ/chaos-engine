@@ -3,28 +3,19 @@
 One-time per-machine consent; default deny. Routed through REQ-4 redaction +
 REQ-7 dedup into outbox; never auto-pushed.
 """
-
 from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any
-
 CONSENT_ALLOW = "allow"
 CONSENT_DENY = "deny"
 DEFAULT_MAX_DRAFTS = 3
-
 EVIDENCE_SUMMARY = "Verified heuristic from a local Learning Session retro; proposed for hub review."
-
-
 def _consent_path(consent_path: Path | None) -> Path:
     if consent_path is not None:
         return Path(consent_path)
     from runtime import user_paths
-
     return user_paths.config_dir() / "org-hub-consent.json"
-
-
 def read_consent(consent_path: Path | None = None) -> str:
     """Default deny if missing or 'deny'."""
     path = _consent_path(consent_path)
@@ -46,8 +37,6 @@ def read_consent(consent_path: Path | None = None) -> str:
     if isinstance(value, str) and value.strip().lower() == CONSENT_ALLOW:
         return CONSENT_ALLOW
     return CONSENT_DENY
-
-
 def _note_text(item: Any) -> str:
     if isinstance(item, str):
         return item.strip()
@@ -57,22 +46,17 @@ def _note_text(item: Any) -> str:
             if isinstance(value, str) and value.strip():
                 return value.strip()
     return ""
-
-
 def _note_is_verified(item: Any) -> bool:
     """Verified heuristics/insights only; quarantined items are skipped."""
     if not isinstance(item, dict):
         return True
     try:
         from runtime import memory_provenance
-
         if "origin" in item or "trust" in item or "provenance" in item:
             return bool(memory_provenance.is_retrievable(item))
     except Exception:  # noqa: BLE001
         return True
     return True
-
-
 def _verified_heuristics(project: Path) -> list[str]:
     """Verified heuristics/insights from the local store."""
     path = Path(project) / ".chaos-engine-state" / "heuristics" / "index.json"
@@ -97,13 +81,9 @@ def _verified_heuristics(project: Path) -> list[str]:
         if text:
             out.append(text)
     return out
-
-
 def _build_draft(text: str, *, harness_version: str) -> dict[str, Any] | None:
     from datetime import date
-
     from runtime.org_lessons_parts.schema import lesson_id, source_hash
-
     cleaned = " ".join(text.split())
     if not cleaned:
         return None
@@ -131,8 +111,6 @@ def _build_draft(text: str, *, harness_version: str) -> dict[str, Any] | None:
         "created": date.today().isoformat(),
         "provenance": {"origin": "org-hub", "trust": "verified", "verifiedBy": "learning-session", "verifiedAt": date.today().isoformat()},
     }
-
-
 def draft_from_learning_session(
     project: Path,
     notes: list[Any],
@@ -153,7 +131,6 @@ def draft_from_learning_session(
     from runtime.org_lessons_parts.propose import _outbox_write, _quarantine
     from runtime.org_lessons_parts.redact import scan_lesson
     from runtime.org_lessons_parts.schema import emit_lesson, validate_lesson_dict
-
     hv = harness_version()
     candidates: list[str] = []
     for item in notes or []:
@@ -206,8 +183,6 @@ def draft_from_learning_session(
         created.append({"id": rid, "path": str(out), "status": "proposed"})
         seen_ids.add(rid)
     return created
-
-
 def _near_dup_existing(project: Path, draft: dict[str, Any]) -> bool:
     try:
         from runtime.org_lessons_parts.schema import is_near_duplicate
@@ -225,15 +200,12 @@ def _near_dup_existing(project: Path, draft: dict[str, Any]) -> bool:
         for path in root.rglob("*.md"):
             try:
                 from runtime.org_lessons_parts.schema import split_frontmatter
-
                 fields, _b, _f = split_frontmatter(path.read_text(encoding="utf-8"))
             except OSError:
                 continue
             if is_near_duplicate(draft.get("trigger"), draft.get("rule"), fields.get("trigger"), fields.get("rule")):
                 return True
     return False
-
-
 def _existing_ids(project: Path) -> set[str]:
     ids: set[str] = set()
     outbox = project / ".chaos-engine-state" / "org-hub" / "outbox"
@@ -242,7 +214,6 @@ def _existing_ids(project: Path) -> set[str]:
             ids.add(path.stem)
     try:
         from runtime import user_overlay
-
         org_lessons = user_overlay.project_overlay(project) / "org-lessons"
     except Exception:  # noqa: BLE001
         org_lessons = project / ".chaos-engine-user" / "org-lessons"

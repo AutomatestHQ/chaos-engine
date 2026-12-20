@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Multi-repo history consolidation preflight & bloat firewall (`tool.py git-consolidate-plan`, #712)."""
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -9,13 +8,9 @@ import subprocess  # nosec B404
 import sys
 from pathlib import Path
 from typing import Any
-
 from runtime import client_name_scrub
-
 DEFAULT_MAX_BLOB_BYTES = 1048576
 _SECRET_PAT = re.compile(r"(?:AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]+PRIVATE KEY-----)")
-
-
 def _scan_git_repo_objects(repo: Path, max_blob_bytes: int, denylist: tuple[str, ...]) -> tuple[list[dict[str, Any]], list[str]]:
     bloated: list[dict[str, Any]] = []
     secrets: list[str] = []
@@ -48,8 +43,6 @@ def _scan_git_repo_objects(repo: Path, max_blob_bytes: int, denylist: tuple[str,
         if _SECRET_PAT.search(txt) or (denylist and client_name_scrub.findings_in_text(txt, denylist, surface=p.name)):
             secrets.append(f"{repo.name}:{p.relative_to(repo).as_posix()}")
     return bloated, secrets
-
-
 def plan_consolidation(
     sources: list[Path],
     *,
@@ -79,7 +72,6 @@ def plan_consolidation(
             "filter_command": ["git", "filter-repo", "--to-subdirectory-filter", subdir],
             "issues_archive": f"{archive_dir}/{subdir}/issues.json",
         })
-
     reasons: list[str] = []
     if all_bloat:
         reasons.append(f"binary bloat > {max_blob_bytes} B detected ({len(all_bloat)} objects); quarantine to Releases/LFS before filter-repo")
@@ -87,7 +79,6 @@ def plan_consolidation(
         reasons.append(f"secret/client scan hits in source history ({len(all_secrets)} files)")
     if retire_sources and (not remote_verified or not confirm_token.strip()):
         reasons.append("retiring sources requires verified remote restore proof and explicit --confirm-token")
-
     code = 2 if reasons else 0
     return code, {
         "status": "FAIL" if reasons else "PASS",
@@ -96,8 +87,6 @@ def plan_consolidation(
         "secret_hits": all_secrets,
         "steps": plan_steps,
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tool.py git-consolidate-plan", description=__doc__)
     p.add_argument("--source", type=Path, action="append", required=True)
@@ -120,7 +109,5 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(json.dumps(res, indent=2))
     return code
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 ESSENTIAL_SUBAGENT_PILLARS = (
     "Essential Pillars: caveman=ultra; ponytail=ultra; radio silence "
     "(Off only: stop caveman, stop ponytail, verbose mode, stop radio silence, "
@@ -14,7 +13,6 @@ ESSENTIAL_SUBAGENT_PILLARS = (
 )
 _ESSENTIAL_SUBAGENT_PILLARS_JSON = json.dumps(ESSENTIAL_SUBAGENT_PILLARS)[1:-1]
 COMPANION_INHERIT = ESSENTIAL_SUBAGENT_PILLARS
-
 _REQUIRED_PILLAR_TOKENS = (
     "caveman=ultra",
     "ponytail=ultra",
@@ -32,8 +30,6 @@ _OFF_CATALOG_RE = re.compile(
     r"off(?:\s+only)?:\s*stop caveman,\s*stop ponytail[^.\n)]*",
     re.IGNORECASE,
 )
-
-
 _COMPANION_OFF = (
     "stop caveman",
     "stop ponytail",
@@ -43,8 +39,6 @@ _COMPANION_OFF = (
 )
 _PLAN_STEP_NAME = ".chaos-engine-state/delegation-plan-step.json"
 _LEGIT_ESCALATION = frozenset({"escalated-after-fail", "complex-scope"})
-
-
 def companion_flags_denied(text: str) -> str | None:
     """Subagent prompts and briefs keep all 5 pillars and reject unrequested opt-outs.
 
@@ -64,8 +58,6 @@ def companion_flags_denied(text: str) -> str | None:
         "delegation ladder: subagent dispatch missing essential pillars "
         f"({', '.join(missing)}). {_INLINE_PILLAR_REMEDIATION}"
     )
-
-
 def audit_writer_tier(receipt: dict, tool_input: object = None) -> str | None:
     """Block a top writer tier that was not escalated. Legitimate reasons pass."""
     reason = str(receipt.get("escalation_reason") or "")
@@ -85,8 +77,6 @@ def audit_writer_tier(receipt: dict, tool_input: object = None) -> str | None:
             "Escalate only after failure or for complex scope."
         )
     return None
-
-
 def _requested_writer_tier(tool_input: object) -> str:
     if not isinstance(tool_input, dict):
         return ""
@@ -107,34 +97,22 @@ def _requested_writer_tier(tool_input: object) -> str:
     if re.search(r"(^|[^a-z])low([^a-z]|$)", text):
         return "low"
     return ""
-
-
 def _routing():
     return _load_runtime("runtime/model_routing.py")
-
-
 def _autoseed():
     return _load_runtime("runtime/plan_autoseed.py")
-
-
 def _plan_model():
     return _load_runtime("runtime/plan_model.py")
-
-
 def _plan_task(root: Path | None = None, session_id: str = "") -> str:
     try:
         return _autoseed().resolve_active_plan(root, session_id=session_id)
     except Exception:
         task = os.environ.get("CHAOS_ENGINE_PLAN_TASK", "").strip()
         return task if (task and re.fullmatch(r"[A-Za-z0-9_.-]{1,96}", task)) else "session"
-
-
 def _step_id(role: str, target: str) -> str:
     slug = re.sub(r"[^A-Za-z0-9]", "", role)[:16] or "writer"
     digest = hashlib.sha256(f"{role}\n{target}".encode()).hexdigest()[:10]
     return f"dlg-{slug}-{digest}"
-
-
 def _role_target(tool_input: object, receipt: dict | None, kind: str) -> tuple[str, str]:
     role = _subagent_type(tool_input) or kind or "writer"
     target = ""
@@ -147,8 +125,6 @@ def _role_target(tool_input: object, receipt: dict | None, kind: str) -> tuple[s
     if not target and receipt is not None:
         target = Path(str(receipt.get("brief") or "")).name or str(receipt.get("why") or "task")
     return role[:40] or "writer", (target or "task")[:80]
-
-
 def _state_dir_dg(root: Path) -> Path:
     if (root / ".chaos-engine").is_dir():
         return root / ".chaos-engine-state"
@@ -162,17 +138,11 @@ def _state_dir_dg(root: Path) -> Path:
         return _plan_model()._state_dir_for(root)
     except Exception:
         return root / ".chaos-engine-state"
-
-
 def _plan_step_path(root: Path) -> Path:
     return _state_dir_dg(root) / "delegation-plan-step.json"
-
-
 def _call_step_path(root: Path, call_id: str) -> Path | None:
     clean = re.sub(r"[^A-Za-z0-9_.:-]", "", str(call_id or "").strip())[:80]
     return (_state_dir_dg(root) / "delegation-steps" / f"{clean}.json") if clean else None
-
-
 def _delegation_scope_token(root: Path, session_id: str = "", terminal_key: str = "") -> str:
     try:
         pm = _plan_model()
@@ -183,13 +153,9 @@ def _delegation_scope_token(root: Path, session_id: str = "", terminal_key: str 
     if not sid and not tkey:
         return ""
     return hashlib.sha256(f"{sid}\n{tkey}".encode("utf-8")).hexdigest()[:12]
-
-
 def _scope_step_path(root: Path, session_id: str = "", terminal_key: str = "") -> Path | None:
     tok = _delegation_scope_token(root, session_id=session_id, terminal_key=terminal_key)
     return (_state_dir_dg(root) / "delegation-steps" / f"scope-{tok}.json") if tok else None
-
-
 def _delegation_doc_matches(path: Path, *, session_id: str = "", terminal_key: str = "") -> bool:
     try:
         sid = _plan_model().unwrap_session_id(session_id) if session_id else ""
@@ -211,8 +177,6 @@ def _delegation_doc_matches(path: Path, *, session_id: str = "", terminal_key: s
     if tkey and dtkey and dtkey != tkey:
         return False
     return not (sid and not dsid and tkey and not dtkey)
-
-
 def has_open_delegation_step(root: Path, *, call_id: str = "", session_id: str = "", terminal_key: str = "") -> bool:
     cpath = _call_step_path(root, call_id)
     if cpath is not None and cpath.is_file():
@@ -231,8 +195,6 @@ def has_open_delegation_step(root: Path, *, call_id: str = "", session_id: str =
             return True
     sdir = _state_dir_dg(root) / "delegation-steps"
     return bool(sdir.is_dir() and any(_delegation_doc_matches(p, session_id=session_id, terminal_key=tkey) for p in sdir.glob("*.json")))
-
-
 def _remember_step(root: Path, step_id: str, task: str, *, call_id: str = "", session_id: str = "", terminal_key: str = "") -> None:
     tkey = str(terminal_key or "").strip()
     if not tkey:
@@ -263,8 +225,6 @@ def _remember_step(root: Path, step_id: str, task: str, *, call_id: str = "", se
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body, encoding="utf-8")
-
-
 def _close_delegation(cwd: Path, status: str, *, call_id: str = "", session_id: str = "", terminal_key: str = "") -> None:
     root = project_root(cwd)
     tkey = str(terminal_key or "").strip()
@@ -321,20 +281,14 @@ def _close_delegation(cwd: Path, status: str, *, call_id: str = "", session_id: 
                 p.unlink(missing_ok=True)
             except OSError:
                 pass
-
-
 def _read_step_id(path: Path) -> str:
     try:
         return str(json.loads(path.read_text(encoding="utf-8")).get("step") or "") if path.is_file() else ""
     except (OSError, json.JSONDecodeError):
         return ""
-
-
 def note_subagent_stop(cwd: Path, *, failed: bool = False, call_id: str = "", session_id: str = "", terminal_key: str = "") -> None:
     """SubagentStop: mark the open delegation step done or failed."""
     _close_delegation(cwd, "failed" if failed else "done", call_id=call_id, session_id=session_id, terminal_key=terminal_key)
-
-
 def _open_named(root: Path, step_id: str, role: str, target: str, *, session_id: str = "", call_id: str = "") -> None:
     autoseed, model = _autoseed(), _plan_model()
     sid = model.unwrap_session_id(session_id) if hasattr(model, "unwrap_session_id") else session_id
@@ -360,8 +314,6 @@ def _open_named(root: Path, step_id: str, role: str, target: str, *, session_id:
     finally:
         if scoped:
             os.environ.pop("CHAOS_ENGINE_TASKS_DIR", None)
-
-
 def _maybe_open_subagent_step(tool_input: object, cwd: Path, default_kind: str, *, session_id: str = "", call_id: str = "") -> None:
     root = project_root(cwd)
     st = _state_dir_dg(root)
@@ -380,8 +332,6 @@ def _maybe_open_subagent_step(tool_input: object, cwd: Path, default_kind: str, 
         _open_named(root, _step_id(role, target), role, target, session_id=session_id, call_id=call_id)
     except Exception:
         pass
-
-
 def _is_brief_candidate_path(path: Path, raw: str, receipts: list[dict]) -> bool:
     if any(_brief_path(raw, receipt) for receipt in receipts) or _brief_path(raw, None):
         return True
@@ -391,8 +341,6 @@ def _is_brief_candidate_path(path: Path, raw: str, receipts: list[dict]) -> bool
         part in {"docs", "skills", "references", "companions", "harness", "tests"}
         for part in path.parts
     )
-
-
 def _referenced_brief_paths(
     tool_input: object,
     commands: tuple[str, ...],
@@ -438,8 +386,6 @@ def _referenced_brief_paths(
                 seen.add(resolved)
                 found.append(path)
     return found
-
-
 def _subagent_pillars_denial(
     tool_input: object,
     commands: tuple[str, ...],
@@ -465,8 +411,6 @@ def _subagent_pillars_denial(
         return None
     corpus = _dispatch_corpus(tool_input, commands)
     return companion_flags_denied(corpus)
-
-
 def _writer_allow(kind: str, tool_input: object, commands: tuple[str, ...], cwd: Path, receipts: list[dict], *, session_id: str = "", call_id: str = "") -> str | None:
     if kind not in {"host-writer", "free-writer"}:
         return None
@@ -480,8 +424,6 @@ def _writer_allow(kind: str, tool_input: object, commands: tuple[str, ...], cwd:
     step_id = str((receipt or {}).get("plan_step") or "") or _step_id(role, target)
     _open_named(project_root(cwd), step_id, role, target, session_id=session_id, call_id=call_id)
     return None
-
-
 def stamp_companion_inheritance(text: str, cwd: Path | None = None) -> str:
     """Append the always-on 5-pillar clause when a subagent brief lacks any pillar."""
     folded = text.casefold()
@@ -489,8 +431,6 @@ def stamp_companion_inheritance(text: str, cwd: Path | None = None) -> str:
         return text
     pillars = _rewrite_cli_dg(ESSENTIAL_SUBAGENT_PILLARS, cwd)
     return text.rstrip() + "\n\n" + pillars + "\n"
-
-
 def _stamp_companion_brief_path(path: Path, cwd: Path | None = None) -> None:
     if not path.is_file():
         return
@@ -501,15 +441,11 @@ def _stamp_companion_brief_path(path: Path, cwd: Path | None = None) -> None:
     stamped = stamp_companion_inheritance(body, cwd=cwd)
     if stamped != body:
         path.write_text(stamped, encoding="utf-8")
-
-
 def _stamp_companion_brief(receipt: dict) -> None:
     raw = str(receipt.get("brief") or "").strip()
     if not raw:
         return
     _stamp_companion_brief_path(Path(raw))
-
-
 def writer_block(
     tool_name: str,
     tool_input: object,
@@ -591,8 +527,6 @@ def writer_block(
     if kind == "free-writer" and (problem := _free_problem(receipt, "\n".join(commands) or _blob(tool_input))):
         return problem
     return _writer_allow(kind, tool_input, commands, cwd, [receipt], session_id=session_id, call_id=call_id)
-
-
 def _load_runtime(relative: str):
     base = Path(__file__).resolve().parents[1]
     path = base / relative
@@ -603,8 +537,6 @@ def _load_runtime(relative: str):
                 path = candidate
                 break
     return _ce_load_module("ce_" + relative.replace("/", "_").removesuffix(".py"), path)
-
-
 def _payload_from_args(args: argparse.Namespace, root: Path) -> dict:
     brief_text = ""
     brief = ""
@@ -674,12 +606,8 @@ def _payload_from_args(args: argparse.Namespace, root: Path) -> dict:
     if plan.get("taken"):
         payload["raise_stop"] = bool(plan.get("stop_for_yes"))
     return payload
-
-
 def outcomes_path(root: Path) -> Path:
     return _state_dir_dg(root) / "delegation-outcomes.jsonl"
-
-
 def load_outcome_rows(root: Path) -> list[dict]:
     path = outcomes_path(root)
     try:
@@ -697,8 +625,6 @@ def load_outcome_rows(root: Path) -> list[dict]:
         if isinstance(row, dict):
             rows.append(row)
     return rows
-
-
 def _receipt_for_outcome(root: Path, *, session_id: str = "") -> tuple[dict | None, str]:
     if session_id:
         if not _safe_session_key(session_id):
@@ -725,8 +651,6 @@ def _receipt_for_outcome(root: Path, *, session_id: str = "") -> tuple[dict | No
                 if scoped:
                     break
     return None, "receipt is older than TTL" if expired else "no receipt"
-
-
 def resolve_prior(root: Path, prior: str) -> tuple[str, str | None]:
     """Map outcome:N to that ledger row. Any other prior text is kept."""
     match = _PRIOR_OUTCOME.fullmatch(prior.strip())
@@ -739,20 +663,14 @@ def resolve_prior(root: Path, prior: str) -> tuple[str, str | None]:
     row = rows[index - 1]
     resolved = f"outcome:{index} verdict={row.get('verdict')} rung={row.get('rung')}"
     return resolved[:_FREE_TEXT_LIMIT], None
-
-
 def _bounded_text(value: str, label: str) -> str | None:
     if len(value) > _FREE_TEXT_LIMIT:
         return f"{label} is longer than {_FREE_TEXT_LIMIT} characters"
     return None
-
-
 def _brief_sha256(brief: str) -> str:
     path = Path(brief)
     data = path.read_bytes()
     return hashlib.sha256(data).hexdigest()
-
-
 def _eval_suite():
     """Load pass^k and flakiness from the harness eval suite. Do not copy the math."""
     here = Path(__file__).resolve()
@@ -766,15 +684,11 @@ def _eval_suite():
         )
     module = _ce_load_module("chaos_engine_harness_eval_suite", path)
     return module
-
-
 def _format_metric(value: float) -> str:
     number = float(value)
     if number.is_integer():
         return str(int(number))
     return str(number)
-
-
 def qualify_report(rows: list[dict], task_class: str) -> str:
     """A set qualifies at three matches on one brief hash, with no env-broken row."""
     selected = [
@@ -808,8 +722,6 @@ def qualify_report(rows: list[dict], task_class: str) -> str:
     lines.append(f"pass_pow_k={_format_metric(pass_pow)}")
     lines.append(f"flakiness={_format_metric(flake)}")
     return "\n".join(lines)
-
-
 def _summary_text(rows: list[dict]) -> str:
     groups: dict[tuple[str, str, bool], int] = {}
     verdicts: dict[str, int] = {}
@@ -829,8 +741,6 @@ def _summary_text(rows: list[dict]) -> str:
     else:
         lines.append(f"tokens: {sum(int(row['tokens']) for row in rows)}")
     return "\n".join(lines)
-
-
 def outcome(args: argparse.Namespace) -> int:
     root = project_root(Path(args.root).resolve())
     if args.summary:
@@ -936,8 +846,6 @@ def outcome(args: argparse.Namespace) -> int:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(path.as_posix())
     return 0
-
-
 def record(args: argparse.Namespace) -> int:
     root = project_root(Path(args.root).resolve())
     prior, prior_problem = resolve_prior(root, str(args.prior or ""))
@@ -973,8 +881,6 @@ def record(args: argparse.Namespace) -> int:
         _open_named(root, str(payload["plan_step"]), role, target[:80], session_id=sid)
     print(path.as_posix())
     return 0
-
-
 def write_direct_receipt(root: Path, *, why: str = "single-mode direct edit", session_id: str = "") -> Path:
     """Atomically write a canonical ``rung=direct`` receipt via ``validate()``."""
     resolved_root = project_root(Path(root).resolve())
@@ -1000,15 +906,11 @@ def write_direct_receipt(root: Path, *, why: str = "single-mode direct edit", se
     _atomic_write_text(path, text)
     _atomic_write_text(delegate_receipt_path(resolved_root, "direct", session_id), text)
     return path
-
-
 def _mode_command(args: argparse.Namespace) -> int:
     sid = str(getattr(args, "session_id", "") or "").strip() or _env_session_id()
     target = set_execution_mode(Path(args.root).resolve(), args.value, session_id=sid)
     print(target.as_posix())
     return 0
-
-
 _LINT_HEADING = "no heading containing don't, traps, or known failure"
 _LINT_EXPECT = "fenced command with no expect, should see, or exit 0 within the next 3 lines"
 _LINT_BACKGROUND = (
@@ -1021,8 +923,6 @@ _SERVER_MENTION = re.compile(r"\bserve\b|dev server|\bwatch\b|npm start", re.IGN
 _EXPECT_NEAR = re.compile(r"expect|should see|exit 0", re.IGNORECASE)
 _VERIFY_HEADING = re.compile(r"^#{1,6}\s+.*verify-before-done\b", re.IGNORECASE)
 _NAMED_COMMAND = re.compile(r"`[^`\n]+`")
-
-
 def lint_brief_warnings(text: str) -> list[str]:
     """Advisory brief checks. None of these change brief_ok."""
     warnings: list[str] = []
@@ -1039,8 +939,6 @@ def lint_brief_warnings(text: str) -> list[str]:
     if not _verify_block_names_command(text):
         warnings.append(_LINT_VERIFY)
     return warnings
-
-
 def _verify_block_names_command(text: str) -> bool:
     lines = text.splitlines()
     start = None
@@ -1056,8 +954,6 @@ def _verify_block_names_command(text: str) -> bool:
             break
         body.append(line)
     return _NAMED_COMMAND.search("\n".join(body)) is not None
-
-
 def lint_brief(args: argparse.Namespace) -> int:
     path = Path(args.path)
     try:
@@ -1068,8 +964,6 @@ def lint_brief(args: argparse.Namespace) -> int:
     for warning in lint_brief_warnings(text):
         print(warning)
     return 0
-
-
 def qualify(args: argparse.Namespace) -> int:
     root = project_root(Path(args.root).resolve())
     task_class = str(args.task_class or "").strip()
@@ -1078,8 +972,6 @@ def qualify(args: argparse.Namespace) -> int:
         return 2
     print(qualify_report(load_outcome_rows(root), task_class))
     return 0
-
-
 def _record_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser("record")
     parser.add_argument("--rung", required=True, choices=RUNGS)
@@ -1101,8 +993,6 @@ def _record_parser(sub: argparse._SubParsersAction) -> None:
     parser.add_argument("--task-class", dest="task_class", default="")
     parser.add_argument("--session-id", dest="session_id", default="")
     parser.add_argument("--root", default=".")
-
-
 def _outcome_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser("outcome")
     parser.add_argument("--task", default="")
@@ -1121,27 +1011,19 @@ def _outcome_parser(sub: argparse._SubParsersAction) -> None:
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--session-id", dest="session_id", default="")
     parser.add_argument("--root", default=".")
-
-
 def _lint_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser("lint-brief")
     parser.add_argument("path")
-
-
 def _qualify_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser("qualify")
     parser.add_argument("--task-class", dest="task_class", default="")
     parser.add_argument("--session-id", dest="session_id", default="")
     parser.add_argument("--root", default=".")
-
-
 def _mode_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser("mode")
     parser.add_argument("value", choices=("single", "orchestrated", "orchestrate-only"))
     parser.add_argument("--session-id", dest="session_id", default="")
     parser.add_argument("--root", default=".")
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Record a delegation-ladder receipt")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1151,8 +1033,6 @@ def _parser() -> argparse.ArgumentParser:
     _lint_parser(sub)
     _mode_parser(sub)
     return parser
-
-
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "outcome":
@@ -1164,7 +1044,5 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "mode":
         return _mode_command(args)
     return record(args)
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

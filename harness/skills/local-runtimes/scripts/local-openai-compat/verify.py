@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Smoke-test tool calls, benchmark gate, and local-runtime verification. Stdlib only."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -13,19 +11,14 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
-
 try:
     from .kv_probe import is_loopback_http_url
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from kv_probe import is_loopback_http_url
-
-
 # ---------------------------------------------------------------------------
 # Tool-call smoke test
 # ---------------------------------------------------------------------------
-
-
 def _chat_completions_url(base_url: str) -> str:
     """Build a chat completions URL from a base URL.
 
@@ -36,8 +29,6 @@ def _chat_completions_url(base_url: str) -> str:
     if url.endswith("/v1"):
         return url + "/chat/completions"
     return url + "/v1/chat/completions"
-
-
 TOOL_CALL_PAYLOAD = {
     "model": "default",
     "messages": [{"role": "user", "content": "echo ok"}],
@@ -55,8 +46,6 @@ TOOL_CALL_PAYLOAD = {
     ],
     "temperature": 0,
 }
-
-
 def has_valid_tool_call(payload: dict) -> bool:
     """Return True when *payload* contains at least one non-empty tool_calls array."""
     for msg in payload.get("choices") or []:
@@ -71,8 +60,6 @@ def has_valid_tool_call(payload: dict) -> bool:
             if isinstance(tc, list) and len(tc) > 0:
                 return True
     return False
-
-
 def probe_models(base_url: str, timeout: float = 2.0) -> bool:
     """Check GET ``/v1/models`` on loopback (disabled proxies).
 
@@ -81,7 +68,6 @@ def probe_models(base_url: str, timeout: float = 2.0) -> bool:
     """
     if not is_loopback_http_url(base_url):
         return False
-
     url = base_url.rstrip("/") + "/v1/models"
     req = urllib.request.Request(
         url,
@@ -95,8 +81,6 @@ def probe_models(base_url: str, timeout: float = 2.0) -> bool:
         return isinstance(body, dict) and bool(body.get("data"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
         return False
-
-
 def run_tool_call_smoke(
     base_url: str,
     model: str,
@@ -110,11 +94,9 @@ def run_tool_call_smoke(
     """
     if not is_loopback_http_url(base_url):
         return {"ok": False, "usable": False, "reason": "non-loopback URL refused"}
-
     url = _chat_completions_url(base_url)
     payload = TOOL_CALL_PAYLOAD.copy()
     payload["model"] = model
-
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -125,34 +107,27 @@ def run_tool_call_smoke(
         },
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
     try:
         with opener.open(req, timeout=timeout) as resp:
             body = json.loads(resp.read(262144).decode("utf-8", errors="replace"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError) as exc:
         return {"ok": False, "usable": False, "reason": f"request failed: {exc}"}
-
     if not isinstance(body, dict):
         return {"ok": False, "usable": False, "reason": "non-object response"}
-
     tool_ok = has_valid_tool_call(body)
     content_choices = [
         c for c in body.get("choices", [])
         if isinstance(c, dict) and (c.get("message", {}).get("content") or c.get("delta", {}).get("content"))
     ]
-
     return {
         "ok": tool_ok,
         "usable": tool_ok,
         "reason": "tool_call_present" if tool_ok else "no_tool_call",
         "has_content_only": len(content_choices) > 0 and not tool_ok,
     }
-
-
 # ---------------------------------------------------------------------------
 # Benchmark helpers
 # ---------------------------------------------------------------------------
-
 def evaluate_benchmark(
     prompt_tps: float,
     gen_tps: float,
@@ -172,22 +147,16 @@ def evaluate_benchmark(
         "context": 32768,
         "recommendation": "" if passed else fallback,
     }
-
-
 def validate_benchmark_receipt(receipt: dict) -> None:
     """Raise ``ValueError`` when required keys are missing or invalid."""
     required = ("schema", "status", "prompt_tps", "gen_tps", "min_gen_tps", "tool_call_ok", "context", "recommendation")
     for key in required:
         if key not in receipt:
             raise ValueError(f"missing required benchmark receipt key: {key}")
-
     if receipt["schema"] != "ce-local-benchmark.v1":
         raise ValueError(f"unexpected schema: {receipt['schema']}")
-
     if receipt["status"] not in ("PASS", "FAIL"):
         raise ValueError(f"invalid status: {receipt['status']}")
-
-
 def run_benchmark(
     base_url: str,
     model: str,
@@ -206,20 +175,16 @@ def run_benchmark(
     """
     if not is_loopback_http_url(base_url):
         return evaluate_benchmark(0, 0, min_gen_tps=min_gen_tps, fallback="non-loopback URL")
-
     url = _chat_completions_url(base_url)
-
     coding_prompt = (
         "Write a Python function that computes the nth Fibonacci number iteratively."
     )
-
     payload = {
         "model": model,
         "messages": [{"role": "user", "content": coding_prompt}],
         "max_tokens": 256,
         "temperature": 0,
     }
-
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -230,7 +195,6 @@ def run_benchmark(
         },
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
     start = time.time()
     try:
         with opener.open(req, timeout=timeout) as resp:
@@ -239,19 +203,15 @@ def run_benchmark(
             body = json.loads(raw.decode("utf-8", errors="replace"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError) as exc:
         return evaluate_benchmark(0, 0, fallback=f"benchmark request failed: {exc}")
-
     if not isinstance(body, dict):
         return evaluate_benchmark(0, 0, min_gen_tps=min_gen_tps, fallback="non-object response")
-
     # Check timings and usage first, falling back to elapsed estimates.
     timings = body.get("timings") or {}
     usage = body.get("usage") or {}
-
     prompt_per_second = timings.get("prompt_per_second")
     predicted_per_second = timings.get("predicted_per_second")
     prompt_tokens = usage.get("prompt_tokens")
     completion_tokens = usage.get("completion_tokens")
-
     if prompt_per_second is not None and predicted_per_second is not None:
         prompt_tps = float(prompt_per_second)
         gen_tps = float(predicted_per_second)
@@ -267,22 +227,17 @@ def run_benchmark(
                 msg = choice.get("message", {})
                 content = msg.get("content", "") if isinstance(msg, dict) else ""
                 gen_tokens += len(content) // 4
-
         prompt_tps = prompt_len / elapsed if elapsed > 0 else 0
         gen_tps = gen_tokens / elapsed if elapsed > 0 else 0
-
     receipt = evaluate_benchmark(prompt_tps, gen_tps, min_gen_tps=min_gen_tps)
     receipt["tool_call_ok"] = has_valid_tool_call(body)
     receipt["context"] = context
     if prompt_tokens is not None:
         receipt["context"] = int(prompt_tokens)
     return receipt
-
-
 # ---------------------------------------------------------------------------
 # Offline fixture support
 # ---------------------------------------------------------------------------
-
 def _load_offline_fixture(path: Path | None) -> dict[str, Any] | None:
     """Load an offline unit-test fixture JSON. Returns None when absent."""
     if path is None or not path.is_file():
@@ -291,12 +246,9 @@ def _load_offline_fixture(path: Path | None) -> dict[str, Any] | None:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-
-
 # ---------------------------------------------------------------------------
 # Main verify entrypoint
 # ---------------------------------------------------------------------------
-
 def run_verify(
     base_url: str,
     model: str,
@@ -311,7 +263,6 @@ def run_verify(
     if receipt_path is None:
         xdg_state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
         receipt_path = Path(xdg_state) / "chaos-engine" / "local-runtime-verify.json"
-
     fixture = _load_offline_fixture(no_network_fixture)
     if fixture:
         # Use offline fixture data directly.
@@ -324,13 +275,10 @@ def run_verify(
     else:
         # Probe check via probe_models.
         probe_ok = probe_models(base_url)
-
         # Tool-call smoke test.
         smoke_result = run_tool_call_smoke(base_url, model)
-
         # Benchmark.
         benchmark = run_benchmark(base_url, model)
-
         overall_status = "PASS" if (probe_ok and smoke_result["ok"] and benchmark.get("status") == "PASS") else "FAIL"
         receipt = {
             "schema": "ce-local-benchmark.v1",
@@ -349,7 +297,6 @@ def run_verify(
         receipt["min_gen_tps"] = benchmark.get("min_gen_tps", 10.0)
         receipt["context"] = benchmark.get("context", 32768)
         receipt["recommendation"] = benchmark.get("recommendation", "")
-
     # Validate receipt — strict for live runs, lenient for fixtures.
     if fixture:
         try:
@@ -358,17 +305,13 @@ def run_verify(
             pass  # fixture receipts may have extra or missing keys.
     else:
         validate_benchmark_receipt(receipt)
-
     # Ensure parent dir exists for writing.
     receipt_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     except OSError:
         pass
-
     return receipt
-
-
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -387,18 +330,14 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--context", type=int, default=32768,
                         help="Context length (default: 32768)")
     return parser.parse_args(argv)
-
-
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
-
     receipt = run_verify(
         args.base_url,
         args.model,
         receipt_path=args.receipt,
         no_network_fixture=args.no_network_fixture,
     )
-
     # When reading --no-network-fixture, validate the benchmark receipt.
     if args.no_network_fixture is not None:
         benchmark = receipt.get("benchmark")
@@ -407,26 +346,21 @@ def main(argv: list[str] | None = None) -> int:
                 validate_benchmark_receipt(benchmark)
             except ValueError:
                 pass  # fixture receipts may have extra keys.
-
     # Determine overall pass/fail.
     benchmark = receipt.get("benchmark", {})
     if isinstance(benchmark, dict):
         status = benchmark.get("status", "FAIL")
     else:
         status = "FAIL"
-
     tool_call = receipt.get("tool_call", {})
     if isinstance(tool_call, dict):
         tool_ok = tool_call.get("ok", False)
     else:
         tool_ok = False
-
     passed = status == "PASS" and tool_ok
-
     if args.receipt is None:
         xdg_state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
         args.receipt = Path(xdg_state) / "chaos-engine" / "local-runtime-verify.json"
-
     if passed:
         print(f"PASS {args.receipt}")
         return 0
@@ -443,7 +377,5 @@ def main(argv: list[str] | None = None) -> int:
         reason = "; ".join(reason_parts) or "unknown"
         print(f"FAIL {args.receipt} ({reason})")
         return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

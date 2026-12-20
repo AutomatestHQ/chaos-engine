@@ -9,15 +9,12 @@ plant is missed (vacuous / name-only / broken scan).
 
 Stdlib only. No project-specific banned stacks live here — pass them in.
 """
-
 from __future__ import annotations
-
 import argparse
 import re
 import sys
 import tempfile
 from pathlib import Path
-
 DEFAULT_SUFFIXES = frozenset(
     {
         ".py",
@@ -37,19 +34,13 @@ DEFAULT_SUFFIXES = frozenset(
         ".jsx",
     }
 )
-
-
 def planted_marker() -> str:
     """Build the planted needle at runtime (no credential-like string literal)."""
     return "_".join(("planted", "banned", "marker", "xyz"))
-
-
 def token_pattern(token: str) -> re.Pattern[str]:
     """Word-boundary regex for one banned token (case-insensitive)."""
     escaped = re.escape(token)
     return re.compile(rf"(?<![A-Za-z0-9_]){escaped}(?![A-Za-z0-9_])", re.IGNORECASE)
-
-
 def scan_file(path: Path, tokens: list[str]) -> list[str]:
     """Return finding strings for banned tokens found in file content."""
     try:
@@ -61,8 +52,6 @@ def scan_file(path: Path, tokens: list[str]) -> list[str]:
         if token_pattern(token).search(text):
             hits.append(f"content-scan: banned token {token!r} in {path}")
     return hits
-
-
 def scan_roots(
     roots: list[Path],
     tokens: list[str],
@@ -84,8 +73,6 @@ def scan_roots(
                 continue
             findings.extend(scan_file(path, tokens))
     return findings
-
-
 def planted_self_test(token: str | None = None) -> int:
     """
     Plant a banned marker under a temp tree; require the content scan to see it.
@@ -111,8 +98,6 @@ def planted_self_test(token: str | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -141,7 +126,5 @@ def main(argv: list[str] | None = None) -> int:
     for line in findings:
         print(line)
     return 2 if findings else 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

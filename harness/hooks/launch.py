@@ -6,9 +6,7 @@ Host hook entries point here so a block returns only its reason, not an 11KB
 inline polyglot. Finds guard.py by walking parents (and CLAUDE_PROJECT_DIR /
 payload cwd), then runs it.
 """
-
 from __future__ import annotations
-
 import atexit
 import errno
 import json
@@ -17,7 +15,6 @@ import pathlib
 import re
 import sys
 import time
-
 def _ce_loader_mod():
     try:
         from hooks import _part_loader
@@ -35,14 +32,11 @@ def _ce_loader_mod():
                 sys.path.insert(0, _h)
             import _part_loader
             return _part_loader
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
     except ImportError:
         import importlib.util
-
         resolved = pathlib.Path(path).resolve()
         spec = importlib.util.spec_from_file_location(module_name, resolved)
         if spec is None or spec.loader is None:
@@ -60,12 +54,9 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
                 sys.modules.pop(spec.name, None)
             raise
         return mod
-
-
 HOOK_PAYLOAD_ENV = "CHAOS_ENGINE_HOOK_PAYLOAD"
 HOOK_PYTHON_POINTER = ".chaos-engine-state/hook-python"
 HOOK_PYTHON_FLOOR = (3, 14)
-
 _CWD_UNAVAILABLE_PREFIX = "repository working directory unavailable"
 CWD_UNAVAILABLE = (
     "repository working directory unavailable; restore the original mount or checkout, then retry"
@@ -79,7 +70,6 @@ GUARD_TEMPORARILY_UNAVAILABLE = (
 )
 GUARD_SYMLINK = "ChaosEngine guard is a symlink; refuse to avoid escape"
 PYTHON_UNAVAILABLE = "Python 3.14+ required for ChaosEngine hooks"
-
 _CANDS = (
     ".chaos-engine/hooks/guard.py",
     "plugins/chaos-engine/hooks/guard.py",
@@ -91,8 +81,6 @@ _E_CODES = {
     getattr(errno, "ESTALE", 116),
     getattr(errno, "ENOTCONN", 107),
 }
-
-
 _STOP_EVENT_NAMES = frozenset({"stop", "subagentstop", "agentstop", "afteragent"})
 _CWD_WARN_EXIT0_EVENTS = _STOP_EVENT_NAMES | frozenset({
     "sessionstart",
@@ -105,12 +93,8 @@ _CWD_WARN_EXIT0_EVENTS = _STOP_EVENT_NAMES | frozenset({
     "instructionsloaded",
     "postinvocation",
 })
-
-
 def _is_cwd_unavailable(message: str) -> bool:
     return str(message or "").startswith(_CWD_UNAVAILABLE_PREFIX)
-
-
 def _format_cwd_unavailable(cwd_hint: str = "", reason: str = "", project_dir: str = "") -> str:
     if not (cwd_hint or reason or project_dir):
         return CWD_UNAVAILABLE
@@ -118,8 +102,6 @@ def _format_cwd_unavailable(cwd_hint: str = "", reason: str = "", project_dir: s
     reason_label = reason or "unavailable"
     proj_label = project_dir or "<unset>"
     return f"{CWD_UNAVAILABLE} (cwd={cwd_label!r}, reason={reason_label}, project_dir={proj_label!r})"
-
-
 def _antigravity_deny_payload(message: str, event: str | None) -> dict[str, object]:
     ev = str(event or "").strip().casefold()
     if event == "PreInvocation":
@@ -134,8 +116,6 @@ def _antigravity_deny_payload(message: str, event: str | None) -> dict[str, obje
     if event in {"PostToolUse", "SessionStart", "PostInvocation"}:
         return {}
     return {"decision": "deny", "reason": message}
-
-
 def _payload_event_name(data: str | None) -> str:
     try:
         parsed = json.loads(data or "{}")
@@ -148,8 +128,6 @@ def _payload_event_name(data: str | None) -> str:
         if isinstance(val, str) and val.strip():
             return val.strip()
     return ""
-
-
 def deny(message: str, *, host: str | None = None, event: str | None = None) -> None:
     resolved_host = (host or os.environ.get("CHAOS_ENGINE_HOST", "")).strip().lower()
     resolved_event = event if event is not None else os.environ.get("CHAOS_ENGINE_HOOK_EVENT") or None
@@ -168,8 +146,6 @@ def deny(message: str, *, host: str | None = None, event: str | None = None) -> 
     print(message, file=sys.stderr)
     print(json.dumps({"decision": "block", "reason": message}))
     raise SystemExit(2)
-
-
 def _self_host_checkout(root: pathlib.Path) -> pathlib.Path | None:
     """Return ``root/harness/hooks/guard.py`` when `root` is a top-level chaosengine-harness checkout (#906)."""
     try:
@@ -179,8 +155,6 @@ def _self_host_checkout(root: pathlib.Path) -> pathlib.Path | None:
     except OSError:
         return None
     return None
-
-
 def locate(start: pathlib.Path):
     for root in (start, *start.parents):
         if (self_guard := _self_host_checkout(root)) is not None:
@@ -189,15 +163,11 @@ def locate(start: pathlib.Path):
             if (root / rel).is_file():
                 return root, root / rel
     return None
-
-
 def _errno_label(err: OSError) -> str:
     code = getattr(err, "errno", None)
     if code is None:
         return type(err).__name__
     return errno.errorcode.get(code, f"errno {code}")
-
-
 def _safe_probe_dir(candidate: pathlib.Path) -> tuple[bool, str]:
     try:
         if not candidate.exists():
@@ -209,8 +179,6 @@ def _safe_probe_dir(candidate: pathlib.Path) -> tuple[bool, str]:
         if error.errno in _E_CODES or error.errno == getattr(errno, "ENOTDIR", 20):
             return False, _errno_label(error)
         raise
-
-
 def _cwd_fallback_candidates(data: str | None) -> list[str]:
     candidates: list[str] = []
     for env_key in ("CLAUDE_PROJECT_DIR", "GEMINI_PROJECT_DIR"):
@@ -232,8 +200,6 @@ def _cwd_fallback_candidates(data: str | None) -> list[str]:
                     if isinstance(ws, str) and ws.strip():
                         candidates.append(ws.strip())
     return candidates
-
-
 def usable_cwd(
     data: str | None = None,
     *,
@@ -275,8 +241,6 @@ def usable_cwd(
         event=event,
     )
     raise AssertionError("unreachable")
-
-
 def read_payload(event: str | None) -> str | None:
     data = None
     src = os.environ.pop(HOOK_PAYLOAD_ENV, "")
@@ -291,8 +255,6 @@ def read_payload(event: str | None) -> str | None:
         except OSError:
             data = ""  # stdin unavailable; treat as empty payload
     return data
-
-
 def find_guard(data: str | None, *, host: str | None = None, event: str | None = None):
     try:
         found = locate(usable_cwd(data, host=host, event=event))
@@ -342,8 +304,6 @@ def find_guard(data: str | None, *, host: str | None = None, event: str | None =
                 pass
             return found, data
     return None, data
-
-
 def installing(start: pathlib.Path) -> bool:
     for root in (start, *start.parents):
         try:
@@ -356,8 +316,6 @@ def installing(start: pathlib.Path) -> bool:
         except OSError:
             pass  # transient FS errors while probing install markers
     return False
-
-
 def wait_budget_s() -> float:
     raw = os.environ.get("CHAOS_ENGINE_GUARD_WAIT_MS", "60000")
     try:
@@ -367,8 +325,6 @@ def wait_budget_s() -> float:
     if value != value:
         value = 60000.0
     return max(0.0, min(value, 600000.0)) / 1000.0
-
-
 def wait_for_guard(data: str | None, *, host: str | None = None, event: str | None = None):
     start = usable_cwd(data, host=host, event=event)
     if not installing(start):
@@ -402,15 +358,11 @@ def wait_for_guard(data: str | None, *, host: str | None = None, event: str | No
                 if found is not None:
                     break
     return found, data
-
-
 def _payload_tool_name(ev: dict) -> str:
     tool = ev.get("tool_name") or ev.get("toolName")
     if not tool and isinstance(ev.get("toolCall"), dict):
         tool = ev["toolCall"].get("name")
     return str(tool or "")
-
-
 def _payload_session_id(payload: dict) -> str:
     value = (
         payload.get("session_id")
@@ -420,8 +372,6 @@ def _payload_session_id(payload: dict) -> str:
         or ""
     )
     return str(value)
-
-
 def _payload_tool_call_id(payload: dict) -> str:
     value = (
         payload.get("tool_use_id")
@@ -432,10 +382,7 @@ def _payload_tool_call_id(payload: dict) -> str:
     if not value and isinstance(payload.get("toolCall"), dict):
         value = payload["toolCall"].get("id") or ""
     return str(value)
-
-
 _REGEX_META = frozenset(".^$*+?{}[]\\|()")
-
 def _tool_matches_policy(entries: list[str], tool: str) -> bool:
     folded = tool.casefold()
     regex_parts: list[str] = []
@@ -448,7 +395,6 @@ def _tool_matches_policy(entries: list[str], tool: str) -> bool:
     if not regex_parts:
         return False
     return bool(re.fullmatch("(?:" + "|".join(regex_parts) + ")", tool, re.I))
-
 def apply_matchers(
     path: pathlib.Path,
     data: str | None,
@@ -495,8 +441,6 @@ def apply_matchers(
         print("{}")
         raise SystemExit(0)
     return data
-
-
 def _preventive_allow() -> None:
     """Same allow JSON an unmatched PreToolUse already prints."""
     if os.environ.get("CHAOS_ENGINE_HOST", "").strip().lower() == "antigravity":
@@ -504,8 +448,6 @@ def _preventive_allow() -> None:
     else:
         print("{}")
     raise SystemExit(0)
-
-
 def _fast_budget_note(data: str, cwd: pathlib.Path) -> str | None:
     """None when the read budget or a missing module says not to fast-allow.
 
@@ -516,7 +458,6 @@ def _fast_budget_note(data: str, cwd: pathlib.Path) -> str | None:
     if not budget_path.is_file():
         return ""
     import importlib.util
-
     try:
         module = _ce_load_module("ce_fast_read_budget", budget_path)
         payload = json.loads(data)
@@ -532,8 +473,6 @@ def _fast_budget_note(data: str, cwd: pathlib.Path) -> str | None:
     if module.product_read_block_reason(session, tool_name, tool_input, root=project_dir):
         return None
     return module.product_read_post_note(session, tool_name, tool_input, root=project_dir)
-
-
 def _fast_handled(data: str | None, cwd: pathlib.Path) -> bool:
     """True when fast_path allows this Read before guard parts load (#554)."""
     if not data:
@@ -542,7 +481,6 @@ def _fast_handled(data: str | None, cwd: pathlib.Path) -> bool:
     if not path.is_file():
         return False
     import importlib.util
-
     try:
         mod = _ce_load_module("_ce_launch_fast_path", path)
     except (OSError, SyntaxError, ImportError):
@@ -555,11 +493,7 @@ def _fast_handled(data: str | None, cwd: pathlib.Path) -> bool:
         return False
     _fast_handled.note = note
     return True
-
-
 _HOOK_NOTE = {"done": False, "event": "", "started": 0.0}
-
-
 def note_hook_time() -> None:
     """Append one content-free timing line. A write error does not change the decision."""
     # User layer must not stamp a project checkout (coexistence: project wins).
@@ -578,11 +512,7 @@ def note_hook_time() -> None:
     if root is None:
         return
     record_hook_time(root, _HOOK_NOTE["event"] or "unknown", (time.perf_counter() - started) * 1000.0)
-
-
 _USER_PATHS_LAUNCH_MOD = None
-
-
 def _user_paths_launch():
     global _USER_PATHS_LAUNCH_MOD
     if _USER_PATHS_LAUNCH_MOD is not None:
@@ -602,8 +532,6 @@ def _user_paths_launch():
             except Exception:
                 continue
     return None
-
-
 def _workspace_state_dir(root: pathlib.Path) -> pathlib.Path:
     base = root if isinstance(root, pathlib.Path) else pathlib.Path(root)
     if (base / ".chaos-engine").is_dir() or (base / ".chaos-engine-state").is_dir():
@@ -615,8 +543,6 @@ def _workspace_state_dir(root: pathlib.Path) -> pathlib.Path:
         except Exception:
             pass
     return base / ".chaos-engine-state"
-
-
 def record_hook_time(root: pathlib.Path, event: str, elapsed_ms: float) -> None:
     path = _workspace_state_dir(root) / "hook-time.jsonl"
     line = json.dumps(
@@ -629,8 +555,6 @@ def record_hook_time(root: pathlib.Path, event: str, elapsed_ms: float) -> None:
             handle.write(line + "\n")
     except OSError:
         return
-
-
 def read_hook_time(root: pathlib.Path) -> dict[str, object]:
     """Sum the session hook counter. Missing file is zero, not an error."""
     path = _workspace_state_dir(root) / "hook-time.jsonl"
@@ -659,8 +583,6 @@ def read_hook_time(root: pathlib.Path) -> dict[str, object]:
         bucket["invocations"] += 1
         bucket["milliseconds"] += elapsed
     return {"invocations": count, "milliseconds": total_ms, "by_event": by_event}
-
-
 def _overlay_roots(path: pathlib.Path) -> list[str]:
     resolved = path.resolve()
     overlay = resolved.parents[1]
@@ -670,21 +592,14 @@ def _overlay_roots(path: pathlib.Path) -> list[str]:
         if (harness_dir / "runtime").is_dir():
             roots.append(str(harness_dir))
     return roots
-
-
 def _windows_hook_exit(argv: list[str], payload: bytes | None) -> int:
     """Windows cannot os.execv: the parent returns 0 and drops hook stdout."""
     import importlib.util
-
     sibling = pathlib.Path(__file__).resolve().with_name("win_hook.py")
     module = _ce_load_module("ce_win_hook", sibling)
     return int(module.run(argv, payload))
-
-
 def _is_windows_store_python_stub(candidate: str) -> bool:
     return "\\microsoft\\windowsapps\\" in candidate.replace("/", "\\").lower()
-
-
 def _safe_home() -> pathlib.Path | None:
     try:
         home = _ce_loader_mod().safe_home()
@@ -700,8 +615,6 @@ def _safe_home() -> pathlib.Path | None:
             if drive and hpath:
                 return pathlib.Path(drive + hpath)
         return None
-
-
 def _python_pointer_paths(base: pathlib.Path | None) -> list[pathlib.Path]:
     home = _safe_home()
     state_env = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
@@ -719,12 +632,9 @@ def _python_pointer_paths(base: pathlib.Path | None) -> list[pathlib.Path]:
     if local_app:
         ptrs.append(pathlib.Path(local_app) / "chaos-engine" / "state" / "hook-python")
     return ptrs
-
-
 def _candidate_pythons(base: pathlib.Path | None = None) -> list[str]:
     """Candidate Python 3.14+ interpreters across pointers and managed roots (#720)."""
     import shutil
-
     found: list[str] = []
     seen: set[str] = set()
     for ptr in _python_pointer_paths(base):
@@ -753,8 +663,6 @@ def _candidate_pythons(base: pathlib.Path | None = None) -> list[str]:
         if raw not in seen and not _is_windows_store_python_stub(raw) and pathlib.Path(raw).is_file():
             seen.add(raw); found.append(raw)
     return found
-
-
 def _usable_python_314(executable: str) -> bool:
     if not executable or _is_windows_store_python_stub(executable):
         return False
@@ -764,15 +672,10 @@ def _usable_python_314(executable: str) -> bool:
         return os.spawnv(os.P_WAIT, executable, [executable, "-c", "import sys;p=sys.executable.lower().replace('/','\\\\');raise SystemExit(1 if ('\\\\microsoft\\\\windowsapps\\\\' in p or sys.version_info<(3,14)) else 0)"]) == 0  # nosec B603
     except OSError:
         return False
-
-
 def _find_python_314(base: pathlib.Path | None = None) -> str | None:
     return next((c for c in _candidate_pythons(base) if _usable_python_314(c)), None)
-
-
 def _reexec_with_python(py: str, argv: list[str], data: str | None = None, extra_pythonpath: list[str] | tuple[str, ...] = ()) -> None:
     import tempfile
-
     if extra_pythonpath:
         parts = [i for i in os.environ.get("PYTHONPATH", "").split(os.pathsep) if i]
         for r in reversed(extra_pythonpath):
@@ -786,22 +689,17 @@ def _reexec_with_python(py: str, argv: list[str], data: str | None = None, extra
     if data is not None:
         tmp = tempfile.TemporaryFile(); tmp.write(data.encode("utf-8")); tmp.flush(); tmp.seek(0); os.dup2(tmp.fileno(), 0)
     os.execv(py, [py, *argv])  # nosec B606 - resolved managed python + fixed entrypoint
-
-
 def _safe_cwd() -> pathlib.Path | None:
     try:
         return pathlib.Path.cwd()
     except OSError:
         return None
-
-
 def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None, *, cwd: pathlib.Path | None = None) -> None:
     if os.environ.get("CE_HOOK_DAEMON") == "1" and data:
         daemon_path = path.with_name("hook_daemon.py")
         if daemon_path.is_file():
             try:
                 import importlib.util as _ilu
-
                 dmod = _ce_load_module("_ce_hook_daemon_launch", daemon_path)
                 res = dmod.dispatch_via_daemon(
                     data,
@@ -840,7 +738,6 @@ def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None, *, cwd: 
             sys.path.insert(0, r)
     if data is not None:
         import io
-
         sys.stdin = io.StringIO(data)
     try:
         main_globals = {"__name__": "__main__", "__file__": str(path), "__package__": None}
@@ -849,11 +746,8 @@ def run_guard(base: pathlib.Path, path: pathlib.Path, data: str | None, *, cwd: 
         if error.errno in _E_CODES:
             deny(_format_cwd_unavailable(reason=_errno_label(error)))
         raise
-
-
 def _overlay_module():
     import importlib.util
-
     here = pathlib.Path(__file__).resolve()
     overlay = here.parent.parent
     candidates = [
@@ -880,8 +774,6 @@ def _overlay_module():
         module = _ce_load_module("chaos_engine_worktree_overlay_launch", path)
         return module
     return None
-
-
 def seed_delegate_hooks_if_guard_missing(start: pathlib.Path) -> None:
     """Copy the primary guard when this checkout has none beside the launcher.
 
@@ -919,16 +811,11 @@ def seed_delegate_hooks_if_guard_missing(start: pathlib.Path) -> None:
         module.ensure_delegate_hooks(primary, session)
     except (OSError, RuntimeError):
         return
-
-
 _RUNTIME_MOD_CACHE: dict[str, object] = {}
-
-
 def _load_runtime_helper(module_name: str):
     if module_name in _RUNTIME_MOD_CACHE:
         return _RUNTIME_MOD_CACHE[module_name]
     import importlib.util
-
     here = pathlib.Path(__file__).resolve()
     candidates: list[pathlib.Path] = [here.parents[1] / "runtime" / f"{module_name}.py"]
     raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
@@ -960,8 +847,6 @@ def _load_runtime_helper(module_name: str):
             continue
     _RUNTIME_MOD_CACHE[module_name] = None
     return None
-
-
 def _hooks_kill_switched(host: str) -> str:
     if os.environ.get("CE_HOOKS_DISABLED", "").strip().lower() in {"1", "true", "yes", "on"}:
         return "env.CE_HOOKS_DISABLED"
@@ -975,8 +860,6 @@ def _hooks_kill_switched(host: str) -> str:
     if norm and (data_root / f"hooks.disabled.{norm}").is_file():
         return f"sentinel.hooks.disabled.{norm}"
     return ""
-
-
 def _resolve_and_export_identity(host: str, data: str | None, layer: str | None):
     si = _load_runtime_helper("session_identity")
     if si is None:
@@ -1004,8 +887,6 @@ def _resolve_and_export_identity(host: str, data: str | None, layer: str | None)
         )
         os.environ["CHAOS_ENGINE_EFFECTIVE_IDENTITY_POLICY"] = policy
     return res
-
-
 def append_hook_trace(host: str, data: str | None, event: str | None, resolved=None) -> None:
     """Append one content-free line when CE_HOOK_TRACE is a file path.
 
@@ -1032,11 +913,7 @@ def append_hook_trace(host: str, data: str | None, event: str | None, resolved=N
             handle.write(line)
     except OSError:
         return
-
-
 _HOST_ALIASES = {"agy": "antigravity"}
-
-
 def _launch_options(argv: list[str]) -> tuple[str, str | None, str | None]:
     if len(argv) < 2 or not re.fullmatch(r"[a-z0-9-]+", argv[1] or ""):
         deny("ChaosEngine launch.py requires host name (e.g. claude)")
@@ -1058,8 +935,6 @@ def _launch_options(argv: list[str]) -> tuple[str, str | None, str | None]:
     if layer is None:
         layer = os.environ.get("CHAOS_ENGINE_HOOK_LAYER", "project")
     return host, event, layer
-
-
 _HOST_HOOK_FILES = {
     "grok": pathlib.Path(".grok/hooks/lifecycle.json"),
     "claude": pathlib.Path(".claude/settings.json"),
@@ -1070,8 +945,6 @@ _HOST_HOOK_FILES = {
     "opencode": pathlib.Path(".opencode/plugins"),
     "antigravity": pathlib.Path(".agents/hooks.json"),
 }
-
-
 def _host_hook_roots(start: pathlib.Path, data: str | None) -> list[pathlib.Path]:
     """Candidate workspace roots for the user layer: payload cwd, workspaces, env hints, cwd."""
     roots: list[pathlib.Path] = list(_payload_cwd_roots(start, data))
@@ -1086,8 +959,6 @@ def _host_hook_roots(start: pathlib.Path, data: str | None) -> list[pathlib.Path
         if root not in unique:
             unique.append(root)
     return unique
-
-
 def _project_owns_host_hook(
     cwd: pathlib.Path,
     host: str,
@@ -1113,8 +984,6 @@ def _project_owns_host_hook(
             except OSError:
                 continue
     return False
-
-
 def _session_id(data: str | None) -> str:
     try:
         payload = json.loads(data or "{}")
@@ -1126,8 +995,6 @@ def _session_id(data: str | None) -> str:
     if isinstance(session, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", session):
         return session
     return ""
-
-
 def _payload_cwd_roots(start: pathlib.Path, data: str | None) -> list[pathlib.Path]:
     roots: list[pathlib.Path] = [start]
     try:
@@ -1144,8 +1011,6 @@ def _payload_cwd_roots(start: pathlib.Path, data: str | None) -> list[pathlib.Pa
                 if isinstance(ws, str) and ws.strip():
                     roots.append(pathlib.Path(ws))
     return roots
-
-
 def _project_root(start: pathlib.Path, data: str | None = None) -> pathlib.Path | None:
     for origin in _payload_cwd_roots(start, data):
         try:
@@ -1159,8 +1024,6 @@ def _project_root(start: pathlib.Path, data: str | None = None) -> pathlib.Path 
             except OSError:
                 continue
     return None
-
-
 def _note_project_layer(start: pathlib.Path, data: str | None) -> None:
     session = _session_id(data)
     root = _project_root(start, data)
@@ -1170,16 +1033,12 @@ def _note_project_layer(start: pathlib.Path, data: str | None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         path.write_text("project\n", encoding="utf-8")
-
-
 def _user_should_defer(start: pathlib.Path, data: str | None) -> bool:
     session = _session_id(data)
     root = _project_root(start, data)
     if not session or root is None:
         return False
     return (_workspace_state_dir(root) / "sessions" / f"{session}.layer").is_file()
-
-
 def _early_exit_ok(host: str, event: str | None) -> None:
     """Antigravity requires a JSON object on stdout (and decision on PreToolUse)."""
     if host == "antigravity":
@@ -1188,8 +1047,6 @@ def _early_exit_ok(host: str, event: str | None) -> None:
         else:
             print("{}")
     raise SystemExit(0)
-
-
 def _defer_host_hook(host: str, event: str | None) -> None:
     """Project owns this host's hook: the user layer defers before any guard work."""
     if host == "antigravity" and event == "PreToolUse":
@@ -1197,8 +1054,6 @@ def _defer_host_hook(host: str, event: str | None) -> None:
     else:
         sys.stdout.write("{}\n")
     raise SystemExit(0)
-
-
 def _detect_invoking_host(env: dict[str, str] | None = None, payload: object = None) -> str:
     """Detect the host CLI running this hook from process env.
 
@@ -1225,8 +1080,6 @@ def _detect_invoking_host(env: dict[str, str] | None = None, payload: object = N
     if source.get("GEMINI_PROJECT_DIR"):
         return "gemini"
     return ""
-
-
 def _foreign_host_guard(
     adapter: str,
     env: dict[str, str] | None = None,
@@ -1235,12 +1088,8 @@ def _foreign_host_guard(
     inferred = _detect_invoking_host(env, payload)
     normalized = _HOST_ALIASES.get(adapter, adapter)
     return bool(inferred) and inferred != normalized
-
-
 def _foreign_user_host(adapter: str) -> bool:
     return _foreign_host_guard(adapter)
-
-
 def _home_dir() -> pathlib.Path:
     home = _safe_home()
     if home is not None:
@@ -1252,8 +1101,6 @@ def _home_dir() -> pathlib.Path:
         or ("C:\\Windows\\Temp" if os.name == "nt" else "/tmp")
     )
     return pathlib.Path(temp_base) / "chaos-engine-home"
-
-
 def _user_data_dir() -> pathlib.Path:
     override = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
     if override:
@@ -1265,8 +1112,6 @@ def _user_data_dir() -> pathlib.Path:
         return _home_dir() / "Library" / "Application Support" / "chaos-engine"
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
     return (pathlib.Path(xdg) if xdg else _home_dir() / ".local" / "share") / "chaos-engine"
-
-
 def _user_payload_guard():
     raw = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
     if raw:
@@ -1301,8 +1146,6 @@ def _user_payload_guard():
                 if error.errno in _E_CODES:
                     deny(CWD_UNAVAILABLE)
     return None
-
-
 def _user_link_guard(start: pathlib.Path, data: str | None):
     """Resolve optional non-symlink `.chaos-engine-state/user-link.json` pointer (#655)."""
     for origin in _payload_cwd_roots(start, data):
@@ -1325,8 +1168,6 @@ def _user_link_guard(start: pathlib.Path, data: str | None):
                         return root, guard
                 return _user_payload_guard()
     return None
-
-
 def _prepend_macos_path_if_needed() -> None:
     if sys.platform != "darwin":
         return
@@ -1338,8 +1179,6 @@ def _prepend_macos_path_if_needed() -> None:
     if to_prepend:
         current = os.environ.get("PATH", "")
         os.environ["PATH"] = os.pathsep.join(to_prepend) + (os.pathsep + current if current else "")
-
-
 def main(argv: list[str]) -> None:
     host, event, layer = _launch_options(argv)
     _HOOK_NOTE["done"] = False
@@ -1451,7 +1290,5 @@ def main(argv: list[str]) -> None:
     if resolved_identity is None:
         _resolve_and_export_identity(host, data, layer)
     run_guard(base, path, data, cwd=start)
-
-
 if __name__ == "__main__":
     main(sys.argv)

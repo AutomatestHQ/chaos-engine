@@ -1,11 +1,9 @@
 """Offline child-process validation of engine/runtime/device presets preserving fallback (#1091)."""
 from __future__ import annotations
-
 import json, os, subprocess, sys
 from pathlib import Path
 from typing import Any
 from runtime import atomic_io
-
 _BOUNDS = {"threads": (1, 512), "memory_mb": (16, 1_048_576), "batch_size": (1, 65_536)}
 ALLOWED_PROBE_MODULE_PREFIXES = ("runtime.preset_probes.",)
 ALLOWED_PROBE_REFS: frozenset[str] = frozenset()
@@ -27,8 +25,6 @@ _CHILD = (
     " if not getattr(importlib.import_module(m),a)(p): fail(f'probe {r} rejected preset')\n"
     "print(json.dumps({'ok':True,'error':''}))\n"
 )
-
-
 def _is_allowed_probe_ref(probe_fn_ref: str) -> bool:
     m, sep, a = probe_fn_ref.partition(":")
     if sep != ":" or not m or not a or not a.isidentifier() or a.startswith("_"):
@@ -36,8 +32,6 @@ def _is_allowed_probe_ref(probe_fn_ref: str) -> bool:
     if not all(seg.isidentifier() and not seg.startswith("_") for seg in m.split(".")):
         return False
     return probe_fn_ref in ALLOWED_PROBE_REFS or any(m.startswith(pref) for pref in ALLOWED_PROBE_MODULE_PREFIXES)
-
-
 def validate_preset_in_subprocess(candidate: dict[str, Any], *, fallback: dict[str, Any] | None = None, probe_fn_ref: str = "", timeout_sec: float = 10.0, persist_path: Path | None = None) -> dict[str, Any]:
     """Validate candidate preset in an isolated offline child; keep fallback on failure."""
     if probe_fn_ref and not _is_allowed_probe_ref(probe_fn_ref):

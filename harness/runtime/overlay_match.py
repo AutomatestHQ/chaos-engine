@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Origin overlay must byte-match SOURCE for installer-owned files."""
-
 from __future__ import annotations
-
 import hashlib
 import io
 import json
@@ -15,7 +13,6 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -25,30 +22,21 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
 SOURCE_DIR = "chaos-engine"
 OVERLAY_DIR = ".chaos-engine"
 # CE-10 portable+packs: origin ownership compares the portable payload (#7564).
 # Kept name for call-site stability; value follows install.DEFAULT_DISTRIBUTION.
 REPOSITORY_DISTRIBUTION = "portable"
 OVERLAY_HANDOFF_RELATIVE = ".chaos-engine-state/overlay-handoff.md"
-
-
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def is_repository_checkout(project: Path) -> bool:
     return (project / SOURCE_DIR / "skills/chaos-engine/SKILL.md").is_file()
-
-
 def _install_module():
     """Load install.py from installer/ (or a flat tree-root) without an import cycle."""
     here = Path(__file__).resolve()
     repo = here.parents[2] if here.parents[1].name == "harness" else here.parents[1]
     from runtime.repo_layout import installer_entry
-
     install_path = installer_entry(repo, "install.py")
     for module in list(sys.modules.values()):
         file_name = getattr(module, "__file__", None)
@@ -61,13 +49,9 @@ def _install_module():
             continue
     module = _ce_load_module("ce_install_for_overlay_match", install_path)
     return module
-
-
 def _payload_relative(source: Path, path: Path) -> Path:
     """Installed relative path; project pack files land under packs/<name>/."""
     return _install_module().payload_relative(source, path)
-
-
 def owned_source_files(source: Path, distribution: str | None = None) -> tuple[Path, ...]:
     """
     Payload `source_files()` installs for `distribution`.
@@ -78,12 +62,8 @@ def owned_source_files(source: Path, distribution: str | None = None) -> tuple[P
     install = _install_module()
     chosen = distribution or getattr(install, "DEFAULT_DISTRIBUTION", REPOSITORY_DISTRIBUTION)
     return install.source_files(source, chosen)
-
-
 _GIT_COMMIT = re.compile(r"[0-9a-f]{40}")
 _GIT_RELATIVE = re.compile(r"[A-Za-z0-9_./+-]+")
-
-
 def _git_show_owned(project: Path, commit: str, relative: str) -> bytes | None:
     """Return the blob for one owned repository path, or None when git cannot show it."""
     if _GIT_COMMIT.fullmatch(commit) is None or _GIT_RELATIVE.fullmatch(relative) is None:
@@ -99,11 +79,7 @@ def _git_show_owned(project: Path, commit: str, relative: str) -> bytes | None:
     if shown.returncode != 0:
         return None
     return shown.stdout
-
-
 _PACK_PROFILE = re.compile(r"[A-Za-z0-9_.-]+/ce-pack/profile\.json")
-
-
 def _pack_trees_at_commit(project: Path, commit: str) -> list[str]:
     """Project pack directories (`<dir>/ce-pack`) present in the commit tree."""
     listed = subprocess.run(  # nosec B603 B607 - fixed git binary, validated commit
@@ -120,8 +96,6 @@ def _pack_trees_at_commit(project: Path, commit: str) -> list[str]:
         for line in listed.stdout.splitlines()
         if _PACK_PROFILE.fullmatch(line)
     ]
-
-
 def _owned_rels_at_commit(
     project: Path, commit: str, distribution: str | None = None
 ) -> list[tuple[str, str]] | None:
@@ -145,8 +119,6 @@ def _owned_rels_at_commit(
             (_payload_relative(source, path).as_posix(), path.relative_to(root).as_posix())
             for path in owned_source_files(source, distribution)
         ]
-
-
 def owned_tree_differs_from_commit(project: Path, tree: Path, commit: str) -> list[str] | None:
     if _GIT_COMMIT.fullmatch(commit) is None:
         return None
@@ -170,8 +142,6 @@ def owned_tree_differs_from_commit(project: Path, tree: Path, commit: str) -> li
         if blob is None or not current.is_file() or current.read_bytes() != blob:
             differing.append(installed)
     return differing
-
-
 def _apply_commit_byte_gate(result: dict[str, object], core: dict[str, object], project: Path) -> bool:
     """True when the commit object decides the doctor result and the caller must return."""
     commit = _manifest_commit(project)
@@ -196,8 +166,6 @@ def _apply_commit_byte_gate(result: dict[str, object], core: dict[str, object], 
         "SOURCE is not that commit. Do not rewrite manifest file digests."
     )
     return True
-
-
 def _manifest_distribution(project: Path) -> str | None:
     manifest_path = project / OVERLAY_DIR / "manifest.json"
     try:
@@ -207,8 +175,6 @@ def _manifest_distribution(project: Path) -> str | None:
     recorded = manifest.get("distribution") if isinstance(manifest, dict) else None
     identifier = recorded.get("id") if isinstance(recorded, dict) else None
     return identifier if isinstance(identifier, str) and identifier else None
-
-
 def _bytes_match_commit(project: Path, tree: Path, commit: str, relatives: list[str]) -> bool:
     for relative in relatives:
         blob = _git_show_owned(project, commit, f"{SOURCE_DIR}/{relative}")
@@ -216,8 +182,6 @@ def _bytes_match_commit(project: Path, tree: Path, commit: str, relatives: list[
         if blob is None or not current.is_file() or current.read_bytes() != blob:
             return False
     return True
-
-
 def published_commit_ahead_of_checkout(project: Path, mismatches: list[str]) -> bool:
     """
     True when the overlay matches the installed commit and the checkout does not.
@@ -231,8 +195,6 @@ def published_commit_ahead_of_checkout(project: Path, mismatches: list[str]) -> 
         return False
     source_diff = owned_tree_differs_from_commit(project, project / SOURCE_DIR, commit)
     return bool(source_diff)
-
-
 def _manifest_commit(project: Path) -> str | None:
     manifest_path = project / OVERLAY_DIR / "manifest.json"
     try:
@@ -242,8 +204,6 @@ def _manifest_commit(project: Path) -> str | None:
     source = manifest.get("source") if isinstance(manifest, dict) else None
     commit = source.get("commit") if isinstance(source, dict) else None
     return commit if isinstance(commit, str) else None
-
-
 def core_matches_source(project: Path) -> dict[str, object]:
     """Compare overlay owned files to SOURCE. Adopters have no SOURCE tree."""
     root = project.resolve()
@@ -268,13 +228,9 @@ def core_matches_source(project: Path) -> dict[str, object]:
         "scope": "repository",
         "mismatches": mismatches[:8],
     }
-
-
 def _doctor_command() -> str:
     cli = "py -3" if os.name == "nt" else "python3"
     return f"{cli} .chaos-engine/install.py doctor --project ."
-
-
 def overlay_handoff_prompt(doctor_command: str | None = None) -> str:
     """One pasteable agentic prompt (merge-handoff UX)."""
     doctor = doctor_command or _doctor_command()
@@ -285,8 +241,6 @@ def overlay_handoff_prompt(doctor_command: str | None = None) -> str:
         "overlay bit. Rewrite .chaos-engine/manifest.json files digests to match "
         f"the overlay. Then run {doctor} and follow each fix-next."
     )
-
-
 def clear_overlay_handoff(project: Path) -> None:
     target = Path(project) / OVERLAY_HANDOFF_RELATIVE
     if target.is_file() and not target.is_symlink():
@@ -295,8 +249,6 @@ def clear_overlay_handoff(project: Path) -> None:
         except OSError:
             # Stale handoff cleanup must not fail doctor/install success.
             pass
-
-
 def write_overlay_handoff(
     project: Path,
     mismatches: list[str],
@@ -347,8 +299,6 @@ def write_overlay_handoff(
     )
     target.write_text("\n".join(lines), encoding="utf-8")
     return target
-
-
 def _rewrite_manifest_files(overlay: Path, install) -> None:
     """Keep verify_install green after SOURCE→overlay byte sync."""
     manifest_name = str(getattr(install, "MANIFEST_NAME", "manifest.json"))
@@ -377,8 +327,6 @@ def _rewrite_manifest_files(overlay: Path, install) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
-
-
 def _replace_bytes(destination: Path, payload: bytes) -> None:
     """Write payload beside ``destination``, then replace it (#7964)."""
     temporary = destination.with_name(destination.name + ".ce-write")
@@ -388,8 +336,6 @@ def _replace_bytes(destination: Path, payload: bytes) -> None:
     finally:
         if temporary.exists():
             temporary.unlink()
-
-
 def sync_overlay_from_source(project: Path) -> dict[str, object]:
     """Copy owned SOURCE files into overlay (byte-identical) and refresh digests.
 
@@ -436,8 +382,6 @@ def sync_overlay_from_source(project: Path) -> dict[str, object]:
         "copiedCount": len(copied),
         "copied": copied[:32],
     }
-
-
 def apply_doctor_overlay_match(
     result: dict[str, object], project: Path
 ) -> None:
@@ -449,10 +393,8 @@ def apply_doctor_overlay_match(
     core = components.get("core")
     if not isinstance(core, dict):
         return
-
     if _apply_commit_byte_gate(result, core, Path(project)):
         return
-
     heal_error: str | None = None
     if matched.get("scope") == "repository" and not matched.get("coreMatchesSource"):
         try:
@@ -461,12 +403,10 @@ def apply_doctor_overlay_match(
         except (OSError, RuntimeError, ValueError, ImportError) as error:
             heal_error = str(error)
             matched = core_matches_source(project)
-
     core["coreMatchesSource"] = bool(matched.get("coreMatchesSource"))
     if matched.get("scope") != "repository" or matched.get("coreMatchesSource"):
         clear_overlay_handoff(project)
         return
-
     mismatches = matched.get("mismatches")
     mismatch_list = (
         [str(item) for item in mismatches] if isinstance(mismatches, list) else []
@@ -481,13 +421,9 @@ def apply_doctor_overlay_match(
         "then rerun doctor. Do not rerun the install one-liner."
     )
     core["agentPrompt"] = overlay_handoff_prompt()
-
-
 _POLICY_GROUPS = ("skills", "references", "hooks")
 _POLICY_SUFFIXES = {".md", ".py", ".json", ".js"}
 _NESTED_RELATIVES = ("identity.md", "skills/chaos-engine/SKILL.md")
-
-
 def _policy_digest_map(root: Path) -> dict[str, str]:
     files: dict[str, str] = {}
     identity = root / "identity.md"
@@ -505,15 +441,11 @@ def _policy_digest_map(root: Path) -> dict[str, str]:
                 continue  # source-only files never install, so they cannot drift (#7097)
             files[path.relative_to(root).as_posix()] = _sha256(path)
     return files
-
-
 def policy_hash_mismatches(portable: Path, overlay: Path) -> list[str]:
     """Return policy paths whose sha256 differs between SOURCE and the overlay."""
     left = _policy_digest_map(portable)
     right = _policy_digest_map(overlay)
     return sorted(key for key in set(left) | set(right) if left.get(key) != right.get(key))
-
-
 def nested_overlay_drift(overlay: Path) -> list[str]:
     """Fail when a nested overlay identity or router skill differs from the overlay."""
     nested = overlay / ".chaos-engine"
@@ -526,8 +458,6 @@ def nested_overlay_drift(overlay: Path) -> list[str]:
         if outer.is_file() and inner.is_file() and _sha256(outer) != _sha256(inner):
             drifted.append(relative)
     return drifted
-
-
 def _retrieve_row(store: str, reason: str) -> dict[str, str]:
     return {
         "status": "recovery-required",
@@ -539,8 +469,6 @@ def _retrieve_row(store: str, reason: str) -> dict[str, str]:
             "Do not auto-migrate ~/.mempalace."
         ),
     }
-
-
 def apply_policy_hash_doctor(
     result: dict[str, object],
     project: Path,
@@ -607,12 +535,8 @@ def apply_policy_hash_doctor(
             continue
         components[f"retrieve-{store}"] = _retrieve_row(store, reason)
         result["status"] = "recovery-required"
-
-
 MEMPALACE_BACKEND = "sqlite_exact"
 _HOST_MCP_FILES = (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".codex/config.toml")
-
-
 def _sibling_module(name: str, tag: str):
     """Load a runtime sibling by path. Cache the result, including a failed load."""
     cache = getattr(_sibling_module, "cache", None)
@@ -632,8 +556,6 @@ def _sibling_module(name: str, tag: str):
         return None
     cache[tag] = module
     return module
-
-
 def _host_mcp_files() -> tuple[str, ...]:
     policy = _sibling_module("mcp_policy.py", "ce_overlay_mcp_policy")
     if policy is None:
@@ -643,8 +565,6 @@ def _host_mcp_files() -> tuple[str, ...]:
     except (AttributeError, TypeError):
         return _HOST_MCP_FILES
     return files or _HOST_MCP_FILES
-
-
 def _server_backend(server: object) -> str | None:
     """Backend a host MCP entry selects, from its env or ``--backend`` argument."""
     if not isinstance(server, dict):
@@ -658,8 +578,6 @@ def _server_backend(server: object) -> str | None:
         if index < len(args) and isinstance(args[index], str):
             return args[index]
     return None
-
-
 def _host_servers(path: Path) -> dict[str, object]:
     try:
         text = path.read_text(encoding="utf-8")
@@ -668,7 +586,6 @@ def _host_servers(path: Path) -> dict[str, object]:
     try:
         if path.suffix == ".toml":
             import tomllib
-
             document = tomllib.loads(text)
         else:
             document = json.loads(text)
@@ -679,8 +596,6 @@ def _host_servers(path: Path) -> dict[str, object]:
         if isinstance(servers, dict):
             return servers
     return {}
-
-
 def host_backend_mismatches(project: Path) -> list[str]:
     """Host MCP configs whose MemPalace server selects a non-sqlite_exact backend."""
     found = []
@@ -690,8 +605,6 @@ def host_backend_mismatches(project: Path) -> list[str]:
             if "mempalace" in str(name).casefold() and backend not in (None, MEMPALACE_BACKEND):
                 found.append(f"{relative}:{name}={backend}")
     return found
-
-
 def apply_mempalace_backend_doctor(
     result: dict[str, object],
     project: Path,
@@ -735,7 +648,6 @@ def apply_mempalace_backend_doctor(
                 "`python3 .chaos-engine/tool.py mempalace ...` (pins sqlite_exact)"
             ),
         }
-
     apply_mempalace_config_doctor(result, project)
     apply_mempalace_owned_excludes_doctor(result, project)
     policy = _sibling_module("mcp_policy.py", "ce_overlay_mcp_policy")
@@ -746,8 +658,6 @@ def apply_mempalace_backend_doctor(
         warning = hosts.windows_mcp_python_warning(project)
         if warning and isinstance(components, dict):
             components["windows-mcp-python"] = warning
-
-
 def apply_mempalace_config_doctor(result: dict[str, object], project: Path) -> None:
     """Advisory when the project MemPalace config does not match the palace embedder.
 
@@ -777,15 +687,12 @@ def apply_mempalace_config_doctor(result: dict[str, object], project: Path) -> N
             "does not re-embed)"
         ),
     }
-
-
 def apply_mempalace_owned_excludes_doctor(result: dict[str, object], project: Path) -> None:
     """Flag project mempalace.yaml that is missing owned exclude_patterns (#7465)."""
     components = result.get("components")
     if not isinstance(components, dict):
         return
     import importlib.util
-
     path = Path(__file__).resolve().with_name("dependencies.py")
     if not path.is_file():
         return
@@ -806,12 +713,9 @@ def apply_mempalace_owned_excludes_doctor(result: dict[str, object], project: Pa
             "(merges missing owned exclude_patterns into mempalace.yaml; user entries stay; removed owned patterns are re-added by design)"
         ),
     }
-
-
 def _probe_degraded_retrieves(project: Path) -> list[dict[str, object]]:
     """One attempt per store. Never migrates a palace and never refreshes indexes."""
     import importlib.util
-
     path = Path(__file__).resolve().with_name("retrieve.py")
     if not path.is_file():
         return []

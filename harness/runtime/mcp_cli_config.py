@@ -1,7 +1,5 @@
 """Layered mcp-cli config. Stdlib only. No proxy and no secret logging."""
-
 from __future__ import annotations
-
 import ipaddress
 import json
 import os
@@ -10,7 +8,6 @@ import sys
 import urllib.parse
 from pathlib import Path
 from runtime import atomic_io
-
 DEFAULTS = {
     "mode": "stateless",
     "idleTimeoutSec": 120,
@@ -23,8 +20,6 @@ SECRET_RE = re.compile(
 SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PROXY_MARKERS = ("proxy", "host-invoke", "host_invoke", "ft launch")
-
-
 def playwright_preset() -> dict:
     version = os.environ.get("CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION", "0.0.28")
     return {
@@ -36,8 +31,6 @@ def playwright_preset() -> dict:
         "callTimeoutSec": 60,
         "startupTimeoutSec": 30,
     }
-
-
 def chaos_control_preset() -> dict:
     http_url = os.environ.get("CHAOS_CONTROL_HTTP_URL", "").strip()
     if http_url:
@@ -61,8 +54,6 @@ def chaos_control_preset() -> dict:
         "callTimeoutSec": 60,
         "startupTimeoutSec": 30,
     }
-
-
 def shaft_mcp_preset() -> dict:
     return {
         "transport": "stdio",
@@ -75,14 +66,10 @@ def shaft_mcp_preset() -> dict:
         "callTimeoutSec": 60,
         "startupTimeoutSec": 30,
     }
-
-
 def chaos_control_live_preset() -> dict:
     preset = chaos_control_preset()
     preset["liveDesktop"] = True
     return preset
-
-
 def _local_node_tool_preset(binary: str, project_root: str = ".") -> dict:
     return {
         "transport": "stdio",
@@ -94,8 +81,6 @@ def _local_node_tool_preset(binary: str, project_root: str = ".") -> dict:
         "callTimeoutSec": 60,
         "startupTimeoutSec": 30,
     }
-
-
 BUILTIN_PRESETS = {
     "playwright": playwright_preset,
     "chaos-control": chaos_control_preset,
@@ -110,8 +95,6 @@ CAPABILITY_SCHEMA_VERSION = 1
 WELL_KNOWN_PATHS = ("/.well-known/mcp.json", "/.well-known/agent-card.json", "/v1/capabilities")
 _NON_LOOPBACK_FLAGS = frozenset({"--http", "--host", "--bind"})
 _HOST_TOKEN_RE = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
-
-
 def _read_json(path: Path) -> dict:
     if not path.is_file():
         return {}
@@ -119,23 +102,17 @@ def _read_json(path: Path) -> dict:
     if not isinstance(data, dict):
         raise ValueError(f"{path} must be a JSON object")
     return data
-
-
 def _servers_from(path: Path) -> dict[str, dict]:
     raw = _read_json(path).get("mcpServers") or {}
     if not isinstance(raw, dict):
         raise ValueError(f"{path} mcpServers must be an object")
     return {str(name): dict(entry) for name, entry in raw.items() if isinstance(entry, dict)}
-
-
 def _active_packs(project: Path) -> list[str]:
     manifest = _read_json(project / ".chaos-engine" / "manifest.json")
     packs = manifest.get("packs") or manifest.get("activePacks") or []
     if isinstance(packs, dict):
         packs = [name for name, on in packs.items() if on]
     return [str(item) for item in packs]
-
-
 def _normalize(entry: dict) -> dict:
     merged = dict(DEFAULTS)
     merged.update(entry)
@@ -146,8 +123,6 @@ def _normalize(entry: dict) -> dict:
         merged[key] = int(merged[key])
     merged["mode"] = str(merged.get("mode") or "stateless")
     return merged
-
-
 def load_merged_servers(project: Path) -> dict[str, dict]:
     """Pack, then project, then user. Later layers win."""
     project = Path(project)
@@ -163,19 +138,14 @@ def load_merged_servers(project: Path) -> dict[str, dict]:
     merged.update(_servers_from(project / ".chaos-engine" / "mcp-cli.json"))
     merged.update(_servers_from(project / ".chaos-engine-user" / "mcp-cli.json"))
     return {name: _normalize(entry) for name, entry in merged.items()}
-
-
 def server_entry_scope(project: Path, name: str) -> str:
     """Effective origin scope matching load_merged_servers() precedence."""
     project = Path(project)
     if name in _servers_from(project / ".chaos-engine-user" / "mcp-cli.json"):
         return "user"
     return "project"
-
-
 def expand_env_vars(obj, env=None):
     env = os.environ if env is None else env
-
     def walk(value):
         if isinstance(value, str):
             missing = [name for name in ENV_RE.findall(value) if name not in env or env[name] == ""]
@@ -187,10 +157,7 @@ def expand_env_vars(obj, env=None):
         if isinstance(value, dict):
             return {key: walk(item) for key, item in value.items()}
         return value
-
     return walk(obj)
-
-
 def _proxy_errors(entry: dict) -> list[str]:
     transport = str(entry.get("transport") or "")
     if transport not in {"stdio", "http"}:
@@ -207,8 +174,6 @@ def _proxy_errors(entry: dict) -> list[str]:
     if entry.get("wrap") or entry.get("proxy"):
         return ["refused proxy or host-invoke shape"]
     return []
-
-
 def _is_loopback_host(host: str) -> bool:
     h = host.strip().casefold().strip("[]")
     if h == "localhost":
@@ -220,8 +185,6 @@ def _is_loopback_host(host: str) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         return ip.ipv4_mapped.is_loopback
     return ip.is_loopback
-
-
 def _check_bind_target(
     raw_target: str,
     spki_pin: str,
@@ -262,8 +225,6 @@ def _check_bind_target(
             return [f"non-loopback HTTPS/WSS {label} requires valid spkiPin (sha256/<44-char-b64>): {raw_target}"]
         return []
     return [f"unsupported {label} scheme {parsed.scheme!r}: {raw_target}"]
-
-
 def _loopback_and_bearer_errors(name: str, entry: dict, *, scope: str) -> list[str]:
     errs: list[str] = []
     guarded = entry.get("loopbackOnly") is True or str(name).strip().casefold() in {
@@ -306,8 +267,6 @@ def _loopback_and_bearer_errors(name: str, entry: dict, *, scope: str) -> list[s
             if not ENV_RE.fullmatch(tok) and (scope == "project" or len(tok) < 16):
                 errs.append("Bearer token must be ${ENV} or >= 16 chars (user scope only)")
     return errs
-
-
 def _parse_host_only(h: str) -> str:
     raw = str(h or "").strip()
     if not raw or any(c.isspace() or c in ",@/" for c in raw) or not _HOST_TOKEN_RE.fullmatch(raw):
@@ -315,8 +274,6 @@ def _parse_host_only(h: str) -> str:
     if raw.startswith("["):
         return raw[1 : raw.find("]")].casefold() if "]" in raw[2:] else ""
     return (raw.rsplit(":", 1)[0] if raw.count(":") == 1 else raw).casefold()
-
-
 def host_allowed(host_header: str, entry: dict) -> bool:
     """DNS-rebinding Host allowlist: loopback always allowed; LAN/Tailscale must be listed."""
     host = _parse_host_only(host_header)
@@ -325,13 +282,9 @@ def host_allowed(host_header: str, entry: dict) -> bool:
     if _is_loopback_host(host):
         return True
     return any((p := _parse_host_only(str(x))) and (p == host or (p.startswith("*.") and host.endswith(p[1:]) and len(host) > len(p) - 1)) for x in (entry.get("allowedHosts") or ()))
-
-
 def _macro_match(macro: str, tool: dict) -> bool:
     a = tool.get("annotations") if isinstance(tool.get("annotations"), dict) else {}
     return True if macro == "@all" else (a.get("readOnlyHint") is True if macro == "@read-only" else (a.get("destructiveHint") is True if macro == "@destructive" else a.get("readOnlyHint") is not True))
-
-
 def resolve_tool_selector(selector: object, tools: list[dict]) -> set[str]:
     """Expand selector fail-closed; unknown literal tool names raise ValueError."""
     if not selector:
@@ -351,30 +304,20 @@ def resolve_tool_selector(selector: object, tools: list[dict]) -> set[str]:
         else:
             raise ValueError(f"unknown tool {tok!r} in selector (fail-closed)")
     return out
-
-
 def validate_tool_selectors(entry: dict, tools: list[dict]) -> dict[str, set[str]]:
     return {k: resolve_tool_selector(entry.get(k), tools) for k in ("enableTools", "disableTools", "requireApprovalForTools")}
-
-
 def is_admin_tool(entry: dict, tool_name: str, annotations: dict | None = None) -> bool:
     return (isinstance(annotations, dict) and annotations.get("destructiveHint") is True) or tool_name in (entry.get("adminTools") or ())
-
-
 def assert_tool_role_allowed(entry: dict, tool_name: str, annotations: dict | None = None) -> None:
     role = str(entry.get("authRole") or "consumption").strip().casefold()
     if role != "admin" and is_admin_tool(entry, tool_name, annotations):
         raise PermissionError(f"admin tool {tool_name!r} refused under authRole={role!r}")
-
-
 def normalize_capabilities_doc(doc: dict) -> dict:
     if not isinstance(doc, dict):
         raise ValueError("capabilities descriptor must be a JSON object")
     lst = lambda k: [str(x) for x in (doc.get(k) or ())] if isinstance(doc.get(k), (list, tuple)) else []
     flags = doc.get("flags")
     return {"schemaVersion": CAPABILITY_SCHEMA_VERSION, "modes": lst("modes"), "platforms": lst("platforms"), "resourceGuides": lst("resourceGuides"), "flags": {str(k): bool(v) for k, v in flags.items()} if isinstance(flags, dict) else {}, "clientBindingHeader": "X-Client-Id", "authSplit": {"consumption": "read/non-destructive", "admin": "destructive/management"}}
-
-
 def bind_client_profile(project: Path, client_id: str, profile: str, *, server: str | None = None) -> Path:
     cid, prof = str(client_id or "").strip(), str(profile or "").strip()
     if not cid or not prof:
@@ -387,13 +330,9 @@ def bind_client_profile(project: Path, client_id: str, profile: str, *, server: 
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_io.atomic_write_json(path, data, indent=2, sort_keys=True)
     return path
-
-
 def resolve_client_profile(project: Path, client_id: str) -> dict | None:
     b = _read_json(_scope_path(Path(project), "user")).get("clientBindings")
     return dict(b[client_id]) if isinstance(b, dict) and isinstance(b.get(client_id), dict) else None
-
-
 def _extra_policy_errors(entry: dict) -> list[str]:
     errs = [f"{k} must be a positive integer" for k in ("maxInlineTokens", "maxTotalInlineTokens") if k in entry and (isinstance(entry[k], bool) or not isinstance(entry[k], int) or entry[k] <= 0)]
     for k in ("enableTools", "disableTools", "requireApprovalForTools", "adminTools", "allowedHosts"):
@@ -408,8 +347,6 @@ def _extra_policy_errors(entry: dict) -> list[str]:
     if "clientId" in entry and (not isinstance(entry["clientId"], str) or not entry["clientId"].strip()):
         errs.append("clientId must be a non-empty string")
     return errs
-
-
 def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
     errors = _proxy_errors(entry)
     errors.extend(_loopback_and_bearer_errors(name, entry, scope=scope))
@@ -470,24 +407,18 @@ def validate_server_entry(name: str, entry: dict, *, scope: str) -> list[str]:
         ):
             errors.append("descriptionOverrides must map tool names to {paths: [non-empty dotted strings]}")
     return errors
-
-
 def _scope_path(project: Path, scope: str) -> Path:
     if scope == "project":
         return project / ".chaos-engine" / "mcp-cli.json"
     if scope == "user":
         return project / ".chaos-engine-user" / "mcp-cli.json"
     raise ValueError("scope must be user or project")
-
-
 def _write(path: Path, servers: dict[str, dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps({"mcpServers": servers}, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-
-
 def save_server_entry(project: Path, name: str, entry: dict, *, scope: str = "user") -> Path:
     errors = validate_server_entry(name, entry, scope=scope)
     if errors:
@@ -497,8 +428,6 @@ def save_server_entry(project: Path, name: str, entry: dict, *, scope: str = "us
     servers[name] = entry
     _write(path, servers)
     return path
-
-
 def remove_server_entry(project: Path, name: str, *, scope: str = "user") -> bool:
     path = _scope_path(Path(project), scope)
     servers = _servers_from(path)
@@ -507,8 +436,6 @@ def remove_server_entry(project: Path, name: str, *, scope: str = "user") -> boo
     del servers[name]
     _write(path, servers)
     return True
-
-
 def resolve_command(entry: dict) -> list[str]:
     command = str(entry.get("command") or "")
     if command in {"python3", "python", "py"}:

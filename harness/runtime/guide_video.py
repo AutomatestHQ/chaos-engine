@@ -4,9 +4,7 @@
 Stdlib only at import time (Playwright/ffmpeg used opportunistically when present;
 deterministic offline fallbacks preserve artifact contracts everywhere).
 """
-
 from __future__ import annotations
-
 import argparse
 import base64
 import html
@@ -20,13 +18,10 @@ import sys
 import wave
 from pathlib import Path
 from typing import Any, Callable
-
 _RUNTIME_DIR = str(Path(__file__).resolve().parent)
 if _RUNTIME_DIR not in sys.path:
     sys.path.insert(0, _RUNTIME_DIR)
-
 import secret_guard  # noqa: E402
-
 SCHEMA_VERSION = "ce-web-flow/v1"
 TARGET_LUFS = -16
 _QUANTUM_MANDATE_SVG = (
@@ -48,12 +43,8 @@ _FALLBACK_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 )
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-
-
 def _slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9-]+", "-", text.casefold()).strip("-") or "guide"
-
-
 def _unquote(raw: str) -> Any:
     val = raw.strip()
     if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
@@ -74,8 +65,6 @@ def _unquote(raw: str) -> Any:
     if re.fullmatch(r"-?\d+\.\d+", val):
         return float(val)
     return val
-
-
 def _strip_comment(line: str) -> str:
     in_sq = False
     in_dq = False
@@ -87,8 +76,6 @@ def _strip_comment(line: str) -> str:
         elif ch == "#" and not in_sq and not in_dq and (idx == 0 or line[idx - 1].isspace()):
             return line[:idx]
     return line
-
-
 def _parse_yaml_lines(lines: list[tuple[int, str]], start: int, base_indent: int) -> tuple[Any, int]:
     if start >= len(lines):
         return {}, start
@@ -121,7 +108,6 @@ def _parse_yaml_lines(lines: list[tuple[int, str]], start: int, base_indent: int
                 items.append(_unquote(after))
                 idx += 1
         return items, idx
-
     mapping: dict[str, Any] = {}
     idx = start
     while idx < len(lines):
@@ -145,8 +131,6 @@ def _parse_yaml_lines(lines: list[tuple[int, str]], start: int, base_indent: int
             nested, idx = _parse_yaml_lines(lines, idx + 1, next_base)
             mapping[key] = nested
     return mapping, idx
-
-
 def parse_flow_spec(source: Path | str) -> dict[str, Any]:
     """Parse a ``ce-web-flow/v1`` JSON or stdlib YAML flow file or string."""
     is_file = False
@@ -178,8 +162,6 @@ def parse_flow_spec(source: Path | str) -> dict[str, Any]:
     if not isinstance(steps, list) or not steps:
         raise ValueError("flow spec requires a non-empty 'steps' list")
     return data
-
-
 def interpolate_env(value: Any, env: dict[str, str] | None = None, *, captured_secrets: set[str] | None = None) -> Any:
     """Resolve ``${ENV_VAR}`` placeholders in-memory without writing raw secrets to disk."""
     environ = os.environ if env is None else env
@@ -196,8 +178,6 @@ def interpolate_env(value: Any, env: dict[str, str] | None = None, *, captured_s
     if isinstance(value, dict):
         return {k: interpolate_env(v, environ, captured_secrets=captured_secrets) for k, v in value.items()}
     return value
-
-
 def build_redaction_css(selectors: list[str] | None = None) -> str:
     """Return CSS injected before frames to visually blur password fields & PII selectors."""
     targets = ['input[type="password"]', '[data-redact="true"]', *[s for s in (selectors or []) if s]]
@@ -206,8 +186,6 @@ def build_redaction_css(selectors: list[str] | None = None) -> str:
         f"{joined} {{ filter: blur(10px) !important; color: transparent !important; "
         "text-shadow: 0 0 8px rgba(242,247,255,0.6) !important; background: #10141C !important; }"
     )
-
-
 def scrub_pii(text: str, extra_secrets: set[str] | None = None) -> str:
     """Scrub emails, resolved env secrets, and bearer/API tokens from persisted text."""
     out = str(text or "")
@@ -220,28 +198,20 @@ def scrub_pii(text: str, extra_secrets: set[str] | None = None) -> str:
     if any(h not in {"generated report or secret file"} for h in hits):
         out = re.sub(r"[A-Za-z0-9+/=_-]{32,}", "[REDACTED]", out)
     return out
-
-
 def render_brand_slate_svg(title: str, subtitle: str = "Product Walkthrough") -> str:
     """Render the zero-logo-drift ``quantum-mandate-v4`` intro/outro SVG slate."""
     return _QUANTUM_MANDATE_SVG.format(
         title=html.escape(title),
         subtitle=html.escape(subtitle),
     )
-
-
 def _format_vtt_ts(ms: int) -> str:
     total_ms = max(0, int(ms))
     hours, rem = divmod(total_ms, 3_600_000)
     minutes, rem = divmod(rem, 60_000)
     seconds, millis = divmod(rem, 1000)
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{millis:03d}"
-
-
 def _format_srt_ts(ms: int) -> str:
     return _format_vtt_ts(ms).replace(".", ",")
-
-
 def write_captions(cues: list[dict[str, Any]], vtt_path: Path, srt_path: Path) -> None:
     """Emit valid WebVTT and SubRip caption files from step cue timing."""
     vtt_lines = ["WEBVTT", ""]
@@ -254,8 +224,6 @@ def write_captions(cues: list[dict[str, Any]], vtt_path: Path, srt_path: Path) -
         srt_lines.extend([str(idx), f"{_format_srt_ts(start_ms)} --> {_format_srt_ts(end_ms)}", text, ""])
     vtt_path.write_text("\n".join(vtt_lines), encoding="utf-8")
     srt_path.write_text("\n".join(srt_lines), encoding="utf-8")
-
-
 def synthesize_wav(path: Path, duration_ms: int, *, tone_hz: int = 0) -> int:
     """Write a 16-bit mono 16kHz PCM WAV (silence by default or subtle cue tone)."""
     sample_rate = 16000
@@ -273,8 +241,6 @@ def synthesize_wav(path: Path, duration_ms: int, *, tone_hz: int = 0) -> int:
                 struct.pack_into("<h", buf, i * 2, sample)
         wf.writeframes(bytes(buf))
     return int(round(frames * 1000 / sample_rate))
-
-
 def _synthesize_tts(
     text: str,
     out_wav: Path,
@@ -309,16 +275,12 @@ def _synthesize_tts(
                 return int(round(wf.getnframes() * 1000 / max(1, wf.getframerate()))), "espeak-ng"
     dur = synthesize_wav(out_wav, est_ms, tone_hz=440 if provider == "mock" else 0)
     return dur, f"{provider}:wav"
-
-
 def _playwright_driver(base_url: str, redact_css: str) -> Callable[[dict[str, Any], Path], None]:
     from playwright.sync_api import sync_playwright  # type: ignore
-
     pw_ctx = sync_playwright().start()
     browser = pw_ctx.chromium.launch(headless=True)
     context = browser.new_context(viewport={"width": 1280, "height": 720})
     page = context.new_page()
-
     def _run_step(step: dict[str, Any], shot_path: Path) -> None:
         action = str(step.get("action") or "goto").casefold()
         target = str(step.get("url") or step.get("target") or "")
@@ -343,17 +305,12 @@ def _playwright_driver(base_url: str, redact_css: str) -> Callable[[dict[str, An
         if redact_css:
             page.add_style_tag(content=redact_css)
         page.screenshot(path=str(shot_path))
-
     _run_step.close = lambda: (context.close(), browser.close(), pw_ctx.stop())  # type: ignore[attr-defined]
     return _run_step
-
-
 def _http_fallback_driver(base_url: str) -> Callable[[dict[str, Any], Path], None]:
     """Offline urllib/local-check driver when Playwright is not installed on host."""
     import urllib.request
-
     state = {"last_body": ""}
-
     def _run_step(step: dict[str, Any], shot_path: Path) -> None:
         action = str(step.get("action") or "goto").casefold()
         if action == "goto":
@@ -371,10 +328,7 @@ def _http_fallback_driver(base_url: str) -> Callable[[dict[str, Any], Path], Non
             raise ValueError(f"unsupported flow action: {action!r}")
         shot_path.parent.mkdir(parents=True, exist_ok=True)
         shot_path.write_bytes(_FALLBACK_PNG)
-
     return _run_step
-
-
 def _concat_wavs(wav_paths: list[Path], out_wav: Path, fallback_ms: int) -> None:
     """Concatenate compatible PCM step WAVs, falling back to silence if empty or mismatched."""
     if not wav_paths or not all(p.is_file() for p in wav_paths):
@@ -399,8 +353,6 @@ def _concat_wavs(wav_paths: list[Path], out_wav: Path, fallback_ms: int) -> None
         out.setframerate(params[2])
         for chunk in chunks:
             out.writeframes(chunk)
-
-
 def run_flow(
     spec_path_or_data: Path | str | dict[str, Any],
     *,
@@ -419,18 +371,15 @@ def run_flow(
     audio_dir = out_dir / "audio"
     frames_dir.mkdir(parents=True, exist_ok=True)
     audio_dir.mkdir(parents=True, exist_ok=True)
-
     captured_secrets: set[str] = set()
     resolved = interpolate_env(spec, captured_secrets=captured_secrets)
     title = scrub_pii(str(resolved.get("title") or "Product Guide"), captured_secrets)
     slug = _slugify(str(resolved.get("slug") or title))
     base_url = str(resolved.get("baseUrl") or resolved.get("base_url") or "")
     redact_css = build_redaction_css(list(resolved.get("redactSelectors") or []))
-
     # Zero-logo-drift intro slate
     slate_path = out_dir / "intro-slate.svg"
     slate_path.write_text(render_brand_slate_svg(title, f"{len(resolved['steps'])} interactive steps"), encoding="utf-8")
-
     # Save / load script JSON (--script-only or --script OVERRIDE)
     override_cues: dict[str, str] = {}
     if script_path and script_path.is_file():
@@ -438,7 +387,6 @@ def run_flow(
         for item in (loaded if isinstance(loaded, list) else loaded.get("cues") or []):
             if isinstance(item, dict) and item.get("id"):
                 override_cues[str(item["id"])] = str(item.get("narration") or "")
-
     script_out = out_dir / "narration-script.json"
     draft_cues = [
         {
@@ -454,7 +402,6 @@ def run_flow(
     script_out.write_text(json.dumps({"schemaVersion": SCHEMA_VERSION, "title": title, "cues": draft_cues}, indent=2) + "\n", encoding="utf-8")
     if script_only:
         return {"status": "script-only", "script_path": str(script_out), "intro_slate": str(slate_path), "cues": draft_cues}
-
     active_driver = driver
     driver_mode = "custom" if driver is not None else "playwright"
     close_fn: Callable[[], Any] | None = None
@@ -465,7 +412,6 @@ def run_flow(
         except ImportError:
             active_driver = _http_fallback_driver(base_url)
             driver_mode = "http-fallback"
-
     cues: list[dict[str, Any]] = []
     cursor_ms = 0
     try:
@@ -493,7 +439,6 @@ def run_flow(
                 fail_path = out_dir / "failure-report.json"
                 fail_path.write_text(json.dumps(failure, indent=2) + "\n", encoding="utf-8")
                 return {**failure, "failure_report": str(fail_path), "cues": cues}
-
             wav_path = audio_dir / f"{i:02d}-{_slugify(step_id)}.wav"
             audio_ms, tts_used = _synthesize_tts(narration, wav_path, provider=tts_provider, paid_tts=paid_tts)
             hold_ms = max(int(step.get("holdMs") or 1200), audio_ms + 300)
@@ -513,14 +458,11 @@ def run_flow(
     finally:
         if close_fn is not None:
             close_fn()
-
     cue_sheet_path = out_dir / "cue-sheet.json"
     cue_sheet_path.write_text(json.dumps({"schemaVersion": SCHEMA_VERSION, "title": title, "redactCss": redact_css, "cues": cues}, indent=2) + "\n", encoding="utf-8")
-
     vtt_path = out_dir / f"{slug}.vtt"
     srt_path = out_dir / f"{slug}.srt"
     write_captions(cues, vtt_path, srt_path)
-
     # Concat step WAVs + per-step frames concat manifest for multi-frame -16 LUFS muxing
     master_wav = out_dir / f"{slug}.wav"
     step_wavs = [out_dir / cue["wav_path"] for cue in cues if cue.get("wav_path")]
@@ -553,7 +495,6 @@ def run_flow(
     if ffmpeg and cues:
         res = subprocess.run(mux_cmd, capture_output=True, text=True, check=False, timeout=60)  # nosec B603
         mux_status = "ok" if res.returncode == 0 and mp4_path.is_file() else f"ffmpeg-rc-{res.returncode}"
-
     # Illustrated Markdown guide
     guide_path = out_dir / f"{slug}-guide.md"
     guide_lines = [
@@ -575,7 +516,6 @@ def run_flow(
             "",
         ])
     guide_path.write_text("\n".join(guide_lines), encoding="utf-8")
-
     return {
         "status": "ok",
         "driver": driver_mode,
@@ -590,8 +530,6 @@ def run_flow(
         "mux_command": mux_cmd,
         "steps_completed": len(cues),
     }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tool.py guide-video", description=__doc__.splitlines()[0])
     parser.add_argument("flow", type=Path, help="Path to ce-web-flow/v1 YAML or JSON flow spec")
@@ -615,7 +553,5 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(res, sort_keys=True))
     return 1 if res.get("status") == "failed" else 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

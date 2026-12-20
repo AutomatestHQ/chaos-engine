@@ -4,9 +4,7 @@
 The ladder text lives in the router. This module refuses a writer dispatch
 that does not match a receipt for that rule.
 """
-
 from __future__ import annotations
-
 import argparse
 import contextlib
 import hashlib
@@ -20,7 +18,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path, PurePosixPath
-
 def _ce_loader_mod():
     try:
         from hooks import _part_loader
@@ -38,13 +35,9 @@ def _ce_loader_mod():
                 sys.path.insert(0, _h)
             import _part_loader
             return _part_loader
-
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     return _ce_loader_mod().load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
 _ATOMIC_IO_MOD: object | None = None
-
 def _get_atomic_io():
     global _ATOMIC_IO_MOD
     if _ATOMIC_IO_MOD is not None:
@@ -53,11 +46,8 @@ def _get_atomic_io():
     module = _ce_load_module("ce_atomic_io", helper)
     _ATOMIC_IO_MOD = module
     return module
-
 def _atomic_write_text(path: Path, text: str, *, fsync: bool = True) -> None:
     _get_atomic_io().atomic_write_text(path, text, fsync=fsync)
-
-
 _DG_RUNTIME_MODS: dict[str, object] = {}
 def _load_dg_runtime(name: str, filename: str):
     if (cached := _DG_RUNTIME_MODS.get(name)) is not None:
@@ -74,14 +64,11 @@ def _user_paths_dg():
     return _load_dg_runtime("_ce_user_paths_dg", "user_paths.py")
 def _session_identity_dg():
     return _load_dg_runtime("_ce_session_identity_dg", "session_identity.py")
-
-
 def _rewrite_cli_dg(text: str, cwd: Path | None = None) -> str:
     mod = _user_paths_dg()
     if mod is not None and hasattr(mod, "rewrite_cli_paths"):
         return mod.rewrite_cli_paths(text, project=cwd)
     return text
-
 RECEIPT_NAME = ".chaos-engine-state/delegation-receipt.json"
 OUTCOMES_NAME = ".chaos-engine-state/delegation-outcomes.jsonl"
 VERDICTS = ("match", "close", "miss", "broken", "env-broken")
@@ -111,7 +98,6 @@ RUNGS = ("free", "ask", "paid", "direct")
 EFFORTS = ("low", "medium", "high", "max")
 FREE_STATES = ("selected", "unreachable-declined", "too-complex", "owner-approved", "not-applicable")
 TIERS = ("cheapest", "standard", "premium")
-
 _WRITER_TOOL = re.compile(
     r"^(?:task|agent|spawn_agent|spawn_subagent|invoke_subagent|collaboration\.spawn_agent)$|subagent",
     re.IGNORECASE,
@@ -229,16 +215,12 @@ _ABS_PATH = re.compile(
     r")"
 )
 _ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-
-
 def _is_non_project_host_root(candidate: Path) -> bool:
     try:
         resolved = candidate.resolve()
     except OSError:
         resolved = candidate
     return resolved in _ce_loader_mod().non_project_host_roots()
-
-
 def _is_non_temp_state_dir(candidate: Path) -> bool:
     if not (candidate / ".chaos-engine-state").is_dir():
         return False
@@ -250,8 +232,6 @@ def _is_non_temp_state_dir(candidate: Path) -> bool:
         return candidate.resolve() != Path(tempfile.gettempdir()).resolve()
     except OSError:
         return False
-
-
 def _resolve_existing_ancestor(path: Path) -> Path:
     if path.exists():
         try:
@@ -273,8 +253,6 @@ def _resolve_existing_ancestor(path: Path) -> Path:
     for part in reversed(tail):
         base = base / part
     return base
-
-
 def project_root(start: Path) -> Path:
     """Resolve the governing ChaosEngine root for *start*.
 
@@ -313,16 +291,12 @@ def project_root(start: Path) -> Path:
         if state_root is None and _is_non_temp_state_dir(candidate):
             state_root = candidate
     return git_root or skill_root or state_root or current
-
-
 def _env_session_id() -> str:
     mod = _session_identity_dg()
     if mod is None:
         sys.stderr.write("warning: session_identity.py unavailable; session scope unset\n")
         return ""
     return mod.resolve_strong_session_id() if hasattr(mod, "resolve_strong_session_id") else ""
-
-
 def _parent_session_candidates(session_id: str = "", parent_session_id: str = "", *, is_subagent: bool = False) -> list[str]:  # Governance-Approved: #1021
     raw, out, explicit = str(session_id or "").strip(), [], str(parent_session_id or "").strip()
     if explicit and explicit != raw:
@@ -340,8 +314,6 @@ def _parent_session_candidates(session_id: str = "", parent_session_id: str = ""
         if agy_parent and agy_parent != raw and agy_parent not in out:
             out.append(agy_parent)
     return out
-
-
 def _has_subagent_lineage(
     session_id: str = "",
     *,
@@ -354,8 +326,6 @@ def _has_subagent_lineage(
     return ":agent:" in raw or bool(
         _parent_session_candidates(raw, parent_session_id=parent_session_id, is_subagent=False)
     )
-
-
 def _safe_session_key(session_id: str | None) -> str:
     raw = str(session_id or "").strip()
     if not raw:
@@ -364,37 +334,27 @@ def _safe_session_key(session_id: str | None) -> str:
     if not safe:
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
     return safe
-
-
 def receipt_path(root: Path, session_id: str = "") -> Path:
     state = _state_dir_dg(root)
     safe = _safe_session_key(session_id)
     if safe:
         return state / "sessions" / f"{safe}.delegation-receipt.json"
     return state / "delegation-receipt.json"
-
-
 def brief_ok(text: str) -> bool:
     folded = text.casefold()
     return all(marker in folded for marker in BRIEF_MARKERS)
-
-
 def load_receipt(root: Path, now: float | None = None, *, session_id: str = "") -> dict | None:
     if session_id:
         if not _safe_session_key(session_id):
             return None
         return _read_receipt_file(receipt_path(root, session_id), root, now)
     return _read_receipt_file(receipt_path(root), root, now)
-
-
 def _parse_receipt_dict(path: Path) -> dict | None:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeError):
         return None
     return payload if isinstance(payload, dict) else None
-
-
 def _receipt_ts(payload: dict) -> float | None:
     recorded = payload.get("recorded_at")
     if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
@@ -404,8 +364,6 @@ def _receipt_ts(payload: dict) -> float | None:
     except OverflowError:
         return None
     return rec_f if math.isfinite(rec_f) else None
-
-
 def _norm_root_key(path: str | Path) -> str:
     """Normalize slash direction and Windows drive-letter casing without folding POSIX paths."""
     text = str(path).replace("\\", "/")
@@ -414,8 +372,6 @@ def _norm_root_key(path: str | Path) -> str:
     if text.startswith("//?/") and len(text) >= 6 and text[5] == ":" and text[4].isascii() and text[4].isalpha() and (len(text) == 6 or text[6] == "/"):
         return text[:4] + text[4].lower() + text[5:]
     return text
-
-
 def _read_receipt_file(path: Path, root: Path, now: float | None) -> dict | None:
     payload = _parse_receipt_dict(path)
     if payload is None:
@@ -430,11 +386,7 @@ def _read_receipt_file(path: Path, root: Path, now: float | None) -> dict | None
     if not isinstance(raw_root, str) or _norm_root_key(raw_root) != _norm_root_key(root.resolve().as_posix()):
         return None
     return payload
-
-
 RECEIPTS_DIR = ".chaos-engine-state/delegation-receipts"
-
-
 def delegate_receipt_path(root: Path, rung: str, session_id: str = "") -> Path:
     state = _state_dir_dg(root)
     safe_rung = re.sub(r"[^A-Za-z0-9._-]", "-", str(rung))[:64] or "unknown"
@@ -442,8 +394,6 @@ def delegate_receipt_path(root: Path, rung: str, session_id: str = "") -> Path:
     if safe_sid:
         return state / "delegation-receipts" / safe_sid / f"{safe_rung}.json"
     return state / "delegation-receipts" / f"{safe_rung}.json"
-
-
 def _scoped_receipts_for(
     root: Path, session_id: str, now: float | None = None
 ) -> tuple[bool, list[dict]]:
@@ -464,8 +414,6 @@ def _scoped_receipts_for(
         s_primary = _read_receipt_file(s_primary_path, root, now)
         return True, ([s_primary] if s_primary is not None else [])
     return False, []
-
-
 def live_receipts(
     root: Path,
     now: float | None = None,
@@ -506,8 +454,6 @@ def live_receipts(
         if item is not None:
             found.append(item)
     return found
-
-
 def validate(payload: dict) -> str | None:
     rung = payload.get("rung")
     effort = payload.get("effort")
@@ -568,18 +514,12 @@ def validate(payload: dict) -> str | None:
         if isinstance(review_cap, bool) or not isinstance(review_cap, int) or review_cap < REVIEW_CHAIN_CAP:
             return f"review_cap must be an integer >= {REVIEW_CHAIN_CAP}"
     return None
-
-
 def _blob(tool_input: object) -> str:
     if isinstance(tool_input, dict):
         return json.dumps(tool_input, ensure_ascii=False)
     return str(tool_input or "")
-
-
 _SUBAGENT_TYPE_KEYS = ("subagent_type", "subagentType", "agent_type", "agentType", "TypeName", "typeName", "Role", "role")
 _INTERROGATIVE_TO_PREVIOUS = frozenset({"how", "what", "whether", "where", "when", "why", "which", "who"})
-
-
 def _subagent_type(tool_input: object) -> str:
     if not isinstance(tool_input, dict):
         return ""
@@ -588,8 +528,6 @@ def _subagent_type(tool_input: object) -> str:
         if isinstance(value, str) and value.strip():
             return value
     return ""
-
-
 def _subagent_type_blob(tool_input: object) -> str:
     if not isinstance(tool_input, dict):
         return ""
@@ -598,8 +536,6 @@ def _subagent_type_blob(tool_input: object) -> str:
         for key in _SUBAGENT_TYPE_KEYS
         if isinstance((value := tool_input.get(key)), str) and value.strip()
     )
-
-
 def _explicit_readonly_flag(tool_input: object) -> bool:
     if not isinstance(tool_input, dict):
         return False
@@ -608,8 +544,6 @@ def _explicit_readonly_flag(tool_input: object) -> bool:
             return True
     mode = str(tool_input.get("mode") or tool_input.get("sandbox_mode") or "").strip().casefold()
     return mode in {"read-only", "readonly", "research", "explore"}
-
-
 def _unquoted(text: str) -> str:
     """Drop quoted spans so a mention inside a string is not a dispatch."""
     out: list[str] = []
@@ -624,16 +558,12 @@ def _unquoted(text: str) -> str:
             continue
         out.append(char)
     return "".join(out)
-
-
 _TWO_STRIKE_BOILERPLATE_RE = re.compile(
     r"two-strike architect rule:(?:\\n|\s)*after 2 consecutive failed patch/fix attempts,(?:\\n|\s)*"
     r"stop editing,(?:\\n|\s)*step back as architect,(?:\\n|\s)*run rca \+ graphify/mempalace,(?:\\n|\s)*"
     r"and replan before a 3rd edit\.?",
     re.IGNORECASE,
 )
-
-
 _PILLAR_CLI_BOILERPLATE_RE = re.compile(
     r"Essential Pillars:\s*caveman=ultra;\s*ponytail=ultra;\s*radio silence"
     r"(?:[^\n\\]|\\\\|\\(?!n))*(?:\\n|\n)"
@@ -641,27 +571,19 @@ _PILLAR_CLI_BOILERPLATE_RE = re.compile(
     r"(?:[^\n\\]|\\\\|\\(?!n))*(?:\\n|\n)?",
     re.IGNORECASE,
 )
-
-
 def _strip_pillar_boilerplate(text: str) -> str:
     cleaned = text.replace(ESSENTIAL_SUBAGENT_PILLARS, " ")
     cleaned = cleaned.replace(_ESSENTIAL_SUBAGENT_PILLARS_JSON, " ")
     cleaned = _PILLAR_CLI_BOILERPLATE_RE.sub(" ", cleaned)
     return _TWO_STRIKE_BOILERPLATE_RE.sub(" ", cleaned)
-
-
 def _editing(text: str) -> bool:
     """True when a change verb remains after a negated instruction is removed."""
     return _EDIT_VERB.search(_NEGATED_EDIT.sub(" ", _strip_pillar_boilerplate(text))) is not None
-
-
 _NOUN_AFTER = re.compile(
     r"^\s+(?:details?|notes?|summary|summaries|hints?|options?|packs?|checks?)\b",
     re.IGNORECASE,
 )
 _STRICT_SUBAGENT_TYPE_KEYS = ("subagent_type", "subagentType", "agent_type", "agentType", "TypeName", "typeName")
-
-
 def _explicit_subagent_type(tool_input: object) -> str:
     if not isinstance(tool_input, dict):
         return ""
@@ -670,8 +592,6 @@ def _explicit_subagent_type(tool_input: object) -> str:
         if isinstance(val, str) and val.strip():
             return val.strip()
     return ""
-
-
 def _verb_is_instruction(text: str, match: re.Match[str]) -> bool:
     """True when the verb tells the spawn to change something, not a title or noun."""
     # Keep the newline. rstrip() would glue the verb to the previous field.
@@ -702,8 +622,6 @@ def _verb_is_instruction(text: str, match: re.Match[str]) -> bool:
     if _COMMA_OBJECT.match(after) is not None:
         return True
     return _FOLLOW_OBJECT.match(after) is not None
-
-
 def _prompt_only(tool_input: object, text: str) -> str:
     """Reviewer/research titles live in description/role unless description is the sole prompt (invoke_subagent)."""
     if not isinstance(tool_input, dict):
@@ -722,11 +640,7 @@ def _prompt_only(tool_input: object, text: str) -> str:
         if isinstance(value, str):
             parts.append(value)
     return "\n".join(parts)
-
-
 _PROMPT_AST_MOD: object | None = None
-
-
 def _prompt_ast():
     global _PROMPT_AST_MOD
     if _PROMPT_AST_MOD is not None:
@@ -735,19 +649,13 @@ def _prompt_ast():
     module = _ce_load_module("ce_prompt_and_ast", helper)
     _PROMPT_AST_MOD = module
     return module
-
-
 def _strip_quoted_examples(text: str) -> str:
     """Remove fenced/backticked snippets and quoted CLI command examples before verb checks (#848)."""
     return _prompt_ast().strip_quoted_cli_examples(text)
-
-
 def _review_instruction(text: str) -> bool:
     """True when a reviewer prompt still contains a change instruction."""
     cleaned = _NEGATED_EDIT.sub(" ", _strip_quoted_examples(_strip_pillar_boilerplate(text)))
     return any(_verb_is_instruction(cleaned, match) for match in _EDIT_VERB.finditer(cleaned))
-
-
 def _split_statements(text: str) -> list[str]:
     """Split shell command text on unquoted ``&&``, ``||``, ``;``, ``|``, and newlines."""
     parts: list[str] = []
@@ -781,8 +689,6 @@ def _split_statements(text: str) -> list[str]:
         index += 1
     parts.append("".join(buf))
     return [part.strip() for part in parts if part.strip()]
-
-
 def _is_opencode_help(statement: str) -> bool:
     """True only when the command head is ``opencode`` and that run is help."""
     if "$(" in statement or "`" in statement:
@@ -824,8 +730,6 @@ def _is_opencode_help(statement: str) -> bool:
             item in {"--help", "-h"} for item in tail
         )
     return False
-
-
 def _has_real_free_command(raw_text: str) -> bool:
     """True when at least one unquoted statement is a non-help free-writer dispatch."""
     matched = False
@@ -837,8 +741,6 @@ def _has_real_free_command(raw_text: str) -> bool:
         matched = True
         break
     return matched
-
-
 def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> str | None:
     raw_commands = "\n".join(commands)
     command_text = _unquoted(raw_commands)
@@ -883,8 +785,6 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
     if _DIRECT_TOOL.match(tool_name or ""):
         return "direct-edit"
     return None
-
-
 def _brief_text(receipt: dict) -> str:
     path = str(receipt.get("brief") or "")
     if not path:
@@ -893,8 +793,6 @@ def _brief_text(receipt: dict) -> str:
         return Path(path).read_text(encoding="utf-8")
     except OSError:
         return ""
-
-
 def _brief_named(receipt: dict, command_text: str) -> bool:
     brief_path = str(receipt.get("brief") or "").strip()
     if not brief_path:
@@ -927,8 +825,6 @@ def _brief_named(receipt: dict, command_text: str) -> bool:
         if resolved is not None and brief_resolved is not None and resolved == brief_resolved:
             return True
     return False
-
-
 def _free_problem(receipt: dict, command_text: str) -> str | None:
     brief = _brief_text(receipt)
     if not _brief_named(receipt, command_text) or not brief_ok(brief):
@@ -949,8 +845,6 @@ def _free_problem(receipt: dict, command_text: str) -> str | None:
     if _VARIANT_RANK[variant] < _VARIANT_RANK[floor]:
         return "delegation ladder: free opencode dispatch must pass --variant high or max."
     return None
-
-
 def _git_branch(path: Path) -> str:
     env = os.environ.copy()
     env.pop("GIT_DIR", None)
@@ -969,8 +863,6 @@ def _git_branch(path: Path) -> str:
     if completed.returncode != 0:
         return ""
     return completed.stdout.strip()
-
-
 def _explicit_cwd(tool_input: object) -> Path | None:
     if not isinstance(tool_input, dict):
         return None
@@ -981,8 +873,6 @@ def _explicit_cwd(tool_input: object) -> Path | None:
             if path.is_dir():
                 return path
     return None
-
-
 _EDIT_PATH_KEYS = (
     "file_path",
     "filePath",
@@ -995,8 +885,6 @@ _EDIT_PATH_KEYS = (
     "notebook_path",
     "notebookPath",
 )
-
-
 def _edit_targets(tool_input: object) -> list[str]:
     """Paths a direct-edit tool names. Unknown shapes fail closed."""
     found: list[str] = []
@@ -1013,8 +901,6 @@ def _edit_targets(tool_input: object) -> list[str]:
         for item in items:
             found.extend(_edit_targets(item))
     return found
-
-
 def _same_path(left: str, right: str) -> bool:
     if left.replace("\\", "/") == right.replace("\\", "/"):
         return True
@@ -1022,8 +908,6 @@ def _same_path(left: str, right: str) -> bool:
         return Path(left).expanduser().resolve() == Path(right).expanduser().resolve()
     except OSError:
         return False
-
-
 def _brief_path(raw: str, receipt: dict | None) -> bool:
     """True for an orchestrator brief, not for a product file that mentions one.
 
@@ -1045,14 +929,10 @@ def _brief_path(raw: str, receipt: dict | None) -> bool:
         return True
     brief = str((receipt or {}).get("brief") or "")
     return bool(brief) and _same_path(text, brief)
-
-
 def _brief_only_edit(tool_input: object, receipt: dict | None) -> bool:
     """An edit whose every target is a brief. A missing path is not a brief."""
     targets = _edit_targets(tool_input)
     return bool(targets) and all(_brief_path(item, receipt) for item in targets)
-
-
 def _briefs_only(tool_input: object, receipts: list[dict]) -> bool:
     if not receipts:
         return _brief_only_edit(tool_input, None)
@@ -1060,8 +940,6 @@ def _briefs_only(tool_input: object, receipts: list[dict]) -> bool:
     if not targets:
         return False
     return all(any(_brief_path(item, receipt) for receipt in receipts) for item in targets)
-
-
 def _anchored_edit_path(raw: str, cwd: Path) -> Path:
     """Relative edit paths are relative to the hook cwd, not the process cwd."""
     path = Path(raw.strip())
@@ -1071,8 +949,6 @@ def _anchored_edit_path(raw: str, cwd: Path) -> Path:
         return path.resolve()
     except OSError:
         return path
-
-
 def _repair_files_allow(edit_path: str, receipt: dict) -> bool:
     """Return True when the receipt is a path-scoped repair for *edit_path*."""
     files = receipt.get("files")
@@ -1086,8 +962,6 @@ def _repair_files_allow(edit_path: str, receipt: dict) -> bool:
         if normalized == normalized_entry or _same_path(edit_path, entry):
             return True
     return False
-
-
 def _direct_edit_denial(
     receipt: dict | None,
     edit_path: str | None = None,
@@ -1109,8 +983,6 @@ def _direct_edit_denial(
             if not repair_files:
                 return f"delegation ladder: rung=direct repair allows only paths in files ({', '.join(str(f) for f in files)})."
     return None
-
-
 def _path_in_repo(anchored: Path, session_root: Path) -> bool:
     """Return True if *anchored* lives inside the session repo."""
     if anchored == session_root or session_root in anchored.parents:
@@ -1127,8 +999,6 @@ def _path_in_repo(anchored: Path, session_root: Path) -> bool:
             except (ValueError, OSError):
                 pass
     return False
-
-
 def _edit_denial(receipts: list[dict], edit_path: str | None) -> str | None:
     """Allow the edit when any live receipt on that root allows it."""
     if not receipts:
@@ -1143,8 +1013,6 @@ def _edit_denial(receipts: list[dict], edit_path: str | None) -> str | None:
         if "allows only paths" in denial:
             return denial
     return denials[0]
-
-
 def _direct_edit_block(
     tool_input: object,
     cwd: Path,

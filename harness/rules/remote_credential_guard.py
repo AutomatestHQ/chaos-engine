@@ -1,24 +1,18 @@
 """
 L77: refuse git remotes with embedded credentials (never print values)."""
-
 from __future__ import annotations
-
 import re
 import subprocess  # nosec B404 — git remote get-url only, fixed argv
 from pathlib import Path
 from typing import Iterable
 from urllib.parse import urlsplit, urlunsplit
-
 # Fake-looking but non-functional fixtures for unit tests only.
 FAKE_GHP = "ghp_" + ("0" * 36)
 FAKE_PAT = "github_pat_" + ("A" * 22) + "_" + ("B" * 59)
-
 _TOKEN_PREFIX = re.compile(
     r"(?i)(?:gh[oprsu]_|github_pat_|glpat-|xox[baprs]-|sk-|AKIA)"
 )
 _USERINFO_AT = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s]*:[^/\s]+@")
-
-
 def redact_url(url: str) -> str:
     """Return a URL safe to print: strip userinfo; mask token-shaped path bits."""
     text = (url or "").strip()
@@ -35,8 +29,6 @@ def redact_url(url: str) -> str:
             netloc = f"{host}:{parts.port}"
         return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
     return "<redacted-remote>"
-
-
 def url_embeds_credentials(url: str) -> str | None:
     """
     Return a short reason code when *url* embeds credentials; else None.
@@ -59,8 +51,6 @@ def url_embeds_credentials(url: str) -> str | None:
     if _TOKEN_PREFIX.search(text):
         return "token-prefix-in-url"
     return None
-
-
 def scan_remote_urls(pairs: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
     """Scan ``(name, url)`` pairs; return findings without secret values."""
     findings: list[dict[str, str]] = []
@@ -75,8 +65,6 @@ def scan_remote_urls(pairs: Iterable[tuple[str, str]]) -> list[dict[str, str]]:
                 }
             )
     return findings
-
-
 def list_remote_urls(project: Path) -> list[tuple[str, str]]:
     """Read ``git remote -v`` get-url for each remote (fetch + push collapsed)."""
     root = Path(project)
@@ -114,12 +102,8 @@ def list_remote_urls(project: Path) -> list[tuple[str, str]]:
             seen.add(key)
             pairs.append((name, url))
     return pairs
-
-
 def findings_for_project(project: Path) -> list[dict[str, str]]:
     return scan_remote_urls(list_remote_urls(project))
-
-
 def doctor_check(project: Path | None = None) -> tuple[str, str]:
     """Doctor row: ``pass`` or ``fail`` with a reason that never embeds secrets."""
     root = Path(project) if project is not None else Path.cwd()
@@ -133,18 +117,13 @@ def doctor_check(project: Path | None = None) -> tuple[str, str]:
         f"remote(s) embed credentials ({reasons}); remotes: {names}; "
         "rewrite to credential-free URL (use GH_TOKEN/gh auth); values not shown",
     )
-
-
 def pre_push_failures(project: Path | None = None) -> list[str]:
     status, reason = doctor_check(project)
     if status == "pass":
         return []
     return [f"L77-no-token-in-remote: {reason}"]
-
-
 def main(argv: list[str] | None = None) -> int:
     import sys
-
     args = list(argv) if argv is not None else sys.argv[1:]
     root = Path(args[0]) if args else Path.cwd()
     status, reason = doctor_check(root)
@@ -154,7 +133,5 @@ def main(argv: list[str] | None = None) -> int:
     # Never print raw URLs or tokens.
     print(f"remote-credential: fail ({reason})", file=sys.stderr)
     return 1
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

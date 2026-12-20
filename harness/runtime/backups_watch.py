@@ -11,9 +11,7 @@ Usage:
   python3 .chaos-engine/tool.py backups-watch --path DIR [--poll-seconds N]
   python3 .chaos-engine/runtime/backups_watch.py --self-test
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -23,7 +21,6 @@ import subprocess  # nosec B404 - fixed argv for inotifywait/self.
 import sys
 import time
 from pathlib import Path
-
 DEFAULT_PATH = ""  # require --path or CHAOS_BACKUPS_WATCH_PATH (portable core)
 LOG_NAME = "backups-watch.log"
 AGENT_ENV_KEYS = (
@@ -33,30 +30,19 @@ AGENT_ENV_KEYS = (
     "CHAOS_AGENT_ID",
     "AGENT_ID",
 )
-
-
 def state_dir() -> Path:
     from runtime.user_paths import state_dir as user_state_dir
-
     return user_state_dir()
-
-
 def log_path() -> Path:
     return state_dir() / LOG_NAME
-
-
 def _cmdline(pid: int) -> str:
     try:
         raw = Path(f"/proc/{pid}/cmdline").read_bytes()
     except OSError:
         return ""
     return raw.replace(b"\x00", b" ").decode("utf-8", "replace").strip()
-
-
 def _agent_env() -> dict[str, str]:
     return {key: os.environ[key] for key in AGENT_ENV_KEYS if os.environ.get(key)}
-
-
 def _context() -> dict[str, object]:
     pid = os.getpid()
     ppid = os.getppid()
@@ -67,8 +53,6 @@ def _context() -> dict[str, object]:
         "parent_cmdline": _cmdline(ppid),
         "agent_env": _agent_env(),
     }
-
-
 def append_event(event: str, path: str, **extra: object) -> None:
     """Append one JSON log line (create the state dir as needed)."""
     destination = log_path()
@@ -83,8 +67,6 @@ def append_event(event: str, path: str, **extra: object) -> None:
     }
     with destination.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(payload, sort_keys=True) + "\n")
-
-
 def doctor_row() -> tuple[str, str]:
     """Advisory doctor tip: never fails install; documents how to start the watcher."""
     script = Path(__file__).resolve()
@@ -95,8 +77,6 @@ def doctor_row() -> tuple[str, str]:
         "pass",
         f"optional ({inotify}); start: tool.py backups-watch --path <backups-root> (or CHAOS_BACKUPS_WATCH_PATH)",
     )
-
-
 def _snapshot(root: Path) -> dict[str, tuple[int, int, bool]]:
     """path -> (ino, mtime_ns, is_dir) for one level + recursive files."""
     out: dict[str, tuple[int, int, bool]] = {}
@@ -112,13 +92,9 @@ def _snapshot(root: Path) -> dict[str, tuple[int, int, bool]]:
                 continue
             out[str(path)] = (st.st_ino, getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9)), path.is_dir())
     return out
-
-
 def _snapshot_store(root: Path) -> Path:
     digest = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:16]
     return state_dir() / f"backups-watch-snap-{digest}.json"
-
-
 def _load_snapshot(root: Path) -> dict[str, tuple[int, int, bool]]:
     store = _snapshot_store(root)
     if not store.is_file():
@@ -132,14 +108,10 @@ def _load_snapshot(root: Path) -> dict[str, tuple[int, int, bool]]:
         if isinstance(value, list) and len(value) == 3:
             out[key] = (int(value[0]), int(value[1]), bool(value[2]))
     return out
-
-
 def _save_snapshot(root: Path, snap: dict[str, tuple[int, int, bool]]) -> None:
     store = _snapshot_store(root)
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_text(json.dumps({key: list(value) for key, value in snap.items()}, sort_keys=True), encoding="utf-8")
-
-
 def _diff_events(before: dict[str, tuple[int, int, bool]], after: dict[str, tuple[int, int, bool]]) -> list[tuple[str, str]]:
     events: list[tuple[str, str]] = []
     gone = set(before) - set(after)
@@ -156,8 +128,6 @@ def _diff_events(before: dict[str, tuple[int, int, bool]], after: dict[str, tupl
     for path in sorted(gone):
         events.append(("DELETE", path))
     return events
-
-
 def poll_loop(root: Path, seconds: float, once: bool = False) -> int:
     previous = _load_snapshot(root) or _snapshot(root)
     if once and not _snapshot_store(root).is_file():
@@ -173,8 +143,6 @@ def poll_loop(root: Path, seconds: float, once: bool = False) -> int:
         previous = current
         if once:
             return 0
-
-
 def inotify_loop(root: Path) -> int:
     command = [
         "inotifywait",
@@ -218,8 +186,6 @@ def inotify_loop(root: Path) -> int:
         except subprocess.TimeoutExpired:
             process.kill()
     return process.returncode or 0
-
-
 def self_test() -> int:
     """No daemon: write a synthetic event and prove the log line shape."""
     append_event("SELF_TEST", "backups/.chaos-engine-self-test", backend="self-test")
@@ -235,8 +201,6 @@ def self_test() -> int:
         return 1
     print(f"backups-watch self-test ok log={log_path()}")
     return 0
-
-
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--path", default=os.environ.get("CHAOS_BACKUPS_WATCH_PATH") or DEFAULT_PATH)
@@ -258,7 +222,5 @@ def main(arguments: list[str] | None = None) -> int:
         return inotify_loop(root)
     append_event("WATCH_START", str(root), backend="poll")
     return poll_loop(root, args.poll_seconds, once=args.once)
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

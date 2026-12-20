@@ -1,7 +1,5 @@
 """tool.py mcp. Stateless by default. A lease exists only for mode=stateful."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -13,7 +11,6 @@ import sys
 import time
 import tomllib
 from pathlib import Path
-
 from runtime import agui_stream, atomic_io, ce_ui, mcp_policy
 from runtime import preset_probe
 from runtime.mcp_cli_config import (
@@ -34,7 +31,6 @@ from runtime.mcp_cli_lease import (
     stop_lease,
 )
 from runtime.mcp_cli_transport import McpHttpAuthError, discover_capabilities, open_client
-
 MAX_DESCRIPTION_LENGTH = 200
 DESCRIBE_MAX_CHARS = 50_000
 INDIVIDUAL_TOOL_TOKEN_THRESHOLD = 6_000
@@ -44,12 +40,8 @@ _ANNOT_KEYS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHi
 _SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _HEADER_SECRET_RE = re.compile(r"(?im)\b(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|x-ce-mcp-token)\s*:\s*[^\r\n]+")
 _TOML_BARE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
 def _project(explicit: str | None) -> Path:
     return Path(explicit).resolve() if explicit else Path.cwd().resolve()
-
-
 def _entry(project: Path, name: str) -> dict:
     servers = load_merged_servers(project)
     entry = servers.get(name)
@@ -59,8 +51,6 @@ def _entry(project: Path, name: str) -> dict:
     if errors:
         raise ValueError("; ".join(errors))
     return entry
-
-
 def _print_result(result) -> None:
     if isinstance(result, str):
         print(result)
@@ -70,8 +60,6 @@ def _print_result(result) -> None:
         print(content[0].get("text", ""))
         return
     print(json.dumps(result, sort_keys=True))
-
-
 def _scratch_dir(project: Path) -> Path:
     d = project / ".chaos-engine-state" / "scratch"
     d.mkdir(parents=True, exist_ok=True)
@@ -79,34 +67,24 @@ def _scratch_dir(project: Path) -> Path:
         try: os.chmod(d, 0o700)
         except OSError: pass
     return d
-
-
 def _write_0600_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_io.atomic_write_json(path, payload, indent=None)
     if os.name != "nt":
         try: os.chmod(path, 0o600)
         except OSError: pass
-
-
 def _json_shape(obj) -> dict:
     if isinstance(obj, dict): return {"type": "object", "keys": sorted(str(k) for k in obj)[:20]}
     if isinstance(obj, list): return {"type": "array", "length": len(obj), "item_keys": sorted(str(k) for k in obj[0])[:20] if obj and isinstance(obj[0], dict) else []}
     return {"type": type(obj).__name__}
-
-
 def _record_auth_blocker(project: Path, server: str, err: Exception) -> None:
     try:
         from runtime import task_ledger
         task_ledger.record_environment_blocker(project, kind="bad_credential", tool_name=f"mcp:{server}", detail=_redact_error_text(project, str(err))[:FAILURE_MESSAGE_TRUNCATION_LENGTH], recoverable=True)
     except Exception: pass
-
-
 def _redact_error_text(project: Path, text: str) -> str:
     cleaned = _HEADER_SECRET_RE.sub(lambda m: f"{m.group(1)}: <redacted>", text)
     return ce_ui.redact(cleaned, root=project)
-
-
 def _format_error(project: Path, server: str, tool: str, err: Exception, *, verbose: bool = False) -> str:
     msg = _redact_error_text(project, str(err))
     if len(msg) <= FAILURE_MESSAGE_TRUNCATION_LENGTH: return msg
@@ -115,8 +93,6 @@ def _format_error(project: Path, server: str, tool: str, err: Exception, *, verb
         _write_0600_json(out, {"server": server, "tool": tool, "error": msg})
         return f"{msg[:FAILURE_MESSAGE_TRUNCATION_LENGTH]}... [full: {out}]"
     return msg[:FAILURE_MESSAGE_TRUNCATION_LENGTH] + "..."
-
-
 def _maybe_spill_result(project: Path, server: str, tool: str, entry: dict, result, *, max_inline_tokens: int | None = None, turn_id: str = "") -> bool:
     raw_single = max_inline_tokens if max_inline_tokens is not None else entry.get("maxInlineTokens")
     single_lim = raw_single if (isinstance(raw_single, int) and not isinstance(raw_single, bool) and raw_single > 0) else INDIVIDUAL_TOOL_TOKEN_THRESHOLD
@@ -142,8 +118,6 @@ def _maybe_spill_result(project: Path, server: str, tool: str, entry: dict, resu
     _write_0600_json(spath, result)
     print(json.dumps({"spilled": True, "path": str(spath), "bytes": len(raw), "estimated_tokens": est, "cumulative_tokens": new_total, "preview": raw.decode("utf-8", "replace")[:100], "json_shape": _json_shape(result), "slice_hint": f"python3 -c \"import json; print(str(json.load(open({str(spath)!r})))[:400])\""}, sort_keys=True))
     return True
-
-
 def _list_tools(project: Path, name: str, entry: dict) -> list[dict]:
     if entry.get("mode") == "stateful":
         raw = call_via_lease(project, name, entry, "tools/list", {})
@@ -153,8 +127,6 @@ def _list_tools(project: Path, name: str, entry: dict) -> list[dict]:
         finally: c.close()
     items = raw.get("tools") if isinstance(raw, dict) and isinstance(raw.get("tools"), list) else (raw if isinstance(raw, list) else [])
     return [t for t in items if isinstance(t, dict)]
-
-
 def _invoke_tool(project: Path, name: str, entry: dict, tool: str, args: dict, timeout: float | None = None):
     pt = timeout if timeout is not None else entry.get("callTimeoutSec")
     if entry.get("mode") == "stateful":
@@ -162,8 +134,6 @@ def _invoke_tool(project: Path, name: str, entry: dict, tool: str, args: dict, t
     c = open_client(entry)
     try: return c.call_tool(tool, args, float(pt or 30))
     finally: c.close()
-
-
 def _tools_cmd(project: Path, name: str, *, compact: bool, as_json: bool) -> int:
     entry = _entry(project, name)
     tools = _list_tools(project, name, entry)
@@ -173,8 +143,6 @@ def _tools_cmd(project: Path, name: str, *, compact: bool, as_json: bool) -> int
     else:
         for r in rows: print(f"{r['name']}: {r['description']} {json.dumps(r['annotations'], sort_keys=True)}")
     return 0
-
-
 def _describe_cmd(project: Path, name: str, tool_name: str, *, include_output: bool) -> int:
     entry = _entry(project, name)
     tools = _list_tools(project, name, entry)
@@ -189,8 +157,6 @@ def _describe_cmd(project: Path, name: str, tool_name: str, *, include_output: b
     if rem.isdigit() and int(rem) > 0: cap = min(cap, max(1, int(0.8 * int(rem))))
     print(json.dumps(doc, sort_keys=True)[:cap])
     return 0
-
-
 def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float | None, *, max_inline_tokens: int | None = None, turn_id: str = "") -> int:
     entry = _entry(project, name)
     role = str(entry.get("authRole") or "consumption").strip().casefold()
@@ -208,8 +174,6 @@ def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float |
     res = _invoke_tool(project, name, entry, tool, arguments, timeout)
     if not _maybe_spill_result(project, name, tool, entry, res, max_inline_tokens=max_inline_tokens, turn_id=turn_id): _print_result(res)
     return 0
-
-
 def _verify_cmd(project: Path, name: str, contract_path: Path, *, allow_unannotated: bool, as_agui: bool = False) -> int:
     entry = _entry(project, name)
     raw = json.loads(contract_path.read_text(encoding="utf-8"))
@@ -259,12 +223,8 @@ def _verify_cmd(project: Path, name: str, contract_path: Path, *, allow_unannota
     else:
         print(json.dumps({"ok": ok_all, "server": name, "checks": results}, sort_keys=True))
     return 0 if ok_all else 1
-
-
 def _toml_key(k: str) -> str:
     return k if _TOML_BARE_KEY_RE.fullmatch(k) else json.dumps(k)
-
-
 def _atomic_write_text_preserve_mode(path: Path, text: str) -> None:
     if path.is_symlink():
         raise OSError(f"refusing symlink target: {path}")
@@ -289,8 +249,6 @@ def _atomic_write_text_preserve_mode(path: Path, text: str) -> None:
     finally:
         if created and tmp is not None:
             tmp.unlink(missing_ok=True)
-
-
 def _upsert_toml_mcp_server(path: Path, name: str, entry: dict, *, read_root: str = "", write_root: str = "") -> None:
     if path.is_symlink():
         raise OSError(f"refusing symlink target: {path}")
@@ -343,8 +301,6 @@ def _upsert_toml_mcp_server(path: Path, name: str, entry: dict, *, read_root: st
     txt = ("\n".join(out).rstrip() + "\n\n" if out else "") + "\n".join(blk) + "\n"
     tomllib.loads(txt)
     _atomic_write_text_preserve_mode(path, txt)
-
-
 def _connect_preset(preset_name: str, *, target_home: Path, explicit_home: bool = False, read_root: str = "", write_root: str = "") -> int:
     factory = BUILTIN_PRESETS.get(preset_name)
     if factory is None:
@@ -380,8 +336,6 @@ def _connect_preset(preset_name: str, *, target_home: Path, explicit_home: bool 
         updated.append(str(path))
     print(json.dumps({"preset": preset_name, "server": sname, "hosts": len(updated), "paths": updated}, sort_keys=True))
     return 0
-
-
 def _add(args: argparse.Namespace) -> int:
     if args.preset:
         factory = BUILTIN_PRESETS.get(args.preset)
@@ -413,8 +367,6 @@ def _add(args: argparse.Namespace) -> int:
         return 1
     print(path)
     return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(prog="tool.py mcp")
@@ -425,21 +377,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--automation-write-root", default="")
     parser.add_argument("--verbose-errors", action="store_true")
     sub = parser.add_subparsers(dest="verb")
-
     servers = sub.add_parser("servers")
     servers.add_argument("--json", action="store_true")
-
     tools_p = sub.add_parser("tools")
     tools_p.add_argument("server")
     tools_p.add_argument("--compact", action="store_true", default=True)
     tools_p.add_argument("--full", action="store_true")
     tools_p.add_argument("--json", action="store_true")
-
     desc_p = sub.add_parser("describe")
     desc_p.add_argument("server")
     desc_p.add_argument("tool")
     desc_p.add_argument("--output-schema", action="store_true")
-
     call = sub.add_parser("call")
     call.add_argument("server")
     call.add_argument("tool")
@@ -447,20 +395,16 @@ def main(argv: list[str] | None = None) -> int:
     call.add_argument("--timeout", type=float, default=None)
     call.add_argument("--max-inline-tokens", type=int, default=None)
     call.add_argument("--turn-id", default="")
-
     ver_p = sub.add_parser("verify")
     ver_p.add_argument("server")
     ver_p.add_argument("--contract", required=True)
     ver_p.add_argument("--allow-unannotated-readonly", action="store_true")
     ver_p.add_argument("--agui-ndjson", action="store_true")
-
     disc_p = sub.add_parser("discover")
     disc_p.add_argument("server")
-
     brk_p = sub.add_parser("broker")
     brk_p.add_argument("action", choices=("start", "status", "stop"))
     brk_p.add_argument("--ttl", type=int, default=BROKER_DEFAULT_TTL)
-
     add = sub.add_parser("add")
     add.add_argument("name")
     add.add_argument("--url")
@@ -472,12 +416,10 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--header", action="append")
     add.add_argument("--scope", default="user", choices=("user", "project"))
     add.add_argument("--preset", default=None)
-
     session = sub.add_parser("session")
     session.add_argument("action", choices=("status", "stop"))
     session.add_argument("name", nargs="?", default="")
     session.add_argument("--all", action="store_true")
-
     args = parser.parse_args(argv)
     project = _project(args.project)
     try:
@@ -582,7 +524,5 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     parser.print_usage(sys.stderr)
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

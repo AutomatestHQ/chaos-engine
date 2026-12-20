@@ -5,13 +5,10 @@ Reads JSON objects (one per line or a single object) that contain ``elapsed_s``
 and a session/path field. Used when installs look slow across many worktrees.
 """
 from __future__ import annotations
-
 import argparse
 import json
 import sys
 from pathlib import Path
-
-
 def _rows_from_obj(obj: object) -> list[dict]:
     if not isinstance(obj, dict):
         return []
@@ -27,8 +24,6 @@ def _rows_from_obj(obj: object) -> list[dict]:
         or "?"
     )
     return [{"path": str(path), "elapsed_s": float(elapsed), "status": obj.get("status")}]
-
-
 def load_rows(source: Path) -> list[dict]:
     rows: list[dict] = []
     if source.is_dir():
@@ -59,8 +54,6 @@ def load_rows(source: Path) -> list[dict]:
                     except json.JSONDecodeError:
                         continue
     return rows
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--log", required=True, help="JSON/JSONL file or directory of receipts")
@@ -78,7 +71,5 @@ def main(argv: list[str] | None = None) -> int:
     slow = [r for r in rows if r["elapsed_s"] >= args.slow]
     print(json.dumps({"rows": len(rows), "slow": slow, "top": rows[:10]}, indent=2))
     return 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

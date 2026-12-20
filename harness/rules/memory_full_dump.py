@@ -8,9 +8,7 @@ CE 2026.10.31.8 field-report fixes (Designer 82/209, Coordinator 123/126, Writer
 - receipt lists uncaptured ids
 - CLI merges RecallMemory JSONL batches without hand-merging
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -18,7 +16,6 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
-
 DEFAULT_TOP_N = 50
 _SECRETISH = re.compile(
     r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
@@ -30,23 +27,17 @@ TRANSCRIPT_FALLBACK_REQUIRED = (
     "ReadTranscript fallback is required for truncated or missing shard facts; "
     "it is not optional"
 )
-
-
 @dataclass
 class QueryBatch:
     query: str
     hits: list[str]
     top_n: int = DEFAULT_TOP_N
-
     @property
     def hit_cap(self) -> bool:
         return len(self.hits) >= self.top_n
-
-
 @dataclass
 class MemoryFact:
     """One memory row. ``bot`` is the owning shard (empty = shared)."""
-
     text: str
     date: str = ""
     type: str = ""
@@ -54,13 +45,10 @@ class MemoryFact:
     bot: str = ""
     truncated: bool = False
     source: str = "recall"  # recall | transcript
-
     def dedupe_key(self) -> str:
         return fingerprint(
             f"{normalize_text(self.text)}|{self.date.strip()}|{self.type.strip().casefold()}"
         )
-
-
 @dataclass
 class DumpReport:
     exported_unique: int
@@ -73,22 +61,14 @@ class DumpReport:
     truncated_recovered: int = 0
     shard: str = ""
     transcript_fallback_required: bool = False
-
-
 def fingerprint(text: str) -> str:
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
-
-
 def redact(text: str) -> str:
     """Strip credential-shaped spans; keep surrounding prose."""
     return _SECRETISH.sub("[REDACTED]", text or "")
-
-
 def normalize_text(text: str) -> str:
     """Collapse whitespace for stable dedupe / prefix matching."""
     return re.sub(r"\s+", " ", (text or "").strip())
-
-
 def normalize_id(fact_id: str) -> str:
     """Host ids may arrive truncated or with ellipsis; compare on the stable prefix."""
     value = (fact_id or "").strip()
@@ -96,8 +76,6 @@ def normalize_id(fact_id: str) -> str:
         if marker in value:
             value = value.split(marker, 1)[0]
     return value.strip().rstrip("-_")
-
-
 def looks_truncated(text: str, *, min_chars: int = 80) -> bool:
     clean = (text or "").rstrip()
     if not clean:
@@ -108,14 +86,10 @@ def looks_truncated(text: str, *, min_chars: int = 80) -> bool:
     if len(clean) >= min_chars and clean[-1] not in ".!?…\"'”’)":
         return True
     return False
-
-
 def is_prefix_of(partial: str, full: str) -> bool:
     a = normalize_text(partial).rstrip(".…")
     b = normalize_text(full)
     return bool(a) and b.startswith(a) and len(b) > len(a)
-
-
 def fact_from_hit(hit: Any, *, default_bot: str = "") -> MemoryFact:
     """Accept a plain string or a RecallMemory-shaped dict."""
     if isinstance(hit, MemoryFact):
@@ -158,16 +132,12 @@ def fact_from_hit(hit: Any, *, default_bot: str = "") -> MemoryFact:
         truncated=truncated,
         source=str(hit.get("source") or "recall"),
     )
-
-
 def own_shard_only(facts: Iterable[MemoryFact], bot: str) -> list[MemoryFact]:
     """Keep only facts owned by ``bot``. Shared (empty bot) and other shards drop."""
     want = (bot or "").strip().casefold()
     if not want:
         raise ValueError("bot/shard id is required for own-shard filtering")
     return [f for f in facts if (f.bot or "").strip().casefold() == want]
-
-
 def shard_expected_total(
     host_total: int | None = None,
     *,
@@ -199,11 +169,7 @@ def shard_expected_total(
     if require_shard and shared_total is None and other_bots_total is None:
         return None
     return max(0, int(host_total) - subtract)
-
-
 TranscriptLookup = Callable[[MemoryFact], str | None]
-
-
 def _collect_raw_facts(
     batches: Sequence[QueryBatch],
     structured_hits: Iterable[Any],
@@ -221,8 +187,6 @@ def _collect_raw_facts(
     for hit in structured_hits:
         raw.append(fact_from_hit(hit, default_bot=bot))
     return raw, cap_incomplete
-
-
 def _recover_truncated(
     fact: MemoryFact,
     transcript_lookup: TranscriptLookup | None,
@@ -249,8 +213,6 @@ def _recover_truncated(
             None,
         )
     return None, False, fact.fact_id or fingerprint(fact.text)[:12]
-
-
 def _merge_fact_list(
     facts: list[MemoryFact],
     transcript_extras: Iterable[str],
@@ -266,7 +228,6 @@ def _merge_fact_list(
     uncaptured: list[str] = []
     notes: list[str] = []
     need_transcript = False
-
     def ingest(fact: MemoryFact) -> None:
         nonlocal truncated_recovered, need_transcript
         if not fact.text and not fact.truncated:
@@ -294,14 +255,11 @@ def _merge_fact_list(
         nid = normalize_id(working.fact_id)
         if nid:
             by_id[nid] = working
-
     for fact in facts:
         ingest(fact)
     for extra in transcript_extras:
         ingest(fact_from_hit(extra, default_bot=bot))
     return ordered, by_id, truncated_recovered, uncaptured, notes, need_transcript
-
-
 def _apply_known_ids(
     known_shard_ids: Iterable[str],
     *,
@@ -315,12 +273,10 @@ def _apply_known_ids(
     """Fill missing known ids via transcript; extend uncaptured/notes. Returns need_transcript."""
     need_transcript = False
     seen_keys = {fingerprint(normalize_text(t) + "||") for t in ordered}
-
     def already(nid: str) -> bool:
         if nid in by_id:
             return True
         return any(fid.startswith(nid) or nid.startswith(fid) for fid in by_id)
-
     for raw_id in known_shard_ids:
         nid = normalize_id(raw_id)
         if not nid or already(nid):
@@ -350,8 +306,6 @@ def _apply_known_ids(
         uncaptured.append(raw_id)
         notes.append(f"uncaptured shard id after transcript fallback: {raw_id}")
     return need_transcript
-
-
 def host_derived_shard_total(
     *,
     known_shard_ids: Iterable[str] = (),
@@ -380,8 +334,6 @@ def host_derived_shard_total(
         "(caller --expected/shard_total alone cannot satisfy count_ok)"
     )
     return None, notes
-
-
 def _resolve_expected_total(
     *,
     bot: str,
@@ -427,8 +379,6 @@ def _resolve_expected_total(
             "(own shard only) — count_ok stays false until then"
         )
     return expected, False
-
-
 def _count_ok_for_dump(
     *,
     bot: str,
@@ -466,8 +416,6 @@ def _count_ok_for_dump(
     if cap_incomplete and exported < expected:
         return False
     return True
-
-
 def merge_batches(
     batches: Sequence[QueryBatch],
     *,
@@ -501,7 +449,6 @@ def merge_batches(
             )
     else:
         facts = list(raw_facts)
-
     ordered, by_id, truncated_recovered, uncaptured, merge_notes, need_transcript = (
         _merge_fact_list(
             facts,
@@ -521,7 +468,6 @@ def merge_batches(
         notes=notes,
     ):
         need_transcript = True
-
     expected, claimed_mismatch = _resolve_expected_total(
         bot=bot,
         host_total=host_total,
@@ -533,12 +479,10 @@ def merge_batches(
         cap_incomplete=cap_incomplete,
         notes=notes,
     )
-
     exported = len(ordered)
     if uncaptured:
         need_transcript = True
         notes.append(TRANSCRIPT_FALLBACK_REQUIRED)
-
     count_ok = _count_ok_for_dump(
         bot=bot,
         expected=expected,
@@ -548,7 +492,6 @@ def merge_batches(
         claimed_mismatch=claimed_mismatch,
         notes=notes,
     )
-
     report = DumpReport(
         exported_unique=exported,
         total=expected,
@@ -562,8 +505,6 @@ def merge_batches(
         transcript_fallback_required=need_transcript,
     )
     return ordered, report
-
-
 def report_to_dict(report: DumpReport) -> dict[str, Any]:
     return {
         "exported_unique": report.exported_unique,
@@ -577,8 +518,6 @@ def report_to_dict(report: DumpReport) -> dict[str, Any]:
         "shard": report.shard,
         "transcript_fallback_required": report.transcript_fallback_required,
     }
-
-
 def load_batches_jsonl(path: Path) -> list[QueryBatch]:
     """Load RecallMemory JSONL batches: one JSON object per line.
 
@@ -613,8 +552,6 @@ def load_batches_jsonl(path: Path) -> list[QueryBatch]:
         string_hits = [hit for hit in hits if isinstance(hit, str)]
         batches.append(QueryBatch(query=query, hits=string_hits, top_n=top_n))
     return batches
-
-
 def _structured_from_batches_jsonl(path: Path) -> list[Any]:
     """Re-read JSONL and collect dict hits so bot/date/type/id survive."""
     structured: list[Any] = []
@@ -632,16 +569,12 @@ def _structured_from_batches_jsonl(path: Path) -> list[Any]:
             if isinstance(hit, dict):
                 structured.append(hit)
     return structured
-
-
 def write_dump_markdown(texts: Sequence[str], out: Path, *, shard: str = "") -> None:
     header = "# Memory full dump"
     if shard:
         header += f" — shard `{shard}`"
     body = "\n\n".join(f"- {t}" for t in texts)
     out.write_text(header + "\n\n" + body + ("\n" if body else ""), encoding="utf-8")
-
-
 def run_cli(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="memory_full_dump.py",
@@ -678,7 +611,6 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
-
     batches = load_batches_jsonl(args.batches)
     structured = _structured_from_batches_jsonl(args.batches)
     known_ids: list[str] = []
@@ -688,11 +620,9 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             for line in args.known_ids.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
-
     # CLI cannot call ReadTranscript itself; flag required + list uncaptured.
     def _no_live_transcript(_fact: MemoryFact) -> str | None:
         return None
-
     texts, report = merge_batches(
         batches,
         bot=args.bot,
@@ -708,11 +638,7 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         encoding="utf-8",
     )
     return 0 if report.count_ok else 2
-
-
 def main(argv: Sequence[str] | None = None) -> None:
     raise SystemExit(run_cli(argv))
-
-
 if __name__ == "__main__":
     main()

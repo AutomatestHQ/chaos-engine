@@ -6,16 +6,13 @@ Deterministic first: run the documented official install / CE vendor remateriali
 If impossible: write an agentic handoff with the exact official command + pasteable
 agentPrompt — never a bare "rerun doctor".
 """
-
 from __future__ import annotations
-
 import json
 import os
 import shutil
 import sys
 from pathlib import Path
 from typing import Callable
-
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
     try:
         from hooks import _part_loader
@@ -25,17 +22,11 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-
-
-
 OFFICIAL_SELF_HEAL_HANDOFF_RELATIVE = ".chaos-engine-state/official-self-heal-handoff.md"
 COMPANION_HANDOFF_RELATIVE = ".chaos-engine-state/companion-handoff.md"
-
-
 def _uv_tool_install(tool: str) -> str:
     """Build one uv tool install command from dependencies.json tools[tool]."""
     from runtime.repo_layout import find_manifest
-
     document = json.loads(find_manifest(Path(__file__).resolve(), "dependencies.json").read_text(encoding="utf-8"))
     record = document["tools"][tool]
     extras = " ".join(f"--with {item}" for item in record.get("with") or ())
@@ -43,8 +34,6 @@ def _uv_tool_install(tool: str) -> str:
     if extras:
         return f"uv tool install {extras} {package}"
     return f"uv tool install {package}"
-
-
 # Inventory: item → official install command (upstream docs or CE vendor publish).
 OFFICIAL_INSTALL_COMMANDS: dict[str, str] = {
     "caveman": (
@@ -86,7 +75,6 @@ OFFICIAL_INSTALL_COMMANDS: dict[str, str] = {
         "(rebind skill adapters from hosts.install)"
     ),
 }
-
 BUNDLE_TOOL_ITEMS = ("memory", "mempalace", "graphify")
 # Store-data failures: reinstalling the CLI cannot fix them, so doctor must not
 # report them healed (the install check and doctor disagreed, #6234).
@@ -97,21 +85,12 @@ CONTEXT7_ITEM = "context7"
 MANAGED_RUNTIME_ITEMS = ("node", "java", "maven")
 # Managed runtimes heal via repair --component tools (official CE helpers).
 MANAGED_RUNTIME_REPAIR_COMPONENT = "tools"
-
-
 def python_cli() -> str:
     return "py -3" if os.name == "nt" else "python3"
-
-
 def _doctor_cli() -> str:
     return python_cli()
-
-
 def _doctor_command() -> str:
     return f"{_doctor_cli()} .chaos-engine/install.py doctor --project ."
-
-
-
 def _official_command_or_repair(name: str) -> str:
     """Return inventory official command, or repair CLI for CE components like tools."""
     try:
@@ -121,55 +100,39 @@ def _official_command_or_repair(name: str) -> str:
             f"{_doctor_cli()} .chaos-engine/install.py repair --project . "
             f"--component {name}"
         )
-
 def official_command_for(item: str) -> str:
     """Return the documented official install command for one inventory item."""
     command = OFFICIAL_INSTALL_COMMANDS.get(item)
     if not command:
         raise KeyError(f"no official install command registered for: {item}")
     return command
-
-
 def inventory_table() -> list[dict[str, str]]:
     """Return the locked inventory for docs/tests (#5811)."""
     return [
         {"item": name, "officialCommand": command}
         for name, command in sorted(OFFICIAL_INSTALL_COMMANDS.items())
     ]
-
-
 def _load_module(name: str, path: Path):
     module = _ce_load_module(name, path)
     return module
-
-
 def _hosts_module():
     return _load_module(
         "ce_official_self_heal_hosts",
         Path(__file__).resolve().with_name("hosts.py"),
     )
-
-
 def _source_repo() -> Path:
     here = Path(__file__).resolve()
     if here.parents[1].name == "harness":
         return here.parents[2]
     return here.parents[1]
-
-
 def _install_path() -> Path:
     from runtime.repo_layout import installer_entry
-
     return installer_entry(_source_repo(), "install.py")
-
-
 def _install_module():
     return _load_module(
         "ce_official_self_heal_install",
         _install_path(),
     )
-
-
 def _install_for_skip_check():
     """The install.py already running this doctor, or a one-time load of that file."""
     sibling = _install_path()
@@ -184,17 +147,11 @@ def _install_for_skip_check():
         except OSError:
             continue
     return _install_module()
-
-
 def _tools_were_skipped(project: Path) -> bool:
     install = _install_for_skip_check()
     return bool(install.tools_were_skipped(Path(project).resolve() / install.INSTALL_DIRECTORY))
-
-
 def companion_skill_present(project: Path, name: str) -> bool:
     return (Path(project) / f"plugins/{name}/skills/{name}/SKILL.md").is_file()
-
-
 def rematerialize_companions(
     project: Path,
     *,
@@ -203,9 +160,6 @@ def rematerialize_companions(
     """Run CE vendor rematerialize for companions (official publish path)."""
     hosts = _hosts_module()
     return hosts.rematerialize_companions(project, names=names)
-
-
-
 def _call_repair_component(
     repair_fn: Callable[..., dict[str, object]],
     project: Path,
@@ -244,8 +198,6 @@ def _call_repair_component(
             "officialCommand": _official_command_or_repair(name),
             "error": f"{type(error).__name__}: {error}",
         }
-
-
 def heal_bundle_tool(
     project: Path,
     name: str,
@@ -270,8 +222,6 @@ def heal_bundle_tool(
         "officialCommand": official_command_for(name),
         "repair": result if isinstance(result, dict) else {"raw": str(result)},
     }
-
-
 def heal_repair_component(
     project: Path,
     name: str,
@@ -296,10 +246,6 @@ def heal_repair_component(
         "officialCommand": official_command_for(name),
         "repair": result if isinstance(result, dict) else {"raw": str(result)},
     }
-
-
-
-
 def heal_context7(
     project: Path,
     *,
@@ -326,8 +272,6 @@ def heal_context7(
         "officialCommand": official_command_for(CONTEXT7_ITEM),
         "repair": result if isinstance(result, dict) else {"raw": str(result)},
     }
-
-
 def heal_managed_runtimes(
     project: Path,
     *,
@@ -355,8 +299,6 @@ def heal_managed_runtimes(
         ),
         "repair": result if isinstance(result, dict) else {"raw": str(result)},
     }
-
-
 def _dependency_component_unhealthy(
     dependencies: object, name: str
 ) -> bool:
@@ -373,8 +315,6 @@ def _dependency_component_unhealthy(
     if healthy is False:
         return True
     return status in {"absent", "recovery-required", "broken", "migration-required"}
-
-
 def handoff_prompt(item: str, doctor_command: str | None = None) -> str:
     """Pasteable agent prompt with the exact official install command."""
     doctor = doctor_command or _doctor_command()
@@ -390,8 +330,6 @@ def handoff_prompt(item: str, doctor_command: str | None = None) -> str:
         f"Do not invent an alternate installer. Then run `{doctor}` and follow "
         "each remaining fix-next. Never answer with only \"rerun doctor\"."
     )
-
-
 def write_companion_handoff(
     project: Path,
     *,
@@ -434,8 +372,6 @@ def write_companion_handoff(
     )
     target.write_text("\n".join(lines), encoding="utf-8")
     return target
-
-
 def write_official_self_heal_handoff(
     project: Path,
     *,
@@ -472,8 +408,6 @@ def write_official_self_heal_handoff(
     )
     target.write_text("\n".join(lines), encoding="utf-8")
     return target
-
-
 def clear_companion_handoff(project: Path) -> None:
     target = Path(project) / COMPANION_HANDOFF_RELATIVE
     if target.is_file() and not target.is_symlink():
@@ -482,8 +416,6 @@ def clear_companion_handoff(project: Path) -> None:
         except OSError:
             # Best-effort cleanup; heal path still proceeds without the stale file.
             pass
-
-
 def clear_official_self_heal_handoff(project: Path) -> None:
     target = Path(project) / OFFICIAL_SELF_HEAL_HANDOFF_RELATIVE
     if target.is_file() and not target.is_symlink():
@@ -492,8 +424,6 @@ def clear_official_self_heal_handoff(project: Path) -> None:
         except OSError:
             # Best-effort cleanup; heal path still proceeds without the stale file.
             pass
-
-
 def read_bundle_enabled(project: Path) -> dict[str, bool]:
     """Load bundle enablement without importing install.py (doctor-safe)."""
     defaults = {name: True for name in (*BUNDLE_TOOL_ITEMS, *COMPANION_ITEMS)}
@@ -512,15 +442,11 @@ def read_bundle_enabled(project: Path) -> dict[str, bool]:
         if name in enabled:
             out[name] = bool(enabled[name])
     return out
-
-
 def _bundle_enabled(
     project: Path, name: str, *, bundle: dict[str, bool] | None = None
 ) -> bool:
     options = bundle if bundle is not None else read_bundle_enabled(project)
     return bool(options.get(name, True))
-
-
 def _component_needs_heal(item: dict[str, object] | None) -> bool:
     if not isinstance(item, dict):
         return False
@@ -536,13 +462,9 @@ def _component_needs_heal(item: dict[str, object] | None) -> bool:
         "broken",
         "migration-required",
     }
-
-
 def _mark_recovery_required(result: dict[str, object]) -> None:
     if result.get("status") == "healthy":
         result["status"] = "recovery-required"
-
-
 def _collect_missing_companions(
     project: Path,
     *,
@@ -572,8 +494,6 @@ def _collect_missing_companions(
             continue
         missing.append(name)
     return missing
-
-
 def _apply_companion_heal_success(
     components: dict[str, object],
     summary: dict[str, object],
@@ -589,8 +509,6 @@ def _apply_companion_heal_success(
             "officialCommand": official_command_for(name),
         }
         summary["healed"].append(name)  # type: ignore[index]
-
-
 def _apply_companion_heal_failure(
     result: dict[str, object],
     components: dict[str, object],
@@ -620,8 +538,6 @@ def _apply_companion_heal_failure(
         summary["failed"].append(name)  # type: ignore[index]
     _mark_recovery_required(result)
     summary["companionHandoff"] = str(handoff)
-
-
 def _doctor_heal_companions(
     result: dict[str, object],
     project: Path,
@@ -640,7 +556,6 @@ def _doctor_heal_companions(
     )
     if not missing_companions:
         return
-
     try:
         heal = rematerialize_fn(project, names=tuple(missing_companions))
     except Exception as error:  # noqa: BLE001
@@ -657,8 +572,6 @@ def _doctor_heal_companions(
     _apply_companion_heal_failure(
         result, components, summary, project, missing_companions, heal
     )
-
-
 def _doctor_heal_bundle_tools(
     result: dict[str, object],
     project: Path,
@@ -704,7 +617,6 @@ def _doctor_heal_bundle_tools(
                 item.pop("fixNext", None)
             summary["healed"].append(name)  # type: ignore[index]
             continue
-
         detail = str(heal.get("error") or "official-install-failed")
         handoff = write_official_self_heal_handoff(
             project, item=name, detail=detail
@@ -721,9 +633,6 @@ def _doctor_heal_bundle_tools(
         summary["failed"].append(name)  # type: ignore[index]
         _mark_recovery_required(result)
         summary["officialSelfHealHandoff"] = str(handoff)
-
-
-
 def _doctor_heal_repair_components(
     result: dict[str, object],
     project: Path,
@@ -767,8 +676,6 @@ def _doctor_heal_repair_components(
         summary["failed"].append(name)  # type: ignore[index]
         _mark_recovery_required(result)
         summary["officialSelfHealHandoff"] = str(handoff)
-
-
 def _doctor_heal_context7(
     result: dict[str, object],
     project: Path,
@@ -822,8 +729,6 @@ def _doctor_heal_context7(
     summary["failed"].append(CONTEXT7_ITEM)  # type: ignore[index]
     # Advisory — do not escalate overall solely for context7 (#G1 soft rule).
     summary["officialSelfHealHandoff"] = str(handoff)
-
-
 def _doctor_heal_managed_runtimes(
     result: dict[str, object],
     project: Path,
@@ -893,8 +798,6 @@ def _doctor_heal_managed_runtimes(
         }
         summary["failed"].append(name)  # type: ignore[index]
     summary["officialSelfHealHandoff"] = str(handoff)
-
-
 def _doctor_note_missing_gh(components: dict[str, object]) -> None:
     if shutil.which("gh") is not None:
         return
@@ -911,8 +814,6 @@ def _doctor_note_missing_gh(components: dict[str, object]) -> None:
             ),
         },
     )
-
-
 def apply_doctor_official_self_heal(
     result: dict[str, object],
     project: Path,
@@ -933,11 +834,9 @@ def apply_doctor_official_self_heal(
     if not isinstance(components, dict):
         components = {}
         result["components"] = components
-
     summary: dict[str, object] = {"healed": [], "failed": [], "skipped": []}
     rematerialize_fn = rematerialize or rematerialize_companions
     bundle_options = bundle if bundle is not None else read_bundle_enabled(project)
-
     _doctor_heal_companions(
         result,
         project,
@@ -980,11 +879,8 @@ def apply_doctor_official_self_heal(
         repair=repair,
     )
     _doctor_note_missing_gh(components)
-
     result["officialSelfHeal"] = summary
     return summary
-
-
 def apply_official_self_heal_fix_next(project: Path, components: object) -> None:
     """Point doctor fix-next at official-self-heal / companion handoffs."""
     if not isinstance(components, dict):
@@ -1020,4 +916,3 @@ def apply_official_self_heal_fix_next(project: Path, components: object) -> None
             if isinstance(existing, str) and existing.strip():
                 continue
             item["fixNext"] = message
-

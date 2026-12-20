@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-
 import argparse
 import sys
 import tomllib
 from pathlib import Path
-
-
 def check_posture(project: Path) -> list[str]:
     cfg = project / ".grok/config.toml"
     if not cfg.is_file():
@@ -25,8 +22,6 @@ def check_posture(project: Path) -> list[str]:
             if any(sub.get(k) is not False for k in ("skills", "rules", "agents", "mcps", "hooks")):
                 out.append(f"compat.{p} must disable all surfaces")
     return out
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--project", type=Path, default=Path("."))
@@ -34,7 +29,5 @@ def main(argv: list[str] | None = None) -> int:
     for e in errs:
         print(e, file=sys.stderr)
     return 1 if errs else 0
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

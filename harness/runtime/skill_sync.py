@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Bidirectional privacy-gated skill sync (`tool.py skill-sync`, #710)."""
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -9,9 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 from typing import Any
-
 from runtime import client_name_scrub
-
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _MACHINE_PATH_RE = re.compile(r"(?:/workspace/(?!research/generalized-)(?=[A-Za-z0-9_-])|/home/(?=[A-Za-z0-9_-])|/Users/(?=[A-Za-z0-9_-])|[A-Za-z]:\\Users\\(?=[A-Za-z0-9_-]))")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|invalid|org)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
@@ -29,8 +26,6 @@ _SLUG_ALIASES: dict[str, str] = {
     "chaosengine-arch-epic": "architect",
     "chaosengine-mega-pr-prompt": "kanban",
 }
-
-
 def import_skills_and_additive_references(
     import_from: Path,
     dest_root: Path,
@@ -44,12 +39,10 @@ def import_skills_and_additive_references(
     never creating orphan directories without SKILL.md."""
     imported: list[str] = []
     skipped_duplicates: list[str] = []
-
     for candidate_dir in sorted(p for p in import_from.iterdir() if p.is_dir() and not p.is_symlink() and not p.name.startswith(".")):
         raw_slug = candidate_dir.name.casefold()
         target_slug = _SLUG_ALIASES.get(raw_slug, raw_slug)
         skill_md = candidate_dir / "SKILL.md"
-
         if target_slug not in names:
             if not skill_md.is_file() or skill_md.is_symlink():
                 skipped_duplicates.append(f"rejected-orphan:{candidate_dir.name}")
@@ -58,10 +51,8 @@ def import_skills_and_additive_references(
             if not dry_run and not blocked:
                 shutil.copytree(candidate_dir, dest_root / target_slug, dirs_exist_ok=True, symlinks=False)
             continue
-
         if skill_md.is_file():
             skipped_duplicates.append(candidate_dir.name)
-
         refs_dir = candidate_dir / "references"
         addons_skill_dir = dest_root.parents[1] / "addons" / target_slug if dest_root.parent.name == "harness" else dest_root.parent / "addons" / target_slug
         dest_skill_dir = dest_root / target_slug
@@ -80,18 +71,13 @@ def import_skills_and_additive_references(
                     if not dry_run and not blocked:
                         target_ref.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(ref_md, target_ref)
-
     return imported, skipped_duplicates
-
-
 def _repo_root(start: Path | None = None) -> Path:
     here = (start or Path(__file__).resolve()).resolve()
     for p in (here, *here.parents):
         if (p / "harness" / "manifests" / "harness-index.json").is_file() or (p / "manifests" / "harness-index.json").is_file():
             return p
     return Path.cwd()
-
-
 def _existing_inventory(root: Path) -> tuple[set[str], set[str]]:
     """Return existing skill slugs and scoped `(skill/file)` reference keys."""
     names: set[str] = set()
@@ -118,8 +104,6 @@ def _existing_inventory(root: Path) -> tuple[set[str], set[str]]:
             if rel.parts:
                 ref_stems.add(f"{rel.parts[0].casefold()}/{md.name.casefold()}")
     return names, ref_stems
-
-
 def audit_privacy_and_policy(target_dir: Path, *, root: Path | None = None, denylist: tuple[str, ...] | None = None) -> list[str]:
     """Audit markdown/script files under target_dir for privacy, path, slug, and license violations."""
     violations: list[str] = []
@@ -152,8 +136,6 @@ def audit_privacy_and_policy(target_dir: Path, *, root: Path | None = None, deny
             if m_lic and _NON_COMMERCIAL_RE.search(m_lic.group(1)):
                 violations.append(f"non-commercial-license: {rel}")
     return violations
-
-
 _HOST_CHOICES: tuple[str, ...] = (
     "portable",
     "gemini-consolidated",
@@ -180,8 +162,6 @@ _VERB_PREFIXES = frozenset({
 _FILE_CONSOLIDATE_THRESHOLD = 80
 _FILE_HARD_CAP = 95
 _GEMINI_MAX_PACKAGES = 22
-
-
 def _extract_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """Split YAML frontmatter from body safely."""
     lines = text.splitlines()
@@ -200,7 +180,6 @@ def _extract_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         body += "\n"
     try:
         import yaml
-
         parsed = yaml.safe_load(raw_fm)
         return (parsed if isinstance(parsed, dict) else {}), body
     except Exception:
@@ -210,20 +189,15 @@ def _extract_frontmatter(text: str) -> tuple[dict[str, Any], str]:
                 k, v = line.split(":", 1)
                 data[k.strip()] = v.strip().strip("\"'")
         return data, body
-
-
 def _dump_frontmatter(fm: dict[str, Any]) -> str:
     try:
         import yaml
-
         return yaml.safe_dump(fm, sort_keys=False, allow_unicode=True).rstrip("\n")
     except Exception:
         out: list[str] = []
         for k, v in fm.items():
             out.append(f"{k}: {json.dumps(v)}" if isinstance(v, (str, list, dict)) else f"{k}: {v}")
         return "\n".join(out)
-
-
 def codex_verb_domain_slug(slug: str) -> str:
     """Ensure Codex v0.176.0+ self-triggering verb-domain skill naming."""
     clean = re.sub(r"[^a-z0-9-]+", "-", slug.strip().casefold()).strip("-")
@@ -233,8 +207,6 @@ def codex_verb_domain_slug(slug: str) -> str:
     if first in _VERB_PREFIXES:
         return clean
     return f"run-{clean}"[:64].rstrip("-")
-
-
 def _codex_openai_yaml(slug: str, description: str) -> str:
     display = " ".join(part.capitalize() for part in slug.split("-") if part) or "ChaosEngine Skill"
     short_desc = re.sub(r"\s+", " ", description or f"Run {display} workflow cleanly.").strip()
@@ -249,8 +221,6 @@ def _codex_openai_yaml(slug: str, description: str) -> str:
         "policy": {"allow_implicit_invocation": True},
     }
     return _dump_frontmatter(payload) + "\n"
-
-
 def _sanitize_skill_frontmatter(text: str, *, slug: str, host: str) -> tuple[str, str, str]:
     """CE-SKILL-04: strip host-only FM keys, ensure valid quoted YAML, return (new_text, final_slug, desc)."""
     fm, body = _extract_frontmatter(text)
@@ -265,8 +235,6 @@ def _sanitize_skill_frontmatter(text: str, *, slug: str, host: str) -> tuple[str
     if not rendered.endswith("\n"):
         rendered += "\n"
     return rendered, final_slug, desc
-
-
 def resolve_plugin_adapter_path(repo: Path, rel: str) -> Path:
     """CE-SKILL-06: map `plugin-adapters/<slug>` to `harness/vendor/<slug>/skills/<slug>`."""
     norm = rel.replace("\\", "/").lstrip("./")
@@ -283,8 +251,6 @@ def resolve_plugin_adapter_path(repo: Path, rel: str) -> Path:
         if alt_vendor.exists():
             return alt_vendor
     return repo / norm
-
-
 def _normalize_portable_extensions(skill_dir: Path) -> None:
     """CE-SKILL-05: rename extensionless LICENSE -> LICENSE.txt and .ts/.tsx -> .ts.txt/.tsx.txt."""
     renames: list[tuple[str, str]] = []
@@ -310,18 +276,13 @@ def _normalize_portable_extensions(skill_dir: Path) -> None:
             updated = re.sub(rf"(?<![A-Za-z0-9_./-]){re.escape(old_name)}(?![A-Za-z0-9_.])", new_name, updated)
         if updated != text:
             md.write_text(updated, encoding="utf-8")
-
-
 _REL_ASSET_RE = re.compile(r"((?:\.\./)+(?:\./)?(?:plugin-adapters/[^\s)\]`\"'>]+|(?:references|companions|scripts)/[^\s)\]`\"'>]+))")
-
-
 def _bundle_relative_assets(repo: Path, src_dir: Path, dest_dir: Path) -> None:
     """CE-SKILL-07 & CE-SKILL-06: bundle ../../references|companions|scripts & plugin-adapters into bundled/."""
     for md in sorted(dest_dir.rglob("*.md")):
         if not md.is_file() or md.is_symlink():
             continue
         text = md.read_text(encoding="utf-8", errors="replace")
-
         def _repl(match: re.Match[str]) -> str:
             raw = match.group(1)
             stripped = re.sub(r"^(?:\.\./)+", "", raw).lstrip("./")
@@ -350,12 +311,9 @@ def _bundle_relative_assets(repo: Path, src_dir: Path, dest_dir: Path) -> None:
             depth = len(md.relative_to(dest_dir).parts) - 1
             prefix = "../" * depth if depth > 0 else "./"
             return f"{prefix}{bundled_rel.as_posix()}"
-
         new_text = _REL_ASSET_RE.sub(_repl, text)
         if new_text != text:
             md.write_text(new_text, encoding="utf-8")
-
-
 def _enforce_file_cap(skill_dir: Path, *, threshold: int = _FILE_CONSOLIDATE_THRESHOLD, hard_cap: int = _FILE_HARD_CAP) -> None:
     """CE-SKILL-01: consolidate leaf refs when > 80 files and guarantee <= 95 files per skill dir."""
     files = [p for p in sorted(skill_dir.rglob("*")) if p.is_file() and not p.is_symlink()]
@@ -387,8 +345,6 @@ def _enforce_file_cap(skill_dir: Path, *, threshold: int = _FILE_CONSOLIDATE_THR
     if sections:
         bundle_path.parent.mkdir(parents=True, exist_ok=True)
         bundle_path.write_text("\n\n".join(sections) + "\n", encoding="utf-8")
-
-
 def _export_skill_dir(
     repo: Path,
     src_dir: Path,
@@ -421,8 +377,6 @@ def _export_skill_dir(
         (agents_dir / "openai.yaml").write_text(_codex_openai_yaml(final_slug, desc), encoding="utf-8")
     _enforce_file_cap(dest_dir)
     return final_slug
-
-
 def _cluster_for_skill(repo: Path, slug: str) -> str:
     for idx_cand in (repo / "harness" / "manifests" / "harness-index.json", repo / "manifests" / "harness-index.json"):
         if idx_cand.is_file():
@@ -445,8 +399,6 @@ def _cluster_for_skill(repo: Path, slug: str) -> str:
     if any(k in slug for k in ("guard", "security", "audit", "privacy", "secret", "ethics")):
         return "governance"
     return "core"
-
-
 def _export_tree_for_host(
     repo: Path,
     skills_dir: Path,
@@ -470,7 +422,6 @@ def _export_tree_for_host(
                 continue
             if (addon_dir / "SKILL.md").is_file():
                 candidates.append((addon_dir.name, addon_dir, True))
-
     if host != "gemini-consolidated":
         exported: list[str] = []
         for slug, sdir, _is_addon in candidates:
@@ -483,7 +434,6 @@ def _export_tree_for_host(
             if stale.is_file():
                 stale.unlink()
         return exported
-
     # CE-SKILL-02 (`gemini-consolidated`): fold nested addons/*/skills/* & cap <= 22 packs.
     packages: dict[str, list[tuple[str, Path, bool]]] = {}
     for slug, sdir, is_addon in candidates:
@@ -502,7 +452,6 @@ def _export_tree_for_host(
             grouped[k2].extend(items1)
             del grouped[k1]
         packages = grouped
-
     exported_packs: list[str] = []
     for pack_slug, items in sorted(packages.items()):
         exported_packs.append(pack_slug)
@@ -540,8 +489,6 @@ def _export_tree_for_host(
         if stale.is_file():
             stale.unlink()
     return exported_packs
-
-
 def run_skill_sync(
     *,
     root: Path | None = None,
@@ -561,7 +508,6 @@ def run_skill_sync(
     if verify_privacy and import_from is None:
         skills_dir = repo / "harness" / "skills" if (repo / "harness" / "skills").is_dir() else repo / "skills"
         violations.extend(audit_privacy_and_policy(skills_dir, root=repo, denylist=denylist))
-
     imported: list[str] = []
     skipped_duplicates: list[str] = []
     if import_from is not None and import_from.is_dir():
@@ -574,7 +520,6 @@ def run_skill_sync(
             dry_run=dry_run,
             blocked=bool(violations),
         )
-
     exported: list[str] = []
     if export_to is not None:
         skills_dir = repo / "harness" / "skills" if (repo / "harness" / "skills").is_dir() else repo / "skills"
@@ -588,7 +533,6 @@ def run_skill_sync(
             dry_run=dry_run,
             blocked=bool(violations),
         )
-
     code = 2 if violations else 0
     payload = {
         "status": "blocked" if violations else ("dry-run" if dry_run else "ok"),
@@ -600,8 +544,6 @@ def run_skill_sync(
         "exported": exported,
     }
     return code, payload
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tool.py skill-sync", description=__doc__)
     p.add_argument("--import-from", type=Path, default=None)
@@ -625,7 +567,5 @@ def main(argv: list[str] | None = None) -> int:
     for v in payload["violations"]:
         print(f"PRIVACY/POLICY BLOCK: {v}", file=sys.stderr)
     return code
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

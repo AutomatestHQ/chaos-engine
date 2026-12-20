@@ -1,77 +1,47 @@
 """Policy registry dispatch and third-read hint. Eval'd after part 03."""
-
 from __future__ import annotations
-
 if "_post_tool_activity" not in globals():
     raise RuntimeError("04.py cannot see _post_tool_activity")
-
 _post_tool_activity_previous = _post_tool_activity
 _run_event_previous = _run_event
+_guarded_event_previous = _guarded_event
+_session_start_output_previous = _session_start_output
+_stop_block_previous = _stop_block
 _read_dedupe = _load_sibling("read_dedupe")
 _HOOKS_DIR_G04 = Path(__file__).resolve().parent
 _GUARD_POLICIES_REG: object | None = None
 _RE_MEM_REDIR = re.compile(r">>?\s*[^\s;&|]*\.memory(?:/|\s|$)")
-
-
 def _guard_policies():
     global _GUARD_POLICIES_REG
     if _GUARD_POLICIES_REG is None:
         _GUARD_POLICIES_REG = _ce_load_module("_ce_guard_policies", _HOOKS_DIR_G04 / "guard_policies" / "__init__.py")
     return _GUARD_POLICIES_REG
-
-
 def _policy(name: str):
     return _guard_policies().load_policy(name, _ce_load_module, globals())
-
-
 def _powershell_delete_forms(text: str) -> list[str]:
     return _policy("boundaries").powershell_delete_forms(text)
-
-
 def direct_memory_write_reason(tool_name: str, tool_input: object, commands: tuple[str, ...] = ()) -> str:
     return _policy("boundaries").direct_memory_write_reason(tool_name, tool_input, commands)
-
-
 def _scout_taint_guard_reason(event: dict, tool_name: str, tool_input: object) -> str:
     return _policy("boundaries").scout_taint_guard_reason(event, tool_name, tool_input)
-
-
 def _is_safe_readonly_shell_command(command: str) -> bool:
     return _policy("shell_lex").is_safe_readonly_shell_command(command)
-
-
 def _is_safe_inspection_or_gh_command(cmd: str, markers: tuple[str, ...] = ()) -> bool:
     return _policy("shell_lex").is_safe_inspection_or_gh_command(cmd, markers)
-
-
 def _extract_inline_python_code(raw_seg: str, *, posix: bool | None = None) -> str | None:
     return _prompt_ast().extract_inline_python_code(raw_seg, posix=posix)
-
-
 def _inline_python_is_readonly(code: str) -> bool:
     return _prompt_ast().inline_python_is_readonly(code)
-
-
 def _unwrap_nonposix_code(raw_code: str, shlex_mod=None) -> str | None:
     return _prompt_ast().unwrap_nonposix_code(raw_code, shlex_mod)
-
-
 def _is_readonly_open_call(call) -> bool:
     return _prompt_ast().is_readonly_open_call(call)
-
-
 def _anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
     return _policy("anti_bypass").anti_bypass_target_reason(tool_name, tool_input, raw_commands, cwd)
-
-
 def _test_quality_path() -> Path:
     return _HOOKS_DIR_G04.parent / "rules" / "quality_gate_tests.py"
-
-
 def _quality_reason(report: dict) -> str:
     return _policy("quality_gate").quality_reason(report)
-
-
 def _test_quality_api():
     cached = getattr(_test_quality_api, "module", None)
     if cached is not None:
@@ -85,42 +55,25 @@ def _test_quality_api():
         return None
     _test_quality_api.module = module
     return module
-
-
 def _test_quality_block(event: dict, event_name: str, tool_name: str, tool_input: object, host: str) -> int | None:
     return _policy("quality_gate").test_quality_block(event, event_name, tool_name, tool_input, host)
-
-
 def _gemini_native(event: dict) -> str:
     return _policy("host_filters").gemini_native(event)
-
-
 def _gemini_prepare_before_model(event: dict) -> None:
     _policy("host_filters").gemini_prepare_before_model(event)
-
-
 def _gemini_before_tool_selection(event: dict) -> int:
     return _policy("host_filters").gemini_before_tool_selection(event)
-
-
 def _cursor_project_vendor_fields(event: dict) -> None:
     _policy("host_filters").cursor_project_vendor_fields(event)
-
-
 def _cursor_secret_path_reason(event: dict) -> str:
     return _policy("host_filters").cursor_secret_path_reason(event)
-
-
-def _evaluate_pretool_policies(event, tool_name, tool_input, raw_commands, commands, cwd) -> str:
-    return _guard_policies().evaluate_pretool_policies({
-        "scout_taint": lambda: _scout_taint_guard_reason(event, tool_name, tool_input),
-        "delete_guard": lambda: delete_guard_reason(commands, cwd),
-        "direct_memory_write": lambda: direct_memory_write_reason(tool_name, tool_input, raw_commands),
-        "scope_freeze": lambda: _scope_freeze_guard_reason(tool_name, tool_input, cwd),
-        "anti_bypass": lambda: _anti_bypass_target_reason(tool_name, tool_input, raw_commands, cwd),
-    })
-
-
+_SENS_HINT=frozenset({"envelope","headers","metadata","authorization","cookie","identitytoken","identity_token","api_key","x_api_key","access_token","token","secret","password"})
+_W2_FK=_SENS_HINT|{"max_approvals","causation_depth","causation_chain","code_answers","attempts","max_attempts"}
+def _evaluate_pretool_policies(event,tool_name,tool_input,raw_commands,commands,cwd)->str:
+ ev_n,tn_cf=(str(event.get("hook_event_name") or event.get("hookEventName") or "") if isinstance(event,dict) else ""),str(tool_name or "").casefold()
+ w2=None if ev_n=="PreToolUse" and tn_cf in {"read","read_file","read_many_files","view","view_file","grep","grep_search","search","glob","list_dir","find_by_name"} and not any(str(k).casefold().replace("-","_") in _W2_FK for s in (event,tool_input) if isinstance(s,dict) for k in s) else _policy("w2_barriers")
+ if w2 and (ev_n in {"PreSkillShellCommand","Monitor"} or tn_cf in {"monitor","powershell","pwsh"}) and (ex:=w2.extra_commands(event,tool_name,tool_input)):raw_commands,commands=tuple(dict.fromkeys((*raw_commands,*ex))),tuple(dict.fromkeys((*commands,*ex)))
+ return _guard_policies().evaluate_pretool_policies({"scout_taint":lambda:_scout_taint_guard_reason(event,tool_name,tool_input),**({"w2_pre":lambda:w2.check_pre(event,tool_name,tool_input)} if w2 else {}),"delete_guard":lambda:delete_guard_reason(commands,cwd),"direct_memory_write":lambda:direct_memory_write_reason(tool_name,tool_input,raw_commands),"scope_freeze":lambda:_scope_freeze_guard_reason(tool_name,tool_input,cwd),"anti_bypass":lambda:_anti_bypass_target_reason(tool_name,tool_input,raw_commands,cwd),**({"w2_barriers":lambda:w2.check_event(event,tool_name,tool_input,raw_commands,cwd)} if w2 else {})})
 def _json_objects(rendered: str) -> list[dict] | None:
     text = rendered.strip()
     if not text:
@@ -140,8 +93,6 @@ def _json_objects(rendered: str) -> list[dict] | None:
         found.append(value)
         index = end
     return found
-
-
 def _coalesce_stdout(rendered: str) -> str:
     """run_hook_protocol json.loads one object. A second print drops every note."""
     found = _json_objects(rendered)
@@ -158,8 +109,6 @@ def _coalesce_stdout(rendered: str) -> str:
     if contexts:
         merged["additionalContext"] = "\n".join(contexts)
     return json.dumps(merged) + "\n"
-
-
 def _append_context(rendered: str, hint: str) -> str:
     found = _json_objects(rendered)
     if found is None:
@@ -172,8 +121,6 @@ def _append_context(rendered: str, hint: str) -> str:
     existing = payload.get("additionalContext")
     payload["additionalContext"] = f"{existing.rstrip()}\n{hint}" if isinstance(existing, str) and existing.strip() else hint
     return json.dumps(payload) + "\n"
-
-
 def _post_tool_activity(event, event_name, commands, session_id, receipt_command, mutation):
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
@@ -184,9 +131,55 @@ def _post_tool_activity(event, event_name, commands, session_id, receipt_command
         rendered = _append_context(rendered, hint)
     if rendered:
         sys.stdout.write(rendered)
-
-
+def _session_start_output(event, event_name, session_id, token):
+    if event_name not in _COMPACT_EVENTS:
+        return _session_start_output_previous(event, event_name, session_id, token)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        result = _session_start_output_previous(event, event_name, session_id, token)
+    rendered = _policy("w2_barriers").compact_capsule(event, event_name, session_id, buffer.getvalue())
+    if rendered:
+        sys.stdout.write(rendered)
+    return result
+def _stop_block(event, event_name, tool_name, session_id):
+    if event_name != "Stop":
+        return _stop_block_previous(event, event_name, tool_name, session_id)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        result = _stop_block_previous(event, event_name, tool_name, session_id)
+    rendered = buffer.getvalue()
+    allow = None
+    if result not in (None, 0):
+        allow = _policy("w2_barriers").stop_cron_or_breaker(event, session_id, rendered)
+    elif isinstance(event, dict) and event.get("session_crons"):
+        allow = _policy("w2_barriers").stop_cron_or_breaker(event, session_id)
+    if allow is not None:
+        print(json.dumps(allow))
+        return 0
+    if rendered:
+        sys.stdout.write(rendered)
+    return result
+def _guarded_event(event, host):
+    if isinstance(event, dict) and host == "grok" and str(event.get("hook_event_name") or event.get("hookEventName") or "") == "StopFailure":
+        _policy("w2_barriers").handle_observe(event, "StopFailure")
+    return _guarded_event_previous(event, host)
 def _run_event(event, host):
+    if isinstance(event, dict):
+        ev_n = str(event.get("hook_event_name") or event.get("hookEventName") or "")
+        sens = any(str(k).casefold().replace("-", "_") in _SENS_HINT for k in event)
+        sub_s = _subagent_start(event)
+        sub_stop = ev_n.casefold().replace("_", "") == "subagentstop" and any(isinstance(event.get(k), str) and event[k] for k in ("last_assistant_message","lastAssistantMessage","message","summary","output","result","handback"))
+        obs = ev_n in {"StopFailure", "PostModelSwitch"}
+        if sens or sub_s or sub_stop or obs:
+            w2 = _policy("w2_barriers")
+            if sens:
+                w2.strip_event_credentials(event)
+            if sub_s:
+                w2.inherit_ticket(event)
+            if sub_stop:
+                w2.sanitize_handback(event)
+            if obs:
+                w2.handle_observe(event, ev_n)
     buffer = io.StringIO()
     with contextlib.redirect_stdout(buffer):
         result = _run_event_previous(event, host)
@@ -194,7 +187,5 @@ def _run_event(event, host):
     if rendered:
         sys.stdout.write(rendered)
     return result
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -9,20 +9,16 @@ harness allowlist (`hooks/retrieve_justification.py`). Zero LLM, stdlib only.
     python3 .chaos-engine/runtime/harness_index.py --check
     python3 chaos-engine/runtime/harness_index.py --write   # repo-only: source tree
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
 import runpy
 import sys
 from pathlib import Path
-
 HERE = Path(__file__).resolve().parents[1]
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
-
 INDEX_NAME = "harness-index.json"
 CATALOG = "references/catalog.md"
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "grok-bot", "openbot", "antigravity")
@@ -56,10 +52,8 @@ HARNESS_FILES = (
 )
 README_START = "<!-- HARNESS-INDEX:START -->"
 README_END = "<!-- HARNESS-INDEX:END -->"
-
 _NATIVE = {"claude": "plugin", "codex": "plugin"}
 _ADAPTER = {"gemini": "adapter", "grok": "adapter", "copilot": "adapter", "antigravity": "adapter"}
-
 # name, kind, path, description, family, codex default
 SKILLS = (
     ("chaos-engine", "portable", "skills/chaos-engine/SKILL.md",
@@ -234,12 +228,8 @@ _USER_OVERLAY_SECTION = (
     "Uninstall removes the pointer. Host fallback (repo-only): `docs/guides/explore-hosts.md`.\n"
     "<!-- USER-OVERLAY:END -->\n"
 )
-
-
 def _hosts(native: dict[str, str], default: str = "catalog") -> dict[str, str]:
     return {host: native.get(host, default) for host in HOSTS}
-
-
 _REF_STOPWORDS = frozenset({
     "the", "and", "for", "with", "use", "when", "from", "this", "that", "into",
     "only", "not", "are", "file", "files", "code", "path", "step", "steps",
@@ -249,8 +239,6 @@ _REF_STOPWORDS = frozenset({
 _HEADING_RE = re.compile(r"(?m)^#{1,3}\s+(.+)$")
 _TICK_RE = re.compile(r"`([A-Za-z0-9][A-Za-z0-9._:/-]{1,48})`")
 _TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9._-]{1,32}")
-
-
 def _extract_reference_meta(path: Path) -> tuple[str, list[str]]:
     text = path.read_text(encoding="utf-8", errors="replace")
     title = ""
@@ -275,8 +263,6 @@ def _extract_reference_meta(path: Path) -> tuple[str, list[str]]:
             if len(keywords) >= 7:
                 return title, keywords
     return title, keywords
-
-
 def build_reference_entries(source: Path | None = None) -> list[dict]:
     """Index all L2 ``skills/*/references/**/*.md`` cards without growing always-loaded budgets."""
     base = source or HERE
@@ -299,8 +285,6 @@ def build_reference_entries(source: Path | None = None) -> list[dict]:
             "keywords": keywords,
         })
     return refs
-
-
 def build_index(source: Path | None = None) -> dict:
     entries: list[dict] = []
     for name, kind, path, description, family in SKILLS:
@@ -340,16 +324,10 @@ def build_index(source: Path | None = None) -> dict:
         "entries": entries,
         "references": build_reference_entries(source),
     }
-
-
 def render_index(index: dict) -> str:
     return json.dumps(index, sort_keys=True, separators=(",", ":")) + "\n"
-
-
 def _cell(text: str) -> str:
     return text.replace("|", "/")
-
-
 def render_catalog(index: dict) -> str:
     entries = len(index.get("entries") or [])
     refs = len(index.get("references") or [])
@@ -360,8 +338,6 @@ def render_catalog(index: dict) -> str:
         "- Semantic skill route: `chaos-engine tool brain skill \"<intent>\"`\n"
         "- Security audit: [`../skills/security-audit/SKILL.md`](../skills/security-audit/SKILL.md)\n"
     )
-
-
 ROUTER_USE = {
     "kanban": "several deliverables, tickets, or delegates",
     "work-item": "open or rewrite an issue or work item",
@@ -402,8 +378,6 @@ ROUTER_USE = {
     "explore": "refresh or query project knowledge base",
     "brain-retrieval": "trace callers, impact, and prior decisions",
 }
-
-
 # On-demand skills that still get one always-loaded route row. Family stays on-demand.
 ROUTED_ON_DEMAND = frozenset({
     "security-audit",
@@ -415,13 +389,9 @@ ROUTED_ON_DEMAND = frozenset({
     "explore",
     "brain-retrieval",
 })
-
-
 LOCAL_LLM_SKILLS = frozenset({
     "local-runtimes", "local-agency",
 })
-
-
 def render_route_table(index: dict) -> str:
     lines = ["| Route | Use when | Load |", "| --- | --- | --- |"]
     selected = [
@@ -465,10 +435,6 @@ def render_route_table(index: dict) -> str:
         }.get(entry["name"], entry["name"])
         lines.append(f"| {label} | {use} | [{filename}]({href}) |")
     return "\n".join(lines)
-
-
-
-
 def render_readme_block(index: dict) -> str:
     lines = [README_START, "", "Generated skill index (`chaos-engine/runtime/harness_index.py`):", ""]
     for entry in index["entries"]:
@@ -476,23 +442,17 @@ def render_readme_block(index: dict) -> str:
             lines.append(f"- [{entry['name']}](../../chaos-engine/{entry['path']}) ({entry['kind']})")
     lines.extend(["", README_END])
     return "\n".join(lines)
-
-
 def expected_skill_names(index: dict) -> list[str]:
     return sorted(
         entry["name"] for entry in index["entries"]
         if entry["path"].startswith("skills/") and entry["path"].endswith("/SKILL.md")
     )
-
-
 def _replace_block(text: str, block: str) -> str:
     if README_START in text and README_END in text:
         head, rest = text.split(README_START, 1)
         _, tail = rest.split(README_END, 1)
         return head + block + tail
     return text.rstrip("\n") + "\n\n" + block + "\n"
-
-
 def _repo_targets(root: Path, index: dict) -> dict[Path, str]:
     targets: dict[Path, str] = {}
     readme = root / ".agents/skills/README.md"
@@ -504,8 +464,6 @@ def _repo_targets(root: Path, index: dict) -> dict[Path, str]:
         payload.setdefault("expected_skill_names", {})["chaos-engine/skills"] = expected_skill_names(index)
         targets[budget] = json.dumps(payload, indent=2) + "\n"
     return targets
-
-
 def _index_script(tree: Path) -> Path | None:
     """Return this generator in a tree, preferring runtime/ and accepting a flat copy."""
     nested = tree / "runtime" / "harness_index.py"
@@ -515,8 +473,6 @@ def _index_script(tree: Path) -> Path | None:
     if flat.is_file():
         return flat
     return None
-
-
 def _source_tree(root: Path) -> Path:
     """Prefer the tree that owns this generator.
 
@@ -536,11 +492,8 @@ def _source_tree(root: Path) -> Path:
         if _index_script(candidate) is not None:
             return candidate
     return HERE
-
-
 def generated(root: Path) -> dict[Path, str]:
     from runtime.repo_layout import manifest_path
-
     source = _source_tree(root)
     index = build_index(source)
     targets = {manifest_path(source, INDEX_NAME): render_index(index), source / CATALOG: render_catalog(index)}
@@ -554,8 +507,6 @@ def generated(root: Path) -> dict[Path, str]:
     if source.name == "chaos-engine":
         targets.update(_repo_targets(root, index))
     return targets
-
-
 def foreign_write_block(root: Path) -> str | None:
     """Block a --root whose chaos-engine/harness_index.py is a different file.
 
@@ -569,8 +520,6 @@ def foreign_write_block(root: Path) -> str | None:
     if other == Path(__file__).resolve():
         return None
     return f"refusing to write this skill tuple into {other}; run that tree's script"
-
-
 def _skill_listing_chars():
     """Import the shipped counter. An installed copy with no scripts package skips it."""
     repo = str(HERE.parent)
@@ -581,8 +530,6 @@ def _skill_listing_chars():
     except ImportError:
         return None
     return skill_listing_chars
-
-
 def listing_overflows(root: Path) -> list[str]:
     """Host listings over max_skill_listing_chars. The counter is not reimplemented."""
     budget_path = root / "scripts/ci/agent_guidance_budget.json"
@@ -604,8 +551,6 @@ def listing_overflows(root: Path) -> list[str]:
         if count > ceiling:
             findings.append(f"listing overflow: host={host} count={count} ceiling={ceiling}")
     return findings
-
-
 def route_surface_findings(root: Path | None = None) -> list[str]:
     """Router has no static HARNESS-ROUTES block; dispositioned catalogs stay thin and index covers all skills."""
     root = root or HERE
@@ -631,16 +576,12 @@ def route_surface_findings(root: Path | None = None) -> list[str]:
     if "security-audit" not in indexed_names:
         findings.append("harness-index missing security-audit")
     return findings
-
-
 def _relative_inside(path: Path, root: Path) -> str | None:
     """POSIX path of ``path`` under ``root``, or None when it is outside that root."""
     try:
         return path.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return None
-
-
 def _index_entry_present(source: Path, relative: str) -> bool:
     """True when the indexed file exists under the harness source or the repo root.
 
@@ -651,8 +592,6 @@ def _index_entry_present(source: Path, relative: str) -> bool:
     if source.name != "harness":
         return False
     return (source.parent / relative).is_file()
-
-
 def check(root: Path) -> list[str]:
     """Return drift findings; empty when every generated artifact matches."""
     findings: list[str] = []
@@ -684,11 +623,7 @@ def check(root: Path) -> list[str]:
     if (root / "harness" / "skills").is_dir():
         findings.extend(verify_skill_entrypoints_and_links(root))
     return findings
-
-
 _SKILL_MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)\s]+)?(?:\s+\"[^\"]*\")?\)")
-
-
 def verify_skill_entrypoints_and_links(repo_root: Path) -> list[str]:
     """Enforce across harness/skills/* and addons/*:
     1. Every skill directory has a SKILL.md entry point (zero orphan directories).
@@ -726,11 +661,9 @@ def verify_skill_entrypoints_and_links(repo_root: Path) -> list[str]:
             all_refs = [*(sorted(refs_root.rglob("*.md")) if refs_root.is_dir() else []),
                         *(sorted(nested_root.rglob("*.md")) if nested_root.is_dir() else [])]
             md_files = [skill_md, *all_refs]
-
             reachable: set[Path] = {skill_md.resolve()}
             frontier: list[Path] = [skill_md.resolve()]
             edges: dict[Path, list[Path]] = {}
-
             for md in md_files:
                 text = md.read_text(encoding="utf-8", errors="replace")
                 scrubbed = re.sub(r"```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`]*`", "", text)
@@ -746,7 +679,6 @@ def verify_skill_entrypoints_and_links(repo_root: Path) -> list[str]:
                     else:
                         targets.append(resolved)
                 edges[md.resolve()] = targets
-
             for _hop in range(2):
                 next_frontier: list[Path] = []
                 for node in frontier:
@@ -755,7 +687,6 @@ def verify_skill_entrypoints_and_links(repo_root: Path) -> list[str]:
                             reachable.add(nxt)
                             next_frontier.append(nxt)
                 frontier = next_frontier
-
             for ref in all_refs:
                 if ref.resolve() not in reachable:
                     problems.append(
@@ -763,8 +694,6 @@ def verify_skill_entrypoints_and_links(repo_root: Path) -> list[str]:
                         f"(not reachable within <=2 hops from {rel_dir}/SKILL.md)"
                     )
     return problems
-
-
 def write(root: Path) -> list[str]:
     if foreign_write_block(root) is not None:
         return []
@@ -778,19 +707,14 @@ def write(root: Path) -> list[str]:
             path.write_text(expected, encoding="utf-8")
             written.append(relative)
     return written
-
-
 def load_index(tree: Path | None = None) -> dict:
     """Read the generated index beside this file; fall back to the built one."""
     from runtime.repo_layout import manifest_path
-
     path = manifest_path(tree or HERE, INDEX_NAME)
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return build_index()
-
-
 def filter_catalog_entries(
     index: dict,
     *,
@@ -819,8 +743,6 @@ def filter_catalog_entries(
                 continue
         matched.append(entry)
     return matched
-
-
 def render_brain_catalog(
     index: dict,
     *,
@@ -842,8 +764,6 @@ def render_brain_catalog(
             f"| {entry.get('name', '')} | {entry.get('kind', '')} | {entry.get('family', '')} | `{entry.get('path', '')}` | {_cell(str(entry.get('description', '')))} |"
         )
     return "\n".join(lines) + "\n"
-
-
 def render_tool_help_text(names: str) -> str:
     """Return the usage/help text for tool.py. One usage per host."""
     return (
@@ -948,8 +868,6 @@ def render_tool_help_text(names: str) -> str:
         "guide-video (ce-web-flow/v1 flow recording, captions, and guide markdown; #694):\n"
         "  tool.py guide-video FLOW.yaml [--out-dir DIR] [--script-only] [--script FILE] [--tts MODE] [--paid-tts]\n"
     )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=HERE.parent)
@@ -970,8 +888,6 @@ def main(argv: list[str] | None = None) -> int:
     for item in findings:
         print(item, file=sys.stderr)
     return 1 if findings else 0
-
-
 def local_runtime_dispatch(arguments: list[str]) -> int:
     _repo = Path(__file__).resolve().parents[1]
     try:
@@ -1001,7 +917,5 @@ def local_runtime_dispatch(arguments: list[str]) -> int:
         return int(module["main"](arguments[1:]))
     print(f"unknown local-runtime subcommand: {subcmd}", file=sys.stderr)
     return 2
-
-
 if __name__ == "__main__":
     raise SystemExit(main())

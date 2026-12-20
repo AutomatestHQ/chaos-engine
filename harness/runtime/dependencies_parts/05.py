@@ -89,8 +89,6 @@ def remove(
             directory.rmdir()
         (removing / RECEIPT_NAME).unlink()
         removing.rmdir()
-
-
 def prepare_remove(runtime: Path, specification: dict[str, object]) -> Path:
     runtime = runtime.absolute()
     removing = runtime.with_name(f"{runtime.name}.removing")
@@ -102,8 +100,6 @@ def prepare_remove(runtime: Path, specification: dict[str, object]) -> Path:
         verify_receipt(runtime, read_receipt(runtime), specification)
         runtime.replace(removing)
     return removing
-
-
 def cancel_remove(runtime: Path) -> None:
     runtime = runtime.absolute()
     removing = runtime.with_name(f"{runtime.name}.removing")
@@ -112,13 +108,9 @@ def cancel_remove(runtime: Path) -> None:
             raise ValueError("dependency removal cannot be cancelled")
         verify_receipt(removing, read_receipt(removing))
         removing.replace(runtime)
-
-
 def finalize_remove(runtime: Path, specification: dict[str, object]) -> None:
     removing = runtime.absolute().with_name(f"{runtime.name}.removing")
     remove(runtime, specification, removal_path=removing)
-
-
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("command", choices=("doctor", "repair", "upgrade"))
@@ -127,8 +119,6 @@ def parser() -> argparse.ArgumentParser:
         "--specification", type=Path, default=_specification_path()
     )
     return result
-
-
 def main() -> int:
     args = parser().parse_args()
     try:
@@ -149,8 +139,6 @@ def main() -> int:
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0
-
-
 if __name__ == "__main__":
     if sys.argv[1:2] == [MEMPALACE_INDEX_SUBCOMMAND]:
         raise SystemExit(mempalace_index_entry(sys.argv[1:]))

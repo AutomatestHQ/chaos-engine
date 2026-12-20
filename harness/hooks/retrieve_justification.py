@@ -1,13 +1,9 @@
 """Ordered parts of this module. Edit the part files, not this loader."""
 from __future__ import annotations
-
 import importlib.util
 import sys
 from pathlib import Path
-
 _PARTS = Path(__file__).resolve().parent / "retrieve_justification_parts"
-
-
 def _load_parts() -> None:
     helper = Path(__file__).resolve().with_name("_part_loader.py").resolve()
     module = sys.modules.get("_ce_part_loader")
@@ -32,6 +28,4 @@ def _load_parts() -> None:
     globals()["_ce_load_cached"] = module.load_cached
     globals()["_ce_safe_home"] = module.safe_home
     module.load_parts(globals(), _PARTS, __name__)
-
-
 _load_parts()

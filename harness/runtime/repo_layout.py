@@ -1,10 +1,6 @@
 """Dual-layout path helpers for flat and harness/ checkouts."""
-
 from __future__ import annotations
-
 from pathlib import Path
-
-
 def harness_root(repo: Path) -> Path:
     """Return repo/harness when identity.md lives there, else repo."""
     repo = Path(repo)
@@ -12,8 +8,6 @@ def harness_root(repo: Path) -> Path:
     if (candidate / "identity.md").is_file():
         return candidate
     return repo
-
-
 def installer_root(repo: Path) -> Path:
     """Return repo/installer when install.py lives there, else repo."""
     repo = Path(repo)
@@ -21,8 +15,6 @@ def installer_root(repo: Path) -> Path:
     if (candidate / "install.py").is_file():
         return candidate
     return repo
-
-
 def installer_entry(repo: Path, name: str) -> Path:
     """Prefer installer/<name> when present, else repo/<name>."""
     repo = Path(repo)
@@ -30,8 +22,6 @@ def installer_entry(repo: Path, name: str) -> Path:
     if preferred.is_file():
         return preferred
     return repo / name
-
-
 def manifest_path(repo: Path, name: str) -> Path:
     """Resolve a manifest under harness/manifests, then manifests/, then repo root."""
     repo = Path(repo)
@@ -47,8 +37,6 @@ def manifest_path(repo: Path, name: str) -> Path:
     if nested.parent.is_dir():
         return nested
     return legacy
-
-
 def find_manifest(start: Path, name: str) -> Path:
     """Walk parents from ``start`` until manifest_path finds a file."""
     start = Path(start).resolve()
@@ -58,8 +46,6 @@ def find_manifest(start: Path, name: str) -> Path:
         if path.is_file():
             return path
     return manifest_path(here, name)
-
-
 def evals_experiments_root(repo: Path) -> Path:
     """Return evals/experiments when present, else experiments."""
     repo = Path(repo)
@@ -67,8 +53,6 @@ def evals_experiments_root(repo: Path) -> Path:
     if preferred.is_dir():
         return preferred
     return repo / "experiments"
-
-
 def harness_suite_manifest(start: Path) -> Path:
     """Locate evals/harness-suite/manifest.json from a file or repo root."""
     start = Path(start).resolve()
@@ -78,8 +62,6 @@ def harness_suite_manifest(start: Path) -> Path:
         if candidate.is_file():
             return candidate
     return here / "evals" / "harness-suite" / "manifest.json"
-
-
 def install_doc(repo: Path) -> Path:
     """Return docs/install.md when present, else root install markdown."""
     repo = Path(repo)
@@ -90,8 +72,6 @@ def install_doc(repo: Path) -> Path:
     if legacy.is_file():
         return legacy
     return preferred
-
-
 def brand_root(repo: Path) -> Path:
     """Return the first brand directory that exists.
 
@@ -111,8 +91,6 @@ def brand_root(repo: Path) -> Path:
     raise FileNotFoundError(
         f"brand pack missing under {repo}: expected addons/design-skills/brand or docs/brand"
     )
-
-
 def skills_root(repo: Path) -> Path:
     """Prefer harness_root/skills, else repo/skills."""
     repo = Path(repo)
@@ -120,8 +98,6 @@ def skills_root(repo: Path) -> Path:
     if preferred.is_dir():
         return preferred
     return repo / "skills"
-
-
 def references_root(repo: Path) -> Path:
     """Prefer harness_root/references, else repo/references."""
     repo = Path(repo)
@@ -129,14 +105,10 @@ def references_root(repo: Path) -> Path:
     if preferred.is_dir():
         return preferred
     return repo / "references"
-
-
 # Thin router basename -> topic directory under references_root (#599).
 THIN_REFERENCE_ROUTERS = {
     "execution-workflows.md": "workflows",
 }
-
-
 def reference_corpus(repo: Path, name: str) -> str:
     """Prose for a reference. Split routers concatenate their topic files.
 
@@ -151,8 +123,6 @@ def reference_corpus(repo: Path, name: str) -> str:
         if files:
             return "\n\n".join(path.read_text(encoding="utf-8") for path in files)
     return (root / name).read_text(encoding="utf-8")
-
-
 def execution_workflows_corpus(repo: Path) -> str:
     """Full execution-workflow prose after the topic split (#596).
 
@@ -160,31 +130,21 @@ def execution_workflows_corpus(repo: Path) -> str:
     section bodies read the ``workflows/*.md`` topics through this helper.
     """
     return reference_corpus(repo, "execution-workflows.md")
-
-
 def _prefer_dir(repo: Path, name: str) -> Path:
     repo = Path(repo)
     preferred = repo / "harness" / name
     if preferred.is_dir():
         return preferred
     return repo / name
-
-
 def runtime_root(repo: Path) -> Path:
     """Prefer harness/runtime when present, else repo/runtime."""
     return _prefer_dir(repo, "runtime")
-
-
 def hooks_root(repo: Path) -> Path:
     """Prefer harness/hooks when present, else repo/hooks."""
     return _prefer_dir(repo, "hooks")
-
-
 def rules_root(repo: Path) -> Path:
     """Prefer harness/rules when present, else repo/rules."""
     return _prefer_dir(repo, "rules")
-
-
 def tool_entry(repo: Path) -> Path:
     """Prefer harness/tool.py when present, else repo/tool.py."""
     repo = Path(repo)
@@ -192,39 +152,26 @@ def tool_entry(repo: Path) -> Path:
     if preferred.is_file():
         return preferred
     return repo / "tool.py"
-
-
 def packs_root(repo: Path) -> Path:
     """Prefer harness/packs when present, else repo/packs."""
     return _prefer_dir(repo, "packs")
-
-
 def vendor_root(repo: Path) -> Path:
     """Prefer harness/vendor when present, else repo/vendor."""
     return _prefer_dir(repo, "vendor")
-
-
 def plugin_adapters_root(repo: Path) -> Path:
     """Prefer harness/plugin-adapters when present, else repo/plugin-adapters."""
     return _prefer_dir(repo, "plugin-adapters")
-
-
 def agent_plugins_root(repo: Path) -> Path:
     """Prefer harness/agent-plugins when present, else repo/agent-plugins."""
     return _prefer_dir(repo, "agent-plugins")
-
-
 def ensure_import_path(repo: Path) -> None:
     """Put harness/ then repo root on sys.path so ``import runtime`` works."""
     import sys
-
     repo = Path(repo)
     for candidate in (repo / "harness", repo):
         text = str(candidate)
         if candidate.is_dir() and text not in sys.path:
             sys.path.insert(0, text)
-
-
 def extract_leading_project(argv: list[str] | None = None) -> tuple[Path | None, list[str]]:
     """Extract optional leading ``--project <dir>`` / ``--project=<dir>`` before subcommand (#862)."""
     args = list(argv or ())
@@ -248,13 +195,10 @@ def extract_leading_project(argv: list[str] | None = None) -> tuple[Path | None,
         break
     project = Path(explicit).expanduser().resolve() if explicit is not None else None
     return project, args[index:]
-
-
 def run_with_leading_project(installed_root: Path, argv: list[str], help_flags, help_fn, dispatch_fn) -> int:
     """Resolve leading ``--project <dir>``, switch cwd/env cleanly, and dispatch (#862)."""
     import os
     import sys
-
     try:
         leading_project, rem = extract_leading_project(argv)
     except ValueError as error:
@@ -292,8 +236,6 @@ def run_with_leading_project(installed_root: Path, argv: list[str], help_flags, 
                 os.environ.pop("CHAOS_ENGINE_PROJECT_DIR", None)
             else:
                 os.environ["CHAOS_ENGINE_PROJECT_DIR"] = prev_env
-
-
 def resolve_invocation_project(
     installed_root: Path, arguments: list[str] | None = None
 ) -> tuple[Path, list[str]]:
@@ -317,7 +259,6 @@ def resolve_invocation_project(
     if explicit is not None and explicit.strip():
         return Path(explicit).expanduser().resolve(), remaining
     import os
-
     env_project = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()
     if env_project:
         candidate = Path(env_project).expanduser().resolve()
@@ -331,8 +272,6 @@ def resolve_invocation_project(
         if (candidate / ".chaos-engine").is_dir() or (candidate / ".git").exists():
             return candidate, remaining
     return cwd, remaining
-
-
 def resolve_overlay_root(installed_root: Path, project: Path) -> Path:
     """Return *installed_root* if it contains manifest.json, else *project*/.chaos-engine."""
     installed_root = Path(installed_root)
@@ -342,8 +281,6 @@ def resolve_overlay_root(installed_root: Path, project: Path) -> Path:
     if (overlay / "manifest.json").is_file():
         return overlay
     return installed_root
-
-
 _DUAL_SOURCE_DIRS = (
     "harness", "installer", "addons", "scripts", "evals", "profiles", "packs",
     "schemas", "hooks", "rules", "runtime", "skills", "references", "companions",
@@ -353,14 +290,9 @@ _DUAL_ROOT_FILES = (
     "VERSION", "LICENSE", "THIRD_PARTY_NOTICES.md", "install.py",
     "bootstrap.py", "install.sh", "install.ps1", "tool.py", "distributions.json",
 )
-
-
 _SKIP_SNAPSHOT_NAMES = frozenset({"__pycache__", ".git", ".chaos-engine", ".chaos-engine-state"})
-
-
 def _snapshot_ignore(source_root: Path, *, skip_top_tests: bool = False):
     source_resolved = source_root.resolve()
-
     def _ignore(directory: str, names: list[str]) -> set[str]:
         dir_path = Path(directory)
         at_root = skip_top_tests and dir_path.resolve() == source_resolved
@@ -374,15 +306,11 @@ def _snapshot_ignore(source_root: Path, *, skip_top_tests: bool = False):
             ):
                 ignored.add(name)
         return ignored
-
     return _ignore
-
-
 def stage_local_reinstall_snapshot(project: Path) -> Path | None:
     """Copy a local harness source tree (legacy or dual-layout) outside *project*."""
     import shutil
     import tempfile
-
     project = Path(project)
     source = project / "chaos-engine"
     if not source.is_symlink() and (source / "install.py").is_file():

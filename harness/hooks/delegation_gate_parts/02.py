@@ -1,22 +1,16 @@
 from __future__ import annotations
-
 _CONTENT_WRITE_METHODS = frozenset({"write", "write_text", "write_bytes", "writelines"})
 _READONLY_PATH_METHODS = frozenset({
     "read_text", "read_bytes", "exists", "is_file", "is_dir", "is_symlink",
     "stat", "lstat", "samefile",
 })
-
-
 def _mask_non_target_py_literals(source: str) -> str:
     """Blank `#` comments and literal strings passed purely as print(), .write*() content, or readonly path probes."""
     masked, _tree, _masked_ids = _mask_non_target_py_literals_info(source)
     return masked
-
-
 def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, set[int]]:
     """Return (masked_source, ast_tree, masked_constant_node_ids); docstrings stay unmasked for fail-closed fallback."""
     import ast
-
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, TypeError):
@@ -30,7 +24,6 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
     offsets = [0]
     for ln in lines:
         offsets.append(offsets[-1] + len(ln))
-
     def _byte_col_to_char(row: int, col: int) -> int:
         raw_bytes = line_bytes[row]
         if col <= 0:
@@ -38,7 +31,6 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
         if col >= len(raw_bytes):
             return len(lines[row])
         return len(raw_bytes[:col].decode("utf-8", errors="ignore"))
-
     def _span(node) -> tuple[int, int] | None:
         lineno = getattr(node, "lineno", None)
         col = getattr(node, "col_offset", None)
@@ -51,9 +43,7 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
         start = offsets[lineno - 1] + _byte_col_to_char(lineno - 1, col)
         end = offsets[end_lineno - 1] + _byte_col_to_char(end_lineno - 1, end_col)
         return (start, end) if 0 <= start < end <= len(source) else None
-
     masked_ids: set[int] = set()
-
     def _collect_literal_arg(node, out_spans: list[tuple[int, int]]) -> None:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             if sp := _span(node):
@@ -70,7 +60,6 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
                             continue
                         out_spans.append(sp)
                         masked_ids.add(id(part))
-
     def _collect_path_ctor_literals(node, out_spans: list[tuple[int, int]]) -> None:
         if isinstance(node, (ast.Constant, ast.JoinedStr)):
             _collect_literal_arg(node, out_spans)
@@ -88,7 +77,6 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
             if is_path_ctor:
                 for arg in node.args:
                     _collect_literal_arg(arg, out_spans)
-
     rebound: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
@@ -123,12 +111,10 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
             )
         ):
             return source, tree, set()
-
     pa = _prompt_ast()
     spans: list[tuple[int, int]] = []
     import io as _io
     import tokenize as _tokenize
-
     try:
         for tok in _tokenize.generate_tokens(_io.StringIO(source, newline="").readline):
             if tok.type == _tokenize.COMMENT:
@@ -181,12 +167,9 @@ def _mask_non_target_py_literals_info(source: str) -> tuple[str, object | None, 
             if buf[i] != "\n":
                 buf[i] = " "
     return "".join(buf), tree, masked_ids
-
-
 def _ast_constant_paths(tree: object | None, masked_ids: set[int]) -> list[str]:
     """Extract unmasked AST string constants (implicit concat and escape-decoded paths)."""
     import ast
-
     if tree is None:
         return []
     found: list[str] = []
@@ -198,8 +181,6 @@ def _ast_constant_paths(tree: object | None, masked_ids: set[int]) -> list[str]:
                 if cand and "\n" not in cand and "\r" not in cand and cand not in found:
                     found.append(cand)
     return found
-
-
 def _script_product_paths(source: str, cwd: Path, *, script_path: Path | None = None) -> list[str]:
     pa = _prompt_ast()
     if pa.inline_python_is_readonly(source) or not pa.python_source_mutates_files(source):
@@ -226,8 +207,6 @@ def _script_product_paths(source: str, cwd: Path, *, script_path: Path | None = 
         if fallback:
             found.append(fallback)
     return found
-
-
 def _redirect_targets(statement: str) -> list[str]:
     found: list[str] = []
     index = 0
@@ -258,21 +237,15 @@ def _redirect_targets(statement: str) -> list[str]:
             continue
         index += 1
     return found
-
-
 def _shell_path(raw: str, cwd: Path) -> str | None:
     text = raw.strip().strip("\"'")
     if not text or text.startswith(("-", "&")):
         return None
     probe = text if ("/" in text or "\\" in text) else (Path(cwd) / text).as_posix()
     return _product_edit_path(probe, cwd)
-
-
 _HEREDOC_OP_DG = re.compile(
     r"<<-?\s*(?P<quote>['\"]?)(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
 )
-
-
 def _unquoted_heredoc_match_dg(line: str):
     """Match <<DELIM or <<'DELIM' only when `<<` begins outside plain single/double quotes."""
     if "<<" not in line:
@@ -334,13 +307,9 @@ def _unquoted_heredoc_match_dg(line: str):
         if 0 <= pos < n and flags[pos]:
             return match
     return None
-
-
 _SHELL_LANGS_DG = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "fish"})
 _SAFE_DATA_HEREDOC_DG = frozenset({"cat", "gh", "git"})
 _SCRIPT_EXTS_DG = (".sh", ".bash", ".zsh", ".ps1", ".py")
-
-
 def _heredoc_pipeline_tokens_dg(before_op: str, after_op: str) -> list[str]:
     """Return shell tokens belonging to the statement owning `<<` (before `<<` + after until separator)."""
     stmt_before = re.split(r"(?:\$\(|&&|\|\||[;&(\{])", before_op)[-1]
@@ -351,8 +320,6 @@ def _heredoc_pipeline_tokens_dg(before_op: str, after_op: str) -> list[str]:
         return shlex.split(combined)
     except ValueError:
         return combined.split()
-
-
 def _heredoc_needs_body_dg(opener: str, match) -> bool:
     before_op = opener[: match.start()]
     after_op = opener[match.end() :]
@@ -374,8 +341,6 @@ def _heredoc_needs_body_dg(opener: str, match) -> bool:
         if cand.casefold().endswith(_SCRIPT_EXTS_DG):
             return True
     return False
-
-
 def _strip_quoted_heredocs_dg(command: str) -> str:
     """Drop quoted non-shell/data heredoc bodies while preserving shell-executed heredocs."""
     if "<<" not in command or ("\n" not in command and "\r" not in command):
@@ -402,8 +367,6 @@ def _strip_quoted_heredocs_dg(command: str) -> str:
             if keep_body:
                 out.append(body_line)
     return "\n".join(out)
-
-
 def _split_shell_statements_dg(command: str) -> list[str]:
     """Split shell statements on unquoted &&, ||, ;, or newlines."""
     statements: list[str] = []
@@ -453,8 +416,6 @@ def _split_shell_statements_dg(command: str) -> list[str]:
     if tail:
         statements.append(tail)
     return statements
-
-
 def _shell_product_paths(command: str, cwd: Path) -> list[str]:
     found: list[str] = []
     for statement, eff_cwd in _iter_statements_with_cwd_dg(command, cwd):
@@ -493,30 +454,22 @@ def _shell_product_paths(command: str, cwd: Path) -> list[str]:
             if named and named not in found:
                 found.append(named)
     return found
-
-
 def _append_jsonl(path: Path, row: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-
-
 def _read_json(path: Path) -> dict | None:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
     return payload if isinstance(payload, dict) else None
-
-
 def _write_snapshot(root: Path, payload: dict) -> None:
     if _is_non_project_host_root(root):
         return
     path = _state_dir_dg(root) / "diff-snapshot.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write_text(path, json.dumps(payload, separators=(",", ":")), fsync=False)
-
-
 def _mark_logged(root: Path, paths: list[str]) -> None:
     snap_root = _diff_root(root)
     path = _state_dir_dg(snap_root) / "diff-snapshot.json"
@@ -532,8 +485,6 @@ def _mark_logged(root: Path, paths: list[str]) -> None:
         _write_snapshot(snap_root, payload)
     except OSError:
         return
-
-
 def _log_direct(root: Path, paths: list[str], *, session_id: str = "") -> None:
     if not paths or _is_non_project_host_root(root):
         return
@@ -552,8 +503,6 @@ def _log_direct(root: Path, paths: list[str], *, session_id: str = "") -> None:
             entry["session_id"] = session_id
         _append_jsonl(_state_dir_dg(root) / "direct-edits.jsonl", entry)
     _mark_logged(root, paths)
-
-
 def _command_text(tool_input: object, commands: tuple[str, ...]) -> str:
     chunks = [item for item in commands if isinstance(item, str)]
     if isinstance(tool_input, dict):
@@ -562,8 +511,6 @@ def _command_text(tool_input: object, commands: tuple[str, ...]) -> str:
             if isinstance(value, str) and value not in chunks:
                 chunks.append(value)
     return "\n".join(chunks)
-
-
 def _writer_name(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> str:
     text = _command_text(tool_input, commands)
     if "dispatch.py" in text and re.search(r"\bargv\b", text):
@@ -572,8 +519,6 @@ def _writer_name(tool_name: str, tool_input: object, commands: tuple[str, ...]) 
     if kind in {"free-writer", "host-writer"}:
         return kind
     return ""
-
-
 def _diff_root(start: Path) -> Path:
     current = _resolve_existing_ancestor(start)
     for candidate in (current, *current.parents):
@@ -585,11 +530,7 @@ def _diff_root(start: Path) -> Path:
         ):
             return candidate
     return current
-
-
 _TRACKED: dict[str, tuple[int, tuple[str, ...]]] = {}
-
-
 def _index_stamp(root: Path) -> int:
     git = root / ".git"
     if git.is_file():
@@ -604,8 +545,6 @@ def _index_stamp(root: Path) -> int:
         return (git / "index").stat().st_mtime_ns
     except OSError:
         return 0
-
-
 def _tracked_names(root: Path) -> tuple[str, ...]:
     # shortcut: misses mode-only and untracked edits, upgrade when porcelain fits the 30 ms p95
     key = root.resolve().as_posix()
@@ -629,8 +568,6 @@ def _tracked_names(root: Path) -> tuple[str, ...]:
         )
     _TRACKED[key] = (stamp, names)
     return names
-
-
 def _stat_map(root: Path, names: tuple[str, ...]) -> dict[str, int]:
     prefix = str(root.resolve()) + os.sep
     found: dict[str, int] = {}
@@ -641,8 +578,6 @@ def _stat_map(root: Path, names: tuple[str, ...]) -> dict[str, int]:
         except OSError:
             found[name] = -1
     return found
-
-
 def begin_diff(
     cwd: Path,
     tool_name: str,
@@ -670,8 +605,6 @@ def begin_diff(
             "logged": [],
         },
     )
-
-
 def finish_diff(
     cwd: Path,
     tool_name: str,
@@ -709,19 +642,15 @@ def finish_diff(
         return []
     _log_direct(project, changed, session_id=session_id)
     return changed
-
-
 def _diff_bench_lock():
     import contextlib
     import tempfile
-
     @contextlib.contextmanager
     def _locked():
         if not os.environ.get("PYTEST_XDIST_WORKER") or os.name == "nt":
             yield
             return
         import fcntl
-
         lock_path = Path(tempfile.gettempdir()) / f"ce-diff-budget-lock-{os.getuid() if hasattr(os, 'getuid') else 'u'}"
         with lock_path.open("a+", encoding="utf-8") as handle:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
@@ -729,9 +658,7 @@ def _diff_bench_lock():
                 yield
             finally:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
     return _locked()
-
 def diff_budget_p95_ms(cwd: Path, samples: int = 20) -> float:
     if samples < 1:
         return 0.0
@@ -749,8 +676,6 @@ def diff_budget_p95_ms(cwd: Path, samples: int = 20) -> float:
     timings.sort()
     rank = math.ceil(0.95 * len(timings))
     return timings[rank - 1]
-
-
 def session_mode_line(cwd: Path, *, session_id: str = "") -> str:
     root = project_root(cwd)
     raw = _raw_session_mode(root, session_id=session_id)
@@ -759,8 +684,6 @@ def session_mode_line(cwd: Path, *, session_id: str = "") -> str:
     if execution_mode(root, session_id=session_id) == "orchestrated":
         return "mode: orchestrated"
     return ""
-
-
 def _direct_rows(root: Path) -> list[dict]:
     path = _state_dir_dg(root) / "direct-edits.jsonl"
     try:
@@ -778,8 +701,6 @@ def _direct_rows(root: Path) -> list[dict]:
         if isinstance(row, dict):
             rows.append(row)
     return rows
-
-
 def stop_summary(cwd: Path, *, session_id: str = "") -> str:
     root = project_root(cwd)
     now = time.time()
@@ -804,8 +725,6 @@ def stop_summary(cwd: Path, *, session_id: str = "") -> str:
         if line:
             lines.append(line)
     return "\n".join(lines)
-
-
 def _script_targets(blobs: list[str], cwd: Path) -> list[str]:
     targets: list[str] = []
     for blob in blobs:
@@ -823,8 +742,6 @@ def _script_targets(blobs: list[str], cwd: Path) -> list[str]:
             if path not in targets:
                 targets.append(path)
     return targets
-
-
 def _python_heredoc_sources(command: str, cwd: Path | None = None) -> list[tuple[str, Path]]:
     sources: list[tuple[str, Path]] = []
     if "<<" not in command or ("\n" not in command and "\r" not in command):
@@ -864,8 +781,6 @@ def _python_heredoc_sources(command: str, cwd: Path | None = None) -> list[tuple
                 sources.append((body_text[:_SCRIPT_READ_MAX], opener_cwd))
         eff_cwd = opener_cwd
     return sources
-
-
 def _orchestrate_script_denial(
     tool_name: str,
     tool_input: object,
@@ -915,8 +830,6 @@ def _orchestrate_script_denial(
         + ", ".join(targets)
         + ". Hand that path to a writer."
     )
-
-
 def _matched_writer_block(
     kind: str,
     tool_input: object,
@@ -948,8 +861,6 @@ def _matched_writer_block(
         if failure is None:
             return None
     return failure
-
-
 _MICRO_WORKER = re.compile(r"micro[-\s]?worker", re.IGNORECASE)
 _WORKER_TYPE = re.compile(r"(?:^|[-_\s])worker(?:$|[-_\s])", re.IGNORECASE)
 _RESEARCH_TYPE = re.compile(r"research", re.IGNORECASE)
@@ -962,8 +873,6 @@ _WORKER_ENTRY_DENIAL = (
     "ce_load: required\n"
     "Before editing, run: python3 .chaos-engine/tool.py entry --worker"
 )
-
-
 def _dispatch_corpus(tool_input: object, commands: tuple[str, ...]) -> str:
     chunks = [_blob(tool_input), *[item for item in commands if isinstance(item, str)]]
     corpus = "\n".join(chunks)
@@ -980,8 +889,6 @@ def _dispatch_corpus(tool_input: object, commands: tuple[str, ...]) -> str:
             continue
         break
     return "\n".join(chunks)
-
-
 def _micro_worker_dispatch(tool_input: object, commands: tuple[str, ...]) -> bool:
     """A scoped coder. Reviewers and researchers keep the full entry."""
     kind = _subagent_type(tool_input)
@@ -995,8 +902,6 @@ def _micro_worker_dispatch(tool_input: object, commands: tuple[str, ...]) -> boo
     if _WORKER_TYPE.search(kind) or _MICRO_WORKER.search(kind) or _MICRO_WORKER.search(corpus):
         return True
     return False
-
-
 def _micro_worker_entry_denial(
     tool_input: object,
     commands: tuple[str, ...],

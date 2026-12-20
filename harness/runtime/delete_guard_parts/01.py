@@ -29,8 +29,6 @@ def _dict_lookup(
     if kind is None:
         return None
     return kind, _dict_key_arg(node)
-
-
 def _dict_key_class(key: ast.AST | None) -> str:
     """``delete``, ``safe``, or ``unsure`` for a folded dict key."""
     if key is None:
@@ -41,8 +39,6 @@ def _dict_key_class(key: ast.AST | None) -> str:
     if folded in _OS_DELETE_FUNCS or folded in _INDIRECT_PY_DELETES:
         return "delete"
     return "safe"
-
-
 def _assign_names(targets: list[ast.AST]) -> list[str]:
     names: list[str] = []
     for target in targets:
@@ -51,8 +47,6 @@ def _assign_names(targets: list[ast.AST]) -> list[str]:
         elif isinstance(target, (ast.Tuple, ast.List)):
             names.extend(_assign_names(list(target.elts)))
     return names
-
-
 def _bind_python_aliases(
     targets: list[ast.AST],
     value: ast.AST,
@@ -91,8 +85,6 @@ def _bind_python_aliases(
             func_aliases[name] = (found, _dict_key_class(key))
         elif kind is not None:
             dict_aliases[name] = kind
-
-
 def _module_dict_delete_label(
     node: ast.Call,
     os_mods: set[str],
@@ -123,8 +115,6 @@ def _module_dict_delete_label(
     if _dict_key_class(key) == "safe":
         return None
     return kind
-
-
 def _safe_temp_cleanup_ids(
     tree: ast.AST,
     tf_mods: set[str],
@@ -139,16 +129,13 @@ def _safe_temp_cleanup_ids(
     safe_ids: set[int] = set()
     cleanup_excs = frozenset({"FileNotFoundError", "OSError"})
     scope_nodes = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
-
     def _is_one_arg(node: ast.AST) -> bool:
         return isinstance(node, ast.Call) and len(node.args) == 1 and not node.keywords
-
     def _has_bool_kw(node: ast.Call, key: str, value: bool) -> bool:
         return any(
             kw.arg == key and isinstance(kw.value, ast.Constant) and kw.value.value is value
             for kw in node.keywords
         )
-
     def _all_parts_slash_free(node: ast.AST) -> bool:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             return "/" not in node.value and "\\" not in node.value
@@ -157,7 +144,6 @@ def _safe_temp_cleanup_ids(
         if isinstance(node, ast.JoinedStr) and node.values:
             return all(_all_parts_slash_free(part) for part in node.values)
         return False
-
     def _is_tmp_arg(node: ast.AST) -> bool:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             return node.value.endswith(".tmp") and "/" not in node.value and "\\" not in node.value
@@ -166,7 +152,6 @@ def _safe_temp_cleanup_ids(
         if isinstance(node, ast.JoinedStr) and node.values:
             return _all_parts_slash_free(node) and _is_tmp_arg(node.values[-1])
         return False
-
     def _is_temp_factory(node: ast.AST, direct_names: set[str], attr: str, require_delete_false: bool = False) -> bool:
         if not isinstance(node, ast.Call):
             return False
@@ -178,15 +163,12 @@ def _safe_temp_cleanup_ids(
             and func.attr == attr
         )
         return matched and (not require_delete_false or _has_bool_kw(node, "delete", False))
-
     # Disqualify shadowed/rebound tempfile factories anywhere in the AST (including args, imports, attr writes).
     bound_factories = mk_names | ntf_names | tf_mods
-
     def _drop_factory(fname: str) -> None:
         mk_names.discard(fname)
         ntf_names.discard(fname)
         tf_mods.discard(fname)
-
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in bound_factories and isinstance(node.ctx, (ast.Store, ast.Del)):
             _drop_factory(node.id)
@@ -212,7 +194,6 @@ def _safe_temp_cleanup_ids(
                 )
                 if not is_canonical and bound in bound_factories:
                     _drop_factory(bound)
-
     def _scan_scope(scope: ast.AST, parent_disqualified: set[str] | None = None) -> set[str]:
         stores: dict[str, int] = {}
         disqualified: set[str] = set()
@@ -226,7 +207,6 @@ def _safe_temp_cleanup_ids(
             disqualified.update(
                 arg.arg for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg) if arg
             )
-
         def _note_assign(name: str, value: ast.AST) -> None:
             if _is_temp_factory(value, ntf_names, "NamedTemporaryFile", require_delete_false=True):
                 ntf_candidates.add(name)
@@ -239,7 +219,6 @@ def _safe_temp_cleanup_ids(
                 tmp_candidates.add(name)
             else:
                 aliases.append((name, value))
-
         stack = list(body)
         while stack:
             node = stack.pop()
@@ -315,25 +294,19 @@ def _safe_temp_cleanup_ids(
                     ):
                         ntf_candidates.add(item.optional_vars.id)
             stack.extend(ast.iter_child_nodes(node))
-
         if parent_disqualified is not None:
             parent_disqualified.update(propagated)
-
         def _is_single(name: str) -> bool:
             return stores.get(name) == 1 and name not in disqualified
-
         safe_ntf = {name for name in ntf_candidates if _is_single(name)}
         safe_vars = {name for name in tmp_candidates if _is_single(name)}
-
         def _is_temp_expr(node: ast.AST) -> bool:
             if isinstance(node, ast.Name):
                 return node.id in safe_vars
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
                 return node.attr == "name" and node.value.id in safe_ntf
             return _is_one_arg(node) and _ast_is_path_ctor(node.func, path_ctors, pathlib_mods) and _is_temp_expr(node.args[0])
-
         safe_vars.update(name for name, value in aliases if _is_single(name) and _is_temp_expr(value))
-
         def _walk_cleanup(node: ast.AST, in_cleanup: bool, suppresses_exc: bool) -> None:
             if isinstance(node, scope_nodes):
                 return
@@ -374,15 +347,11 @@ def _safe_temp_cleanup_ids(
                     safe_ids.add(id(node))
             for child in ast.iter_child_nodes(node):
                 _walk_cleanup(child, in_cleanup, suppresses_exc)
-
         for stmt in body:
             _walk_cleanup(stmt, False, False)
         return propagated
-
     _scan_scope(tree)
     return safe_ids
-
-
 def _python_entries(segment: str) -> list[tuple[str, bool]]:
     """Return (path, follow_symlinks) for actual Python delete calls in ``segment`` via AST."""
     try:
@@ -391,7 +360,6 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
         if RMTREE.search(segment) or PATHLIB_DELETE.search(segment):
             raise Unsure(f"unparsable Python delete: {error.msg}") from error
         return []
-
     shutil_mods: set[str] = {"shutil"}
     os_mods: set[str] = {"os"}
     pathlib_mods: set[str] = {"pathlib"}
@@ -404,7 +372,6 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
     vars_names: set[str] = {"vars"}
     dict_aliases: dict[str, str] = {}
     func_aliases: dict[str, tuple[str, str]] = {}
-
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -487,15 +454,12 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
                 builtin_mods,
                 vars_names,
             )
-
     safe_ids = _safe_temp_cleanup_ids(tree, tf_mods, mk_names, ntf_names, path_ctors, pathlib_mods, os_mods, unlink_funcs)
     entries: list[tuple[str, bool]] = []
-
     def _rec(arg, follow):
         lit = _ast_literal_path(arg, path_ctors, pathlib_mods) if arg is not None else None
         if lit is None: raise Unsure("non-literal path in a Python delete call")
         entries.append((lit, follow))
-
     def _inspect(node: ast.AST, bound_vars: set[str]) -> None:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Lambda):
             local = set(bound_vars)
@@ -549,11 +513,8 @@ def _python_entries(segment: str) -> list[tuple[str, bool]]:
                     if id(node) not in safe_ids: _rec(val, attr == "rmtree")
         for child in ast.iter_child_nodes(node):
             _inspect(child, bound_vars)
-
     _inspect(tree, vars_names)
     return entries
-
-
 def _operands(arguments: list[str], masks: list[str] | None = None) -> list[tuple[str, str | None]]:
     """Non-option operands after optional ``--``, each with its quote mask."""
     targets: list[tuple[str, str | None]] = []
@@ -566,8 +527,6 @@ def _operands(arguments: list[str], masks: list[str] | None = None) -> list[tupl
         else:
             targets.append((item, mask))
     return targets
-
-
 def _rm_recursive(arguments: list[str]) -> bool:
     for item in arguments:
         if item in {"-r", "-R", "--recursive"}:
@@ -575,8 +534,6 @@ def _rm_recursive(arguments: list[str]) -> bool:
         if item.startswith("-") and not item.startswith("--") and any(flag in item for flag in "rR"):
             return True
     return False
-
-
 def _mv_operands(
     arguments: list[str], masks: list[str] | None = None
 ) -> tuple[list[tuple[str, str | None]], tuple[str, str | None]]:
@@ -612,16 +569,12 @@ def _mv_operands(
     if len(operands) < 2:
         raise Unsure("mv without source and destination")
     return operands[:-1], operands[-1]
-
-
 def _mv_entries(
     arguments: list[str], masks: list[str] | None = None
 ) -> list[tuple[str, bool, str | None]]:
     """``mv`` sources; trailing slash means move-through-contents (follow)."""
     sources, _dest = _mv_operands(arguments, masks)
     return [(item, item.endswith(("/", os.sep)), mask) for item, mask in sources]
-
-
 def _rsync_entries(
     arguments: list[str], masks: list[str] | None = None
 ) -> list[tuple[str, bool, str | None]]:
@@ -640,8 +593,6 @@ def _rsync_entries(
     if not raw:
         raise Unsure("rsync delete without resolvable targets")
     return [(item, True, mask) for item, mask in raw]
-
-
 def _resolve_follow(path: Path) -> Path:
     """Realpath for tree ops that follow links; refuse closed when resolution fails."""
     try:
@@ -650,8 +601,6 @@ def _resolve_follow(path: Path) -> Path:
     except (OSError, RuntimeError) as error:
         raise Unsure(f"cannot resolve symlink delete target: {path}") from error
     return path
-
-
 def _expand_entries(raw: list[tuple], cwd: Path) -> list[tuple[Path, bool]]:
     found: list[tuple[Path, bool]] = []
     for entry in raw:
@@ -660,8 +609,6 @@ def _expand_entries(raw: list[tuple], cwd: Path) -> list[tuple[Path, bool]]:
         for path in _expand(item, cwd, quote_mask=mask):
             found.append((path, follow))
     return found
-
-
 def _literal_mv_dest(raw: str, mask: str | None, cwd: Path) -> Path | None:
     """A non-computed, non-glob destination path, or None when it is not literal."""
     if not raw or UNSURE.search(raw) or _brace_expansion_is_active(raw, mask):
@@ -671,8 +618,6 @@ def _literal_mv_dest(raw: str, mask: str | None, cwd: Path) -> Path | None:
     if glob.has_magic(base):
         return None
     return Path(os.path.normpath(base))
-
-
 def _mv_preserves_in_repo(
     sources: list[tuple[str, str | None]], dest_operand: tuple[str, str | None], cwd: Path
 ) -> bool:
@@ -715,8 +660,6 @@ def _mv_preserves_in_repo(
                 return False
         return True
     return False
-
-
 def _segment_targets(
     arguments: list[str],
     cwd: Path,
@@ -782,38 +725,28 @@ def _segment_targets(
         if script is not None:
             return _command_targets(script, cwd, cwd_computed=cwd_computed)[0]
     return []
-
-
 class _Heredoc:
     __slots__ = ("body", "closed", "delimiter", "quoted", "strip_tabs")
-
     def __init__(self, delimiter: str, strip_tabs: bool, quoted: bool) -> None:
         self.delimiter = delimiter
         self.strip_tabs = strip_tabs
         self.quoted = quoted
         self.body = ""
         self.closed = False
-
-
 class _SimpleCommand:
     __slots__ = ("cmd_subs", "here_strings", "heredocs", "word_masks", "words")
-
     def __init__(self) -> None:
         self.words: list[str] = []
         self.word_masks: list[str] = []
         self.heredocs: list[_Heredoc] = []
         self.here_strings: list[str] = []
         self.cmd_subs: list[str] = []
-
-
 def _scan_single_quote(text: str, pos: int) -> tuple[str, int]:
     """Scan '...' starting at the opening quote; raises ValueError if unclosed."""
     end = text.find("'", pos + 1)
     if end == -1:
         raise ValueError("No closing quotation")
     return text[pos + 1 : end], end + 1
-
-
 _ANSI_C_SIMPLE = {
     "a": "\a",
     "b": "\b",
@@ -830,8 +763,6 @@ _ANSI_C_SIMPLE = {
 }
 _ANSI_C_HEX = frozenset("0123456789abcdefABCDEF")
 _ANSI_C_OCTAL = frozenset("01234567")
-
-
 def _decode_ansi_c_escape(text: str, index: int) -> tuple[str, int]:
     """Decode one ANSI-C escape. ``index`` points at the character after the backslash."""
     n = len(text)
@@ -871,8 +802,6 @@ def _decode_ansi_c_escape(text: str, index: int) -> tuple[str, int]:
             end += 1
         return chr(int(text[index:end], 8) & 0xFF), end
     return ch, index + 1
-
-
 def _scan_ansi_c_quote(text: str, pos: int) -> tuple[str, int]:
     """Scan $'...' starting at '$'; raises ValueError if unclosed.
 
@@ -893,8 +822,6 @@ def _scan_ansi_c_quote(text: str, pos: int) -> tuple[str, int]:
         out.append(ch)
         index += 1
     raise ValueError("No closing quotation")
-
-
 def _scan_backtick(text: str, pos: int, *, in_dquote: bool) -> tuple[str, int]:
     """Scan `...` starting at opening backtick; returns (inner_cmd, next_pos)."""
     index = pos + 1
@@ -916,8 +843,6 @@ def _scan_backtick(text: str, pos: int, *, in_dquote: bool) -> tuple[str, int]:
             out.append(ch)
             index += 1
     raise ValueError("No closing quotation")
-
-
 def _scan_balanced_paren(text: str, pos: int) -> int:
     """Given text[pos] == '(', return index right after matching ')'. Raises ValueError if unclosed."""
     depth = 0
@@ -928,7 +853,6 @@ def _scan_balanced_paren(text: str, pos: int) -> int:
     after_time = False
     after_coproc = False
     boundary = " \t\r\n;&|()<>#"
-
     def skip_continuation(at: int) -> int:
         if at < n and text[at] == "\\":
             if at + 1 < n and text[at + 1] == "\n":
@@ -936,7 +860,6 @@ def _scan_balanced_paren(text: str, pos: int) -> int:
             if at + 2 < n and text[at + 1] == "\r" and text[at + 2] == "\n":
                 return at + 3
         return at
-
     def escaped(at: int) -> bool:
         count = 0
         cursor = at - 1
@@ -944,12 +867,10 @@ def _scan_balanced_paren(text: str, pos: int) -> int:
             count += 1
             cursor -= 1
         return count % 2 == 1
-
     def clear_after() -> None:
         nonlocal after_time, after_coproc
         after_time = False
         after_coproc = False
-
     def word_end(at: int) -> int | None:
         """End of one word at at, including quotes and backslash escapes.
 
@@ -1017,7 +938,6 @@ def _scan_balanced_paren(text: str, pos: int) -> int:
         if after < n and text[after] not in boundary:
             return None
         return scan
-
     def redirection_end(at: int) -> int | None:
         """End of one prefix redirection at at, leaving command state intact."""
         scan = at
@@ -1048,7 +968,6 @@ def _scan_balanced_paren(text: str, pos: int) -> int:
                 scan += 1
             return scan
         return word_end(scan) or scan + 1
-
     while index < n:
         ch = text[index]
         if after_time and cmd_start and ch == "-":
@@ -1268,8 +1187,6 @@ def _scan_balanced_paren(text: str, pos: int) -> int:
         clear_after()
         index += 1
     raise ValueError("Unclosed parenthesis")
-
-
 def _scan_balanced_brace(text: str, pos: int, cmd_subs: list[str] | None) -> int:
     """Given text[pos:pos+2] == '${', return index right after matching '}'."""
     depth = 0
@@ -1313,8 +1230,6 @@ def _scan_balanced_brace(text: str, pos: int, cmd_subs: list[str] | None) -> int
         else:
             index += 1
     raise ValueError("Unclosed parameter expansion")
-
-
 def _scan_double_quote(text: str, pos: int, cmd_subs: list[str] | None) -> tuple[str, int]:
     """Scan \"...\" starting at opening quote; collects $(...) and `...` into cmd_subs."""
     index = pos + 1
@@ -1363,8 +1278,6 @@ def _scan_double_quote(text: str, pos: int, cmd_subs: list[str] | None) -> tuple
         out.append(ch)
         index += 1
     raise ValueError("No closing quotation")
-
-
 def _is_arithmetic_expansion(text: str, dollar_at: int, end: int) -> bool:
     """True only for a genuine ``$(( ... ))`` arithmetic expansion.
 
@@ -1378,8 +1291,6 @@ def _is_arithmetic_expansion(text: str, dollar_at: int, end: int) -> bool:
         return _scan_balanced_paren(text, dollar_at + 2) == end - 1
     except ValueError:
         return False
-
-
 def _note_arith_cmd_subs(text: str, dollar_at: int, end: int, cmd_subs: list[str] | None) -> None:
     """Collect ``$(...)`` and backticks inside the body of ``$(( ... ))``."""
     if cmd_subs is None:
@@ -1389,8 +1300,6 @@ def _note_arith_cmd_subs(text: str, dollar_at: int, end: int, cmd_subs: list[str
     if body_end <= body_start:
         return
     cmd_subs.extend(_scan_heredoc_cmd_subs(text[body_start:body_end]))
-
-
 def _scan_heredoc_cmd_subs(body: str) -> list[str]:
     """Extract unescaped $(...) and `...` substitutions from an unquoted heredoc body.
 
@@ -1426,8 +1335,6 @@ def _scan_heredoc_cmd_subs(body: str) -> list[str]:
             continue
         index += 1
     return subs
-
-
 def _scan_array_cmd_subs(body: str) -> list[str]:
     """Extract command substitutions from an array literal's ``(...)`` body.
 
@@ -1495,8 +1402,6 @@ def _scan_array_cmd_subs(body: str) -> list[str]:
             continue
         index += 1
     return subs
-
-
 def _read_shell_word(
     text: str,
     pos: int,
@@ -1512,11 +1417,9 @@ def _read_shell_word(
     mask: list[str] = []
     quoted = False
     index = pos
-
     def push(chunk: str, quoted_chunk: bool) -> None:
         out.append(chunk)
         mask.append(("1" if quoted_chunk else "0") * len(chunk))
-
     while index < n:
         ch = text[index]
         if ch in " \t\n;&|()<>":
@@ -1594,8 +1497,6 @@ def _read_shell_word(
         push(ch, False)
         index += 1
     return "".join(out), index, quoted, "".join(mask)
-
-
 def _scan_bash_cond(text: str, pos: int, cmd_subs: list[str] | None = None) -> int:
     """Scan bash ``[[ ... ]]`` conditional expression, recording nested command substitutions."""
     n = len(text)
@@ -1654,8 +1555,6 @@ def _scan_bash_cond(text: str, pos: int, cmd_subs: list[str] | None = None) -> i
             return index + 2
         index += 1
     raise ValueError("No closing ]]")
-
-
 def _read_heredoc_delimiter(text: str, pos: int) -> tuple[str, bool, int]:
     """Read a heredoc delimiter word; returns (delimiter, quoted, next_pos)."""
     n = len(text)
@@ -1717,8 +1616,6 @@ def _read_heredoc_delimiter(text: str, pos: int) -> tuple[str, bool, int]:
     if not delim:
         raise ValueError("missing heredoc delimiter")
     return delim, quoted, pos
-
-
 def _consume_heredoc_bodies(text: str, pos: int, pending: list[_Heredoc]) -> int:
     """Consume queued heredoc bodies starting immediately after a newline."""
     n = len(text)
@@ -1742,8 +1639,6 @@ def _consume_heredoc_bodies(text: str, pos: int, pending: list[_Heredoc]) -> int
         hd.body = "".join(lines)
     pending.clear()
     return pos
-
-
 def _peek_fd_redir(text: str, pos: int) -> int | None:
     """If text[pos:] starts with optional digits followed by '<' or '>' (not '<('/'>('), return operator index."""
     n = len(text)
@@ -1756,8 +1651,6 @@ def _peek_fd_redir(text: str, pos: int) -> int | None:
             return None
         return idx
     return None
-
-
 def _consume_function_name(text: str, pos: int, cmd_subs: list[str] | None) -> int:
     """Skip the name in ``function name`` / ``function name()`` so the body is parsed."""
     n = len(text)
@@ -1766,8 +1659,6 @@ def _consume_function_name(text: str, pos: int, cmd_subs: list[str] | None) -> i
     if pos < n and text[pos] not in "\n;&|(){}<>#":
         _, pos, _, _ = _read_shell_word(text, pos, cmd_subs)
     return pos
-
-
 def _consume_optional_coproc_name(text: str, pos: int, cmd_subs: list[str] | None) -> int:
     """Skip ``NAME`` only in ``coproc NAME { ... }``. A simple command keeps its first word."""
     n = len(text)

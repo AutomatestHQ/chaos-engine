@@ -3,15 +3,12 @@
 
 Isolated from collect so host TUI workflows are never vendored here.
 """
-
 from __future__ import annotations
-
 import json
 import re
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-
 BATCH_SIZE = 8
 FORBIDDEN_TARGET_MARKERS = (
     "~/.grok/skills",
@@ -36,7 +33,6 @@ STOPWORDS = frozenset(
         "path", "code", "test", "tests", "okay", "yes", "no",
     }
 )
-
 MAP_PROMPT = """# Map batch (isolated)
 
 Read only the session JSON files listed in this batch. Extract:
@@ -47,7 +43,6 @@ Read only the session JSON files listed in this batch. Extract:
 Cite session `id` values. Invent nothing. Write JSON to the batch path.
 Do not edit ~/.grok/skills. Do not open other batches.
 """
-
 REDUCE_PROMPT = """# Reduce (isolated)
 
 Fold every map/batch-*.json note into one synthesis.json.
@@ -56,7 +51,6 @@ source pointers) as context only. Invent nothing.
 Targets must be git-tracked overlay paths (chaos-engine/... or patches/*.diff).
 Never propose ~/.grok/skills/... as the primary write.
 """
-
 VERIFY_PROMPT = """# Verify skeptics (isolated)
 
 Three independent checks: phrases, stale lines, deletes.
@@ -64,8 +58,6 @@ Keep or drop candidates from reduce/synthesis.json. Add nothing.
 Fail closed when evidence (session ids) is missing.
 First-ever run: step/curate deletes — never auto-delete.
 """
-
-
 def load_manifest(run_dir: Path) -> dict[str, object]:
     """Load and validate run-dir manifest.json."""
     path = run_dir / "manifest.json"
@@ -75,8 +67,6 @@ def load_manifest(run_dir: Path) -> dict[str, object]:
     if not isinstance(payload, dict):
         raise ValueError("manifest.json must be an object")
     return payload
-
-
 def load_session(run_dir: Path, relative: str) -> dict[str, object]:
     """Load one redacted session JSON relative to the run dir."""
     path = run_dir / relative
@@ -84,8 +74,6 @@ def load_session(run_dir: Path, relative: str) -> dict[str, object]:
     if not isinstance(payload, dict):
         raise ValueError(f"session {relative} must be an object")
     return payload
-
-
 def _row_role(row: dict[str, object]) -> str:
     for key in ("role", "type", "kind"):
         value = row.get(key)
@@ -97,29 +85,21 @@ def _row_role(row: dict[str, object]) -> str:
         if isinstance(role, str):
             return role.strip().casefold()
     return ""
-
-
 def _append_str(blobs: list[str], value: object) -> None:
     if isinstance(value, str) and value:
         blobs.append(value)
-
-
 def _append_from_sequence(blobs: list[str], value: list[object]) -> None:
     for block in value:
         if isinstance(block, str):
             blobs.append(block)
         elif isinstance(block, dict):
             _append_str(blobs, block.get("text"))
-
-
 def _append_from_mapping(blobs: list[str], value: dict[str, object]) -> None:
     for nested in ("content", "text", "role"):
         _append_str(blobs, value.get(nested))
     content = value.get("content")
     if isinstance(content, list):
         _append_from_sequence(blobs, content)
-
-
 def _text_blobs(row: dict[str, object]) -> list[str]:
     blobs: list[str] = []
     for key in ("content", "text", "message", "prompt", "input"):
@@ -131,8 +111,6 @@ def _text_blobs(row: dict[str, object]) -> list[str]:
         elif isinstance(value, list):
             _append_from_sequence(blobs, value)
     return blobs
-
-
 def session_user_text(session: dict[str, object]) -> str:
     """Concatenate human/user message text from a session payload."""
     messages = session.get("messages")
@@ -158,8 +136,6 @@ def session_user_text(session: dict[str, object]) -> str:
                     if isinstance(value, str):
                         blobs.append(value)
     return "\n".join(blobs)
-
-
 def phrase_counts(text: str) -> dict[str, int]:
     """Count unigram/bigram tokens for offline map heuristics."""
     counts: dict[str, int] = {}
@@ -174,8 +150,6 @@ def phrase_counts(text: str) -> dict[str, int]:
             bigram = f"{token} {tokens[index + 1]}"
             counts[bigram] = counts.get(bigram, 0) + 1
     return counts
-
-
 def is_forbidden_target(target: str) -> bool:
     """True when target points at ~/.grok skills or equivalents."""
     normalized = target.strip().replace("\\", "/")
@@ -183,28 +157,20 @@ def is_forbidden_target(target: str) -> bool:
     if any(marker.casefold() in lowered for marker in FORBIDDEN_TARGET_MARKERS):
         return True
     return lowered.startswith("~/.grok/") or "/.grok/skills" in lowered
-
-
 def is_git_tracked_overlay_target(target: str) -> bool:
     """True for chaos-engine/ .chaos-engine/ or patches/ write targets."""
     normalized = target.strip().replace("\\", "/").lstrip("./")
     if is_forbidden_target(normalized):
         return False
     return any(normalized.startswith(prefix) for prefix in OVERLAY_TARGET_PREFIXES)
-
-
 def _write_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-
-
 def _session_entries(manifest: dict[str, object]) -> list[dict[str, object]]:
     sessions = manifest.get("sessions")
     if not isinstance(sessions, list):
         raise ValueError("manifest.sessions must be a list")
     return [item for item in sessions if isinstance(item, dict)]
-
-
 def prepare(run_dir: Path) -> dict[str, object]:
     """Write isolated prompts + empty map/reduce/verify layout for host agents."""
     run_dir = run_dir.resolve()
@@ -250,8 +216,6 @@ def prepare(run_dir: Path) -> dict[str, object]:
     }
     _write_json(run_dir / "layout.json", layout)
     return layout
-
-
 def _collect_phrase_sessions(run_dir: Path, sessions_meta: list[dict[str, object]]) -> dict[str, set[str]]:
     phrase_sessions: dict[str, set[str]] = {}
     for item in sessions_meta:
@@ -266,8 +230,6 @@ def _collect_phrase_sessions(run_dir: Path, sessions_meta: list[dict[str, object
         for phrase in phrase_counts(session_user_text(session)):
             phrase_sessions.setdefault(phrase, set()).add(sid)
     return phrase_sessions
-
-
 def _rank_repeated_phrases(phrase_sessions: dict[str, set[str]]) -> list[tuple[str, list[str]]]:
     repeated = [
         (phrase, sorted(sids))
@@ -284,8 +246,6 @@ def _rank_repeated_phrases(phrase_sessions: dict[str, set[str]]) -> list[tuple[s
     ]
     fallback.sort(key=lambda item: (-len(item[1]), item[0]))
     return fallback[:12]
-
-
 def _notes_for_batch(batch_sids: set[str], repeated: list[tuple[str, list[str]]]) -> list[dict[str, object]]:
     notes: list[dict[str, object]] = []
     for phrase, sids in repeated:
@@ -312,8 +272,6 @@ def _notes_for_batch(batch_sids: set[str], repeated: list[tuple[str, list[str]]]
             "summary": "No repeated phrase; keep portable learn contract documented",
         }
     ]
-
-
 def _write_map_batches(run_dir: Path, repeated: list[tuple[str, list[str]]]) -> None:
     map_dir = run_dir / "map"
     map_dir.mkdir(exist_ok=True)
@@ -331,8 +289,6 @@ def _write_map_batches(run_dir: Path, repeated: list[tuple[str, list[str]]]) -> 
         batch["notes"] = _notes_for_batch(batch_sids, repeated)
         batch["status"] = "mapped"
         _write_json(batch_path, batch)
-
-
 def _gather_map_notes(run_dir: Path) -> tuple[list[dict[str, object]], set[str]]:
     notes: list[dict[str, object]] = []
     cited: set[str] = set()
@@ -345,8 +301,6 @@ def _gather_map_notes(run_dir: Path) -> tuple[list[dict[str, object]], set[str]]
             for sid in note.get("sessions") or []:
                 cited.add(str(sid))
     return notes, cited
-
-
 def _merge_or_append_candidate(
     candidates: list[dict[str, object]],
     *,
@@ -379,8 +333,6 @@ def _merge_or_append_candidate(
             "autoDelete": False,
         }
     )
-
-
 def _candidates_from_notes(notes: list[dict[str, object]]) -> list[dict[str, object]]:
     candidates: list[dict[str, object]] = []
     seen: set[str] = set()
@@ -412,8 +364,6 @@ def _candidates_from_notes(notes: list[dict[str, object]]) -> list[dict[str, obj
             sessions=sessions,
         )
     return candidates
-
-
 def _write_reduce(run_dir: Path, cited: set[str], candidates: list[dict[str, object]]) -> dict[str, object]:
     synthesis = {
         "schemaVersion": 1,
@@ -428,8 +378,6 @@ def _write_reduce(run_dir: Path, cited: set[str], candidates: list[dict[str, obj
     }
     _write_json(run_dir / "reduce" / "synthesis.json", synthesis)
     return synthesis
-
-
 def _verify_candidate(candidate: dict[str, object]) -> str | None:
     evidence = candidate.get("evidenceSessions") or []
     target = str(candidate.get("target") or "")
@@ -440,8 +388,6 @@ def _verify_candidate(candidate: dict[str, object]) -> str | None:
     if not is_git_tracked_overlay_target(target):
         return "not_git_tracked_overlay"
     return None
-
-
 def _write_verify(
     run_dir: Path, candidates: list[dict[str, object]], cited: set[str]
 ) -> dict[str, object]:
@@ -494,8 +440,6 @@ def _write_verify(
     }
     _write_json(verify_dir / "verdict.json", verdict)
     return verdict
-
-
 def offline_map_reduce_verify(run_dir: Path) -> dict[str, object]:
     """Deterministic zero-LLM fill of the map/reduce/verify file contract."""
     run_dir = run_dir.resolve()
@@ -509,8 +453,6 @@ def offline_map_reduce_verify(run_dir: Path) -> dict[str, object]:
     candidates = _candidates_from_notes(notes)
     _write_reduce(run_dir, cited, candidates)
     return _write_verify(run_dir, candidates, cited)
-
-
 def _require_verify_artifacts(run_dir: Path) -> dict[str, object]:
     verdict_path = run_dir / "verify" / "verdict.json"
     if verdict_path.is_file():
@@ -550,8 +492,6 @@ def _require_verify_artifacts(run_dir: Path) -> dict[str, object]:
         "dropped": dropped,
         "sessionsCited": sorted(cited),
     }
-
-
 def _normalize_action(item: dict[str, object], index: int) -> dict[str, object] | None:
     target = str(item.get("target") or "").strip()
     evidence = [str(s) for s in (item.get("evidenceSessions") or [])]
@@ -570,15 +510,11 @@ def _normalize_action(item: dict[str, object], index: int) -> dict[str, object] 
         "autoApply": False,
         "autoDelete": False,
     }
-
-
 def _reject_reason(item: dict[str, object]) -> str:
     evidence = item.get("evidenceSessions") or []
     if not evidence:
         return "missing_evidence"
     return "non_git_tracked_or_home"
-
-
 def _write_report(
     run_dir: Path,
     *,
@@ -631,8 +567,6 @@ def _write_report(
         ]
     )
     (run_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
-
-
 def finalize(run_dir: Path) -> dict[str, object]:
     """Fail-closed report.md + actions.json from verify artifacts."""
     run_dir = run_dir.resolve()
@@ -677,7 +611,6 @@ def finalize(run_dir: Path) -> dict[str, object]:
             if isinstance(val, bool) or not isinstance(val, int) or val < 0:
                 return None
             return val
-
         tp = _strict_nn_int("tp", required=True)
         fp = _strict_nn_int("fp", required=True)
         fn = _strict_nn_int("fn", required=True)
@@ -725,8 +658,6 @@ def finalize(run_dir: Path) -> dict[str, object]:
         coverage_line=coverage_line,
     )
     return actions_doc
-
-
 def learn(
     run_dir: Path,
     *,
@@ -741,7 +672,6 @@ def learn(
     if collect_first or not (run_dir / "manifest.json").is_file():
         if home is None:
             from runtime.user_paths import home_dir
-
             home = home_dir()
         collect_fn(home, run_dir)
     layout = prepare(run_dir)

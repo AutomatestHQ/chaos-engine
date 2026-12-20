@@ -8,9 +8,7 @@ Scout packets, untracked overlay -> Graphify/MemPalace indexing, Resident
 PO/DSL Consultant skill promotion, 4-tier competency evals, and BAU briefs.
 Stdlib only; Python 3.14+.
 """
-
 from __future__ import annotations
-
 import hashlib
 import json
 import os
@@ -23,13 +21,10 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
-
 for _p in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
-
 from runtime import brain_bridge, consumer_mode, deep_research, domain_vault, explore, user_overlay  # noqa: E402
-
 RECONCILIATION_STATES = (
     "implemented",
     "partial-divergent",
@@ -48,20 +43,12 @@ _STOPWORDS = frozenset({
     "config", "client", "server", "request", "response", "dto", "model", "entity",
     "base", "test", "spec", "main", "init", "index", "app", "router", "api", "get", "set",
 })
-
-
 def _slug(val: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(val or "").casefold()).strip("-") or "core"
-
-
 def _words(ident: str) -> list[str]:
     return [m.group(0).casefold() for part in str(ident or "").replace("-", "_").split("_") if part for m in _CAMEL_RE.finditer(part)]
-
-
 def _jlist(items: list[str] | tuple[str, ...]) -> str:
     return json.dumps(list(dict.fromkeys(str(x) for x in items if str(x).strip())))
-
-
 def _pfield(meta: dict[str, str], key: str) -> list[str]:
     raw = str(meta.get(key) or "").strip()
     if not raw:
@@ -73,8 +60,6 @@ def _pfield(meta: dict[str, str], key: str) -> list[str]:
     except ValueError:
         pass
     return [x.strip().strip("\"'") for x in raw.strip("[]").split(",") if x.strip()]
-
-
 def ensure_git_excluded(project: Path) -> dict[str, Any]:
     """Exclude overlay & Brain paths via .git/info/exclude without dirtying tracked .gitignore."""
     project = Path(project)
@@ -94,13 +79,10 @@ def ensure_git_excluded(project: Path) -> dict[str, Any]:
         return {"mode": "git-info-exclude", "exclude_file": excl.as_posix(), "tracked_gitignore_untouched": True}
     user_overlay.apply_ignore(project)
     return {"mode": "overlay-ignore", "exclude_file": excl.as_posix() if excl else "", "tracked_gitignore_untouched": not tracked_gi}
-
-
 def _discover_subprojects(project: Path) -> list[tuple[str, Path, str, str]]:
     project = Path(project)
     found: list[tuple[str, Path, str, str]] = []
     seen: set[Path] = set()
-
     def _desc(cdir: Path) -> str:
         for mf in ("package.json", "pyproject.toml", "Cargo.toml", "README.md"):
             p = cdir / mf
@@ -121,7 +103,6 @@ def _discover_subprojects(project: Path) -> list[tuple[str, Path, str, str]]:
             except (OSError, ValueError):
                 continue
         return ""
-
     def _reg(rel: str, eco: str) -> None:
         clean = rel.strip().strip("/").replace("\\", "/")
         if not clean or clean == "." or clean.startswith("."):
@@ -130,7 +111,6 @@ def _discover_subprojects(project: Path) -> list[tuple[str, Path, str, str]]:
         if cand.is_dir() and cand not in seen and project.resolve() in cand.parents and cand.name not in domain_vault._SKIP_SCAN_DIRS:
             seen.add(cand)
             found.append((_slug(cand.name), cand, eco, _desc(cand)))
-
     if (pj := project / "package.json").is_file():
         try:
             ws = json.loads(pj.read_text(encoding="utf-8")).get("workspaces")
@@ -182,8 +162,6 @@ def _discover_subprojects(project: Path) -> list[tuple[str, Path, str, str]]:
     if not found:
         found.append((_slug(project.resolve().name), project.resolve(), "single-context", _desc(project)))
     return found
-
-
 def _load_spec_overrides(project: Path) -> dict[str, dict[str, Any]]:
     sf = domain_vault._kb_wiki_dir(project) / "dsl" / "spec.json"
     if not sf.is_file():
@@ -195,15 +173,12 @@ def _load_spec_overrides(project: Path) -> dict[str, dict[str, Any]]:
     except (OSError, ValueError):
         pass
     return {}
-
-
 def discover_contexts(project: Path) -> dict[str, Any]:
     """Domain-agnostic discovery of monorepo Bounded Contexts, code vocabulary, DSL verbs, and audiences."""
     project = Path(project).resolve()
     subs = _discover_subprojects(project)
     overrides = _load_spec_overrides(project)
     surfaces = domain_vault.extract_code_surfaces(project)
-
     seen: set[str] = set()
     norm_subs: list[tuple[str, Path, str, str, str]] = []
     for cid, cdir, eco, desc in subs:
@@ -222,19 +197,16 @@ def discover_contexts(project: Path) -> dict[str, Any]:
             continue
         seen.add(oid)
         norm_subs.append((oid, cand, "custom-spec", cand.relative_to(project).as_posix(), str(ov.get("scope_summary") or "")))
-
     contexts: list[dict[str, Any]] = []
     for uid, cdir, eco, pref, desc in norm_subs:
         def _owns(rel_p: str) -> bool:
             if not pref:
                 return not any(op and (rel_p == op or rel_p.startswith(op + "/")) for _, _, _, op, _ in norm_subs if op)
             return rel_p == pref or rel_p.startswith(pref + "/")
-
         routes = [r for r in surfaces["routes"] if _owns(r["path"])]
         entities = [e for e in surfaces["entities"] if _owns(e["path"])]
         rules = [rl for rl in surfaces["rules"] if _owns(rl["path"])]
         tests = [t for t in surfaces["tests"] if _owns(t["path"])]
-
         vocab = [e["name"] for e in entities] + [
             seg for r in routes for seg in r["route"].strip("/").split("/")
             if seg and not seg.startswith(("{", ":", "<")) and seg.casefold() not in {"api", "v1", "v2"}
@@ -259,7 +231,6 @@ def discover_contexts(project: Path) -> dict[str, Any]:
                 for fm in pat.finditer(src):
                     if not fm.group(1).startswith("_") and fm.group(1).casefold() not in _STOPWORDS:
                         verbs.append(fm.group(1))
-
         ov = overrides.get(uid, {})
         terms = list(dict.fromkeys([*(ov.get("ubiquitous_terms") or []), *vocab]))[:20] or [uid.replace("-", " ").title().replace(" ", "")]
         d_verbs = list(dict.fromkeys([*(ov.get("dsl_verbs") or []), *verbs]))[:15]
@@ -284,7 +255,6 @@ def discover_contexts(project: Path) -> dict[str, Any]:
             "custom_avoid_aliases": list(ov.get("avoid_aliases") or []), "upstream_contexts": sorted(upstream),
             "routes": routes, "entities": entities, "rules": rules, "tests": tests,
         })
-
     all_terms = {c["id"]: c["ubiquitous_terms"] for c in contexts}
     for ctx in contexts:
         avoid = list(ctx["custom_avoid_aliases"])
@@ -294,8 +264,6 @@ def discover_contexts(project: Path) -> dict[str, Any]:
                 avoid.extend(ot for ot in oterms[:3] if ot.casefold() not in own and len(ot) >= 4)
         ctx["avoid_aliases"] = list(dict.fromkeys(avoid))[:10]
     return {"project": project.as_posix(), "bounded_contexts": contexts, "total_contexts": len(contexts)}
-
-
 def _okf_note(
     *, title: str, note_type: str, note_id: str, layer: str, tier: str, bounded_context: str,
     tier_l0: str, body: str, links: list[str], tags: list[str], sources: list[str],
@@ -322,8 +290,6 @@ def _okf_note(
         fm.append(f"superseded_by: {superseded_by}")
     fm.append("---")
     return "\n".join(fm) + f"\n\n# {title}\n\n> **L0 Summary:** {safe_l0}\n\n{body.strip()}\n\n## Links\n\n" + " ".join(f"[[{l}]]" for l in dlinks) + "\n"
-
-
 def build_product_kb(project: Path) -> dict[str, Any]:
     """Compile the OKF v0.3 L0 -> L1 -> L2 Product Knowledge tree."""
     project = Path(project).resolve()
@@ -348,7 +314,6 @@ def build_product_kb(project: Path) -> dict[str, Any]:
             buckets.setdefault(_slug(segs[0]) if segs else "core-flow", []).append(rt)
         if not buckets:
             buckets["domain-operations"] = []
-
         l2_rels: list[str] = []
         anchors = [f"{e['path']}::{e['name']}" for e in ctx["entities"][:10]]
         for cslug, croutes in sorted(buckets.items()):
@@ -374,7 +339,6 @@ def build_product_kb(project: Path) -> dict[str, Any]:
                 business_domains=[f"business/l1-{did}/overview"], product_capabilities=[l2_rel], code_anchors=anchors[:6],
             ))
             written.append(f"{l2_rel}.md")
-
         l1_body = (
             f"{ctx['scope_summary']}\n\n- **Target Audience:** {ctx['audience']}\n- **Business Domain:** `{did}`\n"
             f"- **Canonical Terms:** {', '.join(f'`{t}`' for t in ctx['ubiquitous_terms'][:12])}\n"
@@ -390,7 +354,6 @@ def build_product_kb(project: Path) -> dict[str, Any]:
             business_domains=[f"business/l1-{did}/overview"], product_capabilities=l2_rels, code_anchors=anchors,
         ))
         written.append(f"{l1_rel}.md")
-
     domain_vault._atomic_write(wiki / "product" / "l0-product-map.md", _okf_note(
         title=f"Product L0 - {project.name} Product Map", note_type="domain", note_id="prod.l0.map",
         layer="product", tier="L0", bounded_context="monorepo",
@@ -402,8 +365,6 @@ def build_product_kb(project: Path) -> dict[str, Any]:
     written.append("product/l0-product-map.md")
     domain_vault.rebuild_index(project, sync=False, wiki_dir=wiki)
     return {"kb_root": wiki.as_posix(), "contexts": len(contexts), "written": written}
-
-
 def _git_commits(project: Path) -> list[dict[str, Any]]:
     if not (Path(project) / ".git").exists():
         return []
@@ -423,8 +384,6 @@ def _git_commits(project: Path) -> list[dict[str, Any]]:
         elif cur is not None and ln.strip():
             cur["files"].append(ln.strip())
     return out
-
-
 def _iso_ts(val: str) -> int:
     if not (t := str(val or "").strip()):
         return 0
@@ -433,8 +392,6 @@ def _iso_ts(val: str) -> int:
         return int((dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp())
     except ValueError:
         return 0
-
-
 def reconcile_truth(project: Path) -> dict[str, Any]:
     """Deterministic 6-state Code-vs-Tracker truth reconciler and Bidirectional RTM compiler."""
     project = Path(project).resolve()
@@ -457,11 +414,9 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
                     intake_docs.append((jp, doc))
             except (OSError, ValueError):
                 continue
-
     records: list[dict[str, Any]] = []
     matched_paths: set[str] = set()
     stop = {"deliver", "verified", "behavior", "for", "the", "and", "with", "from", "into", "that", "this", "must", "should", "when", "then", "given"}
-
     for jp, rdoc in intake_docs:
         it = rdoc["item"]
         rid, title, desc = str(it.get("id") or jp.stem), str(it.get("title") or jp.stem), str(it.get("description") or "")
@@ -472,7 +427,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
         raw_p = rdoc.get("raw") if isinstance(rdoc.get("raw"), dict) else {}
         spec_ts = _iso_ts(str(raw_p.get("updated_at") or raw_p.get("updatedAt") or ((raw_p.get("fields") or {}).get("updated") if isinstance(raw_p.get("fields"), dict) else "") or rdoc.get("hydratedAt") or ""))
         toks = {t for t in re.findall(r"[a-z0-9]{3,}", f"{title} {desc}".casefold()) if t not in stop}
-
         chits: list[str] = []
         hpaths: set[str] = set()
         for ent in surfaces["entities"]:
@@ -488,7 +442,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
                 chits.append(f"{rl['path']}:{rl['line']}")
                 hpaths.add(rl["path"])
         thits = [f"{t['path']}::{t['name']}" for t in surfaces["tests"] if any(tk in t["name"].casefold() for tk in toks)][:5]
-
         rnum = rid.split("-")[-1]
         sup_re = re.compile(rf"\b(?:supersede[sd]?|replace[sd]?|obsolete[sd]?)\b[^,;]*?(?:{re.escape(rid)}|#{re.escape(rnum)})\b", re.I)
         exp_c = [c for c in commits if (rid.casefold() in c["subject"].casefold() or f"#{rnum}" in c["subject"].casefold()) and not sup_re.search(c["subject"])]
@@ -507,7 +460,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
         chits = list(dict.fromkeys(chits))[:6]
         matched_paths.update(hpaths)
         mctx = next((c["id"] for c in contexts if (c["path"] != "." and any(hp == c["path"] or hp.startswith(c["path"] + "/") for hp in hpaths)) or any(t.casefold() in toks for t in c["ubiquitous_terms"])), contexts[0]["id"])
-
         acs = it.get("acceptance_criteria") or []
         if depr_t or (hpaths and hpaths.issubset(depr_paths)):
             state, sot, conf = "deprecated", "code+tracker", ("EXTRACTED" if exp_c or hpaths else "INFERRED")
@@ -521,7 +473,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
             state, sot, conf = "implemented", "code", "INFERRED"
         else:
             state, sot, conf = "planned-unimplemented", "tracker", "EXTRACTED"
-
         cobj = next((c for c in contexts if c["id"] == mctx), contexts[0])
         rslug = jp.stem
         records.append({
@@ -544,7 +495,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
                 product_capabilities=[f"product/l1-{mctx}/overview"], code_anchors=chits,
                 superseded_by=sup_c[0]["sha"][:12] if state == "superseded-by-code" and sup_c else "",
             ))
-
     for ent in surfaces["entities"]:
         if ent["path"] not in matched_paths:
             mctx = next((c["id"] for c in contexts if c["path"] != "." and ent["path"].startswith(c["path"] + "/")), contexts[0]["id"])
@@ -558,12 +508,10 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
                 "dsl_node": f"dsl/{mctx}-rules.dsl", "status": st, "authoritative_sot": "code", "confidence": "EXTRACTED",
                 "code_anchors": [f"{ent['path']}::{ent['name']}"], "tests": [th] if th else [], "open_questions": [], "superseding_commit": "",
             })
-
     counts = {st: sum(1 for r in records if r["status"] == st) for st in RECONCILIATION_STATES}
     domain_vault._atomic_write(wiki / "traceability-matrix.json", json.dumps({
         "schemaVersion": 1, "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "counts": counts, "records": records,
     }, indent=2, sort_keys=True) + "\n")
-
     rows = ["| ID | Status | SoT | Confidence | Business | Product | DSL | Code | Test |", "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |"]
     for r in records[:80]:
         dcell = f"[[{r['dsl_node']}]]" if (wiki / f"{r['dsl_node']}.md").is_file() else f"`{r['dsl_node']}`"
@@ -572,7 +520,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
         rows.append(f"| [[{r['requirement_note']}|{r['requirement_id']}]] | `{r['status']}` | `{r['authoritative_sot']}` | `{r['confidence']}` | [[{r['business_domain']}]] | [[{r['product_node']}]] | {dcell} | {ccell} | {tcell} |")
     if len(rows) == 2:
         rows.append("| `BOOT-001` | `implemented` | `code` | `EXTRACTED` | [[domain/glossary]] | [[product/l0-product-map]] | - | - | - |")
-
     domain_vault._atomic_write(wiki / "traceability-matrix.md", _okf_note(
         title="Bidirectional Business-Product-DSL-Code Traceability Matrix", note_type="domain", note_id="rtm.bidirectional",
         layer="product", tier="L0", bounded_context="monorepo",
@@ -582,8 +529,6 @@ def reconcile_truth(project: Path) -> dict[str, Any]:
     ))
     domain_vault.rebuild_index(project, sync=False, wiki_dir=wiki)
     return {"matrix_md": (wiki / "traceability-matrix.md").as_posix(), "counts": counts, "total_records": len(records)}
-
-
 def __getattr__(name: str) -> Any:
     """Lazy re-export of Stage 3/6/7 DSL, technology, store-bridge, skill, BAU, and eval entrypoints."""
     from runtime import domain_dsl, domain_technology
