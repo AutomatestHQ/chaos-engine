@@ -709,3 +709,40 @@ def test_r1_mcp_broker_transport_toml_and_guard_regressions(tmp_path: Path, monk
     preset = mcp_cli_config._local_node_tool_preset("fast-anything")
     assert preset["command"] == "fast-anything"
 
+    # R2 P1: pinned discover_capabilities re-raises McpHttpAuthError (not RuntimeError)
+    monkeypatch.setattr(
+        mcp_cli_transport,
+        "_pinned_http_request",
+        lambda *_a, **_k: (401, {}, b"denied"),
+    )
+    with pytest.raises(mcp_cli_transport.McpHttpAuthError):
+        mcp_cli_transport.discover_capabilities({"url": "https://127.0.0.1:9443/mcp", "spkiPin": "sha256/" + ("A" * 43) + "="})
+    monkeypatch.undo()
+
+    # R2 P2: _upsert_toml_mcp_server handles single-quoted/spaced/commented headers
+    qt = tmp_path / "quoted.toml"
+    qt.write_text("[mcp_servers.'demo'] # old\nurl = \"http://127.0.0.1:1/old\"\n\n[mcp_servers . \"demo\" . headers] # h\nX-Old = \"1\"\n", encoding="utf-8")
+    mcp_cli._upsert_toml_mcp_server(qt, "demo", {"transport": "http", "url": "http://127.0.0.1:2/new"})
+    qp = tomllib.loads(qt.read_text(encoding="utf-8"))
+    assert qp["mcp_servers"]["demo"]["url"] == "http://127.0.0.1:2/new"
+    assert qp["mcp_servers"]["demo"]["headers"] == {"X-Old": "1"}
+
+    # R2 P2: _recv_line exact boundary & lone surrogate broker token -> 403
+    import socket
+    s1, s2 = socket.socketpair()
+    try:
+        exact = b"a" * mcp_cli_lease.MAX_REQUEST_BYTES
+        th = threading.Thread(target=lambda: s2.sendall(exact + b"\n"), daemon=True)
+        th.start()
+        assert len(mcp_cli_lease._recv_line(s1, timeout=5.0)) == mcp_cli_lease.MAX_REQUEST_BYTES
+        th.join(timeout=2.0)
+    finally:
+        s1.close(); s2.close()
+    brk = mcp_cli_lease.McpBroker(tmp_path)
+    try:
+        with pytest.raises(PermissionError):
+            mcp_cli_lease.broker_call("demo", "ping", {}, sock=brk.endpoint, token="\ud800")
+    finally:
+        brk.close()
+
+

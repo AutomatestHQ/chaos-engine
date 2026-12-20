@@ -99,8 +99,12 @@ def verify_request_v3(
             return False
     except (ValueError, TypeError):
         return False
-    expected = _sig(secret, method, path, ts, nn, body).encode("utf-8")
-    if not hmac.compare_digest(expected, sig.encode("utf-8")):
+    try:
+        expected = _sig(secret, method, path, ts, nn, body).encode("utf-8")
+        sig_b = sig.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    if not hmac.compare_digest(expected, sig_b):
         return False
     if nonce_cache is not None:
         cutoff = now_val - max_skew_seconds

@@ -73,7 +73,7 @@ def _split_nt(cmd: str) -> list[str]:
     i, n = 0, len(cmd)
     while i < n:
         c = cmd[i]
-        if c == "\\" and quote != "'":
+        if c == "\\":
             j = i
             while j < n and cmd[j] == "\\":
                 j += 1
@@ -98,7 +98,7 @@ def _split_nt(cmd: str) -> list[str]:
                 buf.append(c)
             i += 1
             continue
-        if c in ('"', "'"):
+        if c == '"':
             quote = c
             in_tok = True
         elif c.isspace():
@@ -229,22 +229,30 @@ def _win_peak_rss_mib(handle: int, *, job: int | None = None) -> float | None:
 
 
 def _kill_pg_posix(pid: int) -> int | None:
-    for sig, grace in ((signal.SIGTERM, 0.2), (signal.SIGKILL, 0.0)):
+    rc: int | None = None
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return None
+    end = time.monotonic() + 0.2
+    while time.monotonic() < end:
+        if rc is None:
+            try:
+                done, st, _ = os.wait4(pid, os.WNOHANG)
+                if done != 0:
+                    rc = os.waitstatus_to_exitcode(st)
+            except ChildProcessError:
+                break
         try:
-            os.killpg(pid, sig)
+            os.killpg(pid, 0)
         except ProcessLookupError:
-            return None
-        if grace > 0.0:
-            end = time.monotonic() + grace
-            while time.monotonic() < end:
-                try:
-                    done, st, _ = os.wait4(pid, os.WNOHANG)
-                    if done != 0:
-                        return os.waitstatus_to_exitcode(st)
-                except ChildProcessError:
-                    return None
-                time.sleep(0.01)
-    return None
+            return rc
+        time.sleep(0.01)
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    return rc
 
 
 def _run_once(argv: Sequence[str], *, cwd: Path | None = None, timeout_s: float = 120.0) -> tuple[float, float | None, int]:

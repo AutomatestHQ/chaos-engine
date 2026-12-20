@@ -143,6 +143,10 @@ class BenchGateTests(unittest.TestCase):
         )
         self.assertEqual(
             bg.split_command("python3 -c 'x = 1; print(x)'", posix=False),
+            ["python3", "-c", "'x", "=", "1;", "print(x)'"],
+        )
+        self.assertEqual(
+            bg.split_command('python3 -c "x = 1; print(x)"', posix=False),
             ["python3", "-c", "x = 1; print(x)"],
         )
         self.assertEqual(bg.split_command(r'"a\\"', posix=False), ["a\\"])
@@ -368,6 +372,29 @@ class SelfModifyWorktreeTests(unittest.TestCase):
         self.assertIn("Authorization: Bearer [REDACTED]", scrubbed)
         self.assertNotIn("abc123", scrubbed)
         self.assertIn("token=short", scrubbed)
+        basic = sm.scrub_witness_text("Authorization: Basic abcdEFGHij")
+        self.assertIn("Authorization: Basic [REDACTED]", basic)
+        self.assertNotIn("abcdEFGHij", basic)
+
+    def test_r2_patch_paths_binary_mode_only_prefix_and_split_nt_quote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _init_repo(tmp)
+            r2_bad = [
+                "diff --git a/calc.py b/calc.py\nGIT binary patch\nliteral 0\n",
+                "diff --git a/calc.py b/calc.py\nBinary files a/calc.py and b/calc.py differ\n",
+                "diff --git a/calc.py b/calc.py\nold mode 100644\nnew mode 100755\n",
+                "diff --git a/calc.py b/evil.py\n--- a/calc.py\n+++ b/calc.py\n",
+                "diff --git a/calc.py b/.git/config\n--- a/calc.py\n+++ b/calc.py\n",
+                "--- calc.py\n+++ b/calc.py\n",
+                "--- a/calc.py\n+++ evil.py\n",
+                "diff --git a/calc.py b/calc.py\n--- a/calc.py\n+++ b/other.py\n",
+            ]
+            for patch in r2_bad:
+                with self.subTest(patch=patch.splitlines()[0]):
+                    with self.assertRaises(ValueError):
+                        sm._patch_paths(patch, repo)
+            self.assertEqual(sm._patch_paths("diff --git a/calc.py b/calc.py\n--- a/calc.py\n+++ b/calc.py\n", repo), ["calc.py"])
+        self.assertEqual(bg.split_command("echo O'Brien", posix=False), ["echo", "O'Brien"])
 
 
 if __name__ == "__main__":

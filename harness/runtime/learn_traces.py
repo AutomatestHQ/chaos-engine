@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -364,6 +365,7 @@ def _otlp_attrs(items: object) -> dict[str, object]:
 
 
 _SUBAGENT_OFFSETS: dict[tuple[str, str], int] = {}
+_SUBAGENT_OFFSETS_LOCK = threading.Lock()
 _MAX_SUBAGENT_OFFSETS = 4096
 
 
@@ -406,11 +408,13 @@ def read_host_token_events(path: Path, host: str, *, session_id: str = "", start
                     subagent_offsets[resolved] = _extract_claude_file(sp, f"{sid}:{sp.stem}", sub_start, True, up)
                 else:
                     skey = (sid, resolved)
-                    sub_start = 0 if start_offset == 0 else _SUBAGENT_OFFSETS.get(skey, 0)
+                    with _SUBAGENT_OFFSETS_LOCK:
+                        sub_start = 0 if start_offset == 0 else _SUBAGENT_OFFSETS.get(skey, 0)
                     new_sub_off = _extract_claude_file(sp, f"{sid}:{sp.stem}", sub_start, True, up)
-                    if skey not in _SUBAGENT_OFFSETS and len(_SUBAGENT_OFFSETS) >= _MAX_SUBAGENT_OFFSETS:
-                        _SUBAGENT_OFFSETS.pop(next(iter(_SUBAGENT_OFFSETS)))
-                    _SUBAGENT_OFFSETS[skey] = new_sub_off
+                    with _SUBAGENT_OFFSETS_LOCK:
+                        if skey not in _SUBAGENT_OFFSETS and len(_SUBAGENT_OFFSETS) >= _MAX_SUBAGENT_OFFSETS:
+                            _SUBAGENT_OFFSETS.pop(next(iter(_SUBAGENT_OFFSETS)))
+                        _SUBAGENT_OFFSETS[skey] = new_sub_off
         return list(up.values()), off
     recs, off = iter_jsonl_with_offsets(path, start_offset); evs = []
     for lo, raw, row in recs:

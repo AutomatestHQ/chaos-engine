@@ -27,6 +27,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from runtime import atomic_io, proc_utils, user_paths
 from runtime.mcp_cli_config import (
+    ENV_RE,
     _is_loopback_host,
     assert_tool_role_allowed,
     host_allowed,
@@ -40,6 +41,7 @@ from runtime.mcp_cli_transport import McpHttpAuthError, open_client
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
 BROKER_DEFAULT_TTL = 3600
 BROKER_TOOLS_CACHE_TTL = 60.0
+MAX_TOOLS_CACHE_ENTRIES = 64
 MAX_BROKER_THREADS = 32
 _ASCII_DIGITS = re.compile(r"^[0-9]+$")
 _SENSITIVE_ARG_RE = re.compile(r"(?i)(token|secret|password|authorization|api[_-]?key|cookie|credential)")
@@ -224,7 +226,12 @@ def serve_lease(project: Path, name: str) -> int:
                 self._reply(403, {"ok": False, "error": "disallowed Host header"})
                 return
             supplied = self.headers.get("X-CE-MCP-Token", "")
-            if not secrets.compare_digest(supplied.encode("utf-8", "surrogateescape"), token.encode("utf-8")):
+            try:
+                supplied_b = supplied.encode("utf-8", "surrogateescape")
+            except UnicodeEncodeError:
+                self._reply(403, {"ok": False, "error": "invalid token encoding"})
+                return
+            if not secrets.compare_digest(supplied_b, token.encode("utf-8")):
                 self.send_response(401)
                 self.end_headers()
                 return
@@ -627,18 +634,18 @@ def _recv_line(conn: socket.socket, timeout: float = 30.0) -> bytes:
     deadline = time.monotonic() + max(0.05, float(timeout))
     chunks: list[bytes] = []
     total = 0
-    while total < MAX_REQUEST_BYTES:
+    while total <= MAX_REQUEST_BYTES:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("broker read timed out")
         conn.settimeout(remaining)
-        data = conn.recv(65536)
+        data = conn.recv(min(65536, (MAX_REQUEST_BYTES + 1) - total))
         if not data: break
         nl = data.find(b"\n")
         if nl >= 0:
             chunks.append(data[:nl]); total += nl; break
         chunks.append(data); total += len(data)
-    if total >= MAX_REQUEST_BYTES:
+    if total > MAX_REQUEST_BYTES:
         raise ValueError("broker message exceeds size limit")
     return b"".join(chunks)
 
@@ -674,13 +681,18 @@ class McpBroker:
         return clean
 
     def _fetch_authoritative_tools(self, server: str, entry: dict) -> list[dict]:
-        entry_fp = hashlib.sha256(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        raw_entry = json.dumps(entry, sort_keys=True, separators=(",", ":"))
+        env_fp = {k: os.environ.get(k) for k in sorted(set(ENV_RE.findall(raw_entry)))}
+        fp_blob = json.dumps({"entry": entry, "env": env_fp}, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        entry_fp = hashlib.sha256(fp_blob).hexdigest()
         ck = (server, entry_fp)
         now = time.monotonic()
         with self._tools_lock:
             hit = self._tools_cache.get(ck)
-            if hit is not None and hit[0] > now:
-                return hit[1]
+            if hit is not None:
+                if hit[0] > now:
+                    return hit[1]
+                self._tools_cache.pop(ck, None)
         if self._list_tools_fn is not None:
             raw = self._list_tools_fn(entry, server)
         elif entry.get("mode") == "stateful":
@@ -698,6 +710,9 @@ class McpBroker:
         tools = [t for t in items if isinstance(t, dict)]
         if self._tools_ttl > 0:
             with self._tools_lock:
+                self._tools_cache.pop(ck, None)
+                while len(self._tools_cache) >= MAX_TOOLS_CACHE_ENTRIES:
+                    self._tools_cache.pop(next(iter(self._tools_cache)))
                 self._tools_cache[ck] = (time.monotonic() + self._tools_ttl, tools)
         return tools
 
@@ -732,7 +747,10 @@ class McpBroker:
                 return
             if not isinstance(req, dict):
                 self._send(conn, {"ok": False, "code": 400, "error": "broker request must be object"}); return
-            supplied = str(req.get("token") or "").encode("utf-8", errors="surrogateescape")
+            try:
+                supplied = str(req.get("token") or "").encode("utf-8", errors="surrogateescape")
+            except UnicodeEncodeError:
+                self._send(conn, {"ok": False, "code": 403, "error": "invalid or expired broker token"}); return
             expected = self.token.encode("utf-8")
             if time.monotonic() >= self.expires_at or not hmac.compare_digest(supplied, expected):
                 self._send(conn, {"ok": False, "code": 403, "error": "invalid or expired broker token"}); return
@@ -765,7 +783,6 @@ class McpBroker:
     def _cleanup_files(self) -> None:
         if self._sock_file:
             with contextlib.suppress(OSError): Path(self._sock_file).unlink(missing_ok=True)
-            with contextlib.suppress(OSError): Path(self._sock_file).parent.rmdir()
         sp = _broker_state_path(self.project)
         cur = _read_lease(sp)
         if isinstance(cur, dict) and cur.get("token") == self.token: sp.unlink(missing_ok=True)

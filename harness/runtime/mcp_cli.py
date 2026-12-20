@@ -98,7 +98,7 @@ def _json_shape(obj) -> dict:
 def _record_auth_blocker(project: Path, server: str, err: Exception) -> None:
     try:
         from runtime import task_ledger
-        task_ledger.record_environment_blocker(project, kind="bad_credential", tool_name=f"mcp:{server}", detail=str(err)[:FAILURE_MESSAGE_TRUNCATION_LENGTH], recoverable=True)
+        task_ledger.record_environment_blocker(project, kind="bad_credential", tool_name=f"mcp:{server}", detail=_redact_error_text(project, str(err))[:FAILURE_MESSAGE_TRUNCATION_LENGTH], recoverable=True)
     except Exception: pass
 
 
@@ -283,8 +283,9 @@ def _atomic_write_text_preserve_mode(path: Path, text: str) -> None:
                 os.fchmod(fd, mode)
         finally:
             os.close(fd)
-        os.replace(tmp, path)
+        atomic_io._replace(tmp, path)
         tmp = None
+        atomic_io._seal_dirs(path.parent, seal_ancestors=False)
     finally:
         if created and tmp is not None:
             tmp.unlink(missing_ok=True)
@@ -309,16 +310,24 @@ def _upsert_toml_mcp_server(path: Path, name: str, entry: dict, *, read_root: st
         merged_env.update({str(k): str(v) for k, v in entry["env"].items()})
     tkey = _toml_key(name)
     hdr = f"[mcp_servers.{tkey}]"
-    drop_hdrs = {hdr, f"[mcp_servers.{tkey}.headers]", f"[mcp_servers.{tkey}.env]"}
-    if tkey == name:
-        drop_hdrs.update({f'[mcp_servers."{name}"]', f'[mcp_servers."{name}".headers]', f'[mcp_servers."{name}".env]'})
     out: list[str] = []
     skip = False
     for line in existing.splitlines():
         s = line.strip()
-        if s.startswith("[") and s.endswith("]"):
-            skip = s in drop_hdrs
-            if skip: continue
+        if s.startswith("[") and not s.startswith("[["):
+            try:
+                hdr_doc = tomllib.loads(s + "\n")
+            except tomllib.TOMLDecodeError:
+                skip = False
+            else:
+                ms = hdr_doc.get("mcp_servers")
+                tbl = ms.get(name) if isinstance(ms, dict) else None
+                if isinstance(tbl, dict):
+                    skip = (not tbl) or (set(tbl.keys()) <= {"headers", "env"} and all(v == {} for v in tbl.values()))
+                else:
+                    skip = False
+            if skip:
+                continue
         if not skip: out.append(line)
     blk = [hdr, f'url = {json.dumps(entry["url"])}'] if entry.get("transport") == "http" else [hdr, f'command = {json.dumps(entry["command"])}', f'args = [{", ".join(json.dumps(str(a)) for a in (entry.get("args") or ()))}]']
     if read_root: blk.append(f"automation_read_root = {json.dumps(read_root)}")
@@ -517,6 +526,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if args.action == "stop":
                 stop_broker(project)
+                return 0
+            existing = broker_status(project)
+            if existing is not None:
+                print(json.dumps({"started": False, "already_running": True, **existing}, sort_keys=True))
                 return 0
             lease_py = Path(__file__).resolve().parent / "mcp_cli_lease.py"
             popen_kwargs: dict = {

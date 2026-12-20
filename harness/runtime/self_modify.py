@@ -428,7 +428,7 @@ def _safe_rel_path(base: Path, rel: str, *, label: str = "target") -> Path:
         if not part or part in (".", ".."):
             raise ValueError(f"unsafe {label} path: {rel!r}")
         cur = cur / part
-        if cur.is_symlink():
+        if cur.is_symlink() or getattr(cur, "is_junction", lambda: False)():
             raise ValueError(f"refusing symlink {label}: {rel}")
     resolved = cur.resolve()
     if not resolved.is_relative_to(base_res) or resolved == base_res:
@@ -436,13 +436,34 @@ def _safe_rel_path(base: Path, rel: str, *, label: str = "target") -> Path:
     return cur
 
 
+def _check_patch_norm(norm: str, raw: str, root: Path, protected_cf: tuple[str, ...]) -> None:
+    folded = norm.casefold()
+    parts = norm.split("/")
+    parts_cf = folded.split("/")
+    if (
+        not norm
+        or norm.startswith("/")
+        or _WIN_DRIVE_RE.match(norm)
+        or any(not part or part in (".", "..") for part in parts)
+        or ".git" in parts_cf
+    ):
+        raise ValueError(f"unsafe patch path: {raw!r}")
+    if any(folded.endswith(p) for p in protected_cf):
+        raise ValueError("self-modify cannot patch protected ethics text")
+    _safe_rel_path(root, norm, label="patch target")
+
+
 def _patch_paths(patch_text: str, root: Path) -> list[str]:
     if "\x00" in patch_text:
         raise ValueError("unsafe patch: contains NUL byte")
     protected_cf = tuple(p.casefold() for p in PROTECTED_ETHICS_TEXTS)
     out: list[str] = []
+    diff_paths: set[str] = set()
+    cur_diff: tuple[str, str] | None = None
     for raw_ln in patch_text.split("\n"):
         ln = raw_ln[:-1] if raw_ln.endswith("\r") else raw_ln
+        if ln == "GIT binary patch" or ln.startswith(("GIT binary patch ", "Binary files ")):
+            raise ValueError(f"unsafe binary patch line: {ln!r}")
         if ln.startswith(("rename from ", "rename to ", "copy from ", "copy to ")):
             raise ValueError(f"unsafe patch header: {ln!r}")
         if _SYMLINK_MODE_RE.match(ln) or _INDEX_SYMLINK_RE.match(ln):
@@ -450,33 +471,39 @@ def _patch_paths(patch_text: str, root: Path) -> list[str]:
         if ln.startswith("diff --git "):
             if '"' in ln or "\\" in ln:
                 raise ValueError(f"unsafe quoted git diff header: {ln!r}")
+            rest = ln[len("diff --git "):]
+            parts = rest.split(" b/")
+            if len(parts) != 2 or not parts[0].startswith("a/"):
+                raise ValueError(f"unsafe git diff header: {ln!r}")
+            a_raw, b_raw = parts[0].rstrip(), "b/" + parts[1]
+            a_norm, b_norm = a_raw[2:], parts[1]
+            _check_patch_norm(a_norm, a_raw, root, protected_cf)
+            _check_patch_norm(b_norm, b_raw, root, protected_cf)
+            diff_paths.update((a_norm, b_norm))
+            cur_diff = (a_norm, b_norm)
             continue
         if not ln.startswith(("+++ ", "--- ")):
             continue
+        is_plus = ln.startswith("+++ ")
         raw = ln[4:].split("\t", 1)[0].strip()
         if raw == "/dev/null":
             continue
         if '"' in raw or "\\" in raw:
             raise ValueError(f"unsafe quoted or escaped patch path: {raw!r}")
-        norm = raw[2:] if raw.startswith(("a/", "b/")) else raw
-        folded = norm.casefold()
-        parts = norm.split("/")
-        parts_cf = folded.split("/")
-        if (
-            not norm
-            or norm.startswith("/")
-            or _WIN_DRIVE_RE.match(norm)
-            or any(not part or part in (".", "..") for part in parts)
-            or ".git" in parts_cf
-        ):
-            raise ValueError(f"unsafe patch path: {raw!r}")
-        if any(folded.endswith(p) for p in protected_cf):
-            raise ValueError("self-modify cannot patch protected ethics text")
-        _safe_rel_path(root, norm, label="patch target")
+        exp_prefix = "b/" if is_plus else "a/"
+        if not raw.startswith(exp_prefix):
+            raise ValueError(f"unsafe patch path prefix: {raw!r}")
+        norm = raw[2:]
+        _check_patch_norm(norm, raw, root, protected_cf)
+        if cur_diff is not None and norm != cur_diff[1 if is_plus else 0]:
+            raise ValueError(f"patch path {raw!r} mismatches diff --git header")
         if norm not in out:
             out.append(norm)
     if not out:
         raise ValueError("patch contains no target files")
+    missing = diff_paths.difference(out)
+    if missing:
+        raise ValueError(f"patch header paths missing content hunks: {sorted(missing)!r}")
     return out
 
 
@@ -515,7 +542,7 @@ _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0
 _TOK_RE = re.compile(r"(?:sk-|gh[oprsu]_|github_pat_|xox[abp]-)[A-Za-z0-9_\-]{8,}")
 _ASN_RE = re.compile(
     r"(?i)\b(?:([A-Za-z0-9_.-]*(?:api_?key|access_?key|secret|token|password|client_?secret|credential|bearer)[A-Za-z0-9_.-]*\s*[:=]\s*)['\"]?[A-Za-z0-9._~+/=-]{8,}['\"]?"
-    r"|((?:authorization\s*[:=]\s*)?bearer\s+|bearer\s*[:=]\s*)['\"]?[A-Za-z0-9._~+/=-]+['\"]?)"
+    r"|((?:(?:proxy-)?authorization\s*[:=]\s*)?bearer\s+|(?:proxy-)?authorization\s*[:=]\s*basic\s+|bearer\s*[:=]\s*)['\"]?[A-Za-z0-9._~+/=-]+['\"]?)"
 )
 _ENT_RE = re.compile(r"\b[A-Za-z0-9+/=_-]{20,}\b")
 _HEX_RE = re.compile(r"^(?:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32,64})$")

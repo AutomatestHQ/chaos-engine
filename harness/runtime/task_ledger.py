@@ -193,13 +193,15 @@ def resolve_ticket_key(*, explicit: str = "", task: str = "", branch: str = "", 
 def inherit_subagent_ticket(parent_id: str = "", *, session_id: str = "", workdir: str | Path | None = None, task: str = "", ticket: str = "", repo: str = "", state_dir: Path | None = None) -> str:
     p = (Path(state_dir) if state_dir is not None else tasks_root()) / "session-tickets.json"
     aio = _ce_load_module("_ce_task_ledger_atomic_io", Path(__file__).resolve().with_name("atomic_io.py"), cache=True)
-    def _read_tbl() -> dict[str, str]:
+    def _read_tbl() -> dict[str, str] | None:
         try:
             raw = json.loads(aio.read_regular_file(p, limit=1_048_576).decode("utf-8")) if p.is_file() else {}
             return {str(k): str(v) for k, v in raw.items() if isinstance(v, str)} if isinstance(raw, dict) else {}
-        except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
             return {}
-    tbl = _read_tbl()
+        except ValueError:
+            return None
+    tbl = _read_tbl() or {}
     er = _norm_repo(repo) or _read_git_meta(workdir)[0]
     tk = normalize_ticket_key(ticket, er) if ticket else (normalize_ticket_key(tbl.get(parent_id, ""), er) if parent_id else UNTRACKED_TICKET)
     if tk == UNTRACKED_TICKET and parent_id and tasks_root().is_dir():
@@ -209,10 +211,10 @@ def inherit_subagent_ticket(parent_id: str = "", *, session_id: str = "", workdi
     if session_id and tk != UNTRACKED_TICKET and tbl.get(session_id) != tk:
         try:
             with aio.file_lock(p):
-                tbl = _read_tbl()
-                if tbl.get(session_id) != tk:
-                    tbl[session_id] = tk
-                    aio.atomic_write_json(p, tbl, indent=None, sort_keys=True)
+                cur_tbl = _read_tbl()
+                if cur_tbl is not None and cur_tbl.get(session_id) != tk:
+                    cur_tbl[session_id] = tk
+                    aio.atomic_write_json(p, cur_tbl, indent=None, sort_keys=True)
         except OSError: pass
     return tk
 

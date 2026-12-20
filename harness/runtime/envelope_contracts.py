@@ -1,6 +1,6 @@
 """Tolerant-in/strict-out envelopes, code_answers gate & KeyedLanes (#1059)."""
 from __future__ import annotations
-import dataclasses, json, math, re, sys, threading, types
+import dataclasses, json, math, os, re, sys, threading, types
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
@@ -154,14 +154,20 @@ def quarantine_event(path: Path | str, envelope: Mapping[str, Any], *, reason: s
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps(rec, sort_keys=True, separators=(",", ":")) + "\n"
+    raw = line.encode("utf-8")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     with atomic_io.file_lock(p):
+        if p.is_symlink():
+            raise OSError(f"refusing symlink quarantine path: {p}")
+        fd = os.open(str(p), flags, 0o600)
         try:
-            existing = atomic_io.read_regular_file(p, limit=_MAX_STATE_BYTES).decode("utf-8", errors="replace")
-        except FileNotFoundError:
-            existing = ""
-        if existing and not existing.endswith("\n"):
-            existing += "\n"
-        atomic_io.atomic_write_text(p, existing + line)
+            view = memoryview(raw)
+            written = 0
+            while written < len(raw):
+                written += os.write(fd, view[written:])
+            os.fsync(fd)
+        finally:
+            os.close(fd)
     return rec
 
 class KeyedLanes:

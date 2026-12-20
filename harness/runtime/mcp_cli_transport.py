@@ -92,7 +92,7 @@ def _pinned_http_request(method: str, url: str, headers: dict[str, str], body: b
         conn.request(method, target, body=body, headers=headers)
         response = conn.getresponse()
         resp_headers = {k.lower(): v for k, v in response.getheaders()}
-        limit = MAX_ERROR_BYTES if response.status >= 400 else MAX_FRAME_BYTES
+        limit = MAX_ERROR_BYTES if response.status >= 300 else MAX_FRAME_BYTES
         data = _read_bounded(response, limit)
         return response.status, resp_headers, data
     finally:
@@ -657,6 +657,8 @@ def discover_capabilities(entry: dict, *, timeout: float = 10.0) -> dict:
             finally:
                 with contextlib.suppress(Exception):
                     err.close()
+        except McpHttpAuthError:
+            raise
         except (OSError, ValueError, RuntimeError) as err:
             last_err = err
     raise RuntimeError(f"capability discovery failed for {base}: {last_err}")

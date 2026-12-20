@@ -378,9 +378,9 @@ def _extract_mcp_tool_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) ->
                 elif kw.arg == "annotations":
                     if isinstance(kw.value, ast.Dict):
                         for k, v in zip(kw.value.keys, kw.value.values):
-                            if k is None:
+                            if k is None or not isinstance(k, ast.Constant):
                                 indeterminate = True
-                            elif isinstance(k, ast.Constant) and k.value in {"readOnlyHint", "destructiveHint"}:
+                            elif k.value in {"readOnlyHint", "destructiveHint"}:
                                 if isinstance(v, ast.Constant) and isinstance(v.value, bool):
                                     key = str(k.value)
                                     if key in ann and ann[key] != v.value:
@@ -389,6 +389,8 @@ def _extract_mcp_tool_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) ->
                                 else:
                                     indeterminate = True
                     elif isinstance(kw.value, ast.Call):
+                        if kw.value.args:
+                            indeterminate = True
                         for ak in kw.value.keywords:
                             if ak.arg is None:
                                 indeterminate = True
@@ -495,7 +497,8 @@ def _handler_mutations(fn: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call:
                     muts.add("sql.write"); matched_write = True
                 if _SQL_DESTRUCTIVE_RE.search(q):
                     destr.add("sql.destructive")
-            if is_dyn and not matched_write and not any(q.lstrip().upper().startswith("SELECT ") for q in texts if q.strip()):
+            non_empty = [q.lstrip() for q in texts if q.strip()]
+            if is_dyn and not matched_write and not (non_empty and all(q.upper().startswith("SELECT ") and ";" not in q for q in non_empty)):
                 muts.add("sql.dynamic")
     return sorted(muts), sorted(destr)
 
@@ -597,6 +600,93 @@ def _paren_or_arg_slice(text: str, start: int) -> str:
     return text[start:]
 
 
+def _ts_scan_balanced(text: str, pos: int, open_ch: str, close_ch: str) -> int:
+    depth, in_quote, b_depth, tpl_stack, i, n = 0, None, 0, [], pos, len(text)
+    while i < n:
+        ch = text[i]
+        if in_quote is not None:
+            if ch == "\\":
+                i += 2; continue
+            if in_quote == "`" and ch == "$" and i + 1 < n and text[i + 1] == "{":
+                tpl_stack.append(b_depth); b_depth += 1; in_quote = None; i += 2; continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1; continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i + 2); i = n if nl < 0 else nl + 1; continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end_c = text.find("*/", i + 2); i = n if end_c < 0 else end_c + 2; continue
+        if ch in {"'", '"', "`"}:
+            in_quote = ch; i += 1; continue
+        if ch == "{":
+            b_depth += 1
+        elif ch == "}":
+            b_depth = max(0, b_depth - 1)
+            if tpl_stack and b_depth == tpl_stack[-1]:
+                tpl_stack.pop(); in_quote = "`"
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch and not (close_ch == ">" and i > 0 and text[i - 1] == "="):
+            depth -= 1
+            if depth == 0:
+                return _skip_ws_and_comments(text, i + 1)
+        i += 1
+    return n
+
+
+def _ts_skip_return_type(text: str, pos: int, *, for_arrow: bool) -> int:
+    if pos >= len(text) or text[pos] != ":":
+        return pos
+    i = _skip_ws_and_comments(text, pos + 1)
+    p_d = b_d = k_d = a_d = 0
+    in_quote: str | None = None
+    tpl_stack: list[int] = []
+    expect_type, n = True, len(text)
+    while i < n:
+        ch = text[i]
+        if in_quote is not None:
+            if ch == "\\":
+                i += 2; continue
+            if in_quote == "`" and ch == "$" and i + 1 < n and text[i + 1] == "{":
+                tpl_stack.append(b_d); b_d += 1; in_quote = None; i += 2; continue
+            if ch == in_quote:
+                in_quote = None; expect_type = False
+            i += 1; continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i + 2); i = n if nl < 0 else nl + 1; continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end_c = text.find("*/", i + 2); i = n if end_c < 0 else end_c + 2; continue
+        if ch in {"'", '"', "`"}:
+            in_quote = ch; i += 1; continue
+        if p_d == 0 and b_d == 0 and k_d == 0 and a_d == 0:
+            if for_arrow and text.startswith("=>", i):
+                return i
+            if not for_arrow and ch == "{" and not expect_type:
+                return i
+        if ch == "(": p_d += 1; expect_type = True
+        elif ch == ")": p_d = max(0, p_d - 1); expect_type = False
+        elif ch == "{": b_d += 1; expect_type = True
+        elif ch == "}":
+            b_d = max(0, b_d - 1)
+            if tpl_stack and b_d == tpl_stack[-1]:
+                tpl_stack.pop(); in_quote = "`"
+            else:
+                expect_type = False
+        elif ch == "[": k_d += 1
+        elif ch == "]": k_d = max(0, k_d - 1); expect_type = False
+        elif ch == "<": a_d += 1; expect_type = True
+        elif ch == ">" and a_d > 0 and not (i > 0 and text[i - 1] == "="): a_d -= 1; expect_type = False
+        elif ch in {"|", "&", ","}: expect_type = True
+        elif ch.isalnum() or ch in "_$":
+            j = i
+            while j < n and (text[j].isalnum() or text[j] in "_$"):
+                j += 1
+            expect_type = text[i:j] in {"is", "asserts", "keyof", "typeof", "readonly", "infer", "extends"}
+            i = j; continue
+        i += 1
+    return n
+
+
 def _ts_handler_body(text: str, mend: int) -> str:
     pos = _skip_ws_and_comments(text, mend)
     if pos >= len(text) or text[pos] != ",":
@@ -605,30 +695,29 @@ def _ts_handler_body(text: str, mend: int) -> str:
     if text.startswith("async", pos) and (pos + 5 >= len(text) or not (text[pos + 5].isalnum() or text[pos + 5] == "_")):
         pos = _skip_ws_and_comments(text, pos + 5)
     if text.startswith("function", pos) and (pos + 8 >= len(text) or not (text[pos + 8].isalnum() or text[pos + 8] == "_")):
-        tb = text.find("{", pos + 8)
-        return _brace_slice(text, tb)[0] if tb >= 0 else ""
+        pos = _skip_ws_and_comments(text, pos + 8)
+        if pos < len(text) and text[pos] == "*":
+            pos = _skip_ws_and_comments(text, pos + 1)
+        while pos < len(text) and (text[pos].isalnum() or text[pos] in "_$"):
+            pos += 1
+        pos = _skip_ws_and_comments(text, pos)
+        if pos < len(text) and text[pos] == "<":
+            pos = _ts_scan_balanced(text, pos, "<", ">")
+        if pos < len(text) and text[pos] == "(":
+            pos = _ts_scan_balanced(text, pos, "(", ")")
+        if pos < len(text) and text[pos] == ":":
+            pos = _ts_skip_return_type(text, pos, for_arrow=False)
+        return _brace_slice(text, pos)[0] if pos < len(text) and text[pos] == "{" else ""
+    if pos < len(text) and text[pos] == "<":
+        pos = _ts_scan_balanced(text, pos, "<", ">")
     if pos < len(text) and text[pos] == "(":
-        p_depth = 0
-        in_quote: str | None = None
-        i = pos
-        while i < len(text):
-            ch = text[i]
-            if in_quote is not None:
-                if ch == "\\": i += 2; continue
-                if ch == in_quote: in_quote = None
-            elif ch in {"'", '"', "`"}:
-                in_quote = ch
-            elif ch == "(": p_depth += 1
-            elif ch == ")":
-                p_depth -= 1
-                if p_depth == 0:
-                    pos = _skip_ws_and_comments(text, i + 1)
-                    break
-            i += 1
+        pos = _ts_scan_balanced(text, pos, "(", ")")
     else:
         while pos < len(text) and (text[pos].isalnum() or text[pos] in "_$"):
             pos += 1
         pos = _skip_ws_and_comments(text, pos)
+    if pos < len(text) and text[pos] == ":":
+        pos = _ts_skip_return_type(text, pos, for_arrow=True)
     if text.startswith("=>", pos):
         pos = _skip_ws_and_comments(text, pos + 2)
         if pos < len(text) and text[pos] == "{":
@@ -1314,7 +1403,7 @@ def _iter_python_files(targets: Sequence[str]) -> list[Path]:
         if not p.exists():
             raise FileNotFoundError(f"Target does not exist: {raw}")
         if p.is_dir():
-            files.extend(sorted(f for f in p.rglob("*") if f.is_file() and f.suffix in _SCANNABLE_SUFFIXES))
+            files.extend(sorted(f for f in p.rglob("*") if not f.is_symlink() and f.is_file() and f.suffix in _SCANNABLE_SUFFIXES))
         elif p.suffix in _SCANNABLE_SUFFIXES:
             files.append(p)
     return files
